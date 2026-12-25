@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { FieldStack } from "@/components/ui/field-stack";
+import { nativeSelectClass } from "@/components/ui/kit-styles";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -66,7 +68,7 @@ function AllowanceEditor({ year, balance, next, leaveType, close }: {
             ...(alsoSetNextYear ? { alsoSetNextYear: true } : {}),
           }, { onSuccess: () => { close(); toast({ title: "Leave allowance updated" }); } });
         }}>
-          <div className="space-y-2">
+          <FieldStack>
             <Label htmlFor="pto-allowance">Annual allowance (days)</Label>
             <Input id="pto-allowance" type="number" inputMode="numeric" min={minimum} max={maxAllowanceDays} step={1} required
               value={amount} disabled={allowance.isPending} onChange={e => { allowance.reset(); setAmount(e.target.value); }}
@@ -75,7 +77,7 @@ function AllowanceEditor({ year, balance, next, leaveType, close }: {
               {Number(amount) > maxAllowanceDays ? "This amount exceeds the annual limit." : valid ? `${days(Number(amount) * LEAVE_DAY_MINUTES - reserved)} left in ${year} after ${days(balance.approvedMinutes)} approved and ${days(balance.pendingMinutes)} pending.`
                 : `Enter whole days. The minimum is ${minimum} to cover approved and pending leave.`}
             </p>
-          </div>
+          </FieldStack>
           {next && <div className="flex items-start gap-3">
             <Checkbox id="pto-next-year" className="mt-0.5" checked={alsoSetNextYear} disabled={allowance.isPending}
               onCheckedChange={checked => { allowance.reset(); setAlsoSetNextYear(checked === true); }} data-testid="checkbox-pto-next-year" />
@@ -124,9 +126,9 @@ function RecordLeave({ employee, current, next, close }: {
           });
         }}>
           <fieldset disabled={record.isPending} className="min-w-0 space-y-4">
-            <div className="space-y-2">
+            <FieldStack>
               <Label htmlFor="record-leave-type">Leave type</Label>
-              <select id="record-leave-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              <select id="record-leave-type" className={nativeSelectClass + " w-full"}
                 value={leaveType} onChange={e => {
                   record.reset();
                   setLeaveType(e.target.value as LeaveType);
@@ -134,8 +136,8 @@ function RecordLeave({ employee, current, next, close }: {
                 }} data-testid="select-leave-type">
                 <option value="pto">PTO</option><option value="sick">Sick leave</option>
               </select>
-            </div>
-            <div className="space-y-2">
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="record-leave-date">Date (Eastern Time)</Label>
               <Input id="record-leave-date" type="date" required value={date} min={`${current.year}-01-01`}
                 max={leaveType === "sick" ? today : `${next?.year ?? current.year}-12-31`}
@@ -144,11 +146,11 @@ function RecordLeave({ employee, current, next, close }: {
                 {available ? `${days(balance.remainingMinutes)} left · ${days(balance.remainingMinutes - LEAVE_DAY_MINUTES)} after this entry`
                   : `Less than one day left. Check the ${period.year} allowance first.`}
               </p>}
-            </div>
-            <div className="space-y-2">
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="record-leave-notes">Notes (optional)</Label>
               <Textarea id="record-leave-notes" maxLength={1000} value={notes} onChange={e => setNotes(e.target.value)} data-testid="input-leave-notes" />
-            </div>
+            </FieldStack>
           </fieldset>
           {record.isError && <p role="alert" className="text-sm text-destructive">{record.error.message}</p>}
           <div className={actionsClass}>
@@ -301,7 +303,7 @@ export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: str
               onSuccess: () => { setReview(null); toast({ title: review.status === "cancelled" ? "Leave record cancelled" : "Leave request reviewed" }); },
             });
           }}>
-            <div className="space-y-2"><Label htmlFor="pto-review-note">Review note (optional)</Label><Textarea id="pto-review-note" maxLength={1000} value={reviewNote} disabled={update.isPending} onChange={e => setReviewNote(e.target.value)} data-testid="input-pto-review-note" /></div>
+            <FieldStack><Label htmlFor="pto-review-note">Review note (optional)</Label><Textarea id="pto-review-note" maxLength={1000} value={reviewNote} disabled={update.isPending} onChange={e => setReviewNote(e.target.value)} data-testid="input-pto-review-note" /></FieldStack>
             {update.isError && <p role="alert" className="text-sm text-destructive">{update.error.message}</p>}
             <div className={actionsClass}><Button type="button" variant="outline" disabled={update.isPending} onClick={() => setReview(null)}>Keep unchanged</Button><Button type="submit" variant={review?.status === "cancelled" ? "destructive" : "default"} disabled={update.isPending} data-testid="button-confirm-pto-review">{update.isPending ? "Saving…" : reviewTitle}</Button></div>
           </form>

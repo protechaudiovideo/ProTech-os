@@ -11,6 +11,9 @@ import { ArrowLeft, Building2, CheckCircle2, Clock, CreditCard, FileText, Loader
 import { StatusBadge } from '@/components/ds/status-badge';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -190,8 +193,14 @@ export function PayPage({ token }: { token: string }) {
                 {o.terms}
               </label>)}
               {!!offers.length&&<>
-                <label className="block">Payer’s full name<input autoComplete="name" value={payer} onChange={e=>setPayer(e.target.value)} className="block min-h-11 w-full rounded border bg-background px-2" /></label>
-                <label className="block">Payer’s email<input type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} className="block min-h-11 w-full rounded border bg-background px-2" /></label>
+                <FieldStack>
+                  <Label htmlFor="pay-payer">Payer’s full name</Label>
+                  <Input id="pay-payer" autoComplete="name" value={payer} onChange={e=>setPayer(e.target.value)} />
+                </FieldStack>
+                <FieldStack>
+                  <Label htmlFor="pay-email">Payer’s email</Label>
+                  <Input id="pay-email" type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} />
+                </FieldStack>
                 <p>Only the account holder may authorize. For another payer, request a separate setup link.</p>
               </>}
             </fieldset>}
@@ -206,7 +215,7 @@ export function PayPage({ token }: { token: string }) {
               <div className="space-y-3" data-testid="pay-form">
                 <div className="flex items-center justify-between text-sm">
                   <span>{intent.method === 'card' ? 'Card' : 'Bank transfer (ACH)'}</span>
-                  <button type="button" className="min-h-10 px-2 text-sm text-primary underline" onClick={() => { setIntent(null); setMethod(null); }} data-testid="button-change-method">Change</button>
+                  <Button type="button" variant="link" size="sm" onClick={() => { setIntent(null); setMethod(null); }} data-testid="button-change-method">Change</Button>
                 </div>
                 <div className="space-y-1 rounded-md border p-3 text-sm tabular-nums">
                   <Row label="Invoice balance" value={money(intent.amountCents)} />

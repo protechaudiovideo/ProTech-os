@@ -6,6 +6,10 @@ import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 
 const detailLabels={
@@ -102,8 +106,14 @@ export function ServicePortal({token}:{token:string}){
         catch(e){setMessage((e as Error).message);}
         finally{setBusy(false);}
       }}>
-        <label className="block">Payer’s full name<Input name="payer" minLength={2} required className="min-h-11"/></label>
-        <label className="block">Email on this invitation<Input name="email" type="email" required className="min-h-11"/></label>
+        <FieldStack>
+          <Label htmlFor="service-payer">Payer’s full name</Label>
+          <Input id="service-payer" name="payer" minLength={2} required />
+        </FieldStack>
+        <FieldStack>
+          <Label htmlFor="service-email">Email on this invitation</Label>
+          <Input id="service-email" name="email" type="email" required />
+        </FieldStack>
         {c.acceptance==='pending'&&<label className="flex min-h-11 gap-3"><input className="size-5 shrink-0" name="accept" type="checkbox" required/>I accept this service agreement and sign electronically with the name above.</label>}
         <label className="flex gap-3"><input className="size-5 shrink-0" name="consent" type="checkbox" required/>{c.offer.terms}</label>
         <Button type="submit" disabled={busy} className="min-h-11">Continue to secure setup</Button>
@@ -126,10 +136,18 @@ export function ServicePortal({token}:{token:string}){
         }catch(e){setMessage((e as Error).message);}
         finally{setBusy(false);}
       }}>
-        {replyTo?<p>Replying to ticket #{replyTo} <Button type="button" variant="ghost" onClick={()=>setReplyTo(undefined)}>New request instead</Button></p>:<label className="block">Request type<select className="block min-h-11 w-full rounded border bg-background px-2" value={kind} onChange={e=>setKind(e.target.value)}>
-          <option value="support">Request support</option><option value="change">Change agreement</option><option value="cancel">Request cancellation</option>
-        </select></label>}
-        <label className="block">Message · omit passwords and payment details<textarea id="reply" required maxLength={1500} className="block min-h-24 w-full rounded border bg-background p-2" value={body} onChange={e=>setBody(e.target.value)}/></label>
+        {replyTo?<p>Replying to ticket #{replyTo} <Button type="button" variant="ghost" onClick={()=>setReplyTo(undefined)}>New request instead</Button></p>:(
+          <FieldStack>
+            <Label htmlFor="service-request-type">Request type</Label>
+            <select id="service-request-type" className={nativeSelectClass} value={kind} onChange={e=>setKind(e.target.value)}>
+              <option value="support">Request support</option><option value="change">Change agreement</option><option value="cancel">Request cancellation</option>
+            </select>
+          </FieldStack>
+        )}
+        <FieldStack>
+          <Label htmlFor="reply">Message · omit passwords and payment details</Label>
+          <Textarea id="reply" required maxLength={1500} className="min-h-24" value={body} onChange={e=>setBody(e.target.value)} />
+        </FieldStack>
         <Button className="min-h-11" disabled={busy}>Submit request</Button>
       </form>
     </CardContent></Card>

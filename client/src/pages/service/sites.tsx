@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ApiError, patch, post } from '@/lib/api';
@@ -71,12 +72,12 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className={`max-w-lg ${serviceForm}`}>
         <DialogHeader><DialogTitle>New site</DialogTitle></DialogHeader>
         <div className="grid gap-3">
-          <div className="grid gap-1.5"><Label htmlFor="input-site-customer">Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></div>
-          <div className="grid gap-1.5"><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
-          <div className="grid gap-1.5"><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></div>
+          <FieldStack><Label htmlFor="input-site-customer">Client (required)</Label><CustomerPicker value={customer} onChange={(c) => { setCustomer(c); if (c && !form.name) setForm({ ...form, name: c.name }); }} testId="input-site-customer" /></FieldStack>
+          <FieldStack><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></FieldStack>
+          <FieldStack><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></FieldStack>
           <details>
             <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Additional details</summary>
-            <div className="grid gap-1.5"><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></div>
+            <FieldStack><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></FieldStack>
           </details>
           {(!customer || !form.name.trim()) && <p role="status" className="text-sm text-muted-foreground">Select a client and enter a site name to add this site.</p>}
         </div>
@@ -195,8 +196,8 @@ export function SiteDetailPage({ id }: { id: string }) {
               ))}
               {perm.runs && (
                 <div className="flex flex-wrap items-end gap-2 pt-1">
-                  <div className="grid gap-1"><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" className="h-8 w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></div>
-                  <div className="grid gap-1"><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" className="h-8 w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></div>
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" className="h-8 w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></FieldStack>
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" className="h-8 w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></FieldStack>
                 </div>
               )}
             </Pad>
@@ -255,10 +256,10 @@ function EquipmentDialog({siteId,item,jobs,onClose}:{siteId:string;item:Equipmen
     installedOn:item?.installedOn??'',manualUrl:item?.manualUrl??'',configurationRef:item?.configurationRef??'',
     guideTopic:item?.guideTopic??'',jobId:item?.jobId??'',
   });
-  const field=(key:keyof typeof f,label:string,extra:Record<string,unknown>={})=><div className="grid min-w-0 gap-1.5">
+  const field=(key:keyof typeof f,label:string,extra:Record<string,unknown>={})=><FieldStack>
     <Label htmlFor={`eq-${key}`}>{label}</Label>
     <Input id={`eq-${key}`} value={f[key]} onChange={e=>setF({...f,[key]:e.target.value})} {...extra}/>
-  </div>;
+  </FieldStack>;
   const base=`/api/service/sites/${siteId}/equipment`;
   const save=async()=>{
     setBusy(true);
@@ -279,17 +280,17 @@ function EquipmentDialog({siteId,item,jobs,onClose}:{siteId:string;item:Equipmen
       <div className="grid min-h-0 grid-cols-1 gap-3 overflow-y-auto overscroll-contain p-1 sm:grid-cols-2">
         {field('name','Item (required)',{'data-testid':'input-equipment-name'})}{field('location','Where')}
         {field('brand','Brand')}{field('model','Model')}
-        {!item && !!jobs.length && <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="eq-project">Installed for project</Label>
+        {!item && !!jobs.length && <FieldStack className="sm:col-span-2"><Label htmlFor="eq-project">Installed for project</Label>
           <select className={nativeSelect} id="eq-project" value={f.jobId} onChange={e=>setF({...f,jobId:e.target.value})}>
             <option value="">Site only</option>{jobs.map(job=><option key={job.jobId} value={job.jobId}>{job.name}</option>)}
-          </select></div>}
+          </select></FieldStack>}
         {field('installedOn','Installed on',{type:'date',max:todayYmd()})}{field('warrantyUntil','Warranty through',{type:'date'})}
         {field('serial','Serial',{'data-testid':'input-equipment-serial'})}{field('configurationRef','Private configuration reference')}
-        <div className="grid gap-1.5 sm:col-span-2"><Label htmlFor="eq-topic">Owner’s guide instructions</Label>
+        <FieldStack className="sm:col-span-2"><Label htmlFor="eq-topic">Owner’s guide instructions</Label>
           <select className={nativeSelect} id="eq-topic" value={f.guideTopic} onChange={e=>setF({...f,guideTopic:e.target.value})}>
             <option value="">General instructions</option>{guideTopicKeys.filter(t=>t!=='general').map(t=><option key={t} value={t}>{guideTopics[t].title}</option>)}
           </select>
-        </div>
+        </FieldStack>
         <div className="sm:col-span-2">{field('manualUrl','Public manufacturer guide for this model',{type:'url'})}</div>
         <details className="sm:col-span-2">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm text-brand">Network details · staff only</summary>

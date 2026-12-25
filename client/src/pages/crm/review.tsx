@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Card, CardContent } from './light-card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -121,7 +122,7 @@ function ReviewSection() {
                   </p>
                 )}
                 {status === 'pending' && isImport && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 max-sm:[&>button]:w-full">
                     <ReviewCustomerPicker value={choice} options={ids.map((id) => ({ id, name: nameOf(id) }))} onChange={(v) => setPicked({ ...picked, [r.id]: v })} />
                     <Button size="sm" disabled={!choice} onClick={() => act.mutate({ id: r.id, action: 'resolve', body: { customerId: choice } })} data-testid={`button-attach-${r.id}`}>Add to this customer</Button>
                     <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r.id, action: 'dismiss' })} data-testid={`button-dismiss-${r.id}`}>Not a customer, skip it</Button>
@@ -153,10 +154,10 @@ function ReviewCustomerPicker({ value, options, onChange }: { value: string; opt
   const { data } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?active=all&q=${encodeURIComponent(q)}`], enabled: q.trim().length >= 2 });
   const all = [...options, ...(data?.items ?? []).filter((c) => !options.some((o) => o.id === c.id)).map((c) => ({ id: c.id, name: `${c.displayName}${c.city ? ` (${c.city})` : ''}` }))];
   return (
-    <div className="flex flex-wrap gap-2">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="h-8 w-44 rounded-md border bg-background px-2 text-sm" />
+    <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full">
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="h-8 min-w-0 sm:w-44" />
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-8 w-56" aria-label="Customer"><SelectValue placeholder="Pick the customer" /></SelectTrigger>
+        <SelectTrigger className="h-8 min-w-0 sm:w-56" aria-label="Customer"><SelectValue placeholder="Pick the customer" /></SelectTrigger>
         <SelectContent>{all.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>
       </Select>
     </div>

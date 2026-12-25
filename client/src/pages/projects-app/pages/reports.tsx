@@ -7,6 +7,7 @@ import { useState } from "react";
 import { isDroppedItem } from "@shared/projects/item-visibility";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -128,7 +129,7 @@ export default function Reports() {
           </div>
           <div className="w-full md:w-72">
             <Select disabled={!!projectError} value={selectedProjectId} onValueChange={setSelectedProjectId}>
-              <SelectTrigger data-testid="select-project">
+              <SelectTrigger aria-label="Select a project" data-testid="select-project">
                 <SelectValue placeholder="Select a project" />
               </SelectTrigger>
               <SelectContent>
@@ -155,15 +156,15 @@ export default function Reports() {
               {!!projects?.length && <PageTools search={
                 <div className="relative">
                   <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <input type="search" aria-label="Search project reports" placeholder="Search projects"
-                className="h-10 w-full rounded-xl border bg-background pl-9 pr-3 text-base md:text-sm" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
+                  <Input type="search" aria-label="Search project reports" placeholder="Search projects"
+                    className="pl-9" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
                 </div>
               } />}
               <div className="flex flex-wrap gap-2">
                 {projects?.filter(project => project.name.toLowerCase().includes(projectSearch.trim().toLowerCase())).slice(0, projectSearch.trim() ? undefined : 5).map(project => (
-                  <button key={project.id} type="button" className="min-h-11 rounded-lg bg-muted px-3 text-left text-sm hover:bg-accent [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>
+                  <Button key={project.id} type="button" variant="outline" className="min-w-0 whitespace-normal text-left [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>
                     {project.name}
-                  </button>
+                  </Button>
                 ))}
                 {projectSearch.trim() && !projects?.some(p => p.name.toLowerCase().includes(projectSearch.trim().toLowerCase())) &&
                   <p role="status" className="text-sm text-muted-foreground">No matching projects.</p>}

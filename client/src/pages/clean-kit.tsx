@@ -1,3 +1,5 @@
+import { FieldStack } from '@/components/ui/field-stack';
+import { fieldClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { badgeShape } from '@/components/ui/badge';
 import { toneClasses } from '@/components/ds/status-badge';
 import { listSurface, rowDividers, rowPad } from '@/components/ui/collection-styles';
@@ -70,13 +72,11 @@ export function FilterBar({ children, className, testId, wrap = false }: { wrap?
 }
 
 /** A filter control's pill (a select, a date, a search box): soft grey, 32px tall, label inside at the left. */
-export const pill = 'inline-flex h-8 items-center gap-1.5 rounded-lg bg-surface-sunk px-2.5 text-[13px] text-ink';
-/** The control inside a pill (select or input): no chrome of its own. */
-export const pillControl = 'h-8 min-w-0 bg-transparent text-[13px] font-medium text-ink outline-none focus-visible:outline-none';
-/** A native select styled as a compact pill. */
-export const pillSelect = `${pill} cursor-pointer appearance-none pr-6 font-medium bg-[length:12px] bg-[right_8px_center] bg-no-repeat bg-[url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")] focus-visible:outline-2 focus-visible:outline-brand`;
-/** A search input styled as a pill. */
-export const pillInput = `${pill} w-44 min-w-0 font-normal placeholder:text-ink-muted outline-none focus-visible:outline-2 focus-visible:outline-brand`;
+export const pill = 'kit-filter inline-flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-sm text-ink';
+/** The enclosing label owns the field surface and keyboard outline. */
+export const pillControl = cn(fieldClass, 'kit-filter-control h-8 text-ink');
+export const pillSelect = cn(nativeSelectClass, 'h-8');
+export const pillInput = cn(fieldClass, 'h-8 w-44 px-2.5');
 
 /** Compact status, category or free-form label within a dense row. */
 export function Tag({ tone = 'muted', children, testId, className, ...rest }: { tone?: keyof typeof TAG; children: ReactNode; testId?: string; className?: string; 'data-testid'?: string }) {
@@ -97,12 +97,12 @@ export const TAG = {
 /** A compact field: small label over the control. */
 export function Field({ label, htmlFor, children, className }: { label: ReactNode; htmlFor?: string; children: ReactNode; className?: string }) {
   return (
-    <div className={cn('grid gap-1', className)}>
+    <FieldStack className={className}>
       <label htmlFor={htmlFor} className="text-[12px] font-medium leading-4 text-ink-muted">{label}</label>
       {children}
-    </div>
+    </FieldStack>
   );
 }
 
 /** Native select in forms (compact, matches inputs). */
-export const formSelect = 'h-9 w-full rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export const formSelect = nativeSelectClass + ' w-full';

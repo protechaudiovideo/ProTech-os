@@ -1099,7 +1099,7 @@ export default function Home() {
               setProcessSelectedLocation(val);
               if (val !== '__custom') setProcessCustomLocation('');
             }}>
-              <SelectTrigger className="w-full" data-testid="select-process-location">
+              <SelectTrigger className="w-full" aria-label="Storage location" data-testid="select-process-location">
                 <SelectValue placeholder="Select location..." />
               </SelectTrigger>
               <SelectContent className="z-[300]">
@@ -1115,6 +1115,7 @@ export default function Home() {
                 placeholder="Enter location..."
                 value={processCustomLocation}
                 onChange={(e) => setProcessCustomLocation(e.target.value)}
+                aria-label="Custom storage location"
                 data-testid="input-custom-process-location"
                 autoFocus
               />

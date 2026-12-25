@@ -10,7 +10,8 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { fieldClass } from "@/components/ui/kit-styles";
+import { FieldStack } from "@/components/ui/field-stack";
+import { nativeSelectClass } from "@/components/ui/kit-styles";
 import { useToast } from "@/hooks/use-toast";
 import { timeclockFetch } from "../lib/queryClient";
 
@@ -43,14 +44,14 @@ function Choice<T extends string>({ id, label, options, value, change }: {
   id: string; label: string; options: Record<T, string>; value?: T; change: (value: T) => void;
 }) {
   return (
-    <div className="min-w-0 space-y-1">
+    <FieldStack>
       <Label htmlFor={id}>{label}</Label>
       <select id={id} data-testid={id} required value={value ?? ""} onChange={e => change(e.target.value as T)}
-        className={fieldClass + " h-10 w-full min-w-0 bg-surface px-2 dark:[color-scheme:dark]"}>
+        className={nativeSelectClass + " w-full"}>
         <option value="" disabled>Choose…</option>
         {Object.entries<string>(options).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
       </select>
-    </div>
+    </FieldStack>
   );
 }
 
@@ -58,14 +59,14 @@ function MoneyField({ id, label, value, change, maximum }: {
   id: string; label: string; value: string; change: (value: string) => void; maximum: number;
 }) {
   return (
-    <div className="min-w-0 space-y-1">
+    <FieldStack>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
         <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">$</span>
         <Input id={id} data-testid={id} type="number" inputMode="decimal" required min="0.01" max={maximum} step="0.01" placeholder="0.00"
-          className="h-10 pl-7 tabular-nums" value={value} onChange={e => change(e.target.value)} />
+          className="pl-7 tabular-nums" value={value} onChange={e => change(e.target.value)} />
       </div>
-    </div>
+    </FieldStack>
   );
 }
 
@@ -203,12 +204,12 @@ function PayEditor({ worker, today, close }: { worker: WorkerPay; today: string;
               <Choice id="pay-classification" label="Tax form" options={classifications} value={details.classification} change={classification => change({ classification })} />
               <Choice id="pay-schedule" label="Work schedule" options={schedules} value={details.schedule} change={schedule => change({ schedule })} />
               <Choice id="pay-provider" label="Grok destination" options={providers} value={details.provider} change={provider => change({ provider })} />
-              <div className="min-w-0 space-y-1">
+              <FieldStack>
                 <Label htmlFor="pay-effective">Effective date</Label>
-                <Input required className="h-10 px-2 dark:[color-scheme:dark]" type="date" id="pay-effective" data-testid="pay-effective"
+                <Input required className="px-2" type="date" id="pay-effective" data-testid="pay-effective"
                   min={latest?.effective ?? "2000-01-01"} max="2100-12-31" value={details.effective ?? ""}
                   onChange={event => change({ effective: event.target.value })} aria-describedby="pay-start-help" aria-invalid={!!problem} />
-              </div>
+              </FieldStack>
               <p id="pay-start-help" className="text-xs leading-4 text-muted-foreground min-[370px]:col-span-2">
                 Use the first day of a full pay period in Eastern time. {latest && (details.effective === latest.effective
                   ? "Saving on this date updates that period’s settings. Choose a later start to keep the current rate." : "Earlier pay periods keep their previous settings.")}

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -71,24 +72,24 @@ export function InstallationEvidence({ jobId }: { jobId: string }) {
           <DialogHeader><DialogTitle>Record work on site</DialogTitle>
             <DialogDescription>These dates determine when installments are due. Saving a date does not send an invoice or take a payment.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <FieldStack>
             <Label htmlFor="work-event">What happened?</Label>
-            <select id="work-event" value={entry.event} className={nativeSelect + ' min-w-0 text-base sm:text-sm'}
+            <select id="work-event" value={entry.event} className={nativeSelect}
               onChange={e => setEntry({ ...entry, event: e.target.value })}>
               <option value="">Choose an event</option>
               {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </select>
-          </div>
-          <div className="grid gap-1.5">
+          </FieldStack>
+          <FieldStack>
             <Label htmlFor="work-date">Actual date</Label>
             <Input type="date" id="work-date" max={today} value={entry.occurredOn}
               onChange={e => setEntry({ ...entry, occurredOn: e.target.value })} />
-          </div>
-          <div className="grid gap-1.5">
+          </FieldStack>
+          <FieldStack>
             <Label htmlFor="work-note">What did you confirm on site?</Label>
             <Textarea id="work-note" value={entry.note} maxLength={500}
               onChange={e => setEntry({ ...entry, note: e.target.value })} />
-          </div>
+          </FieldStack>
           {entry.revision !== (row?.revision ?? 0) && <p role="alert">The dates changed. Close this form and review them first.</p>}
           <DialogFooter>
             <Button variant="ghost" disabled={busy} onClick={() => setEntry(null)}>Cancel</Button>

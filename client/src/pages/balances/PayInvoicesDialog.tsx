@@ -7,11 +7,14 @@
 //  - while paying is switched off (OUTBOUND_ENABLED and BALANCES_PAYMENTS_ENABLED), only Validate is possible and
 //    the dialog says so; ?dryRun=true still forces Validate;
 //  - invoices with a payment whose result is not confirmed yet can't be picked until a refresh (A-BAL-06).
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Label } from '@/components/ui/label';
 import { StatusBadge } from '@/components/ds';
 import { ApiError } from '@/lib/api';
 import { formatCents, formatCentsOrDash } from '@shared/balances/money';
@@ -129,7 +132,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
   return (
     <div data-covers-bar="" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="pay-invoices-title" data-testid="pay-invoices-dialog">
       <div className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-xl border bg-card shadow-2xl">
-        <div className="flex items-start justify-between border-b border-border/50 p-6">
+        <div className="flex items-start justify-between border-b border-border/50 p-4 sm:p-6">
           <div>
             <h2 id="pay-invoices-title" className="text-xl font-bold text-foreground">Pay invoices</h2>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -137,12 +140,12 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
               {forceDryRun && <StatusBadge tone="warn" className="ml-2" testId="badge-dry-run">Dry run</StatusBadge>}
             </p>
           </div>
-          <button type="button" onClick={onClose} disabled={submitting} className="text-muted-foreground transition-colors hover:text-foreground" aria-label="Close" data-testid="pay-dialog-close">
-            <X className="h-5 w-5" />
-          </button>
+          <Button type="button" size="icon" variant="outline" onClick={onClose} disabled={submitting} className="size-8 shrink-0" aria-label="Close" data-testid="pay-dialog-close">
+            <X />
+          </Button>
         </div>
 
-        <div className="flex flex-col gap-6 p-6">
+        <div className="flex flex-col gap-4 p-4 sm:gap-6 sm:p-6">
           {!paymentsLive && (
             <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300" data-testid="pay-off-banner">
               Paying is switched off in ProTech OS. <strong>Validate</strong> walks the whole payment on {SITE_HOSTS[site.id]} without submitting it; nothing is charged.
@@ -152,42 +155,63 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
           <section>
             <h3 className="mb-1 text-sm font-semibold text-muted-foreground">Invoices ({selectedNumbers.length} selected)</h3>
             <p className="mb-3 text-xs text-muted-foreground">Pre-selected: every open invoice due through the 15th of next month.</p>
-            <div className="overflow-hidden rounded-lg border border-border/50">
-              <table className="w-full text-sm">
-                <thead className="border-b border-border/50 bg-muted/30">
-                  <tr>
-                    <th className="w-10 px-3 py-2 text-left" />
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Invoice #</th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Due</th>
-                    <th className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Balance</th>
+            <div className="overflow-x-auto rounded-lg border border-border/50">
+              {/* A single accessible invoice row per selection. On phones, the date
+                  sits below the identifier and the amount keeps its own column. */}
+              <table role="table" className="w-full text-sm max-sm:block">
+                <thead role="rowgroup" className="border-b border-border/50 bg-muted/30 max-sm:sr-only">
+                  <tr role="row">
+                    <th scope="col" className="w-10 px-3 py-2 text-left"><span className="sr-only">Pay</span></th>
+                    <th scope="col" className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Invoice #</th>
+                    <th scope="col" className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground">Due</th>
+                    <th scope="col" className="px-3 py-2 text-right text-xs font-semibold text-muted-foreground">Balance</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup" className="max-sm:block">
                   {invoices.map((inv) => {
                     const overdue = isPastDue(inv.dueDate);
                     const isBlocked = blocked.has(inv.invoiceNumber);
+                    const blockedId = isBlocked ? `payment-hold-${encodeURIComponent(inv.invoiceNumber)}` : undefined;
                     return (
-                      <tr key={inv.invoiceNumber} className={cn('border-b border-border/30 last:border-0', overdue && 'bg-destructive/5')}>
-                        <td className="px-3 py-2">
-                          <input
-                            type="checkbox"
-                            checked={checked.has(inv.invoiceNumber)}
-                            onChange={() => toggle(inv.invoiceNumber)}
-                            disabled={submitting || isBlocked}
-                            data-testid={`invoice-checkbox-${inv.invoiceNumber}`}
-                            aria-label={`Pay invoice ${inv.invoiceNumber}`}
-                          />
-                        </td>
-                        <td className="px-3 py-2 font-mono text-foreground">
-                          {inv.invoiceNumber}
-                          {isBlocked && <StatusBadge tone="warn" className="ml-2" testId={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</StatusBadge>}
-                        </td>
-                        <td className={cn('px-3 py-2 text-xs', overdue ? 'font-medium text-destructive' : 'text-muted-foreground')}>
-                          {inv.dueDate ?? '—'}
-                          {overdue && <StatusBadge tone="danger" className="ml-2">Past due</StatusBadge>}
-                        </td>
-                        <td className="px-3 py-2 text-right font-mono tabular-nums text-foreground">{formatCentsOrDash(inv.balanceCents)}</td>
-                      </tr>
+                      <Fragment key={inv.invoiceNumber}>
+                        <tr role="row" className={cn(
+                          'max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-2 max-sm:gap-y-0.5 max-sm:p-2',
+                          !isBlocked && 'border-b border-border/30 last:border-0',
+                          overdue && 'bg-destructive/5',
+                        )}>
+                          <td role="cell" className="sm:px-3 sm:py-2">
+                            <input
+                              type="checkbox"
+                              checked={checked.has(inv.invoiceNumber)}
+                              onChange={() => toggle(inv.invoiceNumber)}
+                              disabled={submitting || isBlocked}
+                              data-testid={`invoice-checkbox-${inv.invoiceNumber}`}
+                              aria-label={`Pay invoice ${inv.invoiceNumber}`}
+                              aria-describedby={blockedId}
+                            />
+                          </td>
+                          <td role="cell" className="min-w-0 font-mono text-foreground [overflow-wrap:anywhere] sm:px-3 sm:py-2">
+                            {inv.invoiceNumber}
+                          </td>
+                          <td role="cell" className={cn(
+                            'text-xs max-sm:col-span-2 max-sm:col-start-2 max-sm:row-start-2 sm:px-3 sm:py-2',
+                            overdue ? 'font-medium text-destructive' : 'text-muted-foreground',
+                          )}>
+                            <span className="sm:hidden" aria-hidden="true">Due </span>{inv.dueDate ?? '—'}
+                            {overdue && <StatusBadge tone="danger" className="ml-2">Past due</StatusBadge>}
+                          </td>
+                          <td role="cell" className="whitespace-nowrap text-right font-mono tabular-nums text-foreground max-sm:col-start-3 max-sm:row-start-1 sm:px-3 sm:py-2">
+                            {formatCentsOrDash(inv.balanceCents)}
+                          </td>
+                        </tr>
+                        {isBlocked && (
+                          <tr role="row" className={cn('border-b border-border/30 last:border-0 max-sm:block', overdue && 'bg-destructive/5')}>
+                            <td role="cell" colSpan={4} className="px-2 pb-2 max-sm:block sm:px-3">
+                              <StatusBadge id={blockedId} tone="warn" wrap testId={`blocked-${inv.invoiceNumber}`}>Payment unconfirmed — refresh first</StatusBadge>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>
@@ -253,10 +277,11 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
           )}
 
           {!creditCoversAll && (
-            <section>
-              <label htmlFor="cvv-input" className="mb-2 block text-sm font-semibold text-muted-foreground">CVV</label>
-              <input
+            <FieldStack>
+              <Label htmlFor="cvv-input">CVV</Label>
+              <Input
                 id="cvv-input"
+                aria-describedby="cvv-help"
                 type="password"
                 inputMode="numeric"
                 autoComplete="off"
@@ -264,13 +289,13 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                 value={cvv}
                 onChange={(e) => setCvv(e.target.value.replace(/\D/g, '').slice(0, 4))}
                 disabled={submitting}
-                className={cn('w-32 rounded-md border border-border/50 bg-background px-3 py-2 font-mono text-foreground focus:outline-none focus:ring-2 focus:ring-primary', cvv && !cvvValid && 'border-destructive')}
+                className="w-32"
                 placeholder="•••"
                 data-testid="cvv-input"
                 aria-invalid={!!cvv && !cvvValid}
               />
-              <p className="mt-1 text-xs text-muted-foreground">3 or 4 digits. Never saved.</p>
-            </section>
+              <p id="cvv-help" className="text-xs text-muted-foreground">3 or 4 digits. Never saved.</p>
+            </FieldStack>
           )}
 
           {result && (
@@ -331,7 +356,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
               {done || failed ? 'Close' : 'Cancel'}
             </Button>
             {!done && (
-              <Button onClick={() => void onSubmit()} disabled={!canSubmit || submitting} data-testid="pay-submit" className="flex-1 sm:flex-none">
+              <Button onClick={() => void onSubmit()} disabled={!canSubmit || submitting} data-testid="pay-submit" className="min-w-0 flex-1 whitespace-normal [overflow-wrap:anywhere] sm:flex-none">
                 {submitting ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

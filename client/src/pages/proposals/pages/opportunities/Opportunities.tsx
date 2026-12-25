@@ -1,7 +1,7 @@
 import { scrollPageTop } from '@/lib/scroll-page';
 import { PilotHeader } from '@/shell/PilotHeader';
 import { Button as KitButton } from '@/components/ui/button';
-import { Input as KitInput } from '@/components/ui/input';
+import { DirectorySearch } from '../../components/DirectoryTools';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -14,7 +14,7 @@ import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage 
 import { matchesOpportunity, opportunityRows, type OpportunityRow } from '@shared/proposals/opportunities';
 import type { Opportunity, Project } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, TestBadge, Select, useToast } from '../../components/ui';
+import { ButtonLink, Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, TestBadge, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { useCommand, useWs } from '../../lib/workspace';
@@ -78,14 +78,7 @@ export default function Opportunities() {
     <div className="stack-l opp-directory">
       <PilotHeader
         kind="opportunities"
-        search={
-          <div className="relative flex min-w-0 flex-1 items-center @container">
-            <Search className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" aria-hidden />
-            <KitInput type="search" aria-label="Search opportunities" placeholder="Search opportunities" className="peer min-w-0 pl-9 @max-[205px]:placeholder:text-transparent"
-              value={q} onChange={e => { setQ(e.target.value); scrollPageTop(); }} />
-            <span aria-hidden className="pointer-events-none absolute left-9 hidden text-sm text-ink-muted @max-[205px]:peer-placeholder-shown:block">Search</span>
-          </div>
-        }
+        search={<DirectorySearch label="Search opportunities" value={q} setValue={setQ} />}
         action={
           <KitButton size="sm" aria-label="New opportunity" onClick={() => setCreating(true)}>
             <Plus aria-hidden /> <span>New<span className="hidden md:inline"> opportunity</span></span>
@@ -138,9 +131,9 @@ export default function Opportunities() {
             title="No opportunities yet"
             action={
               !ws.clients.length && (
-                <Link className="btn" to="/clients?new=1">
+                <ButtonLink><Link to="/clients?new=1">
                   Add a client first
-                </Link>
+                </Link></ButtonLink>
               )
             }
           >
@@ -422,7 +415,7 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
           </Banner>
         )}
         {ws.clients.length === 0 ? (
-          <Banner kind="warn" action={<Link className="btn btn-s" to="/clients?new=1">Add client</Link>}>
+          <Banner kind="warn" action={<ButtonLink size="s"><Link to="/clients?new=1">Add client</Link></ButtonLink>}>
             Add a client before creating an opportunity.
           </Banner>
         ) : (
@@ -553,9 +546,9 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
           <>
             <div className="row-between">
               {client?.customerId ? (
-                <a className="btn btn-s" href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a>
+                <ButtonLink size="s"><a href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a></ButtonLink>
               ) : client ? (
-                <Link className="btn btn-s" to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link>
+                <ButtonLink size="s"><Link to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link></ButtonLink>
               ) : <span className="muted small">No linked client</span>}
               <Button size="s" variant="ghost" icon={<EditIcon aria-hidden />} aria-label="Edit opportunity" disabled={pending}
                 onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>

@@ -17,7 +17,7 @@ export function SlidingHighlight({ index, count }: { index: number; count: numbe
  * Variable-width or wrapped tab strips can't use a percentage offset. Keep their
  * background markers mounted so a second tap can start at the on-screen position
  * of the moving marker. Measure only at a selection change. Labels and hit boxes
- * remain stationary. GlassLens owns the entire effect on WebGL devices.
+ * remain stationary.
  */
 export function useSelectionTravel(node: HTMLElement | null, value: string | undefined) {
   const previous = useRef<HTMLElement | null>(null);
@@ -34,10 +34,24 @@ export function useSelectionTravel(node: HTMLElement | null, value: string | und
     if (!a.width || !a.height || !b.width || !b.height) return;
     const x = a.left - b.left + (a.width - b.width) / 2;
     const y = a.top - b.top + (a.height - b.height) / 2;
-    running.current = to.animate([
+    // Hold the final frame through a paint. Releasing it immediately can flash
+    // an earlier frame in WebKit. A permanent fill leaves an identity transform
+    // and an active stacking context after the animation has finished.
+    const motion = to.animate([
       { transform: `translate(${x}px, ${y}px) scale(${a.width / b.width}, ${a.height / b.height})` },
       { transform: 'none' },
-    ], { duration: iosMotion.centered.enter, easing: iosMotion.easeOut });
+    ], { duration: iosMotion.centered.enter, easing: iosMotion.easeOut, fill: 'forwards' });
+    running.current = motion;
+    motion.onfinish = () => {
+      requestAnimationFrame(() => {
+        if (running.current !== motion) return;
+        motion.cancel();
+        running.current = null;
+      });
+    };
   }, [node, value]);
-  useLayoutEffect(() => () => running.current?.cancel(), [node]);
+  useLayoutEffect(() => () => {
+    running.current?.cancel();
+    running.current = null;
+  }, [node]);
 }

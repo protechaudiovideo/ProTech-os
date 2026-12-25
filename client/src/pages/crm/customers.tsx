@@ -10,6 +10,8 @@ import { lazy, Suspense, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Building2, ChevronRight, ClipboardList, Copy, Home, Link2, Mail, MapPin, Phone, Plus, Trash2, UserRound } from 'lucide-react';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from './light-card';
 import { Input } from '@/components/ui/input';
@@ -198,32 +200,32 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
           </DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-name">Name</Label><Input id="c-name" required value={form.displayName} onChange={set('displayName')} placeholder="e.g. Smith Residence" data-testid="input-customer-name" /></div>
-            <div className="space-y-1.5">
-              <Label>Type</Label>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="c-name">Name</Label><Input id="c-name" required value={form.displayName} onChange={set('displayName')} placeholder="e.g. Smith Residence" data-testid="input-customer-name" /></FieldStack>
+            <FieldStack>
+              <Label htmlFor="c-kind">Type</Label>
               <Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as CustomerForm['kind'] })}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectTrigger id="c-kind"><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="residential">Residential</SelectItem><SelectItem value="commercial">Commercial</SelectItem></SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1.5"><Label htmlFor="c-company">Company</Label><Input id="c-company" value={form.companyName} onChange={set('companyName')} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={set('email')} data-testid="input-customer-email" /></div>
-            <div className="space-y-1.5"><Label htmlFor="c-phone">Phone</Label><Input id="c-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="c-mobile">Mobile</Label><Input id="c-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></div>
+            </FieldStack>
+            <FieldStack><Label htmlFor="c-company">Company</Label><Input id="c-company" value={form.companyName} onChange={set('companyName')} /></FieldStack>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="c-email">Email</Label><Input id="c-email" type="email" value={form.email} onChange={set('email')} data-testid="input-customer-email" /></FieldStack>
+            <FieldStack><Label htmlFor="c-phone">Phone</Label><Input id="c-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></FieldStack>
+            <FieldStack><Label htmlFor="c-mobile">Mobile</Label><Input id="c-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></FieldStack>
             {!existing && (
               <details className="sm:col-span-2">
-                <summary className="cursor-pointer py-2 text-sm font-medium">Add address{form.address1 && ' · ' + form.address1}</summary>
+                <DisclosureSummary>Add address{form.address1 && ' · ' + form.address1}</DisclosureSummary>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-addr">Address</Label><Input id="c-addr" value={form.address1} onChange={set('address1')} data-testid="input-customer-address" /></div>
-                <div className="space-y-1.5"><Label htmlFor="c-city">City</Label><Input id="c-city" value={form.city} onChange={set('city')} /></div>
+                <FieldStack className="sm:col-span-2"><Label htmlFor="c-addr">Address</Label><Input id="c-addr" value={form.address1} onChange={set('address1')} data-testid="input-customer-address" /></FieldStack>
+                <FieldStack><Label htmlFor="c-city">City</Label><Input id="c-city" value={form.city} onChange={set('city')} /></FieldStack>
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="space-y-1.5"><Label htmlFor="c-state">State</Label><Input id="c-state" value={form.state} onChange={set('state')} /></div>
-                  <div className="space-y-1.5"><Label htmlFor="c-zip">ZIP</Label><Input id="c-zip" value={form.postalCode} onChange={set('postalCode')} /></div>
+                  <FieldStack><Label htmlFor="c-state">State</Label><Input id="c-state" value={form.state} onChange={set('state')} /></FieldStack>
+                  <FieldStack><Label htmlFor="c-zip">ZIP</Label><Input id="c-zip" value={form.postalCode} onChange={set('postalCode')} /></FieldStack>
                 </div>
                 </div>
               </details>
             )}
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="c-notes">Notes</Label><Textarea id="c-notes" value={form.notes} onChange={set('notes')} rows={3} /></div>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="c-notes">Notes</Label><Textarea id="c-notes" value={form.notes} onChange={set('notes')} rows={3} /></FieldStack>
           </div>
           <DialogFooter className="max-md:sticky max-md:bottom-0 max-md:bg-surface max-md:py-2 max-md:pb-[max(env(safe-area-inset-bottom),0.5rem)]"><Button type="submit" data-testid="button-save-customer">{existing ? 'Save' : 'Add client'}</Button></DialogFooter>
         </form>
@@ -445,13 +447,13 @@ function PropertyDialog({ open, onOpenChange, customerId, onSaved }: { open: boo
           <DialogHeader><DialogTitle>Add an address</DialogTitle><DialogDescription>A home, office or job site for this client.</DialogDescription></DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-label">Label</Label><Input id="p-label" value={form.label} onChange={set('label')} placeholder="e.g. Shore house" /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-a1">Street</Label><Input id="p-a1" required value={form.address1} onChange={set('address1')} data-testid="input-property-address" /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="p-a2">Unit or suite</Label><Input id="p-a2" value={form.address2} onChange={set('address2')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="p-city">City</Label><Input id="p-city" value={form.city} onChange={set('city')} /></div>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="p-label">Label</Label><Input id="p-label" value={form.label} onChange={set('label')} placeholder="e.g. Shore house" /></FieldStack>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="p-a1">Street</Label><Input id="p-a1" required value={form.address1} onChange={set('address1')} data-testid="input-property-address" /></FieldStack>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="p-a2">Unit or suite</Label><Input id="p-a2" value={form.address2} onChange={set('address2')} /></FieldStack>
+            <FieldStack><Label htmlFor="p-city">City</Label><Input id="p-city" value={form.city} onChange={set('city')} /></FieldStack>
             <div className="grid grid-cols-2 gap-2">
-              <div className="space-y-1.5"><Label htmlFor="p-state">State</Label><Input id="p-state" value={form.state} onChange={set('state')} /></div>
-              <div className="space-y-1.5"><Label htmlFor="p-zip">ZIP</Label><Input id="p-zip" value={form.postalCode} onChange={set('postalCode')} /></div>
+              <FieldStack><Label htmlFor="p-state">State</Label><Input id="p-state" value={form.state} onChange={set('state')} /></FieldStack>
+              <FieldStack><Label htmlFor="p-zip">ZIP</Label><Input id="p-zip" value={form.postalCode} onChange={set('postalCode')} /></FieldStack>
             </div>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-save-property">Add address</Button></DialogFooter>
@@ -485,11 +487,11 @@ function ContactDialog({ open, onOpenChange, customerId, onSaved }: { open: bool
           <DialogHeader><DialogTitle>Add a contact</DialogTitle><DialogDescription>Add a spouse, office manager or builder for this client.</DialogDescription></DialogHeader>
           <div className="my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {error && <p className="text-sm text-destructive sm:col-span-2">{error}</p>}
-            <div className="space-y-1.5"><Label htmlFor="ct-name">Name</Label><Input id="ct-name" required value={form.name} onChange={set('name')} data-testid="input-contact-name" /></div>
-            <div className="space-y-1.5"><Label htmlFor="ct-role">Role</Label><Input id="ct-role" value={form.role} onChange={set('role')} /></div>
-            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="ct-email">Email</Label><Input id="ct-email" type="email" value={form.email} onChange={set('email')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ct-phone">Phone</Label><Input id="ct-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></div>
-            <div className="space-y-1.5"><Label htmlFor="ct-mobile">Mobile</Label><Input id="ct-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></div>
+            <FieldStack><Label htmlFor="ct-name">Name</Label><Input id="ct-name" required value={form.name} onChange={set('name')} data-testid="input-contact-name" /></FieldStack>
+            <FieldStack><Label htmlFor="ct-role">Role</Label><Input id="ct-role" value={form.role} onChange={set('role')} /></FieldStack>
+            <FieldStack className="sm:col-span-2"><Label htmlFor="ct-email">Email</Label><Input id="ct-email" type="email" value={form.email} onChange={set('email')} /></FieldStack>
+            <FieldStack><Label htmlFor="ct-phone">Phone</Label><Input id="ct-phone" type="tel" value={form.phone} onChange={setPhone('phone')} /></FieldStack>
+            <FieldStack><Label htmlFor="ct-mobile">Mobile</Label><Input id="ct-mobile" type="tel" value={form.mobile} onChange={setPhone('mobile')} /></FieldStack>
           </div>
           <DialogFooter><Button type="submit" data-testid="button-save-contact">Add contact</Button></DialogFooter>
         </form>
@@ -616,8 +618,8 @@ function CustomerLinkCard({ customerId }: { customerId: string }) {
         {url && (
           <div className="space-y-1.5">
             <div className="flex gap-2">
-              <Input readOnly value={url} onFocus={(e) => e.target.select()} data-testid="input-customer-link" />
-              <Button variant="outline" size="icon" aria-label="Copy" onClick={() => navigator.clipboard.writeText(url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
+              <Input readOnly aria-label="Private client link" value={url} onFocus={(e) => e.target.select()} data-testid="input-customer-link" />
+              <Button variant="outline" size="icon" className="shrink-0" aria-label="Copy" onClick={() => navigator.clipboard.writeText(url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
             </div>
             <p className="text-xs text-muted-foreground">Copy it now. It is shown only once. Nothing is sent to the client.</p>
           </div>

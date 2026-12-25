@@ -113,12 +113,12 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
                     onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`} aria-current={current}
                     data-testid={`button-show-floor-${i}`}>
                     <span className="w-4 shrink-0 text-label text-ink-muted">{i + 1}</span>
-                    <span className={cn('flex-1 truncate py-1.5 text-[14px]', current && 'font-semibold text-brand-ink')}>{f.name}</span>
+                    <span className={cn('flex-1 truncate py-1.5 text-[14px]', current && 'text-brand-ink')}>{f.name}</span>
                   </button>
                 ) : (
                   <>
                     <button type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</button>
-                    <input className={cn('min-w-0 flex-1 bg-transparent py-1.5 text-[14px] outline-none', current && 'font-semibold text-brand-ink')} value={f.name} aria-label="Floor name"
+                    <Input className={cn('h-8 flex-1 px-2', current && 'text-brand-ink')} value={f.name} aria-label="Floor name"
                       onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
                       data-testid={`input-floor-name-${i}`} />
                   </>
@@ -168,7 +168,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
           <DialogTitle>Rename floor</DialogTitle>
           {renaming && (
             <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); saveFloorName(); }}>
-              <Input autoFocus aria-label="Floor name" className="text-[16px] md:text-[16px]" maxLength={120} value={renaming.name}
+              <Input autoFocus aria-label="Floor name" maxLength={120} value={renaming.name}
                 onChange={(e) => setRenaming({ ...renaming, name: e.target.value })}
                 data-testid={`input-floor-name-${renamingIndex}`} />
               <DialogFooter>
@@ -203,7 +203,7 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         </button>
         {id && !readOnly ? (
-          <input className="min-w-0 flex-1 bg-transparent text-[14px] font-semibold outline-none" value={name} autoFocus={autoFocus} aria-label="Room name"
+          <Input className="h-8 flex-1 px-2" value={name} autoFocus={autoFocus} aria-label="Room name"
             onFocus={(e) => { ed.setSel({ room: id }); if (autoFocus) e.target.select(); }}
             onChange={(e) => ed.mutate((p) => { const r = p.rooms.find((x) => x.id === id); if (r) r.name = e.target.value; })} data-testid="input-room-name" />
         ) : (

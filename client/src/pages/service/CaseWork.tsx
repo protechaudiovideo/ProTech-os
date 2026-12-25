@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
 import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
@@ -266,7 +267,7 @@ function ReturnDialog({
     if (saved) close();
   };
   const field = (key: keyof typeof fields, label: string) => (
-    <div className="grid min-w-0 gap-1.5">
+    <FieldStack>
       <Label htmlFor={'return-' + key}>{label}</Label>
       <Input
         id={'return-' + key}
@@ -274,7 +275,7 @@ function ReturnDialog({
         value={fields[key]}
         onChange={(e) => setFields({ ...fields, [key]: e.target.value })}
       />
-    </div>
+    </FieldStack>
   );
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
@@ -294,7 +295,7 @@ function ReturnDialog({
             </p>
           )}
           {stage === 'start' && (
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="return-unit">Installed unit</Label>
               <select
                 id="return-unit"
@@ -314,10 +315,10 @@ function ReturnDialog({
               ) : available?.length === 0 ? (
                 <p>No other active units for this project.</p>
               ) : null}
-            </div>
+            </FieldStack>
           )}
           {stage === 'credit' && (
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="return-credit">Credit status</Label>
               <select
                 id="return-credit"
@@ -330,10 +331,10 @@ function ReturnDialog({
                 <option value="received">Credit received</option>
                 <option value="not_required">No credit required</option>
               </select>
-            </div>
+            </FieldStack>
           )}
           {stage !== 'start' && stage !== 'credit' && (
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="return-date">Completed on</Label>
               <Input
                 id="return-date"
@@ -342,7 +343,7 @@ function ReturnDialog({
                 max={todayYmd()}
                 onChange={(e) => setDay(e.target.value)}
               />
-            </div>
+            </FieldStack>
           )}
           {stage === 'installed' && (
             <>

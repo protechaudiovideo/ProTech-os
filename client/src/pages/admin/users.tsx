@@ -356,19 +356,31 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
           <div className="min-h-0 space-y-2">
             <Input type="search" aria-label="Filter apps" placeholder="Find an app" value={search} onChange={e => setSearch(e.target.value)} />
             <p className="text-xs text-muted-foreground">{Object.values(draft).filter(v => v !== 'role').length} individual overrides</p>
-            <div className="max-h-[45dvh] space-y-2 overflow-y-auto overscroll-contain px-1 py-1">
-            {MODULES.filter(m => m.name.toLowerCase().includes(search.trim().toLowerCase())).map((m) => (
-              <div key={m.key} className="flex items-center justify-between gap-3">
-                <span className="text-sm">{m.name}</span>
-                <Select value={draft[m.key]} onValueChange={(v) => setDraft({ ...draft, [m.key]: v as AccessLevel | 'role' })}>
-                  <SelectTrigger aria-label={`${m.name} access`} className="h-auto min-h-10 w-48 max-w-[60%] whitespace-normal [&>span]:line-clamp-none" data-testid={`select-override-${m.key}`}><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="role">Same as role ({LEVEL_NAMES[role?.permissions[m.key] ?? 'none']})</SelectItem>
-                    {ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </div>
-            ))}
+            <div className="max-h-[45dvh] space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1 sm:space-y-2">
+              {MODULES.filter(m => m.name.toLowerCase().includes(search.trim().toLowerCase())).map((m) => {
+                const selected = draft[m.key];
+                const inherited = LEVEL_NAMES[role?.permissions[m.key] ?? 'none'];
+                const roleOption = `Same as role (${inherited})`;
+                return (
+                  <div key={m.key} className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{m.name}</span>
+                    <Select value={selected} onValueChange={(v) => setDraft({ ...draft, [m.key]: v as AccessLevel | 'role' })}>
+                      <SelectTrigger
+                        aria-label={`${m.name} access`}
+                        aria-description={selected === 'role' ? roleOption : LEVEL_NAMES[selected]}
+                        className="w-40 max-w-[65%] shrink-0"
+                        data-testid={`select-override-${m.key}`}
+                      >
+                        <SelectValue>{selected === 'role' ? `Role · ${inherited}` : LEVEL_NAMES[selected]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="role">{roleOption}</SelectItem>
+                        {ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

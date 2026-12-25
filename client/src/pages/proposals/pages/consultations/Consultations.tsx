@@ -173,7 +173,7 @@ function AddConsultationDialog({ onClose }: { onClose: () => void }) {
         )}
         {mode === 'upload' && (
           <Field label="Recording" hint="mp3, m4a, wav, webm, ogg or flac, up to 4 MB. For longer recordings use a link or paste the transcript.">
-            {(p) => <input {...p} ref={fileRef} type="file" accept="audio/*" className="input" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
+            {(p) => <Input {...p} ref={fileRef} type="file" accept="audio/*" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />}
           </Field>
         )}
         {mode === 'link' && (

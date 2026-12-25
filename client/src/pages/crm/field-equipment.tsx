@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
 import { formatCents } from '@shared/proposals/money';
 import { Button } from '@/components/ui/button';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { get } from '@/lib/api';
@@ -39,8 +40,10 @@ export function FieldEquipment({ jobId, items, onChange }: {
   }
   return (
     <div className="space-y-2">
-      <Label htmlFor="field-catalog">Equipment (optional)</Label>
-      <Input id="field-catalog" maxLength={120} type="search" className="h-11" placeholder="Search by name, model or SKU" value={search} onChange={e => setSearch(e.target.value)} />
+      <FieldStack>
+        <Label htmlFor="field-catalog">Equipment (optional)</Label>
+        <Input id="field-catalog" maxLength={120} type="search" placeholder="Search by name, model or SKU" value={search} onChange={e => setSearch(e.target.value)} />
+      </FieldStack>
       {search.trim().length >= 2 && (
         <div className="text-sm text-muted-foreground" aria-live="polite">
           {term !== search.trim() || catalog.isPending ? 'Searching…' : catalog.isError ? 'Unable to search the catalog. Try again.' :
@@ -68,9 +71,9 @@ export function FieldEquipment({ jobId, items, onChange }: {
               <span className="block text-[13px] font-normal text-muted-foreground">{formatCents(item.product.priceCents)} each</span>
             </div>
             <Label className="flex shrink-0 items-center gap-2 text-[13px]">Qty
-              <Input className="h-11 w-14 px-2" aria-label={`Quantity for ${item.product.name}`} inputMode="numeric" value={item.quantity} onChange={e => update(item, { quantity: e.target.value })} />
+              <Input className="w-14 px-2" aria-label={`Quantity for ${item.product.name}`} inputMode="numeric" value={item.quantity} onChange={e => update(item, { quantity: e.target.value })} />
             </Label>
-            <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Remove ${item.product.name}`} onClick={() => onChange(items.filter(row => row !== item))}><Trash2 /></Button>
+            <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Remove ${item.product.name}`} onClick={() => onChange(items.filter(row => row !== item))}><Trash2 /></Button>
           </div>
           {!validItem(item) && <p className="text-[13px] text-destructive">Enter a whole quantity from 1 to 999.</p>}
         </div>

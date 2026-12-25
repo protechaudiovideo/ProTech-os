@@ -2,7 +2,7 @@ import { revealCrmControl } from './crm-sections';
 // Phase 2 workflows in the browser: customers, timeline, pipeline, follow-ups, customer link, review list.
 import { expect, test } from '@playwright/test';
 import { login } from './login';
-import { openSection } from './nav';
+import { openSection, revealSection } from './nav';
 
 const today = () => {
   const d = new Date();
@@ -108,13 +108,14 @@ test('admins manage the customer link; the customer opens it without logging in'
   await outsider.close();
 });
 
-test('the review list is for Customers "manage"; D-Tools is gone from Customers (D-51)', async ({ page, isMobile }) => {
+test('the review list is for Customers "manage"; D-Tools is gone from Customers (D-51)', async ({ page }) => {
   await login(page, 'pm@e2e.test'); // Customers: edit
   await page.goto('/crm/review');
   await expect(page.getByTestId('text-not-found')).toBeVisible();
   await page.goto('/customers');
   await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
-  if (!isMobile) await expect(page.getByTestId('tab-crm-projects')).toHaveText('Projects'); // phones: in the bar's More
+  await expect(await revealSection(page, 'tab-crm-projects')).toHaveText('Projects');
+  await expect(page.getByTestId('tab-crm-review')).toHaveCount(0);
 
   await page.context().clearCookies();
   await login(page, 'admin@e2e.test');

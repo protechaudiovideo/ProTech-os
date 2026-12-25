@@ -6,6 +6,7 @@ import { PenLine, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { ApiError, get, post } from '@/lib/api';
 import { SignatureDialog } from '@/pages/sign/components/signature-dialog';
@@ -56,10 +57,10 @@ export function AcceptAndSign({ what, defaultName, summary, onAccept, onSigned }
   return (
     <div className="space-y-4" data-testid="panel-accept-sign">
       <div className="rounded-lg bg-muted/60 p-3 text-sm">{summary}</div>
-      <div className="space-y-1.5">
+      <FieldStack>
         <Label htmlFor="signer-name">Your full name</Label>
-        <Input id="signer-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} className="h-11 text-base" data-testid="input-signer-name" />
-      </div>
+        <Input id="signer-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" maxLength={120} data-testid="input-signer-name" />
+      </FieldStack>
       <div className="space-y-1.5">
         <Label>Signature</Label>
         {signature ? (

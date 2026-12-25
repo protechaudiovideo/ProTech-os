@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { formatCents } from '@shared/proposals/money';
-import { Banner, Button } from '../ui';
+import { ButtonLink, Banner, Button } from '../ui';
 import { ApiError, errorMessage } from '../../lib/api';
 import { osFetch, type HandoffView } from '../../lib/osApi';
 import './protech-os.css';
@@ -108,7 +108,7 @@ export function HandoffPanel({ projectId, query: q, onQuote = false }: { project
         <>
           <Comparison handoff={h} />
           <div className="row">
-            {!onQuote && q.data?.canOpenJob && <a className="btn btn-s" href={`/projects/${h.coreProjectId}`} data-testid="link-project-job"><ExternalLink aria-hidden /> Open the job</a>}
+            {!onQuote && q.data?.canOpenJob && <ButtonLink size="s"><a href={`/projects/${h.coreProjectId}`} data-testid="link-project-job"><ExternalLink aria-hidden /> Open the job</a></ButtonLink>}
             <Button size="s" onClick={() => void q.refetch()}>Refresh list</Button>
           </div>
           <table className="os-milestones" data-testid="table-milestones">

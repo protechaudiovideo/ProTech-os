@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clipboard, KeyRound, Plug, ShieldCheck, Trash2, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { formatInstant } from '@shared/proposals/dates';
-import { Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, Input, Loading, PageHeader, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, Input, Loading, PageHeader, Select, useToast } from '../../components/ui';
 import { apiFetch, errorMessage } from '../../lib/api';
 import './agents.css';
 
@@ -174,9 +174,9 @@ export default function AgentConnections() {
             <KeyRound size={16} aria-hidden /> Agent tokens
           </h2>
           {isAdmin && (
-            <a className="btn btn-primary btn-s" href="/admin/tokens">
+            <ButtonLink variant="primary" size="s"><a href="/admin/tokens">
               Open bot tokens
-            </a>
+            </a></ButtonLink>
           )}
         </div>
         <div className="card-body stack small">
@@ -193,12 +193,12 @@ export default function AgentConnections() {
         </div>
         <div className="card-body stack">
           <p className="small">Store the token in an environment variable (never paste it into a chat or commit it), then add the server:</p>
-          <label className="field-label">Client
-            <select className="input" value={clientKind} onChange={e => setClientKind(e.target.value)}>
+          <label className="field-label grid min-w-0 gap-1.5">Client
+            <Select value={clientKind} onChange={e => setClientKind(e.target.value)}>
               <option>Claude Code</option>
               <option>Codex CLI</option>
               <option>REST</option>
-            </select>
+            </Select>
           </label>
           <CopyBlock text={clientKind === 'Claude Code' ? claudeCmd : clientKind === 'Codex CLI' ? codexToml : curlEx} label={clientKind + ' example'} />
           <Banner kind="warn" title="ChatGPT connectors and other OAuth-only clients">

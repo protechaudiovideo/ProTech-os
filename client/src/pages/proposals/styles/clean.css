@@ -31,46 +31,37 @@
   gap: 6px;
 }
 
-/* ---------- Segmented bar: one row, scrolls sideways when narrow, small counts ---------- */
-.fl-root.fl-in-shell .seg {
-  flex-wrap: nowrap;
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border: 0;
-  border-radius: var(--radius);
-  padding: 2px;
-  gap: 0;
+/* Responsive labels only. The shared Segmented component owns the track and motion. */
+.fl-root .seg-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--control-gap);
 }
-.fl-root.fl-in-shell .seg::-webkit-scrollbar {
-  display: none;
-}
-.fl-root.fl-in-shell .seg button {
-  flex: 1 0 auto;
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--fl-ink-2);
-}
-.fl-root.fl-in-shell .seg button[aria-pressed='true'] {
-  font-weight: 600;
-  color: hsl(var(--brand-ink));
-  background: hsl(var(--brand-soft));
-  box-shadow: none;
-}
-.fl-root.fl-in-shell .seg .seg-count {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--fl-ink-3);
+.fl-root .seg-count {
   font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 14px;
+}
+.fl-root .dir-controls .seg-bar {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+@media (max-width: 520px) {
+  .fl-root .dir-controls .seg-bar button {
+    padding-inline: 3px;
+    min-height: 36px;
+  }
+  .fl-root .seg-summary {
+    flex-direction: column;
+    gap: 0;
+    line-height: 16px;
+  }
 }
 
-/* ---------- Tabs ---------- */
-.fl-root.fl-in-shell .tab {
-  padding: 8px 12px;
+@media (max-width: 355px) {
+  .fl-root .dir-controls .seg-bar button {
+    padding-inline: 2px;
+  }
 }
 
 /* ---------- Overview ---------- */
@@ -117,6 +108,30 @@
   }
 }
 
+/* A narrow desktop window can have less room than a phone layout once the sidebar is open.
+   Let proposal titles wrap before they push Valid until and Total off the table. */
+.fl-root.fl-in-shell .table-wrap:has(> .dir-table) {
+  container: proposal-directory / inline-size;
+}
+@media (min-width: 768px) {
+  @container proposal-directory (max-width: 760px) {
+    .fl-root.fl-in-shell .card.table-wrap table.dir-table :is(th, td) {
+      padding-inline: 7px;
+    }
+    .fl-root.fl-in-shell .dir-table .dir-title,
+    .fl-root.fl-in-shell .dir-table .dir-client {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .fl-root.fl-in-shell .dir-table .dir-title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+    }
+  }
+}
+
 /* ---------- Opportunities board ---------- */
 .fl-root.fl-in-shell .board-col-head {
   padding: 10px 12px 6px;
@@ -140,14 +155,7 @@
   gap: 6px;
 }
 
-/* ---------- Touch screens: 34px tabs (the ProTech OS touch minimum; buttons: kit.css), 32px segments ---------- */
 @media (pointer: coarse) {
-  .fl-root.fl-in-shell .tab {
-    min-height: 34px;
-  }
-  .fl-root.fl-in-shell .seg button {
-    min-height: 32px;
-  }
   /* A table's row link reads as a plain line but keeps a 32px tap target (padding the line does not take up). */
   .fl-root.fl-in-shell .table a.rowlink,
   .fl-root.fl-in-shell .table td > a:first-child {
@@ -161,9 +169,6 @@
 @media (max-width: 767px) {
   .fl-root.fl-in-shell .stack-l {
     gap: 12px;
-  }
-  .fl-root.fl-in-shell .seg button {
-    padding: 0 8px;
   }
 
   .fl-root.fl-in-shell .qe {
@@ -209,13 +214,8 @@
     flex-basis: 100%;
   }
   .fl-root.fl-in-shell .dir-sort {
-    min-height: 32px;
     margin-left: auto;
-    padding: 0 22px 0 6px;
-    border-color: transparent;
-    background-color: transparent;
-    color: var(--fl-ink-2);
-    text-align: right;
+    max-width: 54%;
   }
 
   /* Phone rows (tables as cards): tighter, the name in full (up to two lines), quiet status text. */
@@ -278,29 +278,18 @@
 @media (max-width: 767px) {
   .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    overflow: visible;
-    mask-image: none;
-    gap: 4px;
+    grid-template-columns: .85fr 1.2fr .95fr;
   }
   .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab {
     white-space: normal;
-    justify-content: center;
-    padding: 6px 3px;
-    min-height: 40px;
+    padding: 3px;
     line-height: 17px;
     text-align: center;
+    min-height: 40px;
   }
   .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab svg { display: none; }
-  .fl-root.fl-in-shell .dir-controls .seg-bar:is([aria-label="Status filter"], [aria-label="Stage filter"]) {
-    flex-wrap: wrap;
-    gap: 3px;
-    overflow: visible;
-  }
-  .fl-root.fl-in-shell .dir-controls .seg-bar:is([aria-label="Status filter"], [aria-label="Stage filter"]) button { min-height: 36px; }
 }
 
-/* Give the five proposal status choices balanced rows on compact screens. */
 .fl-root.fl-in-shell .quote-controls .dir-versions {
   min-height: 36px;
   cursor: pointer;
@@ -309,23 +298,6 @@
   width: 17px;
   height: 17px;
   accent-color: var(--fl-primary);
-}
-@media (max-width: 520px) {
-  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] button {
-    grid-column: span 2;
-    min-height: 40px;
-    padding-inline: 3px;
-    white-space: normal;
-    flex-wrap: wrap;
-  }
-  .fl-root.fl-in-shell .quote-controls .seg-bar[aria-label="Status filter"] button:nth-child(n+4) {
-    grid-column: span 3;
-  }
-  .fl-root.fl-in-shell .quote-controls .dir-tools :is(.dir-versions, .dir-sort, .input) { min-height: 44px; }
 }
 
 /* Compact tablet directories keep all six fields available beside the sidebar. */

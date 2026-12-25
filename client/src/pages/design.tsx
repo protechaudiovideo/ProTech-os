@@ -1,3 +1,5 @@
+import { ReplyField } from '@/components/ui/reply-field';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { FieldStack } from '@/components/ui/field-stack';
 import { BoardPreview, CardPreview, CatalogMenu, Section, StylePreview } from './design/catalog';
@@ -89,6 +91,8 @@ function Specimen({ label, children, className }: { label: string; children: Rea
 
 export function DesignPage() {
   const { toast } = useToast();
+  const [reply, setReply] = useState('');
+  const [exampleAnswer, setExampleAnswer] = useState('');
   const [preview, setPreview] = useState<'light' | 'dark'>(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
   const [status, setStatus] = useState<'active' | 'delivered' | 'returns'>('active');
   const [filter, setFilter] = useState<string | null>(null);
@@ -259,7 +263,7 @@ export function DesignPage() {
                 </AlertDialog>
               </div>
             </Specimen>
-            <Specimen label="Fields: input, select, native select, text area">
+            <Specimen label="Text, choices, notes and replies">
               <div className="grid max-w-sm gap-2">
                 <Input placeholder="Package name" aria-label="Package name" />
                 <Select defaultValue="shop">
@@ -269,11 +273,20 @@ export function DesignPage() {
                     <SelectItem value="truck">Truck 2</SelectItem>
                   </SelectContent>
                 </Select>
-                <select aria-label="Leave type" className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm" defaultValue="pto">
+                <select aria-label="Leave type" className={nativeSelectClass} defaultValue="pto">
                   <option value="pto">PTO</option>
                   <option value="sick">Sick</option>
                 </select>
                 <Textarea placeholder="Notes" aria-label="Notes" />
+                <ReplyField
+                  value={reply} onChange={setReply}
+                  label="Your answer" sendLabel="Preview answer"
+                  onSend={answer => { setExampleAnswer(answer); setReply(''); }}
+                  inputTestId="design-reply"
+                />
+                <p role="status" className="text-small text-ink-muted [overflow-wrap:anywhere]">
+                  {exampleAnswer ? <>Preview · {exampleAnswer}</> : 'Try a reply here. Nothing is sent.'}
+                </p>
               </div>
             </Specimen>
             <Specimen label="Choices: checkbox, switch, radio">
@@ -486,7 +499,7 @@ export function DesignPage() {
                 {['Packages', 'Returns', 'History'].map(name => <DropdownMenuItem key={name} onSelect={() => setSection(name)} aria-current={section === name ? 'page' : undefined}>{name}</DropdownMenuItem>)}
               </DropdownMenuContent>
             </DropdownMenu>
-            <SearchSurface><input type="search" className="px-3" aria-label="Sample search" placeholder="Search" /></SearchSurface>
+            <SearchSurface><Input type="search" variant="embedded" className="px-3" aria-label="Sample search" placeholder="Search" /></SearchSurface>
             <Button onClick={say('Add package')} aria-label="Add package" data-testid="design-fab"><Plus /></Button>
           </div>
         </Section>

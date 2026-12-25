@@ -5,7 +5,6 @@ import * as ToastPrimitives from '@radix-ui/react-toast';
 import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
-import { GlassLayer, GlassSurfaceLayer, surfaceHostProps, useGlassHost } from '@/components/ui/glass';
 
 const ToastProvider = ToastPrimitives.Provider;
 
@@ -40,23 +39,19 @@ const toastVariants = cva(
   },
 );
 
-// Liquid Glass (D-46): a toast is the frosted glass surface; a destructive one is tinted glass in its red.
 const Toast = React.forwardRef<
   React.ElementRef<typeof ToastPrimitives.Root>,
   React.ComponentPropsWithoutRef<typeof ToastPrimitives.Root> &
     VariantProps<typeof toastVariants>
 >(({ className, variant, children, style, ...props }, ref) => {
-  const { on, ref: setRef } = useGlassHost<HTMLLIElement>(true, ref);
-  const tinted = variant === 'destructive';
   const toastStyle = { ...motionStyle('centered'), ...style };
   return (
     <ToastPrimitives.Root
-      ref={setRef}
+      ref={ref}
       className={cn(toastVariants({ variant }), className)}
-      {...(tinted ? (on ? { 'data-glass-host': '', style: toastStyle } : { style: toastStyle }) : surfaceHostProps(on, toastStyle))}
+      style={toastStyle}
       {...props}
     >
-      {on && (tinted ? <GlassLayer material="tinted" swell={false} pull={false} /> : <GlassSurfaceLayer shadow={false} />)}
       {children}
     </ToastPrimitives.Root>
   );

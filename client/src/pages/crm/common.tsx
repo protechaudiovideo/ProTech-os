@@ -1,11 +1,14 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { useEffect, useState } from 'react';
 import { useIsPhone } from '@/components/ds/use-phone';
-import { ChevronLeft, ChevronRight, Users, Columns3, CalendarCheck } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ChevronDown, Users, Columns3, CalendarCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
-import { ModuleTabs, type ModuleTab } from '@/components/page-chrome';
+import { ModuleTabs, TabStripNav, type ModuleTab } from '@/components/page-chrome';
+import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { useSelectionTravel } from '@/components/ui/sliding-highlight';
+import { cn } from '@/lib/utils';
 
 export interface CustomerRow {
   id: string; kind: 'residential' | 'commercial'; displayName: string; email: string | null; phone: string | null; mobile: string | null;
@@ -115,44 +118,84 @@ export function useDebounced<T>(value: T, ms = 250) {
   return v;
 }
 
-/** Preserve the regular strip on desktop. On a phone keep two common sections and
- * expose the active secondary section by name, including when entered via URL. */
-export function PhoneSections<T extends string>({ label, tabs, current, choose, prefix }: {
+/** These sections use URL-aware page navigation. Keep the first two destinations
+ * visible on phones and expose the active secondary section even on a deep link. */
+export function HubSections<T extends string>({ label, tabs, current, choose, prefix }: {
   label: string;
   tabs: { key: T; label: string; show: boolean; count?: number | null }[];
   current: T;
   choose: (key: T) => void;
   prefix: string;
 }) {
+  const phone = useIsPhone();
+  const [track, setTrack] = useState<HTMLDivElement | null>(null);
+  useSelectionTravel(track, current);
   const visible = tabs.filter(t => t.show);
-  const rest = visible.slice(2);
+  // The shared strip follows a phone or touch selection. Also reveal a deep
+  // link on a narrow desktop, moving only the row and never the document.
+  useEffect(() => {
+    if (phone || !track) return;
+    const strip = track.parentElement;
+    const selected = track.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!strip || !selected || strip.scrollWidth <= strip.clientWidth) return;
+    const rect = selected.getBoundingClientRect();
+    const bounds = strip.getBoundingClientRect();
+    if (rect.left < bounds.left || rect.right > bounds.right) {
+      strip.scrollLeft += rect.left - bounds.left - (bounds.width - rect.width) / 2;
+    }
+  }, [current, phone, track, visible.length]);
+  const rest = phone ? visible.slice(2) : [];
   const active = rest.find(t => t.key === current);
-  const button = (t: typeof visible[number]) => (
-    <button key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
-      className="min-h-11 rounded-lg px-1 text-sm font-medium text-ink-muted aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
-      data-testid={prefix + t.key} onClick={() => choose(t.key)}>
-      {t.label}{t.count != null && <span className="ml-1 text-xs">{t.count}</span>}
-    </button>
+  const control = cn(choiceLabel, 'relative inline-flex min-h-8 items-center justify-center gap-1 px-1.5 text-ink-muted hover:text-ink aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
+    phone ? 'min-w-0 whitespace-normal px-1' : 'flex-auto');
+  const marker = (selected: boolean) => (
+    <span aria-hidden data-glass-highlight={selected ? '' : undefined}
+      className={cn('pointer-events-none absolute inset-0 rounded-[inherit]', choiceMarker, !selected && 'invisible')} />
+  );
+  const name = (t: typeof visible[number]) => (
+    <span className="relative z-20">
+      {t.label}{t.count != null && <span className="ml-1 text-xs tabular-nums text-ink-muted">{t.count}</span>}
+    </span>
   );
   return (
-    <nav aria-label={label} className="mb-3 grid grid-cols-3 gap-1 border-b pb-1">
-      {visible.slice(0, 2).map(button)}
-      {!!rest.length && (
-        <details className="group col-start-3 row-start-1 open:contents">
-          <summary data-testid="crm-more-sections" className="col-start-3 row-start-1 cursor-pointer self-stretch rounded-lg px-1 py-3 text-center text-sm font-medium aria-[current=page]:bg-brand-soft aria-[current=page]:text-brand"
-            aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
-            {active?.label ?? 'More'}
-          </summary>
-          <div className="col-span-3 hidden grid-cols-2 gap-1 rounded-lg border p-1 group-open:grid" onClick={e => {
-            if (!(e.target as HTMLElement).closest('button')) return;
-            const panel = e.currentTarget.closest('details');
-            if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
-          }}>
-            {rest.map(button)}
-          </div>
-        </details>
-      )}
-    </nav>
+    <TabStripNav activeKey={current} aria-label={label} className={phone ? 'mb-3' : 'mb-5 overflow-x-auto'}>
+      <div ref={setTrack} className={cn('relative isolate', choiceTrack,
+        !phone ? 'flex w-max min-w-full' : rest.length ? 'grid grid-cols-3' : 'grid grid-flow-col auto-cols-fr')}>
+        {(phone ? visible.slice(0, 2) : visible).map((t, index) => (
+          <button key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
+            className={cn(control, !!rest.length && 'z-10 row-start-1 self-start', !!rest.length && (index === 0 ? 'col-start-1' : 'col-start-2'))}
+            data-testid={prefix + t.key} onClick={() => choose(t.key)}>
+            {marker(current === t.key)}
+            {name(t)}
+          </button>
+        ))}
+        {/* WebKit keeps the anonymous details content in one grid cell. Span
+            the disclosure itself across the row and align just its trigger. */}
+        {!!rest.length && (
+          <details className="group col-span-full row-start-1 min-w-0">
+            <summary data-testid="crm-more-sections" className={cn(control, 'ml-auto flex w-1/3 cursor-pointer text-center [&::-webkit-details-marker]:hidden')}
+              aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
+              {marker(!!active)}
+              <span className="relative z-20">{active?.label ?? 'More'}</span>
+              <ChevronDown aria-hidden className="relative z-20 size-3.5 shrink-0 motion-safe:transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="grid grid-cols-2 gap-1 p-1">
+              {rest.map(t => (
+                <Button key={t.key} type="button" variant={current === t.key ? 'outline' : 'ghost'}
+                  className="min-w-0 whitespace-normal px-1" aria-current={current === t.key ? 'page' : undefined}
+                  data-testid={prefix + t.key} onClick={event => {
+                    const panel = event.currentTarget.closest('details');
+                    if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
+                    choose(t.key);
+                  }}>
+                  {name(t)}
+                </Button>
+              ))}
+            </div>
+          </details>
+        )}
+      </div>
+    </TabStripNav>
   );
 }
 
@@ -160,8 +203,10 @@ export function ExtraActions({ children }: { children: React.ReactNode }) {
   const phone = useIsPhone();
   if (!phone) return <>{children}</>;
   return (
-    <details className="col-span-2 open:w-full [&:has(>div:empty)]:hidden">
-      <summary data-testid="crm-more-actions" className="min-h-11 cursor-pointer rounded-lg bg-surface-sunk px-3 py-3 text-center text-sm font-medium">Actions</summary>
+    <details className="group col-span-2 open:w-full [&:has(>div:empty)]:hidden">
+      <Button asChild variant="outline" className="w-full cursor-pointer [&::-webkit-details-marker]:hidden">
+        <summary data-testid="crm-more-actions">Actions <ChevronDown aria-hidden className="motion-safe:transition-transform group-open:rotate-180" /></summary>
+      </Button>
       <div className="mt-1 grid grid-cols-2 gap-2 [&_:is(a,button)]:min-h-11! [&_:is(a,button)]:whitespace-normal">{children}</div>
     </details>
   );

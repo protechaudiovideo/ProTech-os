@@ -30,6 +30,8 @@
   .mobile-hide-scrollbar::-webkit-scrollbar { display: none; }
 }
 
+.project-toolbar { left: calc((100% + var(--os-pane-start, 0px)) / 2); }
+
 /* Keep both toolbars at the same safe-area and keyboard offset. Never
    animate bottom or leave an outgoing edit control above the search bar. */
 @media (prefers-reduced-motion: no-preference) {

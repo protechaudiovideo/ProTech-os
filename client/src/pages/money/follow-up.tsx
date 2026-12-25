@@ -3,6 +3,7 @@ import type { FollowUpHold } from '@shared/money';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { put } from '@/lib/api';
 import { longDay, nativeSelect, todayYmd, useAct } from './common';
@@ -38,20 +39,20 @@ export function FollowUpControl({ subject, id, hold, pending }: Props) {
           <DialogHeader><DialogTitle>Invoice reminders</DialogTitle>
             <DialogDescription>Saving only changes future reminders. Pending payments and payment disputes pause them automatically.</DialogDescription>
           </DialogHeader>
-          <div className="grid gap-1.5">
+          <FieldStack>
             <Label htmlFor="reminder-reason">Client follow-up</Label>
-            <select id="reminder-reason" className={nativeSelect + ' text-base sm:text-sm'} value={reason} onChange={e => setReason(e.target.value)}>
+            <select id="reminder-reason" className={nativeSelect} value={reason} onChange={e => setReason(e.target.value)}>
               <option value="">Choose a reason</option>
               <option value="promise">Payment promised</option>
               <option value="reply">Client replied</option>
               <option value="dispute">Dispute</option>
               {active && <option value="resume">Clear this pause</option>}
             </select>
-          </div>
-          {reason === 'promise' && <div className="grid gap-1.5">
+          </FieldStack>
+          {reason === 'promise' && <FieldStack>
             <Label htmlFor="reminder-date">Pause through</Label>
             <Input type="date" id="reminder-date" min={today} value={through} onChange={e => setThrough(e.target.value)} />
-          </div>}
+          </FieldStack>}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
             <Button disabled={busy || !reason || (reason === 'promise' && through < today)} onClick={save}>Save reminders</Button>

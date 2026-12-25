@@ -9,77 +9,14 @@
 }
 
 /* ---------- Form controls ---------- */
-.fl-root .field {
+.fl-root .field:where(:not([data-slot="field-stack"])) {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
 }
-.fl-root .field > label,
-.fl-root .field-label {
-  font-size: var(--fl-text-s);
-  font-weight: 650;
-  color: var(--fl-ink-2);
-}
-.fl-root .field-hint {
-  font-size: var(--fl-text-xs);
-  color: var(--fl-ink-3);
-}
-.fl-root .field-error {
-  font-size: var(--fl-text-xs);
-  color: var(--fl-danger);
-  font-weight: 600;
-}
-.fl-root .input,
-.fl-root .select,
-.fl-root .textarea {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 11px;
-  border: 1px solid var(--fl-line-strong);
-  border-radius: var(--fl-radius-s);
-  background: var(--fl-surface);
-  color: var(--fl-ink);
-  transition: border-color var(--fl-dur) var(--fl-ease), box-shadow var(--fl-dur) var(--fl-ease);
-}
-.fl-root .input::placeholder,
-.fl-root .textarea::placeholder {
-  color: var(--fl-ink-4);
-}
-.fl-root .input:hover,
-.fl-root .select:hover,
-.fl-root .textarea:hover {
-  border-color: var(--fl-ink-4);
-}
-.fl-root .input:focus,
-.fl-root .select:focus,
-.fl-root .textarea:focus {
-  outline: none;
-  border-color: var(--fl-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--fl-primary) 22%, transparent);
-}
-.fl-root .input[aria-invalid='true'],
-.fl-root .textarea[aria-invalid='true'],
-.fl-root .select[aria-invalid='true'] {
-  border-color: var(--fl-danger);
-}
-.fl-root .input:disabled,
-.fl-root .textarea:disabled,
-.fl-root .select:disabled {
-  background: var(--fl-surface-sunk);
-  color: var(--fl-ink-3);
-  cursor: not-allowed;
-}
-.fl-root .input-s {
-  min-height: 30px;
-  padding: 4px 8px;
-  font-size: var(--fl-text-s);
-}
-.fl-root .textarea {
-  min-height: 110px;
-  resize: vertical;
-  line-height: 1.55;
-}
+/* Input, Select, Textarea and their focus/invalid states come from the OS kit.
+   Only the location of currency, unit and search adornments belongs here. */
 .fl-root .input-affix {
   position: relative;
   display: flex;
@@ -87,6 +24,7 @@
 }
 .fl-root .input-affix > .affix {
   position: absolute;
+  z-index: 1;
   left: 10px;
   color: var(--fl-ink-3);
   pointer-events: none;
@@ -265,65 +203,6 @@
 .fl-root .table a.rowlink:hover {
   color: var(--fl-primary);
   text-decoration: underline;
-}
-
-/* ---------- Tabs ---------- */
-.fl-root .tabs {
-  display: flex;
-  gap: 2px;
-  border-bottom: 1px solid var(--fl-line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.fl-root .tabs::-webkit-scrollbar {
-  display: none;
-}
-.fl-root .tab {
-  appearance: none;
-  border: 0;
-  background: none;
-  padding: 10px 14px;
-  font-weight: 650;
-  font-size: var(--fl-text-s);
-  color: var(--fl-ink-3);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-  cursor: pointer;
-  white-space: nowrap;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.fl-root .tab:hover {
-  color: var(--fl-ink);
-}
-.fl-root .tab[aria-selected='true'] {
-  color: var(--fl-ink);
-  border-bottom-color: var(--fl-primary);
-}
-.fl-root .seg {
-  display: inline-flex;
-  background: var(--fl-surface-sunk);
-  border: 1px solid var(--fl-line);
-  border-radius: var(--fl-radius-s);
-  padding: 2px;
-  gap: 2px;
-  flex-wrap: wrap;
-}
-.fl-root .seg button {
-  border: 0;
-  background: none;
-  padding: 5px 10px;
-  border-radius: 4px;
-  font-size: var(--fl-text-xs);
-  font-weight: 700;
-  color: var(--fl-ink-3);
-  cursor: pointer;
-}
-.fl-root .seg button[aria-pressed='true'] {
-  background: var(--fl-surface);
-  color: var(--fl-ink);
-  box-shadow: var(--fl-shadow-1);
 }
 
 /* ---------- Dialog: the shared pane (components/ui/index.tsx). The overlay is the search palette's. ---------- */

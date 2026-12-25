@@ -6,7 +6,9 @@ import { formatCents } from '@shared/proposals/money';
 import type { Product } from '@shared/proposals/schemas';
 import { apiFetch } from '../../lib/api';
 import { canAddProduct, productLinePrice } from '../../lib/quoteView';
-import { ProductThumb } from '../ui';
+import { Button, Input, ProductThumb } from '../ui';
+import { menuItemClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/utils';
 
 /** Quick-add uses the same eligibility and price rules as the full picker. */
 export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void }) {
@@ -44,8 +46,11 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
       }}
     >
-      {open && loading ? <Loader2 size={16} className="spin" /> : <Plus size={17} />}
-      <input
+      <span aria-hidden className="pointer-events-none absolute left-3 z-10 text-ink-muted">
+        {open && loading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
+      </span>
+      <Input
+        className="flex-1 pl-9"
         role="combobox"
         aria-label="Find a product to add"
         aria-controls={open ? id : undefined}
@@ -54,7 +59,8 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
         aria-activedescendant={open && results[index] ? id + index : undefined}
         value={value}
         disabled={disabled}
-        placeholder="Add products by name, brand or SKU"
+        placeholder="Find a product"
+        title="Add products by name, brand or SKU"
         onFocus={() => setFocused(true)}
         onChange={(e) => {
           setValue(e.target.value);
@@ -76,11 +82,11 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
           }
         }}
       />
-      <button type="button" aria-label="Add from catalog" onClick={onBrowse} disabled={disabled}>
-        <Search size={15} /> Catalog
-      </button>
+      <Button size="s" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={onBrowse} disabled={disabled}>
+        Catalog
+      </Button>
       {open && (
-        <div id={id} role="listbox" aria-label="Matching products" className="le-results">
+        <div id={id} role="listbox" aria-label="Matching products" className={cn(menuSurfaceClass, 'le-results p-1')}>
           <div className="le-result-note">
             {loading
               ? 'Searching…'
@@ -98,6 +104,8 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
               key={p.id}
               id={id + i}
               role="option"
+              className={cn(menuItemClass, 'w-full justify-between')}
+              data-highlighted={index === i ? '' : undefined}
               aria-selected={index === i}
               onMouseDown={(e) => e.preventDefault()}
               onMouseEnter={() => setIndex(i)}

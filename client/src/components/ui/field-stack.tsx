@@ -1,4 +1,5 @@
 import { forwardRef, type ComponentPropsWithoutRef } from 'react';
+import { fieldStackClass } from './kit-styles';
 import { cn } from '@/lib/utils';
 
 /** One labelled field per stack. Grid makes the label a real row even when
@@ -10,7 +11,7 @@ export const FieldStack = forwardRef<HTMLDivElement, ComponentPropsWithoutRef<'d
         ref={ref}
         data-slot="field-stack"
         className={cn(
-          'grid min-w-0 grid-cols-1 content-start gap-y-1.5 [&>label]:leading-4 [&>p:not(:first-child)]:-mt-0.5',
+          fieldStackClass, '[&>label]:leading-4 [&>p:not(:first-child)]:-mt-0.5',
           className,
         )}
         {...props}

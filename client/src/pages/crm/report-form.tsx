@@ -7,6 +7,7 @@ import {
 } from '@shared/daily-reports';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/use-auth';
@@ -131,19 +132,19 @@ function LineItems({ day, field, draft, change }: {
   return <>
     {rows.map((row,i) => <div key={row.issueId ?? i} className="space-y-2 rounded-xl border border-line p-3">
       <div className="flex items-end gap-2">
-        <label className="block min-w-0 flex-1 space-y-1 text-small font-medium">
+        <label className={fieldLabelClass + ' flex-1'}>
           {part ? 'Part' : 'What changed?'}
-          <Input value={row.text} className="min-h-11" maxLength={part ? 300 : 500} onChange={e => edit(i, { text: e.target.value })}
+          <Input value={row.text} maxLength={part ? 300 : 500} onChange={e => edit(i, { text: e.target.value })}
             data-testid={(part ? 'input-to-order-' : 'input-scope-') + i} />
         </label>
-        {part && <label className="block w-16 shrink-0 space-y-1 text-small font-medium">Quantity
-          <Input className="min-h-11" inputMode="numeric" value={row.quantity} onChange={e => edit(i, { quantity: e.target.value })} />
+        {part && <label className={fieldLabelClass + ' w-16 shrink-0'}>Quantity
+          <Input inputMode="numeric" value={row.quantity} onChange={e => edit(i, { quantity: e.target.value })} />
         </label>}
-        <Button variant="ghost" className="min-h-11 min-w-11 px-1" aria-label={'Remove ' + (part ? 'part ' : 'change ') + (i+1)}
+        <Button variant="ghost" size="icon" className="shrink-0" aria-label={'Remove ' + (part ? 'part ' : 'change ') + (i+1)}
           onClick={() => remove(i, row.issueId)}><Trash2 /></Button>
       </div>
-      <label className="block space-y-1 text-small">Details (optional)
-        <Input value={row.note} className="min-h-11" maxLength={part ? 500 : 1000} onChange={e => edit(i, { note: e.target.value })} />
+      <label className={fieldLabelClass}>Details (optional)
+        <Input value={row.note} maxLength={part ? 500 : 1000} onChange={e => edit(i, { note: e.target.value })} />
       </label>
       <MatchChoice day={day} field={field} row={row} edit={patch => edit(i,patch)} />
       <Assignment people={day.people} value={{ ownerId: row.ownerId, dueDate: row.dueDate }} change={patch => edit(i, patch)} />
@@ -238,8 +239,8 @@ function Editor({ day, close, copy }: { day: ReportDay; close: () => void; copy:
       {day.engineering.map((line,i) => <p key={i}>{line}</p>)}
     </div>}
     {reportQuestions.map(([key,label]) => <div className="min-w-0" key={key}>
-      <label className="block space-y-1 text-body-strong">{label}
-        <Textarea rows={2} maxLength={5000} className="font-normal" data-testid={'input-report-' + key} value={sections[key]}
+      <label className={fieldLabelClass}>{label}
+        <Textarea rows={2} maxLength={5000} data-testid={'input-report-' + key} value={sections[key]}
           onChange={e => change({ sections: { ...sections, [key]: e.target.value } })} />
       </label>
       {key === 'left' && needsFollowUp(sections.left) && followUp('work')}
@@ -248,7 +249,7 @@ function Editor({ day, close, copy }: { day: ReportDay; close: () => void; copy:
     {reportChecks.map(([key,title]) => <section className="space-y-2 border-t border-line pt-3" key={key}>
       <CheckAnswer name={key} title={title} value={decisions[key]} change={answer => change({ decisions: { ...decisions, [key]: answer } })} />
       {key === 'changeOrders' ? <>
-        {(decisions.changeOrders === 'yes' || sections.changeOrders) && <label className="block space-y-1 text-small">
+        {(decisions.changeOrders === 'yes' || sections.changeOrders) && <label className={fieldLabelClass}>
           What was discussed or signed?
           <Textarea rows={2} maxLength={5000} value={sections.changeOrders} data-testid="input-report-changeOrders"
             onChange={e => change({ sections: { ...sections, changeOrders: e.target.value } })} />

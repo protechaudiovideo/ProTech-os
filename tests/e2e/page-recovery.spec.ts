@@ -61,10 +61,14 @@ test('an events error object cannot crash Auto SMS', async ({ page }) => {
 });
 
 test('a missing startup bundle leaves a working reload link', async ({ page }) => {
-  await page.route(/\/assets\/index-[^/]+\.js$/, route => route.abort('failed'), { times: 1 });
+  // WebKit can ask again after an unsuccessful preload. Keep the entry
+  // unavailable until the real recovery link has appeared.
+  const entry = /\/assets\/index-[^/]+\.js$/;
+  await page.route(entry, route => route.abort('failed'));
   await page.goto('/inbox');
   const reload = page.getByRole('link', { name: 'Reload page' });
   await expect(reload).toBeVisible({ timeout: 12_000 });
+  await page.unroute(entry);
   await reload.click();
   await expect(page.getByTestId('text-page-title')).toHaveText('Inbox');
 });

@@ -14,11 +14,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { fieldClass } from '@/components/ui/kit-styles';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { CrmNav, Pager } from './common';
 import { inquiryApi, inquiryPage, original, useCanReadInquiries, useInquiryRefresh } from './intake-status';
@@ -87,37 +89,37 @@ function Capture({ close }: { close: () => void }) {
           }}
         >
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            <div>
+            <FieldStack>
               <Label htmlFor="manual-channel">Source</Label>
-              <select id="manual-channel" name="channel" className={fieldClass + ' h-9 w-full px-3'}>
+              <select id="manual-channel" name="channel" className={nativeSelectClass + ' w-full'}>
                 {channels.map((k) => (
                   <option value={k} key={k}>
                     {channelLabel[k]}
                   </option>
                 ))}
               </select>
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-id">Original message ID</Label>
               <Input id="manual-id" name="sourceId" maxLength={180} required />
-            </div>
-            <div className="min-w-0">
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-time">Received</Label>
               <Input id="manual-time" name="receivedAt" type="datetime-local" defaultValue={local} required />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-intent">Request type</Label>
-              <select id="manual-intent" name="intent" className={fieldClass + ' h-9 w-full px-3'}>
+              <select id="manual-intent" name="intent" className={nativeSelectClass + ' w-full'}>
                 <option value="unknown">Check first</option>
                 <option value="sales">New work</option>
                 <option value="service">Service</option>
               </select>
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-name">Name</Label>
               <Input id="manual-name" name="name" maxLength={180} />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-phone">Phone</Label>
               <Input
                 id="manual-phone"
@@ -127,57 +129,57 @@ function Capture({ close }: { close: () => void }) {
                 value={phone}
                 onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
               />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-email">Email</Label>
               <Input id="manual-email" name="email" type="email" maxLength={254} />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-work">Project</Label>
               <Input id="manual-work" name="work" maxLength={180} />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-address">Street address</Label>
               <Input id="manual-address" name="address" maxLength={200} />
-            </div>
-            <div>
+            </FieldStack>
+            <FieldStack>
               <Label htmlFor="manual-zip">ZIP code</Label>
               <Input id="manual-zip" name="postal" maxLength={20} />
-            </div>
+            </FieldStack>
           </div>
-          <div>
+          <FieldStack>
             <Label htmlFor="manual-message">Original request</Label>
             <Textarea id="manual-message" name="message" maxLength={12000} />
-          </div>
+          </FieldStack>
           <details>
-            <summary className="min-h-11 cursor-pointer py-3 text-small font-semibold text-brand">
+            <DisclosureSummary className="text-brand-ink">
               More details from the request
-            </summary>
+            </DisclosureSummary>
             <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-              <div>
+              <FieldStack>
                 <Label htmlFor="manual-unit">Unit or suite</Label>
                 <Input id="manual-unit" name="unit" maxLength={100} />
-              </div>
-              <div>
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="manual-city">City</Label>
                 <Input id="manual-city" name="city" maxLength={100} />
-              </div>
-              <div>
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="manual-state">State</Label>
                 <Input id="manual-state" name="state" maxLength={80} />
-              </div>
-              <div>
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="manual-reference">Project reference</Label>
                 <Input id="manual-reference" name="projectRef" maxLength={120} />
-              </div>
-              <div>
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="manual-referral">Referral</Label>
                 <Input id="manual-referral" name="referral" maxLength={160} />
-              </div>
-              <div>
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="manual-timing">Timing</Label>
                 <Input id="manual-timing" name="timing" maxLength={160} />
-              </div>
+              </FieldStack>
             </div>
             <Label htmlFor="manual-plans" className="flex min-h-11 items-center gap-2">
               <input id="manual-plans" type="checkbox" name="plans" className="size-5 accent-brand" /> Plans attached
@@ -241,7 +243,7 @@ function History({ view }: { view: 'review' | 'all' }) {
           <select
             id="filter-inquiry"
             value={channel}
-            className={fieldClass + ' h-9 max-w-full px-3'}
+            className={nativeSelectClass + ' max-w-full'}
             onChange={(e) => {
               setChannel(e.target.value);
               setPage(1);

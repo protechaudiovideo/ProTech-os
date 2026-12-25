@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Archive, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { usd } from './common';
 
 const labels = {
@@ -56,7 +57,7 @@ export function DToolsArchive({ initial }: { initial: 'invoice' | 'transaction' 
           <div className="flex flex-wrap gap-2">
             <select
               aria-label="Record type"
-              className="h-9 rounded-md border bg-background px-2"
+              className={nativeSelectClass}
               value={kind}
               onChange={(e) => {
                 select(e.target.value as Kind);

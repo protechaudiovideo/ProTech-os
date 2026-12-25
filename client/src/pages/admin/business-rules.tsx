@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { Button } from '@/components/ui/button';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -176,7 +177,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
   if (typeof value === 'number') {
     const cents = name.endsWith('Cents');
     return (
-      <label className="block space-y-1 text-sm">
+      <label className={fieldLabelClass}>
         <span className="text-xs text-muted-foreground">{label(name)}{cents ? ' ($)' : ''}</span>
         <Input
           id={id}
@@ -192,7 +193,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
   }
   if (typeof value === 'string') {
     return (
-      <label className="block space-y-1 text-sm">
+      <label className={fieldLabelClass}>
         <span className="text-xs text-muted-foreground">{label(name)}</span>
         {name === 'due' || value.length > 80 || name === 'notes' || name === 'note'
           ? <Textarea value={value} onChange={(e) => onChange(e.target.value)} rows={2} data-testid={`input-${name}`} />
@@ -203,7 +204,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
   if (Array.isArray(value)) {
     if (value.every((v) => typeof v === 'string')) {
       return (
-        <label className="block space-y-1 text-sm">
+        <label className={fieldLabelClass}>
           <span className="text-xs text-muted-foreground">{label(name)} (one per line)</span>
           <Textarea value={(value as string[]).join('\n')} rows={Math.max(2, value.length)} onChange={(e) => onChange(e.target.value.split('\n'))} data-testid={`input-${name}`} />
         </label>

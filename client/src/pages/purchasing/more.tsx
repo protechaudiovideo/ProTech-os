@@ -6,9 +6,11 @@ import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
+import { Segmented } from '@/components/ds/segmented';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -102,24 +104,28 @@ export function ReturnCard({ r, canEdit, admin, detail = false }: { r: Ret; canE
         {canEdit && (
           <details>
             <summary className="cursor-pointer py-2 font-medium text-primary">Edit details</summary>
-            <p className="mb-2 text-xs text-muted-foreground">Changes save as you go.</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-10 max-sm:[&_select]:min-h-10">
-              <div className="col-span-2 grid gap-1 sm:col-span-1"><Label className="text-xs text-ink-muted">Status</Label>
-                <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
+            <p className="mb-1.5 text-xs text-muted-foreground">Changes save as you go.</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-9 max-sm:[&_select]:min-h-9">
+              <FieldStack className="col-span-2 sm:col-span-1">
+                <Label htmlFor={`return-status-${r.id}`}>Status</Label>
+                <select id={`return-status-${r.id}`} className={cn(nativeSelect, 'h-8 w-full')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
                   {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-              </div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">How</Label>
-                <select className={cn(nativeSelect, 'h-8 w-full min-w-0 text-[13px]')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
+              </FieldStack>
+              <FieldStack>
+                <Label htmlFor={`return-method-${r.id}`}>How</Label>
+                <select id={`return-method-${r.id}`} className={cn(nativeSelect, 'h-8 w-full')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
                   {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                 </select>
-              </div>
-              <div className="order-last col-span-2 grid gap-1 sm:order-none sm:col-span-1"><Label className="text-xs text-ink-muted">RMA number</Label>
-                <Input className="h-8 text-[13px]" aria-label="RMA number" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
-              </div>
-              <div className="grid gap-1"><Label className="text-xs text-ink-muted">Label</Label>
-                <Input className="h-8 text-[13px]" placeholder="Where the label is" aria-label="Label location" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
-              </div>
+              </FieldStack>
+              <FieldStack className="order-last col-span-2 sm:order-none sm:col-span-1">
+                <Label htmlFor={`return-rma-${r.id}`}>RMA number</Label>
+                <Input id={`return-rma-${r.id}`} className="h-8" aria-label="RMA number" defaultValue={r.rmaNumber ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.rmaNumber ?? '') && save({ rmaNumber: e.target.value || null })} />
+              </FieldStack>
+              <FieldStack>
+                <Label htmlFor={`return-label-${r.id}`}>Label</Label>
+                <Input id={`return-label-${r.id}`} className="h-8" placeholder="Where the label is" aria-label="Label location" defaultValue={r.labelNote ?? ''} disabled={!canEdit} onBlur={(e) => e.target.value !== (r.labelNote ?? '') && save({ labelNote: e.target.value || null })} />
+              </FieldStack>
             </div>
           </details>
         )}
@@ -153,27 +159,27 @@ export function NewReturnDialog({ order, onClose }: { order?: Pick<Order, 'id' |
         <DialogHeader><DialogTitle>Start a return</DialogTitle></DialogHeader>
         <div className="grid gap-3">
           {order?.lines?.length ? (
-            <div className="grid gap-1.5"><Label htmlFor="ret-line">Item</Label>
-              <select id="ret-line" className={nativeSelect} value={form.itemName} onChange={set('itemName')}>
+            <FieldStack><Label htmlFor="ret-line">Item</Label>
+              <select id="ret-line" className={nativeSelect + ' w-full'} value={form.itemName} onChange={set('itemName')}>
                 {order.lines.map((l) => <option key={l.id} value={l.itemName}>{l.itemName}</option>)}
               </select>
-            </div>
-          ) : <div className="grid gap-1.5"><Label htmlFor="ret-item">Item</Label><Input id="ret-item" value={form.itemName} onChange={set('itemName')} data-testid="input-return-item" /></div>}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="ret-qty">Quantity</Label><Input id="ret-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} /></div>
-            <div className="grid gap-1.5"><Label htmlFor="ret-window">Return window ends</Label><Input id="ret-window" type="date" value={form.windowEndsOn} onChange={set('windowEndsOn')} data-testid="input-return-window" /></div>
+            </FieldStack>
+          ) : <FieldStack><Label htmlFor="ret-item">Item</Label><Input id="ret-item" value={form.itemName} onChange={set('itemName')} data-testid="input-return-item" /></FieldStack>}
+          <div className="grid grid-cols-2 items-end gap-3">
+            <FieldStack><Label htmlFor="ret-qty">Quantity</Label><Input id="ret-qty" type="number" min={1} value={form.quantity} onChange={set('quantity')} /></FieldStack>
+            <FieldStack><Label htmlFor="ret-window">Return by</Label><Input id="ret-window" type="date" value={form.windowEndsOn} onChange={set('windowEndsOn')} data-testid="input-return-window" /></FieldStack>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5"><Label htmlFor="ret-vendor">Vendor</Label>
-              <select id="ret-vendor" className={nativeSelect} value={form.vendor} onChange={set('vendor')}>
+            <FieldStack><Label htmlFor="ret-vendor">Vendor</Label>
+              <select id="ret-vendor" className={nativeSelect + ' w-full'} value={form.vendor} onChange={set('vendor')}>
                 <option value="">—</option>{meta?.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
               </select>
-            </div>
-            <div className="grid gap-1.5"><Label htmlFor="ret-method">How</Label>
-              <select id="ret-method" className={nativeSelect} value={form.method} onChange={set('method')}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
-            </div>
+            </FieldStack>
+            <FieldStack><Label htmlFor="ret-method">How</Label>
+              <select id="ret-method" className={nativeSelect + ' w-full'} value={form.method} onChange={set('method')}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+            </FieldStack>
           </div>
-          <div className="grid gap-1.5"><Label htmlFor="ret-reason">Why</Label><Textarea id="ret-reason" rows={2} value={form.reason} onChange={set('reason')} data-testid="input-return-reason" /></div>
+          <FieldStack><Label htmlFor="ret-reason">Why</Label><Textarea id="ret-reason" rows={2} value={form.reason} onChange={set('reason')} data-testid="input-return-reason" /></FieldStack>
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
@@ -214,13 +220,18 @@ export function InboxPage() {
           The inbox address is off: it starts once the PURCHASING_INBOUND_EMAIL_SECRET setting exists and contact@ forwards vendor emails to it.
         </p>
       )}
-      <div className="mb-4 inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Which emails">
-        {(['unmatched', 'matched', 'dismissed'] as const).map((s) => (
-          <button key={s} type="button" onClick={() => setStatus(s)} aria-pressed={status === s} className={cn('h-7 max-sm:min-h-10 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === s ? 'bg-surface text-ink shadow-card' : 'text-ink-muted')} data-testid={`filter-inbox-${s}`}>
-            {{ unmatched: 'To review', matched: 'Matched', dismissed: 'Dismissed' }[s]}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        aria-label="Which emails"
+        value={status}
+        onChange={setStatus}
+        size="compact"
+        className="mb-4 sm:[&>button]:min-h-7"
+        options={[
+          { value: 'unmatched', label: 'To review', testId: 'filter-inbox-unmatched' },
+          { value: 'matched', label: 'Matched', testId: 'filter-inbox-matched' },
+          { value: 'dismissed', label: 'Dismissed', testId: 'filter-inbox-dismissed' },
+        ]}
+      />
       {error ? <LoadError label="vendor messages" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-emails">Nothing here.</p></Section>
       ) : (
@@ -246,7 +257,7 @@ export function InboxPage() {
                 {e.status === 'matched' && e.matchedOrderId && <Link href={`/purchasing/orders/${e.matchedOrderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
                 {e.status === 'unmatched' && meta?.canEdit && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <select className={cn(nativeSelect, 'min-w-0 max-w-full flex-1 max-sm:basis-full max-sm:min-h-11')} value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
+                    <select className={cn(nativeSelect, 'max-w-full flex-1 max-sm:basis-full')} value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
                       <option value="">Attach to an order…</option>
                       {attachable.map((o) => <option key={o.id} value={o.id}>{o.title}{o.vendorOrderNumber ? ` (${o.vendorOrderNumber})` : ''}</option>)}
                     </select>
@@ -348,7 +359,7 @@ export function SettingsPage() {
               <div key={id} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
                 <Label htmlFor={id} className="font-normal leading-5">{label.replace(/ \(.*\)$/, "")}</Label>
                 <div className="flex shrink-0 items-center gap-1">
-                  <Input id={id} type="number" aria-label={label} className="h-8 w-20 text-right max-sm:min-h-10" value={f[k]} onChange={set(k)} {...extra} />
+                  <Input id={id} type="number" aria-label={label} className="w-20 text-right sm:h-8" value={f[k]} onChange={set(k)} {...extra} />
                   <span className="w-7 text-xs text-muted-foreground">{id === 's-tol' ? '%' : id === 's-claim' || id === 's-wait' ? 'min' : '$'}</span>
                 </div>
               </div>

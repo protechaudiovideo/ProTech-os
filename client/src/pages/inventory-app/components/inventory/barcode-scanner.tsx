@@ -327,6 +327,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
                           size="icon"
                           variant="outline"
                           onClick={() => setQuantityChange((q) => q - 1)}
+                          aria-label="Decrease quantity"
                           data-testid="button-quantity-decrease"
                         >
                           <Minus className="w-4 h-4" />
@@ -345,6 +346,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
                           size="icon"
                           variant="outline"
                           onClick={() => setQuantityChange((q) => q + 1)}
+                          aria-label="Increase quantity"
                           data-testid="button-quantity-increase"
                         >
                           <Plus className="w-4 h-4" />

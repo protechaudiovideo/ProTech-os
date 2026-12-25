@@ -151,6 +151,7 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
                       variant="outline"
                       size="icon"
                       onClick={() => setQuantityValue((v) => v - 1)}
+                      aria-label="Decrease quantity"
                       data-testid="button-qty-decrease"
                     >
                       <Minus className="w-4 h-4" />
@@ -162,6 +163,7 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
                     onChange={(e) => setQuantityValue(parseInt(e.target.value) || 0)}
                     className="w-24 text-center"
                     min={quantityMode === "set" ? 0 : undefined}
+                    aria-label="Quantity"
                     data-testid="input-qty-value"
                   />
                   {quantityMode === "delta" && (
@@ -169,6 +171,7 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
                       variant="outline"
                       size="icon"
                       onClick={() => setQuantityValue((v) => v + 1)}
+                      aria-label="Increase quantity"
                       data-testid="button-qty-increase"
                     >
                       <Plus className="w-4 h-4" />
@@ -205,7 +208,7 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
               {statusMode === "set" && (
                 <div className="pl-6">
                   <Select value={statusValue} onValueChange={(v) => setStatusValue(v as ConsumableStatus)}>
-                    <SelectTrigger className="w-40" data-testid="select-status-value">
+                    <SelectTrigger className="w-40" aria-label="Set status to" data-testid="select-status-value">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

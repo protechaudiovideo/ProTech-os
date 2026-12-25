@@ -1,0 +1,190 @@
+/* Body portals need the same horizontal midpoint as the application pane.
+   No inset is reserved while the directory is an overlay. */
+:root {
+  --os-sidebar-wide: 16rem;
+  --os-sidebar-rail: 3rem;
+  --os-pane-start: 0px;
+}
+:root:has([data-slot=sidebar][data-side=left][data-state=expanded]) { --os-pane-start: var(--os-sidebar-wide); }
+:root:has([data-slot=sidebar][data-side=left][data-collapsible=icon]) { --os-pane-start: var(--os-sidebar-rail); }
+
+/* One navigation surface for the phone drawer, wide sidebar and compact icon rail.
+   Only the selection and the account strip are raised. Rows and icons stay unboxed. */
+:is([data-slot=sidebar-inner], .os-drawer) {
+  --nav-surface: #f6f6f9;
+  --nav-light: rgb(255 255 255 / .95);
+  --nav-text: hsl(var(--foreground));
+  --nav-rule: hsl(var(--foreground) / .11);
+  --nav-glyph: hsl(var(--foreground) / .76);
+  --nav-raised: rgb(255 255 255 / .86);
+  --nav-edge: inset 0 1px 0 var(--nav-light), inset 0 0 0 1px hsl(var(--foreground) / .06);
+  --nav-shadow: 0 2px 8px rgb(0 0 0 / .055);
+  --nav-active: hsl(var(--brand-ink));
+  --nav-count: hsl(var(--brand-ink));
+  --nav-icon-size: 17px;
+  background: linear-gradient(155deg, var(--nav-light), transparent 32%), var(--nav-surface);
+  color: var(--nav-text);
+}
+.dark :is([data-slot=sidebar-inner], .os-drawer) {
+  --nav-surface: #161618;
+  --nav-light: rgb(255 255 255 / .08);
+  --nav-rule: rgb(255 255 255 / .115);
+  --nav-raised: rgb(255 255 255 / .10);
+  --nav-shadow: 0 3px 12px rgb(0 0 0 / .16);
+  --nav-active: hsl(var(--brand));
+}
+.os-drawer {
+  --nav-icon-size: 19px;
+  border-radius: 0 28px 28px 0;
+  box-shadow: inset -1px 0 0 var(--nav-rule), 12px 0 44px rgb(0 0 0 / .2);
+}
+.os-drawer .os-drawer-close { color: var(--nav-glyph); }
+.os-drawer .os-drawer-close svg { stroke-width: 1.7; }
+.os-sidebar-scroll[data-sidebar=content] {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nav-rule) transparent;
+  padding: 0 8px 8px;
+}
+[data-collapsible=icon] .os-sidebar-scroll[data-sidebar=content] {
+  overflow-y: auto;
+  padding-inline: 0;
+  scrollbar-width: none;
+}
+.os-directory {
+  --nav-inset: 10px;
+  --nav-height: 32px;
+  --nav-space: 3px;
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nav-space);
+  padding-top: 4px;
+}
+.os-directory[data-layout=panel] {
+  --nav-height: 44px;
+  --nav-space: 4px;
+}
+.os-directory[data-layout=rail] {
+  padding-block: 6px;
+  --nav-space: 2px;
+}
+.os-directory-section { min-width: 0; }
+.os-directory-section ul:not([hidden]) {
+  display: grid;
+  gap: var(--nav-space);
+  grid-template-columns: minmax(0, 1fr);
+}
+.os-directory[data-layout=panel] ul { gap: 0; }
+.os-directory .os-section-button {
+  padding-inline: var(--nav-inset);
+  height: var(--nav-height);
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: var(--control-pill);
+}
+.os-rule { background: var(--nav-rule); }
+.os-directory .os-section-button svg { stroke-width: 2.1; }
+.os-directory .os-app-link {
+  display: flex;
+  align-items: center;
+  height: var(--nav-height);
+  gap: 10px;
+  padding: 0 var(--nav-inset);
+  border-radius: var(--control-pill);
+  color: var(--nav-text);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.os-directory .os-app-icon {
+  display: inline-flex;
+  color: var(--nav-glyph);
+  flex: none;
+}
+.os-app-link .os-app-icon svg {
+  width: var(--nav-icon-size);
+  height: var(--nav-icon-size);
+  stroke-width: 1.75;
+}
+.os-directory .os-app-name {
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 16px;
+  letter-spacing: -.01em;
+}
+.os-directory .os-app-hint {
+  font-size: 9px !important;
+  line-height: 12px;
+  font-weight: 500;
+  color: hsl(var(--ink-muted));
+}
+.os-directory .os-app-count {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: var(--control-pill);
+  color: var(--nav-count);
+  background-color: hsl(var(--brand) / .13);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+}
+.os-directory[data-layout=rail] .os-app-link {
+  justify-content: center;
+  margin-inline: auto;
+}
+.os-directory .os-app-link[aria-current=page],
+.os-profile {
+  background: linear-gradient(165deg, var(--nav-light), transparent 80%), var(--nav-raised);
+  box-shadow: var(--nav-edge), var(--nav-shadow);
+  color: var(--nav-text);
+  border-radius: var(--control-pill);
+}
+.os-directory .os-app-link[aria-current=page] :is(.os-app-name, .os-app-icon) {
+  color: var(--nav-active);
+}
+.os-directory .os-app-link[aria-current=page] .os-app-icon svg { stroke-width: 2.1; }
+.os-profile .os-avatar {
+  background: var(--action-blue);
+  color: var(--action-label);
+  letter-spacing: -.02em;
+}
+.os-profile [data-sidebar=menu-button] { border-radius: var(--control-pill); }
+.os-profile > :is(a,button) { color: var(--nav-glyph); }
+.os-profile > :is(a,button) svg { stroke-width: 1.75; }
+[data-sidebar=footer] .os-profile { padding-right: 6px; }
+[data-collapsible=icon] .os-profile { padding: 0; background: none; box-shadow: none; }
+[data-collapsible=icon] [data-sidebar=footer] .os-profile [data-sidebar=menu-button] { padding: 0 !important; }
+[data-collapsible=icon] [data-sidebar=footer] .os-profile [data-sidebar=menu-button] > :not(.os-avatar) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (hover:hover) {
+  .os-directory .os-app-link:not([aria-current]):hover,
+  .os-drawer-close:hover, .os-profile > :is(a,button):hover {
+    background-color: var(--control-face);
+  }
+  .os-section-button:hover { color: var(--nav-text); }
+  .os-directory .os-app-link:hover .os-app-icon { color: var(--nav-active); }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .os-directory .os-app-link, .os-drawer-close, .os-section-button, .os-app-icon {
+    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+  }
+  .os-directory .os-app-link:active { transform: scale(.985); }
+}
+:is(.os-directory, .os-profile) :is(button,a):focus-visible, .os-drawer-close:focus-visible {
+  outline: 2px solid var(--nav-active);
+  outline-offset: -2px;
+  box-shadow: none;
+}
+@media (forced-colors: active), (prefers-contrast: more) {
+  .os-directory .os-app-link[aria-current=page], .os-profile {
+    outline: 1px solid currentColor;
+    outline-offset: -1px;
+  }
+}

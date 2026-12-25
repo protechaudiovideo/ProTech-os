@@ -1,6 +1,6 @@
 # ProTech OS universal UI plan and maintenance guide
 
-December 25, 2026 · Baseline ea9ab827f82a8be9cf506bf23a2c9b98a599fcaa
+December 25, 2026 · Field and navigation baseline 607a821b953fcd8feefe5b1c5f8bf79426a04aef
 
 ## What Ben can change
 
@@ -13,7 +13,10 @@ Open [/design](https://os.protechaudiovideo.com/design) with the existing staff 
 | Change every ordinary card | cardSurfaces.standard in components/ui/surfaces.ts | Card, listSurface, groupedRows and consumers | Density of a long list, a form and a table, with and without separators |
 | Reduce emphasis on a local group | Card variant="quiet" or "inset" | Only that group | Keep the label, divider and interaction semantics |
 | Change the active sliding pill | choiceTrack, choiceMarker and choiceLabel in components/ui/collection-styles.ts | Segmented filters and TabsList panels | Midflight reversal in Contracts and Accounting, tap sort twice in Snap AV |
-| Change field spacing | components/ui/field-stack.tsx | Migrated label, control, hint and error stacks, including FormItem | Empty and populated forms, validation, focus and dynamic hints |
+| Change one-line text fields everywhere | `fieldClass` in components/ui/kit-styles.ts plus `--control-face`, `--control-pill` and `--control-text` in components/ui/clear-control.css | Input, kit dropdowns, native select adapters and standard replies | Compare /design, an unsent Inbox answer, a staff setting and a customer form |
+| Change how a user sends a reply | components/ui/reply-field.tsx | Standard one-line replies, including the Inbox and interactive catalog | Verify empty, draft, Enter, pending, rejection and retry with fake requests |
+| Change a label or hint gap | components/ui/kit-styles.ts and field-stack.tsx | FieldStack, kit form items and labeled native adapters | Check text, a native picker and a validation message |
+| Change the drawer and desktop sidebar | shell/AppDirectory.tsx and shell/navigation.css | Directory rows, selected state, category headings, icon rail and profile row | See the [app directory checklist](README.md#app-directory-and-account-controls). Include keyboard dismissal and low access |
 | Change status treatment | components/ds/status-badge.tsx and components/ui/badge.tsx | Shared customer and staff status presentations | Short, long and localized labels, color independence and total row height |
 
 Paths in this guide start at client/src unless marked otherwise. The versioned code is the source of truth. The catalog imports that code. No second database holds rendered HTML or arbitrary CSS. Shipping a global change follows the existing release and rollback process. A live theme editor would require separate decisions about permissions, validation, persistence, undo and accessibility.
@@ -42,6 +45,8 @@ Paths in this guide start at client/src unless marked otherwise. The versioned c
 | Workstream | Code or workflow | Acceptance condition |
 | --- | --- | --- |
 | Foundation | UI Button, Select, Switch, dropdown-menu, field-stack, form, card, table and shared CSS | One font scale and interaction treatment, white switch thumb, destructive intent preserved, no backdrop through floating action |
+| Signed-in shell | AppDirectory, AppsPanel, SidebarTools and AppShell | Drawer and desktop share destinations and section markup. Test folded groups, last link, keyboard return, CRM visibility and fallback navigation |
+| Standard fields | Input, Textarea, ReplyField, FieldStack, nativeSelectClass and wrappers | Enter a long reply, recover a rejected request, hear a field name, change an option and verify at phone and desktop widths |
 | Catalog | pages/design.tsx and pages/design/catalog.tsx | Use the same production components for global preview, single replacement, reset, disclosure, selector and card demonstrations |
 | Service and money | Contracts, invoice detail, QuickBooks connection, sync log, balances | Date labels read naturally. Setup guidance stays readable. Filter and sort direction work. Each amount appears once per row. No change to invoice calculation or payment authorization |
 | Admin | Automations, Roles, Users, Integration Health, disclosure summaries and form groups | Role counts clear dividers, role selects clear indicators, switch states work by keyboard, disabled permissions remain disabled |
@@ -57,7 +62,9 @@ Paths in this guide start at client/src unless marked otherwise. The versioned c
 
 The [route inventory](surface-coverage.md) records 175 staff entries, one editor, two portal entries, 20 standalone entries, 18 nested mounts and 40 redirects. A mount groups child pages. A redirect is tested through its destination. Query strings, role-specific data, runtime errors and arbitrary IDs can produce extra states. The inventory also lists nine unlinked modules. Determine whether each is intentionally retained before removing any code.
 
-The [component inventory](component-inventory.md) counts source locations in 279 files. The first baseline includes 562 native button sites. Some are legitimate rows, canvas affordances or date controls. A count alone cannot tell whether a control should be replaced. It also cannot detect every same-count rewrite. Keep this as a review queue. Do not claim all native sites were migrated.
+The [component inventory](component-inventory.md) is generated from the live entry graph. The scanner now inspects raw text fields inside shared wrappers too. It rejects ordinary private input markup, search, selects, textareas, missing shared styles and detected local font, fill or corner overrides. Rewriting the counts cannot approve a bypass. See the [field contracts](README.md#field-selection-and-reuse) for standard controls and the four approved native editor sites.
+
+The remaining native buttons include row links, custom icon grids, canvas controls, table headings and editing gestures. An individual native button is not a page. A source count does not prove visual consistency or whether an overlay can receive a tap. Test layer order and motion with the rendered app, then identify any confirmed mismatch by route and state.
 
 ### How to clear the remaining queue
 
@@ -73,7 +80,7 @@ The [component inventory](component-inventory.md) counts source locations in 279
 - The broad visual pass has 246 named states at 393×852 in iPhone WebKit emulation and 1440×900 in desktop Chromium. Each has baseline and candidate frames. These are samples, including dialogs, restricted routes and fallbacks. They do not prove every data branch or physical device was exercised.
 - Compare overflow, clipped text, accidental stacking, hit targets, visible records and the space before the first row. Open flagged images at full size. An intentionally collapsed sidebar, offscreen scroll container or skeleton may produce a misleading metric. Look separately for duplicated labels, awkward wrapping, missing glyphs and obscured content.
 - For interactive changes, test 320 and 820px where controls change layout. Check both themes on representative screens. Exercise keyboard Tab, Enter and Escape, rapid reversal, reduced motion, long strings and disabled access. Static captures cannot establish whether motion or focus works.
-- Run `npm run check`, `node --test scripts/ui-controls.test.mjs`, permission tests and the affected browser specs. Include design-catalog, universal-controls, shared-selection, ui-policy, Auto SMS, quote-grid and the impacted imported workflows. Keep separate databases or distinct records for repeated role fixtures.
+- Run `npm run check`, `node --test scripts/ui-controls.test.mjs`, permission tests and the affected browser specs. Include design-catalog, shared-fields, sidebar-tools, imported-staff-controls, intake-dialog-focus, universal-controls, shared-selection, ui-policy, Auto SMS, quote-grid and the impacted imported workflows. Keep separate databases or distinct records for repeated role fixtures.
 - Recheck the affected pages after a correction. Avoid repeated full cloud builds while choosing visuals. Provide inline, labeled comparisons, the matched gallery, failed checks and unresolved states. Do not record unverified states as passed.
 - Compare the scoped patch against current demo and production. Exclude all unrelated payment, provider, migration and fixture changes. Inspect any overlapping file separately and verify both branch-specific versions. Require the existing demo, release and live revision checks. A local build or successful push alone is insufficient.
 - For rollback, isolate the introduced delta, review intervening changes, revert the affected family and its tests together and run the same scoped pipeline. A local swap should be reverted at its call site. Never replace a whole branch to undo a control.

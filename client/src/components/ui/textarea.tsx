@@ -8,8 +8,8 @@ const Textarea = React.forwardRef<
 >(({ className, ...props }, ref) => {
   return (
     <textarea
+      data-slot="textarea"
       className={cn(
-        // Design system: the one field look (kit-styles fieldClass).
         fieldClass,
         'flex min-h-[72px] w-full px-3 py-2',
         className,

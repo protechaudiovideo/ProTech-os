@@ -14,11 +14,13 @@ import { ReviewStatus, StagingLink, useOrderCheck } from './procurement';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
-import { Chip, day, money, PurchasingTabs, StatusPill, ownerSetupMessage, useAct, useMeta, when, type Order } from './common';
+import { Chip, day, money, nativeSelect, PurchasingTabs, StatusPill, ownerSetupMessage, useAct, useMeta, when, type Order } from './common';
 import { NewReturnDialog } from './more';
 import { Pad, rows, Section } from '../clean-kit';
 
@@ -50,27 +52,36 @@ export function OrdersPage() {
     { label: 'Needs approval', href: '/purchasing/orders?status=needs_approval', active: status === 'needs_approval' },
     { label: 'Could not place', href: '/purchasing/orders?status=failed', active: status === 'failed' },
   ];
+  const [filterTrack, setFilterTrack] = useState<HTMLDivElement | null>(null);
+  const chosen = filters.find(f => f.active)?.href;
+  useSelectionTravel(filterTrack, chosen);
   const others = items.filter((o) => OTHER.includes(o.status));
   return (
     <div className="w-full min-w-0">
       <PurchasingTabs />
       <PageHeader title="Orders" description="Follow orders from approval through delivery." className="mb-4" />
       <PageTools search={<PageSearch aria-label="Search orders" placeholder="Search orders" value={query} onChange={e => setQuery(e.target.value)} />} />
-      <label className="mb-4 flex min-h-11 items-center justify-between gap-3 text-sm font-medium sm:hidden">
-        Filter orders
-        <select className="h-9 min-w-0 flex-1 rounded-lg border border-line bg-surface px-3 text-sm"
-          value={filters.find(f => f.active)?.href ?? filters[0].href}
-          onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
-          {filters.map(f => <option key={f.href} value={f.href}>{f.label}</option>)}
-        </select>
-      </label>
-        <div className="mb-4 hidden flex-wrap sm:inline-flex gap-[2px] rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Filter orders">
+      <div className="@container mb-4">
+        <label className="flex items-center justify-between gap-3 text-sm font-medium @[38rem]:hidden">
+          Filter orders
+          <select className={cn(nativeSelect, 'flex-1')} value={chosen ?? filters[0].href}
+            onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
+            {filters.map(f => <option key={f.href} value={f.href}>{f.label}</option>)}
+          </select>
+        </label>
+        {/* These filters are real destinations. Keep open-in-new-tab and browser history. */}
+        <div ref={setFilterTrack} className={cn(choiceTrack, 'relative isolate hidden max-w-full flex-wrap align-top @[38rem]:inline-flex')} role="group" aria-label="Filter orders">
           {filters.map((f) => (
-            <Link key={f.label} href={f.href} aria-current={f.active ? 'true' : undefined} className={cn('inline-flex h-7 items-center whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium no-underline', f.active ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')} data-testid={`filter-${f.label.toLowerCase().replace(/\s+/g, '-')}`}>
-              {f.label}
+            <Link key={f.label} href={f.href} aria-current={f.active ? 'true' : undefined}
+              className={cn(choiceLabel, 'relative inline-flex h-7 items-center px-2.5 no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', f.active ? 'text-ink' : 'text-ink-muted hover:text-ink')}
+              data-testid={`filter-${f.label.toLowerCase().replace(/\s+/g, '-')}`}>
+              <span aria-hidden data-glass-highlight={f.active ? '' : undefined}
+                className={cn(choiceMarker, 'pointer-events-none absolute inset-0 rounded-[inherit]', !f.active && 'invisible')} />
+              <span className="relative z-20">{f.label}</span>
             </Link>
           ))}
         </div>
+      </div>
       {error ? <LoadError label="orders" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-orders">{query.trim() ? 'No matching orders.' : 'No orders here yet. Prepare them from To order.'}</p></Section>
       ) : (
@@ -160,7 +171,7 @@ export function OrderDetailPage({ id }: { id: string }) {
             <ul className="list-disc space-y-1 pl-5" data-testid="list-approval-reasons">{o.approvalReasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
             {check.data?.purchaseOwner === 'owner' ? (
               <div className="space-y-2">
-                <Textarea rows={2} placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-decision-note" />
+                <Textarea rows={2} aria-label="Decision note (optional)" placeholder="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-decision-note" />
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" disabled={!check.data || check.data.holds.length>0 || check.data.recheck} onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/approve`, { note: note || undefined }), 'Approved: GrokBot can place it')} data-testid="button-approve-order">Approve</Button>
                   <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/purchasing/orders/${o.id}/decline`, { note: note || undefined }), 'Declined: the items are back on To order')} data-testid="button-decline-order">Decline</Button>
@@ -253,7 +264,7 @@ export function OrderDetailPage({ id }: { id: string }) {
               </ul>
               {canEdit && placed && (
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => post(`/api/purchasing/orders/${o.id}/tracking`, { trackingNumber: tracking }), 'Tracking added').then(() => setTracking('')); }}>
-                  <Input className="h-9" placeholder="Add a tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} data-testid="input-tracking" />
+                  <Input aria-label="Add a tracking number" placeholder="Add a tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} data-testid="input-tracking" />
                   <Button type="submit" size="sm" variant="outline" className="h-9" disabled={tracking.trim().length < 8} data-testid="button-add-tracking">Add</Button>
                 </form>
               )}

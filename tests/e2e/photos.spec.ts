@@ -45,7 +45,7 @@ async function testJpeg(color: { r: number; g: number; b: number }) {
     .jpeg({ quality: 90 }).toBuffer();
 }
 
-test('a technician takes photos on a job, captions and tags one, and marks it up', async ({ page, isMobile }, info) => {
+test('a technician takes photos on a job, captions and tags one, and marks it up', async ({ page, isMobile, browserName }, info) => {
   test.setTimeout(60_000);
   const caption = `Rack wall before drywall ${info.project.name}`;
   await login(page, 'tech@e2e.test');
@@ -191,7 +191,11 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   expect(detail.markup.shapes).toHaveLength(3);
 
   // Multiline text, highlighting and Floorplan icons stay editable after saving.
+  const savedNotice = page.getByText('Markup saved', { exact: true }).first();
+  await expect(savedNotice).toBeVisible();
   await viewer.getByTestId('button-markup').click();
+  // Reopening immediately must free the canvas before the previous toast's normal expiry.
+  await expect(savedNotice).toBeHidden({ timeout: 1_500 });
   await expect(canvas).toHaveAttribute('data-shapes', '3');
   page.once('dialog', d => d.accept());
   await editor.getByTestId('button-markup-clear').click();
@@ -251,7 +255,7 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
 
   await viewer.getByTestId('button-markup').click();
   await expect(canvas).toHaveAttribute('data-shapes', '3');
-  if (isMobile) {
+  if (isMobile && browserName === 'chromium') {
     // Both fingers start on blank pixels. The selection at gesture start owns the whole pinch.
     const session = await page.context().newCDPSession(page);
     const photo = editor.getByTestId('markup-stage');

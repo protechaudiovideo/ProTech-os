@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { fieldClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { timeclockFetch } from "../lib/queryClient";
@@ -200,7 +200,6 @@ export function ConfirmationDialog({ entry, today, close }: { entry: LedgerEntry
     && reference.trim().length >= 2 && !zero && !repeated
     && grossCents !== null && netCents !== null && deductionsCents !== null && !unbalanced
     && (!explain || note.trim());
-  const selectClass = fieldClass + " block w-full min-w-0 h-10 px-2";
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !receipt.isPending) close(); }}>
@@ -219,32 +218,32 @@ export function ConfirmationDialog({ entry, today, close }: { entry: LedgerEntry
           receipt.mutate({ id: entry.id, provider, status, reference: reference.trim(), payDate,
             grossCents, netCents, deductionsCents, note: note.trim() || undefined });
         }}>
-          <fieldset className="grid min-w-0 grid-cols-2 gap-3 [&_label]:space-y-1 [&_label]:min-w-0 [&_label]:font-medium" disabled={receipt.isPending}>
-            <label className={adjustment ? "col-span-2" : ""}>Provider
-              <select className={selectClass} required value={provider} onChange={e => setProvider(e.target.value)} disabled={entry.provider !== "unknown"}>
+          <fieldset className="grid min-w-0 grid-cols-2 gap-3 [&_label]:font-medium" disabled={receipt.isPending}>
+            <label className={fieldLabelClass + (adjustment ? " col-span-2" : "")}>Provider
+              <select className={nativeSelectClass + " w-full"} required value={provider} onChange={e => setProvider(e.target.value)} disabled={entry.provider !== "unknown"}>
                 <option value="">Choose</option><option value="quickbooks">QuickBooks</option><option value="wise">Wise</option>
               </select>
             </label>
-            {!adjustment && <label>Result
-              <select className={selectClass} required value={status} onChange={e => setStatus(e.target.value)}>
+            {!adjustment && <label className={fieldLabelClass}>Result
+              <select className={nativeSelectClass + " w-full"} required value={status} onChange={e => setStatus(e.target.value)}>
                 <option value="">Choose</option><option value="paid">Paid</option>
                 {entry.status !== "submitted" && <option value="submitted">Submitted</option>}
                 {entry.status !== "failed" && <option value="failed">Failed</option>}
               </select>
             </label>}
-            <label className="col-span-2">Provider reference
+            <label className={fieldLabelClass + " col-span-2"}>Provider reference
               <Input required minLength={2} maxLength={120} value={reference} readOnly={!!entry.reference && !adjustment && entry.status !== "failed"}
                 onChange={e => setReference(e.target.value)} />
             </label>
             {repeated && (
               <p role="alert" className="col-span-2 text-danger">Use a new reference for this adjustment.</p>
             )}
-            <label className="col-span-2">Pay date
+            <label className={fieldLabelClass + " col-span-2"}>Pay date
               <Input type="date" required min={entry.start} max={status === "submitted" ? undefined : today} value={payDate} onChange={e => setPayDate(e.target.value)} />
             </label>
             <div className="col-span-2 grid grid-cols-3 gap-2">
               {(["gross", "net", "deductions"] as const).map((field, i) => (
-                <label key={field} className="text-[13px]">{["Gross", "Net", "Deductions"][i]}
+                <label key={field} className={fieldLabelClass + " text-[13px]"}>{["Gross", "Net", "Deductions"][i]}
                   <Input inputMode={adjustment ? "text" : "decimal"} placeholder="0.00" required value={amounts[field]}
                     className="px-2 tabular-nums" onChange={e => setAmounts({ ...amounts, [field]: e.target.value })} />
                 </label>
@@ -255,7 +254,7 @@ export function ConfirmationDialog({ entry, today, close }: { entry: LedgerEntry
             )}
             {zero && <p role="alert" className="col-span-2 text-danger">Enter the amount shown on the confirmation.</p>}
             {unbalanced && <p role="alert" className="col-span-2 text-danger">Gross must equal net plus deductions.</p>}
-            <label className="col-span-2">{adjustment ? "Reason for adjustment" : mismatch ? "Reason gross pay differs" : entry.status === "changed" ? "What did you reconcile with Grok?" : "Note (optional)"}
+            <label className={fieldLabelClass + " col-span-2"}>{adjustment ? "Reason for adjustment" : mismatch ? "Reason gross pay differs" : entry.status === "changed" ? "What did you reconcile with Grok?" : "Note (optional)"}
               <Textarea rows={2} className="min-h-14" value={note} maxLength={500} required={explain} onChange={e => setNote(e.target.value)} />
             </label>
           </fieldset>

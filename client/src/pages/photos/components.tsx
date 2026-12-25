@@ -461,7 +461,7 @@ function JobChooser({ customer, onPick }: { customer?: { id: string; name: strin
   }
   return (
     <div className="space-y-2">
-      {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" data-testid="input-job-search" />}
+      {!customer && <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search jobs or customers" aria-label="Search jobs or customers" data-testid="input-job-search" />}
       <div className="max-h-[50dvh] divide-y divide-line overflow-y-auto rounded-xl border border-line bg-surface" data-testid="list-pick-job">
         {isLoading && <p className="py-4 text-center text-sm text-muted-foreground">Loading…</p>}
         {error && <p className="py-4 text-center text-sm text-muted-foreground">{errText(error)}</p>}
@@ -553,7 +553,7 @@ function MoveDialog({ ids, sourceKey, onClose, onMoved }: {
             <div className="rounded-xl bg-surface-sunk p-3"><FolderSummary folder={destination} /></div>
           ) : (
             <>
-              <Input autoFocus type="search" className="shrink-0 text-base" value={search} maxLength={100}
+              <Input autoFocus type="search" className="shrink-0" value={search} maxLength={100}
                 onChange={e => setSearch(e.target.value)} placeholder="Search folders, clients or addresses"
                 aria-label="Search folders, clients or addresses" data-testid="input-folder-search" />
               <div className="max-h-[50dvh] min-h-20 divide-y divide-line overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface" data-testid="list-pick-folder">

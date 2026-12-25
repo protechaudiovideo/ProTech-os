@@ -1,3 +1,4 @@
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { PageTools } from '@/shell/PageTools';
 // The Photos app (docs/features/photos.md). Two sections (ModuleTabs, the phone's floating bar):
 //  - Projects (/photos): every project with photos, like CompanyCam (PHO-100), and one project at /photos/<key>
@@ -51,7 +52,7 @@ function PhotosHeader({ description }: { description: string }) {
 type Filters = { order: string; q: string; jobId: string; customerId: string; tag: string; takenById: string; from: string; to: string; deleted: boolean };
 const EMPTY: Filters = { order: '', q: '', jobId: '', customerId: '', tag: '', takenById: '', from: '', to: '', deleted: false };
 
-const field = 'h-9 w-full min-w-0 rounded-lg border border-input bg-background px-2.5 text-base md:text-sm';
+const field = nativeSelectClass + ' w-full';
 
 function AllPhotos() {
   const access = usePhotoAccess();
@@ -74,7 +75,7 @@ function AllPhotos() {
         <PageTools action={access.take && <TakePhotosDialogButton small />} search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" className="h-9 pl-9 text-base md:text-sm" aria-label="Search captions" data-testid="input-photo-search" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" className="pl-9" aria-label="Search captions" data-testid="input-photo-search" />
           </div>
         } filters={
           <Button variant="outline" size="sm" className="h-9 shrink-0 sm:hidden" onClick={() => setMore((m) => !m)} aria-expanded={more} data-testid="button-photo-filters">
@@ -104,22 +105,27 @@ function AllPhotos() {
           </select>
           <fieldset className="col-span-2 grid min-w-0 grid-cols-2 gap-2">
             <legend className="mb-1 text-xs font-medium text-ink-muted">Dates</legend>
-            <label className="flex min-w-0 flex-col gap-1 text-small text-ink-muted"><span className="shrink-0">From</span><input type="date" value={f.from} onChange={set('from')} className={field} data-testid="input-photo-from" /></label>
-            <label className="flex min-w-0 flex-col gap-1 text-small text-ink-muted"><span className="shrink-0">To</span><input type="date" value={f.to} onChange={set('to')} className={field} data-testid="input-photo-to" /></label>
+            <label className={fieldLabelClass}>
+              <span className="text-small text-ink-muted">From</span>
+              <Input type="date" value={f.from} onChange={set('from')} data-testid="input-photo-from" />
+            </label>
+            <label className={fieldLabelClass}>
+              <span className="text-small text-ink-muted">To</span>
+              <Input type="date" value={f.to} onChange={set('to')} data-testid="input-photo-to" />
+            </label>
           </fieldset>
         </div>
         {(access.admin || any) && (
           <div className="flex flex-wrap items-center gap-1.5">
             {access.admin && (
-              <button
+              <Button size="sm" variant={f.deleted ? 'destructive' : 'outline'}
                 onClick={() => setF((x) => ({ ...x, deleted: !x.deleted }))} aria-pressed={f.deleted}
-                className={cn('h-8 rounded-full px-3 text-[13px] font-medium', f.deleted ? 'bg-destructive text-destructive-foreground' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
                 data-testid="toggle-deleted-photos"
               >
                 Deleted photos
-              </button>
+              </Button>
             )}
-            {any && <button className="h-8 rounded-full px-3 text-[13px] font-medium text-brand hover:bg-brand-soft" onClick={() => { setQ(''); setF(EMPTY); }} data-testid="button-clear-photo-filters">Clear filters</button>}
+            {any && <Button variant="link" size="sm" onClick={() => { setQ(''); setF(EMPTY); }} data-testid="button-clear-photo-filters">Clear filters</Button>}
           </div>
         )}
       </div>

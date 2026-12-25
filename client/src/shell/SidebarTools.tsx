@@ -144,7 +144,7 @@ function SearchField() {
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
           placeholder={isMobile ? 'Search' : 'Search ProTech OS'}
-          className={cn('peer h-11 rounded-full! pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14')}
+          className={cn('peer h-11 pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14')}
           aria-label="Search ProTech OS"
           aria-keyshortcuts="/"
           role="combobox"

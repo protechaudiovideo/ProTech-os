@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { post } from '@/lib/api';
@@ -57,24 +58,24 @@ export function InvoiceDelivery({ id, number, delivery, balance, email, review }
               {dialog.snapshot.startedAt && ' · ' + new Date(dialog.snapshot.startedAt).toLocaleString('en-US', { timeZone: 'America/New_York' }) + ' ET'}
               {dialog.snapshot.providerId && ' · ' + dialog.snapshot.providerId}
             </p>
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="delivery-outcome">What did the provider confirm?</Label>
-              <select className={nativeSelect + ' text-base sm:text-sm'} id="delivery-outcome" value={outcome} onChange={e => setOutcome(e.target.value)}>
+              <select className={nativeSelect} id="delivery-outcome" value={outcome} onChange={e => setOutcome(e.target.value)}>
                 <option value="">Choose a result</option>
                 <option value="sent">The message was sent</option>
                 <option value="not_sent">The provider never accepted it</option>
               </select>
-            </div>
-            {outcome === 'sent' && <div className="grid gap-1.5">
+            </FieldStack>
+            {outcome === 'sent' && <FieldStack>
               <Label htmlFor="delivery-date">Date sent</Label>
               <Input type="date" id="delivery-date" min={dialog.snapshot.earliest} max={dialog.snapshot.today}
                 value={when} onChange={e => setWhen(e.target.value)} />
-            </div>}
+            </FieldStack>}
           </>}
-          <div className="grid gap-1.5">
+          <FieldStack>
             <Label htmlFor="delivery-note">{review ? 'Where did you verify this?' : 'Why is another copy needed?'}</Label>
             <Textarea rows={3} id="delivery-note" maxLength={500} value={note} onChange={e => setNote(e.target.value)} />
-          </div>
+          </FieldStack>
           <DialogFooter>
             <Button variant="ghost" disabled={busy} onClick={() => setDialog(null)}>Cancel</Button>
             <Button data-testid="button-save-delivery" onClick={save} disabled={busy || note.trim().length < 5 ||

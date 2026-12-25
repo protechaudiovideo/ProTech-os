@@ -1,5 +1,5 @@
 import { JobLink } from '@/components/job-link';
-import { ArrowLeft, CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square, UserRound } from 'lucide-react';
+import { CalendarPlus, CheckSquare, ExternalLink, FileText, FilePlus2, Square, UserRound } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { PROJECT_STATUSES, PROJECT_STATUS_LABELS, QUOTE_STATUS_LABELS, type ProjectStatus } from '@shared/proposals/constants';
@@ -8,7 +8,7 @@ import { newestVersionFirst } from '@shared/proposals/opportunities';
 import { formatBps, formatCents } from '@shared/proposals/money';
 import type { ChangeOrder, Project } from '@shared/proposals/schemas';
 import { MilestonePayPanel } from '../../components/payments/MilestonePayPanel';
-import { Badge, Banner, Button, EmptyState, Field, Input, IssueList, Money, PageHeader, ProductThumb, Select, useToast } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, EmptyState, Field, Input, IssueList, Money, PageHeader, ProductThumb, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { projectProgress } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -24,7 +24,7 @@ export default function ProjectDetail() {
   const project = ws.projects.find((p) => p.id === projectId);
   if (!project) {
     return (
-      <EmptyState title="Project not found" action={<Link className="btn" to="/projects">All projects</Link>}>
+      <EmptyState title="Project not found" action={<ButtonLink><Link to="/projects">All projects</Link></ButtonLink>}>
         It may belong to another workspace or the link may be wrong.
       </EmptyState>
     );
@@ -37,15 +37,12 @@ export default function ProjectDetail() {
   const delta = project.contractCents - project.baseContractCents;
   return (
     <div className="stack-l">
-      <Link to="/projects" className="small row" style={{ gap: 4 }}>
-        <ArrowLeft size={14} aria-hidden /> Projects
-      </Link>
       <PageHeader
         title={title}
         sub={[subtitle, project.number, client?.contact].filter(Boolean).join(' · ')}
         actions={<>
-          {client?.customerId ? <a className="btn btn-s" href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a>
-            : client && <Link className="btn btn-s" to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link>}
+          {client?.customerId ? <ButtonLink size="s"><a href={`/customers/${encodeURIComponent(client.customerId)}`}><UserRound aria-hidden /> View client</a></ButtonLink>
+            : client && <ButtonLink size="s"><Link to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link></ButtonLink>}
           <StatusControl project={project} />
         </>}
       />

@@ -447,7 +447,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                     onValueChange={handleLocationChange}
                     disabled={locationsLoading}
                   >
-                    <SelectTrigger data-testid="select-add-location">
+                    <SelectTrigger aria-label="Location" data-testid="select-add-location">
                       <SelectValue placeholder={locationsLoading ? "Loading locations..." : "Select a location..."} />
                     </SelectTrigger>
                     <SelectContent>
@@ -471,7 +471,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       onValueChange={handleFolderChange}
                       disabled={foldersLoading}
                     >
-                      <SelectTrigger data-testid="select-add-folder">
+                      <SelectTrigger aria-label="Folder" data-testid="select-add-folder">
                         <SelectValue placeholder={foldersLoading ? "Loading folders..." : "Select a folder..."} />
                       </SelectTrigger>
                       <SelectContent>
@@ -503,6 +503,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           value={pickerCustomGroupName}
                           onChange={(e) => setPickerCustomGroupName(e.target.value)}
                           placeholder="Enter new group name"
+                          aria-label="New group name"
                           data-testid="input-picker-custom-group"
                         />
                         <Button
@@ -512,6 +513,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                             setShowPickerCustomGroup(false);
                             setPickerCustomGroupName("");
                           }}
+                          aria-label="Cancel new group"
                           data-testid="button-cancel-picker-custom-group"
                         >
                           <X className="w-4 h-4" />
@@ -530,7 +532,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                         }}
                         disabled={pickerGroupsLoading}
                       >
-                        <SelectTrigger data-testid="select-add-group">
+                        <SelectTrigger aria-label="Group (optional)" data-testid="select-add-group">
                           <SelectValue placeholder={pickerGroupsLoading ? "Loading groups..." : "No group"} />
                         </SelectTrigger>
                         <SelectContent>
@@ -656,6 +658,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                               setShowCustomGroupInput(false);
                               field.onChange("");
                             }}
+                            aria-label="Cancel new group"
                             data-testid="button-cancel-custom-group"
                           >
                             <X className="w-4 h-4" />
@@ -961,9 +964,10 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       }}
                       placeholder="Add tag"
                       className="flex-1"
+                      aria-label="Add tag"
                       data-testid="input-tag"
                     />
-                    <Button type="button" variant="outline" onClick={handleAddTag} data-testid="button-add-tag">
+                    <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" data-testid="button-add-tag">
                       <Plus className="w-4 h-4" />
                     </Button>
                   </div>

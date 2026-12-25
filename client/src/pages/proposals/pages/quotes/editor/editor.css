@@ -518,17 +518,18 @@
   .fl-root .qe .qe-head .qe-stage {display:none}
   .fl-root .qe .qe-head-actions .qe-create svg {display:none}
   .fl-root .qe .qe-head-actions .qe-create {font-size:13px;padding-inline:7px}
-  .fl-root .qe .qe-head-actions .qe-jump {font-size:13px;padding:5px}
+  .fl-root .qe .qe-head-actions .qe-jump {padding:5px}
 }
 @container quote (max-width:580px) {
+  /* Keep the desktop total and actions next to the two-line client summary beside the tablet rail. */
+  .fl-root.fl-in-shell .qe-items .qe-head:has(.qe-main-total) > .grow {flex-basis:200px}
   .fl-root .qe .qe-head-actions {max-width:100%;flex-wrap:wrap}
   .fl-root .qe .qe-head-actions button {padding-inline:6px}
-  .fl-root .qe .qe-head-actions .qe-jump {font-size:13px;padding:5px}
 }
 
 .fl-root .qe-inline-total {display:none}
 @container quote (min-width:581px) and (max-width:850px) {
   .fl-root .qe-items .qe-head .qe-inline-total {display:inline-flex;margin-left:8px}
-  .fl-root .qe-items .qe-head .qe-inline-total .qe-jump {border:none;background:transparent;padding:0}
+  .fl-root .qe-items .qe-head .qe-inline-total .qe-jump {background:transparent;padding:0;min-height:0}
   .fl-root .qe-items .qe-head :is(.qe-main-total,.qe-validity) {display:none}
 }

@@ -9,6 +9,7 @@ import {
   type FieldCheck,
   type VisitPhase,
 } from '@shared/field-visits';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -28,9 +29,8 @@ import { usePhotoList, usePhotoAccess } from '../photos/data';
 import { CameraButton, PendingUploads } from '../photos/components';
 
 type Props = { board: FieldBoard; close: () => void; saved: (id: string) => void };
-const fieldClass = 'min-w-0 max-w-full space-y-1 text-sm font-medium';
-const selectClass =
-  'w-full min-w-0 max-w-full rounded-lg border border-control-border bg-surface px-3 text-base min-h-11 sm:text-sm';
+const visitLabelClass = fieldLabelClass + ' max-w-full';
+const selectClass = nativeSelectClass + ' w-full max-w-full';
 const lines = (text: string) =>
   text
     .split('\n')
@@ -212,7 +212,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
       confirm={submit}
     >
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           Room
           <select
             value={roomKey}
@@ -232,7 +232,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
             ))}
           </select>
         </label>
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           Work
           <select
             value={phase}
@@ -267,18 +267,18 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           Changing the date or crew reopens dispatch. A revised plan needs new field proof.
         </p>
       )}
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Visit date
         <Input
           type="date"
-          className="min-h-11 min-w-0 max-w-full"
+          className="min-w-0 max-w-full"
           value={date}
           onChange={(e) => setDate(e.target.value)}
           data-testid="visit-date"
         />
       </label>
       {phase === 'pre_drywall' && (
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           Prewire inspection
           <select className={selectClass} value={prior} onChange={(e) => setPrior(e.target.value)}>
             <option value="">Choose a prewire visit</option>
@@ -290,10 +290,9 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           </select>
         </label>
       )}
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Goal
         <Input
-          className="min-h-11"
           value={goal}
           onChange={(e) => setGoal(e.target.value)}
           maxLength={1000}
@@ -301,7 +300,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           placeholder="What can the crew finish?"
         />
       </label>
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Before leaving
         <Textarea
           value={leave}
@@ -324,20 +323,19 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           ))}
         </div>
       </fieldset>
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Skills needed
-        <Input value={skills} onChange={(e) => setSkills(e.target.value)} className="min-h-11" maxLength={400} />
+        <Input value={skills} onChange={(e) => setSkills(e.target.value)} maxLength={400} />
       </label>
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Site contact
-        <Input value={contact} onChange={(e) => setContact(e.target.value)} className="min-h-11" maxLength={250} />
+        <Input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={250} />
       </label>
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Trade dependency
         <Input
           value={trade}
           onChange={(e) => setTrade(e.target.value)}
-          className="min-h-11"
           maxLength={500}
           placeholder="Leave blank if none"
         />
@@ -362,7 +360,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
               />
               {needed[item.id] !== undefined && item.quantity > 1 && (
                 <Input
-                  className="min-h-11 w-20 shrink-0"
+                  className="w-20 shrink-0"
                   type="number"
                   min={1}
                   max={item.quantity}
@@ -378,7 +376,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           <p className="mt-1 text-small text-warn">Select the equipment to install.</p>
         )}
         {!materials.length && !['commissioning', 'install'].includes(phase) && (
-          <label className={fieldClass}>
+          <label className={visitLabelClass}>
             Why no materials are needed
             <Input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} />
           </label>
@@ -388,7 +386,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
         <Choice value={walls} label="Open walls need client placement review" onChange={() => setWalls(!walls)} />
       )}
       {(['prewire', 'trim', 'install'].includes(phase) || !!points) && (
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           Drops, routes and concealed locations
           <Textarea
             value={points}
@@ -419,7 +417,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
           </ul>
         </div>
       )}
-      <label className={fieldClass}>
+      <label className={visitLabelClass}>
         Additional checks
         <Textarea value={tests} onChange={(e) => setTests(e.target.value)} placeholder="One expected result per line" />
       </label>
@@ -567,7 +565,7 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
               This records an internal decision. No message goes to the builder.
             </p>
           )}
-          <label className={fieldClass}>
+          <label className={visitLabelClass}>
             Result
             <select
               className={selectClass}
@@ -586,7 +584,7 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
         </>
       )}
       {!acknowledgment && (
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           {cancel ? 'Reason' : move ? 'What moved?' : 'What did you verify or find?'}
           <Textarea
             value={note}
@@ -598,7 +596,7 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
       )}
       {followup && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-          <label className={fieldClass}>
+          <label className={visitLabelClass}>
             Owner
             <select
               className={selectClass}
@@ -615,22 +613,21 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
               ))}
             </select>
           </label>
-          <label className={fieldClass}>
+          <label className={visitLabelClass}>
             Due date
             <Input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="min-h-11"
               data-testid="visit-due"
             />
           </label>
         </div>
       )}
       {signed && (
-        <label className={fieldClass}>
+        <label className={visitLabelClass}>
           Who signed the placement plan?
-          <Input className="min-h-11" value={signer} onChange={(e) => setSigner(e.target.value)} maxLength={150} />
+          <Input value={signer} onChange={(e) => setSigner(e.target.value)} maxLength={150} />
         </label>
       )}
       {requiresMedia && (

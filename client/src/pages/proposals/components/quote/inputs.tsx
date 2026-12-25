@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from 'react';
+import { Input } from '../ui';
 import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
 import { bpsToPercentInput, parseDecimal, parsePercentToBps } from '../../lib/quoteView';
 
@@ -18,9 +19,10 @@ export function CommitText({ value, onCommit, small, className = '', ...rest }: 
     if (draft !== value) onCommit(draft);
   };
   return (
-    <input
+    <Input
       {...rest}
-      className={`input ${small ? 'input-s' : ''} ${className}`}
+      sizeVariant={small ? 's' : 'm'}
+      className={className}
       value={draft}
       onFocus={() => (focused.current = true)}
       onChange={(e) => setDraft(e.target.value)}
@@ -117,10 +119,11 @@ export function MoneyInput({
       <span className="affix" aria-hidden>
         $
       </span>
-      <input
+      <Input
         {...rest}
         inputMode="decimal"
-        className={`input ${small ? 'input-s' : ''} num ${className}`}
+        sizeVariant={small ? 's' : 'm'}
+        className={`num ${className}`}
         value={f.draft}
         aria-invalid={f.invalid || undefined}
         title={f.invalid ? 'Enter a valid dollar amount' : rest.title}
@@ -153,10 +156,11 @@ export function DecimalInput({
     onCommit,
   );
   const input = (
-    <input
+    <Input
       {...rest}
       inputMode="decimal"
-      className={`input ${small ? 'input-s' : ''} num ${suffix ? 'has-r' : ''} ${className}`}
+      sizeVariant={small ? 's' : 'm'}
+      className={`num ${suffix ? 'has-r' : ''} ${className}`}
       value={f.draft}
       aria-invalid={f.invalid || undefined}
       title={f.invalid ? `Enter a number from ${min} to ${max} with up to ${places} decimals` : rest.title}
@@ -179,10 +183,11 @@ export function PercentInput({ bps, onCommit, maxBps = 10_000, small, className 
   const f = useParsedField(bps, bpsToPercentInput, (s) => parsePercentToBps(s, maxBps), onCommit);
   return (
     <div className="input-affix">
-      <input
+      <Input
         {...rest}
         inputMode="decimal"
-        className={`input ${small ? 'input-s' : ''} num has-r ${className}`}
+        sizeVariant={small ? 's' : 'm'}
+        className={`num has-r ${className}`}
         value={f.draft}
         aria-invalid={f.invalid || undefined}
         title={f.invalid ? `Enter a percentage from 0 to ${maxBps / 100} with up to two decimals` : rest.title}

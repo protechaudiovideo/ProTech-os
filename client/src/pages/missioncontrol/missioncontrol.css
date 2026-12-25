@@ -56,6 +56,7 @@
 .mc-root .tv-mark { font-size: 20px; }
 .mc-root .tv-clock { font-size: 20px; }
 @media (min-width: 1024px) {
+  .mc-root { --control-text: clamp(14px, 1vw, 19px); --control-leading: 1.2; }
   .mc-root .tv-title { font-size: clamp(22px, 1.72vw, 34px); }
   .mc-root .tv-qname { font-size: clamp(15px, 1.04vw, 20px); }
   .mc-root .tv-qtext { font-size: clamp(16px, 1.25vw, 24px); }

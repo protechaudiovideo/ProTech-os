@@ -1,3 +1,4 @@
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { feeRows } from '@shared/proposals/project-fees';
 import { useContext, useState, type ReactNode } from 'react';
 import { proposalBreakdown, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
@@ -473,8 +474,8 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
                   onClick={() => pick(null)}>No {title.toLowerCase()} for now</button>}
               </div>
               {!alarm && planChoice && set.some(({plan,index}) => selected === 'p'+index && plan.annualCents && plan.monthlyCents) &&
-                <label className="my-4 block">Support billing frequency
-                  <select className="mt-1 block min-h-11 w-full rounded-md border bg-white p-2" value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>
+                <label className="light my-4 block">Support billing frequency
+                  <select className={nativeSelectClass + ' mt-1 block min-h-11 w-full'} value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>
                     <option value="annual">Annually</option><option value="monthly">Monthly</option>
                   </select>
                 </label>}

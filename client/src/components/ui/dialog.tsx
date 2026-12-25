@@ -1,10 +1,10 @@
+import { DialogButtonScope } from './button';
 import * as React from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { motionStyle } from '@/components/ds/motion';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
-import { GlassSurfaceLayer, useGlassPane } from '@/components/ui/glass';
 import { paneClass, paneCloseClass, paneDescriptionClass, paneFooterClass, paneHeaderClass, paneTitleClass } from '@/components/ui/kit-styles';
 
 const Dialog = DialogPrimitive.Root;
@@ -23,7 +23,6 @@ const DialogOverlay = React.forwardRef<
     data-covers-bar=""
     style={{ ...motionStyle('centered'), ...style }}
     ref={ref}
-    // The glass of the pane pictures the page as it is, not its dim.
     data-glass-skip=""
     className={cn(
       'fixed inset-0 z-50 bg-black/60 pt-motion-pair',
@@ -77,13 +76,11 @@ const DialogContent = React.forwardRef<
   const layers = useOverlayLayers();
   const contentStyle = { ...motionStyle('centered'), ...style };
   const fit = useVisualViewportFit(!!layers.fitVisualViewport);
-  // Liquid Glass (D-46): a frosted glass pane while its content fits; a dialog that scrolls (a long form) stays solid.
-  const glass = useGlassPane<HTMLDivElement>(ref, className, fit ? { ...contentStyle, top: fit.top + fit.height / 2, maxHeight: Math.max(0, fit.height - 24) } : contentStyle);
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
-        ref={glass.ref}
+        ref={ref}
         className={cn(
           // Design system: a 16px-cornered pane inset from the phone's edges (kit-styles paneClass), 20px padding.
           paneClass,
@@ -92,12 +89,11 @@ const DialogContent = React.forwardRef<
           layers.dialog,
           className,
         )}
-        {...glass.props}
+        style={fit ? { ...contentStyle, top: fit.top + fit.height / 2, maxHeight: Math.max(0, fit.height - 24) } : contentStyle}
         {...props}
       >
-        {glass.on && <GlassSurfaceLayer />}
-        {children}
-        <DialogPrimitive.Close className={paneCloseClass}>
+        <DialogButtonScope.Provider value>{children}</DialogButtonScope.Provider>
+        <DialogPrimitive.Close tabIndex={0} className={paneCloseClass}>
           <X strokeWidth={2.25} />
           <span className="sr-only">Close</span>
         </DialogPrimitive.Close>

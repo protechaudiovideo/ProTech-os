@@ -512,7 +512,7 @@ export default function Settings({ user }: SettingsProps) {
                 value={String(driveTimeData?.driveTimeAllowance ?? 45)}
                 onValueChange={(value) => updateDriveTimeMutation.mutate(Number(value))}
               >
-                <SelectTrigger data-testid="select-drive-time" className="w-full sm:w-48">
+                <SelectTrigger aria-label="Unpaid minutes per commute (each way)" data-testid="select-drive-time" className="w-full sm:w-48">
                   <SelectValue placeholder="Select minutes" />
                 </SelectTrigger>
                 <SelectContent>

@@ -1,3 +1,6 @@
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { Label } from '@/components/ui/label';
 // "Parking ticket" (PKT-001..PKT-004): phone first. Take a photo of the ticket (and the back if it has one), pick the
 // vehicle (the short list, or type one; the last one is remembered) and, if you like, the job you were at. The photos
 // are made smaller here and sent in one request; if the signal drops they stay on the page with a Retry button, and
@@ -15,7 +18,7 @@ import { prepareTicketPhotos, uploadTicket, UploadFailed } from './prepare';
 
 const LAST_VEHICLE = 'parking:lastVehicle';
 const OTHER = '__other__';
-const field = 'h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-base';
+const field = nativeSelectClass + ' w-full';
 
 interface PickJob { id: string; name: string; number: string | null; customerName: string | null; today: boolean }
 
@@ -107,25 +110,27 @@ export function CapturePage() {
         </div>
 
         <div className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70">
-            <label className="block text-sm font-medium">Vehicle
+            <FieldStack>
+              <Label htmlFor={settings?.vehicles.length ? 'ticket-vehicle-select' : 'ticket-vehicle'}>Vehicle</Label>
               {settings?.vehicles.length ? (
-                <select value={vehicleChoice ?? ''} onChange={(e) => setVehicleChoice(e.target.value)} className={`${field} mt-1`} data-testid="select-ticket-vehicle">
+                <select id="ticket-vehicle-select" value={vehicleChoice ?? ''} onChange={(e) => setVehicleChoice(e.target.value)} className={field} data-testid="select-ticket-vehicle">
                   <option value="">Choose the vehicle</option>
                   {settings.vehicles.map((v) => <option key={v} value={v}>{v}</option>)}
                   <option value={OTHER}>Another vehicle…</option>
                 </select>
               ) : null}
-            </label>
-            {(!settings?.vehicles.length || vehicleChoice === OTHER) && (
-              <Input value={vehicleText} onChange={(e) => setVehicleText(e.target.value)} placeholder="Which van or car?" maxLength={80} className="h-10" aria-label="Vehicle" data-testid="input-ticket-vehicle" />
-            )}
-            <label className="block text-sm font-medium">Job you were at <span className="font-normal text-muted-foreground">(optional)</span>
-              <select value={jobId} onChange={(e) => setJobId(e.target.value)} className={`${field} mt-1`} data-testid="select-ticket-job">
+              {(!settings?.vehicles.length || vehicleChoice === OTHER) && (
+                <Input id="ticket-vehicle" value={vehicleText} onChange={(e) => setVehicleText(e.target.value)} placeholder="Which van or car?" maxLength={80} aria-label={settings?.vehicles.length ? 'Another vehicle' : 'Vehicle'} data-testid="input-ticket-vehicle" />
+              )}
+            </FieldStack>
+            <FieldStack>
+              <Label htmlFor="ticket-job">Job you were at <span className="font-normal text-muted-foreground">(optional)</span></Label>
+              <select id="ticket-job" value={jobId} onChange={(e) => setJobId(e.target.value)} className={field} data-testid="select-ticket-job">
                 <option value="">No job</option>
                 {jobs?.jobs.map((j) => <option key={j.id} value={j.id}>{j.today ? '★ ' : ''}{j.name}{j.customerName ? ` · ${j.customerName}` : ''}</option>)}
                 {jobId && !jobs?.jobs.some((j) => j.id === jobId) && <option value={jobId}>This job</option>}
               </select>
-            </label>
+            </FieldStack>
         </div>
 
         {state.error && (

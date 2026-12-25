@@ -22,8 +22,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { queryClient, apiRequest } from "@/pages/inventory-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/pages/inventory-app/lib/utils";
-import { folderIcons } from "./add-folder-modal";
+import { IconPicker, IconColors } from "./icon-picker";
 
 const addLocationSchema = z.object({
   name: z.string().min(1, "Location name is required"),
@@ -32,18 +31,6 @@ const addLocationSchema = z.object({
 });
 
 type AddLocationFormData = z.infer<typeof addLocationSchema>;
-
-const iconColorOptions = [
-  { name: "Default", value: null },
-  { name: "Blue", value: "#3b82f6" },
-  { name: "Green", value: "#22c55e" },
-  { name: "Purple", value: "#a855f7" },
-  { name: "Orange", value: "#f97316" },
-  { name: "Red", value: "#ef4444" },
-  { name: "Teal", value: "#14b8a6" },
-  { name: "Pink", value: "#ec4899" },
-  { name: "Indigo", value: "#6366f1" },
-];
 
 interface AddLocationModalProps {
   open: boolean;
@@ -118,30 +105,10 @@ export function AddLocationModal({ open, onOpenChange }: AddLocationModalProps) 
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Icon</FormLabel>
-                  <div className="max-h-40 overflow-y-auto rounded-md border p-2">
-                    <div className="grid grid-cols-8 gap-1.5" data-testid="new-location-icon-picker">
-                      {folderIcons.map((iconItem) => {
-                        const IconComponent = iconItem.icon;
-                        const isSelected = field.value === iconItem.name;
-                        return (
-                          <button
-                            key={iconItem.name}
-                            type="button"
-                            onClick={() => field.onChange(iconItem.name)}
-                            className={cn(
-                              "w-8 h-8 rounded-md flex items-center justify-center transition-colors",
-                              isSelected
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted hover:bg-muted/80"
-                            )}
-                            data-testid={`new-location-icon-${iconItem.name}`}
-                          >
-                            <IconComponent className="w-4 h-4" />
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
+                  <FormControl>
+                    <IconPicker kind="location" testId="new-location-icon-picker" testPrefix="new-location-icon-"
+                      value={field.value} onPick={field.onChange} />
+                  </FormControl>
                 </FormItem>
               )}
             />
@@ -152,27 +119,10 @@ export function AddLocationModal({ open, onOpenChange }: AddLocationModalProps) 
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Icon Color</FormLabel>
-                  <div className="flex flex-wrap gap-2">
-                    {iconColorOptions.map((colorOption) => (
-                      <button
-                        key={colorOption.name}
-                        type="button"
-                        onClick={() => field.onChange(colorOption.value)}
-                        className={cn(
-                          "w-8 h-8 rounded-md flex items-center justify-center transition-all border",
-                          (field.value === colorOption.value || (!field.value && !colorOption.value))
-                            ? "ring-2 ring-primary ring-offset-2"
-                            : "hover:scale-110"
-                        )}
-                        style={{
-                          backgroundColor: colorOption.value || "hsl(var(--muted))",
-                          borderColor: colorOption.value ? colorOption.value : "hsl(var(--border))",
-                        }}
-                        data-testid={`new-location-color-${colorOption.name.toLowerCase()}`}
-                        title={colorOption.name}
-                      />
-                    ))}
-                  </div>
+                  <FormControl>
+                    <IconColors testPrefix="new-location-color-"
+                      value={field.value} onPick={field.onChange} />
+                  </FormControl>
                 </FormItem>
               )}
             />

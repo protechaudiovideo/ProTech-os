@@ -4,6 +4,8 @@ import { Search, X } from 'lucide-react';
 import { CATEGORIES, DEVICES, DEVICE_MAP, shapeSize } from '@shared/layout/devices';
 import { iconPrims } from '@shared/layout/geometry';
 import type { MarkupShape } from '@shared/photos';
+import { SearchSurface } from '@/components/ui/design-surface';
+import { Input } from '@/components/ui/input';
 import { IconPreview } from '../layout/Prims';
 
 type IconShape = Extract<MarkupShape, { t: 'icon' }>;
@@ -29,14 +31,14 @@ export function MarkupIconPicker({ onPick, onClose }: { onPick: (key: string) =>
               <X className="size-5" />
             </Dialog.Close>
           </div>
-          <div className="flex h-11 items-center gap-2 rounded-xl bg-white/10 px-3 focus-within:ring-2 focus-within:ring-brand">
+          <SearchSurface variant="inline" className="dark flex h-10 items-center gap-2 px-3">
             <Search className="size-4 shrink-0 text-white/60" />
-            <input ref={search} type="search" aria-label="Search icons" placeholder="Search name, code or category"
-              style={{ outline: 'none' }} className="min-w-0 flex-1 bg-transparent text-base text-white placeholder:text-white/55"
+            <Input ref={search} type="search" aria-label="Search icons" placeholder="Search name, code or category"
+              className="flex-1 px-0 text-white"
               data-testid="input-markup-icon-search" value={query} onChange={e => setQuery(e.target.value)} />
             {query && <button aria-label="Clear search" className="-mr-2 flex size-10 items-center justify-center text-white/70"
               onClick={() => { setQuery(''); search.current?.focus(); }}><X className="size-4" /></button>}
-          </div>
+          </SearchSurface>
         </div>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4">
           {!matches.length && <p role="status" className="py-5 text-center text-sm text-white/70">No matching icons</p>}

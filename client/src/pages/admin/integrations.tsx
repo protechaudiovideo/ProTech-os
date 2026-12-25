@@ -348,10 +348,10 @@ function SlackSection({ item, kinds }: { item: Integration; kinds: ListResponse[
     <div className="space-y-2">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {kinds.map((k) => (
-          <div key={k.key} className="space-y-1">
+          <FieldStack key={k.key}>
             <Label htmlFor={`slack-${k.key}`} className="text-xs">{k.label}</Label>
             <Input id={`slack-${k.key}`} placeholder="#channel" value={channels[k.key] ?? ''} onChange={(e) => setChannels({ ...channels, [k.key]: e.target.value })} data-testid={`input-slack-${k.key}`} />
-          </div>
+          </FieldStack>
         ))}
       </div>
       <div className="flex flex-wrap gap-2">

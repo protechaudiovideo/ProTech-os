@@ -1,3 +1,5 @@
+import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { cn } from '@/lib/utils';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 // The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
@@ -53,7 +55,7 @@ export default function DriveApp() {
       <PageTools
         action={uploadInput && <Button size="sm" onClick={() => uploadInput.click()} data-testid="button-drive-upload"><Upload /> <span>Upload</span></Button>}
         filters={!!at && (
-          <select aria-label="Search scope" className="h-8 rounded-xl border bg-background px-2 text-sm"
+          <select aria-label="Search scope" className={cn(nativeSelectClass, 'h-8')}
             value={scope} onChange={e => {
               const list = e.target.value === 'list';
               if (list && at === 'customers') setClientSearch(q);
@@ -65,7 +67,7 @@ export default function DriveApp() {
         search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} className="h-9 pl-9 text-base md:text-sm" aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
+            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} className="pl-9" aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
           </div>
         }
       />

@@ -1,6 +1,7 @@
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
-import { useAuth } from "@/hooks/use-auth";
+import { queryClient as shellClient } from "@/lib/queryClient";
+import type { AuthState } from "@/lib/types";
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { AdminPtoSettings } from "@/pages/timeclock-app/components/admin-pto-settings";
@@ -50,7 +51,10 @@ type CreateUserInput = EditUserInput;
 type EditUserInput = z.infer<typeof editUserSchema>;
 
 export default function AdminUsers() {
-  const osAdmin = useAuth().user?.isAdmin;
+  // Timeclock's provider rewrites API paths. Observe the existing OS session,
+  // including sign-outs and permission changes, without fetching a second time.
+  const { data: session } = useQuery<AuthState>({ queryKey: ["/api/auth/state"], enabled: false }, shellClient);
+  const osAdmin = session?.user?.isAdmin === true;
   const { toast } = useToast();
   const [search, setSearch] = useState("");
   const [dialogOpen, setDialogOpen] = useState(false);

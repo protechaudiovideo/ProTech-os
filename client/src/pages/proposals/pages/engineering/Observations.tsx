@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { cautions, type Observation, type ObservationsView, type Part } from '@shared/engineering-observations';
-import { Banner, Button, Input, Loading, ErrorState } from '../../components/ui';
+import { Banner, Button, Input, Segmented, Select, Textarea, Loading, ErrorState } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import './observations.css';
@@ -97,13 +97,13 @@ function Review({ row }: { row: Observation }) {
           )}
           <label>
             What should we check?
-            <select value={issue} onChange={(e) => select(e.target.value as Observation['issue'])}>
+            <Select value={issue} onChange={(e) => select(e.target.value as Observation['issue'])}>
               {Object.entries(cautions).map(([k, v]) => (
                 <option key={k} value={k}>
                   {v[0]}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <p>{cautions[issue][1]}</p>
           <label>
@@ -118,7 +118,7 @@ function Review({ row }: { row: Observation }) {
           </label>
           <label>
             Supporting passage or observed result and conditions
-            <textarea
+            <Textarea
               value={evidence}
               onChange={(e) => record(e.target.value)}
               minLength={20}
@@ -129,7 +129,7 @@ function Review({ row }: { row: Observation }) {
           </label>
           <label>
             Fix or next test
-            <textarea value={fix} onChange={e => setFix(e.target.value)} maxLength={1200} rows={2}
+            <Textarea value={fix} onChange={e => setFix(e.target.value)} maxLength={1200} rows={2}
               placeholder="Record the working configuration or what still needs proof." />
           </label>
           <label>
@@ -201,19 +201,16 @@ export function Observations() {
           <p className="small muted">
             Confirm the exact setup with a test or technical document. Confirming a check leaves company standards in Notion unchanged.
           </p>
-          <div className="row eng-between">
-            {(['candidate', 'confirmed', 'retired'] as const).map((k, i) => (
-              <Button
-                key={k}
-                aria-pressed={filter === k}
-                size="s"
-                variant={filter === k ? 'primary' : 'default'}
-                onClick={() => select(k)}
-              >
-                {['To review', 'Confirmed', 'Retired'][i]}
-              </Button>
-            ))}
-          </div>
+          <Segmented<Observation['status']>
+            label="Equipment lesson status"
+            value={filter}
+            onChange={select}
+            options={[
+              { id: 'candidate', label: 'To review' },
+              { id: 'confirmed', label: 'Confirmed' },
+              { id: 'retired', label: 'Retired' },
+            ]}
+          />
           {!rows.length && <p className="small muted">No equipment reports in this view.</p>}
           {rows.map((row) => (
             <Review row={row} key={row.revision} />

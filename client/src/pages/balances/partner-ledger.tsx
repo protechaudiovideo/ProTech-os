@@ -6,6 +6,9 @@ import type { SiteView } from '@shared/balances/types';
 import { useAuth } from '@/hooks/use-auth';
 import { formatCentsOrDash, parseMoneyToCents } from '@shared/balances/money';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Label } from '@/components/ui/label';
 import { ApiError, post } from '@/lib/api';
 import { BALANCES_KEY, runSite } from './api';
 
@@ -163,13 +166,16 @@ export function PortalReconciliation({ site }: { site: SiteView }) {
     <details className="rounded-xl border border-line bg-surface p-3.5 text-sm">
       <summary className="cursor-pointer font-medium">Reconcile with Partner Store</summary>
       <div className="mt-3 space-y-3">
-        <p>Confirm that all {rows.length} invoices due through {date(cycle)} show zero outstanding in the portal. This closes {formatCentsOrDash(settledCents)} in the ledger only. No payment will be sent.</p>
+        <p>Confirm a zero balance in the portal for {rows.length === 1 ? 'the invoice' : `all ${rows.length} invoices`} due through {date(cycle)}. This closes {formatCentsOrDash(settledCents)} in the ledger only. No payment will be sent.</p>
         <p className="break-words text-xs text-ink-muted">{rows.map(i => i.invoiceNumber).join(' · ')}</p>
-        <label className="block">Portal balance after unused credits
-          <input inputMode="decimal" className="mt-1 block w-full max-w-xs rounded-lg border border-line bg-surface p-2" placeholder="0.00" value={net} disabled={saving} onChange={e => setNet(e.target.value)} />
-        </label>
-        {net && !matches && <p className="text-warn">The balance does not match the remaining invoices and credits.</p>}
-        {matches && <p>Reconciled balance {formatCentsOrDash(netCents)}</p>}
+        <FieldStack>
+          <Label htmlFor="partner-store-balance">Portal balance after unused credits</Label>
+          <Input id="partner-store-balance" inputMode="decimal" className="max-w-xs" placeholder="0.00"
+            aria-invalid={!!net && !matches} aria-describedby={net ? 'partner-store-result' : undefined}
+            value={net} disabled={saving} onChange={e => setNet(e.target.value)} />
+          {net && !matches && <p id="partner-store-result" className="text-warn">The balance does not match the remaining invoices and credits.</p>}
+          {matches && <p id="partner-store-result">Reconciled balance {formatCentsOrDash(netCents)}</p>}
+        </FieldStack>
         <Button size="sm" disabled={!matches || saving} onClick={() => void save()}>{saving ? 'Saving…' : 'Record settled invoices'}</Button>
         {error && <p role="alert" className="text-danger">{error}</p>}
       </div>

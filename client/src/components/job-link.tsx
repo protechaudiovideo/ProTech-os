@@ -47,13 +47,14 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
   if (!id || error || !data) return null;
   const job = data.job;
   return (
-    <div className={cn('flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm', className)} data-testid={`job-link-${module}`}>
+    <div className={cn('flex min-w-0 items-center gap-2 text-sm', className)} data-testid={`job-link-${module}`}>
       <Briefcase className="size-4 shrink-0 text-muted-foreground" aria-hidden />
       {job ? (
         <a
           href={`/projects/${job.id}`}
           onClick={(e) => { e.preventDefault(); goTo(`/projects/${job.id}`); }}
           className="min-w-0 truncate font-medium text-primary hover:underline"
+          title={jobLabel(job)}
           data-testid="link-job"
         >
           Job: {jobLabel(job)}
@@ -62,7 +63,7 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
         <span className="text-muted-foreground" data-testid="text-no-job">Not linked to a job</span>
       )}
       {data.canEdit && (
-        <Button variant="ghost" size="sm" className="!min-h-11 px-2" onClick={() => setEditing(data)} data-testid="button-change-job">
+        <Button variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => setEditing(data)} data-testid="button-change-job">
           <Link2 className="size-3.5" /> {job ? 'Change' : 'Link to job'}
         </Button>
       )}

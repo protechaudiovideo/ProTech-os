@@ -8,6 +8,7 @@ import { Copy, Plus } from 'lucide-react';
 import type { DeviceLinkRow } from '@shared/missioncontrol/api';
 import { Button } from '@/components/ui/button';
 import { StatusBadge, type StatusTone } from '@/components/ds';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -117,11 +118,11 @@ function NewDeviceDialog({ onClose, onCreated }: { onClose: () => void; onCreate
             <DialogTitle>Add a screen</DialogTitle>
             <DialogDescription>Name it after where it hangs, for example "Office TV".</DialogDescription>
           </DialogHeader>
-          <div className="my-4 space-y-1.5">
+          <FieldStack className="my-4">
             {error && <p className="text-sm text-destructive">{error}</p>}
             <Label htmlFor="device-name">Name</Label>
             <Input id="device-name" required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} data-testid="input-device-name" />
-          </div>
+          </FieldStack>
           <p className="mb-4 text-sm text-ink-muted">Open the link on the display you want to pair. It signs in to Mission Control only. The session lasts up to 400 days and can be revoked here.</p>
           <DialogFooter><Button type="submit" disabled={!name.trim()} data-testid="button-create-device">Create link</Button></DialogFooter>
         </form>
@@ -140,8 +141,8 @@ function ShowLinkDialog({ link, onClose }: { link: { name: string; url: string }
           <DialogDescription>It is shown only once, works for one screen, and must be opened within 7 days.</DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
-          <Input readOnly value={link?.url ?? ''} className="font-mono" onFocus={(e) => e.target.select()} data-testid="input-device-link" />
-          <Button variant="outline" size="icon" aria-label="Copy" onClick={() => link && navigator.clipboard.writeText(link.url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
+          <Input readOnly aria-label="Private screen link" value={link?.url ?? ''} onFocus={(e) => e.target.select()} data-testid="input-device-link" />
+          <Button variant="outline" size="icon" className="shrink-0" aria-label="Copy" onClick={() => link && navigator.clipboard.writeText(link.url).then(() => toast({ title: 'Copied' }))}><Copy /></Button>
         </div>
       </DialogContent>
     </Dialog>

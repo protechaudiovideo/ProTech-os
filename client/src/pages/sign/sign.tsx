@@ -127,17 +127,18 @@ export default function SignPage() {
         <PdfPages url={s.pdfUrl} overlay={(page) => s.fields.filter((f) => f.page === page).map((f) => {
           const v = values[f.id] ?? "";
           const filled = f.type === "checkbox" ? v === "true" : !!v;
-          const box = cn("absolute rounded-[3px] border text-[clamp(9px,1.4vw,13px)]", filled ? "border-primary/30 bg-primary/[0.04]" : "border-primary bg-primary/10");
+          const box = cn("light absolute rounded-[3px] border text-[clamp(9px,1.4vw,13px)]", filled ? "border-primary/30 bg-primary/[0.04]" : "border-primary bg-primary/10");
           const style = { left: `${f.x * 100}%`, top: `${f.y * 100}%`, width: `${f.width * 100}%`, height: `${f.height * 100}%` };
           if (f.type === "signature" || f.type === "initials") return (
             <button key={f.id} type="button" data-sign-field={f.id} className={cn(box, "flex items-center justify-center")} style={style} onClick={() => setSigField(f)} data-testid={`sign-field-${f.id}`}>
-              {v ? <img src={v} alt={FIELD_LABELS[f.type]} className="h-full w-full object-contain" /> : <span className="flex items-center gap-1 font-medium text-primary"><PenLine className="h-3 w-3" />{f.label || (f.type === "signature" ? "Sign" : "Initial")}{f.required && " *"}</span>}
+              {v ? <img src={v} alt={FIELD_LABELS[f.type]} className="h-full w-full object-contain" /> : <span className="flex items-center gap-1 font-medium text-brand-ink"><PenLine className="h-3 w-3" />{f.label || (f.type === "signature" ? "Sign" : "Initial")}{f.required && " *"}</span>}
             </button>
           );
           if (f.type === "checkbox") return (
-            <button key={f.id} type="button" data-sign-field={f.id} className={cn(box, "flex items-center justify-center font-bold text-primary")} style={style} onClick={() => set(f.id, v === "true" ? "false" : "true")} aria-pressed={v === "true"} aria-label={f.label || "Checkbox"} data-testid={`sign-field-${f.id}`}>{v === "true" ? "X" : ""}</button>
+            <button key={f.id} type="button" data-sign-field={f.id} className={cn(box, "flex items-center justify-center font-bold text-brand-ink")} style={style} onClick={() => set(f.id, v === "true" ? "false" : "true")} aria-pressed={v === "true"} aria-label={f.label || "Checkbox"} data-testid={`sign-field-${f.id}`}>{v === "true" ? "X" : ""}</button>
           );
-          return <input key={f.id} data-sign-field={f.id} className={cn(box, "px-1 text-primary outline-none focus:ring-2 focus:ring-primary")} style={style} value={v} readOnly={f.type==="date"||f.type==="name"} placeholder={(f.label || FIELD_LABELS[f.type]) + (f.required ? " *" : "")} onChange={(e) => set(f.id, e.target.value)} data-testid={`sign-field-${f.id}`} />;
+          // Text is positioned on the PDF at its original scale.
+          return <input key={f.id} data-native-editor="pdf-text" data-sign-field={f.id} aria-label={f.label || FIELD_LABELS[f.type]} aria-required={f.required} className={cn(box, "px-1 text-brand-ink outline-none focus:ring-2 focus:ring-primary")} style={style} value={v} readOnly={f.type==="date"||f.type==="name"} placeholder={(f.label || FIELD_LABELS[f.type]) + (f.required ? " *" : "")} onChange={(e) => set(f.id, e.target.value)} data-testid={`sign-field-${f.id}`} />;
         })} />
           </div>
         </div>
@@ -156,7 +157,7 @@ export default function SignPage() {
           )}
           {s.requiresCode && (
             <div className="flex flex-wrap items-center gap-2">
-              <Input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" className="w-36 font-mono tracking-widest" data-testid="input-code" />
+              <Input aria-label="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" variant="code" className="w-36" data-testid="input-code" />
               <Button variant="outline" size="sm" disabled={codeReq.isPending} onClick={() => { setCodeMsg(null); codeReq.mutate({ token }, { onSuccess: (r) => setCodeMsg(r?.message || "Code sent to your email."), onError: (e) => setCodeMsg(errorMessage(e)) }); }} data-testid="button-request-code">
                 {codeReq.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}Email me a code
               </Button>

@@ -901,12 +901,14 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         placeholder="Link name (e.g. Product Manual)"
                         value={linkName}
                         onChange={(e) => setLinkName(e.target.value)}
+                        aria-label="Link name"
                         data-testid="input-link-name"
                       />
                       <Input
                         placeholder="URL (https://...)"
                         value={linkUrl}
                         onChange={(e) => setLinkUrl(e.target.value)}
+                        aria-label="Link URL"
                         data-testid="input-link-url"
                       />
                       <div className="flex gap-2">
@@ -924,6 +926,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           variant="ghost"
                           size="icon"
                           onClick={() => { setShowAddLink(false); setLinkName(""); setLinkUrl(""); }}
+                          aria-label="Cancel adding link"
                           data-testid="button-cancel-link"
                         >
                           <X className="h-4 w-4" />

@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ds/status-badge';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { ApiError, del, post, put } from '@/lib/api';
 import { AdminNav, useSettingsOrder } from './nav';
@@ -120,11 +121,11 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
               </DialogDescription>
             </DialogHeader>
             <form method="post" autoComplete="off" className="space-y-4" onSubmit={save}>
-              <label className="block space-y-1 text-sm font-medium">
+              <label className={fieldLabelClass}>
                 <span>Username</span>
                 <Input name="username" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={320} disabled={!!pending} />
               </label>
-              <label className="block space-y-1 text-sm font-medium">
+              <label className={fieldLabelClass}>
                 <span>Password</span>
                 <Input name="password" type="password" autoComplete="new-password" required maxLength={1024} disabled={!!pending} />
               </label>

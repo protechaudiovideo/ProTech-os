@@ -8,7 +8,7 @@ import { ApiError, apiFetch } from '../lib/api';
 import { useWorkspace } from '../lib/workspace';
 import { CommandPalette } from './CommandPalette';
 import { useCanConsult } from '../pages/consultations/api';
-import { Button, TestBadge } from './ui';
+import { ButtonLink, Button, TestBadge } from './ui';
 
 export interface AuthState {
   authenticated: boolean;
@@ -95,9 +95,9 @@ function Opening({ session = false, error, page = false }: { session?: boolean; 
           : 'Opening Proposals is taking longer than usual.'}
       </div>
       <div className="row">
-        {status === 401 ? <a className="btn btn-primary" href="/login">Sign in</a>
+        {status === 401 ? <ButtonLink variant="primary"><a href="/login">Sign in</a></ButtonLink>
           : <Button onClick={retry} disabled={offline}>{page ? "Reload page" : "Try again"}</Button>}
-        <a className="btn" href="/">Back home</a>
+        <ButtonLink><a href="/">Back home</a></ButtonLink>
       </div>
     </div>
   );

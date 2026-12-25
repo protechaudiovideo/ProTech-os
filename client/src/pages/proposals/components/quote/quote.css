@@ -99,18 +99,6 @@
   margin: 12px 0 0 auto;
   max-width: 720px;
 }
-.fl-root .qe-jump {
-  color: var(--fl-success);
-  background: var(--fl-surface);
-  font-weight: 650;
-  border: 1px solid var(--fl-line);
-  border-radius: 6px;
-  padding: 6px 9px;
-  cursor: pointer;
-}
-.fl-root .qe-jump::after {
-  content: ' ▾';
-}
 @media (min-width: 950px) {
   .fl-root .qe-aside .qe-totals {
     display: grid;
@@ -274,56 +262,17 @@
   width: clamp(175px, 30%, 275px);
   margin-left: auto;
 }
-.fl-root .le-search .input-affix {
-  width: 100%;
-  min-width: 0;
-}
-.fl-root .le .le-search .input-affix > .input,
-.fl-root .le .le-search .input-affix > .input:focus {
-  min-height: 34px;
+.fl-root .le .le-search input {
   height: 34px;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-  outline: none;
 }
+/* Keep the quick add combobox inline. The field, adjacent action and
+   autocomplete panel take their shape and type from the shared kit. */
 .fl-root .le-catalog {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 40px;
-  padding-inline: 10px 4px;
-  border: 1px solid color-mix(in srgb, var(--accent) 60%, var(--rule));
-  border-radius: 5px;
-  color: var(--accent);
-}
-.fl-root .le-catalog:focus-within {
-  box-shadow: 0 0 0 2px var(--wash);
-  border-color: var(--accent);
-}
-.fl-root .le-catalog input {
-  color: var(--fl-ink);
-  outline: none;
-  background: transparent;
+  gap: var(--control-gap);
   min-width: 0;
-  flex: 1;
-  font: inherit;
-}
-.fl-root .le-catalog input::placeholder {
-  color: var(--quiet);
-}
-.fl-root .le-catalog button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 32px;
-  padding-inline: 10px;
-  font-weight: 550;
-}
-.fl-root .le-catalog > button {
-  background: var(--wash);
-  border-radius: 4px;
 }
 .fl-root .le-results {
   position: absolute;
@@ -331,25 +280,11 @@
   left: 0;
   right: 0;
   z-index: 10;
-  background: var(--surface);
-  color: var(--fl-ink);
-  border-radius: 6px;
-  border: 1px solid var(--rule);
-  box-shadow: var(--fl-shadow-2);
 }
 .fl-root .le-result-note {
   padding: 9px 12px;
   color: var(--quiet);
   overflow-wrap: anywhere;
-}
-.fl-root .le-results button {
-  width: 100%;
-  justify-content: space-between;
-  padding: 6px 12px;
-  text-align: left;
-}
-.fl-root .le-results button[aria-selected='true'] {
-  background: var(--wash);
 }
 .fl-root .le-results button span:first-of-type {
   flex: 1;
@@ -580,14 +515,9 @@
 .fl-root .le-cell-qty .input {
   text-align: center;
 }
+/* Keep item quantities and prices inside their fixed comparison columns. */
 .fl-root .le-row-fields .input {
-  min-width: 0;
-  font-size: 13px;
   padding-inline: 6px;
-  border-radius: 5px;
-  height: 34px;
-  min-height: 34px;
-  background: transparent;
 }
 .fl-root .le-cell-price .input-affix .input {
   padding-left: 17px;
@@ -596,10 +526,6 @@
 .fl-root .le-cell-price .input-affix .affix {
   left: 5px;
   font-size: 12px;
-}
-.fl-root .le-cell-price .input:not(:hover, :focus, [aria-invalid='true']) {
-  border-color: transparent;
-  box-shadow: none;
 }
 .fl-root .le-ext {
   font-weight: 620;
@@ -738,9 +664,6 @@
   .fl-root .le-group-total {
     max-width: 46%;
   }
-  .fl-root .le-row-fields .input {
-    min-height: 38px;
-  }
   .fl-root .le-sub {
     flex-wrap: wrap;
   }
@@ -756,13 +679,8 @@
     min-width: 95px;
     width: auto;
   }
-  .fl-root .le-catalog {
-    gap: 4px;
-    padding-left: 5px;
-  }
   .fl-root .le-catalog > button {
-    font-size: 12px;
-    padding: 3px 5px;
+    padding-inline: 8px;
   }
   .fl-root .le-catalog > button svg {
     display: none;
@@ -875,9 +793,6 @@
   .fl-root .le .le-title .le-group-picker {
     padding-inline: 8px;
   }
-  .fl-root .le .le-catalog input {
-    font-size: 12px;
-  }
 }
 
 .fl-root .le-table.stacked .le-columns {
@@ -920,9 +835,6 @@
 .fl-root .le-table.stacked .le-cell-price .input-affix {
   opacity: 1;
 }
-.fl-root .le-table.stacked .le-cell-price .input {
-  border-color: var(--rule);
-}
 .fl-root .le-table.stacked .le-row-main:first-child {
   border-top: 0;
 }
@@ -955,6 +867,14 @@
   }
 }
 
+/* Preserve the two-part grouping and leave room for the adjacent filter. */
+@container items (max-width: 335px) {
+  .fl-root .le .le-title .le-group-picker:not(.le-mobile-filter) {
+    flex: 0 0 165px;
+    max-width: calc(100% - 104px);
+  }
+}
+
 @container items (min-width:600px) and (max-width:800px) {
   .fl-root .le-table:not(.stacked) .le-row-main,
   .fl-root .le-table:not(.stacked) .le-columns {
@@ -979,12 +899,6 @@
     gap: 0;
     width: 30px;
     padding-inline: 4px;
-  }
-  .fl-root .le .le-catalog input {
-    font-size: 16px;
-  }
-  .fl-root .le .le-catalog input::placeholder {
-    font-size: 12px;
   }
 }
 

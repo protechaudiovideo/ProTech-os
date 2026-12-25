@@ -14,6 +14,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
 import { planTier } from '@shared/service';
@@ -111,12 +112,12 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
       <DialogContent className={`max-w-md ${serviceForm}`}>
         <DialogHeader><DialogTitle>Enroll a client</DialogTitle><DialogDescription>Nothing is charged from ProTech OS; this records the plan and its renewal date.</DialogDescription></DialogHeader>
         <div className="grid min-w-0 gap-3">
-          <div className="grid min-w-0 gap-1.5"><Label htmlFor="input-plan-customer">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></div>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
-          <div className="grid min-w-0 gap-1.5"><Label htmlFor="pl-tier">Plan</Label>
-            <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></div>
+          <FieldStack><Label htmlFor="input-plan-customer">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></FieldStack>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
+          <FieldStack><Label htmlFor="pl-tier">Plan</Label>
+            <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></FieldStack>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="grid min-w-0 gap-1.5"><Label htmlFor="pl-period">Billing</Label><select id="pl-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></div>
-            <div className="grid min-w-0 gap-1.5"><Label htmlFor="pl-start">Starts</Label><Input id="pl-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+            <FieldStack><Label htmlFor="pl-period">Billing</Label><select id="pl-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></FieldStack>
+            <FieldStack><Label htmlFor="pl-start">Starts</Label><Input id="pl-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></FieldStack>
           </div>
         </div>
         <p role="status" className="rounded-xl bg-surface-sunk p-3 text-sm">

@@ -78,7 +78,7 @@ export function RolesPage() {
                 {columns.map((r) => (
                   <TableHead key={r.id} className="w-[max(46%,8.75rem)] md:w-auto md:min-w-32">
                     <div className="flex items-center justify-between gap-1">
-                      <div className="grid min-w-0 gap-0.5 [overflow-wrap:anywhere]">
+                      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
                         <span className="font-semibold text-ink">{r.name}</span>
                         <span className="font-normal text-ink-muted">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</span>
                       </div>

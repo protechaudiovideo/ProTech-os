@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { post } from '@/lib/api';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 
 type Snapshot = { salt: string; end: string; rows: {fingerprint: string; delivered: boolean}[] };
 const hour = 60 * 60_000;
@@ -106,16 +108,15 @@ export function ParcelComparison({demo}: {demo: boolean}) {
   return <div className="space-y-2">
     <p>{demo ? 'Copy the code into this panel on Live within one hour.'
       : 'Paste the code from Demo. The two package lists are compared in this tab.'}</p>
-    {(!demo || code) && <textarea aria-label="Package comparison code" rows={3} readOnly={demo}
+    {(!demo || code) && <Textarea aria-label="Package comparison code" rows={3} readOnly={demo}
       spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="off"
-      className="block w-full rounded-lg border border-line bg-background p-2 text-xs"
       placeholder="Paste the code from Demo" value={code} maxLength={maxLength}
       onFocus={event => { if (demo) event.currentTarget.select(); }}
       onChange={event => reset(event.currentTarget.value)} />}
-    <button type="button" className="min-h-10 font-medium text-brand-ink disabled:opacity-50"
+    <Button type="button" variant="secondary" className="max-w-full whitespace-normal"
       disabled={busy || (!demo && !code.trim())} onClick={check}>
       {busy ? 'Checking…' : demo ? 'Create ProTrack code' : 'Compare live packages'}
-    </button>
+    </Button>
     {error && <p role="alert">{error}</p>}
     <div role="status">
       {end && <p>14 days ending {new Date(end).toLocaleString()}</p>}

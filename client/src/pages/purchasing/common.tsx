@@ -126,4 +126,4 @@ export const SOURCE_LABELS: Record<string, string> = {
 
 export const TIMING_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good'> = { late: 'bad', courier: 'warn', due: 'warn', due_soon: 'warn', later: 'muted', no_date: 'muted' };
 
-export const nativeSelect = 'h-9 rounded-lg border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+export { nativeSelectClass as nativeSelect } from '@/components/ui/kit-styles';

@@ -7,6 +7,9 @@ import { Link, useLocation } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Camera, Check, CheckCircle2, ChevronDown, Circle, Copy, Eye, EyeOff, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -63,7 +66,7 @@ export const errorText = (err: unknown) => (err instanceof ApiError ? err.messag
 export const usd = (c: number | null | undefined) => (c == null ? '—' : `${c < 0 ? '−' : ''}$${(Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const shortDate = (d: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—');
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const selectClass = 'h-9 w-full rounded-md border border-input bg-background px-2 text-sm';
+const selectClass = nativeSelectClass + ' w-full';
 
 export function useLifecycle(jobId: string) {
   return useQuery<LifecycleView>({ queryKey: [`/api/lifecycle/jobs/${jobId}`] });
@@ -91,10 +94,16 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
   const [busy, setBusy] = useState(false);
   const current = view.stages.find((s) => s.key === view.current?.key);
   const strip = useRef<HTMLOListElement>(null);
-  // Phones: bring the current stage into view inside the strip (never scrolls the page).
+  // Leave the first stage intact when the current one is already visible.
   useEffect(() => {
-    const el = strip.current?.querySelector<HTMLElement>('[aria-current="step"]');
-    if (el && strip.current) strip.current.scrollLeft = Math.max(0, el.offsetLeft - strip.current.offsetLeft - 24);
+    const list = strip.current;
+    const el = list?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!list || !el) return;
+    const stage = el.getBoundingClientRect();
+    const bounds = list.getBoundingClientRect();
+    if (stage.left < bounds.left || stage.right > bounds.right) {
+      list.scrollLeft += stage.left - bounds.left - 24;
+    }
   }, [view.current?.key]);
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -217,8 +226,8 @@ function ScheduleDialog({ jobId, view, onClose }: { jobId: string; view: Lifecyc
       <DialogContent className="max-h-[90svh] overflow-y-auto">
         <DialogHeader><DialogTitle>Install dates and crew</DialogTitle><DialogDescription>The crew sees this job on their phone’s “My Day”.</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="space-y-1"><Label htmlFor="install-start">First install day</Label><Input id="install-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-install-start" /></div>
-          <div className="space-y-1"><Label htmlFor="install-end">Last install day</Label><Input id="install-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="input-install-end" /></div>
+          <FieldStack><Label htmlFor="install-start">First install day</Label><Input id="install-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-install-start" /></FieldStack>
+          <FieldStack><Label htmlFor="install-end">Last install day</Label><Input id="install-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} data-testid="input-install-end" /></FieldStack>
         </div>
         <div className="space-y-1">
           <Label>Crew</Label>
@@ -660,44 +669,44 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto">
+      <DialogContent className="max-h-[90svh] gap-3 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add-on or scope change</DialogTitle>
           <DialogDescription>{money ? 'Goes on this job’s change-order draft.' : 'Add a photo and a note. The office prices it.'}</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="space-y-1">
+          <FieldStack>
             <Label htmlFor="co-kind">What kind</Label>
             <select id="co-kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="select-co-kind">
               {kinds.map((k) => <option key={k} value={k}>{CO_KIND_LABELS[k]}</option>)}
             </select>
-          </div>
-          <div className="space-y-1"><Label htmlFor="co-desc">What changed</Label><Input id="co-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. TV on the patio wall" data-testid="input-co-description" /></div>
+          </FieldStack>
+          <FieldStack><Label htmlFor="co-desc">What changed</Label><Input id="co-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. TV on the patio wall" data-testid="input-co-description" /></FieldStack>
           {(kind === 'scope' || kind === 'equipment') && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label htmlFor="co-qty">Quantity</Label><Input id="co-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} data-testid="input-co-qty" /></div>
-              {money && <div className="space-y-1"><Label htmlFor="co-price">Price each ($)</Label><Input id="co-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="input-co-price" /></div>}
+              <FieldStack><Label htmlFor="co-qty">Quantity</Label><Input id="co-qty" inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} data-testid="input-co-qty" /></FieldStack>
+              {money && <FieldStack><Label htmlFor="co-price">Price each ($)</Label><Input id="co-price" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} data-testid="input-co-price" /></FieldStack>}
             </div>
           )}
           {kind === 'labor' && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1"><Label htmlFor="co-techs">Technicians</Label><Input id="co-techs" inputMode="numeric" value={techs} onChange={(e) => setTechs(e.target.value)} data-testid="input-co-techs" /></div>
-              <div className="space-y-1"><Label htmlFor="co-hours">Hours each</Label><Input id="co-hours" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} data-testid="input-co-hours" /></div>
+              <FieldStack><Label htmlFor="co-techs">Technicians</Label><Input id="co-techs" inputMode="numeric" value={techs} onChange={(e) => setTechs(e.target.value)} data-testid="input-co-techs" /></FieldStack>
+              <FieldStack><Label htmlFor="co-hours">Hours each</Label><Input id="co-hours" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} data-testid="input-co-hours" /></FieldStack>
             </div>
           )}
           {kind === 'credit' && (
             <>
-              <div className="space-y-1"><Label htmlFor="co-credit">Credit ($)</Label><Input id="co-credit" inputMode="decimal" value={credit} onChange={(e) => setCredit(e.target.value)} data-testid="input-co-credit" /></div>
-              <div className="space-y-1"><Label htmlFor="co-promise">What was promised</Label><Input id="co-promise" value={promiseNote} onChange={(e) => setPromiseNote(e.target.value)} data-testid="input-co-promise" /></div>
-              <div className="space-y-1"><Label htmlFor="co-promised-by">Promised by</Label><Input id="co-promised-by" value={promisedBy} onChange={(e) => setPromisedBy(e.target.value)} data-testid="input-co-promised-by" /></div>
+              <FieldStack><Label htmlFor="co-credit">Credit ($)</Label><Input id="co-credit" inputMode="decimal" value={credit} onChange={(e) => setCredit(e.target.value)} data-testid="input-co-credit" /></FieldStack>
+              <FieldStack><Label htmlFor="co-promise">What was promised</Label><Input id="co-promise" value={promiseNote} onChange={(e) => setPromiseNote(e.target.value)} data-testid="input-co-promise" /></FieldStack>
+              <FieldStack><Label htmlFor="co-promised-by">Promised by</Label><Input id="co-promised-by" value={promisedBy} onChange={(e) => setPromisedBy(e.target.value)} data-testid="input-co-promised-by" /></FieldStack>
             </>
           )}
           {kind !== 'note' && <details>
-            <summary className="min-h-11 cursor-pointer py-3 font-medium text-primary">Requester and cause</summary>
+            <DisclosureSummary className="text-brand-ink">Requester and cause</DisclosureSummary>
             <ReviewFields prefix="capture" value={review} set={setReview} />
             <p className="mt-1 text-[13px] text-muted-foreground">If unknown, leave these for the office to verify before approval.</p>
           </details>}
-          <div className="space-y-1"><Label htmlFor="co-note">Note</Label><Textarea id="co-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-co-note" /></div>
+          <FieldStack><Label htmlFor="co-note">Note</Label><Textarea id="co-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-co-note" /></FieldStack>
           <div>
             <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} data-testid="input-co-photo" />
             <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} data-testid="button-co-photo"><Camera /> {photo ? 'Change photo' : 'Add a photo'}</Button>
@@ -816,17 +825,17 @@ function AddLoginDialog({ jobId, onClose }: { jobId: string; onClose: () => void
         <DialogHeader><DialogTitle>Add a login</DialogTitle><DialogDescription>Client Wi-Fi, app accounts and device logins for this job.</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <div className="grid grid-cols-[1fr_8rem] gap-2">
-            <div className="space-y-1"><Label htmlFor="login-label">Name</Label><Input id="login-label" value={f.label} onChange={set('label')} placeholder="Wi-Fi (main)" data-testid="input-login-label" /></div>
-            <div className="space-y-1"><Label htmlFor="login-kind">Kind</Label>
+            <FieldStack><Label htmlFor="login-label">Name</Label><Input id="login-label" value={f.label} onChange={set('label')} placeholder="Wi-Fi (main)" data-testid="input-login-label" /></FieldStack>
+            <FieldStack><Label htmlFor="login-kind">Kind</Label>
               <select id="login-kind" className={selectClass} value={f.kind} onChange={set('kind')} data-testid="select-login-kind">
                 <option value="wifi">Wi-Fi</option><option value="app">App account</option><option value="device">Device</option><option value="other">Other</option>
               </select>
-            </div>
+            </FieldStack>
           </div>
-          <div className="space-y-1"><Label htmlFor="login-url">Address or app (optional)</Label><Input id="login-url" value={f.url} onChange={set('url')} /></div>
-          <div className="space-y-1"><Label htmlFor="login-user">{f.kind === 'wifi' ? 'Network name' : 'Username'}</Label><Input id="login-user" value={f.username} onChange={set('username')} autoComplete="off" data-testid="input-login-username" /></div>
-          <div className="space-y-1"><Label htmlFor="login-pass">Password</Label><Input id="login-pass" value={f.password} onChange={set('password')} autoComplete="new-password" data-testid="input-login-password" /></div>
-          <div className="space-y-1"><Label htmlFor="login-notes">Notes</Label><Textarea id="login-notes" rows={2} value={f.notes} onChange={set('notes')} /></div>
+          <FieldStack><Label htmlFor="login-url">Address or app (optional)</Label><Input id="login-url" value={f.url} onChange={set('url')} /></FieldStack>
+          <FieldStack><Label htmlFor="login-user">{f.kind === 'wifi' ? 'Network name' : 'Username'}</Label><Input id="login-user" value={f.username} onChange={set('username')} autoComplete="off" data-testid="input-login-username" /></FieldStack>
+          <FieldStack><Label htmlFor="login-pass">Password</Label><Input id="login-pass" value={f.password} onChange={set('password')} autoComplete="new-password" data-testid="input-login-password" /></FieldStack>
+          <FieldStack><Label htmlFor="login-notes">Notes</Label><Textarea id="login-notes" rows={2} value={f.notes} onChange={set('notes')} /></FieldStack>
         </div>
         <DialogFooter><Button variant="outline" onClick={onClose}>Cancel</Button><Button onClick={save} disabled={!f.label.trim()} data-testid="button-save-login">Save</Button></DialogFooter>
       </DialogContent>

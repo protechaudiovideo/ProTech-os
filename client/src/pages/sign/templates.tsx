@@ -8,6 +8,7 @@ import {
 } from "@/pages/sign/lib/api";
 import { LayoutTemplate, Loader2, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -59,17 +60,17 @@ export function SaveTemplateDialog({ open, onOpenChange, documentId, defaultName
               <Button asChild><Link href="/sign/documents/new">Prepare a document</Link></Button>
             </div>
           ) : (
-            <div className="space-y-2">
-              <Label>Prepared document</Label>
+            <FieldStack>
+              <Label htmlFor="tpl-document">Prepared document</Label>
               <Select value={docId} onValueChange={(v) => { setDocId(v); const d = prepared.find((x) => x.id === v); if (d && !name) setName(d.title); }}>
-                <SelectTrigger data-testid="select-template-document"><SelectValue placeholder={docs.isLoading ? "Loading…" : prepared.length ? "Choose a document" : "No documents with fields yet"} /></SelectTrigger>
+                <SelectTrigger id="tpl-document" data-testid="select-template-document"><SelectValue placeholder={docs.isLoading ? "Loading…" : prepared.length ? "Choose a document" : "No documents with fields yet"} /></SelectTrigger>
                 <SelectContent>{prepared.map((d) => <SelectItem key={d.id} value={d.id}>{d.title}</SelectItem>)}</SelectContent>
               </Select>
-            </div>
+            </FieldStack>
           ))}
           {ready && <>
-          <div className="space-y-2"><Label htmlFor="tpl-name">Template name</Label><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="input-template-name" /></div>
-          <div className="space-y-2"><Label htmlFor="tpl-cat">Category</Label><Input id="tpl-cat" value={category} maxLength={100} placeholder="e.g. Installs, Crew, Subcontract" onChange={(e) => setCategory(e.target.value)} data-testid="input-template-category" /></div>
+          <FieldStack><Label htmlFor="tpl-name">Template name</Label><Input id="tpl-name" value={name} maxLength={200} onChange={(e) => setName(e.target.value)} data-testid="input-template-name" /></FieldStack>
+          <FieldStack><Label htmlFor="tpl-cat">Category</Label><Input id="tpl-cat" value={category} maxLength={100} placeholder="e.g. Installs, Crew, Subcontract" onChange={(e) => setCategory(e.target.value)} data-testid="input-template-category" /></FieldStack>
           </>}
           {err && <p className="text-sm text-destructive">{err}</p>}
         </div>

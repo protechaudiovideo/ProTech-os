@@ -335,15 +335,15 @@ export default function SettingsPage() {
                   </p>
                   <FieldStack>
                     <Label htmlFor="sms-username">ClickSend Username</Label>
-                    <Input id="sms-username" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
+                    <Input id="sms-username" readOnly tabIndex={-1} variant="readout" value={settings?.clicksend.usernameSet ? "Set" : "Not set"} data-testid="input-clicksend-username" />
                   </FieldStack>
                   <FieldStack>
                     <Label htmlFor="sms-apikey">ClickSend API Key</Label>
-                    <Input id="sms-apikey" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
+                    <Input id="sms-apikey" readOnly tabIndex={-1} variant="readout" value={settings?.clicksend.apiKeySet ? "••••••••" : "Not set"} data-testid="input-clicksend-apikey" />
                   </FieldStack>
                   <FieldStack>
                     <Label htmlFor="sms-from">From Phone Number</Label>
-                    <Input id="sms-from" readOnly tabIndex={-1} className="h-auto border-0 bg-transparent p-0 text-sm shadow-none dark:bg-transparent" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
+                    <Input id="sms-from" readOnly tabIndex={-1} variant="readout" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
                   </FieldStack>
                 </div>
               </details>

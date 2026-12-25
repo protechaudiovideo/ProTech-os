@@ -192,7 +192,7 @@ function DocumentView({ doc }: { doc: Document }) {
             <DialogTitle>New signing link for {link?.name}</DialogTitle>
             <DialogDescription>Any link sent to this person before is now revoked and will no longer open. Share this one privately — anyone with it can sign as them.</DialogDescription>
           </DialogHeader>
-          <div className="flex gap-2"><Input readOnly value={link?.url ?? ""} className="font-mono text-xs" onFocus={(e) => e.target.select()} data-testid="input-signing-link" />
+          <div className="flex gap-2"><Input readOnly value={link?.url ?? ""} aria-label="Signing link" onFocus={(e) => e.target.select()} data-testid="input-signing-link" />
             <Button onClick={() => { navigator.clipboard.writeText(link?.url ?? "").then(() => toast({ title: "Link copied" }), () => toast({ title: "Copy failed — select and copy manually", variant: "destructive" })); }} data-testid="button-copy-link"><Copy className="mr-2 h-4 w-4" />Copy</Button></div>
           <DialogFooter><Button variant="outline" onClick={() => setLink(null)}>Done</Button></DialogFooter>
         </DialogContent>

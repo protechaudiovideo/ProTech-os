@@ -7,7 +7,7 @@ import { amazonOrderNumber, getCarrierTrackingUrl } from "@/pages/protrack-app/c
 import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
-import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
+import { LabelBadge, LabelColors } from "@/pages/protrack-app/components/label-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -335,7 +335,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   // Label, P.O. and location chips share one look: a 24px pill inside a 32px tap target (UI-030),
   // with negative margins so the line stays 24px tall.
   const chipHit = "inline-flex h-8 min-h-0 -my-1 items-center rounded-md border-0 bg-transparent p-0 text-xs font-medium shadow-none hover:bg-transparent";
-  const chipPill = "inline-flex h-6 items-center gap-1 rounded-md bg-surface-sunk px-1.5";
+  const chipPill = "inline-flex h-6 items-center gap-1 rounded-full bg-surface-sunk px-1.5";
 
   return (
     <Card
@@ -376,7 +376,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   <Input
                     value={editedName}
                     onChange={(e) => setEditedName(e.target.value)}
-                    className="h-7 text-sm font-semibold pr-7 w-full"
+                    className="h-7 pr-7 w-full"
+                    aria-label="Package name"
                     data-testid={`input-edit-name-${pkg.id}`}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleSaveName();
@@ -401,6 +402,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                         e.preventDefault();
                         setEditedName("");
                       }}
+                      aria-label="Clear package name"
                       data-testid={`button-clear-name-${pkg.id}`}
                     >
                       <X className="h-3 w-3" />
@@ -509,27 +511,14 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     <div className="space-y-2">
                       <Input
                         placeholder="Label name"
+                        aria-label="Label name"
                         value={newLabelName}
                         onChange={(e) => setNewLabelName(e.target.value)}
-                        className="h-8 text-sm"
+                        className="h-8"
                         data-testid="input-new-label-name"
                         onClick={(e) => e.stopPropagation()}
                       />
-                      <div className="flex flex-wrap gap-1">
-                        {LABEL_COLORS.map((color) => (
-                          <button
-                            key={color}
-                            type="button"
-                            className={`h-5 w-5 rounded-full flex-shrink-0 ${newLabelColor === color ? 'ring-2 ring-offset-1 ring-foreground' : ''}`}
-                            style={{ backgroundColor: color }}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setNewLabelColor(color);
-                            }}
-                            data-testid={`button-color-${color.replace('#', '')}`}
-                          />
-                        ))}
-                      </div>
+                      <LabelColors colors={LABEL_COLORS} value={newLabelColor} onChange={setNewLabelColor} compact />
                       <div className="flex gap-1">
                         <Button
                           size="sm"
@@ -604,7 +593,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 value={editedPO}
                 onChange={(e) => setEditedPO(e.target.value)}
                 placeholder="P.O. #"
-                className="h-6 text-xs w-24"
+                className="h-6 w-24"
+                aria-label="Purchase order number"
                 data-testid={`input-edit-po-${pkg.id}`}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleSavePO();
@@ -730,7 +720,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               setSelectedLocation(val);
               if (val !== '__custom') setCustomLocation('');
             }}>
-              <SelectTrigger data-testid="select-location">
+              <SelectTrigger aria-label="Storage location" data-testid="select-location">
                 <SelectValue placeholder="Select location..." />
               </SelectTrigger>
               <SelectContent>
@@ -746,6 +736,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 placeholder="Enter location..."
                 value={customLocation}
                 onChange={(e) => setCustomLocation(e.target.value)}
+                aria-label="Custom storage location"
                 data-testid="input-custom-location-card"
                 autoFocus
               />

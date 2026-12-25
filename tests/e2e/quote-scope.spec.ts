@@ -33,7 +33,7 @@ test('scope and terms read naturally until edited and keep milestone identity', 
   });
   const original = await quote();
   await page.goto(`/proposals/quotes/${quoteId}?tab=terms`);
-  const panel = page.getByRole('tabpanel');
+  const panel = page.getByRole('region', { name: 'Scope & terms', exact: true });
   await expect(panel.getByText('About our installation team.', { exact: true })).toBeVisible();
   await expect(panel.getByRole('textbox')).toHaveCount(1);
   await expect(panel.getByLabel('Scope of work')).toBeEditable();

@@ -447,8 +447,9 @@ export const ItemRow = memo(function ItemRow({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-14 h-7 max-md:h-10 max-md:px-1 text-center text-sm font-semibold tabular-nums"
+                  className="w-14 h-7 max-md:h-10 max-md:px-1 text-center tabular-nums"
                   autoFocus
+                  aria-label={`Quantity for ${item.name}`}
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
@@ -493,8 +494,9 @@ export const ItemRow = memo(function ItemRow({
                   onBlur={handleLengthSubmit}
                   onKeyDown={(e) => e.key === "Enter" && handleLengthSubmit()}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-20 h-7 max-md:h-10 text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  className="w-20 h-7 max-md:h-10 text-center tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   autoFocus
+                  aria-label={`Length in feet for ${item.name}`}
                   data-testid={`input-length-${item.id}`}
                 />
                 <span className="text-xs text-muted-foreground">ft</span>

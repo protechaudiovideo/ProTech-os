@@ -2,7 +2,7 @@ import { ChevronRight, ExternalLink, UserRound } from 'lucide-react';
 import { Link } from 'react-router';
 import type { DToolsProject } from '@shared/proposals/dtools-projects';
 import { ProjectStatusBadge, QuoteStatusBadge } from '../../components/StatusBadges';
-import { Badge, Dialog, Money } from '../../components/ui';
+import { ButtonLink, Badge, Dialog, Money } from '../../components/ui';
 import type { Quote } from '@shared/proposals/schemas';
 import { jobName } from '@shared/proposals/opportunities';
 
@@ -61,19 +61,19 @@ export function ProjectHistory({ project: p, quotes, onClose }: {
           {quotes.length ? <ProjectVersions quotes={quotes} /> : <p className="small muted">No proposal is linked to this project.</p>}
         </section>
         <div className="row">
-          {p.customerId && <a className="btn btn-s" href={`/customers/${encodeURIComponent(p.customerId)}`}><UserRound aria-hidden /> View client</a>}
-          {p.jobId && <a className="btn btn-s" href={`/projects/${encodeURIComponent(p.jobId)}`}>Open job <ExternalLink aria-hidden /></a>}
+          {p.customerId && <ButtonLink size="s"><a href={`/customers/${encodeURIComponent(p.customerId)}`}><UserRound aria-hidden /> View client</a></ButtonLink>}
+          {p.jobId && <ButtonLink size="s"><a href={`/projects/${encodeURIComponent(p.jobId)}`}>Open job <ExternalLink aria-hidden /></a></ButtonLink>}
           {p.materials.map(m => (
-            <a key={m.id} className="btn btn-s" href={`/jobs/projects/${encodeURIComponent(m.id)}`}>
+            <ButtonLink key={m.id} size="s"><a href={`/jobs/projects/${encodeURIComponent(m.id)}`}>
               {p.materials.length > 1 ? m.name : 'Materials'} <ExternalLink aria-hidden />
-            </a>
+            </a></ButtonLink>
           ))}
           {p.opportunityIds.map((id, i) => (
-            <Link key={id} className="btn btn-s" to={`/opportunities?focus=${encodeURIComponent(id)}`}>
+            <ButtonLink key={id} size="s"><Link to={`/opportunities?focus=${encodeURIComponent(id)}`}>
               Opportunity{p.opportunityIds.length > 1 && ` ${i + 1}`}
-            </Link>
+            </Link></ButtonLink>
           ))}
-          {p.published && <Link className="btn btn-s" to={historyPath(p)}>D-Tools record</Link>}
+          {p.published && <ButtonLink size="s"><Link to={historyPath(p)}>D-Tools record</Link></ButtonLink>}
         </div>
       </div>
     </Dialog>

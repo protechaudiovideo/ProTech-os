@@ -17,6 +17,11 @@ import {
   ExternalLink,
   Trash2,
 } from 'lucide-react';
+import { Segmented } from '@/components/ds/segmented';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { NETWORK_HARDWARE, calculateNetwork, hardwareFor } from '@shared/network-planner';
 import { sizeRetention } from '@shared/network-retention';
@@ -35,6 +40,12 @@ const rate = (n?: number) => (n ? (n >= 1000 ? n / 1000 + ' Gb/s' : n + ' Mb/s')
 const price = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', signDisplay: 'exceptZero' });
 const status = { fail: 'Blocked', review: 'Review', pass: 'Within limits' };
 const modes: PowerMode[] = ['none', 'PoE', 'PoE+', 'PoE++', 'PoE+++', 'AC', 'passive'];
+const networkViews = [
+  { value: 'map', label: <><GitBranch />Design</> },
+  { value: 'compare', label: <><ArrowRightLeft />Compare</> },
+  { value: 'wiring', label: <><Cable />Port list</> },
+  { value: 'power', label: <><Zap />Power</> },
+] as const;
 const example: NetworkPlan = {
   brand: 'UniFi',
   nodes: [
@@ -57,7 +68,7 @@ type Edit = (changes: Partial<NetworkNode>) => void;
 export default function Workspace({ initial, proposalId, projectId, onBusy }: Props) {
   const [snapshot, setSnapshot] = useState(initial);
   const [working, setWorking] = useState<NetworkPlan>();
-  const [pane, setPane] = useState<'map' | 'compare' | 'wiring' | 'power'>(
+  const [pane, setPane] = useState<(typeof networkViews)[number]['value']>(
     projectId && initial.saved ? 'wiring' : 'map',
   );
   const [active, setActive] = useState<string | undefined>(
@@ -147,6 +158,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
       : undefined;
   const comparable = nodes.filter(isBranch);
   const comparison = comparable.find((n) => n === current) ?? comparable[0];
+  const showApply = pane !== 'power' && !!proposalId && snapshot.canApply;
   return (
     <div className="np">
       <div className="np-head">
@@ -179,28 +191,22 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
         )}
       </div>
       <div className="np-toolbar">
-        <nav aria-label="Network views">
-          {(
-            [
-              ['map', 'Design', GitBranch],
-              ['compare', 'Compare', ArrowRightLeft],
-              ['wiring', 'Port list', Cable],
-              ['power', 'Power', Zap],
-            ] as const
-          ).map(([id, label, Icon]) => (
-            <button key={id} type="button" aria-pressed={pane === id} onClick={() => setPane(id)}>
-              <Icon size={15} />
-              {label}
-            </button>
-          ))}
-        </nav>
+        <Segmented
+          aria-label="Network views"
+          size="compact"
+          options={networkViews}
+          value={pane}
+          onChange={setPane}
+          className="max-[580px]:[&_svg]:hidden"
+        />
         <div className="np-total">
           {result.switches.length} network {result.switches.length === 1 ? 'source' : 'sources'} · {result.devices}{' '}
           devices · {result.dark} dark
         </div>
         <div className="np-action">
           {working && (
-            <button
+            <Button
+              variant="outline"
               type="button"
               disabled={saving}
               onClick={() => {
@@ -210,17 +216,16 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
             >
               <RotateCcw size={14} />
               Reset
-            </button>
+            </Button>
           )}
-          {pane !== 'power' && proposalId && snapshot.canApply && (
-            <button
+          {showApply && (
+            <Button
               type="button"
-              className="np-primary"
               onClick={apply}
               disabled={saving || needsQuote || !!missingSupply || !nodes.length}
             >
               {saving ? 'Saving…' : 'Apply to draft'}
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -248,6 +253,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
             <section className="np-add" id="np-add">
               <Add
                 {...view}
+                primary={!showApply}
                 add={(items) => {
                   change({ ...plan, nodes: [...nodes, ...items] });
                   select(items[0]!);
@@ -289,9 +295,9 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                 <div className="np-retention">
                   <h3>Storage estimate · one UNVR</h3>
                   <div className="np-form">
-                    <label>
+                    <label className={fieldLabelClass}>
                       Recording time
-                      <select value={motion} onChange={(e) => setMotion(Number(e.target.value))}>
+                      <select className={nativeSelectClass} value={motion} onChange={(e) => setMotion(Number(e.target.value))}>
                         {[10, 25, 50, 75, 100].map((v) => (
                           <option key={v} value={v}>
                             {v === 100 ? 'Continuous' : v + '% motion'}
@@ -299,9 +305,9 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                         ))}
                       </select>
                     </label>
-                    <label>
+                    <label className={fieldLabelClass}>
                       Retention
-                      <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                      <select className={nativeSelectClass} value={days} onChange={(e) => setDays(Number(e.target.value))}>
                         {[62, 90, 120, 180, 365].map((v) => (
                           <option key={v} value={v}>
                             {v} days
@@ -322,7 +328,9 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                   <Waypoints size={42} />
                   <h3>Start with a switch or gateway</h3>
                   <p>Add equipment by room to check uplink speeds, PoE and spare ports.</p>
-                  <button
+                  <Button
+                    variant="outline"
+                    className="whitespace-normal"
                     type="button"
                     onClick={() => {
                       change(example);
@@ -330,18 +338,20 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                     }}
                   >
                     Try a Flex with two cameras
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <>
-                  <button
+                  <Button
+                    variant="outline"
                     className="np-jump"
+                    size="sm"
                     type="button"
                     onClick={() => document.querySelector<HTMLSelectElement>('.np-add select')?.focus()}
                   >
                     <Plus size={14} />
                     Add equipment
-                  </button>
+                  </Button>
                   <Topology {...view} />
                   <Checks {...view} />
                 </>
@@ -395,7 +405,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
   );
 }
 
-function Add({ nodes, current, add }: PlanView & { add: (items: NetworkNode[]) => void }) {
+function Add({ nodes, current, primary, add }: PlanView & { primary: boolean; add: (items: NetworkNode[]) => void }) {
   const [sku, setSku] = useState('');
   const [room, setRoom] = useState('');
   const [amount, setAmount] = useState('1');
@@ -428,9 +438,9 @@ function Add({ nodes, current, add }: PlanView & { add: (items: NetworkNode[]) =
   return (
     <div className="np-form">
       <h3>Add equipment</h3>
-      <label>
+      <label className={fieldLabelClass}>
         Model
-        <select value={sku} onChange={(e) => setSku(e.target.value)}>
+        <select className={nativeSelectClass} value={sku} onChange={(e) => setSku(e.target.value)}>
           <option value="">Choose a model…</option>
           {(['gateway', 'switch', 'device', 'injector', 'adapter'] as const).map((kind) => (
             <optgroup
@@ -456,24 +466,24 @@ function Add({ nodes, current, add }: PlanView & { add: (items: NetworkNode[]) =
           ))}
         </select>
       </label>
-      <label>
+      <label className={fieldLabelClass}>
         Room
-        <input value={room} maxLength={100} placeholder="e.g. Garage" onChange={(e) => setRoom(e.target.value)} />
+        <Input value={room} maxLength={100} placeholder="e.g. Garage" onChange={(e) => setRoom(e.target.value)} />
       </label>
       <div className="np-pair np-qty">
-        <label>
+        <label className={fieldLabelClass}>
           Quantity
-          <input type="number" min={1} step={1} max={48} value={amount} onChange={(e) => setAmount(e.target.value)} />
+          <Input type="number" min={1} step={1} max={48} value={amount} onChange={(e) => setAmount(e.target.value)} />
         </label>
         <label className="np-check">
-          <input type="checkbox" checked={existing} onChange={(e) => setExisting(e.target.checked)} />
+          <Checkbox checked={existing} onCheckedChange={(v) => setExisting(v === true)} />
           Existing
         </label>
       </div>
       {hosts.length > 0 && requiresParent && (
-        <label>
+        <label className={fieldLabelClass}>
           Connect to
-          <select value={target} onChange={(e) => setParent(e.target.value)}>
+          <select className={nativeSelectClass} value={target} onChange={(e) => setParent(e.target.value)}>
             <option value="">{hardware?.ports ? 'Upstream network' : 'Unassigned'}</option>
             {hosts.map((n) => (
               <option key={n.id} value={n.id}>
@@ -483,15 +493,15 @@ function Add({ nodes, current, add }: PlanView & { add: (items: NetworkNode[]) =
           </select>
         </label>
       )}
-      <button
+      <Button
         type="button"
-        className="np-primary"
+        variant={primary ? 'default' : 'outline'}
         disabled={!sku || !Number.isInteger(quantity) || quantity < 1 || quantity > 48 || nodes.length + quantity > 500}
         onClick={addItems}
       >
         <Plus size={15} />
         Add to design
-      </button>
+      </Button>
     </div>
   );
 }
@@ -629,9 +639,9 @@ function PortSelect({
 }) {
   const ports = hardware.ports?.filter((p) => (upstream ? !hardware.ports?.some((q) => q.input) || p.input : !p.input));
   return (
-    <label>
+    <label className={fieldLabelClass}>
       {label}
-      <select value={value ?? ''} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
+      <select className={nativeSelectClass} value={value ?? ''} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
         <option value="">Automatic</option>
         {value && !ports?.some((p) => p.number === value) && <option value={value}>{value} · unavailable</option>}
         {ports?.map((p) => (
@@ -662,9 +672,9 @@ function Inspector({
   const remote = hardware?.ports?.some((p) => p.input);
   const devices = NETWORK_HARDWARE.filter((h) => h.kind === 'adapter' || h.kind === 'injector');
   const num = (field: 'trafficMbps' | 'requiredMbps' | 'speed' | 'cableMbps' | 'watts', label: string) => (
-    <label>
+    <label className={fieldLabelClass}>
       {label}
-      <input
+      <Input
         type="number"
         min={0}
         max={1000000}
@@ -709,13 +719,12 @@ function Inspector({
         </p>
       )}
       <label className="np-check">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={!!n.locked}
-          onChange={(e) =>
+          onCheckedChange={(v) =>
             edit({
-              locked: e.target.checked,
-              ...(e.target.checked && link ? { port: link.port || undefined, uplink: link.uplink } : {}),
+              locked: v === true,
+              ...(v === true && link ? { port: link.port || undefined, uplink: link.uplink } : {}),
             })
           }
         />
@@ -727,9 +736,10 @@ function Inspector({
           <>
             {hardware?.kind !== 'gateway' && (
               <>
-                <label>
+                <label className={fieldLabelClass}>
                   Parent switch
                   <select
+                    className={nativeSelectClass}
                     value={n.parent ?? ''}
                     onChange={(e) => edit({ parent: e.target.value || undefined, port: undefined })}
                   >
@@ -762,9 +772,10 @@ function Inspector({
             )}
             {((!branch && !['none', 'AC'].includes(hardware?.feed ?? '')) || remote) && (
               <>
-                <label>
+                <label className={fieldLabelClass}>
                   Power source
                   <select
+                    className={nativeSelectClass}
                     value={n.injector ?? ''}
                     onChange={(e) => edit({ injector: e.target.value || undefined, feed: undefined })}
                   >
@@ -777,9 +788,10 @@ function Inspector({
                   </select>
                 </label>
                 {(remote || (!n.lineId && !hardware?.feed)) && (
-                  <label>
+                  <label className={fieldLabelClass}>
                     Power mode
                     <select
+                      className={nativeSelectClass}
                       value={n.feed ?? ''}
                       onChange={(e) => edit({ feed: (e.target.value || undefined) as PowerMode | undefined })}
                     >
@@ -797,9 +809,10 @@ function Inspector({
               <summary>Throughput and link</summary>
               <div className="np-form">
                 {num('trafficMbps', 'Simultaneous traffic (Mb/s)')}
-                <label>
+                <label className={fieldLabelClass}>
                   Destination
                   <select
+                    className={nativeSelectClass}
                     value={n.destination ?? ''}
                     onChange={(e) => edit({ destination: e.target.value || undefined })}
                   >
@@ -821,23 +834,23 @@ function Inspector({
         {!n.lineId && (
           <>
             <label className="np-check">
-              <input type="checkbox" checked={!!n.existing} onChange={(e) => edit({ existing: e.target.checked })} />
+              <Checkbox checked={!!n.existing} onCheckedChange={(v) => edit({ existing: v === true })} />
               Existing equipment
             </label>
             <details>
               <summary>Label and room</summary>
               <div className="np-form">
-                <label>
+                <label className={fieldLabelClass}>
                   Label
-                  <input
+                  <Input
                     maxLength={240}
                     value={n.label ?? ''}
                     onChange={(e) => edit({ label: e.target.value || undefined })}
                   />
                 </label>
-                <label>
+                <label className={fieldLabelClass}>
                   Room
-                  <input
+                  <Input
                     maxLength={120}
                     value={n.room ?? ''}
                     onChange={(e) => edit({ room: e.target.value || undefined })}
@@ -847,30 +860,30 @@ function Inspector({
             </details>
             {n.sku === 'LAN' && (
               <label className="np-check">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={!!n.dark}
-                  onChange={(e) => edit({ dark: e.target.checked, parent: undefined, port: undefined })}
+                  onCheckedChange={(v) => edit({ dark: v === true, parent: undefined, port: undefined })}
                 />
                 Dark prewire
               </label>
             )}
-            <button
+            <Button
+              variant="destructive"
               type="button"
               disabled={nodes.some((d) => d.locked && (d.parent === n.id || d.destination === n.id))}
               onClick={remove}
             >
               <Trash2 size={14} />
               Remove
-            </button>
+            </Button>
           </>
         )}
       </fieldset>
       {!!branch && (
-        <button type="button" className="np-wide" onClick={compare}>
+        <Button variant="outline" type="button" className="np-wide" onClick={compare}>
           <ArrowRightLeft size={14} />
           Compare models
-        </button>
+        </Button>
       )}
     </>
   );
@@ -904,9 +917,9 @@ function Compare({
   return (
     <section className="np-list">
       <div className="np-tools">
-        <label>
+        <label className={fieldLabelClass}>
           Compare equipment
-          <select value={branch.id} onChange={(e) => setActive(e.target.value)}>
+          <select className={nativeSelectClass} value={branch.id} onChange={(e) => setActive(e.target.value)}>
             {nodes.filter(isBranch).map((n) => (
               <option key={n.id} value={n.id}>
                 {name(n)}
@@ -966,9 +979,9 @@ function Compare({
                 </details>
               )}
               {index > 0 && canUse && (
-                <button type="button" onClick={() => choose(sku)}>
+                <Button variant="outline" type="button" onClick={() => choose(sku)}>
                   Try model
-                </button>
+                </Button>
               )}
             </article>
           );

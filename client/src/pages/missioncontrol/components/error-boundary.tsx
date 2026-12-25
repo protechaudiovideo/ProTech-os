@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 // Mission Control: the app's `src/components/error-boundary.tsx` (MC-047): a crash shows a fallback instead of a blank
 // screen and clears when the route changes. ProTech OS change: the fallback uses ProTech OS colours.
 import { Component, type ErrorInfo, type ReactNode } from 'react';
@@ -47,9 +48,9 @@ export class ErrorBoundary extends Component<Props, { error: Error | null }> {
           {import.meta.env.DEV ? (
             <pre className="mt-4 overflow-x-auto rounded bg-muted p-3 text-left text-xs">{error.message || String(error)}</pre>
           ) : null}
-          <button type="button" onClick={this.resetError} className="btn-primary mt-4 rounded-md px-4 py-2 text-sm" data-testid="button-error-retry">
+          <Button type="button" onClick={this.resetError} className="mt-4" data-testid="button-error-retry">
             Try again
-          </button>
+          </Button>
         </div>
       </div>
     );

@@ -7,7 +7,7 @@ import { MilestonePayPanel } from '../../components/payments/MilestonePayPanel';
 import { DocFrame } from '../../components/proposal/DocFrame';
 import { ProposalDocument } from '../../components/proposal/ProposalDocument';
 import { fetchPublication, publicationKey, shortFingerprint } from '../../components/proposal/api';
-import { Banner, Button, ErrorState, Loading, useToast } from '../../components/ui';
+import { ButtonLink, Banner, Button, ErrorState, Loading, useToast } from '../../components/ui';
 import { downloadFromApi, errorMessage } from '../../lib/api';
 
 /** Owner-authenticated presentation of one immutable, fixed proposal snapshot. Not a public link. */
@@ -107,9 +107,9 @@ export default function PublicationView() {
                 kind="success"
                 title="Current presented version"
                 action={
-                  p.canAccept && <Link className="btn btn-s" to={`/quotes/${p.quoteId}?tab=review`}>
+                  p.canAccept && <ButtonLink size="s"><Link to={`/quotes/${p.quoteId}?tab=review`}>
                     <FileText aria-hidden /> Record offline approval
-                  </Link>
+                  </Link></ButtonLink>
                 }
               >
                 Awaiting the client’s decision. Ben records any offline approval against this exact snapshot.

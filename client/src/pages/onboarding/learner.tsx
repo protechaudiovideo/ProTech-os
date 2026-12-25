@@ -8,6 +8,7 @@ import { BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink,
 import { PageHeader } from '@/components/page-chrome';
 import { EmptyState, Segmented, StatusBadge, type StatusTone } from '@/components/ds';
 import { Button } from '@/components/ui/button';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -206,8 +207,10 @@ export function NewHelpPage() {
           {category === 'Private / accommodation' && <p className="mt-1.5 text-small text-ink-muted">Private: only your manager sees it.</p>}
         </div>
         <div>
-          <label htmlFor="help-text" className="mb-1.5 block text-body-strong">What do you need?</label>
-          <Textarea id="help-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} className="text-base md:text-sm" data-testid="input-help-text" />
+          <FieldStack>
+            <label htmlFor="help-text" className="block text-body-strong">What do you need?</label>
+            <Textarea id="help-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} data-testid="input-help-text" />
+          </FieldStack>
           {risky && <p className="mt-1 text-small text-warn">Don’t include passwords, codes or a client’s security details.</p>}
         </div>
         <div><p className="mb-1.5 text-body-strong">How urgent?</p>
@@ -248,15 +251,17 @@ export function HelpDetailPage({ id }: { id: string }) {
       )}
       {data.status !== 'resolved' && (
         <div className="mt-4 space-y-2">
-          <Textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write a reply" aria-label="Reply" className="text-base md:text-sm" data-testid="input-help-reply" />
+          <Textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write a reply" aria-label="Reply" data-testid="input-help-reply" />
           <Button variant="secondary" size="sm" onClick={() => comment.mutate()} disabled={reply.trim().length < 2 || comment.isPending} data-testid="button-help-reply">Reply</Button>
         </div>
       )}
       {data.canManage && data.status !== 'resolved' && (
         <details className="mt-5 space-y-2 rounded-xl bg-surface p-4 shadow-card">
           <summary className="cursor-pointer py-1 font-medium">Manager actions</summary>
-          <label htmlFor="resolution" className="block text-body-strong">Resolution</label>
-          <Input id="resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="How it was sorted out" className="h-10 text-base md:text-sm" data-testid="input-help-resolution" />
+          <FieldStack>
+            <label htmlFor="resolution" className="block text-body-strong">Resolution</label>
+            <Input id="resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="How it was sorted out" data-testid="input-help-resolution" />
+          </FieldStack>
           <div className="flex flex-wrap gap-2">
             {data.status === 'open' && <Button variant="outline" size="sm" onClick={() => status.mutate('in_progress')} data-testid="button-help-take">I’m on it</Button>}
             <Button size="sm" onClick={() => status.mutate('resolved')} disabled={!resolution.trim() || status.isPending} data-testid="button-help-resolve">Resolve</Button>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import ts from 'typescript';
-import { additions, inspectControls, inventoryFor, renderControls } from './ui-controls.mjs';
+import { additions, inspectControls, inventoryFor, renderControls, unapprovedFields } from './ui-controls.mjs';
 
 const scan = source => inspectControls(ts.createSourceFile('sample.tsx', source, ts.ScriptTarget.Latest, true));
 const single = source => new Map([['pages/example.tsx', scan(source).sites]]);
@@ -44,4 +44,150 @@ test('native picker and named adapter cases remain visible without requiring rep
   assert.match(renderControls(entries), /local-Field 1, native 1, styled-select 1/);
   assert.equal(additions(entries, '').length, 0);
   assert.equal(additions(single('const view = <select className={look}/>'), '').length, 1);
+});
+
+test('a conditional input is native only when every possible type is native', () => {
+  const fields = scan(`
+    const picker = <input type={single ? 'radio' : 'checkbox'}/>;
+    const nested = <input type={date ? 'date' : (month ? 'month' : 'week')}/>;
+    const manual = <input type={scan ? 'file' : 'text'}/>;
+    const unknown = <input type={single ? 'radio' : kind}/>;
+  `).sites;
+  assert.deepEqual(fields.get('native'), [2, 3]);
+  assert.deepEqual(fields.get('input'), [4, 5]);
+});
+
+test('kit date and file fields still flag custom styling without policing standalone native controls', () => {
+  const entries = single(`
+    import { Input as Entry } from '@/components/ui/input';
+    import { fieldClass } from '@/components/ui/kit-styles';
+    const picker = <Entry type="date" className="rounded bg-white"/>;
+    const chooser = <input type="file" className={cn(fieldClass, 'font-bold file:border-0')} />;
+    const native = <input type="checkbox" className="rounded border bg-blue-100"/>;
+  `);
+  assert.match(renderControls(entries), /kit-field 1, native 3/);
+  assert.deepEqual(additions(entries, ''), [
+    'pages/example.tsx · field-edge 0 → 1 · lines 4',
+    'pages/example.tsx · field-fill 0 → 1 · lines 4',
+    'pages/example.tsx · field-font 0 → 1 · lines 5',
+  ]);
+});
+
+const fields = `
+  import { Input as Entry } from '@/components/ui/input';
+  import { Textarea } from '@/components/ui/textarea';
+  import { Select, SelectTrigger } from '@/components/ui/select';
+  import { Select as Picker } from '../ui';
+`;
+
+test('kit fields and local adapters are informational until their appearance is overridden', () => {
+  const standard = single(fields + `
+    const view = <>
+      <Entry className="min-w-0 pl-9 text-base md:text-sm" placeholder="border-2" />
+      <Textarea style={{ width: 120, textAlign: 'right' }} className="resize-none text-center" />
+      <Select><SelectTrigger className="[&>span]:text-xs" /></Select>
+      <Picker sizeVariant="s" className={cn('num', size === 'font-bold' && 'px-3')} />
+    </>
+  `);
+  assert.deepEqual(additions(standard, ''), []);
+  assert.match(renderControls(standard), /adapter-field 1, kit-field 3/);
+  const overrides = single(fields + `
+    const view = <>
+      <Entry className={cn('rounded-lg border border-2', active && 'md:dark:bg-[color:var(--surface)]')} />
+      <Textarea className={narrow ? 'text-[11px]' : 'font-semibold text-xl'} />
+      <Picker className={\`w-full \${compact ? 'border-0 bg-transparent' : ''}\`} />
+      <SelectTrigger style={{ borderRadius: 4, fontFamily: 'serif', backgroundColor: 'blue' }}/>
+    </>
+  `);
+  const changes = additions(overrides, renderControls(standard)).join('\n');
+  assert.match(changes, /field-edge 0 → 2 · lines 8, 11/);
+  assert.match(changes, /field-fill 0 → 2/);
+  assert.match(changes, /field-font 0 → 2/);
+  assert.match(changes, /field-bare 0 → 1/);
+  assert.deepEqual(additions(overrides, renderControls(overrides)), []);
+});
+
+test('layout-only changes to shared native styles stay informational but a missing branch needs review', () => {
+  const imports = `import { fieldClass as base, nativeSelectClass as selectBase } from '@/components/ui/kit-styles';`;
+  const entries = single(imports + `
+    const view = <>
+      <select className={cn(selectBase, 'w-full')} />
+      <input className={base + ' px-3'} />
+      <textarea className={\`\${base} resize-none\`} />
+    </>
+  `);
+  assert.match(renderControls(entries), /styled-input 1, styled-select 1, styled-textarea 1/);
+  assert.deepEqual(additions(entries, ''), []);
+  assert.match(additions(single(imports + 'const el = <select className={ok ? selectBase : undefined}/>'), '')[0], /select 0 → 1/);
+  assert.match(additions(single(imports + 'const el = <input className={cn(base, "rounded-sm")}/>'), '')[0], /field-edge 0 → 1/);
+});
+
+test('module-level field styles expose visual overrides regardless of field count', () => {
+  const field = style => single(`
+    import { nativeSelectClass } from '@/components/ui/kit-styles';
+    const selectClass = nativeSelectClass + '${style}';
+    const view = <select className={selectClass} />;
+  `);
+  const baseline = renderControls(field(' w-full'));
+  assert.match(baseline, /styled-select 1/);
+  assert.deepEqual(additions(field(' max-w-48 text-sm'), baseline), []);
+  assert.deepEqual(additions(field(' border rounded-md'), baseline), [
+    'pages/example.tsx · field-edge 0 → 1 · lines 4',
+  ]);
+});
+
+test('shared select adapters must keep the kit base at their definition', () => {
+  const use = single("import { formSelect as trigger } from '@/pages/clean-kit'; const view = <select className={trigger}/>");
+  assert.match(renderControls(use), /styled-select 1/);
+  assert.deepEqual(additions(use, ''), []);
+  const declaration = value => single("import { nativeSelectClass } from '@/components/ui/kit-styles'; export const formSelect = " + value);
+  assert.deepEqual(additions(declaration("nativeSelectClass + ' w-full'"), ''), []);
+  assert.match(additions(declaration("'rounded bg-white'"), '')[0], /field-missing-base 0 → 1/);
+  assert.match(additions(declaration("cn(nativeSelectClass, 'bg-white')"), '')[0], /field-fill 0 → 1/);
+});
+
+test('a wrapper, field alias or widget role cannot hide a raw text field', () => {
+  const files = new Map([
+    ['components/ui/input.tsx', scan('const el = <input/>')],
+    ['components/ui/entry.tsx', scan('const el = <input role="combobox"/>')],
+    ['components/ds/panel.tsx', scan(fields + 'const el = <Entry className="bg-white"/>')],
+    ['pages/demo.tsx', scan(fields + `
+      function Search() { return <input role="combobox" /> }
+      const view = <><Entry type="hidden" className="bg-white"/><input type="file"/><input type="checkbox" role="switch"/></>
+    `)],
+  ]);
+  const entries = inventoryFor(files, new Set(files.keys()));
+  assert.equal(entries.has('components/ui/input.tsx'), false);
+  assert.deepEqual([...entries.get('components/ui/entry.tsx').keys()], ['input']);
+  assert.deepEqual([...entries.get('components/ds/panel.tsx').keys()], ['field-fill']);
+  assert.match(renderControls(entries), /combobox 1, input 1, native 2, switch 1/);
+});
+
+
+test('a refreshed inventory cannot authorize a private form control or bypass a kit field', () => {
+  const samples = [
+    'const x = <input />;', 'const x = <select />;', 'const x = <textarea />;',
+    'import {Input} from "@/components/ui/input"; const x = <Input className="rounded-md"/>;',
+    'const x = <input type="search"/>;',
+    'const x = <input data-native-editor="pdf-text"/>;',
+  ];
+  for (const sample of samples) {
+    const entries = single(sample);
+    assert.deepEqual(additions(entries, renderControls(entries)), []);
+    assert.ok(unapprovedFields(entries).length, sample);
+  }
+  assert.deepEqual(unapprovedFields(single('import {Input} from "@/components/ui/input"; const x = <Input />;')), []);
+  assert.deepEqual(unapprovedFields(single('const x = <input type="file" />;')), []);
+});
+
+test('named native editors are limited to a single site of the expected kind', () => {
+  const file = 'pages/sign/sign.tsx';
+  const check = text => unapprovedFields(new Map([[file, inspectControls(ts.createSourceFile(
+    file, 'const view = <>' + text + '</>', ts.ScriptTarget.Latest, true,
+  )).sites]]));
+  const editor = '<input data-native-editor="pdf-text" />';
+  assert.deepEqual(check(editor), []);
+  assert.equal(check(editor + editor).length, 1);
+  assert.equal(check('<textarea data-native-editor="pdf-text"/>').length, 1);
+  assert.equal(check('<input data-native-editor="material-quantity"/>').length, 1);
 });

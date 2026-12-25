@@ -2,12 +2,14 @@ import { useRef, useState, type ReactNode, type Dispatch, type SetStateAction } 
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertTriangle, Check, ChevronDown, GripVertical, MessageSquare, Minus, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, GripVertical, MessageSquare, Minus, Plus, Trash2 } from "lucide-react";
 import type { Tech, Task, Step } from "@shared/projects/daily-checklist";
 import { cn } from "@/lib/utils";
+import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
+import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
 
 interface Props {
   tech: Tech;
@@ -23,7 +25,6 @@ interface Props {
 }
 
 const icon = "grid place-items-center shrink-0 size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
-const add = "inline-flex items-center justify-center gap-1 rounded-lg text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/10 min-h-10 px-3";
 
 function reorder<T extends Step>(items: T[], from: string, to: string, update: (items: T[]) => void) {
   const a = items.findIndex(i => i.id === from);
@@ -150,7 +151,7 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
       {canEdit && editing && (
         <div className="flex items-center justify-end gap-1 px-2 pb-1 text-xs">
           <button type="button" className={cn(icon, "flex gap-1 w-auto px-2")} data-testid={`daily-edit-${item.id}`}
-            aria-label={`Edit ${item.text}`} onClick={onEdit}><Pencil size={14}/>Edit</button>
+            aria-label={`Edit ${item.text}`} onClick={onEdit}><EditIcon />Edit</button>
           <button type="button" className={cn(icon, "flex gap-1 w-auto px-2 text-destructive")} data-testid={`daily-delete-${item.id}`}
             aria-label={`Delete ${item.text}`} onClick={onDelete}><Trash2 size={14}/>Delete</button>
         </div>
@@ -249,9 +250,9 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, onHold, hid
                     </SortList>
                   )}
                   {canEdit && task.steps.length < 150 && (
-                    <button type="button" className={add} data-testid={`daily-add-step-${task.id}`} onClick={() => edit(task)}>
+                    <Button type="button" variant="ghost" size="sm" data-testid={`daily-add-step-${task.id}`} onClick={() => edit(task)}>
                       <Plus size={14}/>Add step
-                    </button>
+                    </Button>
                   )}
                 </div>
               )}
@@ -261,8 +262,8 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, onHold, hid
       </SortList>
       {hideDone && !visible.length && !!tech.tasks.length && <p className="py-3 text-sm text-muted-foreground">All tasks complete.</p>}
       {canEdit && tech.tasks.length < 150 && (
-        <button type="button" className={cn(add, "w-full border border-dashed border-emerald-600/40 [overflow-wrap:anywhere]")}
-          data-testid={`daily-add-task-${tech.id}`} onClick={() => edit()}><Plus size={16}/>Add task for {tech.name}</button>
+        <Button type="button" variant="secondary" size="sm" className="w-full whitespace-normal [overflow-wrap:anywhere]"
+          data-testid={`daily-add-task-${tech.id}`} onClick={() => edit()}><Plus size={16}/>Add task for {tech.name}</Button>
       )}
       <Dialog open={!!editor} onOpenChange={open => { if (!open) setEditor(null); }}>
         {editor && (
@@ -276,17 +277,17 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, onHold, hid
             </DialogHeader>
             {editor.remove ? <p className="max-h-48 overflow-auto [overflow-wrap:anywhere] text-sm">{editor.text}</p> : (
               <div className="space-y-4 text-sm">
-                <label className="block font-medium">{editor.parent ? "Step" : "Task"}
-                  <Textarea autoFocus data-testid="daily-text" value={editor.text} maxLength={2000} className="mt-1"
+                <label className={fieldLabelClass + " font-medium"}>{editor.parent ? "Step" : "Task"}
+                  <Textarea autoFocus data-testid="daily-text" value={editor.text} maxLength={2000}
                     onChange={e => setEditor({ ...editor, text: e.target.value })}/>
                 </label>
                 {!editor.parent && <>
-                  <label className="block font-medium">Important details (optional)
-                    <Textarea className="mt-1" placeholder="Dependencies, parts or cautions" maxLength={2000} value={editor.warning}
+                  <label className={fieldLabelClass + " font-medium"}>Important details (optional)
+                    <Textarea placeholder="Dependencies, parts or cautions" maxLength={2000} value={editor.warning}
                       onChange={e => setEditor({ ...editor, warning: e.target.value })}/>
                   </label>
-                  {crew.length > 1 && <label className="block font-medium">Technician
-                    <select className="mt-1 block w-full rounded-lg border bg-background p-2" value={editor.owner}
+                  {crew.length > 1 && <label className={fieldLabelClass + " font-medium"}>Technician
+                    <select className={nativeSelectClass + " w-full"} value={editor.owner}
                       onChange={e => setEditor({ ...editor, owner: e.target.value })}>
                       {crew.map(t => <option key={t.id} value={t.id} disabled={tech.id !== t.id && t.tasks.length >= 150}>{t.name}</option>)}
                     </select>

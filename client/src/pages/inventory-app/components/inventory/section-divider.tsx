@@ -192,8 +192,9 @@ export function SectionDivider({
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="h-8 w-48 text-sm font-medium"
+                className="h-8 w-48"
                 autoFocus
+                aria-label="Section name"
                 data-testid={`input-section-name-${section.id}`}
               />
               <Button
@@ -202,6 +203,7 @@ export function SectionDivider({
                 className="h-7 w-7 min-h-0 p-0"
                 onClick={handleSave}
                 disabled={updateMutation.isPending}
+                aria-label="Save section name"
                 data-testid={`button-save-section-${section.id}`}
               >
                 <Check className="w-4 h-4" />
@@ -211,6 +213,7 @@ export function SectionDivider({
                 variant="ghost"
                 className="h-7 w-7 min-h-0 p-0"
                 onClick={handleCancel}
+                aria-label="Cancel renaming section"
                 data-testid={`button-cancel-section-${section.id}`}
               >
                 <X className="w-4 h-4" />

@@ -221,7 +221,7 @@ export function MoveItemsModal({
               onValueChange={handleLocationChange}
               disabled={locationsLoading}
             >
-              <SelectTrigger data-testid="select-move-location">
+              <SelectTrigger aria-label="Destination location" data-testid="select-move-location">
                 <SelectValue placeholder="Select a location..." />
               </SelectTrigger>
               <SelectContent>
@@ -249,7 +249,7 @@ export function MoveItemsModal({
                 onValueChange={handleFolderChange}
                 disabled={foldersLoading}
               >
-                <SelectTrigger data-testid="select-move-folder">
+                <SelectTrigger aria-label="Destination folder" data-testid="select-move-folder">
                   <SelectValue placeholder={foldersLoading ? "Loading folders..." : "Select a folder..."} />
                 </SelectTrigger>
                 <SelectContent>
@@ -284,7 +284,7 @@ export function MoveItemsModal({
                 onValueChange={setSelectedGroupId}
                 disabled={groupsLoading}
               >
-                <SelectTrigger data-testid="select-move-group">
+                <SelectTrigger aria-label="Group (optional)" data-testid="select-move-group">
                   <SelectValue placeholder={groupsLoading ? "Loading groups..." : "No group"} />
                 </SelectTrigger>
                 <SelectContent>
@@ -318,6 +318,7 @@ export function MoveItemsModal({
                   size="icon"
                   onClick={() => setMoveQuantity(Math.max(1, moveQuantity - 1))}
                   disabled={moveQuantity <= 1}
+                  aria-label="Decrease quantity"
                   data-testid="button-quantity-decrease"
                 >
                   <Minus className="w-4 h-4" />
@@ -332,6 +333,7 @@ export function MoveItemsModal({
                     setMoveQuantity(Math.min(Math.max(1, val), itemMaxQuantity));
                   }}
                   className="text-center flex-1"
+                  aria-label="Quantity to move"
                   data-testid="input-move-quantity"
                 />
                 <Button
@@ -340,6 +342,7 @@ export function MoveItemsModal({
                   size="icon"
                   onClick={() => setMoveQuantity(Math.min(itemMaxQuantity, moveQuantity + 1))}
                   disabled={moveQuantity >= itemMaxQuantity}
+                  aria-label="Increase quantity"
                   data-testid="button-quantity-increase"
                 >
                   <Plus className="w-4 h-4" />

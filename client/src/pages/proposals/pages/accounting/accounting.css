@@ -61,6 +61,9 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.fl-root .qbo-preview-tabs {
+  padding: var(--fl-space-3) var(--fl-space-5) 0;
+}
 .fl-root .qbo-toolbar {
   display: flex;
   align-items: center;
@@ -70,6 +73,7 @@
   border-bottom: 1px solid var(--fl-line);
 }
 .fl-root .qbo-toolbar .input {
+  flex: 1 1 148px;
   max-width: 280px;
 }
 .fl-root .qbo-pager {
@@ -87,7 +91,39 @@
   gap: 4px;
 }
 
+/* Only prose and contact information should break mid-word, never an amount or date. */
+.fl-root .qbo-preview-wrap {
+  container: qbo-preview / inline-size;
+}
+.fl-root .qbo-preview td:not(.num) {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 768px) {
+  .fl-root .qbo-preview :is(.num, .qbo-id) {
+    white-space: nowrap;
+  }
+  .fl-root .qbo-preview .num .muted {
+    white-space: normal;
+  }
+  @container qbo-preview (max-width: 660px) {
+    .fl-root .qbo-preview :is(th, td) {
+      padding-inline: 6px;
+    }
+  }
+}
+.fl-root .qbo-preview th {
+  white-space: normal;
+}
 @media (max-width: 767px) {
+  .fl-root .qbo-preview-tabs,
+  .fl-root .qbo-toolbar {
+    padding-inline: 16px;
+  }
+  .fl-root .qbo-preview td.qbo-due {
+    grid-column: 2;
+    grid-row: 3;
+    text-align: right;
+  }
   .fl-root .qbo-copy { flex-direction: column; align-items: stretch; padding: 12px; gap: 10px; }
   .fl-root .qbo-copy button { min-height: 40px; background: var(--fl-surface); }
   .fl-root .qbo-steps { gap: 14px; line-height: 1.6; overflow-wrap: anywhere; }

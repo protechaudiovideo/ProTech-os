@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, Clock, MapPin, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { fieldClass } from "@/components/ui/kit-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -28,7 +28,8 @@ interface LateClockInDialogProps {
 }
 
 const locationOptions = locationOptionsIn(LATE_CLOCK_IN_ORDER);
-
+// Keep the native date and time pickers over the compact formatted values.
+const dateTimeSurface = cn(fieldClass, "kit-filter relative flex h-9 items-center justify-center px-2");
 
 const requestFormSchema = z.object({
   locationType: z.enum(["warehouse", "remote", "on-site", "service-call", "consultation", "drive"]),
@@ -169,20 +170,20 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   render={({ field }) => (
                     <FormItem className="gap-y-0">
                       <FormLabel className="sr-only">Date</FormLabel>
-                      <FormControl>
-                        <label className="flex items-center justify-center py-2 px-3 rounded-md border border-input bg-muted/30 cursor-pointer hover-elevate active-elevate-2 relative">
-                          <span className="font-medium text-sm text-foreground">
-                            {field.value ? new Date(field.value + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Select Date"}
-                          </span>
+                      <div className={dateTimeSurface}>
+                        <span aria-hidden className="font-medium text-foreground">
+                          {field.value ? new Date(field.value + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Select Date"}
+                        </span>
+                        <FormControl>
                           <input
                             type="date"
                             {...field}
                             max={defaultDate}
-                            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full text-base"
+                            className="kit-filter-control absolute inset-0 h-full w-full cursor-pointer opacity-0"
                             data-testid="input-request-date"
                           />
-                        </label>
-                      </FormControl>
+                        </FormControl>
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -193,19 +194,19 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   render={({ field }) => (
                     <FormItem className="gap-y-0">
                       <FormLabel className="sr-only">Time</FormLabel>
-                      <FormControl>
-                        <label className="flex items-center justify-center py-2 px-3 rounded-md border border-input bg-muted/30 cursor-pointer hover-elevate active-elevate-2 relative">
-                          <span className="font-medium text-sm text-foreground">
-                            {field.value ? (() => { const [h, m] = field.value.split(":"); const hr = parseInt(h); return `${hr === 0 ? 12 : hr > 12 ? hr - 12 : hr}:${m} ${hr >= 12 ? "PM" : "AM"}`; })() : "Select Time"}
-                          </span>
+                      <div className={dateTimeSurface}>
+                        <span aria-hidden className="font-medium text-foreground">
+                          {field.value ? (() => { const [h, m] = field.value.split(":"); const hr = parseInt(h); return `${hr === 0 ? 12 : hr > 12 ? hr - 12 : hr}:${m} ${hr >= 12 ? "PM" : "AM"}`; })() : "Select Time"}
+                        </span>
+                        <FormControl>
                           <input
                             type="time"
                             {...field}
-                            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full text-base"
+                            className="kit-filter-control absolute inset-0 h-full w-full cursor-pointer opacity-0"
                             data-testid="input-request-time"
                           />
-                        </label>
-                      </FormControl>
+                        </FormControl>
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -221,7 +222,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   <FormLabel className="font-semibold">
                     Location Type <span className="text-destructive">*</span>
                   </FormLabel>
-                  <LocationChoices label="Location type" className="mt-1.5">
+                  <LocationChoices label="Location type">
                     {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => (
                       <LocationChoice
                         key={option.type}

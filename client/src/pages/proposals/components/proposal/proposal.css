@@ -180,6 +180,10 @@
 .proposal-toolbar button { font-size: 14px; min-height: 44px; }
 .proposal-toolbar [data-testid=badge-proposal-state] { color: #e0ded9; background: none; padding-inline: 0; border: none; font-weight: 400; }
 .proposal-reader > :is(#accept,[data-testid=card-accepted],[data-testid=card-superseded]) { margin: 24px auto; max-width: 760px; }
+/* Keep focused choices above the floating total, including on phones with a safe area. */
+.proposal-reader:has(.proposal-accept-bar) .pdoc :is(input,button,select,a,summary) {
+  scroll-margin-block: 80px calc(96px + env(safe-area-inset-bottom, 0px));
+}
 .proposal-accept-bar {
   --inset: clamp(12px, 2vw, 28px);
   position: fixed; z-index: 30;

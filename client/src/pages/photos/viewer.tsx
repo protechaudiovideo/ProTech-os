@@ -1,3 +1,7 @@
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { fieldClass } from '@/components/ui/kit-styles';
+import { Textarea } from '@/components/ui/textarea';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
 // The photo viewer (PHO-054, PHO-110..118): a true full-screen, iOS Photos-style viewer. Black, edge to edge, above
 // everything (a modal layer in a portal: the page behind cannot scroll, the phone's bottom bar is covered). Swipe
@@ -36,6 +40,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const [showOriginal, setShowOriginal] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [marking, setMarking] = useState(false);
+  const dismissMarkupNotice = useRef<(() => void) | null>(null);
   const [sheet, setSheet] = useState<null | 'info' | 'tag'>(null);
   const [chrome, setChrome] = useState(true);
   useEffect(() => { setCurrent(p); if (p.videoType) setChrome(true); setShowOriginal(false); setComparing(false); }, [p]);
@@ -43,6 +48,19 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
   const count = Math.max(total ?? 0, photos.length);
   const go = (d: number) => { const i = index + d; if (i >= 0 && i < photos.length) onIndex(i); };
   const changed = (np: PhotoView) => { setCurrent(np); void invalidatePhotos(qc); };
+  const openMarkup = () => {
+    // A quick return to editing can put the previous save notice over the canvas.
+    dismissMarkupNotice.current?.();
+    dismissMarkupNotice.current = null;
+    setMarking(true);
+  };
+  const markupSaved = (photo: PhotoView) => {
+    dismissMarkupNotice.current = toast({ title: photo.hasMarkup ? 'Markup saved' : 'Markup removed' }).dismiss;
+    setMarking(false);
+    setShowOriginal(false);
+    changed(photo);
+    void qc.invalidateQueries({ queryKey: [`/api/photos/${photo.id}`] });
+  };
 
   // Nothing behind the viewer scrolls (iOS Safari ignores a body-only lock, so the page root is locked too).
   useEffect(() => {
@@ -152,7 +170,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
               </button>
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
-                {current.canEdit && !current.videoType && <button className={tool()} onClick={() => setMarking(true)} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
+                {current.canEdit && !current.videoType && <button className={tool()} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
                 <button className={tool()} onClick={() => setSheet('tag')} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
                 <button className={tool(sheet === 'info')} onClick={() => setSheet((s) => (s === 'info' ? null : 'info'))} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
                 {current.urls.annotated && (
@@ -169,7 +187,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total }: { photos
           </div>
 
           {sheet && <InfoSheet photo={current} loading={detail.isPending} detail={detail.data?.id === current.id ? detail.data : undefined} focusTag={sheet === 'tag'} onChanged={changed} onClose={() => setSheet(null)} onNavigate={onClose} />}
-          {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={(np) => { setMarking(false); setShowOriginal(false); changed(np); void qc.invalidateQueries({ queryKey: [`/api/photos/${np.id}`] }); }} />}
+          {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={markupSaved} />}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
@@ -614,7 +632,7 @@ function CaptionField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: P
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => { setValue(photo.caption ?? ''); }, [photo.id, photo.caption]);
   // Grows with the text, like Notes.
-  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px`; } }, [value]);
+  useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight + el.offsetHeight - el.clientHeight, 160)}px`; } }, [value]);
   if (!photo.canEdit) return <p className="whitespace-pre-wrap text-[15px]" data-testid="text-photo-caption">{photo.caption || <span className="text-ink-muted">No caption</span>}</p>;
   const save = async () => {
     if (value.trim() === (photo.caption ?? '')) return;
@@ -623,12 +641,11 @@ function CaptionField({ photo, onChanged }: { photo: PhotoView; onChanged: (p: P
   };
   return (
     <div className="relative">
-      <textarea
+      <Textarea
         ref={ref} id={`caption-${photo.id}`} value={value} onChange={(e) => setValue(e.target.value)} onBlur={save} maxLength={2000} rows={1}
         placeholder="Add a caption" aria-label="Caption"
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void save(); } }}
-        className="block w-full resize-none rounded-xl bg-surface-sunk/70 px-3 py-2 text-base leading-[22px] text-ink outline-none placeholder:text-ink-muted focus:ring-2 focus:ring-brand/40 md:text-[14px]"
-        style={{ outline: 'none' }}
+        className="block min-h-0 resize-none leading-[22px]"
         data-testid="input-photo-caption"
       />
       {saving && <span className="absolute right-2 top-2 text-[11px] text-ink-muted">Saving…</span>}
@@ -670,15 +687,15 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
         ))}
         {!photo.tags.length && !photo.canEdit && <span className="text-[13px] text-ink-muted">No tags</span>}
         {photo.canEdit && (
-          <form className={cn(chip, 'bg-surface-sunk pl-2 pr-1 text-ink-muted focus-within:ring-2 focus-within:ring-brand/40')} onSubmit={(e) => { e.preventDefault(); add(); }}>
+          <form className={cn(chip, fieldClass, 'kit-filter max-w-full pl-2 pr-0.5 text-ink-muted')} onSubmit={(e) => { e.preventDefault(); add(); }}>
             <Plus className="size-3.5 shrink-0" />
-            <input
+            <Input variant="embedded"
               ref={input} value={text} onChange={(e) => setText(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setTimeout(() => setFocused(false), 150)}
               placeholder="Add tag" maxLength={40} aria-label="Add a tag" enterKeyHint="done"
-              className="h-6 w-[5.5rem] min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted md:text-[13px]" style={{ width: `${Math.max(5.5, text.length * 0.6 + 1.5)}rem`, maxWidth: '12rem', outline: 'none' }}
+              className="h-6 text-ink placeholder:text-ink-muted" style={{ width: `${Math.max(5.5, text.length * 0.6 + 1.5)}rem`, maxWidth: '12rem' }}
               data-testid="input-photo-tag"
             />
-            {text.trim() && <button type="submit" className="h-5 rounded-full bg-brand px-2 text-[12px] font-semibold text-white" data-testid="button-add-tag">Add</button>}
+            {text.trim() && <Button type="submit" size="sm" data-tap="inline" className="h-6 min-h-0 shrink-0 px-2" data-testid="button-add-tag">Add</Button>}
           </form>
         )}
       </div>

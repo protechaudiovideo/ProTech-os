@@ -6,7 +6,7 @@ import { DEVICE_MAP } from '@shared/layout/devices';
 import { deviceUnit, iconPrims } from '@shared/layout/geometry';
 import type { Floor } from '@shared/layout/types';
 import type { Drawing, LayoutSnapshot } from '@shared/engineering-design';
-import { Banner, Button, Dialog, Field, Loading, Select } from '../../components/ui';
+import { ButtonLink, Banner, Button, Dialog, Field, Loading, Select } from '../../components/ui';
 
 // Use the same PDF coordinates and device shapes as Layout. A preview never
 // enters the editor store, changes the drawing or exports it to a client.
@@ -144,9 +144,9 @@ export function LayoutPreview({ drawing, quoteId, close }: { drawing: Drawing; q
       }}
       footer={
         <>
-          <a href={drawing.url} target="_blank" rel="noopener noreferrer" className="btn btn-ghost">
+          <ButtonLink variant="ghost"><a href={drawing.url} target="_blank" rel="noopener noreferrer">
             Open in Floor plans
-          </a>
+          </a></ButtonLink>
           <Button variant="primary" onClick={close}>
             Done
           </Button>

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useGetSettings, getGetSettingsQueryKey, useSaveSettings, useHealthCheck, getHealthCheckQueryKey, type SettingsInput } from "@/pages/sign/lib/api";
 import { CheckCircle2, CircleAlert, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -53,11 +54,11 @@ export default function SettingsPage() {
   };
 
   const field = (k: keyof SettingsInput, label: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}, hint?: string) => (
-    <div className="space-y-1.5">
+    <FieldStack>
       <Label htmlFor={k}>{label}</Label>
-      <Input id={k} value={(f?.[k] as string | number | undefined) ?? ""} onChange={(e) => setF((p) => p && { ...p, [k]: e.target.value })} className="h-9 bg-surface text-base md:text-sm" data-testid={`input-${k}`} {...props} />
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-    </div>
+      <Input id={k} value={(f?.[k] as string | number | undefined) ?? ""} onChange={(e) => setF((p) => p && { ...p, [k]: e.target.value })} aria-describedby={hint ? k + "-hint" : undefined} data-testid={`input-${k}`} {...props} />
+      {hint && <p id={k + "-hint"} className="text-xs text-muted-foreground">{hint}</p>}
+    </FieldStack>
   );
 
   return (
@@ -89,11 +90,11 @@ export default function SettingsPage() {
               </div>
               {field("senderEmail", "Sender email", { type: "email", required: true, placeholder: "contracts@yourdomain.com" }, "Must be an address on a domain verified in your Resend account. Sending is blocked until this is set.")}
               {!f.senderEmail && <p className="rounded-lg bg-brand-soft px-3 py-2.5 text-small text-ink" data-testid="text-sender-guidance">No sender email yet. Verify your domain in Resend (Domains, add DNS records), then enter an address on that domain here. Documents can't be sent until this is saved.</p>}
-              <div className="space-y-1.5">
+              <FieldStack>
                 <Label htmlFor="adminEmail">Notification email</Label>
-                <Input id="adminEmail" value={q.data!.adminEmail} readOnly disabled className="h-9 font-mono text-sm" data-testid="text-admin-email" />
-                <p className="text-xs text-muted-foreground">Set on the server. Receives copies of document status updates. Any verified @protechaudiovideo.com account can sign in.</p>
-              </div>
+                <Input id="adminEmail" value={q.data!.adminEmail} readOnly disabled aria-describedby="admin-email-hint" data-testid="text-admin-email" />
+                <p id="admin-email-hint" className="text-xs text-muted-foreground">Set on the server. Receives copies of document status updates. Any verified @protechaudiovideo.com account can sign in.</p>
+              </FieldStack>
               </div>
             </section>
             <section>
@@ -107,13 +108,13 @@ export default function SettingsPage() {
               <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Branding on signing pages</h2>
               <div className="grid grid-cols-1 gap-3.5 rounded-xl border border-line bg-surface p-3.5 shadow-card sm:grid-cols-[1fr_200px]">
                 {field("logoUrl", "Logo URL", { type: "url", placeholder: "https://" })}
-                <div className="space-y-1.5">
+                <FieldStack>
                   <Label htmlFor="brandColor">Brand color</Label>
                   <div className="flex gap-2">
                     <input type="color" aria-label="Pick color" value={/^#[0-9a-f]{6}$/i.test(f.brandColor ?? "") ? f.brandColor : "#1d2840"} onChange={(e) => setF({ ...f, brandColor: e.target.value })} className="h-9 w-10 cursor-pointer rounded-lg border bg-surface p-1" data-testid="input-brand-color-picker" />
-                    <Input id="brandColor" value={f.brandColor ?? ""} placeholder="#1d2840" onChange={(e) => setF({ ...f, brandColor: e.target.value })} className="h-9 bg-surface font-mono text-base md:text-sm" data-testid="input-brandColor" />
+                    <Input id="brandColor" value={f.brandColor ?? ""} placeholder="#1d2840" onChange={(e) => setF({ ...f, brandColor: e.target.value })} className="flex-1" data-testid="input-brandColor" />
                   </div>
-                </div>
+                </FieldStack>
               </div>
             </section>
             </fieldset>

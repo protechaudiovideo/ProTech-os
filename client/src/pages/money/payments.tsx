@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -189,8 +190,8 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
             {data.permissions.admin && refund && (
               <div className="space-y-2 rounded-md border border-destructive/40 p-3" data-testid="refund-form">
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="grid gap-1.5"><Label htmlFor="rf-amount">Refund ($)</Label><Input id="rf-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-refund-amount" /></div>
-                  <div className="grid gap-1.5"><Label htmlFor="rf-why">Reason</Label><Input id="rf-why" value={reason} onChange={(e) => setReason(e.target.value)} /></div>
+                  <FieldStack><Label htmlFor="rf-amount">Refund ($)</Label><Input id="rf-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-refund-amount" /></FieldStack>
+                  <FieldStack><Label htmlFor="rf-why">Reason</Label><Input id="rf-why" value={reason} onChange={(e) => setReason(e.target.value)} /></FieldStack>
                 </div>
                 <p className="text-xs text-muted-foreground">Up to {usd(left)}. {p.provider === 'stripe' ? 'Stripe returns it to the client’s card or bank; this cannot be undone.' : 'This only records that you returned the money.'}</p>
                 <label className="flex min-h-10 items-center gap-2"><Checkbox checked={sure} onCheckedChange={(v) => setSure(v === true)} data-testid="checkbox-refund-confirm" /> Yes, refund {Number.isFinite(cents) ? usd(cents) : ''}</label>
@@ -272,11 +273,11 @@ function PaymentSettingsCard() {
               </p>
             </div>
             <div className={toggle}><Label htmlFor="ps-co" className="font-normal">Change orders invoiced on acceptance (%)</Label><Input id="ps-co" type="number" min={1} max={100} className="h-8 w-24 shrink-0 text-right" disabled={!admin} value={draft.changeOrderPercent} onChange={(e) => setDraft({ ...draft, changeOrderPercent: Number(e.target.value) })} data-testid="input-co-percent" /></div>
-            <div className="grid gap-1.5 px-4 py-3 text-sm">
+            <FieldStack className="px-4 py-3 text-sm">
               <Label htmlFor="ps-terms" className="font-normal">Payment instructions for new invoices and schedules</Label>
               <Textarea id="ps-terms" rows={3} disabled={!admin} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} />
               <p className="text-xs text-muted-foreground">Existing invoices and installment schedules keep their original wording.</p>
-            </div>
+            </FieldStack>
           </div>
           {admin && <Button size="sm" onClick={() => { const { livePayments: _l, cardFeeEnabled: _enabled, cardFeePercent: _rate, ...rest } = draft; void act(() => put('/api/money/payments/settings', rest), 'Payment settings saved'); }} data-testid="button-save-payment-settings">Save</Button>}
         </div>
@@ -288,7 +289,7 @@ function PaymentSettingsCard() {
               <DialogTitle>{live === 'on' ? 'Switch live payments on?' : 'Switch live payments off?'}</DialogTitle>
               <DialogDescription>{live === 'on' ? 'Clients will pay with real cards and bank accounts, and real money moves through Stripe. Type LIVE to confirm.' : 'Clients will not be able to pay online with the live keys until you switch it back on.'}</DialogDescription>
             </DialogHeader>
-            {live === 'on' && <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="LIVE" autoFocus data-testid="input-live-confirm" />}
+            {live === 'on' && <Input value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Type LIVE to confirm" placeholder="LIVE" autoFocus data-testid="input-live-confirm" />}
             <DialogFooter>
               <Button variant="ghost" onClick={() => setLive(null)}>Cancel</Button>
               <Button variant={live === 'on' ? 'destructive' : 'default'} disabled={live === 'on' && typed !== 'LIVE'} data-testid="button-confirm-live"

@@ -385,6 +385,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                 size="icon"
                 disabled={!canEdit || isUpdating}
                 onClick={() => handleQuantityChange(-1)}
+                aria-label={`Decrease quantity for ${item.name}`}
                 data-testid={`button-qty-minus-${item.id}`}
               >
                 <Minus className="w-4 h-4" />
@@ -400,6 +401,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   onKeyDown={(e) => e.key === "Enter" && handleQuantitySubmit()}
                   className="w-20 h-10 text-center text-lg font-semibold tabular-nums"
                   autoFocus
+                  aria-label={`Quantity for ${item.name}`}
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
@@ -421,6 +423,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                 size="icon"
                 disabled={!canEdit || isUpdating}
                 onClick={() => handleQuantityChange(1)}
+                aria-label={`Increase quantity for ${item.name}`}
                 data-testid={`button-qty-plus-${item.id}`}
               >
                 <Plus className="w-4 h-4" />
@@ -441,6 +444,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     onKeyDown={(e) => e.key === "Enter" && handleLengthSubmit()}
                     className="w-24 h-10 text-center text-lg font-semibold tabular-nums"
                     autoFocus
+                    aria-label={`Length in feet for ${item.name}`}
                     data-testid={`input-length-${item.id}`}
                   />
                   <span className="text-sm text-muted-foreground">ft</span>
@@ -527,6 +531,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   onKeyDown={(e) => e.key === "Enter" && handleBarcodeSubmit()}
                   className="flex-1"
                   autoFocus
+                  aria-label={`Barcode for ${item.name}`}
                   data-testid={`input-barcode-${item.id}`}
                 />
               </div>

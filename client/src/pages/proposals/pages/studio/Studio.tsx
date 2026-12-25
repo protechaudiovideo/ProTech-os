@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { LIMITS } from '@shared/proposals/constants';
 import { formatInstant } from '@shared/proposals/dates';
-import { Badge, Banner, Button, Dialog, EmptyState, ErrorState, Field, Input, IssueList, Loading, PageHeader, Select, Textarea } from '../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Dialog, EmptyState, ErrorState, Field, Input, IssueList, Loading, PageHeader, Select, Textarea } from '../../components/ui';
 import { apiFetch, errorMessage } from '../../lib/api';
 import { useWs } from '../../lib/workspace';
 import { SOURCE_LABELS, STATUS_LABELS, STUDIO_KEY, useStudio, type TranscriptDetail, type TranscriptSummary } from './studioApi';
@@ -187,7 +187,7 @@ function ImportDialog({ onClose, minChars }: { onClose: () => void; minChars: nu
           </Banner>
         )}
         {openOpps.length === 0 ? (
-          <Banner kind="warn" action={<Link className="btn btn-s" to="/opportunities?new=1" onClick={onClose}>New opportunity</Link>}>
+          <Banner kind="warn" action={<ButtonLink size="s"><Link to="/opportunities?new=1" onClick={onClose}>New opportunity</Link></ButtonLink>}>
             Transcripts attach to an open opportunity. Create one first.
           </Banner>
         ) : (

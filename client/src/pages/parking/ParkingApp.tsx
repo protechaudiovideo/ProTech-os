@@ -1,3 +1,5 @@
+import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): the list (your own, or everyone's for people who
 // manage tickets, with totals and CSV), the capture page, a ticket, and the settings (auto-pay limit, vehicles).
@@ -70,19 +72,17 @@ function ListPage() {
         action={a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" aria-label="New parking ticket" data-testid="button-new-ticket"><Camera /> <span>New</span></Link></Button>}
       />
       <div className="mb-3 flex flex-wrap items-start gap-2">
-        <select aria-label="Ticket status" className="h-10 min-w-0 flex-1 rounded-xl border border-line bg-surface px-3 text-sm md:hidden" value={status} onChange={e => setStatus(e.target.value)}>
+        <select aria-label="Ticket status" className={cn(nativeSelectClass, 'min-w-0 flex-1 lg:hidden')} value={status} onChange={e => setStatus(e.target.value)}>
           {FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}{status === f.key && data ? ' (' + data.tickets.length + ')' : ''}</option>)}
         </select>
-        <FilterBar className="hidden min-w-0 flex-1 md:flex">
-        <div className="inline-flex max-w-full gap-[2px] overflow-x-auto rounded-lg bg-surface-sunk p-[2px]" role="group" aria-label="Show">
-          {FILTERS.map((f) => (
-            <button
-              key={f.key} type="button" onClick={() => setStatus(f.key)} aria-pressed={status === f.key}
-              className={cn('h-10 sm:h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-[13px] font-medium', status === f.key ? 'bg-surface text-ink shadow-card' : 'text-ink-muted hover:text-ink')}
-              data-testid={`filter-parking-${f.key}`}
-            >{f.label}</button>
-          ))}
-        </div>
+        <FilterBar className="hidden min-w-0 flex-1 lg:flex">
+          <Segmented
+            aria-label="Show"
+            className="max-xl:[&>button]:px-2"
+            value={status}
+            onChange={setStatus}
+            options={FILTERS.map(f => ({ value: f.key, label: f.label, testId: `filter-parking-${f.key}` }))}
+          />
         </FilterBar>
         {(a.manage || data?.totals) && <details className="group open:w-full">
           <summary className="min-h-10 cursor-pointer rounded-xl bg-surface-sunk px-3 py-2.5 text-sm font-medium">Reports</summary>
@@ -172,8 +172,8 @@ function SettingsPage() {
             </label>
             {on && (
               <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (limitCents >= 100) save.mutate({ autoPayLimitCents: limitCents }); }}>
-                <label className="flex-1 text-sm">Up to (dollars)
-                  <Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={!data.canEditLimit} className="mt-1 h-9" data-testid="input-autopay-limit" />
+                <label className={cn(fieldLabelClass, 'flex-1 text-sm')}>Up to (dollars)
+                  <Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={!data.canEditLimit} data-testid="input-autopay-limit" />
                 </label>
                 {data.canEditLimit && <Button type="submit" className="h-9" disabled={save.isPending || !(limitCents >= 100)} data-testid="button-save-limit">Save</Button>}
               </form>
@@ -200,7 +200,7 @@ function SettingsPage() {
             </ul>
             {data.canEditVehicles && (
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (vehicle.trim()) { save.mutate({ vehicles: [...data.vehicles, vehicle.trim()] }); setVehicle(''); } }}>
-                <Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Van 3 (Ford Transit)" className="h-9" aria-label="New vehicle" data-testid="input-new-vehicle" />
+                <Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Van 3 (Ford Transit)" className="flex-1" aria-label="New vehicle" data-testid="input-new-vehicle" />
                 <Button type="submit" variant="outline" className="h-9" disabled={!vehicle.trim() || save.isPending} data-testid="button-add-vehicle"><Plus /> Add</Button>
               </form>
             )}

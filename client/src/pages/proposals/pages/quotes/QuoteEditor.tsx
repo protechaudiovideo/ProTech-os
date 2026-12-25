@@ -202,9 +202,17 @@ function Editor({ quoteId }: { quoteId: string }) {
     }} />
   );
 
-  const jump = tab === 'quoting' && !phone && <button className="qe-jump" type="button" title="View proposal totals" onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({block:'center'})}>
-            {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
-          </button>;
+  const jump = tab === 'quoting' && !phone && (
+    <Button
+      className="qe-jump px-2"
+      size="s"
+      title="View proposal totals"
+      onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({ block: 'center' })}
+    >
+      {quote.original ? formatCents(quote.original.totalCents) : totals ? formatCents(totals.totalCents) : '—'}
+      <ChevronDown aria-hidden />
+    </Button>
+  );
   const saveState = imported ? 'Read only' : saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'All changes saved';
 
   return (
@@ -366,7 +374,7 @@ function Editor({ quoteId }: { quoteId: string }) {
       </div>
 
       {tab !== 'quoting' && hasPending && (
-        <Banner kind="warn">Resolve pending products before presenting. <button type="button" className="underline" onClick={reviewPricing}>Review pricing</button></Banner>
+        <Banner kind="warn">Resolve pending products before presenting. <Button variant="link" data-tap="inline" onClick={reviewPricing}>Review pricing</Button></Banner>
       )}
       <div role="region" id={`panel-${tab}`} aria-label={section.label} className="qe-panel" tabIndex={-1}>
         {tab === 'engineering' && (

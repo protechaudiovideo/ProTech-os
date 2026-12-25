@@ -17,6 +17,8 @@ import { Badge } from "@/components/ui/badge";
 import { toneClasses } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { nativeSelectClass } from "@/components/ui/kit-styles";
+import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -38,6 +40,7 @@ import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 // only the unscaled layout box. Its inset focus ring stays visible.
 // Preserve the full touch area, with a compact 25px background around each value.
 const compactField = "relative block h-[35px] min-w-0 overflow-clip before:absolute before:inset-x-0 before:inset-y-[5px] before:rounded-md before:bg-muted/80 focus-within:before:ring-1 focus-within:before:ring-inset focus-within:before:ring-primary";
+// The three mobile material editors are fitted to the read-only 35px row. See projects-app.css.
 const itemField = "project-item-field px-1 font-medium tabular-nums text-center";
 const itemValue = "block h-[35px] truncate text-sm font-medium leading-[35px] tabular-nums";
 const editor = "relative block h-[35px] min-w-0 overflow-clip rounded-lg bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
@@ -125,13 +128,15 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     ]));
     const select = (
       <select
+        data-native-editor="material-pickup"
         aria-label={`Pickup location for ${item.itemName || "item"}`}
         value={item.pickupLocation1 || ""}
+        title={item.pickupLocation1 || "Not set"}
         onClick={event => event.stopPropagation()}
         onChange={event => updateItemMutation.mutate({
           itemId: item.id, updates: { pickupLocation1: event.target.value },
         })}
-        className={mobile ? `${itemField} opacity-0 cursor-pointer` : "h-8 w-full min-w-0 rounded-md border bg-background px-1 text-xs"}
+        className={mobile ? `${itemField} opacity-0 cursor-pointer` : cn(nativeSelectClass, "h-8 w-full")}
         data-testid={`select-pickup-location-${item.id}`}
       >
         <option value="">Not set</option>
@@ -139,7 +144,9 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
       </select>
     );
     return mobile ? (
-      <span className={`${compactField} w-full max-w-24`}>
+      // The invisible system picker is scaled to match the 14px display text.
+      // Keep its native metrics, without a second chevron or control face.
+      <span data-kit-off="" className={`${compactField} w-full max-w-24`}>
         <span aria-hidden className={`${itemValue} relative px-3.5`}>{item.pickupLocation1 || "Not set"}</span>
         <ChevronDown aria-hidden className="absolute right-0.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
         {select}
@@ -381,6 +388,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   {isEditMode ? (
                     <label className={`${editor} flex-1`}>
                       <textarea
+                        data-native-editor="material-name"
                         rows={2}
                         enterKeyHint="done"
                         defaultValue={item.itemName || ""}
@@ -462,6 +470,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                         {isEditMode ? (
                           <span className={`${compactField} w-12 max-w-full`}>
                             <input
+                              data-native-editor="material-quantity"
                               key={quantity}
                               type="number"
                               inputMode="numeric"
@@ -569,13 +578,13 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 />
               </TableHead>
               <TableHead className="min-w-[220px]">Item Name</TableHead>
-              <TableHead className="min-w-[140px]">Model / Part #</TableHead>
+              <TableHead className="min-w-[108px]">Model / Part #</TableHead>
               <TableHead className="min-w-[158px]">Est. labor</TableHead>
               <TableHead className="w-20 text-right">Required</TableHead>
               <TableHead className="w-20 text-right">Ordered</TableHead>
               <TableHead className="w-28">Pickup Status</TableHead>
               <TableHead className="w-32">Item Status</TableHead>
-              <TableHead className="min-w-[105px]">Pickup Location</TableHead>
+              <TableHead className="min-w-32">Pickup Location</TableHead>
               <TableHead className="w-16 text-center">Installed</TableHead>
               <TableHead className="w-10"></TableHead>
             </TableRow>
@@ -601,7 +610,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     <Input
                       key={`name-${item.itemName || ""}`}
                       defaultValue={item.itemName || ""}
-                      className="h-8 min-w-[220px] text-sm font-medium"
+                      className="h-8 min-w-[220px]"
                       onBlur={(e) => {
                         const newValue = e.target.value.trim();
                         if (newValue !== (item.itemName || "")) {
@@ -627,7 +636,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   )}
                 </TableCell>
                 <TableCell>
-                  <span className="truncate text-muted-foreground text-xs" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>
+                  <span className="block max-w-[12rem] truncate text-muted-foreground text-xs" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>
                     {item.modelPartSku || ""}
                   </span>
                 </TableCell>
@@ -750,6 +759,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                                 }
                               }
                             }}
+                            aria-label={`Custom status for ${item.itemName || "item"}`}
                             data-testid={`input-custom-status-desktop-${item.id}`}
                           />
                         </div>
@@ -789,10 +799,10 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
+                <TableCell className="px-1" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" data-testid={`button-item-menu-${item.id}`}>
+                      <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${item.itemName || "item"}`} data-testid={`button-item-menu-${item.id}`}>
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>

@@ -1,3 +1,4 @@
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { DEVICE_MAP } from '@shared/layout/devices';
@@ -89,7 +90,7 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
         <label key={g.id} className="ml-3 flex min-h-11 items-center justify-between gap-2 text-small">
           TV wall
           <select aria-label="TV wall" value={g.wall} disabled={devices.every(d => d.group !== g || excluded.has(d.id))}
-            className="h-9 min-w-0 rounded-lg border border-line bg-surface px-2 text-base text-ink md:text-sm"
+            className={nativeSelectClass + ' text-ink'}
             onChange={e => changeWall(g.id, e.target.value as Wall)}>
             {walls.map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}
           </select>

@@ -1,7 +1,6 @@
 // Proposals' own kit, drawn by the shared kit (D-48, docs/design-system/README.md "Controls: one look in every app"):
-// Button, Dialog, ConfirmDialog, Menu and Badge render components/ui and components/ds, so a Proposals button,
-// dialog, menu or badge is the same control as in every other app. Their props and exports are unchanged, so the
-// pages that use them did not change. Fields keep their classes and take the kit's field look from styles/kit.css.
+// Adapt proposal props to the shared OS primitives. Keep the field class hooks for currency affixes,
+// dense editor layout and section selectors. All ordinary controls take their appearance from the kit.
 import { AlertTriangle, CheckCircle2, ImageOff, Info, Loader2, RefreshCw, FlaskConical, Inbox } from 'lucide-react';
 import {
   Fragment,
@@ -10,6 +9,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
+  type ReactElement,
   type ReactNode,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
@@ -18,7 +18,13 @@ import { formatCents } from '@shared/proposals/money';
 import { ApiError, errorMessage } from '../../lib/api';
 import { PageHeader as SharedPageHeader } from '@/components/ds/page-header';
 import { useTabStrip } from '@/components/page-chrome';
+import { Segmented as KitSegmented } from '@/components/ds/segmented';
+import { Tabs as KitTabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button as KitButton } from '@/components/ui/button';
+import { Input as KitInput, type InputProps } from '@/components/ui/input';
+import { Textarea as KitTextarea } from '@/components/ui/textarea';
+import { FieldStack } from '@/components/ui/field-stack';
+import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Dialog as KitDialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
@@ -29,7 +35,7 @@ export { useToast, ToastProvider } from './Toast';
 // ---------------------------------------------------------------------------
 // Buttons
 // ---------------------------------------------------------------------------
-type BtnVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'signal';
+type BtnVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'signal' | 'link';
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: BtnVariant;
   size?: 's' | 'm' | 'l';
@@ -39,8 +45,17 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 /** Proposals' variants and sizes in the shared Button's terms: a plain button is the neutral soft grey (`outline`),
  *  primary the solid blue, danger the soft red; signal (attention) is the soft blue secondary. */
-const KIT_VARIANT = { default: 'outline', primary: 'default', ghost: 'ghost', danger: 'destructive', signal: 'secondary' } as const;
+const KIT_VARIANT = { default: 'outline', primary: 'default', ghost: 'ghost', danger: 'destructive', signal: 'secondary', link: 'link' } as const;
 const KIT_SIZE = { s: 'sm', m: 'default', l: 'lg' } as const;
+
+/** Use the same button variants for navigation while keeping real links for keyboard and browser actions. */
+export function ButtonLink({ children, variant = 'default', size = 'm' }: {
+  children: ReactElement;
+  variant?: BtnVariant;
+  size?: ButtonProps['size'];
+}) {
+  return <KitButton asChild variant={KIT_VARIANT[variant]} size={KIT_SIZE[size]}>{children}</KitButton>;
+}
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'default', size = 'm', icon, pending, iconOnly, className, children, disabled, type = 'button', ...rest },
@@ -53,7 +68,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       variant={KIT_VARIANT[variant]}
       size={iconOnly ? 'icon' : KIT_SIZE[size]}
       // A small icon button is the kit's 32px square (the `sm` height).
-      className={cn(iconOnly && size === 's' && 'h-8 w-8', className)}
+      className={cn(iconOnly && size === 's' && 'h-8 w-8', variant === 'link' && 'min-h-0 p-0 underline', className)}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       {...rest}
@@ -86,9 +101,9 @@ export function Field({
   const fid = id ?? `f${auto}`;
   const hintId = hint ? `${fid}-hint` : undefined;
   const errId = error ? `${fid}-err` : undefined;
-  const describedBy = [hintId, errId].filter(Boolean).join(' ') || undefined;
+  const describedBy = errId ?? hintId;
   return (
-    <div className={`field ${className}`}>
+    <FieldStack className={cn('field', className)}>
       <label htmlFor={fid}>{label}</label>
       {children({ id: fid, 'aria-invalid': error ? true : undefined, 'aria-describedby': describedBy })}
       {hint && !error && (
@@ -101,19 +116,19 @@ export function Field({
           {error}
         </span>
       )}
-    </div>
+    </FieldStack>
   );
 }
 
-export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { sizeVariant?: 's' | 'm' }>(function Input(
+export const Input = forwardRef<HTMLInputElement, InputProps & { sizeVariant?: 's' | 'm' }>(function Input(
   { className = '', sizeVariant = 'm', ...rest },
   ref,
 ) {
-  return <input ref={ref} className={`input ${sizeVariant === 's' ? 'input-s' : ''} ${className}`} {...rest} />;
+  return <KitInput ref={ref} className={cn('input min-w-0', sizeVariant === 's' && 'input-s h-8 px-2.5 py-0.5', className)} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className = '', ...rest }, ref) {
-  return <textarea ref={ref} className={`textarea ${className}`} {...rest} />;
+  return <KitTextarea ref={ref} className={cn('textarea min-w-0 resize-y', className)} {...rest} />;
 });
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { sizeVariant?: 's' | 'm' }>(function Select(
@@ -121,7 +136,12 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select ref={ref} className={`select input ${sizeVariant === 's' ? 'input-s' : ''} ${className}`} {...rest}>
+    <select
+      ref={ref}
+      data-kit-native=""
+      className={cn(nativeSelectClass, 'select input w-full', sizeVariant === 's' && 'input-s h-8', className)}
+      {...rest}
+    >
       {children}
     </select>
   );
@@ -171,7 +191,7 @@ export function Dialog({
           if (heading) { event.preventDefault(); heading.focus({ preventScroll: true }); }
         }}>
         <DialogHeader className={pinnedHeader ? 'shrink-0 max-md:max-h-[30dvh] max-md:overflow-y-auto' : undefined}>
-          <DialogTitle data-dialog-heading="" tabIndex={-1} className="[overflow-wrap:anywhere] outline-none focus-visible:underline focus-visible:underline-offset-4">{title}</DialogTitle>
+          <DialogTitle data-dialog-heading="" tabIndex={-1} className="[overflow-wrap:anywhere] outline-none! focus-visible:underline focus-visible:underline-offset-4">{title}</DialogTitle>
           {description ? (
             <DialogDescription>{description}</DialogDescription>
           ) : (
@@ -285,11 +305,13 @@ export function Banner({ kind = 'info', title, children, action }: { kind?: 'inf
   return (
     <div className={`banner banner-${kind}`} role={kind === 'danger' ? 'alert' : undefined}>
       <Icon aria-hidden />
-      <div className="grow">
-        {title && <div className="banner-title">{title}</div>}
-        {children && <div>{children}</div>}
+      <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
+        <div className="min-w-0 flex-[1_1_14rem] [overflow-wrap:anywhere]">
+          {title && <div className="banner-title">{title}</div>}
+          {children && <div>{children}</div>}
+        </div>
+        {action && <div className="max-w-full [&>*]:max-w-full [&>*]:whitespace-normal">{action}</div>}
       </div>
-      {action}
     </div>
   );
 }
@@ -322,9 +344,9 @@ export function ErrorState({ error, onRetry, title = 'This could not be loaded' 
         </Button>
       )}
       {unauth && (
-        <a className="btn btn-primary" href="/login">
+        <ButtonLink variant="primary"><a href="/login">
           Sign in
-        </a>
+        </a></ButtonLink>
       )}
     </div>
   );
@@ -397,47 +419,51 @@ export function ProductThumb({ src, alt, size = 'm' }: { src?: string; alt: stri
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: { id: T; label: ReactNode }[]; value: T; onChange: (t: T) => void; label: string }) {
-  // Phones: the row scrolls sideways with an edge fade and keeps the open tab in view (UI-032).
   const strip = useTabStrip(value);
   return (
-    <div ref={strip.ref} {...strip.attrs} className="tabs tab-strip" role="tablist" aria-label={label}>
-      {tabs.map((t, i) => (
-        <button
-          key={t.id}
-          role="tab"
-          id={`tab-${t.id}`}
-          aria-selected={value === t.id}
-          aria-controls={`panel-${t.id}`}
-          tabIndex={value === t.id ? 0 : -1}
-          className="tab"
-          onClick={() => onChange(t.id)}
-          onKeyDown={(e) => {
-            if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-              e.preventDefault();
-              const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
-              onChange(next.id);
-              document.getElementById(`tab-${next.id}`)?.focus();
-            }
-          }}
-        >
-          {t.label}
-        </button>
-      ))}
-    </div>
+    <KitTabs value={value} onValueChange={next => onChange(next as T)} className="min-w-0">
+      <TabsList
+        ref={strip.ref}
+        {...strip.attrs}
+        aria-label={label}
+        className="tabs tab-strip h-auto max-w-full justify-start overflow-x-auto no-scrollbar"
+      >
+        {tabs.map(t => (
+          <TabsTrigger
+            key={t.id}
+            value={t.id}
+            id={`tab-${t.id}`}
+            aria-controls={`panel-${t.id}`}
+            data-tap="inline"
+            className="tab min-h-8 flex-auto gap-1.5 px-2.5 max-sm:px-1.5 focus-visible:ring-offset-0"
+          >
+            {t.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </KitTabs>
   );
 }
 
-/** One-row segmented bar (D-47): never wraps; on a narrow screen it scrolls sideways. `count` is shown small after the label. */
-export function Segmented<T extends string>({ options, value, onChange, label, className = '' }: { options: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
+/** Filters keep pressed-button semantics and the same moving selection as the rest of the OS. */
+export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
   return (
-    <div className={`seg ${className}`} role="group" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.id} type="button" aria-pressed={value === o.id} onClick={() => onChange(o.id)}>
-          {o.label}
-          {o.count != null && <span className="seg-count"> {o.count}</span>}
-        </button>
-      ))}
-    </div>
+    <KitSegmented
+      aria-label={label}
+      value={value}
+      onChange={onChange}
+      size="compact"
+      className={className}
+      options={options.map(o => ({
+        value: o.id,
+        label: o.count == null ? o.label : (
+          <span className="seg-summary">
+            {o.label}
+            <span className="seg-count">{o.count}</span>
+          </span>
+        ),
+      }))}
+    />
   );
 }
 

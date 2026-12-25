@@ -7,6 +7,7 @@ import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -95,11 +96,11 @@ function EvidenceDialog({ view, edit: { kind, item, recovery }, close }: EditorP
         </DialogHeader>
         <form className="grid min-w-0 gap-4" onSubmit={e => { e.preventDefault(); void save(); }}>
           {kind === 'resolve' && <p className="text-sm">{item?.action}</p>}
-          {question[kind] && <div className="grid gap-1.5">
+          {question[kind] && <FieldStack>
             <Label htmlFor="handover-note">{question[kind]}</Label>
             <Textarea id="handover-note" rows={3} minLength={3} required maxLength={1000} value={value} onChange={e => setValue(e.target.value)} />
-          </div>}
-          {kind === 'punch' && !recovery && !view.handoverOn && <div className="grid min-w-0 gap-1.5">
+          </FieldStack>}
+          {kind === 'punch' && !recovery && !view.handoverOn && <FieldStack>
             <Label htmlFor="punch-severity">Effect on the client</Label>
             <select id="punch-severity" className={nativeSelect + ' min-w-0 max-w-full'} disabled={item?.blocking}
               value={blocking ? 'blocking' : 'minor'} onChange={e => setBlocking(e.target.value === 'blocking')}>
@@ -107,19 +108,19 @@ function EvidenceDialog({ view, edit: { kind, item, recovery }, close }: EditorP
               <option value="blocking">Prevents normal use</option>
             </select>
             <p className="text-small text-ink-muted">{blocking ? 'Handover waits for a successful repair and retest.' : 'The client can use the system while this stays open.'}</p>
-          </div>}
-          {assignment && <div className="grid min-w-0 gap-1.5">
+          </FieldStack>}
+          {assignment && <FieldStack>
             <Label htmlFor="punch-owner">Return owner</Label>
             <select className={nativeSelect + ' min-w-0 max-w-full'} id="punch-owner" required value={person} onChange={e => setPerson(e.target.value)}>
               <option value="">Choose a team member</option>
               {view.people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
             </select>
-          </div>}
-          {kind !== 'debrief' && <div className="grid min-w-0 gap-1.5">
+          </FieldStack>}
+          {kind !== 'debrief' && <FieldStack>
             <Label htmlFor="handover-on">{assignment ? 'Return date' : 'Date completed'}</Label>
             <Input type="date" className="min-w-0 max-w-full" id="handover-on" required max={assignment ? undefined : view.today}
               value={date} onChange={e => setDate(e.target.value)} />
-          </div>}
+          </FieldStack>}
           {kind === 'handover' && <div className="flex items-start gap-2">
             <Checkbox id="handover-usable" checked={usable} onCheckedChange={v => setUsable(v === true)} />
             <Label htmlFor="handover-usable" className="cursor-pointer leading-5">The client was trained and can use the system independently.</Label>

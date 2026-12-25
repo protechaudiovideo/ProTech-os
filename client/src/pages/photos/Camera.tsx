@@ -3,6 +3,8 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Camera, Captions, PencilLine } from 'lucide-react';
 import type { Markup } from '@shared/photos';
 import { cn } from '@/lib/utils';
+import { darkControlClass } from '@/components/ui/kit-styles';
+import { Textarea } from '@/components/ui/textarea';
 import { CameraCapture, type CameraShot } from './CameraCapture';
 import { Dictation } from './Dictation';
 import { MarkupEditor } from './markup';
@@ -106,9 +108,9 @@ function Review({ shot, label, onRetake, onSave }: {
               <PencilLine className="size-4" />{markup ? 'Edit markup' : 'Markup'}
             </button>
           </div>}
-        <div className="flex items-center gap-2 rounded-2xl bg-white/10 p-2 pl-4">
-          <textarea ref={description} value={caption} onChange={e => setCaption(e.target.value)} rows={2}
-            className="min-w-0 flex-1 resize-none bg-transparent py-1 text-base text-white outline-none placeholder:text-white/60"
+        <div className="flex items-center gap-2">
+          <Textarea ref={description} value={caption} onChange={e => setCaption(e.target.value)} rows={2}
+            className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none")}
             maxLength={2000} aria-label="Description" data-testid="camera-input" placeholder="Type or dictate a description" />
           <Dictation value={caption} onChange={setCaption} maxLength={2000}
             onListeningChange={active => { if (active) clip.current?.pause(); setListening(active); }} onStatus={setStatus} />

@@ -97,20 +97,17 @@
   gap: 10px;
 }
 .bench-tests label {
-  font-size: 13px;
-  gap: 5px;
-}
-.bench-tests :is(textarea, select, input:not([type='checkbox']), button) {
-  border: 1px solid var(--bt-line);
-  border-radius: 8px;
-  background: var(--fl-surface, hsl(var(--card)));
-  padding: 9px 12px;
-  min-height: 44px;
-  max-width: 100%;
-  width: auto;
-  color: inherit;
   font-size: 14px;
+  gap: var(--control-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.bench-tests :is(input:not([type='checkbox']), textarea, select) {
   min-width: 0;
+  max-width: 100%;
+}
+/* Preserve the compact two-line entry areas within each evidence step. */
+.bench-tests textarea[rows='2'] {
+  min-height: 0;
 }
 .bench-tests .bench-check {
   display: flex;
@@ -125,14 +122,10 @@
 }
 .bench-tests button {
   justify-self: start;
-  color: var(--bt-accent);
-  cursor: pointer;
+  white-space: normal;
+  max-width: 100%;
 }
-.bench-tests button.bench-primary {
-  color: hsl(var(--primary-foreground));
-  background: var(--bt-accent);
-}
-.bench-tests :is(button, summary):hover {
+.bench-tests summary:hover {
   text-decoration: underline;
 }
 .bench-tests [role='alert'] {

@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { ApiError, post } from '@/lib/api';
 import { guideTopics, type GuideStatus, type GuideTopic } from '@shared/service-guide';
@@ -271,22 +272,22 @@ function GuideDialog({
         <div className="min-h-0 space-y-4 overflow-y-auto p-1">
           {action === 'verify' && (
             <>
-              <div className="grid gap-1.5">
+              <FieldStack>
                 <Label htmlFor="contact-phone">ProVision 24/7 number</Label>
                 <Input id="contact-phone" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              </div>
-              <div className="grid gap-1.5">
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="request-url">Public service request link, if verified</Label>
                 <Input id="request-url" type="url" value={link} onChange={(e) => setLink(e.target.value)} />
-              </div>
-              <div className="grid gap-1.5">
+              </FieldStack>
+              <FieldStack>
                 <Label htmlFor="contact-reference">Provider document or case reference</Label>
                 <Input id="contact-reference" value={ref} onChange={(e) => setRef(e.target.value)} />
-              </div>
+              </FieldStack>
             </>
           )}
           {['verify', 'demonstrated', 'received'].includes(action) && (
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="guide-event-day">
                 {action === 'verify' ? 'Verified on' : action === 'received' ? 'Received on' : 'Demonstrated on'}
               </Label>
@@ -297,10 +298,10 @@ function GuideDialog({
                 max={todayYmd()}
                 onChange={(e) => setOn(e.target.value)}
               />
-            </div>
+            </FieldStack>
           )}
           {action === 'verify' && (
-            <div className="grid gap-1.5">
+            <FieldStack>
               <Label htmlFor="verify-through">Verified through</Label>
               <Input
                 id="verify-through"
@@ -309,7 +310,7 @@ function GuideDialog({
                 value={through}
                 onChange={(e) => setThrough(e.target.value)}
               />
-            </div>
+            </FieldStack>
           )}
           {action === 'demonstrated' &&
             Array.from(new Set(data.guide.equipment.map((e) => e.topic))).map((topic) => (

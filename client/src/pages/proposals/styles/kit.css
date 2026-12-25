@@ -1,200 +1,14 @@
 /*
  * Proposals in the shared kit's look (D-48, docs/design-system/README.md "Controls: one look in every app").
  *
- * Button, Dialog, ConfirmDialog, Menu and Badge in components/ui/index.tsx render the shared kit itself. What is left
- * here is the look of what Proposals still draws with its own classes: links styled as buttons (`a.btn`), fields
- * (.input, .select, .textarea), cards, banners and toasts. The values are the kit's (components/ui/kit-styles.ts,
- * button.tsx, card.tsx, styles/kit-base.css), so a Proposals field or card is the same as everywhere else.
+ * Proposals adapters in components/ui/index.tsx render the OS kit. The remaining styles
+ * here are for content within cards and forms, links, banners and toast layout.
  *
  * Loaded last. Nothing here touches the client-facing proposal document (.pdoc-*, proposal.css), the client portal,
  * /pay, /c or /i: those pages do not load this file and use none of these classes.
  */
 
-/* ---------- Buttons drawn as links (<Link className="btn …">): the shared Button's plain look ---------- */
-.fl-root .btn {
-  --btn-bg: hsl(var(--secondary));
-  --btn-ink: hsl(var(--secondary-foreground));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 36px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: var(--radius);
-  background: var(--btn-bg);
-  color: var(--btn-ink);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
-  text-decoration: none;
-  cursor: pointer;
-  user-select: none;
-  box-shadow: none;
-  transition: background-color 0.18s var(--ease-out, ease), filter 0.18s var(--ease-out, ease);
-}
-.fl-root .btn:hover,
-.fl-root a.btn:hover {
-  color: var(--btn-ink);
-  filter: brightness(0.97);
-}
-.fl-root .btn:active {
-  filter: brightness(0.94);
-}
-.fl-root .btn:disabled,
-.fl-root .btn[aria-disabled='true'] {
-  opacity: 0.5;
-  pointer-events: none;
-}
-.fl-root .btn svg {
-  width: 16px;
-  height: 16px;
-  flex: none;
-}
-.fl-root .btn-primary {
-  --btn-bg: hsl(var(--primary));
-  --btn-ink: hsl(var(--primary-foreground));
-}
-.fl-root .btn-primary:hover {
-  filter: brightness(1.07);
-}
-.fl-root .btn-danger {
-  --btn-bg: hsl(var(--destructive) / 0.1);
-  --btn-ink: hsl(var(--destructive));
-}
-.dark .fl-root .btn-danger {
-  --btn-bg: hsl(var(--destructive) / 0.2);
-}
-.fl-root .btn-signal {
-  --btn-bg: hsl(var(--accent));
-  --btn-ink: hsl(var(--accent-foreground));
-}
-.fl-root .btn-ghost {
-  --btn-bg: transparent;
-  --btn-ink: hsl(var(--foreground));
-}
-.fl-root .btn-ghost:hover {
-  background: hsl(var(--secondary));
-  filter: none;
-}
-.fl-root .btn-s {
-  min-height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
-}
-.fl-root .btn-l {
-  min-height: 40px;
-  padding: 0 24px;
-  font-size: 15px;
-}
-.fl-root .btn-icon {
-  width: 36px;
-  min-height: 36px;
-  padding: 0;
-}
-.fl-root .btn-icon.btn-s {
-  width: 32px;
-  min-height: 32px;
-}
-/* Touch screens: the app's 34px tap target (index.css UI-030), as the shared Button gets. */
-@media (pointer: coarse) {
-  .fl-root.fl-root .btn,
-  .fl-root.fl-root .btn-s {
-    min-height: 34px;
-  }
-  .fl-root.fl-root .btn-icon,
-  .fl-root.fl-root .btn-icon.btn-s {
-    width: 36px;
-    min-height: 36px;
-  }
-}
-
-/* ---------- Fields: the kit's one field (kit-styles fieldClass): 36px, 12px corners, the control-border edge,
-   see-through, 16px text on phones (no zoom) and 14px on desktop, a blue edge with a soft 3px halo on focus ---------- */
-.fl-root .input,
-.fl-root .select,
-.fl-root .textarea {
-  width: 100%;
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid hsl(var(--control-border));
-  border-radius: var(--radius);
-  background-color: transparent;
-  color: inherit;
-  font-size: 16px;
-  line-height: 24px;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
-}
-@media (min-width: 768px) {
-  .fl-root .input,
-  .fl-root .select,
-  .fl-root .textarea {
-    font-size: 14px;
-    line-height: 20px;
-  }
-}
-.fl-root .input::placeholder,
-.fl-root .textarea::placeholder {
-  color: hsl(var(--muted-foreground));
-}
-.fl-root .input:hover,
-.fl-root .select:hover,
-.fl-root .textarea:hover {
-  border-color: hsl(var(--control-border));
-}
-.fl-root .input:focus,
-.fl-root .select:focus,
-.fl-root .textarea:focus {
-  outline: none;
-  border-color: hsl(var(--ring));
-  box-shadow: 0 0 0 3px hsl(var(--ring) / 0.2);
-}
-.fl-root .input[aria-invalid='true'],
-.fl-root .textarea[aria-invalid='true'],
-.fl-root .select[aria-invalid='true'] {
-  border-color: hsl(var(--destructive));
-}
-.fl-root .input:disabled,
-.fl-root .textarea:disabled,
-.fl-root .select:disabled {
-  background-color: transparent;
-  color: inherit;
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-/* A small field in a dense row (the line editor): the kit's small control height. */
-.fl-root .input-s {
-  min-height: 32px;
-  padding: 2px 10px;
-}
-.fl-root .textarea {
-  min-height: 72px;
-  padding: 8px 12px;
-}
-/* Native selects: the kit's chevron (styles/kit-base.css) with room for it. */
-.fl-root .select:not([multiple]) {
-  -webkit-appearance: none;
-  appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238b949e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 16px 16px;
-  padding-right: 32px;
-  text-overflow: ellipsis;
-}
-/* Search fields (a field with a leading icon) keep their filled look (D-47), in the kit's size and corners. Money
-   fields ("$" before the number) are plain fields. */
-.fl-root .input-affix:has(> svg.affix, > .affix > svg) > .input {
-  background-color: hsl(var(--muted));
-  border-color: transparent;
-}
-.fl-root .input-affix:has(> svg.affix, > .affix > svg) > .input:focus {
-  background-color: transparent;
-  border-color: hsl(var(--ring));
-}
+/* ---------- Field labels and help. The controls are shared across the OS. ---------- */
 .fl-root .field > label,
 .fl-root .field-label {
   font-size: 14px;
@@ -206,6 +20,7 @@
   color: hsl(var(--muted-foreground));
 }
 .fl-root .field-error {
+  color: var(--fl-danger);
   font-size: 13px;
   font-weight: 500;
 }
@@ -267,8 +82,7 @@
 
 /* ---------- Icons: 16px in rows and controls (lucide's 1.75 stroke comes from styles/kit-base.css) ---------- */
 .fl-root:is(.fl-in-shell, .fl-pane-body) .input-affix svg,
-.fl-root .tab svg,
-.fl-root .seg svg {
+.fl-root .tab svg {
   width: 16px;
   height: 16px;
 }
@@ -329,9 +143,4 @@
 }
 .fl-root .toast.error .toast-actions > button:not([aria-label]) {
   background: hsl(0 0% 100% / 0.18);
-}
-
-/* The line editor's name field reads as a field in the app, as before (quote.css draws it borderless until hover). */
-.fl-root.fl-in-shell .le-name-input {
-  border-color: hsl(var(--control-border));
 }

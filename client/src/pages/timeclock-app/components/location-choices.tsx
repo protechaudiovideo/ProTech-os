@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/pages/timeclock-app/lib/utils";
 
 export function LocationChoices({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
@@ -27,23 +28,16 @@ interface LocationChoiceProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function LocationChoice({ icon: Icon, label, selected, className, ...props }: LocationChoiceProps) {
   return (
-    <button
+    <Button
       type="button"
+      variant={selected ? "secondary" : "outline"}
       aria-pressed={selected}
-      className={cn(
-        "flex min-w-0 items-center justify-center gap-1.5 rounded-xl border px-1 text-sm font-medium transition-colors",
-        "only:col-span-2 max-[360px]:text-[13px]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        selected
-          ? "border-brand bg-brand-soft text-brand-ink"
-          : "border-control-border/50 bg-surface-sunk/60 text-ink enabled:hover:border-control-border enabled:active:bg-brand-soft disabled:opacity-50",
-        className,
-      )}
+      className={cn("min-w-0 whitespace-normal border px-1 only:col-span-2", className)}
       {...props}
     >
-      <Icon className={cn("size-[18px] shrink-0", selected ? "text-brand-ink" : "text-ink-muted")} />
+      <Icon aria-hidden />
       <span>{label}</span>
-    </button>
+    </Button>
   );
 }
 

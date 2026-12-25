@@ -18,7 +18,7 @@ import {
   requestManagerReview,
   type PublicationSummary,
 } from '../../../components/proposal/api';
-import { Badge, Banner, Button, Checkbox, Dialog, ErrorState, Field, Input, Loading, Textarea, useToast, IssueList } from '../../../components/ui';
+import { ButtonLink, Badge, Banner, Button, Checkbox, Dialog, ErrorState, Field, Input, Loading, Textarea, useToast, IssueList } from '../../../components/ui';
 import { ApiError, errorMessage } from '../../../lib/api';
 import { WORKSPACE_KEY } from '../../../lib/workspace';
 import { useCanConsult } from '../../consultations/api';
@@ -223,9 +223,9 @@ export function ReviewTab({
               <div>{reviewMessage ?? 'Waiting for a proposal manager.'}</div>
               <div className="row mt-1">
                 {pubs.data?.reviewInboxItemId && (
-                  <a className="btn btn-s" href={'/inbox?item=' + pubs.data.reviewInboxItemId} target="_blank" rel="noopener noreferrer">
+                  <ButtonLink size="s"><a href={'/inbox?item=' + pubs.data.reviewInboxItemId} target="_blank" rel="noopener noreferrer">
                     <ExternalLink aria-hidden /> Open review
-                  </a>
+                  </a></ButtonLink>
                 )}
                 <Button size="s" disabled={!!busy} pending={pubs.isFetching} onClick={() => void checkReview()}>
                   Check review status
@@ -304,9 +304,9 @@ export function ReviewTab({
                           Compare
                         </Button>
                       )}
-                      <Link className="btn btn-ghost btn-s" to={`/proposal/${p.id}`} aria-label={`Open copy from ${formatInstant(p.createdAt)}`}>
+                      <ButtonLink variant="ghost" size="s"><Link to={`/proposal/${p.id}`} aria-label={`Open copy from ${formatInstant(p.createdAt)}`}>
                         <ExternalLink aria-hidden /> Open
-                      </Link>
+                      </Link></ButtonLink>
                     </div>
                   </li>
                 );

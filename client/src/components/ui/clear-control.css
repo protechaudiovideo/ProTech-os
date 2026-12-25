@@ -1,17 +1,19 @@
 /* A single system-font scale for controls. A form's reading text, amounts and
    headings continue to use the content hierarchy. Never stretch the row. */
-:root {
+:root, .light, .dark {
   --control-text: .875rem;
   --control-leading: 1.25rem;
   --control-gap: .375rem;
   --control-inset: .75rem;
   --control-pill: 999px;
+  --field-multiline-radius: 16px;
+  --field-focus: hsl(var(--foreground) / .60);
   --action-blue: #0079cc;
   --action-label: #fff;
   --control-face: hsl(var(--foreground) / .07);
   --control-shine: inset 0 1px 1px rgb(255 255 255 / .18), inset 0 0 0 1px hsl(var(--foreground) / .12);
 }
-:root :is([data-clear-control], [data-design-search] input, input[type=search], .fl-root .btn,
+:root :is([data-clear-control], [data-design-search] input, input[type=search],
     select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [role=combobox], [role^=menuitem], [role=option],
     button[aria-haspopup=menu]:not(.pilot-trigger), [data-clear-menu] [role^=menuitem] > span) {
   font-family:var(--app-font-sans) !important;
@@ -24,17 +26,19 @@
   font-size:var(--control-text) !important;
   letter-spacing:-.01em;
 }
-:root :is([data-clear-control], .fl-root .btn, [data-design-search], input[type=search],
+:root :is([data-clear-control], [data-design-search], input[type=search],
   select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [data-kit-select]) {
   border-radius:var(--control-pill) !important;
 }
-:root :is([data-clear-control], .fl-root .btn) {
+:root [data-clear-control] {
   gap:var(--control-gap);
   isolation:isolate;
   font-weight:500;
 }
 /* Native calendar indicators need to follow the app theme, even when the device differs. */
-:root.dark input:is([type=date], [type=time], [type=datetime-local]) { color-scheme: dark; }
+:root, .light { --native-scheme: light; }
+.dark { --native-scheme: dark; }
+:root input:is([type=date], [type=time], [type=datetime-local], [type=number], [type=search]) { color-scheme: var(--native-scheme); }
 @media (max-width: 767px) {
   /* Only the floating action is opaque. Never paint a strip behind the search. */
   :root .pilot-dock .pilot-action [data-clear-control]:is([data-clear-control=outline],[data-clear-control=secondary],[data-clear-control=ghost]) {
@@ -44,13 +48,13 @@
 }
 /* Quiet secondary controls. Glass is reserved for search and navigation. */
 
-:root.dark { --control-face: rgb(255 255 255 / .095); }
-:root :is([data-clear-control], .fl-root .btn, .btn-primary) {
+.dark { --control-face: rgb(255 255 255 / .095); }
+:root :is([data-clear-control], .btn-primary) {
   border-color: transparent;
   box-shadow: none;
   transition: background-color 130ms ease, color 130ms ease, filter 130ms ease, scale 140ms ease;
 }
-:root :is([data-clear-control=outline],[data-clear-control=select],.fl-root .btn:not(.btn-primary,.btn-danger,.btn-signal)) {
+:root :is([data-clear-control=outline],[data-clear-control=select]) {
   background: var(--control-face);
   color: hsl(var(--foreground));
 }
@@ -63,7 +67,7 @@
   color:hsl(var(--foreground));
 }
 :root [data-clear-control=link] {color:hsl(var(--brand-ink))}
-:root :is([data-clear-control=default],.fl-root .btn-primary,.btn-primary):not(.bg-destructive,.text-destructive) {
+:root :is([data-clear-control=default],.btn-primary):not(.bg-destructive,.text-destructive) {
   background:var(--action-blue);
   color:var(--action-label);
   font-weight:600;
@@ -78,25 +82,6 @@
   }
   :root [data-clear-control=default]:hover:not(:disabled) {filter:brightness(.95)}
 }
-:root [data-sidebar=content] [data-sidebar=menu-button] > svg:first-child {
-  color:hsl(var(--brand-ink));
-  width:17px;height:17px;stroke-width:1.85;
-}
-:root [data-sidebar=content] [data-sidebar=menu-button] {
-  border-radius:10px;
-  gap:10px;
-}
-:root [data-sidebar=content] [data-sidebar=menu-button]:is(:hover,[data-active=true]) {
-  background-color:var(--control-face);
-  color:hsl(var(--foreground));
-}
-:root [data-sidebar=content] [data-sidebar=menu-button][data-active=true] {font-weight:600}
-:root.dark [data-slot=sidebar-inner], :root.dark [data-testid=apps-panel] {
-  background-color:#1c1c20;
-}
-:root.dark [data-slot=sidebar-inner] [data-sidebar=content] {background:transparent}
-:root :is([data-sidebar=header],[data-sidebar=footer]) {background-color:transparent}
-:root [data-sidebar=group-label] {font-weight:600;color:hsl(var(--ink-muted))}
 :root [data-shell-main] :is(label,h1,h2,h3,button,[role=tab],input,textarea):not(.font-mono,[data-proposal-document] *,[contenteditable] *) {
   font-family:var(--app-font-sans);
 }
@@ -139,7 +124,7 @@
   }
 }
 @media (forced-colors:active), (prefers-contrast:more), (prefers-reduced-transparency:reduce) {
-  :root :is([data-clear-control],[data-design-search],.fl-root .btn,select){
+  :root :is([data-clear-control],[data-design-search],select){
     background:Canvas;
     color:CanvasText;
     outline:1px solid CanvasText;
@@ -163,10 +148,70 @@
 :root [data-clear-control]:not([data-clear-control=default]):is([aria-pressed=true],[data-state=open]) {
   background:hsl(var(--foreground) / .14);
 }
-:root input:not([type=search], [type=range], [type=color], [type=file], [type=checkbox], [type=radio], [aria-invalid=true]).border-input:not(:focus),
-:root textarea.border-input:not(:focus,[aria-invalid=true]) {
-  background-color:hsl(var(--foreground) / .045);
-  border-color:hsl(var(--foreground) / .23);
+/* Single-line entry, dropdowns and buttons share one surface and radius.
+   Multiline editors have room for the first and last line. A search host or
+   a labeled filter owns the outer fill so inner controls stay unpainted. */
+:root :is(input.kit-field, textarea.kit-field, .kit-filter):not([data-design-search] *, [data-kit-off] *, [data-sign-field]) {
+  border-radius: var(--control-pill);
+  background-color: var(--control-face);
+  font-family: var(--app-font-sans);
+  font-size: var(--control-text);
+  line-height: var(--control-leading);
+  letter-spacing: -.01em;
+  caret-color: hsl(var(--brand-ink));
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+:root textarea.kit-field:not([data-design-search] *, [data-kit-off] *, [data-sign-field]) {
+  border-radius: var(--field-multiline-radius);
+}
+:root .kit-field::placeholder { color: hsl(var(--ink-muted)); opacity: 1; }
+:root .kit-field.font-mono {
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+:root .kit-field[data-field-variant=code] { letter-spacing: .12em; }
+:root :is(input,textarea,select,button).kit-field[data-field-tone="attention"] {
+  border-color: hsl(var(--warn));
+}
+:root :is(input,textarea,select,button).kit-field:is([aria-invalid=true],:user-invalid) {
+  border-color: hsl(var(--destructive));
+}
+:root :is(input.kit-field, textarea.kit-field):focus:not([data-design-search] *, [data-kit-off] *, [data-sign-field]),
+:root .kit-filter:focus-within {
+  outline: 2px solid var(--field-focus);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+:root .kit-filter :is(input,select).kit-filter-control {
+  border: 0;
+  font-size: var(--control-text);
+  background-color: transparent;
+  padding-inline-start: 0;
+  outline: none;
+  box-shadow: none;
+}
+:root [data-field-variant=readout] {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: var(--control-text) !important;
+  line-height: var(--control-leading);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  /* Leave the editing text at the native phone size, including fields with
+     implicit type=text, while keeping labels and hints on the control scale. */
+  :root :is(input.kit-field,input.kit-filter-control,textarea.kit-field):focus { font-size: max(16px,1rem) !important; }
+}
+@media (forced-colors:active), (prefers-contrast:more) {
+  :root :is(input.kit-field, textarea.kit-field, .kit-filter):not([data-design-search] *, [data-kit-off] *, [data-sign-field]) {
+    border: 1px solid currentColor;
+    background-color: Canvas;
+    color: CanvasText;
+    --field-focus: Highlight;
+  }
+  :root .kit-filter .kit-filter-control,
+  :root .kit-filter .kit-filter-control::placeholder {
+    color: inherit;
+  }
 }
 :root [role=group] > button[aria-pressed]:not([data-clear-control]) {
   font-size:var(--control-text);
@@ -174,11 +219,11 @@
 :root[data-solid-surfaces] :is([data-clear-control], [data-design-search]) { box-shadow:none; }
 
 @media (prefers-reduced-motion:no-preference) {
-  :root :is(select,.fl-root .btn,[data-clear-control]):not([aria-expanded=true]):active:not(:disabled){scale:.985}
+  :root :is(select,[data-clear-control]):not([aria-expanded=true]):active:not(:disabled){scale:.985}
 }
 
 @media (prefers-reduced-motion:reduce) {
-  :root [data-clear-control] {transition:none}
+  :root :is([data-clear-control],.kit-field,.kit-filter) {transition:none}
 }
 @media (prefers-contrast:more) {
   :root {--action-blue:#096bb4}

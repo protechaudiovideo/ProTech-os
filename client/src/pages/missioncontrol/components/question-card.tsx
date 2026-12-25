@@ -9,6 +9,8 @@ import type { AnswerResult, Question } from '@shared/missioncontrol/api';
 import { ASK_MORE } from '@shared/missioncontrol/api';
 import { Check, PenLine, RotateCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { plainLanguage, plainOrOriginal } from '../lib/plain-language';
 import { McError } from '../lib/api';
 
@@ -219,69 +221,70 @@ export function QuestionCard({
             >
               <div className="flex flex-wrap gap-2">
                 {question.opts.map((o, i) => (
-                  <button
+                  <Button
                     key={i}
                     type="button"
                     data-testid={tid(`button-option-${id}-${i}`)}
                     onClick={() => fire(o)}
-                    className="tv-btn inline-flex min-h-10 items-center rounded-lg bg-[var(--tv-fill)] px-3.5 py-1.5 text-left font-medium text-[color:var(--tv-fill-ink)] transition-transform hover:bg-[var(--tv-fill)]/85 active:scale-[0.985]"
+                    variant="outline" className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
                   >
                     {phase === 'sending' && answer === o ? 'Sending…' : plainOrOriginal(o)}
-                  </button>
+                  </Button>
                 ))}
-                <button
+                <Button
                   type="button"
                   data-testid={tid(`button-ask-more-${id}`)}
                   onClick={() => fire(ASK_MORE)}
-                  className="tv-btn inline-flex min-h-10 items-center rounded-lg border border-input bg-transparent px-3.5 py-1.5 text-left font-medium text-[color:var(--tv-text)] transition-colors hover:border-[color:var(--tv-heading)]/70 active:scale-[0.985]"
+                  variant="outline" className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
                 >
                   {phase === 'sending' && answer === ASK_MORE ? 'Sending…' : 'I have a question'}
-                </button>
+                </Button>
                 {!typing && (
-                  <button
+                  <Button
                     type="button"
                     data-testid={tid(`button-type-own-${id}`)}
                     onClick={() => setTyping(true)}
-                    className="tv-btn inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-dashed border-input px-3.5 py-1.5 font-medium tv-muted transition-colors hover:border-[color:var(--tv-heading)]/70 hover:text-[color:var(--tv-text)]"
+                    variant="outline" className="max-w-full whitespace-normal text-left [overflow-wrap:anywhere]"
                   >
                     <PenLine className="h-4 w-4 shrink-0" /> Type my own answer
-                  </button>
+                  </Button>
                 )}
               </div>
 
               {typing && (
                 <div className="mc-rise mt-2.5 space-y-2">
-                  <textarea
+                  <Textarea
                     autoFocus
+                    aria-label="Your answer"
                     data-testid={tid(`input-own-${id}`)}
                     value={draft}
                     onChange={(e) => setDraft(e.target.value)}
                     maxLength={5000}
                     rows={2}
                     placeholder="Your answer"
-                    className="w-full resize-y rounded-lg border border-input bg-[var(--tv-bg)] px-3 py-2 text-[16px] text-[color:var(--tv-text)] outline-none focus:border-[color:var(--tv-heading)] focus:ring-2 focus:ring-[color:var(--tv-heading)]/25"
+                    className="min-h-0 resize-y"
                   />
                   <div className="flex gap-2">
-                    <button
+                    <Button
                       type="button"
                       data-testid={tid(`button-cancel-own-${id}`)}
                       onClick={() => {
                         setTyping(false);
                         setDraft('');
                       }}
-                      className="tv-btn min-h-10 flex-1 rounded-lg bg-secondary px-3 py-1.5 font-medium"
+                      variant="outline" className="flex-1"
                     >
                       Cancel
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
                       data-testid={tid(`button-send-own-${id}`)}
                       disabled={!draft.trim()}
                       onClick={() => fire(draft)}
-                      className="tv-btn min-h-10 flex-[2] rounded-lg bg-[var(--tv-heading)] px-3 py-1.5 font-bold text-[color:var(--tv-ink)] disabled:opacity-40"
+                      className="flex-[2]"
                     >
                       Send
-                    </button>
+                    </Button>
                   </div>
                 </div>
               )}

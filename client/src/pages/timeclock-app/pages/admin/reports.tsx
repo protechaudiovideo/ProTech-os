@@ -936,7 +936,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               if (value === "choose-group") setDraftGroup(selectedUser === "group" ? group : selectedUser === "all" ? [] : [selectedUser]);
               else if (value) setSelectedUser(value);
             }}>
-              <SelectTrigger className="w-full sm:w-[160px]" data-testid="select-user-filter">
+              <SelectTrigger className="w-full sm:w-[160px]" aria-label="Workers" data-testid="select-user-filter">
                 <SelectValue placeholder="All workers" />
               </SelectTrigger>
               <SelectContent>
@@ -952,11 +952,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             </Select>
 
             <Select value={workerType} onValueChange={value => { setWorkerType(value); setSelectedUser("all"); }}>
-              <SelectTrigger className="w-full sm:w-[180px]" data-testid="select-report-worker-type"><SelectValue /></SelectTrigger>
+              <SelectTrigger className="w-full sm:w-[180px]" aria-label="Worker type" data-testid="select-report-worker-type"><SelectValue /></SelectTrigger>
               <SelectContent><SelectItem value="all">All worker types</SelectItem><SelectItem value="employee">Employees</SelectItem><SelectItem value="subcontractor">Subcontractors</SelectItem></SelectContent>
             </Select>
             <Select value={selectedLocationType} onValueChange={setSelectedLocationType}>
-              <SelectTrigger className="w-full sm:w-[150px]" data-testid="select-location-filter">
+              <SelectTrigger className="w-full sm:w-[150px]" aria-label="Location type" data-testid="select-location-filter">
                 <SelectValue placeholder="All types" />
               </SelectTrigger>
               <SelectContent>
