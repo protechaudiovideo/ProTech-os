@@ -1,7 +1,10 @@
-import { useState, useEffect, useRef } from "react";
-import { Info, X, Loader2, FileText } from "lucide-react";
-
-const API_BASE = "";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { FileText, Info, Loader2, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { rowMeta, rowTitle } from "@/components/ui/collection-styles";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 interface SpeakerSpecs {
   id: string;
@@ -31,170 +34,112 @@ interface SpeakerSpecs {
   datasheetUrl: string | null;
 }
 
-function SpecRow({ label, value }: { label: string; value: string | null | undefined }) {
+function SpecRow({ label, value }: { label: string; value?: string | null }) {
   if (!value) return null;
   return (
-    <div className="flex justify-between gap-3 py-1.5" style={{ borderBottom: "1px solid hsl(var(--foreground)/0.04)" }}>
-      <span className="text-[11px] text-[hsl(var(--muted-foreground)/0.9)] shrink-0">{label}</span>
-      <span className="text-[12px] text-[hsl(var(--foreground)/0.85)] text-right">{value}</span>
+    <div className="flex items-baseline justify-between gap-3 py-1.5 text-xs">
+      <dt className="max-w-[48%] shrink-0 text-ink-muted">{label}</dt>
+      <dd className="min-w-0 text-right">{value}</dd>
     </div>
   );
 }
 
 export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: string; speakerName: string }) {
   const [open, setOpen] = useState(false);
-  const [specs, setSpecs] = useState<SpeakerSpecs | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [open]);
-
-  const handleOpen = async () => {
-    setOpen(true);
-    if (specs) return;
-    setLoading(true);
-    setError(false);
-    try {
-      const res = await fetch(`/api/origin/speakers/${speakerId}/specs`, { credentials: "same-origin" });
-      if (res.ok) {
-        setSpecs(await res.json());
-      } else {
-        setError(true);
-      }
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  };
+  // A builder row is reused when its model changes. Cache details by speaker,
+  // under the key invalidated by the catalog editor, and load only on demand.
+  const { data: specs, isPending, isError, refetch } = useQuery<SpeakerSpecs>({
+    queryKey: ["/api/origin/speakers", speakerId, "specs"],
+    enabled: open,
+    retry: false,
+  });
 
   return (
-    <div ref={ref} className="relative inline-flex">
-      <button
-        type="button"
-        onClick={handleOpen}
-        className="p-1 rounded text-[hsl(var(--muted-foreground)/0.7)] hover:text-[hsl(var(--primary))] transition-colors"
-        title={`View specs for ${speakerName}`}
-        data-testid="button-speaker-specs"
-      >
-        <Info className="w-3.5 h-3.5" />
-      </button>
-
-      {open && (
-        <div
-          className="absolute z-[60] rounded shadow-xl overflow-hidden"
-          style={{
-            background: "hsl(var(--card))",
-            border: "1px solid hsl(var(--foreground)/0.12)",
-            width: 320,
-            right: 0,
-            top: "100%",
-            marginTop: 4,
-          }}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          type="button" variant="ghost" size="icon" tabIndex={0}
+          className="size-6 text-ink-muted hover:text-ink"
+          aria-label={`View specs for ${speakerName}`}
+          title={`View specs for ${speakerName}`}
+          data-testid="button-speaker-specs"
         >
-          <div
-            className="flex items-center justify-between px-3 py-2.5"
-            style={{ background: "hsl(var(--muted))", borderBottom: "1px solid hsl(var(--foreground)/0.06)" }}
-          >
-            <span className="text-[13px] font-semibold text-[hsl(var(--foreground))] truncate pr-2">{speakerName}</span>
-            <button type="button" aria-label={`Close specifications for ${speakerName}`} onClick={() => setOpen(false)} className="text-[hsl(var(--muted-foreground)/0.85)] hover:text-[hsl(var(--foreground))] shrink-0">
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <div className="p-3 max-h-[400px] overflow-y-auto">
-            {loading ? (
-              <div className="flex items-center justify-center py-6">
-                <Loader2 className="w-5 h-5 animate-spin text-[hsl(var(--muted-foreground)/0.85)]" />
-              </div>
-            ) : error ? (
-              <p className="text-[12px] text-[hsl(var(--muted-foreground)/0.85)] text-center py-4">Failed to load specs.</p>
-            ) : specs ? (
-              <div>
-                {specs.series && (
-                  <div className="mb-2">
-                    <span
-                      className="inline-flex px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider"
-                      style={{ background: "hsl(var(--primary)/0.12)", color: "hsl(var(--primary))", border: "1px solid hsl(var(--primary)/0.25)" }}
-                    >
-                      {specs.series}
-                    </span>
-                    {specs.speakerType && (
-                      <span className="text-[11px] text-[hsl(var(--muted-foreground))] ml-2">{specs.speakerType}</span>
-                    )}
-                  </div>
-                )}
-
-                <div className="space-y-0">
-                  <SpecRow label="Power" value={specs.powerRaw || (specs.powerWatts ? `${specs.powerWatts}W` : null)} />
-                  <SpecRow label="Impedance" value={specs.impedanceRaw || (specs.impedanceOhms ? `${specs.impedanceOhms}Ω` : null)} />
-                  <SpecRow label="Sensitivity" value={specs.sensitivity} />
-                  <SpecRow label="Frequency Response" value={specs.frequencyResponse} />
-                  <SpecRow label="Woofer" value={specs.woofer} />
-                  <SpecRow label="Tweeter" value={specs.tweeter} />
-                  <SpecRow label="Mounting" value={specs.mounting} />
-                  <SpecRow label="Outdoor" value={specs.outdoor} />
-                  <SpecRow label="Cutout" value={specs.cutout} />
-                  <SpecRow label="Mounting Depth" value={specs.mountingDepth} />
-                  <SpecRow label="Dimensions" value={specs.dimensions} />
-
-                  {specs.hasHiZ && specs.hiZTaps && specs.hiZTaps.length > 0 && (
-                    <div className="pt-2 mt-1" style={{ borderTop: "1px solid hsl(var(--foreground)/0.06)" }}>
-                      <span className="text-xs text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Hi-Z Taps</span>
-                      <div className="flex flex-wrap gap-1.5">
-                        {specs.hiZTaps.map((tap, i) => (
-                          <span
-                            key={i}
-                            className="inline-flex px-1.5 py-0.5 rounded text-[10px] font-medium"
-                            style={{ background: "hsl(var(--o-orange)/0.1)", color: "hsl(var(--o-orange))", border: "1px solid hsl(var(--o-orange)/0.2)" }}
-                          >
-                            {tap.wattage}W {tap.voltage}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {specs.notes && (
-                    <div className="pt-2 mt-1" style={{ borderTop: "1px solid hsl(var(--foreground)/0.06)" }}>
-                      <span className="text-xs text-[hsl(var(--muted-foreground)/0.9)] block mb-1">Notes</span>
-                      <p className="text-[11px] text-[hsl(var(--muted-foreground))]">{specs.notes}</p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between mt-3">
-                  <span className="text-[hsl(var(--muted-foreground)/0.7)]">
-                    {specs.hasLowZ && <span className="inline-flex px-1.5 py-0.5 rounded mr-1" style={{ background: "hsl(var(--primary)/0.12)", color: "hsl(var(--primary))", border: "1px solid hsl(var(--primary)/0.25)", fontSize: 9, fontWeight: 600 }}>Lo-Z</span>}
-                    {specs.hasHiZ && <span className="inline-flex px-1.5 py-0.5 rounded" style={{ background: "hsl(var(--o-orange)/0.12)", color: "hsl(var(--o-orange))", border: "1px solid hsl(var(--o-orange)/0.25)", fontSize: 9, fontWeight: 600 }}>Hi-Z</span>}
-                  </span>
-                  {specs.datasheetUrl && (
-                    <a
-                      href={`${API_BASE}${specs.datasheetUrl}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      data-testid="link-datasheet"
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium transition-colors hover:bg-[hsl(var(--primary))]/20"
-                      style={{ color: "hsl(var(--primary))" }}
-                    >
-                      <FileText className="w-3 h-3" />
-                      View Datasheet
-                    </a>
-                  )}
-                </div>
-              </div>
-            ) : null}
-          </div>
+          <Info aria-hidden />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end" collisionPadding={12} aria-label={`Specifications for ${speakerName}`}
+        className="flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden p-0"
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-1.5">
+          <span className={rowTitle}>{speakerName}</span>
+          <Button type="button" variant="ghost" size="icon" className="relative size-6 text-ink-muted before:absolute before:-inset-1"
+            data-tap="inline" tabIndex={0} aria-label={`Close specifications for ${speakerName}`} onClick={() => setOpen(false)}>
+            <X aria-hidden />
+          </Button>
         </div>
-      )}
-    </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain px-3 py-2" role="region" aria-label="Speaker details" tabIndex={0}>
+          {isPending ? (
+            <div role="status" className="flex items-center justify-center gap-2 py-4 text-ink-muted">
+              <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> Loading specifications…
+            </div>
+          ) : isError ? (
+            <div role="alert" className="flex flex-wrap items-center justify-between gap-2 py-1">
+              Couldn’t load specifications.
+              <Button type="button" variant="link" size="inline" tabIndex={0} onClick={() => void refetch()}>Retry</Button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {(specs.series || specs.speakerType) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {specs.series && <Badge density="compact" wrap>{specs.series}</Badge>}
+                  {specs.speakerType && <span className={rowMeta}>{specs.speakerType}</span>}
+                </div>
+              )}
+              <dl className="divide-y divide-line">
+                <SpecRow label="Power" value={specs.powerRaw || (specs.powerWatts ? `${specs.powerWatts}W` : null)} />
+                <SpecRow label="Impedance" value={specs.impedanceRaw || (specs.impedanceOhms ? `${specs.impedanceOhms}Ω` : null)} />
+                <SpecRow label="Sensitivity" value={specs.sensitivity} />
+                <SpecRow label="Frequency response" value={specs.frequencyResponse} />
+                <SpecRow label="Woofer" value={specs.woofer} />
+                <SpecRow label="Tweeter" value={specs.tweeter} />
+                <SpecRow label="Mounting" value={specs.mounting} />
+                <SpecRow label="Outdoor" value={specs.outdoor} />
+                <SpecRow label="Cutout" value={specs.cutout} />
+                <SpecRow label="Mounting depth" value={specs.mountingDepth} />
+                <SpecRow label="Dimensions" value={specs.dimensions} />
+              </dl>
+              {specs.hasHiZ && !!specs.hiZTaps?.length && (
+                <div className="space-y-1">
+                  <p className={rowMeta}>Hi-Z taps</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {specs.hiZTaps.map((tap, i) => (
+                      <Badge key={i} density="compact" variant="secondary" wrap>{tap.wattage}W {tap.voltage}</Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {specs.notes && (
+                <div className="space-y-1">
+                  <p className={rowMeta}>Notes</p>
+                  <p className="text-xs">{specs.notes}</p>
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-1.5">
+                {specs.hasLowZ && <Badge density="compact">Lo-Z</Badge>}
+                {specs.hasHiZ && <Badge density="compact" variant="secondary">Hi-Z</Badge>}
+                {specs.datasheetUrl && (
+                  <Button asChild variant="link" size="inline" className="ml-auto">
+                    <a href={specs.datasheetUrl} target="_blank" rel="noopener noreferrer" data-testid="link-datasheet">
+                      <FileText aria-hidden /> View datasheet
+                    </a>
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

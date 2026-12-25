@@ -7,7 +7,9 @@ import { ChevronRight, FileSignature, FileText } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ApiError } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { BrandLogo } from '@/components/brand-logo';
+import { rowLink } from './clean-kit';
 
 const CustomerProposal = lazy(() => import('./customer-proposal'));
 
@@ -71,17 +73,19 @@ export function CustomerLinkPage({ token }: { token: string }) {
                     <button
                       key={p.id}
                       type="button"
+                      tabIndex={0}
                       onClick={() => open(p.id)}
-                      className="flex w-full items-center justify-between gap-3 rounded-md border p-3 text-left hover:bg-muted/50"
+                      className={cn(rowLink, 'relative rounded-md border p-3 focus-visible:-outline-offset-3!',
+                        'max-[375px]:flex-col max-[375px]:items-start max-[375px]:gap-1 max-[375px]:py-2 max-[375px]:pr-8')}
                       data-testid={`button-open-proposal-${p.id}`}
                     >
-                      <span className="min-w-0">
+                      <span className="min-w-0 [overflow-wrap:anywhere]">
                         <span className="block font-medium">{p.title}</span>
                         <span className="block text-xs text-muted-foreground">Version {p.version} · {money(p.totalCents)}</span>
                       </span>
-                      <span className="flex shrink-0 items-center gap-2">
-                        <Badge variant={p.state === 'accepted' ? 'default' : p.state === 'open' || p.state === 'signing' ? 'secondary' : 'outline'}>{STATE_LABELS[p.state]}</Badge>
-                        <ChevronRight className="size-4 text-muted-foreground" />
+                      <span className="flex max-w-[45%] shrink-0 items-center gap-2 max-[375px]:max-w-full">
+                        <Badge wrap variant={p.state === 'accepted' ? 'default' : p.state === 'open' || p.state === 'signing' ? 'secondary' : 'outline'}>{STATE_LABELS[p.state]}</Badge>
+                        <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground max-[375px]:absolute max-[375px]:right-2 max-[375px]:top-1/2 max-[375px]:-translate-y-1/2" />
                       </span>
                     </button>
                   ))}

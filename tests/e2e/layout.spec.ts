@@ -202,6 +202,11 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
     await page.getByTestId('tool-cable').click();
     await tapPlan(page, 0.3, 0.85);
     await tapPlan(page, 0.6, 0.85);
+    // Enter on a focused draft command must not also invoke the canvas finish shortcut.
+    await page.getByTestId('button-draft-undo').press('Enter');
+    await expect(page.getByTestId('button-draft-finish')).toHaveCount(0);
+    await expect(page.getByTestId('plan-cable')).toHaveCount(0);
+    await tapPlan(page, 0.6, 0.85);
     await page.getByTestId('button-draft-finish').click();
     await expect(page.getByTestId('text-cable-length')).toContainText(`Length 30'`);
     await page.getByTestId('input-cable-label').fill('Cat6 to rack');

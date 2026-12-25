@@ -99,6 +99,17 @@ Run the source check before refreshing any counts. It rejects known private fiel
 4. After review, regenerate the control baseline with `node scripts/ui-surface-coverage.mjs --write-components`. Inspect every changed count. Route changes separately use `--write`. Never regenerate either simply to clear a failing check.
 5. Record outstanding items with the route and state, observed symptom, expected result and evidence still needed. Carry them into the next review even when that page was untouched.
 
+### Regression cases for compact layouts
+
+| Screen | Reproduce the state | Pass condition |
+| --- | --- | --- |
+| Speaker and amp calculator | Open specifications, change the selected model, then finish the first request after the second. Try 320px, full phone, tablet and desktop widths. | The current model supplies the values, the popover fits, and its body scrolls to the datasheet. Escape closes it and returns focus. |
+| Floor Plans | Place two points. Focus Undo and press Enter. Repeat with Stop and with a canvas shortcut. Open both tablet panels and compare with view-only access. | Undo removes a point and Stop cancels. Neither saves a cable. The canvas shortcut can still finish a draft. There is no one-item switcher for viewers. |
+| Photos in a client record | Choose All jobs, a very long job name, and No job. Test both kinds of motion and read-only permissions. | The standard segmented marker travels on selection and stays still with reduced motion. Counts, job filtering and the first photo position remain stable. Long strips scroll inside their container. |
+| Customer link | Open a list with an unbroken proposal title next to a multiword status. Use Tab, select the document and go back. | The title, version, amount and status wrap inside their own columns. The public page retains its branding. |
+| Settings | Type a search with no matches. Activate Clear with touch or keyboard and type a second query. | The controlled input empties and keeps focus without a second tap. |
+| Rack Builder | Check a warning with a valid device, a stale device reference and a wiring issue. | Only actionable items take focus. Selecting an item reveals the correct placement or wiring view. Advisory text stays readable. |
+
 ## Verification and release
 
 - Begin with `node scripts/ui-review.mjs <previous-reviewed-production-sha> origin/main` from the repository, a clean baseline and a separate candidate. Save each comparison under the same route key, role, record, theme, viewport and scroll position. Use disposable local records and disable outbound services.

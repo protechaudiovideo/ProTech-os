@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EDGE_SWIPE_ZONE } from '@/shell/AppsPanel';
 import { Check, Undo2, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { DEVICE_MAP, baseIconPt, shapeSize } from '@shared/layout/devices';
 import { cableCaption, centroid, deviceExtent, deviceUnit, iconPrims, legendLayout, polylineMidpoint, roomOf } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
@@ -178,7 +179,8 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
       if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable],[role="dialog"]')) return;
       if (e.code === 'Space') spaceDown.current = true;
       if (e.key === 'Escape') setDraft([]);
-      if (e.key === 'Enter' && draft.length) finishDraft();
+      // Let the focused command handle Enter, especially Undo and Stop drawing.
+      if (e.key === 'Enter' && draft.length && !e.defaultPrevented && !(e.target as HTMLElement)?.closest('button,a[href],[role="menu"]')) finishDraft();
     };
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') spaceDown.current = false;
@@ -645,19 +647,19 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
               {tool.kind === 'calibrate' && 'Tap both ends of a known length (a dimension line)'}
             </span>
             {tool.kind !== 'calibrate' && draft.length > 0 && (
-              <button type="button" className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-white/15" aria-label="Undo last point" onClick={() => setDraft(draft.slice(0, -1))} data-testid="button-draft-undo">
-                <Undo2 className="size-4" />
-              </button>
+              <Button type="button" variant="ghost" size="icon" className="size-8 hover:bg-white/15!" aria-label="Undo last point" onClick={() => setDraft(draft.slice(0, -1))} data-testid="button-draft-undo">
+                <Undo2 />
+              </Button>
             )}
             {tool.kind !== 'calibrate' && draft.length >= (tool.kind === 'room' ? 3 : 2) && (
-              <button type="button" className="inline-flex h-8 items-center gap-1 rounded-lg bg-brand px-2.5 font-semibold text-on-brand" onClick={finishDraft} data-testid="button-draft-finish">
-                <Check className="size-4" /> Finish
-              </button>
+              <Button type="button" size="sm" className="h-8 px-2" onClick={finishDraft} data-testid="button-draft-finish">
+                <Check /> Finish
+              </Button>
             )}
-            <button type="button" className="inline-flex size-8 items-center justify-center rounded-lg hover:bg-white/15" aria-label="Stop drawing"
+            <Button type="button" variant="ghost" size="icon" className="size-8 hover:bg-white/15!" aria-label="Stop drawing"
               onClick={() => { setDraft([]); ed.setTool({ kind: 'select' }); }} data-testid="button-draft-cancel">
-              <X className="size-4" />
-            </button>
+              <X />
+            </Button>
           </div>
         </div>
       )}

@@ -372,8 +372,14 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await revealCrmControl(page, 'tab-photos');
   await page.getByTestId('tab-photos').click();
   await expect(page.getByTestId('tab-content-photos')).toBeVisible();
-  await expect(page.getByTestId(`filter-job-${job.id}`)).toBeVisible();
-  await page.getByTestId(`filter-job-${job.id}`).click();
+  const jobFilters = page.getByRole('group', { name: 'Filter photos by job' });
+  await expect(jobFilters).toHaveAttribute('data-slot', 'segmented');
+  const allJobs = jobFilters.getByTestId('filter-job-all');
+  const thisJob = jobFilters.getByTestId(`filter-job-${job.id}`);
+  await expect(allJobs).toHaveAttribute('aria-pressed', 'true');
+  await thisJob.click();
+  await expect(thisJob).toHaveAttribute('aria-pressed', 'true');
+  await expect(allJobs).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible();
   await noSideScroll(page);
 
@@ -387,7 +393,14 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await dialog.getByTestId('pick-no-job').click();
   await dialog.getByTestId('input-photo-library').setInputFiles({ name: 'site.jpg', mimeType: 'image/jpeg', buffer: await testJpeg({ r: 20, g: 160, b: 60 }) });
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByTestId('filter-job-none')).toBeVisible({ timeout: 30_000 });
+  const noJob = jobFilters.getByTestId('filter-job-none');
+  await expect(noJob).toBeVisible({ timeout: 30_000 });
+  await noJob.press('Enter');
+  await expect(noJob).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-testid^="photo-tile-"]').first()).toBeVisible();
+  await allJobs.press('Space');
+  await expect(allJobs).toHaveAttribute('aria-pressed', 'true');
+  await expect(jobFilters.locator('[aria-pressed=true]')).toHaveCount(1);
 
   // Photos opens on Worked with. Both folders belong to the same client with a D-Tools project.
   await page.goto('/photos');

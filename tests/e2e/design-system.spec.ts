@@ -154,6 +154,33 @@ test('primary and secondary destinations stay reachable from the same navigation
   }
 });
 
+test('shared proposal titles and status badges never collide at compact widths', async ({ page, isMobile }) => {
+  const token = 'x'.repeat(43);
+  const title = 'GardenRoomNetworkUpgrade-RevB';
+  await page.route('**/api/public/customer-link/' + token, route => route.fulfill({ json: {
+    customerName: 'Avery Park', proposals: [], signatures: [],
+    sharedProposals: [{ id: 'sample', title, state: 'signing', number: 'Q-101', version: 2,
+      totalCents: 14475000, sharedAt: '2026-12-21T13:00:00Z' }],
+  } }));
+  await page.goto('/c/' + token);
+  const row = page.getByTestId('button-open-proposal-sample');
+  await expect(row).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(row).toBeFocused();
+  for (const width of isMobile ? [320, 375, 393] : [820, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    const label = row.getByText(title, { exact: true });
+    const badge = row.locator('[data-slot=badge]');
+    await expect(badge).toBeVisible();
+    const a = (await label.boundingBox())!;
+    const b = (await badge.boundingBox())!;
+    expect(a.y + a.height <= b.y || a.x + a.width <= b.x).toBe(true);
+    expect(await label.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    if (width < 375) expect(b.height).toBeLessThanOrEqual(24);
+  }
+});
+
 test('Settings searches locally and links directly to the shared Projects controls', async ({ page, isMobile }) => {
   await login(page, 'admin@e2e.test');
   if (isMobile) await page.getByTestId('button-sidebar-toggle').click();
@@ -176,6 +203,8 @@ test('Settings searches locally and links directly to the shared Projects contro
   await search.fill('does-not-exist');
   await expect(hub.getByRole('status')).toContainText('No matching settings');
   await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
   await expect(hub.getByTestId('settings-jobs')).toBeVisible();
 });
 
