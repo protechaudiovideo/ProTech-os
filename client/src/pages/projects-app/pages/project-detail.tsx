@@ -1606,7 +1606,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               onClick={() => setShowDeleteDialog(true)}
               disabled={selectedItems.size === 0 || deleteItemsMutation.isPending}
               aria-label="Delete selected items"
-              data-testid="button-delete-selected"
+              iconOnly="always" data-testid="button-delete-selected"
             >
               <Trash2 className="h-4 w-4" />
             </Button>

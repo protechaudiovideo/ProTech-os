@@ -178,7 +178,7 @@ export default function Dashboard() {
             />
           </div>
         } action={
-          <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" data-testid="button-new-project">
+          <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" iconOnly="below-sm" data-testid="button-new-project">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">New Project</span>
           </Button>

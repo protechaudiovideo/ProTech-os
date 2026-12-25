@@ -61,10 +61,14 @@
   .pilot-row.universal-row .section-picker { display: none; }
 }
 .universal-row .pilot-search > div { width: 100%; min-width: 0; }
-.universal-row .pilot-action > :is(button,a):is(.w-9,.w-8,[data-size=icon]) { padding: 0; aspect-ratio: 1; }
-@media (max-width: 767px) {
-  /* Let the dock height set the icon diameter. A fixed width overrides aspect-ratio. */
-  .universal-row .pilot-action > :is(button,a):is(.w-9,.w-8,[data-size=icon]) { width: auto; flex: none; }
+/* A dock action inherits the row height. Let the browser derive its diameter
+   from that height so neither utility widths nor label padding stretch it. */
+.universal-row .pilot-action > [data-icon-layout=icon] {
+  width: auto;
+  min-width: 0;
+  aspect-ratio: 1;
+  flex: none;
+  padding: 0;
 }
 
 /* The vendor invoice view is shared with the payment review flow. In the

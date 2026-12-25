@@ -237,9 +237,9 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
           {toolbarExtra}
           {canUpload && data.kind !== 'customers' && (
             <>
-              <Button variant="outline" size="sm" onClick={() => setNewFolder(true)} aria-label="New folder" data-testid="button-drive-new-folder"><FolderPlus /> <span className="hidden sm:inline">New folder</span></Button>
+              <Button variant="outline" size="sm" onClick={() => setNewFolder(true)} aria-label="New folder" iconOnly="below-sm" data-testid="button-drive-new-folder"><FolderPlus /> <span className="hidden sm:inline">New folder</span></Button>
               {/* Phones: straight to the camera (the Upload picker also offers it on iPhone). */}
-              <Button variant="outline" size="sm" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" data-testid="button-drive-camera"><Camera /></Button>
+              <Button variant="outline" size="sm" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" iconOnly="always" data-testid="button-drive-camera"><Camera /></Button>
               {!uploadRef && <Button size="sm" onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>}
               <input ref={uploadRef ?? fileInput} type="file" multiple className="hidden" data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
               <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" className="hidden" data-testid="drive-camera-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />

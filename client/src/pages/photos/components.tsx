@@ -384,7 +384,7 @@ export function TakePhotosButtons({ target, compact = false, small = false }: { 
     <div className="flex gap-2" data-testid="take-photos">
       {inputs}
       <Button size={size} onClick={openCamera} data-testid="button-take-photos"><Camera /> {compact ? 'Photos' : 'Take photos'}</Button>
-      <Button size={size} variant="outline" onClick={openLibrary} aria-label="Add photos from the library" title="Add from library" data-testid="button-add-from-library"><ImagePlus />{compact ? null : <span className={small ? '' : 'hidden sm:inline'}>From library</span>}</Button>
+      <Button size={size} variant="outline" onClick={openLibrary} aria-label="Add photos from the library" title="Add from library" iconOnly={compact ? "always" : small ? undefined : "below-sm"} data-testid="button-add-from-library"><ImagePlus />{compact ? null : <span className={small ? '' : 'hidden sm:inline'}>From library</span>}</Button>
     </div>
   );
 }

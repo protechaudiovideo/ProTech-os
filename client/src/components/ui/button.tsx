@@ -54,14 +54,16 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Use a square when the action shows only its icon. Labels retain their natural width. */
+  iconOnly?: 'always' | 'below-sm';
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, asChild = false, children, ...props }, ref) => {
+  ({ className, variant, size, iconOnly, asChild = false, children, ...props }, ref) => {
     const tabIndex = useDialogTabIndex(asChild);
     const Comp = asChild ? Slot : 'button';
     return (
-      <Comp ref={ref} tabIndex={tabIndex} data-clear-control={variant ?? 'default'}
+      <Comp ref={ref} data-icon-layout={iconOnly ?? (size === 'icon' ? 'icon' : undefined)} tabIndex={tabIndex} data-clear-control={variant ?? 'default'}
         className={cn(buttonVariants({ variant, size }), className)} {...props}>
         {children}
       </Comp>

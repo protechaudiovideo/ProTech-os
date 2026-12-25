@@ -675,7 +675,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     aria-label="Add tag"
                     data-testid="input-edit-tag"
                   />
-                  <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" data-testid="button-edit-add-tag">
+                  <Button type="button" variant="outline" onClick={handleAddTag} aria-label="Add tag" size="icon" data-testid="button-edit-add-tag">
                     <Plus className="w-4 h-4" />
                   </Button>
                 </div>

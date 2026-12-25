@@ -463,7 +463,7 @@ export default function AdminProjects() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="size-7 shrink-0"
                         onClick={() => setHoursProject(project)}
                         aria-label={`View logged hours for ${project.clientName || project.name}`}
                         data-testid={`button-hours-${project.id}`}
@@ -474,7 +474,7 @@ export default function AdminProjects() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-7 w-7"
+                        className="size-7 shrink-0"
                         disabled={!!project.coreProjectId} title={project.coreProjectId ? "Edit the client or linked job" : undefined} onClick={() => handleOpenDialog(project)}
                         aria-label={`Edit ${project.name}`}
                         data-testid={`button-edit-${project.id}`}
@@ -487,7 +487,7 @@ export default function AdminProjects() {
                             <Button 
                               variant="ghost" 
                               size="icon"
-                              className="h-7 w-7"
+                              className="size-7 shrink-0"
                               aria-label={`Archive project for ${project.clientName || project.name}`}
                               data-testid={`button-archive-${project.id}`}
                             >
@@ -522,7 +522,7 @@ export default function AdminProjects() {
                         data-testid={`button-delete-${project.id}`}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                        Delete project
+                        Delete<span className="sr-only"> project</span>
                       </Button>
                     </div>
                   </TableCell>

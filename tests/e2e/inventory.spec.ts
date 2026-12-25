@@ -37,7 +37,11 @@ test('a project manager opens Inventory and adds an item to the van', async ({ p
 test('Add Item exposes both disclosures and keeps their controls in the keyboard order', async ({ page, isMobile }) => {
   await login(page, 'tech@e2e.test');
   await page.goto('/inventory');
-  await page.getByTestId(isMobile ? 'button-add-new' : 'button-add-new-desktop').click();
+  const add = page.getByTestId(isMobile ? 'button-add-new' : 'button-add-new-desktop');
+  await expect(add).toBeVisible();
+  const box = (await add.boundingBox())!;
+  expect(box.width).toBe(box.height);
+  await add.click();
   const path = page.getByTestId('button-path-breadcrumb');
   const optional = page.getByTestId('button-toggle-optional-fields');
 

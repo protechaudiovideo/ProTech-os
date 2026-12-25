@@ -17,6 +17,7 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
     const picker = page.getByTestId('section-picker');
     const sections = page.locator('.pilot-sections');
     const search = row.locator('input');
+    const more = row.locator('.pilot-more').getByRole('button');
     await expect(search).toBeVisible();
     for (const width of isMobile ? [320, 393] : [768, 820, 1040, 1060, 1440]) {
       await page.setViewportSize({ width, height: 852 });
@@ -24,6 +25,9 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
       const field = (await search.boundingBox())!;
       const bar = (await row.boundingBox())!;
       const end = (await row.locator('.pilot-more').boundingBox())!;
+      await expect(more).toBeVisible();
+      const trigger = (await more.boundingBox())!;
+      expect(trigger.width, `${name} options button at ${width}px`).toBe(trigger.height);
       expect(bar.x + bar.width - end.x - end.width).toBeLessThanOrEqual(25);
       expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       if (isMobile) {

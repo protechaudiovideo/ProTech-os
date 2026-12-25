@@ -49,7 +49,7 @@ export default function DevicesPage() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title="Devices" actions={canManage && <Button size="sm" variant="ghost" aria-label="Rack rules" onClick={() => setRules(true)} data-testid="button-rack-rules"><Settings2 /></Button>} />
+      <PageHeader title="Devices" actions={canManage && <Button size="sm" variant="ghost" aria-label="Rack rules" onClick={() => setRules(true)} iconOnly="always" data-testid="button-rack-rules"><Settings2 /></Button>} />
       <RackNav />
       {error && <LoadError label="rack devices" error={error} retry={() => void refetch()} />}
       <PageTools
