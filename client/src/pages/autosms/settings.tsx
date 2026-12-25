@@ -511,6 +511,7 @@ export default function SettingsPage() {
                         size="icon"
                         disabled={!canManage}
                         onClick={() => removeOptOutMutation.mutate(opt.id)}
+                        aria-label={`Remove opt-out for ${formatPhone(opt.phone)}`}
                         data-testid={`button-remove-optout-${opt.id}`}
                       >
                         <Trash2 className="w-4 h-4" />
@@ -1018,7 +1019,7 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                   .sort((a, b) => (b.offsetHours * 60 + b.offsetMinutes) - (a.offsetHours * 60 + a.offsetMinutes))
                   .map((rule) => (
                     <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={rule.id}>
-                      <div className="px-4 py-3 sm:">
+                      <div className="px-4 py-3">
                         <div className="flex items-center justify-between gap-2 sm:gap-4">
                           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                             <div className="p-1.5 sm:p-2 rounded-md bg-primary/10 shrink-0">
@@ -1038,7 +1039,9 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                             {canManage && <><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rule)} aria-label="Edit scheduling rule" data-testid={`button-edit-rule-${rule.id}`}>
                               <EditIcon />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => deleteMutation.mutate(rule.id)} data-testid={`button-delete-rule-${rule.id}`}>
+                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => deleteMutation.mutate(rule.id)}
+                              aria-label={`Delete scheduling rule for ${type === 'unknown' ? 'all types' : type}, ${formatOffset(rule.offsetHours, rule.offsetMinutes)} before event`}
+                              data-testid={`button-delete-rule-${rule.id}`}>
                               <Trash2 className="w-4 h-4" />
                             </Button></>}
                           </div>
@@ -1107,6 +1110,7 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
                 size="icon"
                 className="h-4 w-4 ml-1"
                 onClick={() => removeKeyword(i)}
+                aria-label={`Remove keyword ${keyword}`}
                 data-testid={`button-remove-filter-${i}`}
               >
                 <X className="w-3 h-3" />

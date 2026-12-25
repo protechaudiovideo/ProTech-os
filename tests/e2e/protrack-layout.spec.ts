@@ -295,7 +295,7 @@ test('list rows keep edit and copy in one column across package names, photos an
   await expect(page.getByTestId('button-edit-name-short')).toBeVisible();
 });
 
-test('a saved photo can be matched by scrolling on a small phone and retried if linking fails', async ({ page }) => {
+test('a saved photo can be matched by scrolling on a small phone and retried if linking fails', async ({ page, browserName }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   const user = { id: 'tech', name: 'Tech', email: 'tech@example.test', access: { protrack: 'edit' } };
   const packages = Array.from({ length: 18 }, (_, i) => ({
@@ -317,6 +317,25 @@ test('a saved photo can be matched by scrolling on a small phone and retried if 
     return route.fulfill({ json: fixtures[path] ?? [] });
   });
   await page.goto('/protrack/photos');
+  const thumb = page.getByRole('button', { name: 'View photo 1 of 1' });
+  await page.getByRole('tabpanel').focus();
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(thumb).toBeFocused();
+  await expect(thumb).toHaveCSS('outline-offset', '-3px');
+  await expect(page.getByTestId('button-photo-menu-saved')).toHaveAttribute('data-clear-control', 'media');
+  await page.keyboard.press('Enter');
+  const preview = page.getByRole('dialog', { name: 'Package photo' });
+  await expect(preview).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeHidden();
+  await expect(thumb).toBeFocused();
+  await page.getByTestId('button-start-photo-delete').click();
+  await expect(thumb).toHaveCount(0);
+  const select = page.getByRole('button', { name: 'Select photo 1 of 1' });
+  await select.press('Space');
+  await expect(select).toHaveAttribute('aria-pressed', 'true');
+  await expect(preview).toBeHidden();
+  await page.getByTestId('button-cancel-photo-selection').click();
   await page.getByTestId('button-photo-menu-saved').click();
   await page.getByTestId('menu-assign-saved').click();
   const list = page.getByTestId('photo-match-list');

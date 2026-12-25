@@ -221,3 +221,23 @@ test('visible native checkbox and radio accents come from the kit, independent o
   assert.match(unapprovedControls(single('const el = <input type="checkbox" style={{accentColor: "teal"}}/>')).join(''), /field-choice-accent/);
   assert.deepEqual(unapprovedControls(single('const el = <input type="range" className="accent-brand"/>')), []);
 });
+
+test('icon actions have a name even when the icon or its import changes', () => {
+  const flags = body => unapprovedControls(single(
+    'import { X as Close, Trash, Loader2 } from "lucide-react"; const x = ' + body,
+  ));
+  for (const expr of [
+    '<button><Close /></button>',
+    '<Button aria-label="  ">{busy ? <Loader2/> : <Trash/>}</Button>',
+    '<Link href="/archive"><span><Trash /></span></Link>',
+  ]) assert.match(flags(expr).join(''), /unnamed-icon-action/, expr);
+  for (const expr of [
+    '<Button aria-label={name}><Close /></Button>',
+    '<button aria-labelledby="remove"><Trash /></button>',
+    '<Button asChild aria-label="Close"><a href="/"><Close /></a></Button>',
+    '<button><Close /><span className="sr-only">Close panel</span></button>',
+    '<button><Close /> {name}</button>',
+    '<button {...props}><Close /></button>',
+    '<button><svg><title>Remove</title></svg></button>',
+  ]) assert.deepEqual(flags(expr), [], expr);
+});

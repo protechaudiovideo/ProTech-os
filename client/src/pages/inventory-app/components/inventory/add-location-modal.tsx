@@ -131,7 +131,8 @@ export function AddLocationModal({ open, onOpenChange }: AddLocationModalProps) 
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending} data-testid="button-create-location">
+              <Button type="submit" disabled={createMutation.isPending} data-testid="button-create-location"
+                aria-label={createMutation.isPending ? "Creating location" : undefined}>
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Create"}
               </Button>
             </DialogFooter>

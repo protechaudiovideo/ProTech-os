@@ -276,6 +276,7 @@ export default function LogsPage() {
                   log.afterValues as Record<string, unknown> | null
                 );
                 const verb = actionVerbs[log.action] || log.action;
+                const timestamp = format(new Date(log.createdAt), "MMM d, yyyy 'at' h:mm a");
 
                 return (
                   <Card key={log.id} className="overflow-hidden" data-testid={`card-log-${log.id}`}>
@@ -311,11 +312,17 @@ export default function LogsPage() {
                               </p>
                             )}
                             <p className="text-xs text-muted-foreground mt-1">
-                              {format(new Date(log.createdAt), "MMM d, yyyy 'at' h:mm a")}
+                              {timestamp}
                             </p>
                           </div>
                         </div>
-                        <Button variant="ghost" size="icon" className="flex-shrink-0">
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="flex-shrink-0"
+                          aria-label={`Activity details for ${log.entityName || log.entityType}, ${timestamp}`}
+                          aria-expanded={expandedLog === log.id}
+                        >
                           {expandedLog === log.id ? (
                             <ChevronUp className="w-4 h-4" />
                           ) : (

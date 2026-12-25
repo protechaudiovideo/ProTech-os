@@ -305,6 +305,9 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   item.imageUrl ? setImageViewOpen(true) : (canEdit && fileInputRef.current?.click());
                 }}
                 disabled={uploading}
+                aria-label={uploading ? `Uploading photo for ${item.name}`
+                  : item.imageUrl ? `View photo of ${item.name}`
+                  : canEdit ? `Add photo for ${item.name}` : `No photo for ${item.name}`}
                 className={cn(
                   "w-12 h-12 rounded-md bg-muted flex items-center justify-center flex-shrink-0 overflow-hidden relative",
                   canEdit && !item.imageUrl && "cursor-pointer hover:bg-muted/80"
@@ -412,6 +415,8 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     "w-20 h-10 rounded-md text-xl font-bold tabular-nums transition-colors",
                     canEdit && "hover:bg-muted cursor-pointer"
                   )}
+                  aria-label={isUpdating ? `Quantity for ${item.name}` : undefined}
+                  aria-busy={isUpdating}
                   data-testid={`text-qty-${item.id}`}
                 >
                   {isUpdating ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : (pendingQty !== null ? pendingQty : item.quantity)}
@@ -457,6 +462,8 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     "text-2xl font-bold tabular-nums transition-colors px-4 py-2 rounded-md",
                     canEdit && "hover:bg-muted cursor-pointer"
                   )}
+                  aria-label={isUpdating ? `Length in feet for ${item.name}` : undefined}
+                  aria-busy={isUpdating}
                   data-testid={`text-length-${item.id}`}
                 >
                   {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
@@ -478,6 +485,8 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   statusColors[item.consumableStatus as ConsumableStatus],
                   canEdit && "cursor-pointer hover:opacity-80"
                 )}
+                aria-label={isUpdating ? `Status for ${item.name}` : undefined}
+                aria-busy={isUpdating}
                 data-testid={`button-status-${item.id}`}
               >
                 {isUpdating ? (
@@ -550,6 +559,8 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   onClick={handleBarcodeSubmit}
                   disabled={isUpdating}
                   className="flex-1"
+                  aria-label={isUpdating ? `Save barcode for ${item.name}` : undefined}
+                  aria-busy={isUpdating}
                   data-testid={`button-save-barcode-${item.id}`}
                 >
                   {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
@@ -573,6 +584,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
             <AlertDialogAction
               onClick={() => deleteMutation.mutate()}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              aria-label={deleteMutation.isPending ? `Deleting ${item.name}` : undefined}
               data-testid="button-confirm-delete"
             >
               {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete"}

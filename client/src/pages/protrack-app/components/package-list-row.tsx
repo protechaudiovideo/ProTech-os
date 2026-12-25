@@ -1,4 +1,4 @@
-import { packageTitle } from "../lib/package-title";
+import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { DeliveryLocation } from "./delivery-location";
 import { useState, useEffect } from "react";
 import { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
@@ -104,6 +104,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
   const StatusIcon = config.icon;
 
   const displayName = packageTitle(pkg);
+  const actionTarget = packageActionTarget(displayName, pkg.trackingNumber);
   const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
   const carrierName = getCarrierLabel(pkg.carrier);
   const hasPhotos = (pkg.photos?.length || 0) > 0;
@@ -237,7 +238,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   }}
                   autoFocus
                 />
-                <Button size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label="Save name" onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
+                <Button size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label={`Save name for ${actionTarget}`} onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -330,7 +331,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 }}
                 autoFocus
               />
-              <Button size="icon" variant="ghost" className="h-5 w-5" onClick={handleSavePO} disabled={updatePOMutation.isPending}>
+              <Button size="icon" variant="ghost" className="h-5 w-5" aria-label={`Save purchase order number for ${actionTarget}`}
+                onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
             </div>

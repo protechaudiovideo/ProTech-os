@@ -472,6 +472,7 @@ export default function Manuals() {
                     <FileText className="h-3 w-3 text-red-500" />
                     <span className="max-w-[200px] truncate text-xs">{file.name}</span>
                     <button
+                      type="button" aria-label={`Remove ${file.name} from upload`}
                       onClick={() => removeSelectedFile(i)}
                       className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5"
                       data-testid={`button-remove-file-${i}`}

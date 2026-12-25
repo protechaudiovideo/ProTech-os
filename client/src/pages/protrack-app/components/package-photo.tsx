@@ -7,16 +7,15 @@ type PhotoProps = {
   alt: string;
   className: string;
   enlarged?: boolean;
-  onClick?: () => void;
   "data-testid"?: string;
 };
 
-export function PackagePhoto({ path, alt, className, enlarged, onClick, ...props }: PhotoProps) {
+export function PackagePhoto({ path, alt, className, enlarged, ...props }: PhotoProps) {
   const [failed, setFailed] = useState<string | null>(null);
   if (failed !== path) {
     return (
       <img {...props} src={photoSrc(path)} alt={alt} className={className}
-        loading={enlarged ? "eager" : "lazy"} onClick={onClick} onError={() => setFailed(path)} />
+        loading={enlarged ? "eager" : "lazy"} onError={() => setFailed(path)} />
     );
   }
 
@@ -39,7 +38,5 @@ export function PackagePhoto({ path, alt, className, enlarged, onClick, ...props
 
   const style = cn(className, "flex flex-col items-center justify-center gap-1 bg-muted text-xs text-muted-foreground");
   const icon = <ImageOff className="size-5" aria-hidden />;
-  return onClick
-    ? <button type="button" className={style} onClick={onClick} aria-label={`${alt} unavailable`}>{icon} Photo unavailable</button>
-    : <span role="img" className={style} aria-label={`${alt} unavailable`}>{icon}</span>;
+  return <span role="img" className={style} aria-label={`${alt} unavailable`}>{icon}</span>;
 }

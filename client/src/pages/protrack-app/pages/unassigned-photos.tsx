@@ -52,6 +52,7 @@ export default function UnassignedPhotos() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<UnassignedPhoto | null>(null);
+  const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const [enlargedPhoto, setEnlargedPhoto] = useState<GalleryPhoto | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
@@ -237,6 +238,14 @@ export default function UnassignedPhotos() {
           const unassignedPhoto = photo.unassignedPhoto;
           const linkedPackage = photo.linkedPackage;
           const isSelected = selectedPhotoKeys.has(photo.key);
+          const thumbnail = (
+            <PackagePhoto
+              path={photo.photoUrl}
+              alt={linkedPackage ? `Photo linked to ${linkedPackage.name || linkedPackage.trackingNumber}` : "Unlinked package photo"}
+              className="w-full h-full object-cover"
+              data-testid={`img-photo-${photo.key}`}
+            />
+          );
 
           return (
             <Card
@@ -245,21 +254,26 @@ export default function UnassignedPhotos() {
               data-testid={`card-photo-${photo.key}`}
             >
               <div className="relative aspect-square">
-                <PackagePhoto
-                  path={photo.photoUrl}
-                  alt={linkedPackage ? `Photo linked to ${linkedPackage.name || linkedPackage.trackingNumber}` : "Unlinked package photo"}
-                  className="w-full h-full object-cover"
-                  onClick={() => {
-                    if (!selectionMode) setEnlargedPhoto(photo);
-                  }}
-                  data-testid={`img-photo-${photo.key}`}
-                />
+                {selectionMode ? thumbnail : (
+                  <button
+                    type="button"
+                    className="block size-full kit-photo-target relative"
+                    aria-haspopup="dialog"
+                    aria-label={`View photo ${index + 1} of ${galleryPhotos.length}`}
+                    onClick={event => {
+                      previewTrigger.current = event.currentTarget;
+                      setEnlargedPhoto(photo);
+                    }}
+                  >
+                    {thumbnail}
+                  </button>
+                )}
                 {selectionMode && (
                   <button
                     type="button"
-                    className="absolute inset-0 z-10 cursor-pointer bg-black/10"
+                    className="kit-photo-target absolute inset-0 z-10 cursor-pointer bg-black/10"
                     onClick={() => togglePhotoSelection(photo.key)}
-                    aria-label={`${isSelected ? "Deselect" : "Select"} photo`}
+                    aria-label={`Select photo ${index + 1} of ${galleryPhotos.length}`}
                     aria-pressed={isSelected}
                     data-testid={`button-select-photo-${photo.key}`}
                   >
@@ -280,8 +294,8 @@ export default function UnassignedPhotos() {
                       <DropdownMenuTrigger asChild>
                         <Button
                           size="icon"
-                          variant="secondary"
-                          className="h-8 w-8 rounded-full bg-black/50 text-white border-0"
+                          variant="media"
+                          className="size-8"
                           aria-label={`Actions for photo ${index + 1}`}
                           data-testid={`button-photo-menu-${unassignedPhoto.id}`}
                         >
@@ -525,7 +539,14 @@ export default function UnassignedPhotos() {
       </Dialog>
 
       <Dialog open={!!enlargedPhoto} onOpenChange={(open) => !open && setEnlargedPhoto(null)}>
-        <DialogContent className="max-w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-black/95 border-0">
+        <DialogContent className="max-w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-black/95 border-0"
+          aria-describedby={undefined}
+          onCloseAutoFocus={event => {
+            // Assign and Delete open a new dialog. Only return focus on a plain dismissal.
+            if (photo || deleteDialogOpen || !previewTrigger.current?.isConnected) return;
+            event.preventDefault();
+            previewTrigger.current.focus({ preventScroll: true });
+          }}>
           {enlargedPhoto && (
             <div className="relative w-full h-full flex items-center justify-center">
               <DialogTitle className="sr-only">Package photo</DialogTitle>

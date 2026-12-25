@@ -30,6 +30,7 @@ import { PackagePhoto } from "@/pages/protrack-app/components/package-photo";
 
 interface CameraCaptureProps {
   packageId: string;
+  packageName: string;
   onPhotoAdded?: (photoUrl: string) => void;
   variant?: "default" | "card";
   photoCount?: number;
@@ -37,7 +38,7 @@ interface CameraCaptureProps {
   onProcess?: () => void;
 }
 
-export function CameraCapture({ packageId, onPhotoAdded, variant = "default", photoCount = 0, packageStatus, onProcess }: CameraCaptureProps) {
+export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = "default", photoCount = 0, packageStatus, onProcess }: CameraCaptureProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [showTakeAnotherDialog, setShowTakeAnotherDialog] = useState(false);
   const [showGalleryChoiceDialog, setShowGalleryChoiceDialog] = useState(false);
@@ -219,6 +220,7 @@ export function CameraCapture({ packageId, onPhotoAdded, variant = "default", ph
           size="icon"
           variant="ghost"
           onClick={handleCameraClick}
+          aria-label={`Take a photo for ${packageName}`}
           disabled={isUploading || isSaving}
           className={variant === "card" ? "h-7 w-7" : undefined}
           data-testid={`button-camera-capture${variant === "card" ? `-${packageId}` : ""}`}
@@ -234,6 +236,7 @@ export function CameraCapture({ packageId, onPhotoAdded, variant = "default", ph
           size="icon"
           variant="ghost"
           onClick={handleGalleryClick}
+          aria-label={`Choose a photo for ${packageName}`}
           disabled={isUploading || isSaving}
           className={variant === "card" ? "h-7 w-7" : undefined}
           data-testid={`button-gallery-upload${variant === "card" ? `-${packageId}` : ""}`}
@@ -332,10 +335,11 @@ export function CameraCapture({ packageId, onPhotoAdded, variant = "default", ph
               </p>
             ) : (
               <div className="grid grid-cols-3 gap-2">
-                {unassignedPhotos.map((photo: any) => (
+                {unassignedPhotos.map((photo: any, index) => (
                   <Button
                     key={photo.id}
                     variant="outline"
+                    aria-label={`Add received photo ${index + 1} to ${packageName}${photo.notes ? ", " + photo.notes : ""}`}
                     onClick={() => handleAssignPhoto(photo.id)}
                     disabled={assigningPhotoId === photo.id}
                     className="relative aspect-square h-auto p-0 rounded-md overflow-hidden"
@@ -422,7 +426,7 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
           {/* Every pixel opens the preview. A touch must never remove a photo. */}
           <DialogTrigger
             type="button"
-            className="size-16 shrink-0 overflow-hidden rounded-md focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            className="size-16 shrink-0 overflow-hidden rounded-md kit-photo-target relative"
             aria-label={`View package photo ${index + 1} of ${photos.length}`}
             data-testid={`photo-thumbnail-${index}`}
           >
