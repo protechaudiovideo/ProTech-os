@@ -5,6 +5,7 @@ import { motionStyle } from '@/components/ds/motion';
 import { cn } from '@/lib/utils';
 import { X } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
+import { useDialogReturnFocus } from './dialog-focus';
 import { paneClass, paneCloseClass, paneDescriptionClass, paneFooterClass, paneHeaderClass, paneTitleClass } from '@/components/ui/kit-styles';
 
 const Dialog = DialogPrimitive.Root;
@@ -72,8 +73,9 @@ function useVisualViewportFit(enabled: boolean) {
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
->(({ className, children, overlayClassName, style, ...props }, ref) => {
+>(({ className, children, overlayClassName, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   const layers = useOverlayLayers();
+  const focus = useDialogReturnFocus();
   const contentStyle = { ...motionStyle('centered'), ...style };
   const fit = useVisualViewportFit(!!layers.fitVisualViewport);
   return (
@@ -81,6 +83,11 @@ const DialogContent = React.forwardRef<
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         ref={ref}
+        onOpenAutoFocus={event => {
+          focus.remember();
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={onCloseAutoFocus ?? focus.restore}
         className={cn(
           // Design system: a 16px-cornered pane inset from the phone's edges (kit-styles paneClass), 20px padding.
           paneClass,

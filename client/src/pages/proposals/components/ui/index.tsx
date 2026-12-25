@@ -24,7 +24,7 @@ import { Button as KitButton } from '@/components/ui/button';
 import { Input as KitInput, type InputProps } from '@/components/ui/input';
 import { Textarea as KitTextarea } from '@/components/ui/textarea';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { nativeSelectClass, paneTitleFocusClass } from '@/components/ui/kit-styles';
 import { Dialog as KitDialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
@@ -194,7 +194,7 @@ export function Dialog({
           if (heading) { event.preventDefault(); heading.focus({ preventScroll: true }); }
         }}>
         <DialogHeader className={pinnedHeader ? 'shrink-0 max-md:max-h-[30dvh] max-md:overflow-y-auto' : undefined}>
-          <DialogTitle data-dialog-heading="" tabIndex={-1} className="[overflow-wrap:anywhere] outline-none! focus-visible:underline focus-visible:underline-offset-4">{title}</DialogTitle>
+          <DialogTitle data-dialog-heading="" tabIndex={-1} className={paneTitleFocusClass}>{title}</DialogTitle>
           {description ? (
             <DialogDescription>{description}</DialogDescription>
           ) : (

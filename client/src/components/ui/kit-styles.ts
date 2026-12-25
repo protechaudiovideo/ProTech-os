@@ -50,6 +50,9 @@ export const paneHeaderClass = 'flex flex-col gap-1 text-left';
 /** Title of a dialog, an alert, a sheet and a drawer: 17px semibold (the iOS title size). */
 export const paneTitleClass = 'text-[17px] font-semibold leading-[22px] tracking-[-0.01em] text-foreground';
 
+/** A programmatically focused heading needs an indicator separate from its controls. */
+export const paneTitleFocusClass = '[overflow-wrap:anywhere] outline-none! focus-visible:underline focus-visible:underline-offset-4';
+
 /** The context line under the title. */
 export const paneDescriptionClass = 'text-[14px] leading-5 text-muted-foreground';
 

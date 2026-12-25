@@ -101,12 +101,13 @@
 .pc-details strong { display: block; font-size: 1.15em; font-weight: 500; margin-top: .45em; }
 .pdoc .pc-menu {
   margin: auto 12px auto auto; padding: 0; border: 1px solid #ffffff38; border-radius: 30px; width: min(calc(100% - 24px),500px);
-  max-width: none; height: calc(100dvh - 24px); max-height: none; background: #181816dc; color: #fffefa; backdrop-filter: blur(36px) saturate(100%); overscroll-behavior: contain;
+  max-width: none; height: calc(100dvh - 24px); max-height: none; background: var(--menu-surface-dark); color: #fffefa; overscroll-behavior: contain;
 }
 .pc-menu::backdrop { background: #00000066; }
 .pc-menu nav { display: flex; flex-direction: column; min-height: 100%; padding: 3vh clamp(22px,4vw,52px); }
 .pc-menu-top { margin-bottom: 3vh; letter-spacing: .16em; }
-.pc-menu-top button { min-width: 44px; height: 44px; justify-content: center; }
+.pc-menu-top button { flex: none; aspect-ratio: 1; height: 44px; justify-content: center; border-radius: var(--control-pill); }
+.pdoc .pc-menu-top button:focus-visible { outline-offset: -2px; }
 .pdoc .pc-menu nav>button {
   font: 400 clamp(24px,3.65vh,38px)/1.25 var(--serif); letter-spacing: -.04em; text-align: left;
   width: 100%; border-top: 1px solid #ffffff32; padding: .42em 0; gap: .64em;

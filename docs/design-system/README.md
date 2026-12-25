@@ -155,6 +155,14 @@ Use Liquid Glass only on navigation and search. [DesignSurfaceProvider](../../cl
 | Menus, dropdowns, search results, popovers, sheets, dialogs and toasts | Opaque themed surface, hairline edge, restrained shadow where elevated. The backdrop can dim the underlying page. |
 | Cards, tables, lists, forms and documents | Solid. No per-row canvases. Do not use glass to signal priority. |
 
+## Focus and readability in dialogs
+
+- Keep the surface opaque. The proposal Contents dialog uses the same dark menu token as other menus. The document keeps its own type, section numbering and cover photography.
+- Use a registered dialog trigger when possible. A controlled dialog or sheet opened from an independent button restores the focused opener on dismissal. An explicit close handler, an already focused control or a replacement dialog takes priority. Leave removed, hidden, inert or disabled openers alone.
+- On phones, opening a short sheet focuses the heading so it can be announced without starting text entry. Use the common title underline for keyboard focus. Tab to a field, then press Escape and Tab again. Check that navigation continues from the opening row.
+- Test the first and last few pixels of a focused field near a footer. The caret alone can be visible while the field and its focus indicator are clipped. Shared text controls use a small scroll margin that has no effect on row height. Search hosts, native PDF fields and dedicated editors retain their own focus behavior.
+- Run `tests/e2e/overlay-keyboard.spec.ts` with the dialog, search and proposal regressions. Include keyboard and touch checks. A tap on WebKit can leave the opening button unfocused. Verify keyboard restoration from an actually focused trigger.
+
 ## Building new pages
 
 - Begin with the shell and `ModuleTabs`, then `PageHeader`, then content. Use the existing route permissions and heading order. Keep the main task visible at phone width and avoid competing primary actions.
