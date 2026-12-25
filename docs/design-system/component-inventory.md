@@ -11,6 +11,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 - Check `field-edge` for private borders and corners, `field-fill` for backgrounds, `field-font` for typography and `field-bare` for removed edges or transparent fills. Each family counts once per field, even inside class helpers. A field may appear in several families. Use `--list-controls` to find the source lines and confirm any intentional inline editor treatment.
 - Check the definitions of `nativeSelect`, `formSelect`, `pillSelect`, `pillInput` and `pillControl` once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.
 - Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.
+- Picker searches use CommandInput and the shared embedded Input. Keep cmdk selection logic and give Command a descriptive label. Browser text prompts must use TextActionDialog so Cancel can never submit a blank answer.
 - Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.
 - Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.
 - Use Button for text-only Retry, Try again, More and Less commands. Give custom radio groups keyboard handling. The check covers literal command labels and same-file group markup. Exercise dynamic labels, composed groups and actual arrow-key behavior in the browser.
@@ -22,14 +23,14 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | Family | JSX sites |
 | --- | ---: |
 | adapter-field | 154 |
-| button | 236 |
+| button | 235 |
 | combobox | 8 |
 | dialog | 5 |
 | editor-material-name | 1 |
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 778 |
+| kit-field | 781 |
 | listbox | 7 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -124,8 +125,8 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/crm/review.tsx](../../client/src/pages/crm/review.tsx) | kit-field 4 |
 | [pages/crm/visit-dialogs.tsx](../../client/src/pages/crm/visit-dialogs.tsx) | button 1, kit-field 13, native 2, styled-select 5, summary 1 |
 | [pages/customer-link.tsx](../../client/src/pages/customer-link.tsx) | button 1, summary 1 |
-| [pages/design.tsx](../../client/src/pages/design.tsx) | kit-field 8, styled-select 1 |
-| [pages/design/catalog.tsx](../../client/src/pages/design/catalog.tsx) | kit-field 1 |
+| [pages/design.tsx](../../client/src/pages/design.tsx) | kit-field 7, styled-select 1 |
+| [pages/design/catalog.tsx](../../client/src/pages/design/catalog.tsx) | kit-field 2 |
 | [pages/drive/DriveApp.tsx](../../client/src/pages/drive/DriveApp.tsx) | button 1, kit-field 1, styled-select 1 |
 | [pages/drive/DriveBrowser.tsx](../../client/src/pages/drive/DriveBrowser.tsx) | button 5, kit-field 4, native 2 |
 | [pages/grouped.tsx](../../client/src/pages/grouped.tsx) | kit-field 1, local-FilterSwitch 1 |
@@ -154,7 +155,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/inventory-app/pages/serial-field.tsx](../../client/src/pages/inventory-app/pages/serial-field.tsx) | kit-field 1 |
 | [pages/inventory-app/pages/staging-board.tsx](../../client/src/pages/inventory-app/pages/staging-board.tsx) | kit-field 1, styled-select 1 |
 | [pages/inventory-app/pages/staging.tsx](../../client/src/pages/inventory-app/pages/staging.tsx) | kit-field 11, native 4, styled-select 6, summary 2 |
-| [pages/job-settings.tsx](../../client/src/pages/job-settings.tsx) | button 1, kit-field 4 |
+| [pages/job-settings.tsx](../../client/src/pages/job-settings.tsx) | kit-field 4 |
 | [pages/kgear/calculator.tsx](../../client/src/pages/kgear/calculator.tsx) | kit-field 5, local-StatusBadge 1, table 1 |
 | [pages/layout/HomePage.tsx](../../client/src/pages/layout/HomePage.tsx) | kit-field 1 |
 | [pages/layout/IconsPage.tsx](../../client/src/pages/layout/IconsPage.tsx) | kit-field 1 |
@@ -205,19 +206,19 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/photos/PhotosPage.tsx](../../client/src/pages/photos/PhotosPage.tsx) | kit-field 3, native 2, styled-select 5 |
 | [pages/photos/components.tsx](../../client/src/pages/photos/components.tsx) | button 4, kit-field 2, native 2 |
 | [pages/photos/markup.tsx](../../client/src/pages/photos/markup.tsx) | button 14, kit-field 1 |
-| [pages/photos/projects.tsx](../../client/src/pages/photos/projects.tsx) | kit-field 1 |
+| [pages/photos/projects.tsx](../../client/src/pages/photos/projects.tsx) | kit-field 2 |
 | [pages/photos/viewer.tsx](../../client/src/pages/photos/viewer.tsx) | button 10, kit-field 2 |
 | [pages/portal/AcceptAndSign.tsx](../../client/src/pages/portal/AcceptAndSign.tsx) | button 1, kit-field 1 |
 | [pages/portal/ChangeOrderPage.tsx](../../client/src/pages/portal/ChangeOrderPage.tsx) | kit-field 1 |
 | [pages/portal/PortalHome.tsx](../../client/src/pages/portal/PortalHome.tsx) | button 1 |
 | [pages/portal/ProposalPage.tsx](../../client/src/pages/portal/ProposalPage.tsx) | button 3, radiogroup 1 |
-| [pages/projects-app/components/combobox-with-add.tsx](../../client/src/pages/projects-app/components/combobox-with-add.tsx) | combobox 1, kit-field 1 |
+| [pages/projects-app/components/combobox-with-add.tsx](../../client/src/pages/projects-app/components/combobox-with-add.tsx) | combobox 1, kit-field 2 |
 | [pages/projects-app/components/create-project-dialog.tsx](../../client/src/pages/projects-app/components/create-project-dialog.tsx) | kit-field 5, native 1 |
 | [pages/projects-app/components/daily-notes.tsx](../../client/src/pages/projects-app/components/daily-notes.tsx) | kit-field 1, native 1 |
 | [pages/projects-app/components/daily-tasks.tsx](../../client/src/pages/projects-app/components/daily-tasks.tsx) | button 4, kit-field 2, styled-select 1 |
 | [pages/projects-app/components/guide-links.tsx](../../client/src/pages/projects-app/components/guide-links.tsx) | native 1, summary 1 |
 | [pages/projects-app/components/item-drawer.tsx](../../client/src/pages/projects-app/components/item-drawer.tsx) | button 1, kit-field 14, native 1 |
-| [pages/projects-app/components/location-combobox.tsx](../../client/src/pages/projects-app/components/location-combobox.tsx) | combobox 1 |
+| [pages/projects-app/components/location-combobox.tsx](../../client/src/pages/projects-app/components/location-combobox.tsx) | combobox 1, kit-field 1 |
 | [pages/projects-app/components/manual-restore-dialog.tsx](../../client/src/pages/projects-app/components/manual-restore-dialog.tsx) | native 1, summary 4 |
 | [pages/projects-app/components/materials-table.tsx](../../client/src/pages/projects-app/components/materials-table.tsx) | button 6, editor-material-name 1, editor-material-pickup 1, editor-material-quantity 1, kit-field 3 |
 | [pages/projects-app/components/mobile-picker.tsx](../../client/src/pages/projects-app/components/mobile-picker.tsx) | button 1 |

@@ -267,3 +267,34 @@ test('custom radio options require keyboard handling within their own group', ()
     '<div role="radiogroup"><RadioGroupItem value="two" /></div>',
   ]) assert.equal(issues(expr), '', expr);
 });
+
+test('a command picker must render the kit Input, including under renamed imports', () => {
+  const setup = "import { Command as Palette } from 'cmdk'; import { Input as Entry } from '@/components/ui/input';";
+  const primitive = setup + " const x = <Palette.Input asChild><Entry variant='embedded' /></Palette.Input>";
+  assert.equal(scan(primitive).sites.has('field-command-input'), false);
+  for (const jsx of [
+    '<Palette.Input />',
+    '<Palette.Input asChild><Other /></Palette.Input>',
+    '<Palette.Input asChild={false}><Entry /></Palette.Input>',
+    '<Palette.Input><Entry /></Palette.Input>',
+  ]) assert.equal(scan(setup + ' const x = ' + jsx).sites.has('field-command-input'), true);
+  const raw = scan("import * as C from 'cmdk'; const a = <C.Command.Input />");
+  const controls = inventoryFor(new Map([['components/ui/command.tsx', raw]]), new Set(['components/ui/command.tsx']));
+  assert.match(unapprovedControls(controls).join(' '), /field-command-input/);
+});
+
+test('the picker and its parent cannot put the old rectangle or separate focus outline back', () => {
+  const setup = "import { CommandInput as Search } from '@/components/ui/command';";
+  const result = scan(setup + ' const x = <Search className="rounded-xl focus-visible:outline-2!" />');
+  assert.deepEqual(result.sites.get('kit-field'), [1]);
+  assert.deepEqual(result.sites.get('field-edge'), [1]);
+  assert.deepEqual(result.sites.get('field-command-override'), [1]);
+  const wrap = scan('const x = <div className="[&_[cmdk-input-wrapper]]:border [&_[cmdk-input]]:bg-transparent!"/>');
+  assert.deepEqual(wrap.sites.get('field-command-override'), [1]);
+});
+
+test('literal browser prompts cannot hide outside the field inventory', () => {
+  const source = "prompt('Name'); window.prompt('Note'); globalThis.prompt('Name'); item.prompt(); const v = 'window.prompt()'";
+  assert.deepEqual(scan(source).sites.get('field-browser-prompt'), [1, 1, 1]);
+  assert.match(unapprovedControls(single(source))[0], /field-browser-prompt/);
+});

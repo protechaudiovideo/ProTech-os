@@ -108,9 +108,12 @@ test('save, save as, load, new and delete projects', async ({ page }, info) => {
   await expect(page.getByTestId('button-save')).toHaveText('Saved');
 
   // Save As asks for a name and always makes a new project.
-  page.once('dialog', (d) => d.accept(`${name} copy`));
   await page.getByTestId('button-design-options').click();
   await page.getByTestId('button-save-as').click();
+  const saveCopy = page.getByRole('dialog', { name: 'Save as a copy' });
+  await expect(saveCopy.getByLabel('Project name')).toHaveValue(name);
+  await saveCopy.getByLabel('Project name').fill(`${name} copy`);
+  await saveCopy.getByRole('button', { name: 'Save copy' }).click();
   await expect(page.getByTestId('input-project-name')).toHaveValue(`${name} copy`);
   // Saving can finish before the closing menu unmounts. Reopen only after it leaves the DOM.
   await expect(page.getByTestId('button-save-as')).toHaveCount(0);

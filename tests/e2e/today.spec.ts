@@ -208,6 +208,8 @@ test('notification choices: a kind can be turned off and stays off', async ({ pa
   const row = page.getByTestId('row-pref-low_stock');
   await expect(row).toBeVisible();
   const sw = page.getByTestId('switch-pref-app-low_stock');
+  await expect(sw).toHaveAccessibleName('Low stock In the app');
+  await expect(page.getByTestId('switch-pref-push-low_stock')).toHaveAccessibleName('Low stock Phone');
   if ((await sw.getAttribute('data-state')) === 'unchecked') {
     await sw.click();
     await expect(sw).toHaveAttribute('data-state', 'checked');

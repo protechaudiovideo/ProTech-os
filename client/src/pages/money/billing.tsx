@@ -1,13 +1,14 @@
 // Invoices and payments on a job or a customer (docs/features/payments.md PAY-060, PAY-061): the invoices ProTech OS
 // issued with their balance and pay link, the payments, totals, and the office's actions (new invoice, record a
 // payment by hand, send, copy the pay link). Only admins and Account Balances users get here (the server checks).
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { useState } from 'react';
 import type { JobHistoryReview } from '@shared/job-invoice-history';
 import { ReviewCharge } from './job-history';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { Copy, ExternalLink, Plus, Wallet } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, type ButtonProps } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -48,16 +49,27 @@ export function PaymentChip({ p }: { p: Pick<PaymentRow, 'status' | 'statusLabel
   return <Chip tone={tone} testId={`status-payment-${p.id}`}>{p.providerStatus === 'verification_required' ? 'Waiting for bank check' : p.statusLabel}</Chip>;
 }
 
-export function useCopy() {
+export function CopyPayLink({ link, children, ...props }: Omit<ButtonProps, 'onClick'> & { link: string }) {
   const { toast } = useToast();
-  return async (text: string, what = 'Pay link') => {
+  const [manual, setManual] = useState(false);
+  async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
-      toast({ title: `${what} copied` });
+      await navigator.clipboard.writeText(link);
+      toast({ title: 'Pay link copied' });
     } catch {
-      window.prompt(`Copy the ${what.toLowerCase()}:`, text);
+      setManual(true);
     }
-  };
+  }
+  return (
+    <>
+      <Button {...props} type="button" onClick={() => void copy()}>{children}</Button>
+      <TextActionDialog
+        open={manual} onOpenChange={setManual}
+        title="Copy pay link" description="Automatic copying is unavailable. Copy the selected link."
+        label="Pay link" readOnly initialValue={link}
+      />
+    </>
+  );
 }
 
 /** The pay page's path (works on whichever address ProTech OS is opened at). */
@@ -70,7 +82,6 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
   const url = jobId ? `/api/money/jobs/${jobId}/billing` : `/api/money/customers/${customerId}/billing`;
   const { data } = useQuery<Billing>({ queryKey: [url] });
   const act = useAct();
-  const copy = useCopy();
   const [dialog, setDialog] = useState<null | 'new' | { pay: InvoiceRow }>(null);
   if (!data) return null;
   const t = data.totals;
@@ -113,7 +124,7 @@ export function BillingCard({ jobId, customerId, title = 'Invoices and payments'
               </div>
               {i.status !== 'void' && i.status !== 'paid' && (
                 <div className="-ml-2 flex flex-wrap gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => void copy(i.payUrl)} data-testid={`button-copy-link-${i.number}`}><Copy /> Copy pay link</Button>
+                  <CopyPayLink link={i.payUrl} size="sm" variant="ghost" data-testid={`button-copy-link-${i.number}`}><Copy /> Copy pay link</CopyPayLink>
                   <Button size="sm" variant="ghost" onClick={() => setDialog({ pay: i })} data-testid={`button-record-payment-${i.number}`}><Wallet /> Record a payment</Button>
                   <Button size="sm" variant="ghost" asChild><a href={payPath(i.payUrl)} target="_blank" rel="noreferrer" data-testid={`link-client-view-${i.number}`}><ExternalLink /> Client view</a></Button>
                 </div>

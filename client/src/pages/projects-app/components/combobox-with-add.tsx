@@ -103,8 +103,8 @@ export function ComboboxWithAdd({
           </Button>
         }
       >
-        <Command>
-          <CommandInput placeholder="Search..." />
+        <Command label={optionType === "pickup_location" ? "Pickup location" : "Delivery status"}>
+          <CommandInput placeholder="Search" />
           <CommandList>
             <CommandEmpty>No options found.</CommandEmpty>
             <CommandGroup>

@@ -2,6 +2,7 @@
 // blocking", schedule and crew, client messages, the Readiness tab (kickoff checklist, T-2 readiness, pull list,
 // van sundries), Change orders, Daily reports and Logins. The server decides who may do what; the page only
 // shows what the server allows (permissions come with the lifecycle answer).
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useAuth } from '@/hooks/use-auth';
@@ -527,7 +528,12 @@ function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposal
           {co.status === 'ready' && p.approve && (
             <>
               <Button className="min-h-11" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/approve`))} data-testid={`button-approve-change-order-${co.seq}`}>{courtesy ? 'Approve no charge' : 'Approve'}</Button>
-              <Button className="min-h-11" variant="outline" disabled={busy} onClick={() => { const note = window.prompt('What should change? (optional)'); if (note === null) return; void act(() => post(`/api/lifecycle/change-orders/${co.id}/decline`, { note })); }} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
+              <TextActionDialog
+                title={`Send change order ${co.seq} back?`} label="What should change? (optional)" submitLabel="Send back"
+                onConfirm={note => void act(() => post(`/api/lifecycle/change-orders/${co.id}/decline`, { note }))}
+              >
+                <Button className="min-h-11" variant="outline" disabled={busy} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
+              </TextActionDialog>
             </>
           )}
           {co.status === 'ready' && !p.approve && <span className="text-xs text-muted-foreground">Waiting for Ben’s approval.</span>}

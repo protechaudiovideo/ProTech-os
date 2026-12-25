@@ -119,3 +119,32 @@ test('the live library renders the same entry, reply and selection control surfa
   await expect(native).toHaveValue('pto');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
+
+test('the library picker delegates its search to the kit and short notes discard on Escape', async ({ page }) => {
+  await login(page, 'tech@e2e.test');
+  await page.goto('/design#ds-kit');
+  const filter = page.getByTestId('design-room-filter');
+  await filter.click();
+  const search = page.getByRole('combobox', { name: 'Room', exact: true });
+  await expect(search).toHaveAttribute('data-field-variant', 'embedded');
+  const surface = page.locator('[cmdk-input-wrapper]');
+  await expect(surface).toHaveCSS('height', '36px');
+  await expect(surface).toHaveCSS('border-radius', '999px');
+  await search.fill('office');
+  await expect(page.getByRole('option', { name: 'Office' })).toBeVisible();
+  await search.press('Enter');
+  await expect(filter).toHaveText('Office');
+  await expect(search).toHaveCount(0);
+  const open = page.getByTestId('design-kit-dialog');
+  await open.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Add a note' });
+  const note = dialog.getByRole('textbox', { name: 'Note' });
+  await expect(note).toHaveCSS('border-radius', '999px');
+  await note.fill('Draft only');
+  await note.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(open).toBeFocused();
+  await open.click();
+  await expect(note).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
+});

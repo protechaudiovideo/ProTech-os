@@ -1,3 +1,4 @@
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { OwnerGuide } from '../service/OwnerGuide';
 // Money and closeout on the job hub (docs/features/money-service.md): the Invoices tab (milestone tracker, pre-send
 // check, Ben's approval, invoice number, payment; office only), the Labor tab (budgeted vs clocked hours) and the
@@ -25,7 +26,7 @@ import { FollowUpControl } from '../money/follow-up';
 import type { FollowUpHold } from '@shared/money';
 import type { JobHistoryReview } from '@shared/job-invoice-history';
 import { JobHistory, ReviewCharge } from '../money/job-history';
-import { BillingCard, useCopy } from '../money/billing';
+import { BillingCard, CopyPayLink } from '../money/billing';
 import { JobHandover } from './job-handover';
 
 // ---------- Invoices (MNY-010..025) ----------
@@ -125,7 +126,6 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
 
 function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: { history: JobHistoryReview | null; jobId: string; m: Milestone; signed: boolean; checks?: Check[]; approve: boolean; issued: IssuedInvoice | null }) {
   const act = useAct();
-  const copy = useCopy();
   const [dialog, setDialog] = useState<null | 'invoiced' | 'paid' | 'edit' | 'review'>(null);
   const [confirmed, setConfirmed] = useState<string | null>(null);
   const issue = async () => {
@@ -194,12 +194,12 @@ function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: {
               <span className="text-muted-foreground">{issuedDetails}</span>
             </div>
             {issued.status !== 'paid' && issued.status !== 'void' && (
-              <Button type="button" size="sm" variant="ghost" aria-label="Copy pay link"
-                className="shrink-0 max-[360px]:px-1" onClick={() => void copy(issued.payUrl)}>
+              <CopyPayLink link={issued.payUrl} size="sm" variant="ghost" aria-label="Copy pay link"
+                className="shrink-0 max-[360px]:px-1">
                 <Copy />
                 <span className="max-[360px]:hidden">Copy pay link</span>
                 <span className="hidden max-[360px]:inline">Pay link</span>
-              </Button>
+              </CopyPayLink>
             )}
           </div>
         )}
@@ -218,7 +218,13 @@ function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: {
           {approve && m.approvalStatus === 'pending' && (
             <>
               <Button size="sm" disabled={!earned} onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'approve' }), 'Approved')} data-testid={`button-approve-invoice-${m.seq}`}>Approve</Button>
-              <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'decline', note: window.prompt('Why send it back?') ?? undefined }), 'Sent back')}>Send back</Button>
+              <TextActionDialog
+                title="Send milestone back?" label="Why send it back? (optional)" description={m.label}
+                submitLabel="Send back"
+                onConfirm={note => void act(() => post(`/api/money/milestones/${m.id}/decide`, { decision: 'decline', note }), 'Sent back')}
+              >
+                <Button size="sm" variant="outline">Send back</Button>
+              </TextActionDialog>
             </>
           )}
           {!issued && !m.invoicedAt && !m.paidAt && <Button size="sm" disabled={!earned} variant="outline" onClick={() => {
@@ -475,7 +481,12 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                   : data.planDecision?.decision === 'declined' ? <span className="text-muted-foreground" data-testid="text-closeout-plan">Service plan declined</span>
                     : <>
                       <Button size="sm" variant="outline" onClick={() => setPlanOpen(true)} data-testid="button-closeout-plan">Enroll in a service plan</Button>
-                      <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/plan`, { decision: 'declined', note: window.prompt('Anything to note? (optional)') ?? undefined }), 'Recorded: no plan')} data-testid="button-closeout-plan-declined">Client declined</Button>
+                      <TextActionDialog
+                        title="Client declined the service plan?" label="Note (optional)" submitLabel="Record decline"
+                        onConfirm={note => void act(() => post(`/api/money/jobs/${jobId}/closeout/plan`, { decision: 'declined', note }), 'Recorded: no plan')}
+                      >
+                        <Button size="sm" variant="ghost" data-testid="button-closeout-plan-declined">Client declined</Button>
+                      </TextActionDialog>
                     </>}
               </div>
               <div className="border-t pt-3">

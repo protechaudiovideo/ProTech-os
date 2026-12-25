@@ -2,7 +2,7 @@ import { ReplyField } from '@/components/ui/reply-field';
 import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { FieldStack } from '@/components/ui/field-stack';
-import { BoardPreview, CardPreview, CatalogMenu, Section, StylePreview } from './design/catalog';
+import { BoardPreview, CardPreview, CatalogMenu, RoomPickerPreview, Section, StylePreview } from './design/catalog';
 import { useState, type ReactNode } from 'react';
 import {
   Camera, CheckCircle2, ChevronDown, ClipboardList, Copy, FileText, Filter, MapPin, MoreHorizontal, Package, PhoneCall, Plus, Receipt, Share, Trash2, Truck, TriangleAlert,
@@ -20,7 +20,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -230,22 +230,12 @@ export function DesignPage() {
             </Specimen>
             <Specimen label="Dialog and confirm">
               <div className="flex flex-wrap items-center gap-2">
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button variant="secondary" data-testid="design-kit-dialog">Open a dialog</Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle>Add a note</DialogTitle>
-                      <DialogDescription>Sonos Amp (2) · PO-3101. Everyone on the job sees it.</DialogDescription>
-                    </DialogHeader>
-                    <Textarea placeholder="Left at the side door" aria-label="Note" />
-                    <DialogFooter>
-                      <DialogClose asChild><Button variant="outline">Cancel</Button></DialogClose>
-                      <DialogClose asChild><Button onClick={say('Sample note added')}>Add note</Button></DialogClose>
-                    </DialogFooter>
-                  </DialogContent>
-                </Dialog>
+                <TextActionDialog
+                  title="Add a note" label="Note" description="This is a preview. Nothing is sent or saved."
+                  minLength={1} submitLabel="Add note" onConfirm={say('Sample note added')}
+                >
+                  <Button variant="secondary" data-testid="design-kit-dialog">Open a dialog</Button>
+                </TextActionDialog>
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button variant="destructive" data-testid="design-kit-alert">Delete…</Button>
@@ -310,7 +300,7 @@ export function DesignPage() {
             <Specimen label="Small buttons and icon buttons (toolbars, rows)">
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm"><Plus /> Add</Button>
-                <Button size="sm" variant="outline"><Filter /> Filter</Button>
+                <RoomPickerPreview />
                 <Button size="sm" variant="ghost"><Camera /> Photo</Button>
                 <Button size="icon" variant="ghost" aria-label="Edit"><EditIcon /></Button>
                 <Button size="icon" variant="ghost" aria-label="Delete"><Trash2 /></Button>

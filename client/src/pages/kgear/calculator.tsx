@@ -1,3 +1,4 @@
+import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 // KGEAR Calculator: the app's one page, the Project Builder (web/pages/calculator.tsx), inside the ProTech OS
 // shell. Same layout and behaviour. Changed: the app's header, sign-in and Settings page are replaced by the
@@ -242,6 +243,7 @@ function ProjectBuilderTab({
   const [projectName, setProjectName] = useState("Untitled Project");
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const [showProjects, setShowProjects] = useState(false);
+  const [savingCopy, setSavingCopy] = useState(false);
   // The job a new design will be saved to (DES-003): from ?job=<id>, or picked before saving.
   const [pendingJob, setPendingJob] = usePresetJob();
   const openedFromLink = useRef(false);
@@ -326,9 +328,7 @@ function ProjectBuilderTab({
     }
   }
 
-  async function handleSaveAs() {
-    const name = prompt("Project name:", projectName);
-    if (!name) return;
+  async function handleSaveAs(name: string) {
     const data = getProjectData();
     const keepJob = currentProjectId ? savedProjects.find((p) => p.id === currentProjectId)?.core_project_id : pendingJob?.id;
     try {
@@ -474,10 +474,15 @@ function ProjectBuilderTab({
                   <Button variant="outline" size="sm" aria-label="Design options" data-testid="button-design-options">•••</Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={handleSaveAs} data-testid="button-save-as">Save as a copy</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setSavingCopy(true)} data-testid="button-save-as">Save as a copy</DropdownMenuItem>
                   <DropdownMenuItem onSelect={handleNewProject} data-testid="button-new-project">New project</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
+              <TextActionDialog
+                open={savingCopy} onOpenChange={setSavingCopy}
+                title="Save as a copy" label="Project name" initialValue={projectName}
+                minLength={1} submitLabel="Save copy" onConfirm={handleSaveAs}
+              />
             </div>
             {/* SPN-005 / DES-003: the job a saved design belongs to; for a new design, the job it will be saved to. */}
             {currentProjectId ? <JobLink module="kgear" recordId={currentProjectId} /> : <PendingJobField value={pendingJob} onChange={setPendingJob} />}

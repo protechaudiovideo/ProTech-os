@@ -9,6 +9,7 @@ export function ModuleNotFound({ appName }: { appName: string }) {
     <EmptyState
       className="mx-auto w-full max-w-md"
       icon={FileQuestion}
+      titleAs="h1"
       title="404 Page Not Found"
       description="This page may have moved or the link may be out of date."
       action={<Button asChild><Link href="/">Go to {appName}</Link></Button>}

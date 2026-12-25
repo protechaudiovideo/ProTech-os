@@ -3,6 +3,7 @@
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { DisclosureButton } from '@/components/ui/disclosure';
 import { Link, useSearch } from 'wouter';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
@@ -71,11 +72,14 @@ function CommsSettings({ initial, canEdit }: { initial: CommSettings; canEdit: b
           return (
             <div key={k.key} className="space-y-2 rounded-lg bg-surface-sunk/60 p-3" data-testid={`comm-setting-${k.key}`}>
               <div className="flex items-center justify-between gap-3">
-                <button type="button" className="min-h-10 flex-1 text-left" aria-expanded={visible}
-                  onClick={() => setExpanded(prev => ({ ...prev, [k.key]: !visible }))}>
-                  <span className="font-medium">{k.label} {visible ? '⌃' : '⌄'}</span>
-                  <span className="block text-xs text-muted-foreground">{k.channel === 'sms' ? 'Text' : 'Email'} · {k.when}</span>
-                </button>
+                <DisclosureButton
+                  className="min-h-10 flex-1"
+                  expanded={visible}
+                  onClick={() => setExpanded(prev => ({ ...prev, [k.key]: !visible }))}
+                  secondary={`${k.channel === 'sms' ? 'Text' : 'Email'} · ${k.when}`}
+                >
+                  {k.label}
+                </DisclosureButton>
                 <Switch checked={s.enabled} disabled={!canEdit} onCheckedChange={(c) => { set({ enabled: c }); setExpanded(prev => ({ ...prev, [k.key]: c })); }} aria-label={`${k.label} on`} data-testid={`switch-comm-${k.key}`} />
               </div>
               {visible && k.channel === 'email' && <Input value={s.subject} disabled={!canEdit} onChange={(e) => set({ subject: e.target.value })} aria-label={`${k.label} subject`} />}

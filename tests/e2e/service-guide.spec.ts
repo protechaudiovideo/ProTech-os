@@ -350,8 +350,10 @@ test('an agreement at a different property and a declined plan leave support and
     expect((await agreement(site.id)).rowCount).toBe(1);
     await page.reload();
     await expect(guide).toContainText('Priority through');
-    page.once('dialog', (prompt) => prompt.accept('Declined at handover'));
     await page.getByTestId('button-closeout-plan-declined').click();
+    const declinePlan = page.getByRole('dialog', { name: /Client declined the service plan/ });
+    await declinePlan.getByRole('textbox').fill('Declined at handover');
+    await declinePlan.getByRole('button', { name: 'Record decline' }).click();
     await expect(page.getByTestId('text-closeout-plan')).toHaveText('Service plan declined');
     await verifyGuide('Plan declined');
     await guide.getByRole('link', { name: 'Review units, warranties and equipment guides' }).click();

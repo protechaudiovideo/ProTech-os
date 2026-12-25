@@ -65,8 +65,8 @@
 
 /* The vendor invoice view is shared with the payment review flow. In the
    shell, both of its dashboard links are replaced by the single back control. */
-[data-testid="balances-app"] :is(header,div) > a[href="/balances/"],
-[data-testid="balances-app"] :is(header,div) > a[href="/balances"] { display: none; }
+[data-testid="balances-app"] .max-w-7xl > :is(header,div) > a[href="/balances/"],
+[data-testid="balances-app"] .max-w-7xl > :is(header,div) > a[href="/balances"] { display: none; }
 [data-testid="balances-app"] .max-w-7xl { max-width: none; padding-inline: 0; }
 @media (max-width: 375px) {
   .universal-row [data-testid="button-refresh-all"] { font-size: 0; gap: 0; padding-inline: 8px; }

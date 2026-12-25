@@ -12,7 +12,7 @@ import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
 import { ArrowUpDown, Check, ChevronRight, Download, ExternalLink, Folder, ImageOff, MapPin, Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Popover, PopoverAnchor, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Command, CommandInput, CommandList, CommandItem, CommandEmpty } from '@/components/ui/command';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import {
@@ -232,39 +232,43 @@ function OriginalProjectPicker({ projects, selected, onChange }: {
   const options = useMemo(() => [...projects].sort((a, b) => compareNames(a.name, b.name) || a.id.localeCompare(b.id)), [projects]);
   if (!options.length && !selected) return null;
   return (
-    <div className="mb-3 flex max-w-md items-center gap-1">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button type="button" variant="outline" data-testid="original-project-picker" className="min-h-11 min-w-0 flex-1 text-left">
-            <Folder className="text-brand" />
-            <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Original project'}</span>
-            <span className="max-w-[35%] truncate text-xs tabular-nums text-ink-muted">{selected ? '#' + selected.id : options.length}</span>
-            <ChevronRight className="rotate-90 text-ink-muted" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] p-1">
-          <Command label="Original project" className="h-auto bg-transparent">
-            <CommandInput className="focus-visible:outline-offset-[-3px]! focus-visible:outline-2!" placeholder="Search by name or ID" data-testid="original-project-search" />
-            <CommandList className="max-h-[min(18rem,35dvh)] overscroll-contain">
-              <CommandEmpty>No matching projects.</CommandEmpty>
-              {options.map(project => (
-                <CommandItem key={project.id} value={project.id} keywords={[project.name]} data-testid={`original-project-${project.id}`}
-                  className="min-h-11" onSelect={() => { onChange(project); setOpen(false); }}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate">{project.name}</span>
-                    <span className="block break-all text-xs text-ink-muted">#{project.id}</span>
-                  </span>
-                  <span className="text-xs tabular-nums text-ink-muted">{project.count} {project.count === 1 ? 'photo' : 'photos'}</span>
-                  {project.id === selected?.id && <Check className="text-brand" />}
-                </CommandItem>
-              ))}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-      {selected && <Button type="button" variant="ghost" size="icon" aria-label="Clear original project" data-testid="clear-original-project"
-        onClick={() => onChange(null)} className="size-11 shrink-0 text-ink-muted"><X /></Button>}
-    </div>
+    <Popover open={open} onOpenChange={setOpen}>
+      {/* The clear button appears on selection. Anchor to the whole row so the menu
+          keeps its width as it closes and the trigger shrinks. */}
+      <PopoverAnchor asChild>
+        <div className="mb-3 flex max-w-md items-center gap-1">
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" data-testid="original-project-picker" className="min-h-11 min-w-0 flex-1 text-left">
+              <Folder className="text-brand" />
+              <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Original project'}</span>
+              <span className="max-w-[35%] truncate text-xs tabular-nums text-ink-muted">{selected ? '#' + selected.id : options.length}</span>
+              <ChevronRight className="rotate-90 text-ink-muted" />
+            </Button>
+          </PopoverTrigger>
+          {selected && <Button type="button" variant="ghost" size="icon" aria-label="Clear original project" data-testid="clear-original-project"
+            onClick={() => onChange(null)} className="size-11 shrink-0 text-ink-muted"><X /></Button>}
+        </div>
+      </PopoverAnchor>
+      <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] p-1">
+        <Command label="Original project" className="h-auto bg-transparent">
+          <CommandInput placeholder="Search by name or ID" data-testid="original-project-search" />
+          <CommandList className="max-h-[min(18rem,35dvh)] overscroll-contain">
+            <CommandEmpty>No matching projects.</CommandEmpty>
+            {options.map(project => (
+              <CommandItem key={project.id} value={project.id} keywords={[project.name]} data-testid={`original-project-${project.id}`}
+                className="min-h-11" onSelect={() => { onChange(project); setOpen(false); }}>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate">{project.name}</span>
+                  <span className="block break-all text-xs text-ink-muted">#{project.id}</span>
+                </span>
+                <span className="text-xs tabular-nums text-ink-muted">{project.count} {project.count === 1 ? 'photo' : 'photos'}</span>
+                {project.id === selected?.id && <Check className="text-brand" />}
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
