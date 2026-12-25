@@ -683,7 +683,7 @@ describe('Gmail through ProTech’s Google client (Q4, TRK-061…065, TRK-093)',
     expect((await admin.post(T('/email/scan')).send({})).body.packagesFound).toBe(1);
     const { items } = (await admin.get(T('/email/review'))).body;
     expect(items).toHaveLength(2);
-    expect(items).toContainEqual(expect.objectContaining({title:'Camera G6 Pro Turret (Black)',isReturn:false}));
+    expect(items).toContainEqual(expect.objectContaining({title:'(3) Camera G6 Pro Turret (Black)',isReturn:false}));
     const review = items.find((i:{isReturn:boolean}) => i.isReturn);
     expect(review).toMatchObject({title:'Wall rack'});
     const resolve = (trackingNumber:string) => admin.post(T('/email/review/'+review.id)).send({trackingNumber});

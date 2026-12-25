@@ -1,3 +1,5 @@
+import { withItemQuantity } from '@shared/protrack-titles';
+
 // Conservative, dependency-free extraction from Home Depot shipping notices.
 // Do not infer a product from arbitrary text near a tracking number.
 const decode = (value: string): string => value
@@ -52,17 +54,26 @@ export function extractHomeDepotJobPO(source: string): string | undefined {
 const nonProduct = /^(?:home depot(?: package| order)?|package|shipment|tracking|carrier|status|delivery|expected|estimated|ship(?:ping)?|order|date|qty|quantity|price|total|subtotal|sku|upc|model|ground|express|priority|standard|economy|fedex|ups|usps|view|shop|buy|click|manage|track|return|customer|contact|address|payment|billing|thank you)\b/i;
 const nonProductImage = /^(?:the\s+)?(?:home\s*depot\s*)?(?:logo|banner|icon|download\s+(?:the\s+)?app|free\s+shipping|app\s+store|google\s+play|facebook|instagram|twitter|social\s+media|email\s+icon)\b/i;
 function product(value: string): string | undefined {
-  const name = clean(value).replace(/^\d+\s*[x×]\s*/i, '').trim();
+  const raw = clean(value);
+  // A dimension like 2 x 4 lumber is not a count.
+  const prefix = /^(\d{1,4})\s*[x×]\s+(?=[a-z])/i.exec(raw);
+  const name = prefix ? raw.slice(prefix[0].length) : raw;
   if (name.length < 5 || name.length > 180 || !/[a-z]{2}/i.test(name) ||
       nonProduct.test(name) || garbage.test(name) || address.test(name) ||
       field.test(name) || /\b(?:tracking|order)\s*(?:number|#|id)\b/i.test(name) ||
       /^(?:\$[\d,.]+|[\d\s#-]+)$/i.test(name) || /^(?:https?:|www\.)/i.test(name)) return undefined;
-  return name;
+  return prefix ? withItemQuantity(name, Number(prefix[1])) : name;
 }
 
 type Candidate = { name: string; position: number; weight: number };
 function productCandidates(source: string): Candidate[] {
   const results: Candidate[] = [];
+  function add(name: string, position: number, end: number, weight: number) {
+    // Accept only the adjacent quantity field, never a later item or shipment.
+    const adjacent = clean(source.slice(end, end + 240));
+    const count = /^(?:qty|quantity)\b\s*:?\s*(\d{1,4})\b/i.exec(adjacent);
+    results.push({ name: count ? withItemQuantity(name, Number(count[1])) : name, position, weight });
+  }
   const html = /<[a-z][\s\S]*?>/i.test(source);
   if (html) {
     const links = /<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
@@ -72,21 +83,22 @@ function productCandidates(source: string): Candidate[] {
       const visible = product(match[2].replace(/<img\b[^>]*>/gi, ''));
       const alt = /<img\b[^>]*\balt\s*=\s*["']([^"']+)["'][^>]*>/i.exec(match[2]);
       const title = visible || (alt && !nonProductImage.test(clean(alt[1])) && product(alt[1]));
-      if (title) results.push({ name: title, position: match.index, weight: 3 });
+      if (title) add(title, match.index, links.lastIndex, 3);
     }
     const images = /<img\b[^>]*>/gi;
     while ((match = images.exec(source))) {
       const alt = /\balt\s*=\s*["']([^"']+)["']/i.exec(match[0]);
       const title = alt && !nonProductImage.test(clean(alt[1])) && product(alt[1]);
-      if (title) results.push({ name: title, position: match.index, weight: 2 });
+      if (title) add(title, match.index, images.lastIndex, 2);
     }
   }
   // Explicit descriptors only. Text after an unlabeled tracking line can be anything.
   const descriptor = /\b(?:Item|Product|Description)\s*:\s*([^\r\n<]+)/gi;
   let match: RegExpExecArray | null;
   while ((match = descriptor.exec(source))) {
-    const name = product(match[1].split(field)[0]);
-    if (name) results.push({ name, position: match.index, weight: 2 });
+    const label = match[1].split(field)[0];
+    const name = product(label);
+    if (name) add(name, match.index, descriptor.lastIndex - match[1].length + label.length, 2);
   }
   if (html) {
     // A label and its value may be in separate table cells.
@@ -94,7 +106,7 @@ function productCandidates(source: string): Candidate[] {
     for (let i = 0; i + 1 < cells.length; i++) {
       if (!/^(?:Item|Product|Description)\s*:?\s*$/i.test(clean(cells[i][1]))) continue;
       const name = product(cells[i + 1][1]);
-      if (name) results.push({ name, position: cells[i + 1].index!, weight: 2 });
+      if (name) add(name, cells[i + 1].index!, cells[i + 1].index! + cells[i + 1][0].length, 2);
     }
   }
   return results;
@@ -125,15 +137,12 @@ export function extractHomeDepotItemName(source: string, trackingNumber: string)
       occurrences.some(position => Math.abs(position - c.position) === Math.min(...occurrences.map(p => Math.abs(p - c.position))));
   });
   if (!assigned.length) return undefined;
-  const seen = new Set<string>();
-  return assigned.sort((a, b) => a.position - b.position)
-    .map(c => c.name)
-    .filter(name => {
-      const key = name.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    }).join(', ');
+  const unique = new Map<string, string>();
+  for (const { name } of assigned.sort((a, b) => a.position - b.position)) {
+    const key = name.replace(/^\(\d+\) /, '').toLowerCase();
+    if (!unique.has(key) || /^\(\d+\) /.test(name)) unique.set(key, name);
+  }
+  return [...unique.values()].join(', ');
 }
 
 export function shouldUpgradeHomeDepotName(existing: string | null | undefined, incoming: string | null | undefined): boolean {

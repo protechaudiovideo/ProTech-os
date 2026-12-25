@@ -137,7 +137,7 @@ describe('Email rules (TRK-067…085)', () => {
     assert.equal(name('Shipped: "Other Product..."'), 'Other Product');
     assert.equal(name('Shipped: "Example Laptop"'), 'Example Laptop');
     assert.equal(name('Shipped: "Example Laptop..."', text.replace('Quantity:', 'Recommended:')), 'Example Laptop');
-    assert.equal(name('Shipped: 2 Essentials items', text + '* Network Patch Cable\n Quantity: 2'), 'Example Laptop Backpack + Network Patch Cable');
+    assert.equal(name('Shipped: 2 Essentials items', text + '* Network Patch Cable\n Quantity: 2'), 'Example Laptop Backpack + (2) Network Patch Cable');
   });
 
   test('TRK-073/074: Amazon Business P.O. and dirty P.O. repair', () => {
@@ -163,6 +163,7 @@ describe('Email rules (TRK-067…085)', () => {
     assert.equal(pkgs[0]?.trackingNumber, '1Z999AA10123456784');
     assert.equal(pkgs[0]?.carrier, 'ups');
     assert.equal(pkgs[0]?.isADI, true);
+    assert.equal(pkgs[0]?.itemName, '(2) HDMI Cable 6ft');
     assert.equal(pkgs[0]?.poNumber, 'Smith Residence');
   });
 

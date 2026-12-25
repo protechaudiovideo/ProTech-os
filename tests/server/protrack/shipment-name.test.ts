@@ -52,7 +52,7 @@ it('rejects department codes but keeps readable department names and hardware sp
   expect(productLabel('APPLE STUDIO/M5 MAX/18C/40G/64GB/1TB')).toBe('Apple Mac Studio M5 Max (64 GB, 1 TB)');
   expect(invoiceLabel([{ name: 'Triad Ryff-Enabled 200W X 2 Streaming Amplifier SA1', quantity: 2 },
     { name: 'Professional Certified Network Administrator Network Kit, Araknis', quantity: 1 }]))
-    .toBe('Triad SA1 Streaming Amplifier ×2 + Araknis PCNA Network Kit');
+    .toBe('(2) Triad SA1 Streaming Amplifier + Araknis PCNA Network Kit');
 });
 
 it('matches a PDF on its own tracking number and rejects ambiguous shipments and conflicting invoices', async () => {
@@ -60,7 +60,7 @@ it('matches a PDF on its own tracking number and rejects ambiguous shipments and
   const payload = { ...mail.payload, parts: [...mail.payload.parts, { mimeType: 'application/pdf', body: { attachmentId: 'pdf' } }] };
   const lookup = (text:string) => messageDocuments({ payload }, keys, async () => Buffer.from('%PDF-1.5'), async () => ({ text }));
   const docs = await lookup(product);
-  expect(matchName(parcel, docs)).toEqual({ source: 'invoice', name: 'Studio Monitor ×2' });
+  expect(matchName(parcel, docs)).toEqual({ source: 'invoice', name: '(2) Studio Monitor' });
   expect(matchName({ trackingNumber: number2 }, docs)).toBeUndefined();
   expect(matchName(parcel, await lookup(product + '\nTracking: ' + number2))).toBeUndefined();
   expect(matchName(parcel, [...docs, ...await lookup(product.replace('Monitor','Amplifier'))])).toBeUndefined();
@@ -84,7 +84,7 @@ it('rejects unauthenticated, forwarded, spam and return messages, but includes f
     expect(await messageDocuments(message(product, 'shop.test', subject), keys, noAttachment)).toEqual([]);
   }
   const mail = message(product);
-  expect(matchName(parcel, await messageDocuments(mail,keys,noAttachment))?.name).toBe('Studio Monitor ×2');
+  expect(matchName(parcel, await messageDocuments(mail,keys,noAttachment))?.name).toBe('(2) Studio Monitor');
   expect(await messageDocuments({ ...mail, labelIds:['SPAM'] }, keys, noAttachment)).toEqual([]);
   mail.payload.headers[2].value = 'mx.google.com; dmarc=pass header.from=another.test';
   expect(await messageDocuments(mail,keys,noAttachment)).toEqual([]);
@@ -112,13 +112,13 @@ it('requires manage and write, previews and rechecks before a name-only repair w
   expect((await callTool(writer,tool,{ ...previewArgs, userId:'other' })).isError).toBe(true);
   setGoogleFetch(async url => Response.json(url.includes('/messages/') ? message(product) : { messages:[{ id:'test' }] }));
   const preview = await callTool(writer,tool,previewArgs);
-  expect(preview.json).toMatchObject({ items:[{ state:'preview', proposedName:'Studio Monitor ×2', source:'email' }] });
+  expect(preview.json).toMatchObject({ items:[{ state:'preview', proposedName:'(2) Studio Monitor', source:'email' }] });
   const read = async () => (await db.select().from(packages).where(eq(packages.id,id)))[0];
   expect(await read()).toEqual(row);
   const apply = (proposedName:string) => callTool(writer,tool,{ items:[{ id, expectedName:row.name, proposedName }] });
   expect((await apply('Unverified')).json.items[0].state).toBe('changed');
-  expect((await apply('Studio Monitor ×2')).json.items[0].state).toBe('updated');
-  expect(await read()).toMatchObject({ ...row, name:'Studio Monitor ×2', lastUpdated:expect.any(Date) });
+  expect((await apply('(2) Studio Monitor')).json.items[0].state).toBe('updated');
+  expect(await read()).toMatchObject({ ...row, name:'(2) Studio Monitor', lastUpdated:expect.any(Date) });
   expect(await db.select().from(auditLogs).where(eq(auditLogs.entityId,id))).toHaveLength(1);
   expect(await applyName(user.id,row,{name:'Outdated',source:'invoice'})).toBe(false);
   await db.update(packages).set({nameManuallyEdited:true}).where(eq(packages.id,id));
@@ -132,10 +132,10 @@ it('names a new card before creation and fills a weak delivered card on a later 
   setGoogleFetch(async url => Response.json(url.includes('/messages/') ? message(product) : { messages:[{ id:'test' }] }));
   const incoming = { trackingNumber, carrier:'fedex' as const, emailDate:new Date(), emailSubject:'Shipped', itemName:'1/PCNA-AN-KIT' };
   await enrichScanNames(user,[incoming],5000);
-  expect(incoming.itemName).toBe('Studio Monitor ×2');
+  expect(incoming.itemName).toBe('(2) Studio Monitor');
   const [row] = await db.insert(packages).values({userId:user.id,trackingNumber,carrier:'fedex',status:'delivered',name:'Unknown parcel'}).returning();
   await enrichScanNames(user,[],5000);
-  expect((await db.select().from(packages).where(eq(packages.id,row.id)))[0]).toMatchObject({ name:'Studio Monitor ×2', status:'delivered' });
+  expect((await db.select().from(packages).where(eq(packages.id,row.id)))[0]).toMatchObject({ name:'(2) Studio Monitor', status:'delivered' });
 });
 
 it('retains size and quantity and never applies one Amazon subject to two orders', async () => {
@@ -155,13 +155,13 @@ it('recognizes pdf.js column order and keeps billing numbers out of shipment mat
   const rows = [
     ['ITEM # DESCRIPTION QTY UNITS SHIPPED BACK\nORDER\nUNIT\nPRICE\nEXTENSION\n' +
       'TS-SA1-200 Triad Ryff-Enabled 200W X 2 Streaming Amplifier SA1 2.000000\tEach 2.000000 0.000000 $100.00 $200.00',
-    'Triad SA1 Streaming Amplifier ×2'],
+    '(2) Triad SA1 Streaming Amplifier'],
     ['ITEM # DESCRIPTION QTY UNITS SHIPPED BACK ORDER UNIT PRICE EXTENSION\nPCNA-AN-\nKIT\n' +
       'Professional Certified Network Administrator Network\nKit, Araknis\n1.000000 Each 1.000000 0.000000 $20.00 $20.00',
     'Araknis PCNA Network Kit'],
     ['Qty Model # U/M Unit Price Amount\n1 OS60B\nSeasons On-Wall Series - Outdoor On-Wall Loudspeaker\n' +
       'with Aluminum Dome Tweeter\npr $30.00 $30.00\n1 Non-Inventory Parts for Sale\n2x hats\n$0.00 $0.00',
-    'OS60B Outdoor On-Wall Speakers (pair) + hats ×2'],
+    'OS60B Outdoor On-Wall Speakers (pair) + (2) hats'],
   ];
   for (const [table, name] of rows) {
     const text = 'Ground ' + trackingNumber + '\n' + table + '\nSubtotal\nAccount Number: ' + number2;
@@ -169,4 +169,11 @@ it('recognizes pdf.js column order and keeps billing numbers out of shipment mat
     expect(matchName(parcel,docs)).toEqual({ name, source:'invoice' });
     expect(matchName({ trackingNumber:number2 },docs)).toBeUndefined();
   }
+});
+
+it('formats the count per item without duplicating it or changing dimensions', () => {
+  expect(invoiceLabel([{name:'Binary B3 RCA Cables (1 m)',quantity:10}, {name:'2 x 4 Stud',quantity:1}]))
+    .toBe('(10) Binary B3 RCA Cables (1 m) + 2 x 4 Stud');
+  expect(invoiceLabel([{name:'(2) Speakers',quantity:2},{name:'Cable ×3',quantity:3}]))
+    .toBe('(2) Speakers + (3) Cable');
 });

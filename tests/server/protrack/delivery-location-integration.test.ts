@@ -42,7 +42,7 @@ it('fills missing details on an exact parcel match and preserves explicit change
     expect(await ensurePackage(db, order, shipment)).toBe(pkg.isReturn ? null : pkg.id);
     const [result] = await db.select().from(packages).where(eq(packages.id, pkg.id));
     expect(result).toMatchObject(index === 0 ? {
-      name: 'Wall mount ×2', poNumber: 'Workshop', deliveryLocation: 'On site', status: 'in_transit',
+      name: '(2) Wall mount', poNumber: 'Workshop', deliveryLocation: 'On site', status: 'in_transit',
     } : pkg);
   }
 });

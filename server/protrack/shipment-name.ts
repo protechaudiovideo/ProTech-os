@@ -1,4 +1,4 @@
-import { cleanItemTitle } from '@shared/protrack-titles';
+import { cleanItemTitle, withItemQuantity } from '@shared/protrack-titles';
 import { amazonBoxTitle } from './amazon-title';
 import type { InvoiceItem } from './invoice-items';
 import { isReturnName } from './review-evidence';
@@ -34,7 +34,7 @@ export function invoiceLabel(items: InvoiceItem[]) {
   for (const item of items) {
     const label = productLabel(item.name);
     if (!label || needsItemName(label) && label.length <= 68) return;
-    labels.push(item.quantity > 1 ? label + ' ×' + item.quantity : label);
+    labels.push(withItemQuantity(label, item.quantity));
   }
   return labels.length && labels.join(' + ').length <= 180 ? labels.join(' + ') : amazonBoxTitle(labels);
 }

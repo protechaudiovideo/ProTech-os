@@ -9,7 +9,7 @@
 //    notifySlack (which is off unless switched on).
 import { createHmac } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { cleanItemTitle } from '@shared/protrack-titles';
+import { cleanItemTitle, withItemQuantity } from '@shared/protrack-titles';
 import { packages, type Carrier, type PackageStatus } from '@shared/schema/protrack';
 import { packageItemLinks } from '@shared/schema/projects';
 import { purchaseOrders, purchaseShipments, users, type PurchaseOrder, type PurchaseShipment } from '@shared/schema';
@@ -113,7 +113,7 @@ const PACKAGE_DONE = new Set<string>(['processed', 'picked_up', 'canceled']);
 
 /** Item-only package name (ProTrack rule): the item names, never the client's. */
 export function packageName(lines: Array<{ itemName: string; quantity: number }>): string {
-  const names = lines.map((l) => (l.quantity > 1 ? `${l.itemName} ×${l.quantity}` : l.itemName));
+  const names = lines.map(l => withItemQuantity(l.itemName, l.quantity));
   const joined = names.join(', ');
   return joined.length <= 120 ? joined : `${names[0]} and ${names.length - 1} more`;
 }
