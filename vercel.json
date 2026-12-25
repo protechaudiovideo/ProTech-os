@@ -9,6 +9,7 @@
     }
   },
   "crons": [
+    { "path": "/api/jobs/dtools-refresh", "schedule": "*/2 * * * *" },
     { "path": "/api/jobs/service-reconcile", "schedule": "*/10 * * * *" },
     {
       "path": "/api/jobs/engineering-review",

@@ -52,8 +52,8 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | radiogroup | 2 |
 | slider | 1 |
 | styled-select | 158 |
-| summary | 163 |
-| table | 34 |
+| summary | 167 |
+| table | 35 |
 | tablist | 1 |
 
 ## Source locations
@@ -233,6 +233,8 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/projects-app/pages/project-detail.tsx](../../client/src/pages/projects-app/pages/project-detail.tsx) | button 2, kit-field 5 |
 | [pages/projects-app/pages/reports.tsx](../../client/src/pages/projects-app/pages/reports.tsx) | kit-field 2 |
 | [pages/proposals/components/CommandPalette.tsx](../../client/src/pages/proposals/components/CommandPalette.tsx) | adapter-field 1, combobox 1, dialog 1, listbox 1 |
+| [pages/proposals/components/DToolsRecordsView.tsx](../../client/src/pages/proposals/components/DToolsRecordsView.tsx) | kit-field 1, summary 1 |
+| [pages/proposals/components/DToolsSync.tsx](../../client/src/pages/proposals/components/DToolsSync.tsx) | summary 3, table 1 |
 | [pages/proposals/components/DirectoryTools.tsx](../../client/src/pages/proposals/components/DirectoryTools.tsx) | kit-field 1 |
 | [pages/proposals/components/catalog/CatalogManuals.tsx](../../client/src/pages/proposals/components/catalog/CatalogManuals.tsx) | summary 1 |
 | [pages/proposals/components/catalog/ImageUpload.tsx](../../client/src/pages/proposals/components/catalog/ImageUpload.tsx) | adapter-field 1, native 1 |

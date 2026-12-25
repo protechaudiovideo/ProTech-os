@@ -55,7 +55,7 @@ describe('independent deployment controls', () => {
     expect(await preflight()).toMatchObject({ active: false, enabled: false, wouldRun: false });
     await admin.post(route).send({ enabled: true }).expect(200);
     expect(await preflight()).toMatchObject({ active: true, wouldRun: true, runCount: 0 });
-    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name)).toEqual(['service-reconcile']);
+    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name).sort()).toEqual(['meeting-follow-through', 'service-reconcile']);
     await admin.post(url).send({ enabled: true }).expect(409);
     await request(app).get('/api/jobs/service-reconcile').expect(403);
     vi.stubEnv('SERVICE_RECONCILE_ENABLED', 'false');
@@ -79,7 +79,7 @@ describe('independent deployment controls', () => {
     expect((await admin.get(packageJob + '/preflight')).body.wouldRun).toBe(true);
     await admin.post(url).send({ enabled: true }).expect(409);
     expect((await tick()).body.status).toBe('skipped');
-    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name)).toEqual(['protrack-email-checks']);
+    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name).sort()).toEqual(['meeting-follow-through', 'protrack-email-checks']);
     expect(worker).not.toHaveBeenCalled();
   });
 

@@ -78,6 +78,7 @@ import './proposals/portal/jobs';
 import './proposals/tools';
 import './proposals/os/quote-stock';
 import './proposals/consultations/mcp';
+import './dtools';
 import './proposals/consultations/today';
 import { benchRoutes } from './engineering/bench';
 import { fieldRoutes } from './engineering/field';

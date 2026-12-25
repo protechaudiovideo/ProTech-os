@@ -150,6 +150,11 @@ export function dtoolsConfigured(): boolean {
   return Boolean(env().DTOOLS_API_KEY && env().DTOOLS_BASIC_AUTH);
 }
 
+// The ongoing sync must distinguish an explicitly empty list from a broken response.
+export async function syncList(path: '/Clients/GetClients'|'/Products/GetProducts'|'/Projects/GetProjects'|'/Opportunities/GetOpportunities'|'/Quotes/GetQuotes'|'/ChangeOrders/GetChangeOrders', query: Parameters<DToolsGet>[1]) {
+  return getter(path,query);
+}
+
 export const dtools = {
   async clients(page: number, opts: { fromModifiedDate?: string } = {}) {
     const r = (await getter('/Clients/GetClients', { page, pageSize: PAGE_SIZE, includeInactive: true, includeTotalCount: true, sort: 'modifiedDate', ...opts })) as { clients?: DtClientLite[]; totalClients?: number };

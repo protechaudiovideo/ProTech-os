@@ -1,3 +1,4 @@
+import { DToolsSync } from '../../components/DToolsSync';
 import { ClientResult } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { PilotHeader } from '@/shell/PilotHeader';
@@ -80,6 +81,7 @@ export default function Opportunities() {
       <PilotHeader
         kind="opportunities"
         search={<DirectorySearch label="Search opportunities" value={q} setValue={setQ} />}
+        secondaryAction={<DToolsSync />}
         action={
           <KitButton size="sm" aria-label="New opportunity" onClick={() => setCreating(true)}>
             <Plus aria-hidden /> <span>New<span className="hidden md:inline"> opportunity</span></span>

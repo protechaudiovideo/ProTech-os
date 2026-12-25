@@ -102,8 +102,8 @@ export function PilotSections({ kind }: { kind: Kind }) {
 
 // The shell owns positioning. Each page keeps its own search, filters and permissions.
 export const PilotSlot = createContext<HTMLDivElement | null>(null);
-export function PilotHeader({ kind, search, action, filters, more }: {
-  kind: Kind; search: ReactNode; action?: ReactNode; filters?: ReactNode; more?: ReactNode;
+export function PilotHeader({ kind, search, action, secondaryAction, filters, more }: {
+  kind: Kind; search: ReactNode; action?: ReactNode; secondaryAction?: ReactNode; filters?: ReactNode; more?: ReactNode;
 }) {
   const slot = useContext(PilotSlot);
   const items = useSections(kind);
@@ -113,6 +113,7 @@ export function PilotHeader({ kind, search, action, filters, more }: {
       <AppBackButton />
       <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} items={items} /></h1>
       <div className="pilot-dock">
+        {secondaryAction}
         <SearchSurface>{search}</SearchSurface>
         {action && <div className="pilot-action">{action}</div>}
       </div>
