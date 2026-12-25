@@ -25,6 +25,24 @@ Codex builds that support `mcp_tool_list_changed` can opt in with `codex feature
 
 Verify a release with read-only discovery. Compare the live revision and the client tool list. A fresh connection proves server availability. Verify a pre-existing thread separately before claiming it refreshed.
 
+### Refreshing D-Tools during the transition
+
+For an administrator with CRM, Proposals, Projects, Inventory, Purchasing, Balances, Service
+and Timeclock write scopes, call `dtools_sync_status` first. If a refresh is running,
+follow its ID. With explicit permission, use `dtools_sync` with action `start` to queue
+a full one-way source read. First use schedules daily refresh. The production worker
+continues independently while active. Action `continue` advances the current run safely,
+including when the scheduler is unavailable. Actions `pause` and `resume` control future
+runs. Review the terminal status, per-kind totals, failures and held identities.
+
+Search `dtools_sync_records` for source decisions, stages, prices and linked payment
+requests. Follow nextOffset and compare runId across pages. Payment requests include
+canceled or unpaid entries. Never infer bank receipt or change a ProTech invoice from
+these values. Quote versions overlap and totals are not additive. The standalone
+invoice, deposit and settlement archive remains a point-in-time copy accessible through
+`balances_dtools_archive`. No tool returns raw source documents or payment links.
+Retired cutover and historical import routes remain disabled.
+
 ### Finding a client’s proposal versions
 
 Call `proposals_workspace` with `{}` to find the client and job. Pass the

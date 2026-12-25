@@ -1,4 +1,6 @@
-import { DirectoryTools } from '../../components/DirectoryTools';
+import { PageTools } from '@/shell/PageTools';
+import { DirectorySearch } from '../../components/DirectoryTools';
+import { DToolsSync } from '../../components/DToolsSync';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { FolderKanban } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -57,7 +59,7 @@ export default function Projects() {
 
   return (
     <div className="stack-l">
-      <DirectoryTools label="Search projects" value={q} setValue={setQ} />
+      <PageTools search={<DirectorySearch label="Search projects" value={q} setValue={setQ} />} action={<DToolsSync />} />
       <PageHeader
         title="Projects"
         sub={imported.length
