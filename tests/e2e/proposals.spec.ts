@@ -406,7 +406,7 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   await view.click();
   await page.getByRole('menuitemradio', { name: 'Board' }).click();
   await page.getByLabel('Search opportunities').fill(tag);
-  await expect(page.getByRole('region', { name: 'Opportunities stage' }).getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole(info.project.use.isMobile ? 'tabpanel' : 'region', { name: 'Opportunities stage' }).getByText(name, { exact: true })).toBeVisible();
   const stage = page.getByLabel(`Stage for ${name}`);
   await expect(stage.locator('option[value="won"]')).toHaveCount(0);
   if (info.project.use.isMobile) {
@@ -421,7 +421,7 @@ test('FLD-018: opportunities: board and list views, move a stage with the select
   }
   await stage.selectOption('discovery');
   await expect.poll(async () => (await api(page, '/api/workspace')).body.opportunities.find((o: { id: string }) => o.id === opportunityId).stage).toBe('discovery');
-  await expect(page.getByRole('region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
+  await expect(page.getByRole(info.project.use.isMobile ? 'tabpanel' : 'region', { name: 'Discovery stage' }).getByText(name, { exact: true })).toBeVisible();
   await view.click();
   await page.getByRole('menuitemradio', { name: 'List' }).click();
   const row = page.getByRole('row', { name: new RegExp(name) });

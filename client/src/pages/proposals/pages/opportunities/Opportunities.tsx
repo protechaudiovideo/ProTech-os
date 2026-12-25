@@ -18,11 +18,7 @@ import { Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, Tes
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
 import { useCommand, useWs } from '../../lib/workspace';
-import { useIsPhone } from '@/components/ds/use-phone';
-import { useGlassHost } from '@/components/ui/glass';
-import { GlassLens } from '@/components/liquid-glass/glass-lens';
-import { SlidingHighlight } from '@/components/ui/sliding-highlight';
-import { useTabStrip } from '@/components/page-chrome';
+import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { VisitPanel, visitTitle } from './VisitPanel';
 import './opportunities.css';
 
@@ -178,6 +174,7 @@ type DirectoryProps = { opportunities: OpportunityRow[]; projects: Map<string, P
 function Board({ stages, search, opportunities, projects, onOpen }: DirectoryProps & { stages: OpportunityStage[]; search: string }) {
   const { run } = useCommand();
   const toast = useToast();
+  const [compact, setCompact] = useState(false);
   const [dragOver, setDragOver] = useState<OpportunityStage | null>(null);
   // Phones show one stage at a time (UI-035): the picked stage (first one with opportunities until you pick),
   // which follows an opportunity you move.
@@ -185,6 +182,7 @@ function Board({ stages, search, opportunities, projects, onOpen }: DirectoryPro
   useEffect(() => setPick(null), [search]);
   const picked = (pick && stages.includes(pick) ? pick : null) ?? stages.find((s) => opportunities.some((o) => o.stage === s)) ?? stages[0];
 
+  const tabbed = compact && stages.length > 1;
   const move = async (id: string, stage: OpportunityStage) => {
     try {
       await run({ type: 'opportunity.stage', opportunityId: id, stage });
@@ -209,7 +207,20 @@ function Board({ stages, search, opportunities, projects, onOpen }: DirectoryPro
   return (
     <>
     {stages.length > 1 && (
-      <StagePicker stages={stages} opportunities={opportunities} picked={picked} onPick={setPick} />
+      <BoardStageTabs<OpportunityStage>
+        className="board-pick"
+        onVisibilityChange={setCompact}
+        layout={stages.length > ACTIVE_STAGES.length ? 'stacked-scroll' : 'stacked'}
+        value={picked}
+        onSelect={setPick}
+        stages={stages.map(stage => ({
+          value: stage,
+          label: stage === 'new' ? 'New' : stage === 'proposal' ? 'Sent' : STAGE_LABELS[stage],
+          accessibleLabel: stage === 'new' ? 'New opportunities' : STAGE_LABELS[stage],
+          count: opportunities.filter(o => o.stage === stage).length,
+          columnId: 'opportunity-stage-' + stage,
+        }))}
+      />
     )}
     <div className="board" style={{ gridTemplateColumns: `repeat(${stages.length}, minmax(158px, 1fr))` }}>
       {stages.map((s) => {
@@ -217,6 +228,9 @@ function Board({ stages, search, opportunities, projects, onOpen }: DirectoryPro
         return (
           <section
             key={s}
+            id={'opportunity-stage-' + s}
+            role={tabbed ? 'tabpanel' : undefined}
+            tabIndex={tabbed && !list.length ? 0 : undefined}
             className={`board-col ${dragOver === s ? 'drag-over' : ''} ${s === picked ? '' : 'board-col-off'}`}
             aria-label={`${STAGE_LABELS[s]} stage`}
             onDragOver={(e) => {
@@ -244,39 +258,6 @@ function Board({ stages, search, opportunities, projects, onOpen }: DirectoryPro
       })}
     </div>
     </>
-  );
-}
-
-// The five active stages fit one row. All has eight stages, so leave horizontal swipes to
-// the scroller there (GlassLens uses those gestures for dragging its selection).
-function StagePicker({ stages, opportunities, picked, onPick }: {
-  stages: OpportunityStage[]; opportunities: Opportunity[]; picked: OpportunityStage; onPick: (stage: OpportunityStage) => void;
-}) {
-  const strip = useTabStrip(picked);
-  const phone = useIsPhone();
-  const scrollable = stages.length > ACTIVE_STAGES.length;
-  const glass = useGlassHost<HTMLDivElement>(phone && !scrollable);
-  return (
-    <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar board-pick">
-      <div ref={glass.ref} className="opp-stage-track" role="tablist" aria-label="Stage"
-        data-glass-host={glass.on ? '' : undefined} style={{ minWidth: scrollable ? stages.length * 76 : undefined }}>
-        {glass.on
-          ? <GlassLens value={picked} orientation="horizontal" disabled={glass.covered} />
-          : <SlidingHighlight index={stages.indexOf(picked)} count={stages.length} />}
-        {stages.map((s) => {
-          const count = opportunities.filter((o) => o.stage === s).length;
-          const label = s === 'new' ? 'New' : s === 'proposal' ? 'Sent' : STAGE_LABELS[s];
-          return (
-            <button key={s} type="button" role="tab" aria-label={`${s === 'new' ? 'New opportunities' : STAGE_LABELS[s]} ${count}`}
-              aria-selected={s === picked} className="board-pick-chip" onClick={() => onPick(s)}>
-              {glass.on && s === picked && <span aria-hidden data-glass-highlight="" />}
-              <span>{label}</span>
-              <span className="num">{count}</span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
   );
 }
 

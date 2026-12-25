@@ -1,3 +1,4 @@
+import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, FileText, Receipt, RotateCcw } from 'lucide-react';
 import { Button, type ButtonProps } from '@/components/ui/button';
@@ -185,5 +186,33 @@ export function CardPreview() {
         </Card>
       </div>
     </Section>
+  );
+}
+
+const boardExamples = [
+  { value: 'new', label: 'New', columnId: 'sample-new', records: ['Media room', 'Garden speakers'] },
+  { value: 'discovery', label: 'Discovery', columnId: 'sample-discovery', records: ['Kitchen audio'] },
+  { value: 'sent', label: 'Sent', columnId: 'sample-sent', records: [] },
+];
+
+export function BoardPreview() {
+  const [stage, setStage] = useState('new');
+  return (
+    <div className="mt-4 max-w-md">
+      <h3 className="mb-1 text-sm font-semibold">Board stages</h3>
+      <p className="mb-2 text-small text-ink-muted">Use the arrow keys to switch stages. Home and End jump to the first and last.</p>
+      <BoardStageTabs
+        layout="inline"
+        value={stage}
+        onSelect={setStage}
+        stages={boardExamples.map(item => ({ ...item, count: item.records.length }))}
+      />
+      {boardExamples.map(item => (
+        <div key={item.value} id={item.columnId} role="tabpanel" aria-label={item.label}
+          hidden={stage !== item.value} tabIndex={0} className="mt-2 text-sm text-ink">
+          {item.records.join(' · ') || 'No opportunities'}
+        </div>
+      ))}
+    </div>
   );
 }

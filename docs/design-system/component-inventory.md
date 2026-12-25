@@ -16,7 +16,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 
 | Family | JSX sites |
 | --- | ---: |
-| button | 562 |
+| button | 560 |
 | combobox | 7 |
 | dialog | 6 |
 | input | 56 |
@@ -46,7 +46,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | styled-select | 27 |
 | summary | 170 |
 | table | 34 |
-| tablist | 4 |
+| tablist | 2 |
 | textarea | 18 |
 
 ## Source locations
@@ -102,7 +102,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/crm/job.tsx](../../client/src/pages/crm/job.tsx) | button 2 |
 | [pages/crm/kickoff-dialog.tsx](../../client/src/pages/crm/kickoff-dialog.tsx) | select 3 |
 | [pages/crm/light-card.tsx](../../client/src/pages/crm/light-card.tsx) | local-Card 1 |
-| [pages/crm/pipeline.tsx](../../client/src/pages/crm/pipeline.tsx) | button 2, summary 1, tablist 1 |
+| [pages/crm/pipeline.tsx](../../client/src/pages/crm/pipeline.tsx) | button 1, summary 1 |
 | [pages/crm/report-controls.tsx](../../client/src/pages/crm/report-controls.tsx) | select 2, summary 1 |
 | [pages/crm/review.tsx](../../client/src/pages/crm/review.tsx) | input 1 |
 | [pages/crm/visit-dialogs.tsx](../../client/src/pages/crm/visit-dialogs.tsx) | button 1, select 5, summary 1 |
@@ -247,7 +247,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/proposals/pages/engineering/Observations.tsx](../../client/src/pages/proposals/pages/engineering/Observations.tsx) | native 2, select 1, summary 2, textarea 2 |
 | [pages/proposals/pages/engineering/ResearchUsage.tsx](../../client/src/pages/proposals/pages/engineering/ResearchUsage.tsx) | summary 1 |
 | [pages/proposals/pages/library/ProposalLibrary.tsx](../../client/src/pages/proposals/pages/library/ProposalLibrary.tsx) | table 1 |
-| [pages/proposals/pages/opportunities/Opportunities.tsx](../../client/src/pages/proposals/pages/opportunities/Opportunities.tsx) | button 4, combobox 1, listbox 1, table 1, tablist 1 |
+| [pages/proposals/pages/opportunities/Opportunities.tsx](../../client/src/pages/proposals/pages/opportunities/Opportunities.tsx) | button 3, combobox 1, listbox 1, table 1 |
 | [pages/proposals/pages/overview/Overview.tsx](../../client/src/pages/proposals/pages/overview/Overview.tsx) | table 1 |
 | [pages/proposals/pages/payments/Payments.tsx](../../client/src/pages/proposals/pages/payments/Payments.tsx) | table 1 |
 | [pages/proposals/pages/projects/ChangeOrders.tsx](../../client/src/pages/proposals/pages/projects/ChangeOrders.tsx) | native 1, table 1 |

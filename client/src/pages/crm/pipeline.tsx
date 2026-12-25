@@ -27,7 +27,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '../main';
-import { useTabStrip } from '@/components/page-chrome';
+import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { FilterSwitch, directoryFilters, filterBar } from '../grouped';
 import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type CustomerRow, type FollowUp, type Lead, type Paged, type Stage } from './common';
 
@@ -48,6 +48,7 @@ function PipelineBoard() {
   const level = useCrmLevel();
   const qc = useQueryClient();
   const { toast } = useToast();
+  const [compact, setCompact] = useState(false);
   const [owner, setOwner] = useState<'all' | 'me'>('all');
   const [status, setStatus] = useState<'open' | 'won' | 'lost'>('open');
   const [adding, setAdding] = useState(false);
@@ -80,7 +81,6 @@ function PipelineBoard() {
         ...(folded.length ? [{ id: 'other', label: 'Other stages', keys: folded }] : []),
       ];
   const picked = columns.find((c) => c.keys.includes(pick)) ?? columns[0];
-  const strip = useTabStrip(picked?.id);
   if (stagesError) return <><CrmNav top /><LoadError label="pipeline stages" error={stagesError} retry={() => void retryStages()} /></>;
   if (error) return <><CrmNav top /><LoadError label="leads" error={error} retry={() => void refetch()} /></>;
 
@@ -104,29 +104,38 @@ function PipelineBoard() {
       </div>
       {isLoading || stagesLoading ? <p role="status">Loading leads…</p> : <>
       {leads.length === 0 && <p className="mb-4 text-sm text-muted-foreground">No {status} leads{owner === 'me' ? ' of yours' : ''}.</p>}
-      <div ref={strip.ref} {...strip.attrs} className="tab-strip no-scrollbar -mx-4 mb-3 flex gap-2 overflow-x-auto px-4 md:hidden" role="tablist" aria-label="Stage" data-testid="stage-picker">
-        {columns.map((col) => {
-          const n = leads.filter((l) => col.keys.includes(l.stage)).length;
-          const on = col.id === picked?.id;
-          return (
-            <button
-              key={col.id} type="button" role="tab" aria-selected={on}
-              onClick={() => setPick(col.keys[0]!)}
-              className={cn('flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium', on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted')}
-              data-testid={`button-stage-pick-${col.id}`}
-            >
-              {col.label}<span className="tabular-nums opacity-80">{n}</span>
-            </button>
-          );
-        })}
-      </div>
+      {picked && (
+        <BoardStageTabs
+          layout="inline"
+          className="mb-3 md:hidden"
+          testId="stage-picker"
+          onVisibilityChange={setCompact}
+          value={picked.keys[0]}
+          onSelect={setPick}
+          stages={columns.map(col => ({
+            value: col.keys[0],
+            label: col.label,
+            count: leads.filter(l => col.keys.includes(l.stage)).length,
+            testId: 'button-stage-pick-' + col.id,
+            columnId: 'lead-stage-' + col.id,
+          }))}
+        />
+      )}
       <div className="flex gap-3 overflow-x-auto pb-4 max-md:overflow-visible" data-testid="board-pipeline">
         {columns.map((col) => {
           const inCol = leads.filter((l) => col.keys.includes(l.stage));
           const total = inCol.reduce((n, l) => n + (l.estimatedValueCents ?? 0), 0);
           const other = col.keys.length > 1;
           return (
-            <section key={col.id} className={cn('flex w-64 shrink-0 flex-col rounded-xl bg-surface-sunk/70 p-2 max-md:w-full max-md:bg-transparent max-md:p-0', col.id !== picked?.id && 'max-md:hidden')} data-testid={`column-${col.id}`} aria-label={col.label}>
+            <section
+              key={col.id}
+              id={'lead-stage-' + col.id}
+              role={compact ? 'tabpanel' : undefined}
+              tabIndex={compact && !inCol.length ? 0 : undefined}
+              className={cn('flex w-64 shrink-0 flex-col rounded-xl bg-surface-sunk/70 p-2 max-md:w-full max-md:bg-transparent max-md:p-0', col.id !== picked?.id && 'max-md:hidden')}
+              data-testid={`column-${col.id}`}
+              aria-label={col.label}
+            >
               <header className="mb-1.5 px-1">
                 <div className="flex items-center justify-between gap-2 text-small font-semibold text-ink-muted">
                   <span>{col.label}{col.optional && <span className="ml-1 text-xs font-normal text-muted-foreground">(optional)</span>}</span>
