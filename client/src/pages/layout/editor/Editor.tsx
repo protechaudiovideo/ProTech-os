@@ -9,6 +9,7 @@ import {
   RotateCw, Ruler, Scan, Spline, SquareDashed, Trash2, Undo2, Copy, Info, Maximize2, Minimize2, Grid2X2, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useSidebar } from '@/components/ui/sidebar';
 import { NoGlass } from '@/components/ui/glass';
@@ -128,10 +129,10 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             </span>
           </button>
           <SaveBadge state={saveState} readOnly={readOnly} compact />
-          <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-brand hover:bg-surface-sunk disabled:opacity-40" aria-label="Export PDF"
+          <Button type="button" variant="ghost" size="icon" className="shrink-0 text-brand disabled:opacity-40 [&_svg]:size-5" aria-label="Export PDF"
             disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export">
-            <Download className="size-5" />
-          </button>
+            <Download />
+          </Button>
         </header>
         {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
         <main className="relative min-h-0 flex-1">
@@ -161,6 +162,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     const close = () => setSheet(null);
     const drawing = ['room', 'cable', 'calibrate'].includes(tool.kind);
     const button = 'inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-sunk active:bg-brand-soft disabled:opacity-35';
+    const panelContent = 'mt-0 min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-2xl [&_input]:text-base! [&_textarea]:text-base!';
     const right = sheet === 'add' || sheet === 'details';
     return (
       <div className="relative flex h-full min-w-0 flex-col bg-surface-sunk" data-testid="layout-editor" data-layout="tablet">
@@ -197,7 +199,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 <div className="mx-1 h-5 w-px bg-line" />
               </>}
               <IconBtn label="Fit the plan" icon={Scan} onClick={fitPlan} testId="button-fit" />
-              {layersMenu(<button type="button" className={button} aria-label="Layers" data-testid="button-layers"><Eye className="size-5" /></button>)}
+              {layersMenu(<Button type="button" variant="ghost" size="icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
               <IconBtn label="Details and devices" icon={PanelRight} active={right} onClick={() => setSheet(right ? null : 'details')} testId="button-toggle-details" />
               <IconBtn label="Full screen" icon={Maximize2} onClick={() => { close(); setFullScreen(true); }} testId="button-fullscreen" />
               <TabletMore backHref={backHref} onExport={() => { close(); setExportOpen(true); }} canExport={!!floor} />
@@ -223,24 +225,31 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 </>
               )}
               {right && (
-                <aside aria-label="Details and devices" className="absolute inset-y-2 right-2 z-20 flex w-80 flex-col rounded-2xl border border-line bg-surface shadow-sheet" data-testid="tablet-panel">
-                  <div className="flex items-center gap-1 border-b border-line p-2">
-                    {!readOnly && <button type="button" className={cn(button, 'flex-1 text-sm font-semibold', sheet === 'add' && 'bg-brand-soft text-brand-ink')}
-                      aria-pressed={sheet === 'add'} onClick={() => setSheet('add')}>Devices</button>}
-                    <button type="button" className={cn(button, 'flex-1 text-sm font-semibold', sheet === 'details' && 'bg-brand-soft text-brand-ink')}
-                      aria-pressed={sheet === 'details'} onClick={() => setSheet('details')}>Details</button>
-                    <button type="button" className={button} aria-label="Close panel" onClick={close}><X className="size-5" /></button>
-                  </div>
-                  <div key={sheet} className="min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-2xl [&_input]:text-base! [&_textarea]:text-base!">
-                    {sheet === 'add' ? <div className="p-2"><Palette onGenerate={openGenerator} onPicked={close} /></div> : <Inspector />}
-                  </div>
-                </aside>
+                <Tabs asChild value={sheet} onValueChange={(tab) => setSheet(tab === 'add' ? 'add' : 'details')}>
+                  <aside aria-label="Details and devices" className="absolute inset-y-2 right-2 z-20 flex w-80 flex-col rounded-2xl border border-line bg-surface shadow-sheet" data-testid="tablet-panel">
+                    <div className="flex items-center gap-1 border-b border-line p-2">
+                      {readOnly ? <h2 className="flex-1 text-center text-sm font-semibold">Details</h2> : (
+                        <TabsList aria-label="Plan panel" className="h-11 flex-1 gap-1 p-0">
+                          <TabsTrigger value="add" className="h-11 flex-1">Devices</TabsTrigger>
+                          <TabsTrigger value="details" className="h-11 flex-1">Details</TabsTrigger>
+                        </TabsList>
+                      )}
+                      <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 [&_svg]:size-5" aria-label="Close panel" onClick={close}><X /></Button>
+                    </div>
+                    {readOnly ? <div className={panelContent}><Inspector /></div> : (
+                      <>
+                        <TabsContent value="add" className={panelContent}><div className="p-2"><Palette onGenerate={openGenerator} onPicked={close} /></div></TabsContent>
+                        <TabsContent value="details" className={panelContent}><Inspector /></TabsContent>
+                      </>
+                    )}
+                  </aside>
+                </Tabs>
               )}
               {!sheet && !readOnly && floor && (
-                <button type="button" className="absolute bottom-5 right-5 z-10 inline-flex h-12 items-center gap-1.5 rounded-full bg-brand px-5 text-[15px] font-semibold text-on-brand shadow-sheet active:scale-95"
+                <Button type="button" size="action" className="absolute bottom-5 right-5 z-10 h-12 px-5 active:scale-95 [&_svg]:size-5"
                   aria-label="Add a device" onClick={() => setSheet('add')} data-testid="button-tablet-add">
-                  <Plus className="size-5" /> Add
-                </button>
+                  <Plus /> Add
+                </Button>
               )}
               {!sheet && tool.kind !== 'place' && !drawing && <SelectionCard onDetails={() => setSheet('details')} />}
             </>
@@ -363,10 +372,10 @@ function LayerItems() {
 
 function IconBtn({ label, icon: Icon, onClick, disabled, active, testId }: { label: string; icon: ComponentType<{ className?: string }>; onClick: () => void; disabled?: boolean; active?: boolean; testId?: string }) {
   return (
-    <button type="button" title={label} aria-label={label} onClick={onClick} disabled={disabled} aria-pressed={active} data-testid={testId}
-      className={cn('inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-ink hover:bg-surface-sunk disabled:pointer-events-none disabled:opacity-35', active && 'bg-brand-soft text-brand-ink')}>
-      <Icon className="size-4" />
-    </button>
+    <Button type="button" variant="ghost" size="icon" title={label} aria-label={label} onClick={onClick} disabled={disabled} aria-pressed={active} data-testid={testId}
+      className={cn('size-8 shrink-0 text-ink disabled:opacity-35', active && 'bg-brand-soft text-brand-ink')}>
+      <Icon />
+    </Button>
   );
 }
 
@@ -498,7 +507,7 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
     ? [first.label, roomOf(first, doc.rooms)?.name ?? 'Not in a room', first.status === 'done' ? 'Installed' : null].filter(Boolean).join(' · ')
     : room ? 'Room' : cable ? 'Cable run' : '';
   const ids = devices.map((d) => d.id);
-  const act = 'inline-flex size-9 items-center justify-center rounded-lg text-ink active:bg-surface-sunk';
+  const act = 'text-ink active:bg-surface-sunk [&_svg]:size-[18px]';
   return (
     <div className="absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sheet" data-glass-off="" data-testid="card-selection">
       {def && <IconPreview def={def} size={26} />}
@@ -509,12 +518,12 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
       </button>
       {!readOnly && first && (
         <>
-          <button type="button" className={act} aria-label="Rotate 90°" onClick={() => ed.updateDevices(ids, (d) => { d.rot = (d.rot + 90) % 360; })} data-testid="button-card-rotate"><RotateCw className="size-[18px]" /></button>
-          <button type="button" className={act} aria-label="Duplicate" onClick={() => ed.duplicateSelection(floor ? baseIconPt(floor.widthPt, doc.iconScale) * 0.7 : 12)}><Copy className="size-[18px]" /></button>
+          <Button type="button" variant="ghost" size="icon" className={act} aria-label="Rotate 90°" onClick={() => ed.updateDevices(ids, (d) => { d.rot = (d.rot + 90) % 360; })} data-testid="button-card-rotate"><RotateCw /></Button>
+          <Button type="button" variant="ghost" size="icon" className={act} aria-label="Duplicate" onClick={() => ed.duplicateSelection(floor ? baseIconPt(floor.widthPt, doc.iconScale) * 0.7 : 12)}><Copy /></Button>
         </>
       )}
-      {!readOnly && <button type="button" className={cn(act, 'text-danger')} aria-label="Delete" onClick={() => ed.deleteSelection()} data-testid="button-card-delete"><Trash2 className="size-[18px]" /></button>}
-      <button type="button" className={act} aria-label="Details" onClick={onDetails} data-testid="button-card-details"><Info className="size-[18px]" /></button>
+      {!readOnly && <Button type="button" variant="ghost" size="icon" className={cn(act, 'text-danger')} aria-label="Delete" onClick={() => ed.deleteSelection()} data-testid="button-card-delete"><Trash2 /></Button>}
+      <Button type="button" variant="ghost" size="icon" className={act} aria-label="Details" onClick={onDetails} data-testid="button-card-details"><Info /></Button>
     </div>
   );
 }
@@ -524,7 +533,7 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
 function useKeyboard() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"],[role="listbox"]')) return;
+      if (e.defaultPrevented || (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable],[role="dialog"],[role="menu"],[role="listbox"]')) return;
       const st = getState();
       if (!st.doc) return;
       const mod = e.metaKey || e.ctrlKey;

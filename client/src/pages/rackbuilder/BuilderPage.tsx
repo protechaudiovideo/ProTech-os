@@ -327,9 +327,12 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     <div className="space-y-4">
       <TotalsGrid totals={totals} />
       <ChecksList checks={checks} onPick={(id) => { setFace(doc.devices.find(x => x.id === id)?.face ?? 'front'); setSelected(id); setSummaryOpen(false); }} />
-      {server.wiring.warnings.length > 0 && <button className="flex items-center gap-2 text-left text-sm text-amber-800 dark:text-amber-300" onClick={() => showWiring()}>
-        <AlertTriangle className="size-4 shrink-0" /> Review wiring and equipment ({server.wiring.warnings.length})
-      </button>}
+      {server.wiring.warnings.length > 0 && (
+        <Button type="button" variant="link" size="inline" tabIndex={0} className="flex max-w-full justify-start gap-2 text-left" onClick={() => showWiring()}>
+          <AlertTriangle className="text-warn" />
+          <span className="text-warn">Review wiring and equipment ({server.wiring.warnings.length})</span>
+        </Button>
+      )}
     </div>
   );
 
@@ -647,11 +650,20 @@ function ChecksList({ checks, onPick }: { checks: ReturnType<typeof rackChecks>;
               {c.ok ? <CheckCircle2 className="size-4 text-emerald-600" /> : <AlertTriangle className="size-4 text-amber-600" />}
               <span className="font-medium">{c.label}</span>
             </div>
-            {c.problems.map((p, i) => (
-              <button key={i} type="button" onClick={() => p.placementIds[0] && onPick(p.placementIds[0])} className="ml-6 block text-left text-xs text-amber-800 underline-offset-2 hover:underline dark:text-amber-300">
-                {p.message}
-              </button>
-            ))}
+            {c.problems.length > 0 && (
+              <div className="ml-6 flex flex-col items-start">
+                {c.problems.map((p, i) => {
+                  const placementId = p.placementIds.find(Boolean);
+                  if (!placementId) return <p key={i} className="text-small text-warn [overflow-wrap:anywhere]">{p.message}</p>;
+                  return (
+                    <Button key={i} type="button" variant="link" size="inline" tabIndex={0}
+                      className="max-w-full justify-start text-left" onClick={() => onPick(placementId)}>
+                      <span className="text-small font-medium text-warn">{p.message}</span>
+                    </Button>
+                  );
+                })}
+              </div>
+            )}
           </li>
         ))}
       </ul>

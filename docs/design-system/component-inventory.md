@@ -22,7 +22,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | Family | JSX sites |
 | --- | ---: |
 | adapter-field | 154 |
-| button | 256 |
+| button | 236 |
 | combobox | 8 |
 | dialog | 5 |
 | editor-material-name | 1 |
@@ -161,10 +161,9 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/layout/common.tsx](../../client/src/pages/layout/common.tsx) | button 1, kit-field 1 |
 | [pages/layout/editor/AutoGenerate.tsx](../../client/src/pages/layout/editor/AutoGenerate.tsx) | kit-field 1, styled-select 3 |
 | [pages/layout/editor/DraftSelection.tsx](../../client/src/pages/layout/editor/DraftSelection.tsx) | button 1, native 2, styled-select 1 |
-| [pages/layout/editor/Editor.tsx](../../client/src/pages/layout/editor/Editor.tsx) | button 22, native 1 |
+| [pages/layout/editor/Editor.tsx](../../client/src/pages/layout/editor/Editor.tsx) | button 11, native 1 |
 | [pages/layout/editor/FloorsPanel.tsx](../../client/src/pages/layout/editor/FloorsPanel.tsx) | button 5, kit-field 3, native 1 |
 | [pages/layout/editor/InspectorPanel.tsx](../../client/src/pages/layout/editor/InspectorPanel.tsx) | button 2, kit-field 9, native 3 |
-| [pages/layout/editor/PlanCanvas.tsx](../../client/src/pages/layout/editor/PlanCanvas.tsx) | button 3 |
 | [pages/layout/editor/WholeHome.tsx](../../client/src/pages/layout/editor/WholeHome.tsx) | native 1, styled-select 1, summary 1 |
 | [pages/layout/editor/dialogs.tsx](../../client/src/pages/layout/editor/dialogs.tsx) | kit-field 1 |
 | [pages/main.tsx](../../client/src/pages/main.tsx) | kit-field 1, summary 2 |
@@ -188,7 +187,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/onboarding/manage.tsx](../../client/src/pages/onboarding/manage.tsx) | kit-field 6, summary 1 |
 | [pages/onboarding/people.tsx](../../client/src/pages/onboarding/people.tsx) | kit-field 11, local-Field 1, native 2, styled-select 5, summary 2 |
 | [pages/onboarding/step.tsx](../../client/src/pages/onboarding/step.tsx) | button 1, kit-field 3, summary 1 |
-| [pages/origin/components/speaker-specs-popover.tsx](../../client/src/pages/origin/components/speaker-specs-popover.tsx) | button 2 |
 | [pages/origin/components/status-badge.tsx](../../client/src/pages/origin/components/status-badge.tsx) | local-StatusBadge 1 |
 | [pages/origin/dashboard.tsx](../../client/src/pages/origin/dashboard.tsx) | button 1, kit-field 1 |
 | [pages/origin/database.tsx](../../client/src/pages/origin/database.tsx) | kit-field 3, styled-select 1, table 2 |
@@ -208,7 +206,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/photos/components.tsx](../../client/src/pages/photos/components.tsx) | button 4, kit-field 2, native 2 |
 | [pages/photos/markup.tsx](../../client/src/pages/photos/markup.tsx) | button 14, kit-field 1 |
 | [pages/photos/projects.tsx](../../client/src/pages/photos/projects.tsx) | kit-field 1 |
-| [pages/photos/tabs.tsx](../../client/src/pages/photos/tabs.tsx) | button 1 |
 | [pages/photos/viewer.tsx](../../client/src/pages/photos/viewer.tsx) | button 10, kit-field 2 |
 | [pages/portal/AcceptAndSign.tsx](../../client/src/pages/portal/AcceptAndSign.tsx) | button 1, kit-field 1 |
 | [pages/portal/ChangeOrderPage.tsx](../../client/src/pages/portal/ChangeOrderPage.tsx) | kit-field 1 |
@@ -317,7 +314,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/purchasing/procurement.tsx](../../client/src/pages/purchasing/procurement.tsx) | kit-field 13, native 3, styled-select 1 |
 | [pages/purchasing/returns.tsx](../../client/src/pages/purchasing/returns.tsx) | button 1, kit-field 7, native 1, styled-select 3 |
 | [pages/purchasing/to-order.tsx](../../client/src/pages/purchasing/to-order.tsx) | button 1, kit-field 6, styled-select 3 |
-| [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | button 4, kit-field 2 |
+| [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | button 2, kit-field 2 |
 | [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 6, native 1, radiogroup 1, summary 3 |
 | [pages/rackbuilder/Elevation.tsx](../../client/src/pages/rackbuilder/Elevation.tsx) | button 3 |
 | [pages/rackbuilder/EquipmentArt.tsx](../../client/src/pages/rackbuilder/EquipmentArt.tsx) | styled-select 1, summary 1 |
@@ -335,7 +332,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/service/common.tsx](../../client/src/pages/service/common.tsx) | kit-field 1 |
 | [pages/service/plans.tsx](../../client/src/pages/service/plans.tsx) | kit-field 1, native 1, styled-select 3, summary 1 |
 | [pages/service/sites.tsx](../../client/src/pages/service/sites.tsx) | kit-field 7, native 1, styled-select 2, summary 3 |
-| [pages/settings-hub.tsx](../../client/src/pages/settings-hub.tsx) | button 1, kit-field 1 |
+| [pages/settings-hub.tsx](../../client/src/pages/settings-hub.tsx) | kit-field 1 |
 | [pages/sign/components/field-editor.tsx](../../client/src/pages/sign/components/field-editor.tsx) | kit-field 10 |
 | [pages/sign/components/signature-dialog.tsx](../../client/src/pages/sign/components/signature-dialog.tsx) | kit-field 1 |
 | [pages/sign/components/status-badge.tsx](../../client/src/pages/sign/components/status-badge.tsx) | local-StatusBadge 1 |

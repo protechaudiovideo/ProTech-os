@@ -1,8 +1,9 @@
 import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 import { ModuleTabs, PageHeader } from '@/components/page-chrome';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import {
   Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
@@ -124,6 +125,7 @@ export function SettingsHub() {
   const { user } = useAuth();
   const [, params] = useRoute('/settings/:group');
   const [search, setSearch] = useState('');
+  const searchField = useRef<HTMLInputElement>(null);
   if (!user) return null;
   const groups = settingsGroups(user);
   const current = groups.find(g => g.key === params?.group);
@@ -145,9 +147,13 @@ export function SettingsHub() {
     <PageTools search={
       <div className="relative flex min-w-0 flex-1 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-        <Input type="search" variant="embedded" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings"
+        <Input ref={searchField} type="search" variant="embedded" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings"
           value={search} onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"/>
-        {search && <button type="button" aria-label="Clear search" className="absolute right-0 grid size-9 place-items-center" onClick={() => setSearch('')}><X className="size-4" /></button>}
+        {search && <Button type="button" variant="ghost" size="icon" tabIndex={0} aria-label="Clear search"
+          className="absolute right-0 focus-visible:-outline-offset-3!"
+          onClick={() => { setSearch(''); searchField.current?.focus({ preventScroll: true }); }}>
+          <X aria-hidden />
+        </Button>}
       </div>
     } />
     <div className={cn('grid items-start gap-5', !current && !filtering && 'md:grid-cols-[17.5rem_minmax(0,1fr)]')}>

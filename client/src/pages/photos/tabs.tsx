@@ -1,6 +1,6 @@
 // The Photos tabs on the job page and the customer page (PHO-051, PHO-052).
 import { useState } from 'react';
-import { cn } from '@/lib/utils';
+import { Segmented } from '@/components/ds/segmented';
 import { PendingUploads, PhotoTimeline, TakePhotosButtons, TakePhotosDialogButton, useFacets, usePhotoAccess } from './components';
 
 export function JobPhotosTab({ jobId, jobName, customerId }: { jobId: string; jobName: string; customerId: string | null }) {
@@ -19,15 +19,10 @@ export function CustomerPhotosTab({ customerId, customerName }: { customerId: st
   const access = usePhotoAccess();
   const { data: facets } = useFacets(customerId);
   const [job, setJob] = useState<string>('all');
-  const chip = (key: string, label: string, count?: number) => (
-    <button
-      key={key} onClick={() => setJob(key)} aria-pressed={job === key}
-      className={cn('whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium touch:min-h-10', job === key ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk text-ink-muted hover:text-ink')}
-      data-testid={`filter-job-${key}`}
-    >
-      {label}{count != null ? <span className="ml-1 opacity-70">{count}</span> : null}
-    </button>
-  );
+  const option = (value: string, label: string, count?: number) => ({
+    value, label, count, testId: `filter-job-${value}`,
+    ariaLabel: count == null ? label : `${label}, ${count} ${count === 1 ? 'photo' : 'photos'}`,
+  });
   const total = (facets?.customers.find((c) => c.id === customerId)?.count) ?? undefined;
   const withJob = (facets?.jobs ?? []).reduce((s, j) => s + j.count, 0);
   return (
@@ -35,11 +30,16 @@ export function CustomerPhotosTab({ customerId, customerName }: { customerId: st
       {access.take && <div className="mb-3"><TakePhotosDialogButton customer={{ id: customerId, name: customerName }} /></div>}
       <PendingUploads customerId={customerId} />
       {!!facets?.jobs.length && (
-        <div className="no-scrollbar -mx-1 mb-3 flex gap-1.5 overflow-x-auto px-1 pb-1" data-testid="filter-photo-jobs">
-          {chip('all', 'All jobs', total)}
-          {facets.jobs.map((j) => chip(j.id, j.name, j.count))}
-          {total != null && total > withJob && chip('none', 'No job', total - withJob)}
-        </div>
+        <Segmented
+          aria-label="Filter photos by job" testId="filter-photo-jobs"
+          size="compact" fill={false} className="mb-3 flex w-fit [&>button]:min-h-6"
+          value={job} onChange={setJob}
+          options={[
+            option('all', 'All jobs', total),
+            ...facets.jobs.map((j) => option(j.id, j.name, j.count)),
+            ...(total != null && total > withJob ? [option('none', 'No job', total - withJob)] : []),
+          ]}
+        />
       )}
       <PhotoTimeline
         params={{ customerId, jobId: job !== 'all' && job !== 'none' ? job : undefined, noJob: job === 'none' ? '1' : undefined }}
