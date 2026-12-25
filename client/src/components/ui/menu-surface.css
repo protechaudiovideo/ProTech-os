@@ -16,7 +16,7 @@
   font-family: var(--app-font-sans, system-ui);
 }
 .dark [data-clear-menu]:is([role="menu"], [role="listbox"]) {
-  background-color: #29292c;
+  background-color: var(--menu-surface-dark);
   box-shadow: 0 10px 32px rgb(0 0 0 / .32), 0 2px 6px rgb(0 0 0 / .16);
 }
 [data-clear-menu] > .clear-menu-viewport {

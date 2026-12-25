@@ -8,6 +8,7 @@
   --control-pill: 999px;
   --field-multiline-radius: 16px;
   --field-focus: hsl(var(--foreground) / .60);
+  --menu-surface-dark: #29292c;
   --action-blue: #0079cc;
   --action-label: #fff;
   --control-face: hsl(var(--foreground) / .07);
@@ -183,6 +184,7 @@
   border-radius: var(--field-multiline-radius);
 }
 :root .kit-field::placeholder { color: hsl(var(--ink-muted)); opacity: 1; }
+:root :is(input, textarea, select).kit-field { scroll-margin-block: 6px; }
 :root .kit-field.font-mono {
   font-family: var(--font-mono, ui-monospace, monospace);
 }

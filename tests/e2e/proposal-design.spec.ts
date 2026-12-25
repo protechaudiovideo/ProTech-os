@@ -96,7 +96,10 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await expect(staff.getByRole('button',{name:'Next section'})).toBeVisible();
     await expect(staff.locator('[data-chapter]')).toHaveCount(1);
     await staff.getByRole('button',{name:'Contents', exact:true}).click();
-    await staff.getByRole('dialog').getByRole('button',{name:/Products/}).click();
+    const contents = staff.getByRole('dialog', { name: 'Proposal contents' });
+    await expect(contents).toHaveCSS('background-color', /^rgb\(/);
+    await expect(contents).toHaveCSS('backdrop-filter', 'none');
+    await contents.getByRole('button',{name:/Products/}).click();
     await expect(staff.getByTestId('card-included')).toBeVisible();
     await expect(staff.getByTestId('bar-accept')).toHaveCount(0);
     await staff.locator('[data-chapter] header img').evaluate((img: HTMLImageElement) => img.decode());
