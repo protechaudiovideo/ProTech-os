@@ -67,6 +67,83 @@ const owned = {
 const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
+  const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  it('orders prerequisites and handover chronologically and keeps the phone and access lessons separate', () => {
+    const p = draft(line('Entry', 'Video Doorbell'), line('Office', 'Alarm Panel'), line('Den', 'Apple TV 4K'));
+    p.labor = [task('alarm-training')];
+    const text =
+      'Video doorbell. Can our manager get the call too? Yeah, we’ll get you both set up. We’ll test the call. With seasonal staff we’ll show you how to add a user and remove them. We’ll check power and volume with the Apple remote. We’ll test it with everything off. If we have to open the wall we’ll check with you first.';
+    installationScope(p, text);
+    expect(p.scope).toContain('doorbell on both phones');
+    expect(p.scope).toContain('their own alarm access');
+    expect(p.scope).toContain('Starting with everything off');
+    expect(p.scope).toMatch(/^Before Installation[^]*Video Entry[^]*Testing and Handover/);
+    installationScope(p, text + ' One phone. Skip the users. No remote.');
+    expect(p.scope).not.toMatch(/both phones|own alarm access|Starting with everything off/);
+  });
+  it('keeps a retained recorder, staff practice and explicit privacy settings with the paid expansion', () => {
+    const p = draft(line('Office', 'PoE Camera'));
+    p.prewire = [route('Office', { status: 'others', endpoint: 'camera' })];
+    p.labor = [task('camera-training')];
+    const spoken =
+      'Keep our recorder. Leave audio off on all new cameras. Keep the card reader and computer screen out of frame. I’ll apply a privacy mask and verify playback.';
+    installationScope(p, spoken);
+    expect(p.scope).toContain('Others will provide the camera connections');
+    expect(p.scope).toMatch(/staff member.*save a clip/);
+    expect(p.scope).toContain('existing recorder');
+    expect(p.scope).toContain('card reader');
+    expect(p.scope).toContain('privacy mask');
+    expect(p.scope).toContain('saved clips are silent');
+    expect(p.scope).not.toContain('find and export');
+    p.labor = [];
+    installationScope(p, spoken + ' Remove the mask. Enable the audio. Include the card reader.');
+    expect(copy(p)).not.toMatch(/privacy mask|card reader|saved clips|staff member|existing recorder/);
+    installationScope(p, 'Maybe I’ll add a privacy mask and check playback. Leave audio off on all cameras?');
+    expect(copy(p)).not.toMatch(/privacy mask|saved clips/);
+    const parts = draft(line('Office', 'Camera mount'));
+    installationScope(parts, spoken);
+    expect(copy(parts)).not.toMatch(/privacy mask|staff member|card reader|saved clips/);
+  });
+  it('ties supplied display work to the provisional allowances and requires an agreed wired player', () => {
+    const p = draft(line('Kitchen', 'Tilt TV Mount'));
+    p.labor = [task('owned-screen'), task('owned-player')];
+    installationScope(p, 'Lounge TV.');
+    expect(p.scope).toMatch(/hanging your existing TV.*Apple TV 4K/);
+    p.labor = [];
+    installationScope(p, 'Lounge TV.');
+    expect(p.scope).not.toMatch(/hanging your existing TV|Apple TV/);
+    const q = draft(line('Den', 'Apple TV 4K', owned));
+    const spoken = 'Hardwire your Apple TV, use your cord. Sounds good.';
+    installationScope(q, spoken);
+    expect(q.scope).toContain('your existing Ethernet cable');
+    installationScope(q, spoken + ' Wi-Fi instead.');
+    expect(q.scope).not.toContain('your existing Ethernet cable');
+  });
+  it('keeps a retained switch, a separate handover and multiple work visits conditional', () => {
+    const p = draft(line('Office', 'Wireless Access Point'), line('Garage', 'Alarm Panel'));
+    p.labor = [task('alarm-training')];
+    const agreement = 'Keep the router and the eight-port switch. I’ll have both of you practice while we’re here.';
+    installationScope(p, agreement);
+    expect(p.scope).toContain('your router and eight-port switch');
+    expect(p.scope).toContain('each practice arming');
+    installationScope(p, agreement + ' Replace the switch. Only one of us will be here.');
+    expect(p.scope).not.toMatch(/your router and eight-port switch|each practice arming/);
+    const q = draft(
+      line('Closet', 'Rack'),
+      line('Closet', 'Network Router'),
+      line('Office', 'Ceiling Speaker'),
+      line('Theater', 'Projector'),
+    );
+    q.labor = [task('room-tuning')];
+    q.prewire = [route('Office')];
+    const schedule = 'We need the network and office working. We can save the theater for last.';
+    installationScope(q, schedule, [{ task: 'Cabling', newRuns: 1 }]);
+    expect(q.scope).toContain('rack, network and Office audio first');
+    expect(q.openQuestions.join(' ')).toContain('return visits');
+    expect(q.finished).toBe(false);
+    installationScope(q, schedule + ' Everything together.', [{ task: 'Cabling', newRuns: 1 }]);
+    expect(q.scope).not.toContain('Installation Schedule');
+  });
   it('keeps meaningful commissioning requests only for installed equipment and positive answers', () => {
     const p = draft(
       line('Lobby', 'Network Router'),
@@ -226,6 +303,7 @@ describe('installation scope after the estimate is reconciled', () => {
     p.labor = [{ key: 'task-audio-walk', description: 'Walk the listening areas', hours: 1, room: 'Pool', note: '' }];
     installationScope(p, 'Install outdoor audio.');
     expect(p.scope).toContain('outside this total');
+    expect(p.scope).toContain('If you defer the amplifier');
     expect(copy(p)).not.toMatch(/grouped playback|how to play music/);
   });
   it('names the purchased and existing speakers before explaining paired playback', () => {

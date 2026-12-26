@@ -1,4 +1,5 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { networkCamera } from './prewire';
 
 // These are provisional increments for work outside ordinary product setup.
 // Never infer time from the equipment value, people present, days on site,
@@ -268,6 +269,87 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
   });
   if (new Set(confirmed.map((r) => r.evidence)).size !== confirmed.length) return 0;
   return confirmed.reduce((n, r) => n + (r.locations ?? 0), 0);
+}
+
+// For an expansion, the recorder is intentionally absent from the sale.
+// Verify that it can take the new cameras and that the installer agreed to
+// supervise the requested staff exercise. A playback check alone is routine.
+function existingRecorderPractice(scope: string[], source: string[]) {
+  const recorder = /\b(?:recorder|nvr|unvr|recording capacity|(?:room|space|capacity) to record)\b/;
+  const available =
+    /\b(?:(?:room|space|capacity) to record|(?:spare|enough|available) recording (?:space|capacity)|(?:recorder|nvr|unvr) (?:has room|can (?:take|record)))\b/;
+  if (
+    [...scope, ...source].some(
+      (s) =>
+        recorder.test(s) &&
+        /\b(?:full|unavailable|offline|insufficient|failed|disconnected|broken|cannot|can't|unusable|out of space)\b/.test(
+          s,
+        ),
+    ) ||
+    !confirmed(
+      scope,
+      /\b(?:connect|use|reuse|add|link)\b.{0,55}\b(?:existing|current|retained|your)\b.{0,42}\b(?:recorder|nvr|unvr)\b/,
+      recorder,
+    ) ||
+    !confirmed(source, available, recorder) ||
+    !confirmed(
+      source,
+      /\b(?:we|i)(?:'ll| will) (?:get|put|connect|add|link)\b.{0,40}\b(?:your|the existing|the current)\b.{0,24}\b(?:recorder|nvr|unvr)\b/,
+      recorder,
+    )
+  )
+    return false;
+
+  const staff = /\b(?:staff|employees?|supervisors?|team|(?:shift |team )?leads?)\b/;
+  const practice =
+    /\b(?:find|locate|retrieve|go back|search)\b.{0,70}\b(?:export|save|download)\b.{0,22}\b(?:clips?|footage|video)\b/;
+  const phone = /\b(?:phones?|mobiles?|devices?)\b/;
+  const lesson = /\b(?:training|lesson|practice|clip export|walkthrough|clips?|footage|leads?|staff)\b/;
+  if (
+    !scope.some(
+      (s) =>
+        staff.test(s) &&
+        practice.test(s) &&
+        phone.test(s) &&
+        /\b(?:have|show|guide|teach|train|help)\b/.test(s) &&
+        !declined.test(s) &&
+        !speculative.test(s),
+    )
+  )
+    return false;
+  const request = source.findLastIndex(
+    (s) =>
+      staff.test(s) &&
+      practice.test(s) &&
+      /\b(?:can|could|will|would) you\b.{0,90}\b(?:show|teach|guide|train|walk)\b/.test(s) &&
+      s.endsWith('?') &&
+      !declined.test(s),
+  );
+  if (request < 0) return false;
+  const replies = source.slice(request + 1, request + 6);
+  const accepted = replies.findIndex(
+    (s) =>
+      !declined.test(s) &&
+      !speculative.test(s) &&
+      phone.test(s) &&
+      /\b(?:we|i)(?:'ll| will) (?:have|help|let|watch|guide)\b.{0,40}\b(?:each|both|staff|leads?|them|employees?)\b.{0,32}\b(?:try|find|practice|save|export)\b/.test(
+        s,
+      ),
+  );
+  if (accepted < 0 || replies.slice(0, accepted).some((s) => declined.test(s) || speculative.test(s))) return false;
+  const speaker = (i: number) =>
+    source
+      .slice(0, i + 1)
+      .findLast((s) => /^[^:]{1,35}:/.test(s))
+      ?.split(':')[0];
+  const responder = speaker(request + 1 + accepted);
+  if (responder && (otherParty.test(responder) || responder === speaker(request))) return false;
+  return ![...scope, ...source.slice(request + 1)].some(
+    (s) =>
+      (lesson.test(s) &&
+        (declined.test(s) || /\b(?:later|optional|postpone|next phase|cannot|can't|on their own time)\b/.test(s))) ||
+      /\b(?:cancel|skip|omit|forget|don't do) (?:it|this|that)\b|\b(?:never mind|hold off)\b/.test(s),
+  );
 }
 
 export function installationLabor(
@@ -783,10 +865,16 @@ export function installationLabor(
       !recent.some((t) => declined.test(t) && exportTopic.test(t))
     );
   };
+  const installedCamera = hardware.some(
+    (l) =>
+      networkCamera.test(l.name) &&
+      !/\b(?:junction|boxes|box|mount|bracket|cable|housing|cover|adapter|recorder|drive|license)s?\b/i.test(l.name),
+  );
   if (
-    has(/\b(?:nvr|network video recorder|unvr)\b/i) &&
-    confirmed(scope, clipHelp, exportTopic) &&
-    confirmed(source, clipHelp, exportTopic, agreedDemo)
+    (has(/\b(?:nvr|network video recorder|unvr)\b/i) &&
+      confirmed(scope, clipHelp, exportTopic) &&
+      confirmed(source, clipHelp, exportTopic, agreedDemo)) ||
+    (installedCamera && existingRecorderPractice(scope, source))
   )
     add(
       'camera-training',

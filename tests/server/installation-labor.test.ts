@@ -258,6 +258,46 @@ describe('agreed service work separate from catalog installation', () => {
     expect(installationLabor(p, agreed, 'Set up local recording.')).toHaveLength(0);
   });
 
+  it('includes one accepted staff clip exercise on a verified existing recorder and keeps camera hours intact', () => {
+    const p = quote(line('UniFi G6 Turret', 1), line('IP camera', 1), line('Camera junction box', 0));
+    const scope =
+      'Connect these views to the existing switch and video recorder. Have each lead find a recording by time and save a clip on their phone.';
+    const host = "Installer: You have room to record the new views. We'll put those on your recorder.";
+    const request =
+      'Client: Could you meet with my shift leads and show them how to go back to a particular time and save a clip?';
+    const reply =
+      "They have their logins. I can have them here after lunch. Installer: Absolutely. We'll have each of them try it on their phone.";
+    const spoken = [host, request, reply].join(' ');
+    const lessons = (text: string, work = scope) => installationLabor(p, text, work);
+    expect(lessons(spoken)).toMatchObject([{ key: 'camera-training', target: 0.5 }]);
+    expect(lessons(spoken + ' ' + request + ' ' + reply)).toHaveLength(1);
+    expect(p.lines.map((l) => l.laborHoursPerUnit)).toEqual([1, 1, 0]);
+    for (const text of [
+      host + ' ' + request,
+      host + ' ' + reply,
+      request + ' ' + reply,
+      spoken.replace('room to record', 'no room to record'),
+      spoken.replace('room to record', 'available space for'),
+      spoken + ' The recorder is full.',
+      spoken + ' The NVR is offline.',
+      spoken + ' We cannot do staff training.',
+      spoken.replace('your recorder', 'a new recorder'),
+      spoken.replace('Installer: Absolutely.', 'Client: Absolutely.'),
+      spoken.replace('Installer: Absolutely.', 'Installer: Maybe later.'),
+      spoken.replace('Installer: Absolutely.', 'Installer: Can we change the subject?'),
+      spoken.replace('They have their logins.', 'One. Two. Three. Four. Five.'),
+      spoken + ' Cancel the training.',
+      spoken + ' No clip export.',
+      spoken + ' The owner will train the staff.',
+      spoken + ' We cannot use the recorder. No recording capacity.',
+    ])
+      expect(lessons(text), text).toEqual([]);
+    expect(lessons(spoken, 'Connect the cameras to the existing recorder and check playback.')).toEqual([]);
+    expect(lessons(spoken, scope.replace('existing', 'proposed'))).toEqual([]);
+    expect(lessons(spoken, scope + ' Training by others.')).toEqual([]);
+    expect(installationLabor(quote(line('Camera junction box')), spoken, scope)).toEqual([]);
+  });
+
   it('protects a moved customer display without a second mount or equipment charge', () => {
     const television = {
       ...line('65-inch TV'),

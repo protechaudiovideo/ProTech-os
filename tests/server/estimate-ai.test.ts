@@ -127,6 +127,35 @@ describe('ProTech Estimating', () => {
     expect(plan.finished).toBe(false);
   });
 
+  it.each([
+    ['in-wall', 'keep the four overhead', '', 1],
+    ['in-wall', 'keep the two side speakers', '', 0],
+    ['in-wall', 'keep the four overhead and the side pair', '', 0],
+    ['in-wall', 'keep the four overhead', 'Actually, leave those out.', 0],
+    ['in-wall', 'keep the four overhead', 'We own the side speakers.', 0],
+    ['in-wall', 'keep the four overhead', 'The side speakers are owner supplied.', 0],
+    ['in-wall', 'keep the four overhead', 'Make the side speakers optional.', 0],
+    ['ceiling', 'keep the four overhead', '', 0],
+  ] as const)('separates speaker layout from ownership — %s, %s, %s', async (type, keep, hold, expected) => {
+    const pair = { ...equipment, name: 'Studio Array ' + type + ' speakers (Pair)', model: 'Array S-85 (Pair)' };
+    const layout = "The way you've got it laid out, we can do a seven speaker setup and then " + keep + '.';
+    const decision = "For the sides we'll do the pair of the Array eighty-fives.";
+    const citations = [decision, layout, ...(hold ? [hold] : [])];
+    const options = fixture({ ...draft, items: [{ ...item, citations, quantity: 1,
+      basis: 'recommendation', reason: 'One pair for the sides.' }] }, [pair]);
+    options.transcript = citations.join('\n');
+    const { plan, evidence } = await estimateAI(options);
+    expect(plan.lines).toHaveLength(expected);
+    if (expected) {
+      expect(plan.lines[0]).toMatchObject({ productId: pair.id, quantity: 1, priceCents: pair.priceCents });
+      expect(evidence[0].quote).toEqual(decision);
+      const wrong = fixture({ ...draft, items: [{ ...item, citations, quantity: 1, basis: 'recommendation',
+        reason: 'One pair for the sides.' }] }, [{ ...pair, model:'Array S-65 (Pair)' }]);
+      wrong.transcript = options.transcript;
+      expect((await estimateAI(wrong)).plan.lines).toHaveLength(0);
+    }
+  });
+
   it('does not substitute a Halo Touch or a white turret during specialty recovery', async () => {
     const touch = { ...equipment, id: 'touch', manufacturer: 'Control4', name: 'Halo Touch Black', model: 'Halo Touch', sku: 'C4-HALO-TS-BL' };
     const turret = { ...equipment, id: 'turret', manufacturer: 'UniFi', name: 'G6 Turret White', model: 'G6 Turret', sku: 'UVC-G6-Turret-W' };

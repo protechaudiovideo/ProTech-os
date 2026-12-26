@@ -8,7 +8,7 @@ const list = new Intl.ListFormat('en', { type: 'conjunction' });
 
 // Only shorten known, recurring checks. A new warning (including a failed
 // engineering calculation) must retain the original finding and next step.
-function recurringWarning(q: string) {
+function recurringWarning(q: string, supplied: Set<string>) {
   const count =
     /^Check requested (.+?)\. The consultation indicates (\d+) or more and the estimate lists (\d+)\. (Verify units and package sizes\.|Confirm whether the video doorbell is one of those views or an additional device\.)$/.exec(
       q,
@@ -50,9 +50,18 @@ function recurringWarning(q: string) {
   )
     return 'mount hardware and clearance';
   if (q === 'Identify the router or confirm an existing gateway covers this network.') return 'gateway';
+  if (
+    supplied.has('recorder') &&
+    q ===
+      'Identify the UniFi Protect recording host and verify camera capacity, retention and storage. Check for an existing recorder first.'
+  )
+    return 'the current or supplied recorder’s model, UniFi Protect compatibility, camera capacity, storage and retention';
   const power =
     /^Confirm switching, uplinks and power for (\d+) potential wired endpoints\. Check ports and PoE budget\.$/.exec(q);
-  if (power) return 'ports and PoE for ' + power[1] + ' possible ' + (power[1] === '1' ? 'device' : 'devices');
+  if (power) {
+    const equipment = supplied.has('switch') ? 'spare switch ports, uplink and PoE budget' : 'ports and PoE';
+    return equipment + ' for ' + power[1] + ' possible ' + (power[1] === '1' ? 'device' : 'devices');
+  }
   if (q === 'Confirm the equipment rack, usable depth, mounting style and expansion space.')
     return 'rack fit and capacity';
   if (q === 'Confirm the requested additional control location, compatibility and power.')
@@ -140,6 +149,42 @@ function siteRequest(q: string) {
     ].join(' ');
   }
   return q;
+}
+
+// A correction can ask for the same supplied equipment again, omitting
+// the room and the reason for the check. Merge only matching model requests.
+// Keep any other dimensions, safety conditions and approval decisions intact.
+function suppliedModels(decisions: Set<string>, measurements: Set<string>) {
+  const detail =
+    /^What are the (?:exact )?model numbers (?:of|for) the existing ((\d{2,3})[ -]inch (?:[\p{L}-]+ ){0,3}(?:TV|television)) and the (?:family|client|owner|customer)['’]s ((?:spare|existing) (?:Apple TV(?: 4K)?|Roku(?: Ultra)?|streaming player)) so the TV mounting and player setup labor can be matched to the supplied equipment\?$/iu;
+  const simple =
+    /^Which (\d{2,3})[ -]inch (?:TV|television) and (?:the )?((?:spare|existing) (?:Apple TV(?: 4K)?|Roku(?: Ultra)?|streaming player)) models? (?:will|can) (?:the )?(?:family|client|owner|customer|you) (?:supply|provide) for mounting and setup\?$/i;
+  const modelCheck =
+    'Verify supplied equipment models, mounting compatibility and provisional setup time before approval.';
+  const requests = [...decisions, ...measurements];
+  const details = requests.map((q) => detail.exec(q)).filter(Boolean);
+  if (details.length !== 1) return;
+  const full = details[0]!;
+  const repeat = requests.find((q) => {
+    const brief = simple.exec(q);
+    return brief && brief[1] === full[2] && brief[2].toLowerCase() === full[3].toLowerCase();
+  });
+  if (!repeat) return;
+  for (const group of [decisions, measurements]) {
+    group.delete(repeat);
+    group.delete(full[0]);
+  }
+  const hold = decisions.delete(modelCheck);
+  decisions.add(
+    'Confirm the exact models of the existing ' +
+      full[1] +
+      ' and ' +
+      full[3] +
+      '. ' +
+      (hold
+        ? 'Check mount compatibility and provisional setup labor before approval.'
+        : 'Check mounting and player setup labor against the supplied models.'),
+  );
 }
 
 // A correction can repeat the same access question with an additional
@@ -240,6 +285,36 @@ function possibleOverlap(report: EstimateReport, pending: Set<string>) {
     : '';
 }
 
+// A priced pair may already cover a search expressed as two singles. Do
+// not equate the model numbers, close the search or add another pair.
+function speakerPackChecks(report: EstimateReport) {
+  const prompts = new Set<string>();
+  for (const product of report.pendingProducts ?? []) {
+    if (!product.room?.trim() || product.quantity !== 2) continue;
+    const speaker = /^Origin Acoustics Composer C(?:IW)?(\d{2,3}) in[ -]wall speakers?$/i.exec(product.name);
+    if (!speaker) continue;
+    const sku = 'CIW' + speaker[1];
+    const pair = report.items.find(
+      (item) =>
+        item.sku.toUpperCase() === sku &&
+        item.room.trim().toLowerCase() === product.room!.trim().toLowerCase() &&
+        !item.clientSupplied &&
+        item.equipmentCents > 0 &&
+        item.quantity === 1 &&
+        /\bOrigin Acoustics Composer in[ -]wall speakers?\b.*\bpair\b/i.test(item.name),
+    );
+    if (pair)
+      prompts.add(
+        'Check whether the priced ' +
+          sku +
+          ' pair in ' +
+          pair.room +
+          ' covers the two pending in-wall speakers before sourcing another pair.',
+      );
+  }
+  return [...prompts];
+}
+
 // Group short repeated findings, breaking only between complete issues.
 function warningLines(topics: Set<string>) {
   const lines: string[] = [];
@@ -258,6 +333,31 @@ function warningLines(topics: Set<string>) {
 function named(items: Set<string>, plural: string) {
   const names = list.format(items);
   return names.length > 115 && items.size > 1 ? items.size + ' ' + plural + ' in the estimate' : names;
+}
+
+// A handoff check is appropriate only when every route is explicitly
+// supplied by others. Any unknown or billable route keeps the original hold.
+function wiringHandoff(plan: DraftPlan) {
+  const routes = plan.prewire ?? [];
+  if (
+    !routes.length ||
+    routes.some(
+      (r) =>
+        r.status !== 'others' ||
+        r.provisional ||
+        r.cuts ||
+        r.transition ||
+        r.access === 'blocked' ||
+        !r.room ||
+        !r.evidence,
+    )
+  )
+    return '';
+  const runs = routes.every((r) => r.locations && r.cablesPerLocation)
+    ? routes.reduce((n, r) => n + r.locations! * r.cablesPerLocation!, 0)
+    : 0;
+  const counts = runs ? 'the ' + runs + ' cable run' + (runs === 1 ? '' : 's') : 'cable counts by location';
+  return counts + ', site access and handoff tests with the separate installer';
 }
 
 /**
@@ -299,6 +399,16 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     !!completeness?.wiring?.runs &&
     review.has(laborOnly) &&
     warnings.has(noEquipment);
+  // The design compiler emits these reminders only for retained equipment
+  // or separate suppliers. Neither establishes a verified model or capacity.
+  const supplied = new Set<string>();
+  for (const item of review) {
+    const match =
+      /^Verify existing or separately supplied (switch|recorder) in .+ and any contracted installation labor\.$/.exec(
+        item,
+      );
+    if (match) supplied.add(match[1]);
+  }
 
   for (const q of warnings) {
     if (wireOnly && q === noEquipment) {
@@ -307,7 +417,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       );
       continue;
     }
-    const topic = recurringWarning(q);
+    const topic = recurringWarning(q, supplied);
     if (topic) criticalTopics.add(topic);
     else result.add('Critical · ' + q);
   }
@@ -400,7 +510,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     }
   }
 
-  const products: string[] = [];
+  const products: string[] = speakerPackChecks(report);
   const overlap = possibleOverlap(report, pending);
   if (overlap) products.push(overlap);
   if (pending.size)
@@ -413,10 +523,22 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     );
   if (equipment.size) products.push('Check omissions in ' + named(equipment, 'omitted lines') + '.');
   const productReview = products.join(' ');
+  suppliedModels(decisions, measurements);
   const requests = mergeDecisions(decisions, entry);
   if (plans && requests.some((q) => /\b(?:floor|scaled)\b.*\bplans?\b/i.test(q))) plans = '';
   let routes = '';
-  if (wiring || unpriced || plans) {
+  const handoff =
+    (wiring ||
+      [...review].some(
+        (q) => wiringReminder.test(q) || /^Verify existing or separately supplied dataWire in /.test(q),
+      )) &&
+    !unpriced &&
+    !completeness?.wiring?.runs &&
+    !wiring.startsWith('Provisional') &&
+    wiringHandoff(plan);
+  if (handoff) {
+    routes = (wiring || 'Wiring by others') + ' · Confirm ' + (plans ? plans + ' and ' : '') + handoff + '.';
+  } else if (wiring || unpriced || plans) {
     const label = unpriced ? 'Unpriced wiring' + wiring.replace(/^(?:Provisional wiring|Wiring)/, '') : wiring;
     const scope = [plans, ...(wiring || unpriced ? ['access', 'cable counts', 'who pulls each run'] : [])].filter(
       Boolean,

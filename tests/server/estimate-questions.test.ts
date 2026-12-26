@@ -296,3 +296,110 @@ it('explains missing wiring materials once while preserving the exact cut footag
   report.completeness!.wiring.runs = 0;
   expect(ownerConfirmations(plan, report, [scope, cut])).toContain(finding);
 });
+
+it('asks once for the same supplied display and player while keeping the labor and fit decision', () => {
+  const { plan, report } = fixture();
+  const main =
+    'What are the model numbers of the existing 65-inch loft TV and the owner’s spare Apple TV 4K so the TV mounting and player setup labor can be matched to the supplied equipment?';
+  const repeated = 'Which 65-inch TV and spare Apple TV 4K models will the owner supply for mounting and setup?';
+  const hold =
+    'Design review · Verify supplied equipment models, mounting compatibility and provisional setup time before approval.';
+  const risk = 'Critical · Confirm the TV wall supports the intended load.';
+  const questions = [main, hold, repeated + ' Confirm the mounting clearance.', risk];
+  const before = structuredClone(questions);
+  const summary = ownerConfirmations(plan, report, questions);
+  expect(summary.filter((q) => q.includes('Apple TV'))).toHaveLength(1);
+  expect(summary.join(' ')).toMatch(/65-inch loft TV.*mount compatibility and provisional setup labor before approval/);
+  expect(summary).toContain(risk);
+  expect(questions).toEqual(before);
+  for (const other of [
+    repeated.replace('65', '75'),
+    repeated.replace('4K', 'HD'),
+    repeated + ' Confirm written permission before drilling.',
+  ]) {
+    expect(ownerConfirmations(plan, report, [main, other])).toContain(other);
+  }
+  expect(ownerConfirmations(plan, report, [main, main.replace('loft', 'office'), repeated])).toContain(repeated);
+});
+
+it('keeps storage, power and handoff checks when a separate installer owns all runs', () => {
+  const { plan, report } = fixture();
+  plan.prewire = ['West', 'East'].map((room) => ({
+    room,
+    status: 'others',
+    endpoint: 'camera',
+    locations: 1,
+    cablesPerLocation: 1,
+    path: '',
+    access: 'unknown',
+    cuts: false,
+    transition: false,
+    evidence: 'private passage',
+  }));
+  const recorder =
+    'Critical · Identify the UniFi Protect recording host and verify camera capacity, retention and storage. Check for an existing recorder first.';
+  const power =
+    'Critical · Confirm switching, uplinks and power for 2 potential wired endpoints. Check ports and PoE budget.';
+  const route = 'Confirm wiring routes, new cable counts and access conditions against the consultation.';
+  const supplied = ['recorder', 'switch'].map(
+    (type) => 'Verify existing or separately supplied ' + type + ' in IT room and any contracted installation labor.',
+  );
+  const full = [power, recorder, ...supplied, route];
+  const before = structuredClone({ plan, report, full });
+  const summary = ownerConfirmations(plan, report, full).join(' ');
+  expect(summary).toMatch(
+    /Critical.*switch ports.*uplink.*PoE.*2 possible devices.*recorder.*UniFi Protect.*camera capacity, storage and retention/,
+  );
+  expect(summary).toMatch(/2 cable runs.*handoff tests/);
+  expect(summary).not.toMatch(/Identify the UniFi|who pulls|private/);
+  expect({ plan, report, full }).toEqual(before);
+  expect(ownerConfirmations(plan, report, [power, recorder])).toContain(recorder);
+  const changed = recorder + ' Confirm insurer sign-off before commissioning.';
+  expect(ownerConfirmations(plan, report, [...full, changed])).toContain(changed);
+  for (const status of ['unknown', 'new'] as const) {
+    plan.prewire[0].status = status;
+    expect(ownerConfirmations(plan, report, full).join(' ')).toContain('who pulls');
+  }
+});
+
+it('cautions about a priced speaker pair only for the same family, location and quantity', () => {
+  const { plan, report } = fixture();
+  const search = {
+    room: 'Office',
+    name: 'Origin Acoustics Composer C65 in-wall speaker',
+    quantity: 2,
+    query: 'C65',
+    status: 'needs_match' as const,
+  };
+  const item = {
+    name: 'Origin Acoustics Composer In-Wall Speakers (Pair)',
+    sku: 'CIW65',
+    quantity: 1,
+    room: 'Office',
+    equipmentCents: 100,
+    hours: 1,
+    evidence: 'private',
+  };
+  report.pendingProducts = [search];
+  report.items = [item];
+  const before = structuredClone({ plan, report });
+  const text = () => ownerConfirmations(plan, report, []).join(' ');
+  expect(text()).toMatch(/priced CIW65 pair in Office.*before sourcing.*availability and price/);
+  expect({ plan, report }).toEqual(before);
+  for (const override of [
+    { room: 'Lobby' },
+    { name: 'Different speaker pair' },
+    { sku: 'CIW67' },
+    { quantity: 2 },
+    { equipmentCents: 0 },
+    { clientSupplied: true as const },
+  ]) {
+    report.items = [{ ...item, ...override }];
+    expect(text()).not.toContain('before sourcing');
+  }
+  report.items = [item];
+  for (const override of [{ room: '' }, { quantity: 1 }, { name: 'Origin Acoustics Composer C67 in-wall speaker' }]) {
+    report.pendingProducts = [{ ...search, ...override }];
+    expect(text()).not.toContain('before sourcing');
+  }
+});

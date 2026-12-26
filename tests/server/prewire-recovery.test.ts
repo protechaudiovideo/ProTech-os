@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { completeRoutes, verifyPrewire } from '../../server/proposals/consultations/prewire-extraction';
+import { compileDesign, type Requirement } from '../../server/proposals/consultations/design';
 import { estimateLabor } from '../../server/proposals/consultations/estimate-labor';
 import { estimateCompleteness } from '../../server/proposals/consultations/estimate-completeness';
 
@@ -34,6 +35,86 @@ function assess(
   });
   return { plan, prewire, tasks, summary };
 }
+
+function delegated() {
+  const text = [
+    'We need a camera at the gallery.',
+    'Put the other one by the lobby.',
+    'Our electrician is here this week.',
+    'She has agreed to pull the network lines.',
+    'She is handling the entire wiring job.',
+    'One run to each of those two locations.',
+  ];
+  const routes: Parameters<typeof verifyPrewire>[0] = ['Gallery', 'Lobby'].map((room, i) => ({
+    room,
+    endpoint: 'camera',
+    status: 'others',
+    locations: 1,
+    cablesPerLocation: 1,
+    access: 'unknown',
+    transition: false,
+    path: '',
+    cuts: false,
+    evidence: text[5],
+    cites: [i + 1, 3, 4, 5, 6],
+  }));
+  const wires: Requirement[] = routes.map((r) => ({
+    room: r.room,
+    role: 'dataWire',
+    state: 'others',
+    model: '',
+    quantity: 1,
+    cites: r.cites!,
+    anchor: 'network lines',
+  }));
+  return { text, routes, wires };
+}
+
+it.each(['pronoun', 'direct'])('keeps one delegated route per network camera with %s trade assignment', (kind) => {
+  const { text, routes, wires } = delegated();
+  if (kind === 'direct') text[3] = 'Our electrician will pull the network lines.';
+  const { plan, summary } = assess(text, routes, wires);
+  expect(summary.wiring).toMatchObject({ runs: 0, unresolved: 0, crewHours: 0, bulkCable: false });
+  expect(plan.openQuestions).toEqual([]);
+  compileDesign(plan, wires, [], text.join(' '), [], []);
+  expect(plan.prewire).toEqual(routes.map(({ cites: _, ...row }) => row));
+  expect(plan.lines).toEqual([]);
+});
+
+it.each([
+  [2, 'Our neighbor is here this week.'],
+  [3, 'She might pull the network lines.'],
+  [3, 'We will run the network lines.'],
+  [3, 'Our builder asked if we will run the network lines.'],
+  [3, "I don't know whether the builder will run the network lines."],
+  [4, 'She is handling the lighting.'],
+  [4, 'We are handling the whole wiring job.'],
+  [4, 'He is handling the whole wiring job.'],
+  [5, 'One run to each of those three locations.'],
+  [6, "The electrician can't pull the network lines."],
+  [6, 'We will run the cables instead.'],
+  [6, "I'll pull those camera drops myself."],
+] as const)('holds an unconfirmed takeover at turn %i, %s', (n, replacement) => {
+  const { text, routes, wires } = delegated();
+  text[n] = replacement;
+  for (const r of routes) r.evidence = text[5];
+  const { prewire, summary } = assess(text, routes, wires);
+  expect(prewire.filter((r) => r.status === 'unknown')).toHaveLength(2);
+  expect(summary.wiring).toMatchObject({ runs: 0, crewHours: 0 });
+});
+
+it('keeps uncertainty for a second feed and rejects mismatched or ungrounded evidence', () => {
+  const { text, routes, wires } = delegated();
+  const extra = 'We might want a second wire for the checkout counter.';
+  const unknown = { ...routes[0], endpoint: 'data' as const, status: 'unknown' as const, evidence: extra, cites: [7] };
+  const first = assess([...text, extra], [...routes, unknown], wires);
+  expect(first.summary.wiring).toMatchObject({ runs: 0, unresolved: 1, crewHours: 0 });
+  expect(first.prewire.map((r) => r.status)).toEqual(['others', 'others', 'unknown']);
+  for (const mismatch of [{ quantity: 2 }, { cites: [1, 3, 5, 6] }, { room: 'Den' }, { state: 'include' }]) {
+    const { summary } = assess(text, routes, [{ ...wires[0], ...mismatch }, wires[1]]);
+    expect(summary.wiring).toMatchObject({ runs: 0, unresolved: 2 });
+  }
+});
 
 const shared = [
   'I need the gallery wired before drywall.',

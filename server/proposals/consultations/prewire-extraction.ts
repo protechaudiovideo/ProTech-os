@@ -383,6 +383,84 @@ function groupedRoutes(rows: Reading[], transcript: string[]) {
 
 type Source = NonNullable<ReturnType<typeof locate>>;
 
+// A trade can accept the entire network rough-in, followed by "one run
+// to each of those locations". Resolve only the exact set of delegated
+// rows. A second feed or unresolved route in a room keeps its own status.
+function delegatedDrops(rows: Reading[], transcript: string[], raw: string[], requirements: WireRequirement[]) {
+  const accepted = new Set<Reading>();
+  const groups = new Map<string, Reading[]>();
+  for (const r of rows) {
+    if (r.status !== 'others' || !['camera', 'ap', 'data'].includes(r.endpoint)) continue;
+    const group = groups.get(r.evidence) ?? [];
+    group.push(r);
+    groups.set(r.evidence, group);
+  }
+  const unsafe =
+    /\?|\b(?:if|unless|whether|unsure|not|never|(?:won|can|don|didn|isn|wouldn)['’]t|could|might|would|maybe|no|instead|extra|another|optional|previous|example|later|except|additional|separate|but|used to|our last|other job)\b/i;
+  const trade = /\b(?:electrician|cabling contractor|network contractor|builder)\b/i;
+  const ownership =
+    /(?:['’]s|['’]ve| has| have)? (?:already )?(?:agreed to|will|is going to|are going to) (?:pull|run|install) (?:all )?(?:the )?(?:network|data|cat ?(?:6|six)|ethernet) (?:lines?|drops?|cables?|wires?|runs?)\b/i;
+  const direct = new RegExp(trade.source + ownership.source, 'i');
+  const pronoun = new RegExp('^(he|she|they)' + ownership.source, 'i');
+  const fullJob =
+    /\b(he|she|they)(?:['’]s|['’]re| is| are) (?:taking care of|handling|doing) (?:the )?(?:whole|entire) (?:wire|wiring|cable|cabling) job\b/i;
+  const transferred =
+    /\b(?:instead|cancel\w*|(?:can|won|isn|don)['’]t|not|changed|unable|(?:(?:we|i)(?:['’]ll| will)|protech|you) (?:pull|run|install)|we(?:['’]re| are) (?:handling|doing|taking care of))\b/i;
+  const count = new RegExp(
+    '\\b(?:one|1) (?:network |data )?(?:run|line|wire|cable|drop) (?:to |for )?each of (?:those |these |the |all )*' +
+      quantity +
+      ' (?:spots|locations|cameras|access points|positions|desks)\\b',
+    'i',
+  );
+  for (const [evidence, group] of groups) {
+    const total = count.exec(evidence);
+    if (!total || countValue(total[1]) !== group.length || group.length < 2) continue;
+    const at = transcript.findIndex((s) => s.includes(evidence));
+    if (at < 0 || unsafe.test(transcript[at]) || raw.some((s, i) => i !== at && s.includes(evidence))) continue;
+    // Require a shared source for the location count, network assignment
+    // and responsible trade. A bare pronoun or a vendor on site is insufficient.
+    const cited = (i: number) => group.every((r) => r.cites?.includes(i + 1));
+    const work = transcript.findLastIndex(
+      (s, i) => i < at && i >= at - 6 && cited(i) && !unsafe.test(s) && (direct.test(s) || pronoun.test(speech(s))),
+    );
+    if (work < 0 || !cited(at) || conditionalLead(raw, work)) continue;
+    if (!direct.test(transcript[work])) {
+      const prior = transcript[work - 1];
+      const actor = pronoun.exec(speech(transcript[work]))?.[1].toLowerCase();
+      if (!actor || !prior || !cited(work - 1) || !trade.test(prior) || unsafe.test(prior)) continue;
+      const affirmed = transcript.slice(work + 1, at).some((s, offset) =>
+        cited(work + 1 + offset) && !unsafe.test(s) && fullJob.exec(s)?.[1].toLowerCase() === actor,
+      );
+      if (!affirmed) continue;
+    }
+    const conflict = raw.slice(work + 1).some((s) =>
+      /\b(?:wires?|wiring|cables?|drops?|runs?|network lines?|pull|electrician|contractor|builder)\b/i.test(s) &&
+      (withdrawal.test(s) || transferred.test(s)),
+    );
+    if (conflict) continue;
+    const grounded = group.every((row) => {
+      if (row.locations !== 1 || row.cablesPerLocation !== 1 || row.path || row.endpoint !== group[0].endpoint)
+        return false;
+      const wires = requirements.filter(
+        (r) => r.role === 'dataWire' && sameRoom(r.room, row.room) && r.cites.includes(at + 1),
+      );
+      const wire = wires[0];
+      if (wires.length !== 1 || wire.state !== 'others' || wire.quantity !== 1 || !wire.cites.includes(work + 1))
+        return false;
+      const names = roomWords(row.room).filter(
+        (word) => !group.some((o) => o !== row && roomWords(o.room).includes(word)),
+      );
+      const cites = row.cites ?? [];
+      return (
+        [...cites, ...wire.cites].every((n) => !!transcript[n - 1]) &&
+        wire.cites.some((n) => cites.includes(n) && roomWords(transcript[n - 1]).some((word) => names.includes(word)))
+      );
+    });
+    if (grounded) for (const row of group) accepted.add(row);
+  }
+  return accepted;
+}
+
 // The reader supplies a hypothesis and verbatim grounding. Recover a route
 // across turns only when the physical wire, the count, and a decision to do
 // that work are independently supported. Preserve uncertain work as a hold.
@@ -736,6 +814,7 @@ export function verifyPrewire(
   const named = new Map<PrewireRoute, string>();
   const safe = transcript.map((s) => (restricted.test(s) ? '' : s));
   const accepted = groupedRoutes(routes, safe);
+  const delegated = delegatedDrops(routes, safe, transcript, requirements);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -833,7 +912,9 @@ export function verifyPrewire(
       (input.status !== 'new' || !cancelled(sourceIndex, r.room)) &&
       (r.status === 'unknown' || !r.locations || !r.cablesPerLocation)
     ) {
-      const verified = walkthrough(input, match, safe, proof, requirement, accepted.has(input), list);
+      const verified = delegated.has(input)
+        ? { status: 'others' as const, locations: 1, cablesPerLocation: 1 }
+        : walkthrough(input, match, safe, proof, requirement, accepted.has(input), list);
       if (
         verified &&
         (!('locations' in verified) ||

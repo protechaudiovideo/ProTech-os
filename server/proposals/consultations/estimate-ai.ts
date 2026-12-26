@@ -433,6 +433,16 @@ const smallNumbers = [
   'twelve',
 ];
 
+// An independently specified in-wall pair and retained height channels can
+// share a layout citation. Only scope that citation's ownership check. Keep
+// the original text for withdrawals, optional work, quantities and evidence.
+function sideSpeakerContext(s: string) {
+  if (!/\bspeaker (?:setup|layout|arrangement|configuration)\b/i.test(s)) return s;
+  const bed = s.replace(/\b(?:and|but) (?:then )?keep the (?:\d+|two|four|six|eight) (?:overhead|in[ -]ceiling|height)(?: speakers?)?[.!]?$/i, '');
+  if (bed === s) return s;
+  return bed.replace(/\b(?:you|we)(?:['’]ve| have) got (?:it|the room) laid out\b/i, 'the room is laid out');
+}
+
 function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity>, sentences: string[], specialtyOnly?: boolean) {
   const verified = item.citations.filter(
     (quote) =>
@@ -484,9 +494,26 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
       families.some(([pattern]) => pattern.test(s.toLowerCase()) && pattern.test(label))));
   const productQuote = verified.find(s => [product.sku, product.model, product.manufacturer].some(
     v => compact(v).length >= 3 && compact(s).includes(compact(v))));
+  const sidePair = item.quantity === 1 && /\bin[ -]wall speakers?\b/.test(label) && /\bpair\b/.test(label) &&
+    verified.find(s => {
+      if (!/\b(?:sides?|surrounds?|rears?)\b/i.test(s) || /\?|\b(?:own|have|already|existing|reuse|keep|my|our)\b/i.test(s))
+        return false;
+      const words = spokenMeasures(s.replace(/\b(one|two|three|four|five|six|seven|eight|nine)s\b/gi, '$1'));
+      const selection = /\b(?:we'll|we will|let's) (?:do|use|supply|provide|add|install) (?:a|the) pair of (?:the )?([a-z0-9-]+)(?: (\d{2,3}))?\b/.exec(words);
+      const series = selection?.[1];
+      if (!series || series.length < 4 || /^(?:speaker|speakers|pair|surround|black|white)$/.test(series)) return false;
+      if (series === product.sku.toLowerCase() && /\d/.test(series)) return true;
+      // A brand or family alone cannot identify the chosen size.
+      const variants = product.model.match(/\d+/g) ?? [];
+      return variants.length === 1 && variants[0] === selection?.[2] &&
+        series === product.model.toLowerCase().split(/\s+/)[0] && product.name.toLowerCase().split(/\s+/).includes(series);
+    });
   const subject = verified.find(s => families.some(([pattern, terms]) =>
     pattern.test(s.toLowerCase()) && (pattern.test(label) || terms.some(t => label.includes(t)))));
-  return { quote: device || decision || productQuote || subject || verified[0], counted: count, partial: !matches || verified.length !== item.citations.length };
+  return {
+    quote: device || sidePair || decision || productQuote || subject || verified[0],
+    sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
+  };
 }
 
 export function sourcingEvidence(s: string) {
@@ -650,7 +677,7 @@ async function verifyEstimate(
     }
     if (
       !p ||
-      contradictsPurchase(p,sources,i.room) ||
+      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room) ||
       withdrawnPurchase(p, sources, i.room, transcript) ||
       (correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku))) ||
       plan.lines.length >= 100 ||
