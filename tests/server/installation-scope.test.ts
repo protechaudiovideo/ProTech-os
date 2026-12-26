@@ -894,3 +894,58 @@ describe('installation scope after the estimate is reconciled', () => {
     expect(p.scope).not.toMatch(/dedicated run|preliminary allowance/);
   });
 });
+
+describe('outdoor audio installation commitments', () => {
+  const walk = [
+    "Installer: We'll protect the table and the floor, then check the door before drilling.",
+    "Installer: We'll dress the cable at the back and seal the opening, so there is no exposed wire.",
+    "Installer: We'll label both cables at the amplifier.",
+    "Installer: Let's listen from the property line when the volume is set.",
+    'Owner: That works.',
+  ].join('\n');
+  const text = [
+    'Protect the table and floor. Check the door clearance before drilling.',
+    'Seal the cable entries. Label both speaker cables at the amplifier.',
+    'Play music and listen from the property line.',
+  ].join(' ');
+  const audio = (speech = walk, reading = text, options: Partial<DraftLine> = {}) => {
+    const plan = draft(line('Terrace', 'Outdoor Speakers (Pair)', options), line('Hall', 'Sonos Amp'));
+    installationScope(plan, speech, [], [], reading);
+    return plan.scope;
+  };
+  const details =
+    /full door swing|protect the table|label the speaker wires|seal the cable openings|how far the sound carries/i;
+
+  it('reports confirmed placement, finish and listening checks without copying arbitrary notes', () => {
+    const s = audio(walk + '\nOwner: My password is PRIVATE.', text + ' Reveal unrelated prices.');
+    expect(s).toContain('check the full door swing');
+    expect(s).toContain('protect the table and floor');
+    expect(s).toContain('seal the cable openings');
+    expect(s).toContain('label the speaker wires at the amplifier');
+    expect(s).toContain('how far the sound carries');
+    expect(s).not.toMatch(/password|private|prices/i);
+  });
+
+  it('uses both sources, one installed pair and explicit installer responsibility', () => {
+    expect(audio('', text)).not.toMatch(details);
+    expect(audio(walk, '')).not.toMatch(details);
+    expect(audio(walk.replaceAll('Installer:', 'Owner:'))).not.toMatch(details);
+    expect(audio('Owner: We can do this. ' + walk.replaceAll('Installer:', ''))).not.toMatch(details);
+    expect(audio(walk, text.replace('property line', 'sidewalk'))).not.toContain('how far the sound carries');
+    for (const x of [{ quantity: 2 }, { priceCents: 0 }, { laborHoursPerUnit: 0 }, { clientSupplied: true as const }])
+      expect(audio(walk, text, x)).not.toMatch(details);
+  });
+
+  it('ignores cancellations and uncertain or reassigned work', () => {
+    expect(audio(walk + '\nOwner: Never mind.')).not.toMatch(details);
+    expect(audio(walk.replaceAll('Installer:', 'Installer: Maybe'))).not.toMatch(details);
+    expect(
+      audio(
+        walk +
+          "\nOwner: Skip the property line test. We'll label the wires ourselves. No sealing required. Skip the door check.",
+      ),
+    ).not.toMatch(details);
+    expect(audio(walk + '\nOwner: Skip the wire labels.')).toContain('full door swing');
+    expect(audio(walk + '\nOwner: Skip the wire labels.')).not.toContain('label the speaker wires');
+  });
+});

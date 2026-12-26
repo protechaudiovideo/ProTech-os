@@ -1,5 +1,5 @@
 import type { Section, Service, Work } from './installation-scope';
-import type { commissioning } from './installation-commissioning';
+import { acceptedHandoff, type commissioning } from './installation-commissioning';
 
 type Inputs = ReturnType<typeof commissioning>['retainedSources'];
 const split = (s: string) =>
@@ -94,6 +94,104 @@ export function retainedAudioDetails(
     ) &&
     written.some((s) => /\bseal\b.{0,32}\b(?:openings|penetrations)\b/.test(s)) &&
     spoken.some((s) => /\bbrackets\b.{0,40}\b(?:come with|included)\b/.test(s) && !uncertain.test(s) && !veto.test(s));
+  // Keep an agreed site check in the written scope only when it can be tied to
+  // one permanent pair. This describes the installation, never another charge.
+  const pair = outdoor[0].line;
+  if (
+    pair.priceCents > 0 &&
+    pair.laborHoursPerUnit > 0 &&
+    !/\b(?:wireless|portable|battery|move|roam)\b/i.test(pair.name) &&
+    !/\b(?:by others|supply[ -]only|optional|defer\w*|pending)\b/i.test(pair.note) &&
+    !spoken.some((s) =>
+      /\b(?:just deliver|supply only|equipment only|no installation|never mind|cancel that|forget it|scratch that)\b(?!')/.test(
+        s,
+      ),
+    )
+  ) {
+    // A customer's earlier concern isn't a cancellation of a later, confirmed
+    // installation step. A later reversal or an assignment to others is.
+    const accepted = acceptedHandoff(
+      transcript.replace(/,\s+so\s+(?=there(?:'s|’s| is| are)\s+no\s+(?:openings?|holes?|exposed|open)\b)/gi, '. '),
+    );
+    let speaker = '';
+    const byOthers = spoken.map((s) => {
+      speaker = /^\s*(?:\[[\d:.]+\]\s*)?([a-z][\w '-]{0,35}):/.exec(s)?.[1] ?? speaker;
+      return /\b(?:homeowners?|owners?|clients?|customers?|builders?|electricians?|contractors?)\b/.test(speaker);
+    });
+    const finish = (topic: RegExp, offer: RegExp, scope: RegExp) => {
+      const cancel = (s: string) =>
+        topic.test(s) &&
+        (veto.test(s) ||
+          /\b(?:can't|cannot|not going to|ourselves|myself|leave it|by the builder|on hold|not required|not necessary|no (?:sealing|labels?|test|check))\b/.test(
+            s,
+          ));
+      const at = spoken.findIndex((s) => offer.test(s) && !uncertain.test(s) && !veto.test(s));
+      return (
+        at >= 0 &&
+        !byOthers[at] &&
+        accepted(offer, /\b(?:skip|forget|decline|cancel|omit|defer|don't do|do not do) (?:it|this|that)\b(?!')/) &&
+        written.some((s) => scope.test(s) && !uncertain.test(s) && !veto.test(s)) &&
+        !spoken.slice(at + 1).some(cancel) &&
+        !written.some(cancel)
+      );
+    };
+    const check = finish(
+      /\b(?:door|clearance|brackets?|drill\w*)\b/,
+      /\b(?:we|i)(?:'ll| will)\b.{0,90}\b(?:open|check|swing)\b.{0,24}\bdoor\b.{0,30}\bbefore\b.{0,17}\bdrill\w*\b/,
+      /\bdoor\b.{0,44}\bbefore\b.{0,20}\bdrill\w*\b/,
+    );
+    if (check) {
+      const cover = finish(
+        /\b(?:protect|cover|table|floors?)\b/,
+        /\bwe(?:'ll| will) (?:protect|cover)\b.{0,16}\btable\b.{0,16}\bfloors?\b/,
+        /\b(?:protect|cover)\b.{0,16}\btable\b.{0,16}\bfloors?\b/,
+      );
+      add(
+        'Before Installation',
+        (cover ? 'We’ll protect the table and floor. ' : '') +
+          'We’ll check the full door swing against the speaker positions before drilling.',
+      );
+    }
+    if (
+      !anchored &&
+      finish(
+        /\b(?:seal\w*|wire entr\w*|openings?|penetrations?)\b/,
+        /\bwe(?:'ll| will)\b.{0,35}\b(?:wire|cable)\b.{0,38}\bseal\b/,
+        /\bseal\b.{0,33}\b(?:openings?|entries|penetrations?|holes?)\b/,
+      )
+    )
+      add('Speakers and Sound', 'We’ll dress the speaker wires and seal the cable openings.');
+    const amps = rows.filter((r) => r.role === 'amp');
+    if (
+      amps.length === 1 &&
+      amps[0].units === 1 &&
+      finish(
+        /\b(?:labels?|labeling|tag\w*)\b/,
+        /\bwe(?:'ll| will) (?:label|tag)\b.{0,15}\b(?:wires|cables|runs)\b.{0,18}\bamp(?:lifier)?\b/,
+        /\b(?:label|tag)\b.{0,34}\bspeaker (?:wires|cables|runs)\b.{0,17}\bamp(?:lifier)?\b/,
+      )
+    )
+      add(amps[0].room, 'We’ll label the speaker wires at the amplifier.');
+    const outside = /\b(?:flower ?bed|property line|garden path|sidewalk|yard boundary)\b/;
+    const listeningSpot =
+      /\b(?:let's|we'll|we will) (?:listen|check the sound) from\b.{0,24}\b(?:flower ?bed|property line|garden path|sidewalk|yard boundary)\b/;
+    if (
+      finish(
+        /\b(?:listen (?:from|outside)|volume limit|boundary|property line|flower ?bed|garden path|sidewalk)\b/,
+        listeningSpot,
+        outside,
+      ) &&
+      spoken.some(
+        (s) =>
+          listeningSpot.test(s) &&
+          written.some((w) => outside.test(w) && s.match(outside)?.[0] === w.match(outside)?.[0]),
+      )
+    )
+      add(
+        'Speakers and Sound',
+        'We’ll also listen from outside the seating area with you to check how far the sound carries.',
+      );
+  }
   if (anchored)
     add(
       'Speakers and Sound',

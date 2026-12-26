@@ -30,42 +30,8 @@ function labels(s: string) {
   if (names[0] && names[1] && names[0] !== names[1]) return [names[0], names[1]];
 }
 
-// "Keep the covers" alone must never qualify as retaining any wire.
-export function installedSpeakerAnchor(s: string) {
-  return !!labels(s) || observed.test(s) || placement.test(s) || covers.test(s);
-}
-
-export function inspectedSpeakerRuns(
-  input: Reading,
-  at: number,
-  safe: string[],
-  raw: string[],
-  definite: (s: string, i: number) => boolean,
-  spokenRoom: (s: string) => string,
-) {
-  if (
-    !installedSpeakerAnchor(input.evidence) ||
-    input.path ||
-    input.cuts ||
-    input.transition ||
-    input.provisional ||
-    !['unknown', 'finished', 'attic'].includes(input.access) ||
-    !input.cites?.includes(at + 1) ||
-    input.cites.some((n) => !Number.isInteger(n) || !safe[n - 1])
-  )
-    return;
-  const room = routeRoom(input).toLowerCase();
+function labeledPair(safe: string[], cited: number[], at: number, room: string, access: Reading['access']) {
   const short = room.replace(/ room$/, '');
-  const withoutSplice = /\bwithout (?:putting )?(?:a |any )?(?:joint|splice)s?\b/i;
-  const cited = input.cites
-    .map((n) => n - 1)
-    .sort((a, b) => a - b)
-    .filter(
-      (i) =>
-        definite(safe[i].replace(withoutSplice, ''), i) &&
-        !/\b(?:except|optional|unless|defer|future|instead|later|or|no|cannot|example|possibly|may)\b/i.test(safe[i]),
-    );
-  if (!cited.includes(at)) return;
   const schedules = cited.filter((i) => labels(safe[i])?.includes(short));
   if (schedules.length !== 1) return;
   const schedule = schedules[0];
@@ -125,18 +91,107 @@ export function inspectedSpeakerRuns(
       (i) =>
         i > slack && i <= slack + 8 && /\b(?:leads|wires|cables) can come off\b.*\b(?:covers|plates)\b/i.test(safe[i]),
     );
-  if (mounted === moved || (mounted && input.access === 'attic')) return;
+  if (mounted === moved || (mounted && access === 'attic')) return;
+
+  return { moved, other: labels(safe[schedule])!.find((s) => s !== short)! };
+}
+
+// A completed continuity test can be summarized later in the walkthrough.
+// Require the same termination, a pair in this room and a decision to use
+// those two separate runs. A gauge or a promise to test is insufficient.
+const tested =
+  /^(?:[\w'’-]+: )?(?:both|the two|two|2) speaker (?:runs|wires|cables) (?:are good|checked out|tested good) (?:to|at) (?:the )?([\w -]+)[.!]?$/i;
+const continuity =
+  /^(?:[\w'’-]+: )?(?:separate|individual) (?:runs|lines|cables) (?:to|at) (?:the )?([\w -]+),? (?:good|solid) continuity,? (?:and )?no shorts?[.!]?$/i;
+function testedPair(safe: string[], cited: number[], at: number, room: string, terminal: string) {
+  const tests = cited.filter((i) => i < at && continuity.exec(safe[i])?.[1].toLowerCase() === terminal);
+  if (
+    tests.length !== 1 ||
+    !room.trim() ||
+    /^room$/i.test(room) ||
+    safe.some((s, i) => i !== at && tested.exec(s)?.[1].toLowerCase() === terminal)
+  )
+    return false;
+  const test = tests[0];
+  const near = (start: number, end: number, pattern: RegExp) =>
+    cited.some((i) => i >= start && i <= end && pattern.test(safe[i]));
+  return (
+    cited.some(
+      (i) =>
+        i >= at - 4 &&
+        i < at &&
+        words(safe[i]).includes(words(room)) &&
+        near(i, at - 1, /\b(?:one|a|1) pair of\b.{0,70}\b(?:speakers?|mounted|facing|aimed)\b/i),
+    ) &&
+    near(test - 2, test, /\bboth (?:lines|wires|cables|runs) check(?:ed)? out\b/i) &&
+    !near(test - 2, test + 4, /\b(?:client|homeowner|customer|owner|electrician|contractor|builder):/i) &&
+    near(
+      test + 1,
+      Math.min(at - 1, test + 4),
+      /\bwe(?:['’]ll| will| can) (?:use|reuse) (?:what(?:['’]s| is) here|these wires|those runs)[.!]?$/i,
+    ) &&
+    near(
+      test + 1,
+      Math.min(test + 12, at - 1),
+      /\b(?:two|2) speaker (?:wires|leads|cables) (?:go|connect|plug) (?:to|in|into)\b/i,
+    )
+  );
+}
+
+// "Keep the covers" alone must never qualify as retaining any wire.
+export function installedSpeakerAnchor(s: string) {
+  return tested.test(s) || !!labels(s) || observed.test(s) || placement.test(s) || covers.test(s);
+}
+
+export function inspectedSpeakerRuns(
+  input: Reading,
+  at: number,
+  safe: string[],
+  raw: string[],
+  definite: (s: string, i: number) => boolean,
+  spokenRoom: (s: string) => string,
+) {
+  if (
+    !installedSpeakerAnchor(input.evidence) ||
+    input.path ||
+    input.cuts ||
+    input.transition ||
+    input.provisional ||
+    !['unknown', 'finished', 'attic'].includes(input.access) ||
+    !input.cites?.includes(at + 1) ||
+    input.cites.some((n) => !Number.isInteger(n) || !safe[n - 1])
+  )
+    return;
+  const room = routeRoom(input).toLowerCase();
+  const short = room.replace(/ room$/, '');
+  const terminal = tested.exec(safe[at])?.[1].toLowerCase();
+  if (terminal && input.access === 'attic') return;
+  const withoutSplice = /\bwithout (?:putting )?(?:a |any )?(?:joint|splice)s?\b/i;
+  const cited = input.cites
+    .map((n) => n - 1)
+    .sort((a, b) => a - b)
+    .filter(
+      (i) =>
+        definite(safe[i].replace(withoutSplice, ''), i) &&
+        !/\b(?:except|optional|unless|defer|future|instead|later|or|cannot|example|possibly|may)\b/i.test(safe[i]) &&
+        (!/\bno\b/i.test(safe[i]) || (!!terminal && continuity.test(safe[i]))),
+    );
+  if (!cited.includes(at)) return;
+  const pair = terminal
+    ? testedPair(safe, cited, at, room, terminal) && { moved: false, other: '' }
+    : labeledPair(safe, cited, at, room, input.access);
+  if (!pair) return;
+  const { moved, other } = pair;
 
   // Look beyond the selected citations, including redacted reversals. Do
   // not confuse a separate network pull or another room with this pair.
-  const other = labels(safe[schedule])!.find((s) => s !== short)!;
   const conflict = raw.some((s, i) => {
-    const local = words(s).includes(words(short));
+    const local = words(s).includes(words(short)) || (!!terminal && words(s).includes(words(terminal)));
     const place = spokenRoom(s);
     if (
       !local &&
       !/\b(?:all (?:four|4)|every|both rooms|all the)\b/i.test(s) &&
-      (words(s).includes(words(other)) || (place && words(place) !== words(room)))
+      ((other && words(s).includes(words(other))) || (place && words(place) !== words(room)))
     )
       return false;
     if (
@@ -145,6 +200,14 @@ export function inspectedSpeakerRuns(
     )
       return false;
     const nearby = cited.some((j) => Math.abs(i - j) <= 3);
+    if (
+      terminal &&
+      (local || nearby || /\b(?:speakers?|wires?|runs?|leads?|continuity)\b/i.test(s)) &&
+      /\b(?:no continuity|(?:has|have|found|there['’]s) a short|shorted|only one (?:works|checks out|is good)|(?:use|keep) only one|(?:not|no longer) good|(?:one|both) (?:has|have) failed|(?:one|both|wire|run|line) (?:is|are|tested) bad)\b/i.test(
+        s,
+      )
+    )
+      return true;
     if (
       /\bif\b.*\b(?:bad|fail\w*)\b.*\b(?:ask|talk|review|discuss|stop|let you know)\b/i.test(s) &&
       !/\b(?:replace|new|run|pull|extend|splice|wire|install)\b/i.test(s)
