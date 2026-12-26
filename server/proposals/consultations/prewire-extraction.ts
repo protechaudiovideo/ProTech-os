@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
+import { spokenMeasures } from './installation-ownership';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
 
@@ -1516,6 +1517,55 @@ function spokenRoom(text: string) {
   return name?.replace(/\b[a-z]/g, (c) => c.toUpperCase()) ?? '';
 }
 
+// "One new cable for the player" can be a recap of a short, loose HDMI.
+// Require an explicit order for the same source and a nearby statement
+// that the connections stay together. Never clear a supplied route or a
+// pull instruction, even if there is a short lead at one end.
+function localLeadRecap(transcript: string[], index: number) {
+  const text = speech(transcript[index]);
+  const recap = /^(?:so[, ]+)?(?:just |only )?(?:the )?(?:one|1) new cable (for .+)$/i.exec(text);
+  if (!recap) return false;
+  const target = (s: string) =>
+    /^for (?:the |your |our )?(apple(?: tv)?|roku|fire tv(?: stick)?|stream(?:er|ing (?:box|player))|(?:game )?console|xbox|playstation|blu[ -]?ray player)[.!]?$/i
+      .exec(s.trim())?.[1]
+      .toLowerCase()
+      .replace(/^apple tv$/, 'apple');
+  const source = target(recap[1]);
+  if (!source) return false;
+  const prior = transcript.slice(Math.max(0, index - 45), index).map(speech);
+  const order = prior.findLastIndex((s) => /\bhdmi\b/i.test(s));
+  if (order < 0 || target(prior[order].replace(/^.*?\bhdmi(?: (?:cable|cord|lead))? /i, '')) !== source) return false;
+  const detail = spokenMeasures(prior[order]);
+  if (
+    !/\b(?:i|we)(?:'ll| will) (?:bring|provide|supply|include) (?:a |the )?(?:short|(?:1(?:\.5)?|2|3)[ -]?(?:m|met(?:er|re)s?)|[1-9][ -]?(?:ft|foot|feet))\b.{0,32}\bhdmi\b/.test(
+      detail,
+    ) ||
+    uncertainty.test(detail) ||
+    excluded.test(detail) ||
+    pastJob.test(detail)
+  )
+    return false;
+  const nearby = prior.slice(Math.max(order + 1, prior.length - 3));
+  if (
+    !nearby.some(
+      (s) =>
+        /(?:^|, )(?:(?:it['’]s |it is )?all|everything|(?:the |all )?connections)(?: (?:will )?(?:stay|be)| (?:are|is))? (?:all )?(?:right )?behind (?:the |this )?(?:tv|set|screen|television)[.!]?$/i.test(
+          s,
+        ) &&
+        !uncertainty.test(s) &&
+        !unsafeContext(s),
+    )
+  )
+    return false;
+  const route =
+    /\b(?:in[ -]wall|(?:through|inside|in|across) (?:the |a |that |this )?(?:drywall|walls?|floor|room|hall|closet|stud|opening|cavity)|chase|conduit|ceiling|attic|basement|fish|pull|pre[ -]?wire|run (?:it|the cable))\b/i;
+  const withdrawn =
+    /^(?:no[,.! ]|never mind)|\b(?:cancel|skip|omit|instead|scratch that|changed (?:my|our) minds?|(?:not|don['’]t|won['’]t) (?:use|bring|add|install|need|want))\b/i;
+  return ![...prior.slice(order), ...transcript.slice(index + 1, index + 3)].some(
+    (s) => !s || route.test(s) || withdrawn.test(s) || networkWords.test(s),
+  );
+}
+
 export function completeRoutes(routes: PrewireRoute[], transcript: string[], questions: Set<string>) {
   const result = routes.slice();
   const cancelled = cancellations(transcript);
@@ -1642,7 +1692,8 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
       /\b(?:(?:pull(?:ing)?|run(?:ning)?|fish(?:ing)?)\b.{0,40}\b(?:drops?|cables?|lines?|wires?|coax|ethernet|cat ?(?:[5-8]|six))|pre[ -]?wir(?:e|ing)|new (?:network |data )?(?:drops?|cables?|wiring))\b/i.test(
         text,
       ) &&
-      !/\b(?:already|existing|previously|currently|we used to|was|were|had|has been|ran)\b/i.test(text)
+      !/\b(?:already|existing|previously|currently|we used to|was|were|had|has been|ran)\b/i.test(text) &&
+      !localLeadRecap(transcript, i)
     )
       uncovered = true;
   }

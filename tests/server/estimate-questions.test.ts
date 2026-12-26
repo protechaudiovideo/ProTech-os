@@ -319,6 +319,33 @@ it('explains missing wiring materials once while preserving the exact cut footag
   expect(ownerConfirmations(plan, report, [scope, cut])).toContain(finding);
 });
 
+it('keeps player verification and the existing time allowance together without hiding another decision', () => {
+  const { plan, report } = fixture();
+  const task = { key: 'task-apple-reconnect', description: 'Reconnect', room: 'Lounge', hours: 0.58, note: '' };
+  const ask = 'Which model number is on the owner’s Apple TV 4K?';
+  const verify =
+    'Design review · Verify the supplied Apple TV 4K model, connections and provisional setup time in Lounge before approval.';
+  plan.labor = [task];
+  const merged = ownerConfirmations(plan, report, [ask, verify]);
+  expect(merged.filter((q) => q.includes('Apple TV'))).toHaveLength(1);
+  expect(merged.join(' ')).toContain('connections in Lounge. Confirm that 35 minutes is enough');
+  const detailed = ask.replace(
+    '?',
+    ' so the lounge installation and setup labor can be matched to the correct version?',
+  );
+  expect(ownerConfirmations(plan, report, [verify, detailed])).toEqual(merged);
+  for (const other of [
+    ask.replace('?', ' or will you replace it?'),
+    ask.replace('?', ' and what is the price?'),
+    ask.replace('?', ' and who will connect it?'),
+    detailed.replace('lounge', 'kitchen'),
+  ]) {
+    expect(ownerConfirmations(plan, report, [other, verify]).filter((q) => q.includes('Apple TV'))).toHaveLength(2);
+  }
+  plan.labor = [];
+  expect(ownerConfirmations(plan, report, [ask, verify]).join(' ')).not.toContain('35 minutes');
+});
+
 it('asks once for the same supplied display and player while keeping the labor and fit decision', () => {
   const { plan, report } = fixture();
   const main =

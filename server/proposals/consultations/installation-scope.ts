@@ -501,6 +501,12 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
         placement +
         (has('hdmi') ? ', connect it over HDMI and test playback.' : ' and test playback.'),
     );
+  } else if (service('apple-reconnect') && sum(tv) === 1 && sum(choose(all, 'tv')) === 1) {
+    write(
+      'We’ll reconnect your Apple TV 4K' +
+        (select('hdmi').some((w) => !w.owned) ? ' with the new HDMI cable' : '') +
+        ', join it to your Wi-Fi and test playback, power and volume with your remote.',
+    );
   } else {
     if (has('holder')) write('We’ll fit the streaming player holder and check access to the connections.');
     if (has('hdmi')) write('We’ll connect the HDMI lead and check the picture and sound when switching inputs.');
@@ -718,7 +724,8 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
   if (speakers.length) {
     const ceiling = speakers.filter((w) => /ceiling/i.test(w.line.name));
     const outdoor = speakers.filter((w) => /landscape|outdoor/i.test(w.line.name) && !ceiling.includes(w));
-    const other = speakers.filter((w) => !ceiling.includes(w) && !outdoor.includes(w));
+    const portable = speakers.filter((w) => /\bSonos (?:Move|Roam)\b/i.test(w.line.name) && !outdoor.includes(w));
+    const other = speakers.filter((w) => !ceiling.includes(w) && !outdoor.includes(w) && !portable.includes(w));
     const heading = 'Speakers and Sound';
     if (ceiling.length)
       add(heading, 'We’ll fit ' + equipment(ceiling, 'ceiling speaker') + ' ' + positions(ceiling, 'in') + '.');
@@ -733,6 +740,8 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
           (sum(outdoor) === 1 ? 'it' : 'them') +
           ' toward your seating area.',
       );
+    if (portable.length)
+      add(heading, 'We’ll set up ' + equipment(portable, 'portable speaker') + ' ' + positions(portable, 'in') + '.');
     if (other.length) {
       // When one member of a pair belongs to the client, call it out in
       // that room rather than pooling unrelated speakers across the home.
@@ -941,12 +950,83 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   };
   const sonosBar = select('bar').filter((w) => /\bSonos (?:Beam|Arc)\b/i.test(w.line.name));
   const musicZones = select('speaker').filter((w) => /\bSonos (?:Era|Move|One|Five)\b/i.test(w.line.name));
+  const screen = sum(select('tv')) === 1 ? select('tv')[0] : undefined;
+  if (
+    screen &&
+    sum(select('mount').filter((w) => w.room === screen.room)) === 1 &&
+    accepted(
+      /\b(?:we'll|we will|i'll|i will) (?:check|verify|make sure)\b.{0,100}\bshutters?\b.{0,48}\b(?:clear|open|swing|move|travel)\w*\b/,
+      /\b(?:remove|removing|take down|no|ignore|skip|don't check|do not check)\b.{0,28}\bshutters?\b/,
+    )
+  )
+    add(
+      'Before Installation',
+      'We’ll check the stud and outlet positions and make sure the shutters can open fully before drilling.',
+    );
+
+  if (
+    screen &&
+    service('apple-reconnect') &&
+    !has('streamer', 'holder') &&
+    accepted(
+      /\b(?:i'll|we'll|we will|i will) (?:use|reuse|keep) (?:your |the existing )shelf and strap\b.{0,100}\bapple (?:tv|remote)\b/,
+      /\b(?:remove|skip|replace|no|don't use|do not use)\b.{0,26}\b(?:strap|shelf)\b/,
+    )
+  )
+    add(screen.room, 'We’ll secure the player on your existing shelf with its retaining strap.');
+  if (
+    sum(select('sub')) === 1 &&
+    sum(sonosBar) === 1 &&
+    select('sub')[0].room === sonosBar[0].room &&
+    !pendingAudio &&
+    accepted(
+      /\b(?:i'll|we'll|i will|we will) (?:show|teach)\b.{0,45}\b(?:adjust (?:the )?bass|bass (?:adjustment|control|settings?))\b/,
+      /\b(?:skip|no|cancel|don't|do not)\b.{0,35}\b(?:bass|lesson|training)\b/,
+    )
+  )
+    add(sonosBar[0].room, 'We’ll show you how to turn the bass down for quieter listening.');
+
+  // A pair in a music zone is not necessarily a pair of surround speakers.
+  // Require matching devices, one compatible room and an agreed assignment.
+  const rear = musicZones.filter((w) => /\bSonos Era (?:100|300)\b/i.test(w.line.name));
+  if (
+    sum(sonosBar) === 1 &&
+    sum(rear) === 2 &&
+    rear.every((w) => w.room === sonosBar[0].room && w.line.sku && w.line.sku === rear[0].line.sku) &&
+    !pendingAudio &&
+    accepted(
+      /\b(?:set|pair|configure|use|assign|connect)\b.{0,45}\b(?:left and right|rear) surrounds?\b.{0,40}\b(?:beam|arc|soundbar)\b/,
+      /\b(?:no|not|skip|remove|cancel|without|don't|do not|instead|separate)\b.{0,45}\b(?:surrounds?|rears?|rear speakers?|era|pair)\b|\b(?:stereo pair|separate rooms?) instead\b/,
+    )
+  )
+    add(
+      sonosBar[0].room,
+      'We’ll pair the two rear speakers with the soundbar and check the left and right surround channels from your seats.',
+    );
+  if (service('audio-training') && !pendingAudio && rooms([...sonosBar, ...musicZones, ...select('amp')]).length > 1) {
+    add(
+      'Music Playback',
+      'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.',
+    );
+    if (
+      match(musicZones, /\bSonos Move\b/i) &&
+      agreed(
+        /\b(?:show you|teach (?:me|us)|demonstrate)\b.{0,30}\bbluetooth\b.{0,25}\bphone\b/,
+        /\b(?:skip|no|without|don't|do not|never|cancel|disable)\b.{0,25}\bbluetooth\b/,
+      )
+    )
+      add(
+        'Music Playback',
+        'We’ll show you how to play music from your phone over Bluetooth when the portable speaker is beyond Wi-Fi range.',
+      );
+  }
   const keepPlayer = accepted(
     /\b(?:let's |we'll )?(?:leave|keep|reuse) (?:the |your |our |existing )*apple tv\b/,
     /\b(?:remove|don't use|skip|replace|unplug|take down|discard|move) (?:the |your |our |existing )*apple tv\b/,
   );
   if (
     keepPlayer &&
+    !service('apple-reconnect') &&
     !has('streamer') &&
     sum(select('tv')) === 1 &&
     sum(sonosBar) === 1 &&
@@ -964,6 +1044,7 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   }
   if (
     !pendingAudio &&
+    !service('audio-training') &&
     match(select('amp'), /Sonos Amp/i) &&
     sonosBar.length &&
     musicZones.length &&
@@ -1583,6 +1664,7 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   if (
     !service('audio-routing') &&
     !service('audio-walk') &&
+    !service('audio-training') &&
     rooms(select('speaker')).length > 1 &&
     (match(select('amp'), /\b(?:multi[- ]?zone|amp multi)\b/i) || pairs.length === 1) &&
     agreed(

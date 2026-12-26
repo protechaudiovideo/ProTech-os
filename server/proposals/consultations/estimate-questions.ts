@@ -207,6 +207,35 @@ function moveReview(plan: DraftPlan, prompts: string[]) {
   return prompts.filter((q) => q !== check).map((q) => (q === rows[0] ? replacement : q));
 }
 
+// The installation allowance already covers a reconnect. When the sole
+// open choice is the player's model, state the allowance once alongside it.
+function playerReview(plan: DraftPlan, prompts: string[]) {
+  const tasks = plan.labor.filter((t) => t.key === 'task-apple-reconnect' && t.hours > 0);
+  if (tasks.length !== 1) return prompts;
+  const { room, hours } = tasks[0];
+  const check =
+    'Verify the supplied Apple TV 4K model, connections and provisional setup time in ' + room + ' before approval.';
+  if (!prompts.includes(check) || !/^[\p{L}\d &'’-]{1,70}$/u.test(room)) return prompts;
+  const questions = prompts.filter((q) => {
+    const model =
+      /^(?:what|which) model (?:number|version) is on the (?:owner|client|customer)['’]s (?:existing )?apple tv 4k(?: so the (.+?) installation and setup labor can be matched to the correct version)?\?$/i.exec(
+        q,
+      );
+    return model && (!model[1] || model[1].toLowerCase() === room.toLowerCase());
+  });
+  if (questions.length > 1) return prompts;
+  const minutes = Math.round(hours * 60);
+  if (!Number.isFinite(minutes) || minutes < 1) return prompts;
+  const reminder =
+    'Check the owner’s Apple TV 4K model and connections in ' +
+    room +
+    '. Confirm that ' +
+    minutes +
+    (minutes === 1 ? ' minute is' : ' minutes is') +
+    ' enough for setup and remote testing.';
+  return prompts.filter((q) => q !== questions[0]).map((q) => (q === check ? reminder : q));
+}
+
 // A correction can repeat the same access question with an additional
 // requirement. Retain distinct conditions on both passes.
 function mergeDecisions(decisions: Set<string>, entry: Set<string>) {
@@ -581,7 +610,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   if (equipment.size) products.push('Check omissions in ' + named(equipment, 'omitted lines') + '.');
   const productReview = products.join(' ');
   suppliedModels(decisions, measurements);
-  const requests = moveReview(plan, mergeDecisions(decisions, entry));
+  const requests = playerReview(plan, moveReview(plan, mergeDecisions(decisions, entry)));
   if (plans && requests.some((q) => /\b(?:floor|scaled)\b.*\bplans?\b/i.test(q))) plans = '';
   let routes = '';
   const handoff =
