@@ -101,6 +101,65 @@ describe('client-approved room schedule for labor-only data wiring', () => {
   });
 });
 
+describe('installer confirmation from underneath paired rooms', () => {
+  const first = 'Please put both jacks together here.';
+  const prior = 'Installer: We can follow the exposed floor joists to the wall.';
+  const recap = 'Installer: The two cables in the lounge run like the gallery.';
+  const below = 'We have a clear path beneath both rooms.';
+  const lines = talk.map(s=>s.replaceAll('four','six'));
+  lines.splice(2,0,'Installer: What about the gallery?', 'Owner: '+first, prior);
+  lines.splice(8,0,recap,below);
+  const rows = [...outlets,row('Gallery',first,2,'data','basement')];
+  const names = (result: ReturnType<typeof read>) => result.prewire.filter(r => r.accessDetail).map(r=>r.room).sort();
+
+  it('keeps each first pull and records access without assuming open walls', () => {
+    const result = read(lines,rows);
+    expect(names(result)).toEqual(['Gallery','Lounge']);
+    expect(result.cost).toMatchObject({runs:6,target:3.65});
+    expect(result.cost.basis.match(/open joists below/g)).toHaveLength(2);
+    expect(result.cost.basis).toContain('attic access');
+    expect(result.cost.basis).toContain('open framing');
+    expect(result.cost.basis).not.toMatch(/unconfirmed access|basement access|shared pull/);
+    for (const key of ['lounge','gallery'])expect(result.cost.byRoom.get(key)).toBeCloseTo(1.10);
+    expect(result.prewire.filter(r=>r.accessDetail).every(r =>
+      r.accessDetail==='open_joists' && r.access==='basement' && !r.path)).toBe(true);
+  });
+  it.each([
+    [prior,'Owner: I saw the open joists over there.'],
+    [prior,'Installer: If we can follow these exposed joists the work is easy.'],
+    [prior,'Installer: We may be able to follow the open joists.'],
+    [prior,'Installer: At our last house we followed open joists.'],
+    [prior,'Installer: The electrical outlet is near the open joists.'],
+    [prior,'Private: We can follow these exposed joists.'],
+    [prior,'Installer: We can follow open joists above the studio.'],
+    [recap,'Installer: Those cables run like the gallery.'],
+    [recap,'Installer: Both cables run from the studio and the gallery.'],
+    [recap,'Installer: The lounge has the same carpet as the gallery.'],
+    [below,'Owner: There is a clear path below both rooms.'],
+    [below,'Is there a clear path below both rooms?'],
+    [below,'On the drawings we have a clear path below both rooms.'],
+    [below,'On paper there is a clear path below both rooms.'],
+    [below,'There is no clear path below both rooms.'],
+    [below,'We might have a clear path below both rooms.'],
+    [below,'There is a clear path below one room.'],
+    [below,'I thought we had a clear path under both rooms but it is blocked.'],
+  ])('does not extend %s based on %s', (from,to) => {
+    expect(names(read(lines.map(s=>s===from?to:s),rows))).toEqual([]);
+  });
+  it.each(['The path is blocked.','Installer: The joists were open before, not anymore.',
+    'Private: No access under the lounge.', 'Actually the joists are covered.', 'The joists are covered with drywall.', 'We might lose access.', 'Cancel them.'])(
+    'honors even an uncited conflict, %s', last => {
+      expect(names(read([...lines,last],rows,rs=>rs.forEach(r=>{r.cites=r.cites.filter(c=>c<=lines.length)})))).toEqual([]);
+    });
+  it('requires the route and recap on both outlets and ignores an unverified access detail', () => {
+    for (const line of [prior,recap,below])for (const i of [0,3]) {
+      const result = read(lines,rows,rs=>{rs[i].cites=rs[i].cites.filter(c=>c!==lines.indexOf(line)+1)});
+      expect(names(result)).toEqual([]);
+    }
+    expect(names(read(talk,outlets,rs=>{rs[0].accessDetail='open_joists'}))).toEqual([]);
+  });
+});
+
 describe('the two retained connections on replacement equipment', () => {
   const sound = 'I got music from both through the wires already in place.';
   const wire = 'Is the short Ethernet lead connected to the router?';

@@ -431,6 +431,13 @@ agrees, check each block's people and hours. Add the elapsed hours once.
 Multiply within each block only to check staffing. In `proposals_estimate_result`,
 a changing crew has `people: null` at visit level and numeric `blocks` in time order.
 The planned headcount never changes the selected sell rate.
+On a fictional rehearsal, compare `routes[].accessDetail` with the labor
+explanation for an installer-confirmed approach from below. The optional
+values `open_joists` and `crawl_space` use the existing `basement` access rate.
+These are output fields. Do not supply them in a reading. Accessible joists
+below two rooms do not confirm open walls or a shared pull. Saved estimate
+summaries still omit the route excerpts and private room details.
+
 For an installer assignment without a time commitment, use `staffingEstimate`.
 It reports the assigned people and an estimate of person-hours using current
 work hours. It excludes unbilled buffer time. It never adds a charge, confirms
