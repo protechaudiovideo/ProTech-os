@@ -206,13 +206,33 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   const points = (routes: Route[]) => places(unique(routes.map((r) => location(r.room))));
   if (reuse.length) {
     const finish = tasks.some((t) => /terminat|existing cable/i.test(t.task ?? '') && !t.newRuns);
+    const av = reuse.filter(
+      (r) => (r.endpoint === 'speaker' || (r.endpoint === 'display' && /\bhdmi\b/i.test(r.evidence))) && runs(r) > 0,
+    );
+    const other = reuse.filter((r) => !av.includes(r));
+    if (av.length) {
+      const groups = [av.filter((r) => r.endpoint === 'display'), av.filter((r) => r.endpoint === 'speaker')].filter(
+        (g) => g.length,
+      );
+      const leads = groups.map(
+        (g) => counted(count(g), g[0].endpoint === 'speaker' ? 'speaker cable' : 'HDMI cable') + ' in ' + points(g),
+      );
+      add(heading, 'Before connecting the equipment, we’ll test the existing wiring, including ' + list(leads) + '.');
+    }
+    if (other.length)
+      add(
+        heading,
+        (finish
+          ? 'We’ll finish both ends, label and test the existing wiring at '
+          : 'We’ll use the existing wiring at ') +
+          points(other) +
+          '.',
+      );
     add(
       heading,
-      (finish
-        ? 'We’ll finish both ends, label and test the existing wiring at '
-        : 'We’ll use the existing wiring at ') +
-        points(reuse) +
-        '. If a run fails, we’ll review replacement options with you first.',
+      av.length
+        ? 'If a run fails, we’ll discuss the options and get your approval before replacing it.'
+        : 'If a run fails, we’ll review replacement options with you first.',
     );
   }
   if (byOthers.length) {
@@ -479,7 +499,11 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
   if (has('amp', 'port')) {
     const feeds = (role: Role) => {
       const destinations = rooms(choose(all, 'speaker', 'sub')).filter((name) =>
-        select(role).some((w) => w.line.system.toLowerCase().includes(name.toLowerCase())),
+        select(role).some((w) => {
+          const label = w.line.system.toLowerCase();
+          const destination = name.toLowerCase();
+          return label.includes(destination) || (destination === 'screened porch' && /\bporch\b/.test(label));
+        }),
       );
       return destinations.length ? ' for ' + places(destinations) : '';
     };
@@ -653,7 +677,7 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
     );
     const others = locations.filter((r) => swivel && r !== swivel.room);
     if (others.length) goals.push('set up the TV in ' + places(others));
-    if (bars.length && !speakers.length) goals.push('make dialogue easier to hear');
+    if (bars.length) goals.push('make dialogue easier to hear');
   } else if (bars.length) topic('TV Sound', 'make dialogue easier to hear', 'adjust the sound settings');
   if (select('projector').length) topic('Projection', 'set up a large picture for movie nights', 'start a movie');
   else if (select('screen').length) topic('Projection Screen', 'prepare the viewing area for projection');
@@ -877,6 +901,79 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
     }
     return decision;
   };
+  const sonosBar = select('bar').filter((w) => /\bSonos (?:Beam|Arc)\b/i.test(w.line.name));
+  const musicZones = select('speaker').filter((w) => /\bSonos (?:Era|Move|One|Five)\b/i.test(w.line.name));
+  const keepPlayer = accepted(
+    /\b(?:let's |we'll )?(?:leave|keep|reuse) (?:the |your |our |existing )*apple tv\b/,
+    /\b(?:remove|don't use|skip|replace|unplug|take down|discard|move) (?:the |your |our |existing )*apple tv\b/,
+  );
+  if (
+    keepPlayer &&
+    !has('streamer') &&
+    sum(select('tv')) === 1 &&
+    sum(sonosBar) === 1 &&
+    select('tv')[0].room === sonosBar[0].room &&
+    /\b(?:eARC|audio return)\b/i.test(transcript) &&
+    accepted(
+      /\b(?:(?:try|test|check)\b.{0,40}\beverything (?:being |switched |turned )?off|make sure the volume works\b.{0,35}\bremote)\b/,
+      /\b(?:don't|skip|no|without)\b.{0,30}\b(?:remote|startup|earc|audio return|power test)\b/,
+    )
+  ) {
+    add(
+      sonosBar[0].room,
+      'We’ll keep your Apple TV in place and check the audio return from the TV to the soundbar. Starting with everything off, we’ll try playback, volume and shutdown with your remote.',
+    );
+  }
+  if (
+    !pendingAudio &&
+    match(select('amp'), /Sonos Amp/i) &&
+    sonosBar.length &&
+    musicZones.length &&
+    rooms([...sonosBar, ...musicZones]).length > 1 &&
+    accepted(
+      /\b(?:get|set up|connect) both (?:of your )?phones on the system\b/,
+      /\b(?:one phone|no phones|don't group|no grouping|skip (?:the )?(?:phones|music|grouping)|keep (?:the )?rooms separate)\b/,
+    ) &&
+    /\b(?:group(?:ing)?|join in|same music)\b/i.test(transcript)
+  ) {
+    add(
+      'Music Playback',
+      'We’ll set up the music controls on both phones. You’ll each practice playing rooms together, separating them and adjusting the volume in one room at a time.',
+    );
+    if (
+      rooms(musicZones).length === 1 &&
+      /\b(?:books?|audiobooks?)\b/i.test(transcript) &&
+      accepted(
+        /\b(?:show|teach) you how to send (?:the )?(?:sound|audio)\b.{0,30}\bfrom your phone\b/,
+        /\b(?:skip|no|leave out|without) (?:the |your )?(?:book|audiobook|phone|app)\b/,
+      )
+    ) {
+      add(
+        'Music Playback',
+        'We’ll show you how to play an audiobook from your phone in ' +
+          places(rooms(musicZones)) +
+          ' while the TV stays on.',
+      );
+    }
+  }
+  const outdoors = select('speaker').filter((w) => /\boutdoor\b/i.test(w.line.name));
+  if (
+    !pendingAudio &&
+    rooms(outdoors).length === 1 &&
+    match(select('amp'), /Sonos Amp/i) &&
+    accepted(
+      /\b(?:put|set) (?:a |the )?(?:maximum )?volume limit\b.{0,42}\b(?:porch|outside|outdoors|patio|deck|garden)\b/,
+      /\b(?:no|remove|skip|forget|don't set|do not set) (?:the |a |any )?(?:volume )?limit\b/,
+    )
+  ) {
+    const area = outdoors[0].room;
+    const target = area.toLowerCase().match(/\b(?:porch|patio|deck|garden)\b/)?.[0];
+    if (target && sentences.some((s) => s.includes('volume limit') && s.includes(target)))
+      add(
+        'Music Playback',
+        'We’ll agree on a comfortable maximum volume for ' + places([area]) + ' and set that limit in the app.',
+      );
+  }
   if (
     has('ap') &&
     !has('router', 'switch') &&
@@ -1482,6 +1579,19 @@ export function installationScope(
   const paid = tasks.filter((t) => !/held for/i.test(t.basis ?? ''));
   if (service('relocation'))
     add('Moving Your TV', 'We’ll disconnect and protect your existing TV before carrying it between floors.');
+  const move = plan.labor.find((t) => t.key === 'task-display-reconnect' && t.hours > 0);
+  if (move && !work.supply && !work.wiringOnly) {
+    const size = /\b(\d{2})-inch TV\b/i.exec(move.description)?.[1];
+    const screen = size && +size >= 50 && +size <= 65 ? size + '-inch TV' : 'TV';
+    const room = location(move.room);
+    add(room, 'We’ll move your existing ' + screen + ' onto the furniture, keeping it on its feet, and reconnect it.');
+    if (/\bFire TV Stick\b/i.test(move.description)) {
+      add(
+        room,
+        'We’ll connect your Fire TV Stick and check the apps, sound and remote volume. We’ll check whether the TV can start on the last input.',
+      );
+    }
+  }
   const budget = work.supply ? 0 : wiring({ ...plan, lines: work.lines }, transcript, paid, jobs, add);
   if (service('concealed-records'))
     add(
@@ -1542,6 +1652,8 @@ export function installationScope(
     plan.finished = false;
   }
   const { headline, goals, handsOn } = systems(jobs, add, service, pendingAudio);
+  if (move && !work.supply && !work.wiringOnly)
+    goals.push('get your existing TV working in ' + places([location(move.room)]));
   handoverDetails(jobs, add, service, transcript, pendingAudio);
   const wiringOnly =
     budget && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
@@ -1563,7 +1675,18 @@ export function installationScope(
     const alarm = handsOn.indexOf('arm and disarm the alarm');
     if (alarm >= 0 && service('alarm-training')) handsOn.splice(alarm, 1);
     if (handsOn.length)
-      add('Testing and Handover', 'We’ll test the system with you and show you how to ' + list(handsOn) + '.');
+      add(
+        'Testing and Handover',
+        'We’ll test the system with you and show you how to ' +
+          list(
+            handsOn.length > 1
+              ? handsOn.flatMap((t) =>
+                  t === 'switch inputs and adjust the volume' ? ['switch inputs', 'adjust the volume'] : t,
+                )
+              : handsOn,
+          ) +
+          '.',
+      );
     if (service('alarm-training'))
       add(
         'Testing and Handover',

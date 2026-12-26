@@ -461,6 +461,105 @@ function delegatedDrops(rows: Reading[], transcript: string[], raw: string[], re
   return accepted;
 }
 
+// During an inspection the inventory, terminations and test plan can be
+// separate utterances. Only recover the topology when all three agree.
+// A cable length or conductor gauge is never a cable count.
+const displayPair = /^(?:two|2) (?:(?:\d+|[a-z]+)[ -](?:foot|ft)[ -])?(?:in[ -]wall )?hdmi cables?[.!]?$/i;
+const speakerPair =
+  /^(?:two|2) separate (?:speaker )?runs(?: of (?:\d+|[a-z ]+)[ -]gauge(?: speaker (?:wire|cable))?)?[.!]?$/i;
+
+function pairInventory(r: PrewireRoute) {
+  return (
+    (r.endpoint === 'display' && displayPair.test(speech(r.evidence))) ||
+    (r.endpoint === 'speaker' && speakerPair.test(speech(r.evidence)))
+  );
+}
+
+function inspectedPair(input: Reading, source: Source, transcript: string[]) {
+  if (
+    !pairInventory({ ...input, evidence: source.source }) ||
+    input.cuts ||
+    input.transition ||
+    input.access === 'blocked' ||
+    input.path
+  )
+    return;
+  const display = input.endpoint === 'display';
+  const { index, end } = source;
+  const local = (before: number, after: number) =>
+    (input.cites ?? [])
+      .filter((n) => n > index - before && n <= end + after + 1)
+      .map((n) => transcript[n - 1])
+      .filter(
+        (s) =>
+          !unsafeContext(s) &&
+          !pastJob.test(s) &&
+          !/\?|\b(?:not|maybe|might|could|unsure|possibly|perhaps|probably|would|should)\b/i.test(s),
+      );
+  const observed = local(7, 2).some((s) =>
+    /\b(?:put them in|installed them|found the (?:tails|ends|wires|cables)|(?:one|each)(?:['’]s| is) (?:marked|labeled)|(?:wires|cables) are (?:already )?in place)\b/i.test(
+      s,
+    ),
+  );
+  if (!observed) return;
+  const use = local(0, display ? 5 : 24);
+  if (display) {
+    if (
+      !use.some((s) =>
+        /\bfrom (?:the |your )?(?:tv|display|television)\b.*\b(?:from|to) (?:the |your )?(?:tv|display|television)\b/i.test(
+          s,
+        ),
+      ) ||
+      !use.some((s) =>
+        /\bwe(?:['’]ll| will) (?:try|test|check) (?:them both|both of them|both (?:hdmi )?(?:cables|leads|runs)|both(?=[.!]|$))\b/i.test(
+          s,
+        ),
+      )
+    )
+      return;
+  } else if (
+    !use.some(
+      (s) =>
+        overlaps(s, input.room) &&
+        /\b(?:two|2|both) (?:[\w-]+ ){0,3}speakers\b.*\bone (?:on |at )?each\b/i.test(s),
+    ) ||
+    !use.some((s) =>
+      /\bwe(?:['’]ll| will) (?:test|check) (?:these|those|both) (?:wires|runs|cables)\b/i.test(s),
+    ) ||
+    !use.some((s) =>
+      /\b(?:use|using|reuse|reusing) (?:what(?:['’]s| is) here|(?:these|those|the existing) (?:wires|runs|cables))\b/i.test(
+        s,
+      ),
+    )
+  )
+    return;
+
+  // A conditional repair discussion is not a change order. An uncited
+  // reversal or a disputed path later in the visit still overrides the read.
+  const conflict = transcript.slice(end + 1).some((s, offset) => {
+    const place = spokenRoom(s);
+    if (place && !overlaps(place, input.room) && !/^(?:tv|display)$/i.test(place)) return false;
+    if (display ? /\bspeakers?\b/i.test(s) : /\bhdmi\b/i.test(s)) return false;
+    if (networkWords.test(s) && !/\b(?:hdmi|speaker)\b/i.test(s)) return false;
+    if (
+      !wiring.test(s) &&
+      !/\b(?:paths?|routes?|conduit|tube|run|cords?)\b/i.test(s) &&
+      !(offset < 24 && /\b(?:those|them|these|both)\b/i.test(s))
+    )
+      return false;
+    if (/\bif\b.*\b(?:fail\w*|bad|problem|doesn['’]t work)\b.*\b(?:talk|discuss|review|approval|ask)\b/i.test(s))
+      return false;
+    return (
+      directWire.test(s) ||
+      /\b(?:replace|remove|abandon|skip|cancel|instead|broken|failed|blocked|unusable|unsure|uncertain|not sure|no longer|doesn['’]t work|don['’]t work|can(?:not|['’]t) (?:use|reuse)|(?:don['’]t|do not|won['’]t) (?:use|reuse|test)|(?:pull|run|install) (?:two |2 |a |the )?new)\b/i.test(
+        s,
+      )
+    );
+  });
+  if (conflict) return;
+  return { status: 'reuse' as const, locations: display ? 1 : 2, cablesPerLocation: display ? 2 : 1 };
+}
+
 // The reader supplies a hypothesis and verbatim grounding. Recover a route
 // across turns only when the physical wire, the count, and a decision to do
 // that work are independently supported. Preserve uncertain work as a hold.
@@ -491,6 +590,7 @@ function walkthrough(
     return;
   }
   if (input.status === 'reuse') {
+    if (pairInventory(input)) return inspectedPair(input, source, transcript);
     const use = (s: string) =>
       !/\?|\b(?:unless|if|maybe|might|unsure|cannot|can['’]t|no existing|not prewired)\b/i.test(s) &&
       (existingRoute.test(s) || familiar.test(s));
@@ -981,7 +1081,7 @@ export function verifyPrewire(
       r.locations !== input.locations ||
       r.cablesPerLocation !== input.cablesPerLocation ||
       r.path !== input.path ||
-      r.access !== input.access ||
+      (r.access !== input.access && !(r.status === 'reuse' && pairInventory(r) && input.access === 'finished')) ||
       r.transition !== input.transition ||
       r.cuts !== input.cuts
     )
@@ -1290,6 +1390,19 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
         candidate.room = previous.room;
       }
       const place = candidate.room.toLowerCase();
+      // A conflicting replacement cannot become a provisional addition
+      // just because its inventory quote and the pull occur in different turns.
+      if (
+        routes.some(
+          (r) =>
+            r.status === 'unknown' &&
+            pairInventory(r) &&
+            (!place || overlaps(place, r.room)) &&
+            (candidate.endpoint === r.endpoint ||
+              (candidate.endpoint === 'other' && (r.endpoint === 'display' || !/\bhdmi\b/i.test(phrase)))),
+        )
+      )
+        continue;
       // A provider row does not settle an explicit contradictory recap.
       // Hold both until the destination and final count are reconciled.
       const conflict = priced.find(

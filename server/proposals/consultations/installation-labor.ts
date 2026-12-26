@@ -1,10 +1,11 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { spokenMeasures } from './installation-ownership';
 import { networkCamera } from './prewire';
 
 // These are provisional increments for work outside ordinary product setup.
 // Never infer time from the equipment value, people present, days on site,
 // recurring offers, or the word "installation" in generated proposal copy.
-type Service = { key: string; task: string; target: number; basis: string; credit: RegExp };
+type Service = { key: string; task: string; target: number; basis: string; credit: RegExp; room?: string };
 
 function statements(text: string) {
   return text
@@ -350,6 +351,185 @@ function existingRecorderPractice(scope: string[], source: string[]) {
         (declined.test(s) || /\b(?:later|optional|postpone|next phase|cannot|can't|on their own time)\b/.test(s))) ||
       /\b(?:cancel|skip|omit|forget|don't do) (?:it|this|that)\b|\b(?:never mind|hold off)\b/.test(s),
   );
+}
+
+// A retained TV can have a definite destination and setup even when the
+// model is unknown. A catalog comparison here supplies time only, never a SKU.
+function freestandingDisplayMove(
+  plan: DraftPlan,
+  scope: string[],
+  source: string[],
+  ask: (question: string) => void,
+): Service | undefined {
+  const move =
+    /\b(?:move|carry|relocate) (?:the )?(?:your|their|existing|current|old|client[ -]supplied|owner[ -]supplied) (?:existing |current |old )?(?:(\d{2,3})(?:[ -]inch|")? )?(?:tv|television|display)\b/;
+  const roomName =
+    /\b(?:(?:home|guest|primary|main|family|living|great|media|game|bonus|exercise|dining) room|(?:home )?office|(?:guest |primary |main )?bedroom|den|study|studio|library|kitchen|sunroom|lounge|gym)\b/;
+  const feet =
+    /\b(?:on (?:its |the |their )?(?:existing |own |original )?(?:feet|stand)|(?:keep|leave) (?:its |the )?feet on|freestanding|tabletop)\b/;
+  const setup = /\b(?:reconnect|connect|hook up|set (?:it |that )?up|plug (?:in|.{1,32} in)|get .{1,35} going)\b/;
+  const stick = /\bfire (?:tv )?stick\b/;
+  const scoped = scope.map(spokenMeasures);
+  const moves = scoped.filter((s) => move.test(s) && !declined.test(s) && !speculative.test(s));
+  if (moves.length !== 1) return;
+  const action = moves[0];
+  const size = move.exec(action)![1];
+  const place = new RegExp('\\b(?:to|into|in|for) (?:the |your )?(' + roomName.source + ')');
+  const destination = (s: string) => place.exec(s)?.[1];
+  const room = destination(action);
+  if (
+    !room ||
+    !feet.test(action) ||
+    action.includes('from the ' + room) ||
+    /\b(?:upstairs|downstairs|between floors)\b/.test(action)
+  )
+    return;
+  const work = scoped.slice(scoped.indexOf(action), scoped.indexOf(action) + 2);
+  const player = work.find(
+    (s) =>
+      setup.test(s) &&
+      /\b(?:your|their|existing|current|supplied) (?:existing )?(?:amazon )?fire (?:tv )?stick\b/.test(s),
+  );
+  if (!player && !work.some((s) => /\b(?:reconnect|set it up|hook it up)\b/.test(s))) return;
+  const elsewhere = (s: string) => !!destination(s) && destination(s) !== room;
+  if (player && elsewhere(player.slice(player.search(setup)))) return;
+
+  let speaker = '';
+  const turns = source.map((s) => {
+    const who = /^([a-z][\w '-]{0,35}):\s*/.exec(s);
+    if (who) speaker = who[1];
+    return { speaker, s: spokenMeasures(s.slice(who?.[0].length ?? 0)) };
+  });
+  const committed = ({ s, speaker }: (typeof turns)[number]) =>
+    !otherParty.test(speaker) && undertaking.test(s) && !declined.test(s) && !speculative.test(s);
+  const named = new RegExp('\\b' + room + '\\b');
+  const screen = new RegExp(
+    '\\b(?:move|carry|relocate) (?:the )?(?:your|their|existing|current|old) (?:existing |current |old )?' +
+      (size || '(?:tv|television|display)') +
+      '\\b',
+  );
+  const at = turns.findIndex((t) => committed(t) && screen.test(t.s));
+  if (at < 0) return;
+  const promise = turns[at].s;
+  const direct = destination(promise.slice(promise.search(screen)));
+  if (direct && (direct !== room || !move.test(promise))) return;
+  // "In there" needs an independent walkthrough of the destination, the
+  // same size and an accepted move request. A room mentioned elsewhere in
+  // the consultation cannot authorize a move.
+  let start = at;
+  if (!direct) {
+    if (!size || !/\b(?:in|into|over) there\b/.test(promise)) return;
+    const introduction = new RegExp(
+      "\\b(?:show you|take you to|here in|this is|we're in) (?:the |my |our )?" + roomName.source,
+    );
+    const visit = turns.findLastIndex(({ s }, i) => i < at && introduction.test(s));
+    if (visit < 0 || !named.test(turns[visit].s)) return;
+    const request = turns.findIndex(
+      ({ s }, i) =>
+        i > visit &&
+        i <= visit + 20 &&
+        /\b(?:move|carry|relocate) (?:it|that|the tv)\b/.test(s) &&
+        /\b(?:in here|set it up here|into this room)\b/.test(s),
+    );
+    if (
+      request < 0 ||
+      request >= at ||
+      !turns.slice(visit, request).some(({ s }) => s.match(/\b\d{2,3}\b/g)?.includes(size))
+    )
+      return;
+    const reply = turns[request + 1];
+    if (
+      !/^(?:yes|sure|definitely|absolutely)\b/.test(reply.s) ||
+      otherParty.test(reply.speaker) ||
+      (reply.speaker && reply.speaker === turns[request].speaker)
+    )
+      return;
+    start = request;
+  }
+  const local = turns.slice(start, start + 32);
+  if (!local.some((t) => committed(t) && feet.test(t.s))) return;
+  const veto = (s: string) =>
+    (/\b(?:mov(?:e|ing)|carry|relocat\w*|reconnect|tv|television|display|stick|setup)\b/.test(s) &&
+      (declined.test(s) ||
+        /\b(?:hold off|postpone|later|next phase|optional|instead|leave .{0,25} where|upstairs|downstairs|between floors|another floor|next (?:month|year)|on my own)\b/.test(
+          s,
+        ))) ||
+    (/\b(?:move|carry|relocate) (?:it|that|your|the|my|our)\b/.test(s) && elsewhere(s)) ||
+    /\b(?:i|we)(?:'ll| will| can) (?:move|carry|relocate) (?:it|my|our)\b/.test(s) ||
+    /\b(?:cancel|skip|forget|defer|don't do|leave out) (?:that|it|this)\b|\b(?:never mind|scratch that|hold off|no labor|no installation|supply.only)\b/.test(s) ||
+    (named.test(s) && /\b(?:skip|cancel|defer|postpone|hold off)\b/.test(s));
+  if (
+    scoped.some(veto) ||
+    turns
+      .slice(start)
+      .some(
+        ({ s, speaker }) =>
+          veto(s) ||
+          (otherParty.test(speaker) &&
+            /\b(?:i|we)(?:'ll| will| can) (?:move|carry|relocate|set up|reconnect)\b/.test(s)),
+      )
+  )
+    return;
+  const roomLabel = room.replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const hold = () =>
+    ask(
+      'Confirm labor for the existing TV move and ' +
+        (player ? 'Fire TV Stick ' : '') +
+        'setup in ' +
+        roomLabel +
+        ' before approval.',
+    );
+  const setupAgreed = local.some(
+    (t) =>
+      committed(t) &&
+      setup.test(t.s) &&
+      !elsewhere(t.s.slice(t.s.search(setup))) &&
+      (!player || /\b(?:your|their|existing) (?:amazon )?(?:fire (?:tv )?)?stick\b/.test(t.s)),
+  );
+  if (!size || Number(size) < 50 || Number(size) > 65 || !setupAgreed || (player && !local.some(({ s }) => stick.test(s)))) {
+    hold();
+    return;
+  }
+  const credit = player
+    ? /^(?!.*\b(?:mount\w*|bracket|apple tv|cable)\b).*\b(?:tv|television|display|fire (?:tv )?stick|streaming (?:player|stick)|reconnect|relocation)\b/i
+    : /^(?!.*\b(?:mount\w*|bracket|apple tv|stick|cable)\b).*\b(?:tv|television|display|reconnect|relocation)\b/i;
+  const existing = plan.lines.filter(
+    (l) =>
+      l.room.trim().toLowerCase() === room &&
+      !/\b(?:service|labor|programming)\b/i.test(l.category + ' ' + l.name) &&
+      /\b(?:tv|television|display|fire stick)\b/i.test(l.name),
+  );
+  if (
+    existing.some(
+      (l) =>
+        !l.clientSupplied ||
+        l.quantity !== 1 ||
+        !credit.test(l.name) ||
+        (!/\bstick\b/i.test(l.name) && l.name.match(/\b(\d{2,3})(?:[ -]inch|")/i)?.[1] !== size),
+    ) ||
+    existing.length > new Set(existing.map((l) => /\bstick\b/i.test(l.name))).size
+  ) {
+    hold();
+    return;
+  }
+  ask(
+    'Design review · Verify access, supplied models and provisional setup time in ' + roomLabel + ' before approval.',
+  );
+  return {
+    key: 'display-reconnect',
+    room: roomLabel,
+    task:
+      'Move the existing ' +
+      size +
+      '-inch TV on its feet and ' +
+      (player ? 'set up the existing Fire TV Stick' : 'reconnect it'),
+    target: player ? 1.33 : 0.83,
+    basis:
+      'Provisional 0.83 crew h at the low end of comparable indoor TV setup time' +
+      (player ? ' plus 0.5 crew h for Fire TV Stick setup using catalog time' : '') +
+      '. Includes placement and checks. No mounting or separate handling charge.',
+    credit,
+  };
 }
 
 export function installationLabor(
@@ -765,6 +945,10 @@ export function installationLabor(
       'inter-floor handling beyond mounting and setup',
       /\b(?:move|relocat\w*|moving|carrying)\b/i,
     );
+  else if (display) {
+    const move = freestandingDisplayMove(plan, scope, source, ask);
+    if (move) services.push(move);
+  }
   if (
     display &&
     /\b(?:computer|pc)\b/i.test(originalScope) &&

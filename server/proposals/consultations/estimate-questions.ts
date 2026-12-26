@@ -187,6 +187,26 @@ function suppliedModels(decisions: Set<string>, measurements: Set<string>) {
   );
 }
 
+// A model request and the generated move allowance can be the same
+// decision. Keep unrelated checks and the original review untouched.
+function moveReview(plan: DraftPlan, prompts: string[]) {
+  const task = plan.labor.find((l) => l.key === 'task-display-reconnect' && l.hours > 0);
+  if (!task?.room || !/^[\p{L} \d-]{1,55}$/u.test(task.room)) return prompts;
+  const size = /\b(\d{2})-inch TV\b/.exec(task.description)?.[1];
+  if (!size || !/\bFire TV Stick\b/i.test(task.description)) return prompts;
+  const check = 'Verify access, supplied models and provisional setup time in ' + task.room + ' before approval.';
+  const rows = prompts.filter(
+    (q) =>
+      /\bmodel numbers\b/i.test(q) &&
+      /\bFire (?:TV )?Stick\b/i.test(q) &&
+      new RegExp('\\b' + size + '[- ]inch (?:TV|television)\\b', 'i').test(q) &&
+      new RegExp('\\b' + task.room + '\\b', 'i').test(q),
+  );
+  if (!prompts.includes(check) || rows.length !== 1) return prompts;
+  const replacement = rows[0] + ' Check access and the ' + task.hours + ' hours already allowed in ' + task.room + '.';
+  return prompts.filter((q) => q !== check).map((q) => (q === rows[0] ? replacement : q));
+}
+
 // A correction can repeat the same access question with an additional
 // requirement. Retain distinct conditions on both passes.
 function mergeDecisions(decisions: Set<string>, entry: Set<string>) {
@@ -561,7 +581,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   if (equipment.size) products.push('Check omissions in ' + named(equipment, 'omitted lines') + '.');
   const productReview = products.join(' ');
   suppliedModels(decisions, measurements);
-  const requests = mergeDecisions(decisions, entry);
+  const requests = moveReview(plan, mergeDecisions(decisions, entry));
   if (plans && requests.some((q) => /\b(?:floor|scaled)\b.*\bplans?\b/i.test(q))) plans = '';
   let routes = '';
   const handoff =

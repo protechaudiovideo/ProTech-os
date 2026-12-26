@@ -68,6 +68,55 @@ const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
   const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  it('keeps a priced furniture move distinct from a wall installation and existing AV cable checks', () => {
+    const p = draft(
+      line('Great Room', '65" OLED TV'),
+      line('Great Room', 'Sonos Arc Ultra'),
+      line('Great Room', 'Tilt TV Mount'),
+    );
+    p.labor = [
+      {
+        ...task('display-reconnect'),
+        room: 'Office',
+        description: 'Move the existing 55-inch TV on its feet and set up the existing Fire TV Stick',
+      },
+    ];
+    p.prewire = [
+      route('Great Room', { status: 'reuse', endpoint: 'display', cablesPerLocation: 2, evidence: 'two HDMI cables' }),
+      route('Patio', { status: 'reuse', endpoint: 'speaker', locations: 2 }),
+    ];
+    const evidence =
+      "We'll keep your Apple TV here. Use the eARC connection. We'll make sure the volume works with this remote.";
+    installationScope(p, evidence);
+    expect(p.scope).toMatch(/Office\n\nWe’ll move your existing 55-inch TV/);
+    expect(p.scope).toContain('your Fire TV Stick');
+    expect(p.scope).toContain('two HDMI cables in the Great Room and two speaker cables in the Patio');
+    expect(p.scope).toContain('get your approval before replacing');
+    expect(p.scope).toContain('keep your Apple TV in place');
+    expect(p.scope).not.toMatch(/between floors|new cable/);
+    p.labor = [];
+    installationScope(p, evidence + ' Remove the Apple TV.');
+    expect(p.scope).not.toMatch(/Fire TV|Apple TV|55-inch TV/);
+  });
+  it('ties practice, separate sources and the outdoor volume limit to the installed rooms and user consent', () => {
+    const p = draft(
+      line('Great Room', 'Sonos Arc Ultra'),
+      line('Rack', 'Sonos Amp'),
+      line('Dining Room', 'Sonos Era 100'),
+      line('Covered Deck', 'Outdoor speakers (Pair)'),
+    );
+    const spoken =
+      "We’ll get both phones on the system. We can play the same music and adjust the levels. We'll show you how to send the audio from your phone for the audiobooks. We can set a volume limit on the deck.";
+    installationScope(p, spoken);
+    expect(p.scope).toMatch(/music controls on both phones/);
+    expect(p.scope).toContain('maximum volume for the Covered Deck');
+    expect(p.scope).toContain('audiobook from your phone in the Dining Room');
+    installationScope(p, spoken + ' Skip the phones. No volume limit.');
+    expect(p.scope).not.toMatch(/both phones|audiobook|maximum volume/);
+    p.lines[2].note = 'Optional item';
+    installationScope(p, spoken.replace('on the deck', 'on the porch'));
+    expect(p.scope).not.toMatch(/both phones|audiobook|maximum volume/);
+  });
   const sound = () =>
     draft(
       line('Control Room', 'Shure Wireless Headset System'),
