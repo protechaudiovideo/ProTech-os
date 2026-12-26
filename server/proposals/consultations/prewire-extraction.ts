@@ -1,3 +1,4 @@
+import { confirmedDeviceRooms, negativeList, testedReuse } from './prewire-confirmed';
 import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
@@ -1238,6 +1239,7 @@ export function verifyPrewire(
   routes = reconcileSubwooferRows(routes, safe, transcript);
   routes = reconcileCommitments(routes, safe, requirements, restricted, reject);
   const accepted = groupedRoutes(routes, safe);
+  const deviceRooms = confirmedDeviceRooms(routes, safe, countValue);
   const delegated = delegatedDrops(routes, safe, transcript, requirements);
   const tested = testedGroup(routes, requirements, safe, transcript);
   const independent = independentPulls(routes, requirements, safe, transcript);
@@ -1437,6 +1439,9 @@ export function verifyPrewire(
           r.endpoint = 'data';
       }
     }
+    const member = deviceRooms.get(input);
+    if (member && valid && !revoked && input.status==='new' && r.status==='new' && !conditionalLead(transcript, sourceIndex))
+      named.set(r,member);
     if (!valid) questions.add(question);
     if (
       r.status === 'new' &&
@@ -1491,7 +1496,9 @@ export function verifyPrewire(
       r.cuts = false;
     // A reachable knee wall confirms access for moving existing coils
     // without establishing that this space is an attic.
-    const retainedAccess =
+    const reuse = valid && testedReuse(r,safe) && !input.locations && !input.cablesPerLocation;
+    if (reuse) r.locations = r.cablesPerLocation = null;
+    const retainedAccess = reuse ||
       r.status === 'reuse' && (site.has(input) ||
         (inspected && (input.access === 'finished' || (installed && input.access === 'attic'))));
     if (
@@ -1852,6 +1859,14 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
     const matching = routes.filter((r) => r.evidence && (excerpt.includes(r.evidence) || r.evidence.includes(excerpt)));
     if (matching.some((r) => r.status !== 'new' || (r.locations && r.cablesPerLocation))) continue;
     const phrase = allowedFuture(speech(text));
+    // The first sentence of an already verified multi-sentence pull can
+    // carry a speaker prefix outside the excerpt. Do not count it again.
+    if (priced.some(r=>r.evidence && speech(text).length>10 && r.evidence.startsWith(speech(text)) &&
+      /^\w+:/.test(text) && transcript.slice(i,i+6).join(' ').includes(r.evidence))) continue;
+    if (negativeList(speech(text),routes)) continue;
+    if (/^(?:those|these) are the only (?:devices|locations|rooms) we(?:['’]re| are) (?:running|pulling) new cable to[.!]?$/i.test(speech(text)) &&
+        priced.length && priced.every(r=>r.endpoint==='ap'||r.endpoint==='camera') &&
+        transcript.slice(i+1,i+7).some(s=>priced.every(r=>r.evidence.includes(speech(s)) && newWork.test(s) && wiring.test(s)))) continue;
     // A later promise to finish the same two runs is not another route.
     // Only suppress an unnumbered reference to one recent, priced pair.
     if (

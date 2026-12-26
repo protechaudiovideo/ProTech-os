@@ -1,7 +1,7 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
 import {buildsRack} from './installation-rack';
-import { deviceDefaults, unpricedDeviceMinutes } from '@shared/proposals/device-labor';
+import { deviceDefaults, defaultCatalogHours } from '@shared/proposals/device-labor';
 import {
   bulkWire,
   networkCable as cable,
@@ -84,10 +84,7 @@ export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
     ? installationWork(plan, transcript).excluded : undefined;
   for (const line of plan.lines) {
     if (bulkWire(line) || excluded?.has(line)) line.laborHoursPerUnit = 0;
-    else if (!line.laborHoursPerUnit) {
-      const provisional = unpricedDeviceMinutes(line);
-      if (provisional) line.laborHoursPerUnit = round((provisional[0] + provisional[1]) / 60);
-    }
+    else line.laborHoursPerUnit = defaultCatalogHours(line, line.laborHoursPerUnit);
     if (line.laborHoursPerUnit > 0.01) {
       const split = deviceDefaults(line, line.laborHoursPerUnit);
       if (split) line.deviceLabor = split;

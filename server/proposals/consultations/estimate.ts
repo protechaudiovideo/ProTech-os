@@ -1,3 +1,4 @@
+import { reconcileWiringChecks } from './prewire-confirmed';
 import { calculatorVersions } from './calculator-revisions';
 import { loadCatalog } from '../../origin/catalog';
 import { sql } from 'drizzle-orm';
@@ -254,6 +255,7 @@ export async function estimate(
   const equipmentCents = totals.equipmentCents - totals.allowanceCents;
   const timeChecks = reviewCrewTime(plan, laborTasks, transcript, totals.hours, laborEvidence);
   const staffingEstimate = estimateStaffing(plan, transcript, totals.hours, timeChecks);
+  reconcileWiringChecks(plan, cleanTranscript(transcript), laborTasks);
   const completeness = estimateCompleteness(plan, {
     laborTasks,
     checks,

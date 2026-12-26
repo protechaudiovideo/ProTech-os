@@ -3,7 +3,7 @@
 // the customer timeline, uploaded images and the proposals_* tools on the one MCP endpoint.
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { contacts, customers, matchReviews, properties, timelineEvents } from '@shared/schema';
 import { setProposalsContext } from '../../server/proposals';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
@@ -187,6 +187,16 @@ describe('Proposals images and bot tools', () => {
     const ws = await request(app).post('/api/agent/tools/proposals_workspace').set('Authorization', `Bearer ${reader}`).send({});
     expect(ws.status).toBe(200);
     expect(ws.body.result.company.name).toBe('ProTech Audio & Video');
+    await db.execute(sql`insert into proposals.products
+      (id,tenant_id,name,sku,manufacturer,sku_norm,manufacturer_norm,search_text,pricing_status,price_cents,created_at,updated_at)
+      values ('pr_bond','protech','Control4 Bond Bridge Driver','Bond Bridge Driver','Control4','bond bridge driver','control4','control4 bond bridge driver','verified',4500,'test','test')`);
+    const lookup = await request(app).post('/api/agent/tools/proposals_catalog')
+      .set('Authorization','Bearer '+reader).send({query:'Bond Bridge Driver'}).expect(200);
+    const detail = await request(app).post('/api/agent/tools/proposals_catalog_product')
+      .set('Authorization','Bearer '+reader).send({productId:'pr_bond'}).expect(200);
+    const deviceLabor = {installMinutes:0,programmingMinutes:60};
+    expect(lookup.body.result.products).toContainEqual(expect.objectContaining({laborHoursPerUnit:1,deviceLabor}));
+    expect(detail.body.result).toMatchObject({laborHours:1,deviceLabor});
     expect((await request(app).post('/api/agent/tools/proposals_create_client').set('Authorization', `Bearer ${reader}`).send({})).status).toBe(403);
 
     const writer = await mint(['proposals:write']);

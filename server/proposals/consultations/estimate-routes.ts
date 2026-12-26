@@ -244,7 +244,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Check laborMinutes and per-item programmingMinutes including hubMinutes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  description: 'Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),

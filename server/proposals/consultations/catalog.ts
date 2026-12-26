@@ -1,3 +1,4 @@
+import { defaultCatalogHours } from '@shared/proposals/device-labor';
 // The drafter's view of the catalog (CNS-041). One search over the ProTech OS catalog (core.products: the product
 // list D-Tools filled and ProTech OS now owns; spine SPN-021) plus the priced products of Proposals' own price list
 // that are not already in it, so a product Ben priced in either place can be found. Every result carries the price a
@@ -87,7 +88,7 @@ function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
     sellPriceCents: priced ? productLinePrice(p, rules.proposalPricing) : null,
     msrpCents: null, // Price-list products have no separate MSRP.
     costCents: p.costCents,
-    laborHoursPerUnit: p.laborHours,
+    laborHoursPerUnit: defaultCatalogHours(p, p.laborHours),
     taxable: p.taxable,
     imageUrl: p.imageUrl,
     discontinued: false,

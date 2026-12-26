@@ -1,3 +1,4 @@
+import { reviewedDeviceMinutes } from '@shared/proposals/device-labor';
 import { isBundledAccessory } from './standards-checks';
 // Accepted estimates are evidence, not price lists. This module is entirely local.
 // Only aggregate operational data leaves the query. No names, addresses, staff,
@@ -176,7 +177,7 @@ function applyEvidence(plan: DraftPlan, installed: DraftLine[], target: Profile,
     shown.add(id);
     // Preserve real catalog allowances. Never stack on top of separate labor or
     // turn job-wide person-hours into per-device crew hours.
-    if (isBundledAccessory(line) || bulkWire(line) || line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
+    if (reviewedDeviceMinutes(line) || isBundledAccessory(line) || bulkWire(line) || line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
     const usable = sample.filter(s => s.comparable);
     // A single estimate may contain a one-off site allowance. Keep it
     // available as a comparison without changing the price of this job.

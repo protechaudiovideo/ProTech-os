@@ -1,5 +1,5 @@
 import { PLAN_TIER_KEYS } from '@shared/service';
-import { deviceDefaults } from '@shared/proposals/device-labor';
+import { defaultCatalogHours, deviceDefaults } from '@shared/proposals/device-labor';
 import { recommendPlans, standardOffers } from '@shared/proposals/service-plans';
 import { z } from 'zod';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -232,7 +232,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with pricingStatus, deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with pricingStatus, effective quote hours (including reviewed defaults for untimed stock), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -265,7 +265,7 @@ const catalogTool = defineTool({
           category: pr.category,
           description: pr.description.slice(0, 500),
           priceCents: priceCents ?? pr.priceCents,
-          laborHoursPerUnit: pr.laborHours,
+          laborHoursPerUnit: defaultCatalogHours(pr, pr.laborHours),
           deviceLabor: deviceDefaults(pr, pr.laborHours),
           taxable: pr.taxable,
           unit: pr.unit,

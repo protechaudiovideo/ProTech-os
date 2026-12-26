@@ -49,6 +49,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('optional and selected');
       expect(tool.description).toContain('report.timeChecks');
       expect(tool.description).toContain('report.laborMinutes');
+      expect(tool.description).toContain('confirmed routes');
     }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)
