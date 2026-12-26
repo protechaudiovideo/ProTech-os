@@ -57,6 +57,22 @@ async function tapPlan(page: Page, fx: number, fy: number) {
   else await page.mouse.click(p.x, p.y);
 }
 
+async function checkToolCaptions(page: Page, count: number) {
+  const tools = page.getByTestId('phone-toolbar').locator('button');
+  await expect(tools).toHaveCount(count);
+  const metrics = await tools.evaluateAll(buttons => buttons.map(button => {
+    const style = getComputedStyle(button);
+    const icon = button.querySelector('svg')!.getBoundingClientRect();
+    return {
+      font: style.fontFamily, weight: style.fontWeight, spacing: style.letterSpacing,
+      size: style.fontSize, leading: style.lineHeight,
+      width: icon.width, height: icon.height, top: icon.top - button.getBoundingClientRect().top,
+    };
+  }));
+  expect(metrics[0]).toMatchObject({ size: '12px', leading: '12px', width: 20, height: 20 });
+  for (const metric of metrics.slice(1)) expect(metric).toEqual(metrics[0]);
+}
+
 async function checkPhoneTools(page: Page) {
   const original = page.viewportSize()!;
   for (const size of [{ width: 320, height: 568 }, { width: 568, height: 320 }, { width: 844, height: 390 }, original]) {
@@ -65,6 +81,7 @@ async function checkPhoneTools(page: Page) {
     await expect(page.getByTestId('link-editor-back')).toBeInViewport({ ratio: 1 });
     const toolbar = page.getByTestId('phone-toolbar');
     await expect(toolbar).toBeInViewport({ ratio: 1 });
+    await checkToolCaptions(page, 6);
     const canvas = (await page.getByTestId('plan-canvas').boundingBox())!;
     expect(canvas.y + canvas.height).toBeLessThanOrEqual((await toolbar.boundingBox())!.y);
     for (const button of await toolbar.locator('button').all()) {
@@ -389,6 +406,7 @@ test('technicians open plans read-only; virtual assistants have no Layout', asyn
   await expect(page.getByTestId('palette-tv')).toHaveCount(0);
   if (phone()) {
     await expect(page.getByTestId('button-phone-add')).toHaveCount(0);
+    await checkToolCaptions(page, 3);
     await tapPlan(page, 0.5, 0.5);
     await expect(page.getByTestId('card-selection')).toContainText('Wireless Access Point');
     await expect(page.getByTestId('card-selection')).toContainText('Above the hall closet');
