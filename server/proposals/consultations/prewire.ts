@@ -8,7 +8,11 @@ type Access = Route['access'];
 export const networkCable =
   /\b(?:cat(?:egory)?\s*[- ]?(?:[5-8][ae]?s?|six(?:es)?)|ethernet|data|network|twisted pair)\b/i;
 const nonBulk =
-  /\b(?:patch|cords?|jumper|hdmi|plugs?|jacks?|adapter|extender|tester|wall plate|usb|connectors?|brackets?|supply|management|organizer|clips?|ties|strippers?|bars?|leads?|harness|pre[- ]?terminated)\b/i;
+  /\b(?:patch|cords?|jumper|hdmi|plugs?|jacks?|adapter|extender|tester|wall plate|usb|connectors?|couplers?|pull(?:ing)? (?:line|string|rope|tape)|fish tape|brackets?|supply|management|organizer|clips?|ties|strippers?|bars?|leads?|harness|pre[- ]?terminated)\b/i;
+const interconnect =
+  /\b(?:interconnects?|rca|xlr|toslink|optical audio|s\/?pdif|trs|trrs|(?:fe)?male[ -]to[ -](?:fe)?male)\b/i;
+const structured =
+  /\b(?:bulk|spools?|reels?|rolls?|drums?|unterminated|structured|direct[ -]burial|plenum|riser|in[ -]wall|cm[prx]|cl[23][pr]?|pull[ -]box|[12]\d[/-][2468]|(?:250|500|1,?000)[ -]?(?:ft|feet|foot))\b/i;
 const shade = /\b(?:shades?|curtains?|blinds?|drapes?|qsc-m)\b/i;
 export const shadeCable = (l: Part) =>
   /\bqsc-m\b/i.test(l.name) ||
@@ -16,11 +20,16 @@ export const shadeCable = (l: Part) =>
 
 export function bulkWire(l: Part) {
   if (shadeCable(l)) return true;
+  // A length in feet also occurs on finished audio and video leads. Keep
+  // stock and structured wire eligible even under a broad catalog heading.
+  const label = l.name + ' ' + l.category;
+  if (interconnect.test(label) && !structured.test(label) && !networkCable.test(l.name)) return false;
   return (
     !nonBulk.test(l.name) &&
-    /\b(?:cables?|wires?|bulk|spool|box|reel|cmr|cmp|utp|stp)\b/i.test(l.name) &&
-    (networkCable.test(l.name + ' ' + l.category) ||
-      /\b(?:bulk|spool|reel|speaker|alarm|led|shade|coax(?:ial)?|rg-?6|[0-9]+[ /-]ft)\b/i.test(l.name) ||
+    /\b(?:cables?|wires?|bulk|spools?|box|reels?|cmr|cmp|utp|stp)\b/i.test(l.name) &&
+    (networkCable.test(label) ||
+      (structured.test(label) && /\b(?:wires?|cables?)\b/i.test(l.name)) ||
+      /\b(?:bulk|spools?|reels?|speaker|alarm|led|shade|coax(?:ial)?|rg-?6|[0-9]+[ /-]ft)\b/i.test(l.name) ||
       /\b\d{3,4}\s*ft\b/i.test(l.name))
   );
 }

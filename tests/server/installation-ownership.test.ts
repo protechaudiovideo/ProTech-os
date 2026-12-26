@@ -140,6 +140,99 @@ it('grounds a split model, finish and immediately adjacent ownership without cha
     ).lines,
   ).toHaveLength(0);
 });
+const portable = {
+  ...tv,
+  key: 'speaker',
+  productId: 'portable',
+  system: 'Audio',
+  name: 'Sonos Era 100 (Black)',
+  manufacturer: 'Sonos',
+  category: 'Speakers > Portable',
+  model: 'Era 100 | Black',
+  sku: 'SONOS-ERA-100-BL',
+  priceCents: 21900,
+  laborHoursPerUnit: 0.417,
+};
+const pairWalk = [
+  'We call this room the den.',
+  'Could we do something on these shelves?',
+  'My sister bought me one of those black Sonos speakers.',
+  "Hold on, I'll go get it.",
+  'I never even opened it.',
+  "Installer: Okay, that's an Era 100.",
+  "Here's what I'd do.",
+  'Put yours on that side and get another one just like it for this side.',
+  'There is power behind the shelves.',
+  "We set those up as left and right and they'll show up as one room.",
+  'That sounds good.',
+  'Get the other black one for me and do both of them while you are here.',
+];
+function stereoWalk(turns = pairWalk, sold: DraftLine[] = [portable], quantity = 1) {
+  const plan = start(sold.map(line => ({ ...line })));
+  const evidence = [{ lineKey: portable.key, quote: turns[7] }];
+  const request = { room: portable.room, productId: portable.productId!, quantity, cites: [1, 2, 3, 5, 6, 8, 9, 10, 12] };
+  addClientInstallations(plan, [request], [portable], turns, evidence);
+  return { plan, evidence };
+}
+it('keeps one speaker sale and adds installation time for its confirmed, gifted stereo mate', () => {
+  const { plan, evidence } = stereoWalk();
+  expect(plan.lines).toEqual([
+    portable,
+    expect.objectContaining({
+      productId: portable.productId, room: portable.room, system: 'Audio', quantity: 1,
+      clientSupplied: true, priceCents: 0, costCents: 0, taxable: false, laborHoursPerUnit: portable.laborHoursPerUnit,
+    }),
+  ]);
+  expect(plan.openQuestions).toEqual([]);
+  expect(evidence[0].quote).toBe(pairWalk[7]);
+  expect(evidence[1].quote).toBe(pairWalk[2]);
+});
+it.each([
+  [2, 'I saw one of those black Sonos speakers at the store.'],
+  [2, 'My sister bought me one of those white Sonos speakers.'],
+  [2, 'My sister bought me a black Sonos speaker stand.'],
+  [2, 'My sister bought me one of those black Bose speakers.'],
+  [3, 'Actually, skip that speaker.'],
+  [5, "That's an Era 1000."],
+  [5, "That's an Era 100 mount."],
+  [6, 'Actually that is an Era 300.'],
+  [7, 'Buy another speaker for that side.'],
+  [9, 'Those both fit on the shelves.'],
+  [11, 'Get the other black one for me.'],
+  [11, "I'll do both of them myself."],
+  [11, 'Do both next year.'],
+  [11, 'Do both in the kitchen.'],
+  [11, 'Could you do both of them?'],
+  [11, 'Get the other white one for me and do both of them.'],
+  [12, 'Actually, leave mine alone.'],
+  [12, 'Skip the stereo pair.'],
+  [12, "Actually I'll set up mine myself."],
+] as const)('keeps explicit ownership, identity and setup approval separate at turn %i — %s', (index, change) => {
+  const turns = [...pairWalk];
+  turns[index] = change;
+  const { plan } = stereoWalk(turns);
+  expect(plan.lines).toEqual([portable]);
+  expect(plan.openQuestions).toHaveLength(1);
+});
+it('supports another exact model and finish, deduplicating repeated requests for the owned unit', () => {
+  const unit = { ...portable, manufacturer: 'Studio', name: 'Studio Air 88 (White)', model: 'Air 88 | White', sku: 'AIR88-W' };
+  const turns = pairWalk.map(s => s.replace('Sonos', 'Studio').replace('Era 100', 'Air 88').replace('black', 'white'));
+  turns[2] = 'We already own a white Studio speaker.';
+  turns[9] = 'We set them up as a stereo pair.';
+  turns[11] = 'Please pair both in the den.';
+  const request = { productId: unit.productId, room: unit.room, quantity: 1, cites: [1, 3, 6, 8, 10, 12] };
+  const plan = start([unit]);
+  addClientInstallations(plan, [request, request], [unit], turns, [{ lineKey: unit.key, quote: turns[7] }]);
+  expect(plan.lines).toMatchObject([unit, { clientSupplied: true, priceCents: 0, quantity: 1 }]);
+  expect(plan.openQuestions).toEqual([]);
+});
+it('does not use a missing, extra, or different-room sale to infer a stereo installation', () => {
+  for (const sold of [[], [{ ...portable, quantity: 2 }], [{ ...portable, room: 'Office' }], [{ ...portable, productId: 'x' }]]) {
+    expect(stereoWalk(pairWalk, sold).plan.lines).toEqual(sold);
+  }
+  expect(stereoWalk(pairWalk, [portable], 2).plan.lines).toEqual([portable]);
+});
+
 it('rejects conflicting brands, sizes, rooms, phases and ownership on positive-looking fragments', () => {
   for (const sentence of [
     'Please put a Sony television in the Den.',

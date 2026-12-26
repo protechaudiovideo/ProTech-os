@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { estimateLabor, wiringDemand } from '../../server/proposals/consultations/estimate-labor';
 import { completeRoutes } from '../../server/proposals/consultations/prewire-extraction';
+import { bulkWire } from '../../server/proposals/consultations/prewire';
 import { estimateCompleteness } from '../../server/proposals/consultations/estimate-completeness';
 
 const history = { eligible: 0, matches: [], adjustments: [], accessories: [], notes: [] };
@@ -57,6 +58,43 @@ const route: PrewireRoute = {
   cuts: false,
   transition: false,
 };
+
+it.each([
+  ['Stereo RCA cable (13.1 ft)', 'Interconnect Cables > Audio:Analog'],
+  ['Studio XLR cable (3 ft)', ''],
+  ['Optical audio cable (6.5 ft)', 'Audio'],
+  ['Antenna extension cable (100 ft)', 'Interconnect Cables > Audio:Digital'],
+  ['Cable Matters RG6 coaxial couplers', 'Connectors'],
+  ['Cable pull line (500 ft)', 'Electrical'],
+  ['In-wall media box', 'Structured Wiring > Enclosures'],
+])('keeps a finished lead or accessory out of wiring allowances for %s', (name, category) => {
+  expect(bulkWire({ name, category, quantity: 1 })).toBe(false);
+});
+
+it.each([
+  ['Bulk XLR cable', 'Interconnect Cables > Audio'],
+  ['RCA cable on a reel', 'Audio'],
+  ['Audio cable (spool)', 'Interconnect Cables'],
+  ['XLR cable (1,000 ft)', 'Audio'],
+  ['Audio cable roll', 'Interconnect Cables'],
+  ['XLR in-wall cable', 'Audio'],
+  ['Cat 6 cable', 'Interconnect Cables > Ethernet'],
+  ['22/2 alarm wire', 'Security'],
+  ['RG6 coaxial cable', 'Wire and Cable'],
+  ['14/2 speaker wire (500 ft)', 'Wire and Cable'],
+  ['Lutron shade cable', 'Lighting'],
+])('keeps positive evidence of bulk or structured material for %s', (name, category) => {
+  expect(bulkWire({ name, category, quantity: 1 })).toBe(true);
+});
+
+it('preserves a separately verified pull even when the equipment lead is ready to plug in', () => {
+  const p = network();
+  p.lines = [part('XLR cable (3 ft)', 1, 'Booth', 0)];
+  const text = 'Connect the microphone with a short XLR cable.';
+  expect(estimateLabor(p, history, text).some((t) => t.newRuns)).toBe(false);
+  p.prewire = [{ ...route, endpoint: 'other', room: 'Booth', locations: 1, evidence: 'Run a cable to the booth.' }];
+  expect(estimateLabor(p, history, text + ' Run a cable to the booth.').find((t) => t.newRuns)?.newRuns).toBe(1);
+});
 
 it('keeps unrelated TV exclusions and alternate shade cable out of the Wi-Fi, camera and door entry takeoff', () => {
   const p = network([route]);

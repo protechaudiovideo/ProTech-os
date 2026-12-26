@@ -315,6 +315,43 @@ function speakerPackChecks(report: EstimateReport) {
   return [...prompts];
 }
 
+// A length may be described in meters and sold in feet. A similar cable is
+// worth checking before ordering, but length alone cannot confirm its ends.
+function interconnectChecks(report: EstimateReport) {
+  const meters = (text: string) => {
+    const length = /\b(\d{1,3}(?:\.\d{1,2})?)\s*(m|meters?|metres?|ft|feet|foot)\b/i.exec(text);
+    if (!length) return 0;
+    return Number(length[1]) * (/^m/i.test(length[2]) ? 1 : 0.3048);
+  };
+  const messages = new Set<string>();
+  for (const request of report.pendingProducts ?? []) {
+    if (!request.room || !request.quantity) continue;
+    const type = /\b(RCA|XLR|HDMI)\b/i.exec(request.query)?.[1].toUpperCase();
+    const size = meters(request.query);
+    if (!type || !size || !/\b(?:lead|cable|cord)s?\b/i.test(request.query)) continue;
+    const same = report.items.filter(
+      (item) =>
+        item.equipmentCents > 0 &&
+        !item.clientSupplied &&
+        item.room.trim().toLowerCase() === request.room!.trim().toLowerCase() &&
+        item.quantity === request.quantity &&
+        new RegExp('\\b' + type + '\\b', 'i').test(item.name) &&
+        /\b(?:lead|cable|cord)s?\b/i.test(item.name) &&
+        !/\b(?:adapter|extender|converter|spool|reel)\b/i.test(item.name) &&
+        Math.abs(meters(item.name) - size) <= 0.02,
+    );
+    if (same.length === 1)
+      messages.add(
+        'Check the length and connectors on the priced ' +
+          type +
+          ' cable in ' +
+          same[0].room +
+          ' before adding another.',
+      );
+  }
+  return [...messages];
+}
+
 // Group short repeated findings, breaking only between complete issues.
 function warningLines(topics: Set<string>) {
   const lines: string[] = [];
@@ -510,7 +547,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     }
   }
 
-  const products: string[] = speakerPackChecks(report);
+  const products = [...speakerPackChecks(report), ...interconnectChecks(report)];
   const overlap = possibleOverlap(report, pending);
   if (overlap) products.push(overlap);
   if (pending.size)

@@ -362,6 +362,36 @@ it('keeps storage, power and handoff checks when a separate installer owns all r
   }
 });
 
+it('flags a likely duplicate interconnect across different units and keeps its full product hold', () => {
+  const { plan, report } = fixture();
+  const query = '4 m stereo RCA male to male audio cable';
+  const item = {
+    name: 'RCA Cable (13.1 ft)',
+    sku: 'Test B3',
+    quantity: 1,
+    room: 'Audio',
+    equipmentCents: 3700,
+    hours: 0.1,
+    evidence: 'private',
+  };
+  report.pendingProducts = [{ room: 'Audio', name: query, query, quantity: 1, status: 'needs_match' }];
+  report.items = [item];
+  const text = () => ownerConfirmations(plan, report, []).join(' ');
+  expect(text()).toMatch(/priced RCA cable in Audio before adding another.*availability and price/);
+  expect(report.pendingProducts).toHaveLength(1);
+  for (const override of [
+    { room: 'Office' },
+    { quantity: 2 },
+    { name: 'RCA Cable (6.5 ft)' },
+    { name: 'XLR Cable (13.1 ft)' },
+    { clientSupplied: true as const },
+    { name: 'RCA adapter cable (13.1 ft)' },
+  ]) {
+    report.items = [{ ...item, ...override }];
+    expect(text()).not.toContain('before adding another');
+  }
+});
+
 it('cautions about a priced speaker pair only for the same family, location and quantity', () => {
   const { plan, report } = fixture();
   const search = {

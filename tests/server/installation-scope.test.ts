@@ -68,6 +68,102 @@ const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
   const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  const sound = () =>
+    draft(
+      line('Control Room', 'Shure Wireless Headset System'),
+      line('Control Room', 'Shure Wireless Handheld System'),
+      line('Control Room', 'XLR cable (3 ft)', { category: 'Wire & Cable > Audio' }),
+      line('Stage', 'Headset Microphone', { quantity: 2 }),
+      line('Control Room', 'Wireless Presentation System'),
+      line('Control Room', 'HDMI cable'),
+    );
+  const practice =
+    "We'll use the two free XLR inputs. We'll swap the headsets on the belt transmitter. Keep the existing wired mic as a spare. Camera stays in the first socket. We'll use input 2. Let the staff try it.";
+  it('distinguishes extra headset elements from wireless systems and keeps the review internal', () => {
+    const p = sound();
+    installationScope(p, practice);
+    expect(p.scope).toContain('a wireless headset system and a wireless handheld system');
+    expect(p.scope).toContain('two headset microphones');
+    expect(p.scope).toContain('same belt transmitter');
+    expect(p.scope).toContain('available mixer inputs');
+    expect(p.scope).toContain('wired microphone available as a backup');
+    expect(p.scope).toContain('camera on the first input');
+    expect(p.scope).toContain('try the microphones yourself');
+    expect(copy(p)).not.toMatch(/conference|microphone bands|three wireless/i);
+    expect(p.finished).toBe(false);
+    installationScope(p, practice);
+    expect(p.openQuestions.filter((x) => x.includes('microphone bands'))).toHaveLength(1);
+  });
+  it('does not promise withdrawn microphone or presentation work or channels without the matching leads', () => {
+    const p = sound();
+    const details =
+      /same belt|mixer inputs|wired microphone available|camera on the first|try the microphones yourself/;
+    installationScope(
+      p,
+      practice +
+        " Skip the training. No sharing. Don't use the XLR. Remove the existing wired mic. Disconnect the camera.",
+    );
+    expect(p.scope).not.toMatch(details);
+    p.lines = p.lines.filter((l) => !l.name.includes('cable'));
+    installationScope(p, practice);
+    expect(p.scope).not.toMatch(/mixer inputs|camera on the first/);
+  });
+  it('keeps unrelated devices, accessories and deferred kits out of wireless commissioning', () => {
+    const p = draft(
+      line('Lab', 'Shure Wireless Headset System', { note: 'Deferred for next year' }),
+      line('Lab', 'Wireless Gaming Headset System'),
+      line('Lab', 'Shure Wireless Handheld System Case'),
+      line('Lab', 'ClickShare C-10 Button'),
+      line('Lab', 'Handheld scanner wireless system'),
+      line('Lab', 'Microphone stand'),
+      line('Lab', 'RCA adapter'),
+    );
+    installationScope(p, practice);
+    expect(copy(p)).not.toMatch(/microp|wireless|slide|audio leads|screen sharing/i);
+    expect(p.openQuestions).toEqual([]);
+  });
+  it('distinguishes supplying a system from installing it', () => {
+    const p = sound();
+    installationScope(p, 'Supply only. No installation. ' + practice);
+    expect(p.scope).toContain('Equipment Supply');
+    expect(copy(p)).not.toMatch(/microphone controls|frequenc|screen sharing|camera on the first/);
+    expect(p.openQuestions).toEqual([]);
+  });
+  const analog = () =>
+    draft(
+      line('Library', 'Sonos Port'),
+      line('Library', 'Stereo RCA Cable'),
+      line('Study', 'Sonos Era 100'),
+      line('Study', 'Sonos Era 100', owned),
+    );
+  const music =
+    'Connect the phono preamp. Set the output to the receiver to a fixed level. Play the record in both rooms. Set them up as left and right.';
+  it('keeps the receiver in charge and checks playback only when the room and decisions support it', () => {
+    const p = analog();
+    installationScope(p, music);
+    expect(p.scope).toContain('phono preamp');
+    expect(p.scope).toContain('receiver stays in charge of volume');
+    expect(p.scope).toContain('record in both rooms');
+    expect(p.scope).toContain('left and right channels');
+    installationScope(p, music + ' Use variable volume. Keep those separate.');
+    expect(p.scope).not.toMatch(/receiver stays|both rooms|left and right/);
+    p.lines.push(line('Garden', 'Ambisonic landscape speaker', { manufacturer: 'Origin Acoustics' }));
+    p.pendingProducts = [{ name: 'Amplifier', query: 'power amplifier', room: 'Garden', status: 'needs_review' }];
+    installationScope(p, music);
+    expect(p.scope).not.toMatch(/receiver stays|both rooms|left and right/);
+  });
+  it('does not claim a new connection using a different room, an owned cable or a missing preamp', () => {
+    const p = analog();
+    p.lines[1].room = 'Garage';
+    installationScope(p, music);
+    expect(p.scope).not.toContain('phono preamp');
+    p.lines[1] = line('Library', 'RCA cable', owned);
+    installationScope(p, music);
+    expect(p.scope).not.toContain('phono preamp');
+    const missing = analog();
+    installationScope(missing, music.replace('phono preamp', 'CD player'));
+    expect(missing.scope).not.toContain('phono preamp');
+  });
   it('orders prerequisites and handover chronologically and keeps the phone and access lessons separate', () => {
     const p = draft(line('Entry', 'Video Doorbell'), line('Office', 'Alarm Panel'), line('Den', 'Apple TV 4K'));
     p.labor = [task('alarm-training')];
