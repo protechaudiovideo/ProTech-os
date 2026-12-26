@@ -16,7 +16,7 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { rowLink } from '../clean-kit';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -98,7 +98,7 @@ export function CustomersPage() {
         start={data?.offsets ? (data.page - 1) * data.pageSize : 0}
         onJump={data?.offsets ? (index) => setPage(Math.floor(index / data.pageSize) + 1) : undefined}
       >
-      <Card aria-busy={isPlaceholderData || isLoading}>
+      <Card density="compact" aria-busy={isPlaceholderData || isLoading}>
         <CardContent className="p-0">
           <Table>
             <TableHeader className="max-sm:hidden">
@@ -134,7 +134,7 @@ export function CustomersPage() {
               ))}
               {!isLoading && items.length === 0 && (
                 <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">{directory === 'clients' ? (
-                    <>{query ? 'No clients match.' : 'No clients yet.'} <Button variant="ghost" className="min-h-11 text-brand" onClick={() => { setDirectory('all'); setPage(1); }}>Include inquiries</Button></>
+                    <>{query ? 'No clients match.' : 'No clients yet.'} <Button variant="ghost" tone="brand" onClick={() => { setDirectory('all'); setPage(1); }}>Include inquiries</Button></>
                   ) : query ? 'No contacts match.' : 'No contacts yet.'}</TableCell></TableRow>
               )}
             </TableBody>
@@ -318,7 +318,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 {data.leads.map((l) => {
                   const next = l.followUps?.find((f) => !f.doneAt);
                   return (
-                    <button type="button" key={l.id} onClick={() => setLead(l)} className={cn(rowLink, 'px-4 py-2.5')} data-testid={`lead-${l.id}`}>
+                    <Button surface="row" type="button" key={l.id} onClick={() => setLead(l)} className={cn(rowLink, 'px-4 py-2.5')} data-testid={`lead-${l.id}`}>
                       <span className="min-w-0">
                         <span className="block break-words text-[15px] font-medium leading-[22px]">{l.title}</span>
                         <span className="block text-small text-ink-muted">{stageLabel(l.stage)}{l.ownerName ? ` · ${l.ownerName}` : ''}{next ? ` · follow up ${day(next.dueOn)}` : ''}</span>
@@ -328,13 +328,13 @@ export function CustomerDetailPage({ id }: { id: string }) {
                         {l.status !== 'open' && <StatusBadge tone={l.status === 'won' ? 'ok' : 'neutral'} dot={false}>{l.status === 'won' ? 'Won' : 'Lost'}</StatusBadge>}
                         <ChevronRight className="size-4 text-ink-muted/70" />
                       </span>
-                    </button>
+                    </Button>
                   );
                 })}
               </Group>
               <Group
                 title="Jobs"
-                aside={data.projects.length > 0 && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
+                aside={data.projects.length > 0 && <Button variant="ghost" size="sm" tone="brand" className="-mr-2" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
               >
                 {data.projects.length === 0 && <GroupNote>No jobs.</GroupNote>}
                 {data.projects.map((p) => (
@@ -353,7 +353,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
               <div className="order-first min-w-0">
               <Group
                 title="Details"
-                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add address</Button>}
+                aside={canEdit(level) && <Button variant="ghost" size="sm" tone="brand" className="-mr-2" onClick={() => setAddingProperty(true)} data-testid="button-add-property"><Plus /> Add address</Button>}
               >
                 {c.companyName && c.companyName !== c.displayName && <p className="flex min-h-11 items-center gap-3 px-4 py-2 text-[15px]"><Building2 className="size-4 shrink-0 text-ink-muted" />{c.companyName}</p>}
                 {[c.email, c.secondaryEmail].filter(Boolean).map((e) => <a key={e} className="flex min-h-11 items-center gap-3 break-all px-4 py-2 text-[15px] text-brand hover:bg-surface-sunk/60" href={`mailto:${e}`}><Mail className="size-4 shrink-0 text-ink-muted" />{e}</a>)}
@@ -367,7 +367,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       <a className="inline-flex min-h-8 items-center text-small text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
                     </div>
                     {canEdit(level) && (
-                      <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
+                      <Button variant="ghost" size="sm" iconOnly="always" tone="muted" className="-mr-2" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
                     )}
                   </div>
                 ))}
@@ -376,7 +376,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
               </div>
               <Group
                 title="Contacts"
-                aside={canEdit(level) && <Button variant="ghost" size="sm" className="-mr-2 text-brand" onClick={() => setAddingContact(true)} data-testid="button-add-contact"><Plus /> Add</Button>}
+                aside={canEdit(level) && <Button variant="ghost" size="sm" tone="brand" className="-mr-2" onClick={() => setAddingContact(true)} data-testid="button-add-contact"><Plus /> Add</Button>}
               >
                 {data.contacts.length === 0 && <GroupNote>No other contacts.</GroupNote>}
                 {data.contacts.map((p) => (
@@ -389,7 +389,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                       {[p.phone, p.mobile].filter(Boolean).map((n) => <a key={n} className="flex min-h-8 items-center text-brand hover:underline" href={justCallHref(n)}>{formatPhone(n)}</a>)}
                     </div>
                     {canEdit(level) && (
-                      <Button variant="ghost" size="icon" className="-mr-2 size-8 text-ink-muted" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
+                      <Button variant="ghost" size="sm" iconOnly="always" tone="muted" className="-mr-2" aria-label="Remove contact" onClick={() => del(`/api/crm/contacts/${p.id}`).then(refresh, fail)}><Trash2 /></Button>
                     )}
                   </div>
                 ))}
@@ -548,8 +548,8 @@ function Timeline({ customerId, callsOnly = false }: { customerId: string; calls
           {canEdit(level) && <Button size="sm" variant="outline" aria-expanded={addingNote} data-testid="button-compose-note" onClick={() => setAddingNote(v => !v)}>{addingNote ? 'Close' : 'Add note'}</Button>}
         </div>}
       {canEdit(level) && addingNote && (
-        <Card className="mb-3 h-fit">
-          <CardHeader className="pb-3"><CardTitle className="text-base">Add to the timeline</CardTitle></CardHeader>
+        <Card density="compact" className="mb-3 h-fit">
+          <CardHeader className="pb-3"><CardTitle>Add to the timeline</CardTitle></CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
               <Select value={note.kind} onValueChange={(v) => setNote({ ...note, kind: v })}>
@@ -570,7 +570,7 @@ function Timeline({ customerId, callsOnly = false }: { customerId: string; calls
           </CardContent>
         </Card>
       )}
-        <Card>
+        <Card density="compact">
           <CardContent className="p-0">
             <ol className="divide-y" data-testid="list-timeline">
               {isLoading && <li className="px-4 py-3 text-small text-ink-muted">Loading…</li>}
@@ -613,8 +613,8 @@ function CustomerLinkCard({ customerId }: { customerId: string }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: [key] }); qc.invalidateQueries({ queryKey: [`/api/crm/customers/${customerId}/timeline`] }); };
   const fail = (err: unknown) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' });
   return (
-    <Card>
-      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Link2 className="size-4" /> Client link</CardTitle></CardHeader>
+    <Card density="compact">
+      <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2"><Link2 className="size-4" /> Client link</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         <p className="text-muted-foreground">One private link where the client sees their proposals and signed documents.</p>
         <p data-testid="text-link-status">{data?.active ? `Active since ${day(data.createdAt)}.` : 'No active link.'}</p>

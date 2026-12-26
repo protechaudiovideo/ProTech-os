@@ -385,13 +385,13 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
       {/* Phone/tablet: totals and checks in one tap-to-open strip. */}
       <Card className="mb-3 lg:hidden">
-        <button type="button" className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm" onClick={() => setSummaryOpen((o) => !o)} data-testid="button-summary" aria-expanded={summaryOpen}>
+        <Button surface="row" type="button" className="px-3 py-2.5 text-sm" onClick={() => setSummaryOpen((o) => !o)} data-testid="button-summary" aria-expanded={summaryOpen}>
           <span className="min-w-0 flex-1 truncate">
             <b>{totals.ruUsed}U</b> of {totals.heightU}U used · {totals.watts.toLocaleString()} W · {totals.btu.toLocaleString()} BTU/h
           </span>
           {failed ? <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><AlertTriangle className="size-4" /> {failed}</span>
             : <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-4" /> OK</span>}
-        </button>
+        </Button>
         {summaryOpen && <div className="border-t p-3">{summary}</div>}
       </Card>
 
@@ -410,9 +410,9 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
                 { value: 'rear', label: 'Rear', testId: 'rack-rear' },
               ]}
             />
-            <Button variant={labels ? 'secondary' : 'ghost'} className="min-h-11 gap-1.5 px-2" aria-pressed={labels}
+            <Button variant={labels ? 'secondary' : 'ghost'} inset="compact" className="gap-1.5" aria-pressed={labels}
               data-testid="rack-labels" onClick={() => setLabels(v => !v)}><Tags /> Labels</Button>
-            <Button className="min-h-11 gap-1.5 px-3" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>
+            <Button className="gap-1.5" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>
           </div>
           <Elevation doc={doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
             armed={!!armed} halfArmed={armedDevice?.width === 'half'} readOnly={readOnly}
@@ -474,10 +474,10 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               <DialogTitle>Print rack</DialogTitle>
               <DialogDescription>Choose which PDF to open.</DialogDescription>
             </DialogHeader>
-            <Button className="min-h-11" data-testid="menu-print-technician" onClick={() => { setDialog(null); void print('technician'); }}>
+            <Button data-testid="menu-print-technician" onClick={() => { setDialog(null); void print('technician'); }}>
               Technician copy · No prices
             </Button>
-            <Button variant="outline" className="min-h-11" data-testid="menu-print-office" onClick={() => { setDialog(null); void print('office'); }}>
+            <Button variant="outline" data-testid="menu-print-office" onClick={() => { setDialog(null); void print('office'); }}>
               Office copy · With prices
             </Button>
           </DialogContent>
@@ -599,7 +599,7 @@ function DeviceButton({ label, sub, category, favorite, done, disabled, needsHei
   deviceId: string; onClick: () => void; testId: string;
 }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} data-testid={testId} draggable={!disabled && !needsHeight}
+    <Button surface="row" type="button" onClick={onClick} disabled={disabled} data-testid={testId} draggable={!disabled && !needsHeight}
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: 'new', deviceId } satisfies DragPayload)); e.dataTransfer.effectAllowed = 'copy'; }}
       className={cn('flex w-full items-center gap-2 rounded-md border px-2.5 py-2 text-left text-sm hover:bg-muted/60 disabled:cursor-not-allowed disabled:opacity-60',
         armed && 'border-primary bg-primary/10', done && 'opacity-70')}>
@@ -611,7 +611,7 @@ function DeviceButton({ label, sub, category, favorite, done, disabled, needsHei
       {needsHeight && <span className="shrink-0 text-xs font-medium text-brand">{disabled ? 'Height needed' : 'Set height'}</span>}
       {favorite && <Star className="size-3.5 shrink-0 fill-amber-400 text-amber-400" aria-label="Favorite" />}
       {done && <CheckCircle2 className="size-4 shrink-0 text-emerald-600" aria-label="All placed" />}
-    </button>
+    </Button>
   );
 }
 

@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -6,7 +7,7 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { post } from '@/lib/api';
-import { nativeSelect, useAct, usd } from './common';
+import { useAct, usd } from './common';
 
 export type Delivery = {
   attemptId: string | null; recipient: string | null; startedAt: string | null; providerId: string | null;
@@ -60,11 +61,11 @@ export function InvoiceDelivery({ id, number, delivery, balance, email, review }
             </p>
             <FieldStack>
               <Label htmlFor="delivery-outcome">What did the provider confirm?</Label>
-              <select className={nativeSelect} id="delivery-outcome" value={outcome} onChange={e => setOutcome(e.target.value)}>
+              <ChoiceField className="w-full" id="delivery-outcome" value={outcome} onChange={e => setOutcome(e.target.value)}>
                 <option value="">Choose a result</option>
                 <option value="sent">The message was sent</option>
                 <option value="not_sent">The provider never accepted it</option>
-              </select>
+              </ChoiceField>
             </FieldStack>
             {outcome === 'sent' && <FieldStack>
               <Label htmlFor="delivery-date">Date sent</Label>

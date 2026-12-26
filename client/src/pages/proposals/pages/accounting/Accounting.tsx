@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Calculator, Check, ChevronLeft, ChevronRight, Copy, Link2, RefreshCw, Unplug } from 'lucide-react';
@@ -184,7 +185,7 @@ function SetupGuide({ status }: { status: QboStatus }) {
 function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['rows'] }) {
   if (entity === 'Customer') {
     return (
-      <table className="table qbo-preview" data-phone-cards>
+      <Table layout="directory" phoneCards className="qbo-preview">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -213,12 +214,12 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     );
   }
   if (entity === 'Item') {
     return (
-      <table className="table qbo-preview" data-phone-cards>
+      <Table layout="directory" phoneCards className="qbo-preview">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -242,11 +243,11 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
     );
   }
   return (
-    <table className="table qbo-preview" data-phone-cards>
+    <Table layout="directory" phoneCards className="qbo-preview">
       <thead>
         <tr>
           <th scope="col">Invoice</th>
@@ -274,7 +275,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
           </tr>
         ))}
       </tbody>
-    </table>
+    </Table>
   );
 }
 

@@ -118,9 +118,9 @@ export default function SignPage() {
           <p className="mt-4 text-sm text-muted-foreground">Review the document and complete the highlighted fields. Nothing is submitted until you choose <strong className="text-foreground">Finish Signing</strong>.</p>
         </div>
         <div className="mb-2 flex items-center justify-end gap-2" role="group" aria-label="Document zoom">
-          <Button size="sm" variant="outline" className="size-11" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(zoom - 50)}>−</Button>
-          <Button type="button" variant="ghost" className="min-h-11 w-16 px-0 tabular-nums" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</Button>
-          <Button size="sm" variant="outline" className="size-11" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(zoom + 50)}>+</Button>
+          <Button size="row" variant="outline" iconOnly="always" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(zoom - 50)}>−</Button>
+          <Button type="button" variant="ghost" className="w-16 px-0 tabular-nums" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</Button>
+          <Button size="row" variant="outline" iconOnly="always" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(zoom + 50)}>+</Button>
         </div>
         <div className="overflow-x-auto">
           <div style={{width: zoom + '%'}}>
@@ -151,7 +151,7 @@ export default function SignPage() {
             {missing.length > 0 && <Button type="button" variant="link" size="inline" className="min-h-11" onClick={jumpToNext} data-testid="button-next-field">Go to next field</Button>}
           </div>
           {missing[0] && (missing[0].type === "signature" || missing[0].type === "initials") && (
-            <Button className="h-11 w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>
+            <Button size="row" className="w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>
               <PenLine /> Add {missing[0].type} · Page {missing[0].page}
             </Button>
           )}

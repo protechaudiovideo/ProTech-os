@@ -115,11 +115,11 @@ export function HomePage() {
               const doneAll = ph.done === ph.total;
               return (
                 <li key={ph.phase}>
-                  <button
+                  <Button surface="row"
                     type="button"
                     onClick={() => setOpen(isOpen ? null : ph.phase)}
                     aria-expanded={isOpen}
-                    className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-sunk/60"
+                    className="min-h-11 gap-3 px-4 py-2.5"
                     data-testid={`phase-${ph.phase}`}
                   >
                     <span aria-hidden className={cn('flex w-4 shrink-0 justify-center text-small font-semibold tabular-nums', doneAll ? 'text-ok' : 'text-ink-muted')}>
@@ -130,7 +130,7 @@ export function HomePage() {
                       <span className="block text-small text-ink-muted">{ph.subtitle} · {ph.done} of {ph.total}</span>
                     </span>
                     <ChevronDown aria-hidden className={cn('size-4 text-ink-muted transition-transform', isOpen && 'rotate-180')} />
-                  </button>
+                  </Button>
                   {isOpen && <ul className="divide-y divide-line border-t border-line bg-canvas/40">{steps.map((v) => <StepRow key={v.id} v={v} />)}</ul>}
                 </li>
               );

@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarDays, ChevronDown } from "lucide-react";
@@ -10,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { FieldStack } from "@/components/ui/field-stack";
-import { nativeSelectClass } from "@/components/ui/kit-styles";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -128,14 +129,14 @@ function RecordLeave({ employee, current, next, close }: {
           <fieldset disabled={record.isPending} className="min-w-0 space-y-4">
             <FieldStack>
               <Label htmlFor="record-leave-type">Leave type</Label>
-              <select id="record-leave-type" className={nativeSelectClass + " w-full"}
+              <ChoiceField id="record-leave-type" className="w-full"
                 value={leaveType} onChange={e => {
                   record.reset();
                   setLeaveType(e.target.value as LeaveType);
                   if (e.target.value === "sick" && date > today) setDate(today);
                 }} data-testid="select-leave-type">
                 <option value="pto">PTO</option><option value="sick">Sick leave</option>
-              </select>
+              </ChoiceField>
             </FieldStack>
             <FieldStack>
               <Label htmlFor="record-leave-date">Date (Eastern Time)</Label>
@@ -209,7 +210,7 @@ export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: str
                 <section className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-x-2">
                     <h3 className="text-sm font-semibold">{showHistory ? "Leave history" : pending.length ? "Requests" : "No pending requests"}</h3>
-                    <Button size="sm" variant="ghost" className="px-0 text-brand" onClick={() => setShowHistory(!showHistory)}>{showHistory ? "Show pending only" : "History & corrections"}</Button>
+                    <Button size="sm" variant="ghost" tone="brand" className="px-0" onClick={() => setShowHistory(!showHistory)}>{showHistory ? "Show pending only" : "History & corrections"}</Button>
                   </div>
                   {upcoming.isError && <div role="alert" className="text-sm text-muted-foreground">
                     Couldn’t load leave for {year + 1}. <Button size="sm" variant="outline" onClick={() => upcoming.refetch()}>Retry</Button>
@@ -244,7 +245,7 @@ export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: str
                   <h3 className="text-sm font-semibold">Days left · {year}</h3>
                   <p className="mt-1 text-xs leading-4 text-muted-foreground">Select a balance to set annual days. Pending days are reserved.</p>
                   {employees.length === 0 ? <p className="mt-3 text-sm text-muted-foreground">No eligible employees available.</p> : (
-                    <table className="mt-2 w-full table-fixed text-sm">
+                    <Table layout="embedded" className="mt-2 table-fixed">
                       <thead className="text-xs text-muted-foreground">
                         <tr>
                           <th scope="col" className="py-1.5 text-left font-medium">Employee</th>
@@ -258,7 +259,7 @@ export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: str
                             <th scope="row" className="py-1.5 pr-1 text-left font-medium">
                               <div className="flex flex-wrap items-center justify-between gap-x-2">
                                 <span className="min-w-0 [overflow-wrap:anywhere]">{workerName(employee)}</span>
-                                <Button variant="ghost" size="sm" className="px-0 text-xs text-brand sm:px-2"
+                                <Button variant="ghost" size="sm" tone="brand" className="px-0 sm:px-2"
                                   aria-label={`Record leave for ${workerName(employee)}`}
                                   data-testid={`button-record-leave-${employee.id}`} onClick={() => setRecordFor(employee)}>Record leave</Button>
                               </div>
@@ -267,19 +268,19 @@ export function AdminPtoSettings({ userId, defaultOpen = false }: { userId?: str
                               const balance = balanceFor(query.data, employee, type);
                               return (
                                 <td key={type} className="py-1.5 pl-1">
-                                  <button type="button" className="flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1 rounded-md bg-muted/60 px-1 font-semibold tabular-nums text-brand hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+                                  <Button surface="cell" type="button" className="flex min-h-11 w-full flex-wrap items-center justify-center gap-x-1 rounded-md bg-muted/60 px-1 font-semibold tabular-nums text-brand hover:bg-accent"
                                     aria-label={`Set ${leaveLabel(type)} allowance for ${workerName(employee)}, ${days(balance.remainingMinutes)} left of ${days(balance.allowedMinutes)}`}
                                     data-testid={`button-${type}-allowance-${employee.id}`} onClick={() => setEditing({ employee, leaveType: type })}>
                                     <span className="min-w-0 [overflow-wrap:anywhere]">{ptoDays(balance.remainingMinutes, 5)}<span className="text-xs font-normal text-muted-foreground">/{ptoDays(balance.allowedMinutes, 5)}</span></span>
                                     <EditIcon />
-                                  </button>
+                                  </Button>
                                 </td>
                               );
                             })}
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Table>
                   )}
                   <p className="mt-1 text-xs text-muted-foreground">Each day pays {LEAVE_DAY_HOURS} hours. Unused days expire December 31.</p>
                 </section>

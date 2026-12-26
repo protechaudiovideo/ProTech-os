@@ -710,7 +710,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 {calendars.map((cal) => {
                   const isSelected = (form.calendarIds || []).includes(cal.id);
                   return (
-                    <button
+                    <Button surface="row"
                       type="button"
                       key={cal.id}
                       aria-pressed={isSelected}
@@ -735,7 +735,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                       {cal.primary && (
                         <Badge variant="secondary">Primary</Badge>
                       )}
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -1036,10 +1036,10 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                           </div>
                           <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                             {!rule.isActive && <Badge variant="secondary" className="hidden sm:inline-flex">Inactive</Badge>}
-                            {canManage && <><Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(rule)} aria-label="Edit scheduling rule" data-testid={`button-edit-rule-${rule.id}`}>
+                            {canManage && <><Button variant="ghost" size="sm" iconOnly="always" onClick={() => openEdit(rule)} aria-label="Edit scheduling rule" data-testid={`button-edit-rule-${rule.id}`}>
                               <EditIcon />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => deleteMutation.mutate(rule.id)}
+                            <Button variant="ghost" size="sm" iconOnly="always" onClick={() => deleteMutation.mutate(rule.id)}
                               aria-label={`Delete scheduling rule for ${type === 'unknown' ? 'all types' : type}, ${formatOffset(rule.offsetHours, rule.offsetMinutes)} before event`}
                               data-testid={`button-delete-rule-${rule.id}`}>
                               <Trash2 className="w-4 h-4" />

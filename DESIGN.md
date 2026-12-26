@@ -41,10 +41,17 @@ Use semantic variants first. The runtime theme is in `client/src/index.css`, wit
 | Rhythm | 4, 8, 12, 16, 20, 24, 32px | Tailwind steps 1, 2, 3, 4, 5, 6, 8. Use 1 for tightly linked lines, 2 for related controls, 3 for form groups, 4 for phone gutters, 5 inside standard panes, 6 or 8 between major sections only where needed. Avoid adding both parent gap and child margin. |
 | Type | display 28/34 (compact 24/30 below 380px), title 20/26, pane title 17/22, heading 16/22, body 15/22, control 14/20, row 14/18, small 13/18, label 12/16 | Use the system face, semantic text classes and shared emphasis. Keep button, selector and search typography coordinated. Preserve phone editing at 16px or more and toolbar caption styles. Scale and wrap instead of clipping large text. |
 | Shape | choice 8, inset menu row 10, surface 12, menu 14, multiline and pane 16, pill for single-line controls | The component owns its corners. Keep buttons, menus, fields and dialogs flat. Reserve optional glass for navigation and search, with solid fallbacks. |
-| Controls | compact 32, standard 36, prominent 40, special action 48, shell bar 56 plus safe area | Choose the kit size by role. Equal siblings share height, icon box, stroke and text metrics. Keep an icon-only action square. Extra hit area must not intercept a neighbor. |
+| Controls | compact 32, standard 36, prominent 40, aligned row 44, special action 48, shell bar 56 plus safe area | Choose the kit size by role. Equal siblings share height, icon box, stroke and text metrics. Keep an icon-only action square. Extra hit area must not intercept a neighbor. |
 | Color | canvas, surface, surface-sunk, ink, ink-muted, line, action-blue, action-label, ok, warn, danger | Use semantic pairs in both themes. White on action blue. Include text or shape for status. Keep native validation, visible focus, forced colors and reduced motion. |
 
 Use `text-control`, `text-pane-title`, `rounded-surface`, `rounded-menu`, `rounded-pane`, `size-icon` and `min-h-control-standard` in reusable primitives. Prefer the corresponding component on a page. The measurement check compares new literals to a Git base, including untracked frontend files. For unavoidable geometry only, explain the constraint in a same-line comment containing `design-exception: ` and a specific reason. The check catches common CSS, JSX and utility literals, so also inspect computed styles and inherited rules.
+
+## Shared control rules
+
+- Start with [the control guide](docs/design-system/README.md#shared-control-enforcement) and the working examples on `/design#ds-kit`. Use `Button` for commands, `Input`, `Textarea` and `ReplyField` for editing, `Checkbox`, `Switch` and `RadioGroup` for choices. Use `Card`, `GroupSection` and `Table` for repeated content. A domain wrapper can connect data and events to these controls.
+- Use `ChoiceField` when a form needs a select element. It owns the browser field and opens the same flat list as `Select`. Commands use `DropdownMenu`. One trailing check identifies the chosen row in either menu. Keep meaningful leading icons for navigation.
+- Run `npm run controls:check` while editing and `npm run check` before release. Use `npm run controls:prune` when removing an old exception. Review the reduction and commit it with the migration. Do not add allowances to make new page styles pass.
+- Check a real open menu, a form submission against local fixtures, the closed state after Escape and focus return. Verify that compact controls retain their row count and every icon action remains square. Test keyboard-only navigation, including disabled choices.
 
 ## Required evidence
 

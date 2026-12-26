@@ -1,5 +1,4 @@
-import { nativeSelectClass } from '@/components/ui/kit-styles';
-import { cn } from '@/lib/utils';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 // The Files module (docs/features/files.md): /files, /files/customers, /files/folder|customer|job/<id>, /files/trash,
@@ -55,19 +54,19 @@ export default function DriveApp() {
       <PageTools
         action={uploadInput && <Button size="sm" onClick={() => uploadInput.click()} data-testid="button-drive-upload"><Upload /> <span>Upload</span></Button>}
         filters={!!at && (
-          <select aria-label="Search scope" className={cn(nativeSelectClass, 'h-8')}
+          <ChoiceField aria-label="Search scope" density="compact"
             value={scope} onChange={e => {
               const list = e.target.value === 'list';
               if (list && at === 'customers') setClientSearch(q);
               setScope(list ? 'list' : 'all');
             }}>
             <option value="list">{at === 'customers' ? 'Clients' : 'This folder'}</option><option value="all">All files</option>
-          </select>
+          </ChoiceField>
         )}
         search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} className="pl-9" aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
+            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} leadingIconInset aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
           </div>
         }
       />
@@ -103,13 +102,13 @@ function SearchResults({ q, onNavigate }: { q: string; onNavigate: (at: string) 
         <div className={groupedRows}>
           {hits.map((h) => (
             <div key={`${h.type}:${h.id ?? h.at}`} className="min-w-0 px-3 py-2" data-testid="drive-search-hit" data-name={h.name}>
-              <button type="button" onClick={() => open(h)} className="flex min-h-10 w-full min-w-0 items-center gap-2.5 text-left">
+              <Button surface="row" type="button" onClick={() => open(h)} className="min-h-10 gap-2.5">
                 {h.type === 'folder' ? <Folder className="size-[18px] shrink-0 text-primary" /> : <FileIcon type={h.contentType ?? ''} className="size-[18px]" />}
                 <span className="min-w-0">
                   <span title={h.name} className="line-clamp-2 text-[14px] font-medium leading-[19px] [overflow-wrap:anywhere]">{h.name}</span>
                   <span className="block text-xs text-ink-muted">{formatSize(h.size)}</span>
                 </span>
-              </button>
+              </Button>
               {h.type === 'file' && <Button type="button" variant="link" size="inline" className="flex min-h-9 w-full justify-start pl-7 text-left" onClick={() => onNavigate(h.at)} data-testid="button-hit-folder">
                 {h.where?.replace(/^Customers(?= › )/, 'Clients') || 'Show folder'} ›
               </Button>}
@@ -158,7 +157,7 @@ function TrashView() {
               <div className="ml-auto flex items-center gap-4 max-sm:mt-1 max-sm:w-full max-sm:justify-between">
                 <Button size="sm" onClick={() => act(() => post(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}/restore`), `${e.name} restored`)} data-testid="button-restore"><RotateCcw /> Restore</Button>
                 {manage && (
-                  <Button variant="ghost" size="sm" className="text-destructive" onClick={() => { if (window.confirm(`Delete ${e.name} for good?`)) void act(() => del(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}`), `${e.name} deleted`); }} data-testid="button-delete-forever">Delete</Button>
+                  <Button variant="ghost" size="sm" tone="destructive" onClick={() => { if (window.confirm(`Delete ${e.name} for good?`)) void act(() => del(`/api/drive/${e.type === 'file' ? 'files' : 'folders'}/${e.id}`), `${e.name} deleted`); }} data-testid="button-delete-forever">Delete</Button>
                 )}
               </div>
             </div>

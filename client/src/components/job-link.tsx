@@ -8,7 +8,6 @@ import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { menuItemClass } from '@/components/ui/kit-styles';
 import { ApiError, get, put } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -65,7 +64,7 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
         <span className="text-muted-foreground" data-testid="text-no-job">Not linked to a job</span>
       )}
       {data.canEdit && (
-        <Button variant="ghost" size="sm" className="shrink-0 px-2" onClick={() => setEditing(data)} data-testid="button-change-job">
+        <Button variant="ghost" size="sm" inset="compact" className="shrink-0" onClick={() => setEditing(data)} data-testid="button-change-job">
           <Link2 className="size-3.5" /> {job ? 'Change' : 'Link to job'}
         </Button>
       )}
@@ -186,13 +185,13 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
         {rows.length ? (
           <div ref={list} id={listId} role="listbox" aria-label="Matching jobs" tabIndex={-1} className="max-h-72 overflow-y-auto">
             {rows.map((r, i) => (
-              <button
+              <Button surface="result"
                 key={r.id} id={`${listId}-${i}`} type="button" role="option" tabIndex={-1}
                 aria-selected={current?.id === r.id} data-highlighted={active === i ? '' : undefined}
                 disabled={busy}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(r.id)}
-                className={cn(menuItemClass, 'w-full justify-between hover:bg-accent', active === i && 'ring-1 ring-inset ring-brand')}
+                className={cn('justify-between', active === i && 'ring-1 ring-inset ring-brand')}
                 data-testid={`option-job-${r.id}`}
               >
                 <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -200,7 +199,7 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
                   <span className="block text-small text-ink-muted">{[r.number, r.customerName, r.status].filter(Boolean).join(' · ')}</span>
                 </span>
                 {current?.id === r.id && <Check aria-hidden className="shrink-0 text-brand-ink" />}
-              </button>
+              </Button>
             ))}
           </div>
         ) : !loading && matches.isError ? (
@@ -212,8 +211,8 @@ export function JobPicker({ current, onClose, onPick }: { current: JobRef | null
         )}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter className="gap-2 sm:justify-between">
-          {current ? <Button variant="outline" className="!min-h-11" disabled={busy} onClick={() => pick(null)} data-testid="button-unlink-job">Remove link</Button> : <span />}
-          <Button variant="ghost" className="!min-h-11" onClick={onClose}>Cancel</Button>
+          {current ? <Button variant="outline" size="row" disabled={busy} onClick={() => pick(null)} data-testid="button-unlink-job">Remove link</Button> : <span />}
+          <Button variant="ghost" size="row" onClick={onClose}>Cancel</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

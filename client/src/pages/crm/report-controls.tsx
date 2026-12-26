@@ -1,8 +1,9 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, Plus, UsersRound } from 'lucide-react';
 import { taskLabels, type ReportDay, type ReportIssue, type ReportPerson, type ReportSource } from '@shared/daily-reports';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -64,7 +65,7 @@ export function LeadPicker({ day }: { day: ReportDay }) {
   const candidates = managers.length ? managers : attendees;
   const leadId = candidates.length === 1 ? candidates[0]!.id : candidates.some(p => p.id === selected) ? selected : '';
   if (!day.canManage || day.filed) return null;
-  if (!editing) return <Button className="min-h-11" variant="outline" onClick={() => setEditing(true)}>
+  if (!editing) return <Button variant="outline" onClick={() => setEditing(true)}>
     <UsersRound /> Change crew or lead
   </Button>;
   return <div className="space-y-3">
@@ -79,16 +80,16 @@ export function LeadPicker({ day }: { day: ReportDay }) {
       </label>)}
     </fieldset>
     <label className={fieldLabelClass}>Report lead
-      <select className={nativeSelectClass + ' block w-full'} data-testid="report-lead"
+      <ChoiceField className="block w-full" data-testid="report-lead"
         value={leadId} disabled={busy} onChange={e => setSelected(e.target.value)}>
         <option value="">Choose someone on site</option>
         {candidates.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-      </select>
+      </ChoiceField>
     </label>
     {error && <p role="alert" className="text-small text-danger">{error}</p>}
     <div className="flex flex-wrap gap-2">
-      {day.lead && <Button className="min-h-11" variant="outline" onClick={() => setEditing(false)}>Cancel</Button>}
-      <Button disabled={busy || !leadId} className="min-h-11" data-testid="confirm-lead" onClick={() => run(
+      {day.lead && <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>}
+      <Button disabled={busy || !leadId} data-testid="confirm-lead" onClick={() => run(
         () => put(reportUrl(day.jobId) + '/lead', { revision: day.revision, date: day.date, attendeeIds: checked, leadId }),
         () => setEditing(false),
       )}>{busy ? 'Saving…' : 'Confirm crew and lead'}</Button>
@@ -109,7 +110,7 @@ export function CrewNotes({ day }: { day: ReportDay }) {
       })}{day.filed && !day.report?.review?.noteIds.includes(note.id) ? ' · Added after filing' : ''}</p>
       <p className="whitespace-pre-wrap break-words text-body">{note.text}</p>
     </div>)}
-    {!adding ? <Button variant="ghost" className="min-h-11" onClick={() => setAdding(true)}><Plus /> Add a crew note</Button>
+    {!adding ? <Button variant="ghost" onClick={() => setAdding(true)}><Plus /> Add a crew note</Button>
       : <div className="space-y-2">
         <label className={fieldLabelClass}>Your crew note
           <Textarea value={text} maxLength={5000} rows={3} data-testid="crew-note" disabled={busy}
@@ -117,7 +118,7 @@ export function CrewNotes({ day }: { day: ReportDay }) {
         </label>
         <p className="text-small text-ink-muted">Your name stays with your note. The lead files the report.</p>
         {error && <p role="alert" className="text-small text-danger">{error}</p>}
-        <Button variant={day.canFile || (day.canManage && !day.lead) ? 'secondary' : 'default'} className="min-h-11"
+        <Button variant={day.canFile || (day.canManage && !day.lead) ? 'secondary' : 'default'}
           disabled={busy || !text.trim()} data-testid="save-crew-note" onClick={() => run(
             () => post(reportUrl(day.jobId) + '/notes', { date: day.date, text, requestId }),
             () => { setText(''); setAdding(false); setRequestId(crypto.randomUUID()); },
@@ -138,11 +139,11 @@ export function Assignment({ value, people, change, label = 'Follow-up' }: {
     </summary>
     <div className="grid min-w-0 gap-2 pb-2 sm:grid-cols-2">
       <label className={fieldLabelClass}>Owner
-        <select className={nativeSelectClass + ' block w-full'} value={value.ownerId}
+        <ChoiceField className="block w-full" value={value.ownerId}
           onChange={e => change({ ...value, ownerId: e.target.value })}>
           {!owner && <option value="">Choose owner</option>}
           {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </ChoiceField>
       </label>
       <label className={fieldLabelClass}>Due date
         <Input type="date" className="min-w-0" required value={value.dueDate} onChange={e => change({ ...value, dueDate: e.target.value })} />
@@ -173,10 +174,10 @@ export function ItemDecision({ day, row, edit }: {
     </label>
     <p className="text-small text-ink-muted">Only the lead and job managers see this reason.</p>
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" className="min-h-11" aria-expanded={open} onClick={()=>setOpen(!open)}>
+      <Button type="button" variant="outline" aria-expanded={open} onClick={()=>setOpen(!open)}>
         {open ? 'Hide evidence' : 'Link job evidence'}{selected.length ? ' · ' + selected.length : ''}
       </Button>
-      {selected.length > 0 && <Button type="button" variant="ghost" className="min-h-11"
+      {selected.length > 0 && <Button type="button" variant="ghost"
         onClick={() => edit({sourceIds:[]})}>Remove links</Button>}
     </div>
     {open && <div className="space-y-1 text-small">
@@ -227,8 +228,8 @@ function IssueRow({ issue, people, showJob }: { issue: ReportIssue; people?: Rep
     {error && <p className="text-small text-danger" role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2">
       {(next.ownerId !== issue.ownerId || next.dueDate !== issue.dueDate) &&
-        <Button variant="secondary" className="min-h-11" disabled={busy || !next.dueDate} onClick={() => save(next)}>Save assignment</Button>}
-      {issue.canResolve && <Button variant="outline" className="min-h-11" disabled={busy} onClick={() => save({ resolved: !issue.resolvedAt })}>
+        <Button variant="secondary" disabled={busy || !next.dueDate} onClick={() => save(next)}>Save assignment</Button>}
+      {issue.canResolve && <Button variant="outline" disabled={busy} onClick={() => save({ resolved: !issue.resolvedAt })}>
         {!issue.resolvedAt && <Check />} {issue.resolvedAt ? 'Reopen follow-up' : 'Mark follow-up done'}
       </Button>}
     </div>

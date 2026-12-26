@@ -102,10 +102,10 @@ function Review({ shot, label, onRetake, onSave }: {
       <div className="mx-auto w-full max-w-lg space-y-3 px-4 py-3">
         {movie ? <p className="font-semibold">Description</p> :
           <div className="grid grid-cols-2 gap-2 text-sm font-medium">
-            <Button type="button" variant="outline" size="lg" className="h-11" onClick={() => description.current?.focus()} data-testid="camera-description">
+            <Button type="button" variant="outline" size="row" onClick={() => description.current?.focus()} data-testid="camera-description">
               <Captions className="size-4" />Description
             </Button>
-            <Button type="button" variant="outline" size="lg" className="h-11" disabled={disabled} onClick={() => { setStatus(''); setEditing(true); }} data-testid="camera-markup">
+            <Button type="button" variant="outline" size="row" disabled={disabled} onClick={() => { setStatus(''); setEditing(true); }} data-testid="camera-markup">
               <PencilLine className="size-4" />{markup ? 'Edit markup' : 'Markup'}
             </Button>
           </div>}

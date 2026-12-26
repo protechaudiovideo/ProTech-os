@@ -260,7 +260,7 @@ export default function LowStockLocationPage() {
 
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="size-11 shrink-0" aria-label={`Options for ${item.name}`}><MoreHorizontal /></Button>
+                            <Button variant="ghost" size="row" iconOnly="always" aria-label={`Options for ${item.name}`}><MoreHorizontal /></Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuItem className="min-h-11" onSelect={() => dismissMutation.mutate(item.id)}

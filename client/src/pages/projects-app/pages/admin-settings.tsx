@@ -311,12 +311,12 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
       </p>
       <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3" aria-label="List categories" role="group">
         {dropdownCategories.map(({ type, label, icon: Icon }) => (
-          <button type="button" key={type} onClick={() => setActiveDropdownTab(type)} aria-pressed={activeDropdownTab === type}
-            data-testid={`tab-${type}`} className="flex min-h-10 items-center gap-2 rounded-lg border bg-card px-2 py-1 text-left text-xs font-medium aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:text-accent-foreground">
+          <Button surface="tab-card" type="button" key={type} onClick={() => setActiveDropdownTab(type)} aria-pressed={activeDropdownTab === type}
+            data-testid={`tab-${type}`}>
             <Icon className="size-4 shrink-0" />
             <span className="min-w-0 flex-1">{label}</span>
             <span className="tabular-nums text-muted-foreground">{options?.filter(o => o.type === type).length}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -391,8 +391,8 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
             <Button variant="outline" onClick={() => setAddDialogOpen(false)}>
               Cancel
             </Button>
-            <Button 
-              onClick={handleAddOption} 
+            <Button
+              onClick={handleAddOption}
               disabled={createMutation.isPending || !newValue.trim()}
               data-testid="button-confirm-add-option"
             >
@@ -436,7 +436,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                 </div>
                 <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-8">
                   {STATUS_COLOR_PRESETS.map((preset) => (
-                    <button
+                    <Button surface="swatch"
                       key={preset.value}
                       type="button"
                       aria-label={preset.name}
@@ -455,7 +455,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                     variant="ghost"
                     size="sm"
                     onClick={() => setEditingOption(editingOption ? { ...editingOption, color: null } : null)}
-                    className="text-muted-foreground mt-1"
+                    tone="muted" className="mt-1"
                     data-testid="button-clear-color"
                   >
                     Reset to default
@@ -468,8 +468,8 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
             <Button variant="outline" onClick={() => setEditingOption(null)}>
               Cancel
             </Button>
-            <Button 
-              onClick={handleUpdateValue} 
+            <Button
+              onClick={handleUpdateValue}
               disabled={updateMutation.isPending || !editingOption?.value.trim()}
               data-testid="button-confirm-edit-option"
             >

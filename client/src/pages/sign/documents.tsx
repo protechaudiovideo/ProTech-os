@@ -39,7 +39,7 @@ export default function Documents() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search className="pointer-events-none absolute left-3 z-10 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" className="pl-9" data-testid="input-search" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" leadingIconInset data-testid="input-search" />
           </div>
         }
         action={<Button size="sm" asChild><Link href="/sign/documents/new" aria-label="New document" data-testid="link-new-document"><FilePlus2 /><span>New<span className="hidden md:inline"> document</span></span></Link></Button>}

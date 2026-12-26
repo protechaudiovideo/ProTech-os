@@ -13,7 +13,7 @@ import { HubSections } from './common';
 import { LoadError } from '@/components/load-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
@@ -104,7 +104,7 @@ export function QuickActions({ customerId, customerName }: { customerId: string;
 // ---------- Tabs ----------
 
 function Empty({ text, testId }: { text: string; testId?: string }) {
-  return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid={testId}>{text}</CardContent></Card>;
+  return <Card density="compact"><CardContent className="py-8 text-center text-sm text-muted-foreground" data-testid={testId}>{text}</CardContent></Card>;
 }
 const Loading = () => <p className="text-sm text-muted-foreground">Loading…</p>;
 
@@ -124,7 +124,7 @@ export function JobsTab({ customerId }: { customerId: string }) {
   return (
     <div className="space-y-3">
       {data.jobs.map((j) => (
-        <Card key={j.id} data-testid={`hub-job-${j.id}`}>
+        <Card density="compact" key={j.id} data-testid={`hub-job-${j.id}`}>
           <CardContent className="space-y-2.5 py-3">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div className="min-w-0">
@@ -178,8 +178,8 @@ export function ProposalsTab({ customerId }: { customerId: string }) {
   if (!data.opportunities.length && !data.projects.length) return <Empty text="No proposals for this customer yet." testId="text-no-proposals" />;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Opportunities and proposals</CardTitle></CardHeader>
+      <Card density="compact">
+        <CardHeader className="pb-3"><CardTitle>Opportunities and proposals</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {data.opportunities.length === 0 && <p className="text-muted-foreground">None.</p>}
           {data.opportunities.map((o) => (
@@ -200,8 +200,8 @@ export function ProposalsTab({ customerId }: { customerId: string }) {
           ))}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Accepted projects</CardTitle></CardHeader>
+      <Card density="compact">
+        <CardHeader className="pb-3"><CardTitle>Accepted projects</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm">
           {data.projects.length === 0 && <p className="text-muted-foreground">None yet.</p>}
           {data.projects.map((x) => (
@@ -224,8 +224,8 @@ export function DocumentsTab({ customerId }: { customerId: string }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {data.sign && (
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Sign documents</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle>Sign documents</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             {data.sign.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
             {data.sign.map((d) => (
@@ -237,8 +237,8 @@ export function DocumentsTab({ customerId }: { customerId: string }) {
         </Card>
       )}
       {data.intakes && (
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Site intakes</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle>Site intakes</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             {data.intakes.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
             {data.intakes.map((i) => (
@@ -267,7 +267,7 @@ export function MessagesTab({ customerId }: { customerId: string }) {
         Auto SMS texts to and from {data.phones.length ? data.phones.map((p) => formatPhone(p)).join(', ') : 'this customer (no phone number on file)'}. Read only.
       </p>
       {data.messages.length === 0 ? <Empty text="No texts yet." testId="text-no-messages" /> : (
-        <Card>
+        <Card density="compact">
           <CardContent className="divide-y p-0">
             {data.messages.map((m) => (
               <div key={`${m.direction}-${m.id}`} className={cn('flex gap-3 px-4 py-3 text-sm', m.direction === 'inbound' && 'bg-muted/40')} data-testid={`hub-message-${m.id}`}>
@@ -308,9 +308,9 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
   const active = plans.find((x) => x.status === 'active');
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      <Card density="compact" className="lg:col-span-2">
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-          <CardTitle className="text-base">Tickets</CardTitle>
+          <CardTitle>Tickets</CardTitle>
           {canWork(user?.access as Access, 'service') && (
             <Button variant="ghost" size="sm" asChild>
               <Link href={`/service?new=1&customerId=${customerId}&customerName=${encodeURIComponent(customerName)}`}><Plus /> New ticket</Link>
@@ -333,8 +333,8 @@ export function ServiceTab({ customerId, customerName }: { customerId: string; c
           ))}
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Service plan</CardTitle></CardHeader>
+      <Card density="compact">
+        <CardHeader className="pb-3"><CardTitle>Service plan</CardTitle></CardHeader>
         <CardContent className="space-y-1 text-sm" data-testid="hub-service-plan">{agreements?.contracts.map(c=><Link key={c.id} href={`/service/contracts/${c.id}`} className="block text-brand py-2">{c.site} · {planTier(c.tier)?.name??c.tier} · {c.coverage}</Link>)}
           {active ? (
             <>

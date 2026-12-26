@@ -266,6 +266,7 @@ export default function AdminUsers() {
                     onCheckedChange={(checked) =>
                       toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
                     }
+                    aria-label={`Follow-up reminders for ${workerName(user)}`}
                     data-testid={`switch-follow-up-reminders-${user.id}`}
                   />
                   <BellRing className={cn("h-4 w-4", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
@@ -289,6 +290,7 @@ export default function AdminUsers() {
                     onCheckedChange={(checked) =>
                       toggleMuteMutation.mutate({ id: user.id, muted: checked })
                     }
+                    aria-label={`Mute reminders today for ${workerName(user)}`}
                     data-testid={`switch-mute-reminders-${user.id}`}
                   />
                   <BellOff className={cn(
@@ -316,7 +318,7 @@ export default function AdminUsers() {
               <Button
                 variant="ghost"
                 size="sm"
-                className="gap-1 text-xs"
+                className="gap-1"
                 onClick={() => reactivateMutation.mutate(user.id)}
                 disabled={reactivateMutation.isPending}
                 data-testid={`button-reactivate-user-${user.id}`}
@@ -340,7 +342,7 @@ export default function AdminUsers() {
                   size="icon"
                   onClick={() => setDeactivateUser(user)}
                   aria-label={`Archive ${workerName(user)}`}
-                  className="text-destructive hover:text-destructive"
+                  tone="destructive" className="hover:text-destructive"
                   data-testid={`button-delete-user-${user.id}`}
                 >
                   <Trash2 className="h-4 w-4" />
@@ -450,7 +452,7 @@ export default function AdminUsers() {
                   <Button variant="outline" size="sm" aria-label={`More actions for ${workerName(user)}`}>More</Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem className="min-h-11 text-destructive" onSelect={() => setDeactivateUser(user)}
+                  <DropdownMenuItem tone="destructive" className="min-h-11" onSelect={() => setDeactivateUser(user)}
                     data-testid={`button-delete-user-mobile-${user.id}`}>
                     Archive {workerName(user)}
                   </DropdownMenuItem>
@@ -472,7 +474,7 @@ export default function AdminUsers() {
             Manage employees and tracking-only subcontractors
           </p>
         </div>
-        <Button variant="outline" size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => setSubcontractorDialog({ worker: null })} data-testid="button-add-subcontractor"><Plus />Add Subcontractor</Button>
+        <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setSubcontractorDialog({ worker: null })} data-testid="button-add-subcontractor"><Plus />Add Subcontractor</Button>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <PageTools search={
             <div className="relative min-w-[10rem] flex-1 sm:max-w-sm">
@@ -481,13 +483,13 @@ export default function AdminUsers() {
                 aria-label="Search users" placeholder="Search users…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
+                leadingIconInset
                 data-testid="input-search-users"
               />
             </div>
           } action={
             <DialogTrigger asChild>
-              <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-user">
+              <Button size="sm" className="gap-1.5" onClick={() => handleOpenDialog()} data-testid="button-add-user">
                 <Plus />
                 <span>Add User</span>
               </Button>

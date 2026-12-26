@@ -94,7 +94,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
       {!isControlled && (
         <DialogTrigger asChild>
           {triggerButton || (
-            <Button variant="secondary" size="sm" className="gap-1.5 [&_svg]:size-3.5" data-testid="button-manual-entry">
+            <Button variant="secondary" size="sm" className="gap-1.5" data-testid="button-manual-entry">
               <Plus />
               Manual Entry
             </Button>

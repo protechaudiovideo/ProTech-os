@@ -1,3 +1,4 @@
+import { Input as KitInput } from '@/components/ui/input';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bot, FileAudio, FileUp, Mic, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -224,7 +225,7 @@ function ImportDialog({ onClose, minChars }: { onClose: () => void; minChars: nu
         </div>
         </details>
         <div className="row">
-          <input ref={fileRef} type="file" className="sr-only" accept=".txt,.md,.srt,.vtt,text/plain,text/markdown,text/vtt" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+          <KitInput ref={fileRef} type="file" variant="file-trigger" accept=".txt,.md,.srt,.vtt,text/plain,text/markdown,text/vtt" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
           <Button size="s" icon={<FileUp aria-hidden />} onClick={() => fileRef.current?.click()}>
             Choose file…
           </Button>

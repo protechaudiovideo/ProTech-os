@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -20,7 +21,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
-import { Chip, day, money, nativeSelect, PurchasingTabs, StatusPill, ownerSetupMessage, useAct, useMeta, when, type Order } from './common';
+import { Chip, day, money, PurchasingTabs, StatusPill, ownerSetupMessage, useAct, useMeta, when, type Order } from './common';
 import { NewReturnDialog } from './more';
 import { Pad, rows, Section } from '../clean-kit';
 
@@ -64,10 +65,10 @@ export function OrdersPage() {
       <div className="@container mb-4">
         <label className="flex items-center justify-between gap-3 text-sm font-medium @[38rem]:hidden">
           Filter orders
-          <select className={cn(nativeSelect, 'flex-1')} value={chosen ?? filters[0].href}
+          <ChoiceField className="flex-1" value={chosen ?? filters[0].href}
             onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
             {filters.map(f => <option key={f.href} value={f.href}>{f.label}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         {/* These filters are real destinations. Keep open-in-new-tab and browser history. */}
         <div ref={setFilterTrack} className={cn(choiceTrack, 'relative isolate hidden max-w-full flex-wrap align-top @[38rem]:inline-flex')} role="group" aria-label="Filter orders">
@@ -224,7 +225,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                     </div>
                     {!l.priceHidden && <div className="tabular-nums" data-testid={`line-price-${l.id}`}>{money(l.placedUnitCostCents ?? l.unitCostCents)}</div>}
                     {canEdit && placed && o.status !== 'received' && (
-                      <Input className="h-8 w-20" type="number" min={0} max={l.placedQuantity ?? l.quantity} aria-label={`Received ${l.itemName}`}
+                      <Input density="compact" className="w-20" type="number" min={0} max={l.placedQuantity ?? l.quantity} aria-label={`Received ${l.itemName}`}
                         value={received[l.id] ?? String(l.receivedQuantity)} onChange={(e) => setReceived({ ...received, [l.id]: e.target.value })} data-testid={`input-received-${l.id}`} />
                     )}
                   </li>
@@ -265,7 +266,7 @@ export function OrderDetailPage({ id }: { id: string }) {
               {canEdit && placed && (
                 <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void act(() => post(`/api/purchasing/orders/${o.id}/tracking`, { trackingNumber: tracking }), 'Tracking added').then(() => setTracking('')); }}>
                   <Input aria-label="Add a tracking number" placeholder="Add a tracking number" value={tracking} onChange={(e) => setTracking(e.target.value)} data-testid="input-tracking" />
-                  <Button type="submit" size="sm" variant="outline" className="h-9" disabled={tracking.trim().length < 8} data-testid="button-add-tracking">Add</Button>
+                  <Button type="submit" variant="outline" disabled={tracking.trim().length < 8} data-testid="button-add-tracking">Add</Button>
                 </form>
               )}
             </Pad>
@@ -342,7 +343,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild><Button size="sm" variant="outline">Order actions</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem className="min-h-10 text-destructive" data-testid="button-cancel-order" onSelect={async () => {
+                      <DropdownMenuItem tone="destructive" className="min-h-10" data-testid="button-cancel-order" onSelect={async () => {
                         if (!window.confirm("Cancel this order and put its items back on To order?")) return;
                         const ok = await act(() => post(`/api/purchasing/orders/${o.id}/cancel`, {}), 'Cancelled: the items are back on To order'); if (ok) navigate('/purchasing/orders');
                       }}>Cancel order</DropdownMenuItem>

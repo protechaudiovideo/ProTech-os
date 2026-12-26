@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { useId, useState, type FormEvent } from 'react';
@@ -18,7 +20,7 @@ import { ServiceTabs } from './common';
 import { Transition } from './Transition';
 import { PLAN_TIERS, planPriceCents, planTier } from '@shared/service';
 import { monitoringOffers } from '@shared/proposals/service-plans';
-import { nativeSelect, usd } from '../money/common';
+import { usd } from '../money/common';
 
 const url = '/api/service/contracts';
 const path = '/service/contracts';
@@ -166,8 +168,8 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
           {keys.map((k) => (
             <label key={k} className={fieldLabelClass}>
               {fieldLabel(k)}
-              <select
-                className={nativeSelect}
+              <ChoiceField
+                className="w-full"
                 value={filters[k] ?? ''}
                 onChange={(e) => set({ ...filters, [k]: e.target.value })}
               >
@@ -179,13 +181,13 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
                       {label(v)}
                     </option>
                   ))}
-              </select>
+              </ChoiceField>
             </label>
           ))}
         </div>
         {money && (
-          <label className="flex items-center gap-2 py-3">
-            <input type="checkbox" checked={missing} onChange={(e) => show(e.target.checked)} />
+          <label className={checkRow + ' py-3'}>
+            <Checkbox checked={missing} onChange={(e) => show(e.target.checked)} />
             Missing evidence or unresolved collection
           </label>
         )}
@@ -417,11 +419,11 @@ function Terms() {
       )}
       <label className={fieldLabelClass}>
         Renewal
-        <select name="renewal" className={nativeSelect}>
+        <ChoiceField name="renewal" className="w-full">
           <option value="review">Review</option>
           <option value="automatic">Automatic</option>
           <option value="fixed">Fixed term</option>
-        </select>
+        </ChoiceField>
       </label>
     </>
   );
@@ -589,19 +591,19 @@ function Enroll({ enabled }: { enabled: boolean }) {
       <div className={formGrid}>
         <label className={fieldLabelClass}>
           Property
-          <select className={nativeSelect} name="siteId" required>
+          <ChoiceField className="w-full" name="siteId" required>
             <option value="">Select a site</option>
             {data?.sites.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.customerName} · {s.address || s.name}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
         <label className={fieldLabelClass}>
           Offering
-          <select
-            className={nativeSelect}
+          <ChoiceField
+            className="w-full"
             value={tier}
             onChange={(e) => {
               choose(e.target.value);
@@ -614,15 +616,15 @@ function Enroll({ enabled }: { enabled: boolean }) {
               </option>
             ))}
             <option value="negotiated">Negotiated support</option>
-          </select>
+          </ChoiceField>
         </label>
         <label className={fieldLabelClass}>
           Cadence
-          <select className={nativeSelect} value={cadence} onChange={(e) => period(e.target.value)}>
+          <ChoiceField className="w-full" value={cadence} onChange={(e) => period(e.target.value)}>
             {!alarm && <option value="annual">Annual</option>}
             <option value="monthly">Monthly</option>
             <option value="quarterly">Quarterly</option>
-          </select>
+          </ChoiceField>
         </label>
         <Field
           key={tier + cadence}
@@ -642,11 +644,11 @@ function Enroll({ enabled }: { enabled: boolean }) {
         />
         <label className={fieldLabelClass}>
           Billing owner
-          <select className={nativeSelect} name="billingOwner">
+          <ChoiceField className="w-full" name="billingOwner">
             {['manual', 'external', 'complimentary', 'stripe'].map((k) => (
               <option key={k} value={k}>{fieldLabel(k)}</option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
         <Field name="sourceRef" title="Unique agreement reference" required />
         <Field name="proposalRef" title="Proposal reference" />
@@ -659,16 +661,16 @@ function Enroll({ enabled }: { enabled: boolean }) {
         <Field name="systemRef" title="Covered system" />
         {alarm && (
           <label className={checkRow}>
-            <input type="checkbox" name="fire" /> Fire explicitly included
+            <Checkbox name="fire" /> Fire explicitly included
           </label>
         )}
         <Terms />
         <Field name="reason" title="Reason" required />
         <label className={checkRow}>
-          <input type="checkbox" name="accepted" /> Signed evidence verified
+          <Checkbox name="accepted" /> Signed evidence verified
         </label>
         <label className={checkRow}>
-          <input type="checkbox" name="covered" /> Activate verified coverage only
+          <Checkbox name="covered" /> Activate verified coverage only
         </label>
       </div>
       {footer}
@@ -781,9 +783,9 @@ function Actions({ d }: { d: Details }) {
   return (
     <section className={box}>
       <h2 className="font-semibold">Manage agreement</h2>
-      <select
+      <ChoiceField
         aria-label="Contract action"
-        className={nativeSelect}
+        className="w-full"
         value={a}
         onChange={(e) => {
           set(e.target.value);
@@ -815,7 +817,7 @@ function Actions({ d }: { d: Details }) {
             {title}
           </option>
         ))}
-      </select>
+      </ChoiceField>
       <form key={a} onSubmit={act} onChange={clear} className="space-y-3">
         <div className={formGrid}>
           {a === 'link' ? (
@@ -823,7 +825,7 @@ function Actions({ d }: { d: Details }) {
           ) : a === 'draft' ? (
             <label className={fieldLabelClass}>
               Template
-              <select name="kind" className={nativeSelect}>
+              <ChoiceField name="kind" className="w-full">
                 {[
                   'confirmation',
                   'upcoming',
@@ -836,7 +838,7 @@ function Actions({ d }: { d: Details }) {
                 ].map((k) => (
                   <option key={k} value={k}>{fieldLabel(k)}</option>
                 ))}
-              </select>
+              </ChoiceField>
             </label>
           ) : (
             <Field name="reason" title="Reason and evidence" required />
@@ -862,11 +864,11 @@ function Actions({ d }: { d: Details }) {
             <>
               <label className={fieldLabelClass}>
                 Tax decision
-                <select name="tax" required={a === 'clear'} className={nativeSelect} onChange={(e) => setTax(e.target.value)}>
+                <ChoiceField name="tax" required={a === 'clear'} className="w-full" onChange={(e) => setTax(e.target.value)}>
                   <option value="">Choose</option>
                   <option value="exempt">Verified exempt</option>
                   <option value="verified">Verified inclusive rate</option>
-                </select>
+                </ChoiceField>
               </label>
               {a === 'clear' && tax === 'verified' && c.acceptance === 'accepted' &&
                 c.migration === 'native' && c.billing_owner === 'stripe' && !c.terms.taxRateId && (
@@ -874,10 +876,10 @@ function Actions({ d }: { d: Details }) {
                 )}
               <Field type="date" name="priorEnd" title="Prior billing end" />
               <label className={checkRow}>
-                <input type="checkbox" name="priorStopped" required /> No competing collection
+                <Checkbox name="priorStopped" required /> No competing collection
               </label>
               <label className={checkRow}>
-                <input type="checkbox" name="verifiedCredits" required /> Credits confirmed
+                <Checkbox name="verifiedCredits" required /> Credits confirmed
               </label>
             </>
           )}
@@ -886,14 +888,14 @@ function Actions({ d }: { d: Details }) {
               <Field name="provider" title="Confirmed monitoring provider" required />
               <Field name="system" title="System and scope" required />
               <label className={checkRow}>
-                <input type="checkbox" name="fire" /> Fire included and confirmed
+                <Checkbox name="fire" /> Fire included and confirmed
               </label>
             </>
           )}
           {a === 'review' && (
             <label className={fieldLabelClass}>
               Review
-              <select name="reviewId" className={nativeSelect} required>
+              <ChoiceField name="reviewId" className="w-full" required>
                 {d.reviews
                   .filter((r) => !r.completed_at)
                   .map((r) => (
@@ -901,7 +903,7 @@ function Actions({ d }: { d: Details }) {
                       {day(r.due)}
                     </option>
                   ))}
-              </select>
+              </ChoiceField>
             </label>
           )}
           {['credit', 'change', 'replace'].includes(a) && (
@@ -917,17 +919,17 @@ function Actions({ d }: { d: Details }) {
               <Field name="tier" title="Amended tier" defaultValue={c.tier} required />
               <label className={fieldLabelClass}>
                 Cadence
-                <select className={nativeSelect} name="cadence" defaultValue={c.cadence}>
+                <ChoiceField className="w-full" name="cadence" defaultValue={c.cadence}>
                   <option value="annual">Annual</option>
                   <option value="monthly">Monthly</option>
                   <option value="quarterly">Quarterly</option>
-                </select>
+                </ChoiceField>
               </label>
               {a === 'change' && (
                 <>
                   <Field name="proration" title="Immediate proration ($)" type="number" />
                   <label className={checkRow}>
-                    <input type="checkbox" name="approved" /> Immediate change approved
+                    <Checkbox name="approved" /> Immediate change approved
                   </label>
                 </>
               )}
@@ -1066,7 +1068,7 @@ export function SitePicker({ customer, onChange }: { customer: string; onChange:
   return (
     <label className={fieldLabelClass}>
       Property
-      <select className={nativeSelect} onChange={(e) => onChange(e.target.value)}>
+      <ChoiceField className="w-full" onChange={(e) => onChange(e.target.value)}>
         <option value="">Check site match</option>
         {data?.sites
           .filter((s) => s.customerId === customer)
@@ -1075,7 +1077,7 @@ export function SitePicker({ customer, onChange }: { customer: string; onChange:
               {s.name} · {s.address}
             </option>
           ))}
-      </select>
+      </ChoiceField>
     </label>
   );
 }
@@ -1160,11 +1162,11 @@ export function TicketActions({
             <div className={formGrid}>
               <label className={fieldLabelClass}>
                 Channel
-                <select name="channel" className={nativeSelect}>
+                <ChoiceField name="channel" className="w-full">
                   {['staff', 'phone', 'text', 'email', 'in_person'].map((k) => (
                     <option key={k} value={k}>{fieldLabel(k)}</option>
                   ))}
-                </select>
+                </ChoiceField>
               </label>
               {['sourceRef', 'system', 'nextAction', 'waiting', 'escalation', 'parts', 'photoRef'].map((k) => (
                 <Field key={k} title={fieldLabel(k)} name={k} />
@@ -1173,7 +1175,7 @@ export function TicketActions({
               {p.runs && (
                 <label className={fieldLabelClass}>
                   Coverage basis
-                  <select name="basis" className={nativeSelect}>
+                  <ChoiceField name="basis" className="w-full">
                     <option value="">Keep current</option>
                     {[
                       'review',
@@ -1188,13 +1190,13 @@ export function TicketActions({
                     ].map((k) => (
                       <option key={k} value={k}>{fieldLabel(k)}</option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
               )}
               {p.runs && p.finances && <Field name="cost" title="Cost ($)" type="number" />}
               {['responded', 'confirmed', 'safety', ...(p.runs ? ['visible'] : [])].map((k, i) => (
                 <label key={k} className={checkRow + ' capitalize'}>
-                  <input type="checkbox" name={k} />
+                  <Checkbox name={k} />
                   {['First response made', 'Customer confirmed', 'Safety escalation', 'Show on customer portal'][i]}
                 </label>
               ))}

@@ -410,7 +410,6 @@ export function TvDashboard(p: TvDashboardProps) {
                   variant="outline"
                   data-testid="button-retry-tasks"
                   onClick={p.onRetryTasks}
-                  className="min-h-10"
                 >
                   Try again
                 </Button>

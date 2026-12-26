@@ -1,4 +1,5 @@
-import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { Button } from '@/components/ui/button';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { moveRadioChoice } from '@/components/ui/radio-group';
 import { feeRows } from '@shared/proposals/project-fees';
 import { useContext, useState, type ReactNode } from 'react';
@@ -111,10 +112,10 @@ function SummaryRow({ name, amountCents, children }: { name: string; amountCents
       <th scope="row">
         {name}
         {children && <>
-          <button className="pdoc-item-toggle" type="button" aria-expanded={expanded}
+          <Button surface="document" className="pdoc-item-toggle" type="button" aria-expanded={expanded}
             aria-label={`Details for ${name}`} onClick={() => setExpanded(value => !value)}>
             Details <ChevronDown size={14} aria-hidden />
-          </button>
+          </Button>
           <div className="pdoc-summary-detail">{children}</div>
         </>}
       </th>
@@ -139,10 +140,10 @@ function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentI
           {item.optional && item.included && <span className="pdoc-tag pdoc-tag-accent">Selected option</span>}
           {variant === 'option' && <span className="pdoc-tag pdoc-tag-muted">Not included in total</span>}
           {hasDetails && (
-            <button className="pdoc-item-toggle" type="button" aria-expanded={expanded}
+            <Button surface="document" className="pdoc-item-toggle" type="button" aria-expanded={expanded}
               aria-label={`Details for ${item.name}`} onClick={() => setExpanded(value => !value)}>
               Details <ChevronDown size={14} aria-hidden />
-            </button>
+            </Button>
           )}
         </div>
         <Chips item={item} skip={variant === 'equipment' ? doc.presentation.groupBy : ''} />
@@ -478,14 +479,14 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
               <div className="pdoc-plans" role={planChoice ? 'radiogroup' : undefined} aria-label={title}
                 onKeyDown={planChoice ? moveRadioChoice : undefined}>
                 {set.map(({plan, index}) => <ServicePlan key={index} plan={plan} index={index} choice={planChoice} />)}
-                {pick && <button type="button" role="radio" aria-checked={!selected} tabIndex={selected ? -1 : 0} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
-                  onClick={() => pick(null)}>No {title.toLowerCase()} for now</button>}
+                {pick && <Button surface="document" type="button" role="radio" aria-checked={!selected} tabIndex={selected ? -1 : 0} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
+                  onClick={() => pick(null)}>No {title.toLowerCase()} for now</Button>}
               </div>
               {!alarm && planChoice && set.some(({plan,index}) => selected === 'p'+index && plan.annualCents && plan.monthlyCents) &&
                 <label className="light my-4 block">Support billing frequency
-                  <select className={nativeSelectClass + ' mt-1 block min-h-11 w-full'} value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>
+                  <ChoiceField className="mt-1 block w-full" value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>
                     <option value="annual">Annually</option><option value="monthly">Monthly</option>
-                  </select>
+                  </ChoiceField>
                 </label>}
             </div>;
           })}

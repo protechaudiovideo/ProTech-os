@@ -1,5 +1,6 @@
 // Returns (PUR-100..103), Vendor inbox review (PUR-094..096), the payment run proposal (PUR-110..114) and the
 // purchasing settings (PUR-120).
+import { ChoiceField } from '@/components/ui/choice-field';
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -16,7 +17,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
-import { Chip, day, money, nativeSelect, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
+import { Chip, day, money, PurchasingTabs, useAct, useMeta, when, type Order } from './common';
 import { RequestReturnBox } from './returns';
 import { rows, Section } from '../clean-kit';
 
@@ -108,15 +109,15 @@ export function ReturnCard({ r, canEdit, admin, detail = false }: { r: Ret; canE
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 max-sm:[&_input]:min-h-9 max-sm:[&_select]:min-h-9">
               <FieldStack className="col-span-2 sm:col-span-1">
                 <Label htmlFor={`return-status-${r.id}`}>Status</Label>
-                <select id={`return-status-${r.id}`} className={cn(nativeSelect, 'h-8 w-full')} aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
+                <ChoiceField id={`return-status-${r.id}`} density="compact" className="w-full" aria-label="Return status" value={r.status} disabled={!canEdit} onChange={(e) => save({ status: e.target.value })} data-testid={`select-return-status-${r.id}`}>
                   {Object.entries(RETURN_STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </ChoiceField>
               </FieldStack>
               <FieldStack>
                 <Label htmlFor={`return-method-${r.id}`}>How</Label>
-                <select id={`return-method-${r.id}`} className={cn(nativeSelect, 'h-8 w-full')} aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
+                <ChoiceField id={`return-method-${r.id}`} density="compact" className="w-full" aria-label="Return method" value={r.method} disabled={!canEdit} onChange={(e) => save({ method: e.target.value })}>
                   {Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </ChoiceField>
               </FieldStack>
               <FieldStack className="order-last col-span-2 sm:order-none sm:col-span-1">
                 <Label htmlFor={`return-rma-${r.id}`}>RMA number</Label>
@@ -160,9 +161,9 @@ export function NewReturnDialog({ order, onClose }: { order?: Pick<Order, 'id' |
         <div className="grid gap-3">
           {order?.lines?.length ? (
             <FieldStack><Label htmlFor="ret-line">Item</Label>
-              <select id="ret-line" className={nativeSelect + ' w-full'} value={form.itemName} onChange={set('itemName')}>
+              <ChoiceField id="ret-line" className="w-full" value={form.itemName} onChange={set('itemName')}>
                 {order.lines.map((l) => <option key={l.id} value={l.itemName}>{l.itemName}</option>)}
-              </select>
+              </ChoiceField>
             </FieldStack>
           ) : <FieldStack><Label htmlFor="ret-item">Item</Label><Input id="ret-item" value={form.itemName} onChange={set('itemName')} data-testid="input-return-item" /></FieldStack>}
           <div className="grid grid-cols-2 items-end gap-3">
@@ -171,12 +172,12 @@ export function NewReturnDialog({ order, onClose }: { order?: Pick<Order, 'id' |
           </div>
           <div className="grid grid-cols-2 gap-3">
             <FieldStack><Label htmlFor="ret-vendor">Vendor</Label>
-              <select id="ret-vendor" className={nativeSelect + ' w-full'} value={form.vendor} onChange={set('vendor')}>
+              <ChoiceField id="ret-vendor" className="w-full" value={form.vendor} onChange={set('vendor')}>
                 <option value="">—</option>{meta?.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
+              </ChoiceField>
             </FieldStack>
             <FieldStack><Label htmlFor="ret-method">How</Label>
-              <select id="ret-method" className={nativeSelect + ' w-full'} value={form.method} onChange={set('method')}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
+              <ChoiceField id="ret-method" className="w-full" value={form.method} onChange={set('method')}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</ChoiceField>
             </FieldStack>
           </div>
           <FieldStack><Label htmlFor="ret-reason">Why</Label><Textarea id="ret-reason" rows={2} value={form.reason} onChange={set('reason')} data-testid="input-return-reason" /></FieldStack>
@@ -257,10 +258,10 @@ export function InboxPage() {
                 {e.status === 'matched' && e.matchedOrderId && <Link href={`/purchasing/orders/${e.matchedOrderId}`} className="text-xs text-primary hover:underline">Open the order</Link>}
                 {e.status === 'unmatched' && meta?.canEdit && (
                   <div className="flex flex-wrap gap-2 pt-1">
-                    <select className={cn(nativeSelect, 'max-w-full flex-1 max-sm:basis-full')} value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
+                    <ChoiceField className="max-w-full flex-1 max-sm:basis-full" value={pick[e.id] ?? ''} onChange={(ev) => setPick({ ...pick, [e.id]: ev.target.value })} aria-label="Order" data-testid={`select-attach-${e.id}`}>
                       <option value="">Attach to an order…</option>
                       {attachable.map((o) => <option key={o.id} value={o.id}>{o.title}{o.vendorOrderNumber ? ` (${o.vendorOrderNumber})` : ''}</option>)}
-                    </select>
+                    </ChoiceField>
                     <Button size="sm" disabled={!pick[e.id]} onClick={() => act(() => post(`/api/purchasing/inbox/${e.id}/attach`, { orderId: pick[e.id] }), 'Attached')} data-testid={`button-attach-${e.id}`}>Attach</Button>
                     <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/purchasing/inbox/${e.id}/dismiss`), 'Dismissed')} data-testid={`button-dismiss-email-${e.id}`}>Not an order email</Button>
                   </div>

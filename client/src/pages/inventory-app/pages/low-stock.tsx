@@ -212,9 +212,9 @@ export default function LowStockPage() {
                   <StatIcon className={cn("hidden size-3.5 min-[375px]:block", tone)} />
                   {label}
                   {key === "critical" && emptyCount > 0 && (
-                    <button type="button" className="absolute inset-0 rounded-xl text-right pr-1 text-danger hover:bg-danger/5"
+                    <Button surface="cell" type="button" className="absolute inset-0 rounded-xl text-right pr-1 text-danger hover:bg-danger/5"
                       aria-label="Critical stock by location" aria-expanded={showCritical} aria-controls="critical-locations"
-                      onClick={() => setShowCritical(v => !v)}><span aria-hidden>{showCritical ? '−' : '+'}</span></button>
+                      onClick={() => setShowCritical(v => !v)}><span aria-hidden>{showCritical ? '−' : '+'}</span></Button>
                   )}
                 </p>
               </div>
@@ -446,7 +446,7 @@ export default function LowStockPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  className="h-8 w-8 min-h-0 p-0 flex-shrink-0 text-muted-foreground hover:text-foreground"
+                                  iconOnly="always" tone="muted" className="hover:text-foreground"
                                   onClick={(e) => {
                                     e.preventDefault();
                                     e.stopPropagation();

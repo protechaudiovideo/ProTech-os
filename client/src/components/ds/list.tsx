@@ -20,21 +20,40 @@ export interface ListGroupProps {
   testId?: string;
 }
 
-export function ListGroup({ title, action, children, className, testId }: ListGroupProps) {
+export interface GroupSectionProps extends ListGroupProps {
+  as?: 'section' | 'div';
+  /** Use a list only when children render list items. */
+  bodyAs?: 'div' | 'ul';
+  bodyClassName?: string;
+  bodyTestId?: string;
+  divided?: boolean;
+  /** Tables and other content that already supply a surface. */
+  plain?: boolean;
+}
+
+/** Shared heading, solid surface and dividers for sections and lists. */
+export function GroupSection({
+  as: Tag = 'section', bodyAs: Body = 'div', title, action, children, className,
+  bodyClassName, testId, bodyTestId, plain = false, divided = false,
+}: GroupSectionProps) {
   return (
-    <section className={cn('min-w-0', className)} data-testid={testId}>
+    <Tag className={cn('min-w-0', className)} data-testid={testId}>
       {(title || action) && (
-        <div className="flex items-end justify-between gap-3 px-1 pb-2 pt-4 md:px-0">
-          {title && <h2 className="text-small font-semibold text-ink-muted">{title}</h2>}
-          {action}
+        <div className={cn('flex flex-wrap items-end justify-between gap-x-3 gap-y-1 px-1',
+          Body === 'ul' ? 'pb-2 pt-4 md:px-0' : 'min-h-7 pb-1.5')}>
+          {title && <h2 className="min-w-0 text-small font-semibold text-ink-muted">{title}</h2>}
+          {action && <div className="flex min-w-0 flex-wrap items-center gap-1.5">{action}</div>}
         </div>
       )}
-      {/* Content stays solid (D-46): nothing in a list of rows is drawn as glass, so a long list carries no glass layers. */}
-      <ul data-glass-off="" className={cn(listSurface, rowDividers)}>
+      <Body data-glass-off="" className={cn(!plain && listSurface, divided && rowDividers, bodyClassName)} data-testid={bodyTestId}>
         {children}
-      </ul>
-    </section>
+      </Body>
+    </Tag>
   );
+}
+
+export function ListGroup(props: ListGroupProps) {
+  return <GroupSection {...props} bodyAs="ul" divided />;
 }
 
 export interface ListRowProps {

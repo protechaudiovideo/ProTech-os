@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { useMemo } from 'react';
 import { ArrowRight, FileText, FolderKanban, Hourglass, Target } from 'lucide-react';
 import { Link } from 'react-router';
@@ -153,7 +154,7 @@ export default function Overview() {
             <p className="card-body small muted">No proposals yet.</p>
           ) : (
             <div className="table-wrap">
-              <table className="table" data-phone-cards>
+              <Table layout="directory" phoneCards>
                 <thead>
                   <tr>
                     <th>Proposal</th>
@@ -187,7 +188,7 @@ export default function Overview() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           )}
         </section>

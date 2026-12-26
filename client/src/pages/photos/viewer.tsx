@@ -125,7 +125,6 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
   const description = [current.jobName || current.customerName, current.takenByName,
     current.tags.map(tag => '#' + tag).join(' ')].filter(Boolean).join(' · ');
   const bar = 'size-10 shrink-0 text-white/95 hover:bg-white/15 active:bg-white/25 [&_svg]:size-5';
-  const tool = (on?: boolean) => cn('inline-flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl px-2 text-[10px] font-medium leading-3 text-white/90 transition-colors hover:bg-white/10 active:bg-white/20 [&_svg]:size-[20px]', on && 'text-[#4DB2F7]');
 
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -194,8 +193,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
             </div>
 
             {/* Keep the swipe gesture discoverable on touch screens. */}
-            <Button variant="media" size="icon" className={cn('absolute left-2 top-1/2 z-10 -translate-y-1/2 size-11 [&_svg]:size-5', (!chrome || index === 0) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></Button>
-            <Button variant="media" size="icon" className={cn('absolute right-2 top-1/2 z-10 -translate-y-1/2 size-11 [&_svg]:size-5', (!chrome || index >= photos.length - 1) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></Button>
+            <Button variant="media" size="row" iconOnly="always" className={cn('absolute left-2 top-1/2 z-10 -translate-y-1/2 [&_svg]:size-5', (!chrome || index === 0) && 'invisible')} onClick={() => go(-1)} disabled={index === 0} aria-label="Previous photo" data-testid="button-prev-photo"><ChevronLeft className="size-5" /></Button>
+            <Button variant="media" size="row" iconOnly="always" className={cn('absolute right-2 top-1/2 z-10 -translate-y-1/2 [&_svg]:size-5', (!chrome || index >= photos.length - 1) && 'invisible')} onClick={() => go(1)} disabled={index === photos.length - 1} aria-label="Next photo" data-testid="button-next-photo"><ChevronRight className="size-5" /></Button>
 
             {/* Bottom: the caption and project in one or two lines, then the toolbar of small icons. */}
             <div
@@ -212,17 +211,17 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
               </button>}
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
-                {current.canEdit && !current.videoType && <button tabIndex={0} className={tool()} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></button>}
-                <button tabIndex={0} className={tool()} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></button>
-                <button tabIndex={0} ref={infoButton} className={tool(sheet === 'info')} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></button>
+                {current.canEdit && !current.videoType && <Button surface="media-caption" type="button" tabIndex={0} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></Button>}
+                <Button surface="media-caption" type="button" tabIndex={0} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></Button>
+                <Button surface="media-caption" type="button" tabIndex={0} ref={infoButton} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></Button>
                 {current.urls.annotated && (
-                  <button tabIndex={0} className={tool(showOriginal)} onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original"><Layers /><span>{showOriginal ? 'Markup' : 'Original'}</span></button>
+                  <Button surface="media-caption" type="button" tabIndex={0} onClick={() => setShowOriginal((s) => !s)} aria-pressed={showOriginal} data-testid="button-show-original"><Layers /><span>{showOriginal ? 'Markup' : 'Original'}</span></Button>
                 )}
-                {sameShape && <button tabIndex={0} className={tool(comparing)} onClick={() => setComparing((c) => !c)} aria-pressed={comparing} data-testid="button-compare"><Columns2 /><span>Compare</span></button>}
+                {sameShape && <Button surface="media-caption" type="button" tabIndex={0} onClick={() => setComparing((c) => !c)} aria-pressed={comparing} data-testid="button-compare"><Columns2 /><span>Compare</span></Button>}
                 {access.admin && (
-                  <button tabIndex={0} className={cn(tool(), !current.deletedAt && 'text-red-400')} onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>
+                  <Button surface="media-caption" type="button" tabIndex={0} className={cn(!current.deletedAt && 'text-red-400')} onClick={restoreOrDelete} data-testid={current.deletedAt ? 'button-restore-photo' : 'button-delete-photo'}>
                     {current.deletedAt ? <><RotateCcw /><span>Restore</span></> : <><Trash2 /><span>Delete</span></>}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -724,7 +723,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
           <span key={t} className={cn(chip, 'bg-brand-soft text-brand-ink', photo.canEdit && 'pr-1')} data-testid={`tag-${t}`}>
             <Tag className="size-3 opacity-70" />{t}
             {photo.canEdit && (
-              <button tabIndex={0} onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="inline-flex size-5 items-center justify-center rounded-full hover:bg-black/10" data-tap="inline"><X className="size-3" /></button>
+              <Button surface="remove" type="button" tabIndex={0} onClick={() => save(photo.tags.filter((x) => x !== t))} aria-label={`Remove tag ${t}`} className="size-5 hover:bg-black/10" data-tap="inline"><X className="size-3" /></Button>
             )}
           </span>
         ))}
@@ -745,7 +744,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
       {photo.canEdit && (focused || text) && suggestions.length > 0 && (
         <div className="no-scrollbar -mx-4 mt-2 flex gap-1.5 overflow-x-auto px-4" data-testid="tag-suggestions">
           {suggestions.map((t) => (
-            <button tabIndex={0} key={t} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn(chip, 'shrink-0 border border-line text-ink-muted hover:text-ink')} data-testid={`suggest-tag-${t}`}>{t}</button>
+            <Button surface="status" type="button" tabIndex={0} key={t} onMouseDown={(e) => e.preventDefault()} onClick={() => add(t)} className={cn(chip, 'shrink-0 border border-line text-ink-muted hover:text-ink')} data-testid={`suggest-tag-${t}`}>{t}</Button>
           ))}
         </div>
       )}

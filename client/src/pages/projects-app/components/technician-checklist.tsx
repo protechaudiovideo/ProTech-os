@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -19,7 +20,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass } from "@/components/ui/kit-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "../hooks/use-auth";
@@ -280,9 +281,8 @@ export function TechnicianChecklist({
   }
   return (
     <>
-      <button
+      <Button surface="detail-row"
         type="button"
-        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40"
         onClick={() => {
           setSelected(
             plans.data
@@ -321,7 +321,7 @@ export function TechnicianChecklist({
               : ""}
         </span>
         <ChevronRight className="size-4 text-muted-foreground" />
-      </button>
+      </Button>
       <Dialog
         open={open}
         onOpenChange={(v) => {
@@ -357,7 +357,7 @@ export function TechnicianChecklist({
           {plans.isLoading ? (
             <p className="py-5">Loading checklist…</p>
           ) : !plans.data?.days ? (
-            <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => plans.refetch()}>
+            <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => plans.refetch()}>
               Retry loading checklist
             </Button>
           ) : (
@@ -370,29 +370,29 @@ export function TechnicianChecklist({
               )}
               <div className="mt-3 flex flex-wrap items-center gap-1">
                 <Button
-                  type="button" size="icon" variant="outline" className="size-8"
+                  type="button" size="sm" variant="outline" iconOnly="always"
                   aria-label="Previous day"
                   disabled={!previous || busy}
                   onClick={() => choose(previous!)}
                 >
                   <ChevronLeft size={16} />
                 </Button>
-                <Button asChild size="sm" variant="outline" className="relative px-2 focus-within:ring-2 focus-within:ring-ring">
+                <Button asChild size="sm" variant="outline" inset="compact" className="relative focus-within:ring-2 focus-within:ring-ring">
                   <label>
                     <CalendarDays size={15} />
                     {formatDate(date)}
-                    <input
+                    <Input
                       aria-label="Checklist date"
                       type="date"
                       value={date}
                       disabled={busy}
                       onChange={(e) => choose(e.target.value)}
-                      className="absolute inset-0 h-full w-full cursor-pointer opacity-0 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:w-full"
+                      variant="picker-overlay"
                     />
                   </label>
                 </Button>
                 <Button
-                  type="button" size="icon" variant="outline" className="size-8"
+                  type="button" size="sm" variant="outline" iconOnly="always"
                   aria-label="Next day"
                   disabled={!next || busy}
                   onClick={() => choose(next!)}
@@ -401,7 +401,7 @@ export function TechnicianChecklist({
                 </Button>
                 {date !== today && (
                   <Button
-                    type="button" size="sm" variant="outline" className="px-2"
+                    type="button" size="sm" variant="outline" inset="compact"
                     disabled={busy}
                     onClick={() => choose(today)}
                   >
@@ -409,9 +409,9 @@ export function TechnicianChecklist({
                   </Button>
                 )}
                 {dates.length > 0 && (
-                  <select
+                  <ChoiceField
                     aria-label="Saved days"
-                    className={nativeSelectClass + " max-w-32"}
+                    className="max-w-32"
                     value=""
                     disabled={busy}
                     onChange={(e) => choose(e.target.value)}
@@ -424,7 +424,7 @@ export function TechnicianChecklist({
                         {formatDate(d)}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 )}
               </div>
               <p
@@ -508,14 +508,14 @@ export function TechnicianChecklist({
                 {crew.length > 0 && (
                   <>
                     <Button
-                      type="button" size="sm" variant={hideDone ? "secondary" : "outline"} className="px-2"
+                      type="button" size="sm" variant={hideDone ? "secondary" : "outline"} inset="compact"
                       aria-pressed={hideDone}
                       onClick={() => setHide(!hideDone)}
                     >
                       Hide completed
                     </Button>
                     <Button
-                      type="button" size="sm" variant="outline" className="px-2"
+                      type="button" size="sm" variant="outline" inset="compact"
                       onClick={() =>
                         setCollapsed(
                           collapsed.size
@@ -526,13 +526,13 @@ export function TechnicianChecklist({
                     >
                       {collapsed.size ? "Expand all" : "Collapse all"}
                     </Button>
-                    <Button type="button" size="sm" variant="outline" className="px-2" onClick={copy}>
+                    <Button type="button" size="sm" variant="outline" inset="compact" onClick={copy}>
                       <Copy size={14} />
                       Copy for Slack
                     </Button>
                     {editable && (
                       <Button
-                        type="button" size="sm" variant={editing ? "secondary" : "outline"} className="px-2"
+                        type="button" size="sm" variant={editing ? "secondary" : "outline"} inset="compact"
                         aria-pressed={editing}
                         onClick={() => setEditing(!editing)}
                       >
@@ -543,7 +543,7 @@ export function TechnicianChecklist({
                 )}
                 {editable && (
                   <Button
-                    type="button" size="sm" variant="outline" className="px-2"
+                    type="button" size="sm" variant="outline" inset="compact"
                     disabled={busy}
                     onClick={() => setEditor("details")}
                   >
@@ -586,7 +586,7 @@ export function TechnicianChecklist({
                     </h3>
                     {canEdit && editing && (
                       <Button
-                        type="button" size="icon" variant="outline" className="size-8"
+                        type="button" size="sm" variant="outline" iconOnly="always"
                         aria-label={"Edit " + t.name}
                         onClick={() => setEditor(t)}
                       >
@@ -661,7 +661,7 @@ export function TechnicianChecklist({
                 </details>
               )}
               {source.isError && (
-                <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => source.refetch()}>
+                <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => source.refetch()}>
                   Retry loading original checklist
                 </Button>
               )}

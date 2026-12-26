@@ -100,12 +100,12 @@ function MatchChoice({ day, field, row, edit }: {
           month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone:'America/New_York',
         })}</p>
         {item.canLink && item.quantity === Number(row.quantity) ?
-          <Button variant="outline" className="min-h-11 max-w-full whitespace-normal" aria-pressed={row.match?.id === item.id && !waiting}
+          <Button variant="outline" className="max-w-full whitespace-normal" aria-pressed={row.match?.id === item.id && !waiting}
             onClick={() => edit({ match: row.match?.id === item.id && !waiting ? undefined : { id:item.id,version:item.version } })}>
             {row.match?.id === item.id && !waiting ? 'Matched · Undo' : 'Use this existing item'}
           </Button> : <p>{item.canLink ? 'The quantities differ. Check the count.' : 'Ask the office to reconcile this item.'}</p>}
       </div>)}
-      {row.match && waiting && <Button variant="outline" className="min-h-11" onClick={() => edit({ match:undefined })}>Clear outdated match</Button>}
+      {row.match && waiting && <Button variant="outline" onClick={() => edit({ match:undefined })}>Clear outdated match</Button>}
       {!waiting && !issue && <p>The original request stays unchanged. Your note stays in this report.</p>}
     </div>}
     <label className="flex min-h-11 items-center gap-2 text-small">
@@ -155,7 +155,7 @@ function LineItems({ day, field, draft, change }: {
       <MatchChoice day={day} field={field} row={row} edit={patch => edit(i,patch)} />
       <Assignment people={day.people} value={{ ownerId: row.ownerId, dueDate: row.dueDate }} change={patch => edit(i, patch)} />
     </div>)}
-    {(yes || !draft.decisions[field]) && <Button variant="ghost" className="min-h-11 text-brand" onClick={add} disabled={rows.length >= 50}
+    {(yes || !draft.decisions[field]) && <Button variant="ghost" tone="brand" onClick={add} disabled={rows.length >= 50}
       data-testid={part ? 'button-add-to-order' : 'button-add-scope'}><Plus /> {part ? 'Add part' : 'Add scope change'}</Button>}
     {rows.length > 0 && !yes && <p className="text-small text-warn">Check these lines. Choose Yes or remove the lines first.</p>}
   </>;
@@ -236,9 +236,9 @@ function Editor({ day, close, copy }: { day: ReportDay; close: () => void; copy:
     {draft.draftId && !day.report && <div className="space-y-1 rounded-lg bg-surface-sunk p-3 text-small">
       <strong>OpenAI draft</strong>
       <p>Review this job only. Check every detail and quantity before you confirm it.</p>
-      <Button variant="outline" className="min-h-11" onClick={() => change(initial(day, true))}>Start with a blank form</Button>
+      <Button variant="outline" onClick={() => change(initial(day, true))}>Start with a blank form</Button>
     </div>}
-    {!day.filed && !draft.draftId && day.draft && <Button variant="outline" className="min-h-11"
+    {!day.filed && !draft.draftId && day.draft && <Button variant="outline"
       onClick={() => change(initial(day))}>Load saved dictation</Button>}
     {!!day.engineering.length && <div className="rounded-lg bg-surface-sunk p-3 text-small">
       <strong>Included with your notes</strong>
@@ -274,17 +274,17 @@ function Editor({ day, close, copy }: { day: ReportDay; close: () => void; copy:
       {local === 'saved' && <p role="status">Pending copy saved for this sign-in and tab. Stay signed in to resume. It will not file automatically.</p>}
       {stale && <div className="space-y-2 text-warn">
         <p>The day changed. Check the current notes and report before continuing.</p>
-        {draft.priorUpdate === day.report?.updatedAt && <Button className="min-h-11" variant="outline" onClick={() => change({ revision: day.revision })}>
+        {draft.priorUpdate === day.report?.updatedAt && <Button variant="outline" onClick={() => change({ revision: day.revision })}>
           I checked the latest notes
         </Button>}
-        <Button className="min-h-11" variant="outline" onClick={() => change(initial(day))}>Reload saved version</Button>
+        <Button variant="outline" onClick={() => change(initial(day))}>Reload saved version</Button>
       </div>}
       {pending && <p>{pending}</p>}
       {error && <p className="text-danger" role="alert">{error}</p>}
     </div>
     <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
-      <Button variant="outline" className="min-h-11" onClick={close}>{local === 'saved' ? 'Finish later' : 'Close'}</Button>
-      <Button className="min-h-11" data-testid="button-submit-report" onClick={submit} disabled={!!pending || stale}>
+      <Button variant="outline" onClick={close}>{local === 'saved' ? 'Finish later' : 'Close'}</Button>
+      <Button data-testid="button-submit-report" onClick={submit} disabled={!!pending || stale}>
         {busy ? 'Filing…' : day.filed ? 'Confirm corrections' : 'Confirm and file report'}
       </Button>
     </div>

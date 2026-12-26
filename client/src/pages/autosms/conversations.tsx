@@ -79,9 +79,9 @@ export default function Conversations() {
           <div className={selectedThread ? "hidden lg:block" : "lg:col-span-1"}>
             <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
               {threads.map((thread) => (
-                <button type="button" aria-pressed={selectedPhone === thread.phone}
+                <Button surface="line" type="button" aria-pressed={selectedPhone === thread.phone}
                   key={thread.phone}
-                  className={`w-full text-left cursor-pointer hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
+                  className={`hover-elevate pt-3 ${selectedPhone === thread.phone ? "bg-brand-soft" : ""}`}
                   onClick={(e) => {
                     previous.current = e.currentTarget;
                     setSelectedPhone(thread.phone);
@@ -110,7 +110,7 @@ export default function Conversations() {
                       <Badge variant="secondary">{thread.messages.length}</Badge>
                     </div>
                   </div>
-                </button>
+                </Button>
               ))}
             </div>
           </div>

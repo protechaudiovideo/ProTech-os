@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Banknote, ChevronDown, History } from "lucide-react";
@@ -11,7 +12,6 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FieldStack } from "@/components/ui/field-stack";
-import { nativeSelectClass } from "@/components/ui/kit-styles";
 import { useToast } from "@/hooks/use-toast";
 import { timeclockFetch } from "../lib/queryClient";
 
@@ -46,11 +46,11 @@ function Choice<T extends string>({ id, label, options, value, change }: {
   return (
     <FieldStack>
       <Label htmlFor={id}>{label}</Label>
-      <select id={id} data-testid={id} required value={value ?? ""} onChange={e => change(e.target.value as T)}
-        className={nativeSelectClass + " w-full"}>
+      <ChoiceField id={id} data-testid={id} required value={value ?? ""} onChange={e => change(e.target.value as T)}
+        className="w-full">
         <option value="" disabled>Choose…</option>
         {Object.entries<string>(options).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-      </select>
+      </ChoiceField>
     </FieldStack>
   );
 }
@@ -262,7 +262,7 @@ function PayRoster({ workerId }: { workerId: string | null }) {
                 </> : !next && <p>Not set up{worker.hourlyRate ? ` · Previous rate ${money.format(worker.hourlyRate)}/hr` : ""}</p>}
                 {next && <p className="text-brand">From {displayDate(next.effective)} · {rate(next)} · {frequencies[next.frequency]} · {providers[next.provider]}</p>}
               </div>
-              <Button type="button" variant="outline" size="sm" className="min-h-10 shrink-0 gap-1.5"
+              <Button type="button" variant="outline" className="shrink-0 gap-1.5"
                 aria-label={`${worker.profiles.length ? "Edit" : "Set up"} pay for ${worker.name}`}
                 data-testid={`edit-pay-${worker.userId}`} onClick={() => select(worker.userId)}>
                 <EditIcon />{worker.profiles.length ? "Edit" : "Set up"}

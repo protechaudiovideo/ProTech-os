@@ -30,12 +30,12 @@ export function ChangeOrderClientRow({ coId, seq, status, hasLines, canSend, can
           {declined ? <p className="text-destructive">Client declined. Leave this work on hold.</p> :
             signed ? <>
               <p className="text-ok">Client approved this scope. Pause and request another signature for extra work.</p>
-              {field.onExtend && <Button variant="outline" className="min-h-11" onClick={field.onExtend} data-testid={`button-extend-change-order-${seq}`}>Request additional work</Button>}
+              {field.onExtend && <Button variant="outline" onClick={field.onExtend} data-testid={`button-extend-change-order-${seq}`}>Request additional work</Button>}
             </> : <>
               <p className="text-muted-foreground">{s.isError ? 'Unable to confirm approval. Keep work on hold.' :
                 linkReady ? 'Wait for client approval before starting this work.' :
                   'Share a private link so the client can sign on their phone. Wait for approval before starting.'}</p>
-              {(s.isError || linkReady) && <Button variant="outline" className="min-h-11" disabled={s.isFetching} onClick={() => void Promise.all([s.refetch(),refresh()])}><RefreshCw /> Check signature</Button>}
+              {(s.isError || linkReady) && <Button variant="outline" disabled={s.isFetching} onClick={() => void Promise.all([s.refetch(),refresh()])}><RefreshCw /> Check signature</Button>}
             </>}
         </div>
       )}

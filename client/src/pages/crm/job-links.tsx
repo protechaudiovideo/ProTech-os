@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from './light-card';
+import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { JobPicker, jobLabel } from '@/components/job-link';
@@ -69,18 +69,18 @@ export function JobLinksPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground" data-testid="text-link-review-count">{data.counts.pending} to review · {data.counts.resolved} linked · {data.counts.dismissed} dismissed</p>
 
-          <Button variant="outline" size="action" className="!min-h-11" disabled={running || !data.canRun} data-testid="button-run-auto-link" onClick={async () => {
+          <Button variant="outline" size="row" disabled={running || !data.canRun} data-testid="button-run-auto-link" onClick={async () => {
             setRunning(true);
             await act(() => post('/api/jobs/link-review/run'), 'Matched what could be matched');
             setRunning(false);
           }}><RefreshCw /> Match again</Button>
           </div>
           <p className="text-xs text-muted-foreground">{data.canRun ? 'Match again checks records across all jobs. ' : 'You need access to the source records to run matching. '}Check the project number and client before linking a list.</p>
-          {data.items.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No pending link reviews. If a job has no materials list, check Readiness before creating another.</CardContent></Card>}
+          {data.items.length === 0 && <Card density="compact"><CardContent className="py-8 text-center text-sm text-muted-foreground">No pending link reviews. If a job has no materials list, check Readiness before creating another.</CardContent></Card>}
           {data.items.map((it) => {
             const candidates = (it.details?.candidateIds ?? []).map((id) => data.jobs.find((j) => j.id === id)).filter(Boolean) as Response['jobs'];
             return (
-              <Card key={it.id} data-testid={`card-link-review-${it.id}`}>
+              <Card density="compact" key={it.id} data-testid={`card-link-review-${it.id}`}>
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0 max-w-full [overflow-wrap:anywhere]">
                     <div className="font-medium">{it.label}</div>
@@ -88,7 +88,7 @@ export function JobLinksPage() {
                     {candidates.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-2">
                         {candidates.map((j) => (
-                          <Button key={j.id} size="action" className="!min-h-11 max-w-full text-left" variant="outline" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/resolve`, { coreProjectId: j.id, expectedVersion: it.version }), 'Linked')} data-testid={`button-link-candidate-${j.id}`}>
+                          <Button key={j.id} size="row" className="max-w-full text-left" variant="outline" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/resolve`, { coreProjectId: j.id, expectedVersion: it.version }), 'Linked')} data-testid={`button-link-candidate-${j.id}`}>
                             {j.number ? `${j.number} · ` : ''}{jobLabel(j)}
                           </Button>
                         ))}
@@ -96,8 +96,8 @@ export function JobLinksPage() {
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Button size="action" className="!min-h-11" onClick={() => setPicking(it)} data-testid={`button-pick-job-${it.id}`}>Pick job</Button>
-                    <Button size="action" className="!min-h-11" variant="ghost" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/dismiss`, { expectedVersion: it.version }), 'Dismissed')} data-testid={`button-dismiss-link-${it.id}`}>Not for a job</Button>
+                    <Button size="row" onClick={() => setPicking(it)} data-testid={`button-pick-job-${it.id}`}>Pick job</Button>
+                    <Button size="row" variant="ghost" onClick={() => act(() => post(`/api/jobs/link-review/${it.id}/dismiss`, { expectedVersion: it.version }), 'Dismissed')} data-testid={`button-dismiss-link-${it.id}`}>Not for a job</Button>
                   </div>
                 </CardContent>
               </Card>

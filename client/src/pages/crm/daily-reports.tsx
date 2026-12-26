@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { post } from '@/lib/api';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CrewNotes, IssueList, LeadPicker, dayLabel, reportUrl, useReportAction, useReportDay } from './report-controls';
 import { LeadForm } from './report-form';
 
@@ -45,7 +45,7 @@ export function CrewSummary({ summary }: { summary: ReportSummary }) {
 
 function ReportCard({ report }: { report: FiledReport }) {
   const r = report;
-  return <Card data-testid={'card-report-' + r.id}>
+  return <Card density="compact" data-testid={'card-report-' + r.id}>
     <CardHeader>
       <CardTitle>{dayLabel(r.date)} · {r.authorName}</CardTitle>
       <p className="text-small text-ink-muted">{r.review ? 'Filed by the report lead' : 'Earlier report'}</p>
@@ -69,7 +69,7 @@ function ReportCard({ report }: { report: FiledReport }) {
 
 function DayEditor({ day, close }: { day: ReportDay; close: () => void }) {
   return <>
-    <Card>
+    <Card density="compact">
       <CardHeader>
         <CardTitle>{day.jobName} · {dayLabel(day.date)}</CardTitle>
       </CardHeader>
@@ -78,7 +78,7 @@ function DayEditor({ day, close }: { day: ReportDay; close: () => void }) {
         <LeadPicker day={day} key={day.revision} />
         <CrewNotes day={day} />
         {day.canFile ? <LeadForm day={day} close={close} /> :
-          <Button className="min-h-11" variant="outline" onClick={close}>Close</Button>}
+          <Button variant="outline" onClick={close}>Close</Button>}
       </CardContent>
     </Card>
     {!day.canFile && day.report && <ReportCard report={day.report} />}
@@ -120,9 +120,9 @@ export function DailyReportsTab({ jobId }: { jobId: string; view?: unknown }) {
       {query.error && !day ? <LoadError label="the selected day" error={query.error} retry={() => void query.refetch()} />
         : !day ? <p className="text-small text-ink-muted">Loading report…</p>
         : writing ? <DayEditor key={date} day={day} close={() => setWriting(false)} /> : <>
-          <Card><CardContent className="space-y-3 py-4">
+          <Card density="compact"><CardContent className="space-y-3 py-4">
             <CrewSummary summary={day} />
-            <Button data-testid="button-new-report" className="min-h-11" onClick={() => setWriting(true)}>
+            <Button data-testid="button-new-report" onClick={() => setWriting(true)}>
               {day.canFile ? <><NotebookPen /> {day.filed ? 'Correct report' : 'Write report'}</>
                 : <><UsersRound /> {day.canManage && !day.lead && !day.filed ? 'Confirm crew and lead' : 'View and add notes'}</>}
             </Button>
@@ -135,7 +135,7 @@ export function DailyReportsTab({ jobId }: { jobId: string; view?: unknown }) {
           {history.reports.map(r => <ReportCard key={r.id} report={r} />)}
         </section> : null}
     </div>
-    {history?.purchaseRequests && <Card className="self-start" data-testid="card-purchase-requests">
+    {history?.purchaseRequests && <Card density="compact" className="self-start" data-testid="card-purchase-requests">
       <CardHeader><CardTitle>Parts awaiting handoff</CardTitle></CardHeader>
       <CardContent className="space-y-2 text-body">
         {!history.purchaseRequests.length && <p className="text-small text-ink-muted">No requests to forward. Check Purchasing for order status.</p>}
@@ -163,11 +163,11 @@ export function ReportOrganizer({ date, jobs, enabled, openJob }: {
   const changed = selected.length !== chosen.length;
   const selectJobs = () => setSelected(jobs.slice(0,6).map(j => j.id));
   if (!enabled || (!jobs.length && !transcript)) return null;
-  if (!open) return <Button variant="outline" className="min-h-11" onClick={() => {
+  if (!open) return <Button variant="outline" onClick={() => {
     if (!transcript.trim()) selectJobs();
     setOpen(true);
   }}><Mic /> Dictate reports</Button>;
-  return <Card>
+  return <Card density="compact">
     <CardHeader><CardTitle>Dictate once</CardTitle></CardHeader>
     <CardContent className="space-y-3">
       {!completed.length ? <>
@@ -198,8 +198,8 @@ export function ReportOrganizer({ date, jobs, enabled, openJob }: {
         </label>
         {error && <p className="text-small text-danger" role="alert">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11" variant="outline" disabled={busy} onClick={() => { setOpen(false); setConsent(false); }}>Close</Button>
-          <Button className="min-h-11" disabled={busy || changed || !chosen.length || chosen.length > 6 || !consent || !transcript.trim()}
+          <Button variant="outline" disabled={busy} onClick={() => { setOpen(false); setConsent(false); }}>Close</Button>
+          <Button disabled={busy || changed || !chosen.length || chosen.length > 6 || !consent || !transcript.trim()}
             onClick={() => run(() => post('/api/lifecycle/daily-reports/organize', {
               date, transcript, consent, jobIds: chosen.map(j => j.id),
             }), () => setCompleted(chosen.map(j => j.id)))}>{busy ? 'Organizing…' : 'Organize notes'}</Button>
@@ -207,8 +207,8 @@ export function ReportOrganizer({ date, jobs, enabled, openJob }: {
       </> : <>
         <p className="text-body">Review the draft for each job. Nothing has been filed.</p>
         {jobs.filter(j => completed.includes(j.id)).map(j =>
-          <Button className="min-h-11" variant="secondary" key={j.id} onClick={() => openJob(j.id)}>Review {j.name}</Button>)}
-        <Button variant="outline" className="min-h-11" onClick={() => {
+          <Button variant="secondary" key={j.id} onClick={() => openJob(j.id)}>Review {j.name}</Button>)}
+        <Button variant="outline" onClick={() => {
           setCompleted([]); setConsent(false); setTranscript(''); setOpen(false);
         }}>Close</Button>
       </>}

@@ -1,7 +1,7 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import type { KickoffAction, KickoffView } from '@shared/kickoff';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -115,27 +115,27 @@ export function KickoffDialog({ value, dialog, close, saved }: {
       {kind === 'site' && <FieldStack>
         {v.signedSite && <p className="text-small text-ink-muted">Proposal address · {v.signedSite}</p>}
         <Label htmlFor="ko-site">Installation property</Label>
-        <select id="ko-site" className={nativeSelectClass + ' w-full'} value={person} onChange={e => setPerson(e.target.value)}>
+        <ChoiceField id="ko-site" className="w-full" value={person} onChange={e => setPerson(e.target.value)}>
           <option value="">Choose a property</option>
           {v.sites.map(site => <option key={site.id} value={site.id}>
             {[site.label, site.address].filter(Boolean).join(' · ')}
           </option>)}
-        </select>
+        </ChoiceField>
         {person && <p className="text-sm">{v.sites.find(site => site.id === person)?.address}</p>}
       </FieldStack>}
       {kind === 'return' && <FieldStack>
         <Label htmlFor="ko-area">Affected area</Label>
-        <select id="ko-area" className={nativeSelectClass + ' w-full'} value={key} onChange={event => setKey(event.target.value)}>
+        <ChoiceField id="ko-area" className="w-full" value={key} onChange={event => setKey(event.target.value)}>
           <option value="">Entire job</option>
           {v.rooms.map(r => <option key={r.key} value={r.key}>{r.room}</option>)}
-        </select>
+        </ChoiceField>
       </FieldStack>}
       {['assign','return','meeting'].includes(kind) && <FieldStack>
         <Label htmlFor="ko-person">{kind === 'assign' ? 'Project manager' : kind === 'meeting' ? 'Reviewed with' : 'Decision owner'}</Label>
-        <select id="ko-person" className={nativeSelectClass + ' w-full'} value={person} onChange={event => setPerson(event.target.value)}>
+        <ChoiceField id="ko-person" className="w-full" value={person} onChange={event => setPerson(event.target.value)}>
           <option value="">Choose a person</option>
           {choices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        </ChoiceField>
         {!choices.length && <p className="text-small text-ink-muted">{kind === 'meeting' && v.meetingRequirement?.issue ||
           'No eligible person is available. Check account access with the office.'}</p>}
       </FieldStack>}
@@ -178,8 +178,8 @@ export function KickoffDialog({ value, dialog, close, saved }: {
       {kind === 'accept' && <p className="text-sm">The site, materials, Engineering tests and purchasing still need their own checks.</p>}
       {!!error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <DialogFooter>
-        <Button className="min-h-11" variant="outline" disabled={working} onClick={close}>Cancel</Button>
-        <Button className="min-h-11" data-testid="kickoff-confirm" disabled={working || !action()} onClick={submit}>
+        <Button variant="outline" disabled={working} onClick={close}>Cancel</Button>
+        <Button data-testid="kickoff-confirm" disabled={working || !action()} onClick={submit}>
           {working ? 'Saving…' : labels[kind][1]}
         </Button>
       </DialogFooter>

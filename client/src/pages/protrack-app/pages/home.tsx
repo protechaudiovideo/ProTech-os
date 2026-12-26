@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { Segmented } from "@/components/ds/segmented";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { PageTools } from "@/shell/PageTools";
@@ -654,12 +655,12 @@ export default function Home() {
                   
                   <Button
                     variant="outline"
-                    size="icon"
+                    size="sm"
                     onClick={handleExportCSV}
                     disabled={filteredPackages.length === 0 || isExporting}
                     data-testid="button-export-csv"
                     title="Export CSV"
-                    className="h-8 w-8 [&_svg]:size-3.5"
+                    iconOnly="always"
                   >
                     <Download />
                   </Button>
@@ -923,12 +924,10 @@ export default function Home() {
             {/* Desktop selection is always available without entering mobile long-press mode. */}
             <div className="hidden sm:flex items-center gap-3 rounded-lg border bg-card px-3 py-2" data-testid="desktop-bulk-toolbar">
               <label className="flex items-center gap-2 text-sm cursor-pointer">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id))}
                   onChange={handleSelectAll}
                   disabled={isLoading || filteredPackages.length === 0 || isProcessing}
-                  className="h-4 w-4"
                   data-testid="checkbox-select-all-desktop"
                 />
                 Select all shown
@@ -949,7 +948,7 @@ export default function Home() {
                     <Button size="sm" variant="ghost" onClick={() => { setSelectedPackages(new Set()); setSelectionMode(false); }}>
                       Clear
                     </Button>
-                    <Button size="icon" variant="ghost" className="rounded-full border text-destructive" onClick={handleBulkDelete}
+                    <Button size="icon" variant="ghost" tone="destructive" className="border" onClick={handleBulkDelete}
                       disabled={isProcessing} data-testid="button-desktop-delete" aria-label="Package actions">
                       <Trash2 />
                     </Button>
@@ -1152,7 +1151,7 @@ export default function Home() {
               <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
                 <Input type="search" enterKeyHint="search" autoComplete="off" aria-label="Search packages"
                   placeholder="Search packages" data-testid="input-search" value={search}
-                  className="pl-9"
+                  leadingIconInset
                   onChange={event => {
                     setSearch(event.target.value);
                     // A search from deep in the list should show the first matches.
@@ -1166,7 +1165,7 @@ export default function Home() {
             </div>
           }
           action={phone ? <>
-              <input ref={cameraInput} className="hidden" type="file" accept="image/*" capture="environment"
+              <Input ref={cameraInput} hidden type="file" accept="image/*" capture="environment"
                 data-testid="input-package-camera" onChange={event => {
                   const file = event.currentTarget.files?.[0];
                   event.currentTarget.value = "";
@@ -1192,7 +1191,6 @@ export default function Home() {
                   setSelectedPackages(new Set());
                 }}
                 aria-label="Cancel selection" data-testid="button-bottom-cancel"
-                className="rounded-full h-9 w-9"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
@@ -1202,7 +1200,7 @@ export default function Home() {
                   onClick={handleBulkUnarchive}
                   disabled={selectedPackages.size === 0 || bulkUnarchiveMutation.isPending}
                   data-testid="button-bottom-mark-active"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px]"
+                  className="px-4 gap-1.5"
                 >
                   <RotateCcw className="h-4 w-4" />
                   Active
@@ -1213,7 +1211,7 @@ export default function Home() {
                   onClick={handleBulkProcess}
                   disabled={selectedPackages.size === 0 || bulkProcessMutation.isPending}
                   data-testid="button-bottom-process"
-                  className="rounded-full px-4 h-9 gap-1.5 text-[13px] bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
+                  className="px-4 gap-1.5 bg-green-50 text-green-600 hover:bg-green-100 border-green-100 dark:bg-green-950/20 dark:text-green-400 dark:hover:bg-green-950/30 dark:border-green-900/30"
                 >
                   <CheckCheck className="h-4 w-4" />
                   Process
@@ -1222,12 +1220,12 @@ export default function Home() {
             </div>
               <Button
                 variant="ghost"
-                size="icon"
+                size="row"
                 onClick={handleBulkDelete}
                 disabled={selectedPackages.size === 0 || isProcessing}
                 aria-label="Package actions"
                 data-testid="button-bottom-delete"
-                className="bg-surface border border-line size-11 rounded-full text-destructive shadow-md hover:text-destructive"
+                iconOnly="always" className="bg-surface border border-line text-destructive shadow-md hover:text-destructive"
               >
                 <Trash2 className="h-4 w-4" />
               </Button>

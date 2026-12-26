@@ -1,33 +1,11 @@
 import { FieldStack } from '@/components/ui/field-stack';
-import { fieldClass, nativeSelectClass } from '@/components/ui/kit-styles';
 import { badgeShape } from '@/components/ui/badge';
 import { toneClasses } from '@/components/ds/status-badge';
-import { listSurface, rowDividers, rowPad } from '@/components/ui/collection-styles';
-// Page-level layout pieces for the money, service, purchasing, parking, auto SMS and admin screens: grouped sections
-// in the iOS Settings manner (a small muted title over a plain white group with hairline dividers, no card chrome),
-// a slim inline row of headline numbers instead of stat tiles, and a one-row scrolling filter bar instead of filter
-// boxes that wrap. Built from the design-system tokens (docs/design-system/README.md); components/ds stays untouched.
+import { rowDividers, rowPad } from '@/components/ui/collection-styles';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-/** A grouped section: an optional small title (and an action at its right), then a white group. */
-export function Section({ title, action, children, className, bodyClassName, testId, bodyTestId, plain }: {
-  title?: ReactNode; action?: ReactNode; children: ReactNode; className?: string; bodyClassName?: string; testId?: string; bodyTestId?: string;
-  /** No white group: the children sit straight on the page (for tables that bring their own surface). */
-  plain?: boolean;
-}) {
-  return (
-    <section className={cn('min-w-0', className)} data-testid={testId}>
-      {(title || action) && (
-        <div className="flex min-h-7 flex-wrap items-end justify-between gap-x-3 gap-y-1 px-1 pb-1.5">
-          {title && <h2 className="text-[13px] font-semibold leading-[18px] text-ink-muted">{title}</h2>}
-          {action && <div className="flex flex-wrap items-center gap-1.5">{action}</div>}
-        </div>
-      )}
-      <div className={cn(!plain && listSurface, bodyClassName)} data-testid={bodyTestId}>{children}</div>
-    </section>
-  );
-}
+export { GroupSection as Section } from '@/components/ds/list';
 
 /** Padded content inside a Section. */
 export function Pad({ children, className, testId }: { children: ReactNode; className?: string; testId?: string }) {
@@ -73,10 +51,6 @@ export function FilterBar({ children, className, testId, wrap = false }: { wrap?
 
 /** A filter control's pill (a select, a date, a search box): soft grey, 32px tall, label inside at the left. */
 export const pill = 'kit-filter inline-flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-sm text-ink';
-/** The enclosing label owns the field surface and keyboard outline. */
-export const pillControl = cn(fieldClass, 'kit-filter-control h-8 text-ink');
-export const pillSelect = cn(nativeSelectClass, 'h-8');
-export const pillInput = cn(fieldClass, 'h-8 w-44 px-2.5');
 
 /** Compact status, category or free-form label within a dense row. */
 export function Tag({ tone = 'muted', children, testId, className, ...rest }: { tone?: keyof typeof TAG; children: ReactNode; testId?: string; className?: string; 'data-testid'?: string }) {
@@ -98,11 +72,8 @@ export const TAG = {
 export function Field({ label, htmlFor, children, className }: { label: ReactNode; htmlFor?: string; children: ReactNode; className?: string }) {
   return (
     <FieldStack className={className}>
-      <label htmlFor={htmlFor} className="text-[12px] font-medium leading-4 text-ink-muted">{label}</label>
+      <label htmlFor={htmlFor} className="text-label text-ink-muted">{label}</label>
       {children}
     </FieldStack>
   );
 }
-
-/** Native select in forms (compact, matches inputs). */
-export const formSelect = nativeSelectClass + ' w-full';

@@ -16,7 +16,7 @@ import { dayLabel, IssueList } from './crm/report-controls';
 import type { ReportIssue, ReportSummary, ReportText } from '@shared/daily-reports';
 import { Group } from './grouped';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from './crm/light-card';
+import { Card, CardContent } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
 import { get } from '@/lib/api';
 import { PageHeader } from '@/components/page-chrome';
@@ -58,7 +58,7 @@ export function MyDayPage() {
           <IssueList issues={data.issues.filter(issue => issue.jobId !== reporting)} showJob />
           <BenchTests mine />
           {data.jobs.length === 0 && (
-            <Card><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
+            <Card density="compact"><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
           )}
           {data.jobs.map((j, i) => <DayJobCard key={user?.id + j.id} j={j} date={data.date} primary={i === 0 && !reporting}
             reporting={reporting === j.id} setReporting={open => setReporting(open ? j.id : null)} />)}
@@ -91,7 +91,7 @@ function DayJobCard({ j, date, primary, reporting, setReporting }: {
   const t = j.readiness.totals;
   return (
     <section className="space-y-5" data-testid={`my-day-job-${j.id}`}>
-      <Card>
+      <Card density="compact">
         <CardContent className="space-y-3 py-3.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -139,7 +139,7 @@ function DayJobCard({ j, date, primary, reporting, setReporting }: {
         <DailyReportForm jobId={j.id} date={date} onDone={() => { setReporting(false); void refresh(); }} />
       </div>}
       <FieldVisits jobId={j.id} date={date} />
-      {j.previous && <Card><CardContent className="py-3">
+      {j.previous && <Card density="compact"><CardContent className="py-3">
         <details>
           <summary className="min-h-11 cursor-pointer py-2 text-body-strong">Last visit · {dayLabel(j.previous.date)} · {j.previous.author}</summary>
           {(['done','left','didntGoWell','notes','changeOrders'] as const).map((k, index) => j.previous!.sections[k] &&

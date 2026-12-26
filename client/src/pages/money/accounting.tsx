@@ -3,6 +3,7 @@
 // switch and options, the item and account mapping, the review list for customers with several possible matches,
 // the sync log (what, when, QuickBooks link, status, the error in plain words, Retry) and the backfill. Admins change
 // things; Account Balances users look. Works on a phone: cards stack, rows wrap, buttons are at least 40px tall.
+import { ChoiceField } from '@/components/ui/choice-field';
 import { QuickBooksStatus } from './qbo-status';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
@@ -20,7 +21,7 @@ import {
   ITEM_KEYS, ITEM_LABELS, RECORD_KIND_LABELS, RECORD_STATUS_LABELS, type AccountingConfig, type AccountingRecordView, type ItemKey, type RecordStatus,
 } from '@shared/accounting';
 import { NotFoundPage } from '../main';
-import { Chip, errorText, longDay, nativeSelect, useSeesFinances, usd } from './common';
+import { Chip, errorText, longDay, useSeesFinances, usd } from './common';
 import { Pad, Section, StatLine } from '../clean-kit';
 
 interface Status {
@@ -149,10 +150,10 @@ function Sending({ data }: { data: Status }) {
           </label>
           <FieldStack>
             <Label htmlFor="acc-lines">Invoice lines</Label>
-            <select id="acc-lines" className={nativeSelect} disabled={!change} value={data.config.lineMode} onChange={(e) => save({ config: { lineMode: e.target.value as AccountingConfig['lineMode'] } }, 'Saved')} data-testid="select-line-mode">
+            <ChoiceField id="acc-lines" className="w-full" disabled={!change} value={data.config.lineMode} onChange={(e) => save({ config: { lineMode: e.target.value as AccountingConfig['lineMode'] } }, 'Saved')} data-testid="select-line-mode">
               <option value="category">By category (equipment and labor)</option>
               <option value="milestone">One line per milestone</option>
-            </select>
+            </ChoiceField>
           </FieldStack>
           <label className="flex min-h-9 items-center justify-between gap-3">
             <span>Record Stripe fees as an expense</span>
@@ -177,11 +178,11 @@ function MappingCard({ data }: { data: Status }) {
   const accountSelect = (key: 'depositAccount' | 'feesAccount' | 'refundAccount', label: string, filter: (a: Mapping['accounts'] extends Array<infer A> | undefined ? A : never) => boolean) => (
     <FieldStack key={key}>
       <Label htmlFor={`acc-${key}`}>{label}</Label>
-      <select id={`acc-${key}`} className={nativeSelect} disabled={!change} value={cfg[key]?.id ?? ''} data-testid={`select-${key}`}
+      <ChoiceField id={`acc-${key}`} className="w-full" disabled={!change} value={cfg[key]?.id ?? ''} data-testid={`select-${key}`}
         onChange={(e) => setDraft({ ...(draft ?? {}), [key]: pickRef(accounts, e.target.value) })}>
         <option value="">Default: {m?.defaults?.[key].name}{m?.defaults?.[key].how && m.defaults[key].how !== 'picked' ? ` (${m.defaults[key].how})` : ''}</option>
         {accounts.filter(filter).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-      </select>
+      </ChoiceField>
     </FieldStack>
   );
   return (
@@ -202,11 +203,11 @@ function MappingCard({ data }: { data: Status }) {
             {ITEM_KEYS.map((k) => (
               <FieldStack key={k}>
                 <Label htmlFor={`acc-item-${k}`}>{ITEM_LABELS[k].label}</Label>
-                <select id={`acc-item-${k}`} className={nativeSelect} disabled={!change} value={cfg.items[k]?.id ?? ''} data-testid={`select-item-${k}`}
+                <ChoiceField id={`acc-item-${k}`} className="w-full" disabled={!change} value={cfg.items[k]?.id ?? ''} data-testid={`select-item-${k}`}
                   onChange={(e) => setDraft({ ...(draft ?? {}), items: { ...(draft?.items ?? {}), [k]: pickRef(m.items ?? [], e.target.value) } })}>
                   <option value="">Default: “{m.defaults!.items[k].name}” ({m.defaults!.items[k].how})</option>
                   {(m.items ?? []).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
-                </select>
+                </ChoiceField>
                 <p className="text-xs text-muted-foreground">{ITEM_LABELS[k].help}</p>
               </FieldStack>
             ))}
@@ -235,7 +236,7 @@ function ReviewList({ change }: { change: boolean }) {
             <p className="text-xs text-muted-foreground">{r.waitingFor}</p>
             <div className="flex flex-wrap gap-2">
               {(r.candidates ?? []).map((c) => (
-                <Button key={c.qboId} variant="outline" className="h-auto min-h-9 flex-col items-start whitespace-normal py-1.5 text-left" disabled={!change}
+                <Button key={c.qboId} variant="outline" className="h-auto flex-col items-start whitespace-normal py-1.5 text-left" disabled={!change}
                   onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} data-testid={`button-pick-${c.qboId}`}>
                   <span className="font-medium">{c.name}</span>
                   <span className="text-xs text-muted-foreground">{[c.email, c.phone, c.why].filter(Boolean).join(' · ')}</span>
@@ -313,7 +314,7 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
       {(r.qboUrl || (change && (r.status === 'failed' || r.status === 'waiting'))) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
-          {change && (r.status === 'failed' || r.status === 'waiting') && <Button size="sm" variant="outline" className="h-10 min-h-10" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
+          {change && (r.status === 'failed' || r.status === 'waiting') && <Button variant="outline" className="h-10" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
         </div>
       )}
     </li>

@@ -67,7 +67,7 @@ export function DeliveryLocationEditor({ pkg }: { pkg: LocationPackage }) {
           {DESTINATIONS.map(location => {
             const selected = !!pkg.deliveryLocation && destination(pkg.deliveryLocation) === location;
             return (
-              <Button key={location} type="button" size="sm" className="flex-1 px-2"
+              <Button key={location} type="button" size="sm" inset="compact" className="flex-1"
                 variant={selected ? "secondary" : "outline"} aria-pressed={selected}
                 disabled={update.isPending} onClick={() => update.mutate(location)}>
                 {location}

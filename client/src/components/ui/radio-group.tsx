@@ -14,15 +14,20 @@ RadioGroup.displayName = RadioGroupPrimitive.Root.displayName;
 
 const RadioGroupItem = React.forwardRef<
   React.ElementRef<typeof RadioGroupPrimitive.Item>,
-  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>
->(({ className, ...props }, ref) => (
+  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item> & {
+    /** Let the label paint the selection and focus of a full-width segment. */
+    presentation?: 'dot' | 'segment';
+  }
+>(({ className, presentation = 'dot', ...props }, ref) => (
   <RadioGroupPrimitive.Item
     ref={ref}
     data-kit-choice=""
     className={cn(
       // Design system (D-45): the control-border edge until chosen, then the brand blue.
       choiceClass,
-      'grid size-4 place-content-center rounded-full border border-input text-primary data-[state=checked]:border-primary',
+      presentation === 'segment'
+        ? 'peer absolute inset-0 size-full opacity-0'
+        : 'grid size-4 place-content-center rounded-full border border-input text-primary data-[state=checked]:border-primary',
       className,
     )}
     {...props}

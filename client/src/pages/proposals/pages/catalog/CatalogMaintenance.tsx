@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Product } from '@shared/proposals/schemas';
@@ -81,7 +82,7 @@ export function CatalogMaintenance() {
     <div className="row wrap">
       <Button size="s" disabled={busy} onClick={() => preview()}>Review external photos</Button>
       <Button size="s" disabled={busy} onClick={() => file.current?.click()}>Review product copy</Button>
-      <input type="file" hidden ref={file} accept=".json" onChange={e => {
+      <Input type="file" hidden ref={file} accept=".json" onChange={e => {
         const selected = e.target.files?.[0];
         if (selected) void preview(selected);
         e.target.value = '';

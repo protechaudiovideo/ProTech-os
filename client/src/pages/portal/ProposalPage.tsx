@@ -21,11 +21,11 @@ import { PortalError, PROPOSAL_STATE } from './PortalHome';
 
 function Choice({ selected, disabled, onClick, kind, children, testId }: { selected: boolean; disabled: boolean; onClick: () => void; kind: 'check' | 'radio'; children: React.ReactNode; testId: string }) {
   return (
-    <button type="button" role={kind === 'radio' ? 'radio' : 'checkbox'} aria-checked={selected} disabled={disabled} onClick={onClick} data-testid={testId}
+    <Button surface="document" type="button" role={kind === 'radio' ? 'radio' : 'checkbox'} aria-checked={selected} disabled={disabled} onClick={onClick} data-testid={testId}
       tabIndex={kind === 'radio' ? (selected ? 0 : -1) : undefined} className="pdoc-choice">
       <span className={cn('pdoc-indicator', kind)} aria-hidden>{selected && '✓'}</span>
       <span className="min-w-0 flex-1">{children}</span>
-    </button>
+    </Button>
   );
 }
 
@@ -190,7 +190,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
         <Card className="border-amber-300 bg-amber-50 dark:bg-amber-950/30" data-testid="card-superseded">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
             <span className="flex items-center gap-2"><Info className="size-4" /> There is a newer version of this proposal.</span>
-            <Button className="h-11" onClick={() => navigate(`/portal/${token}/proposals/${data.supersededBy}`)} data-testid="button-open-latest">Open the latest version</Button>
+            <Button size="row" onClick={() => navigate(`/portal/${token}/proposals/${data.supersededBy}`)} data-testid="button-open-latest">Open the latest version</Button>
           </CardContent>
         </Card>
       )}
@@ -222,7 +222,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
 
       <ProposalDocument document={customerView} optionsSlot={options} priceStatus={priceStatus} accepted={data.state === 'accepted'}
         toolbar={<div className="proposal-toolbar">
-          <button onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft size={16} /> Your project</button>
+          <Button surface="document" type="button" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft size={16} /> Your project</Button>
           <StatusBadge tone={state.tone} dot={false} wrap testId="badge-proposal-state">{state.label}</StatusBadge>
         </div>}
         planChoice={live && data.choices && current ? {
@@ -269,7 +269,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
         <div className="proposal-accept-bar pc-glass" data-testid="bar-accept">
           <div>
             <div><p>Project Total</p><strong data-testid="text-cover-total">{pricing ? 'Updating…' : priceError ? 'Unavailable' : usd(totals.totalCents)}</strong></div>
-            <button type="button" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</button>
+            <Button surface="document" type="button" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</Button>
           </div>
         </div>
       )}

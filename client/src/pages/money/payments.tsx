@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { DToolsArchive } from './dtools-archive';
@@ -25,7 +26,7 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, PAYMENT_STATUS_LABELS, PAYMENT_
 import { NotFoundPage } from '../main';
 import { PaymentChip, type PaymentRow } from './billing';
 import { Chip, longDay, shortDay, useAct, useSeesFinances, usd } from './common';
-import { FilterBar, pill, pillControl, rowLink, rows, Section, StatLine } from '../clean-kit';
+import { FilterBar, pill, rowLink, rows, Section, StatLine } from '../clean-kit';
 
 interface List { rows: PaymentRow[]; totals: { count: number; grossCents: number; feeCents: number; refundedCents: number; netCents: number; pendingCents: number }; permissions: { admin: boolean; office: boolean } }
 interface StripeState { mode: 'off' | 'test' | 'live'; ready: boolean; fake: boolean; liveKeys: boolean; livePayments: boolean; outboundEnabled: boolean; webhookConfigured: boolean; issues: string[]; label: string }
@@ -61,17 +62,17 @@ function Payments() {
       ]} />}
       <div data-testid="payment-filters">
         <FilterBar wrap className="max-[390px]:[&>div]:grid-cols-[1.25fr_1fr]">
-          <label htmlFor="pf-from" className={datePill}><span className="text-ink-muted">From</span><input id="pf-from" type="date" className={pillControl} value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
-          <label htmlFor="pf-to" className={datePill}><span className="text-ink-muted">To</span><input id="pf-to" type="date" className={pillControl} value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
+          <label htmlFor="pf-from" className={datePill}><span className="text-ink-muted">From</span><Input id="pf-from" type="date" variant="filter" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></label>
+          <label htmlFor="pf-to" className={datePill}><span className="text-ink-muted">To</span><Input id="pf-to" type="date" variant="filter" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></label>
           <label htmlFor="pf-status" className={pill}><span className="sr-only">Status</span>
-            <select id="pf-status" className={pillControl} value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} data-testid="select-payment-status">
+            <ChoiceField id="pf-status" density="filter" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} data-testid="select-payment-status">
               <option value="">All statuses</option>{PAYMENT_STATUSES.map((s) => <option key={s} value={s}>{PAYMENT_STATUS_LABELS[s]}</option>)}<option value="voided">Undone</option>
-            </select>
+            </ChoiceField>
           </label>
           <label htmlFor="pf-method" className={pill}><span className="sr-only">Method</span>
-            <select id="pf-method" className={pillControl} value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} data-testid="select-payment-method-filter">
+            <ChoiceField id="pf-method" density="filter" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })} data-testid="select-payment-method-filter">
               <option value="">All methods</option>{PAYMENT_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
-            </select>
+            </ChoiceField>
           </label>
         </FilterBar>
       </div>
@@ -101,10 +102,10 @@ function Payments() {
               </div>
               <div className={`${rows} sm:hidden`} data-testid="list-payments-phone">
                 {data.rows.map((p) => (
-                  <button key={p.id} type="button" className={`${rowLink} py-2.5`} onClick={() => setOpen(p.id)} data-testid={`card-payment-${p.id}`}>
+                  <Button surface="row" key={p.id} type="button" className={`${rowLink} py-2.5`} onClick={() => setOpen(p.id)} data-testid={`card-payment-${p.id}`}>
                     <span className="min-w-0"><span className="block font-medium">{p.customerName ?? '—'}</span><span className="block text-xs text-muted-foreground">{shortDay(p.receivedAt)} · {p.methodDetail ?? p.methodLabel}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}</span></span>
                     <span className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(p.amountCents)}</span><PaymentChip p={p} /></span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             </>
@@ -203,7 +204,7 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
               </div>
             )}
             {data.permissions.admin && p.provider === 'manual' && !p.voided && (
-              <Button variant="ghost" className="text-destructive" data-testid="button-undo-payment"
+              <Button variant="ghost" tone="destructive" data-testid="button-undo-payment"
                 onClick={() => { if (window.confirm('Undo this payment? The invoice will show it as unpaid again.')) void act(() => del(`/api/money/payments/${p.id}`), 'Payment undone'); }}>Undo this payment</Button>
             )}
           </div>
@@ -272,7 +273,7 @@ function PaymentSettingsCard() {
                     : 'Clients pay the invoice balance by card or bank transfer without an added fee.'}
               </p>
             </div>
-            <div className={toggle}><Label htmlFor="ps-co" className="font-normal">Change orders invoiced on acceptance (%)</Label><Input id="ps-co" type="number" min={1} max={100} className="h-8 w-24 shrink-0 text-right" disabled={!admin} value={draft.changeOrderPercent} onChange={(e) => setDraft({ ...draft, changeOrderPercent: Number(e.target.value) })} data-testid="input-co-percent" /></div>
+            <div className={toggle}><Label htmlFor="ps-co" className="font-normal">Change orders invoiced on acceptance (%)</Label><Input id="ps-co" type="number" min={1} max={100} density="compact" className="w-24 shrink-0 text-right" disabled={!admin} value={draft.changeOrderPercent} onChange={(e) => setDraft({ ...draft, changeOrderPercent: Number(e.target.value) })} data-testid="input-co-percent" /></div>
             <FieldStack className="px-4 py-3 text-sm">
               <Label htmlFor="ps-terms" className="font-normal">Payment instructions for new invoices and schedules</Label>
               <Textarea id="ps-terms" rows={3} disabled={!admin} value={draft.terms} onChange={(e) => setDraft({ ...draft, terms: e.target.value })} />

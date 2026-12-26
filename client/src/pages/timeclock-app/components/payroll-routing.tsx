@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -109,7 +110,7 @@ function Setup() {
       ) : (
         <>
           <p className="text-xs text-muted-foreground">Choose the employee mapping JSON to review QuickBooks and Wise matches.</p>
-          <input type="file" hidden ref={input} accept=".json,application/json" aria-label="Payroll routing JSON"
+          <Input type="file" hidden ref={input} accept=".json,application/json" aria-label="Payroll routing JSON"
             onChange={event => {
               const file = event.target.files?.[0];
               event.target.value = "";
@@ -195,7 +196,7 @@ function WeeklyReview({ route }: { route: Routing }) {
 }
 
 function Retry({ onClick }: { onClick: () => void }) {
-  return <p role="alert">Couldn’t load payroll details. <button type="button" className="text-primary underline" onClick={onClick}>Retry</button></p>;
+  return <p role="alert">Couldn’t load payroll details. <Button variant="link" size="inline" type="button" className="underline" onClick={onClick}>Retry</Button></p>;
 }
 
 export function usePayrollRoute() {

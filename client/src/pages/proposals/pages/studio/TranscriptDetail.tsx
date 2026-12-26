@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bot, CheckCircle2, Clipboard, FileText, HelpCircle, RefreshCw, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
@@ -297,7 +298,7 @@ function SuggestionRow({ item: it, checked, disabled, onToggle }: { item: Analys
   return (
     <li className={`an-item ${disabled ? 'is-disabled' : ''}`}>
       <label className="an-item-check">
-        <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${it.description}`} />
+        <Checkbox checked={checked} disabled={disabled} onChange={(e) => onToggle(e.target.checked)} aria-label={`Include ${it.description}`} />
       </label>
       <ProductThumb src={it.product?.imageUrl} alt={it.product?.name ?? it.description} />
       <div className="grow stack" style={{ gap: 4, minWidth: 0 }}>

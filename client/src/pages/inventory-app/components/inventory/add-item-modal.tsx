@@ -61,7 +61,7 @@ type AddItemFormData = z.infer<typeof addItemSchema>;
 function buildFolderPath(folder: FolderType, allFolders: FolderType[]): string {
   const path: string[] = [folder.name];
   let current = folder;
-  
+
   while (current.parentFolderId) {
     const parent = allFolders.find(f => f.id === current.parentFolderId);
     if (parent) {
@@ -71,7 +71,7 @@ function buildFolderPath(folder: FolderType, allFolders: FolderType[]): string {
       break;
     }
   }
-  
+
   return path.join(" / ");
 }
 
@@ -102,21 +102,21 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
   const [quantityDraft, setQuantityDraft] = useState("1");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  
+
   const showLocationPicker = !folderId;
   const [selectedLocationId, setSelectedLocationId] = useState<string>("");
   const [selectedFolderId, setSelectedFolderId] = useState<string>("");
   const [selectedGroupId, setSelectedGroupId] = useState<string>("none");
-  
+
   const effectiveFolderId = folderId || selectedFolderId;
   const [showPickerCustomGroup, setShowPickerCustomGroup] = useState(false);
   const [pickerCustomGroupName, setPickerCustomGroupName] = useState("");
-  
+
   useEffect(() => {
     setEditModalOpen(open);
     return () => setEditModalOpen(false);
   }, [open, setEditModalOpen]);
-  
+
   useEffect(() => {
     if (!open) {
       setSelectedLocationId("");
@@ -271,7 +271,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
   const createMutation = useMutation({
     mutationFn: async (data: AddItemFormData) => {
       const targetFolderId = effectiveFolderId;
-      
+
       // Determine the group name based on context
       let finalGroupName: string | null = null;
       if (showLocationPicker) {
@@ -286,7 +286,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
         // Direct folder context: use form's groupName field
         finalGroupName = data.groupName?.trim() || null;
       }
-      
+
       const payload = {
         ...data,
         name: capitalizeItemWords(data.name.trim()),
@@ -308,7 +308,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
       };
       const response = await apiRequest("POST", "/api/items", payload);
       const item = await response.json();
-      
+
       if (showPhoto && photoFile && item.id) {
         const formData = new FormData();
         formData.append("image", photoFile);
@@ -318,7 +318,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
           credentials: "include",
         });
       }
-      
+
       return item;
     },
     onSuccess: () => {
@@ -381,7 +381,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
       });
       return;
     }
-    
+
     // Validate custom group name if "Add new group" was selected
     if (showLocationPicker && showPickerCustomGroup && !pickerCustomGroupName.trim()) {
       toast({
@@ -391,7 +391,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
       });
       return;
     }
-    
+
     createMutation.mutate(data);
   };
 
@@ -408,13 +408,13 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
             {showLocationPicker && (
               <div className="pb-3 border-b space-y-3">
                 {/* Compact breadcrumb path, like a file explorer */}
-                <button
+                <Button surface="row"
                   type="button"
                   tabIndex={0}
                   aria-expanded={pathPickerExpanded}
                   aria-controls={pathPickerExpanded ? pathPanelId : undefined}
                   onClick={() => setPathPickerExpanded((v) => !v)}
-                  className="w-full flex items-center gap-1 text-xs text-muted-foreground bg-muted/50 rounded-md px-2 py-1.5 min-w-0"
+                  className="gap-1 rounded-md bg-muted/50 px-2 py-1.5 text-xs text-muted-foreground"
                   data-testid="button-path-breadcrumb"
                 >
                   <MapPin className="w-3 h-3 shrink-0" />
@@ -438,7 +438,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                   <span className="ml-auto shrink-0 text-primary font-medium">
                     {pathPickerExpanded ? "Done" : "Change"}
                   </span>
-                </button>
+                </Button>
 
                 {pathPickerExpanded && (
                 <div id={pathPanelId} className="space-y-4">
@@ -650,15 +650,15 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       {showCustomGroupInput ? (
                         <div className="flex gap-2">
                           <FormControl>
-                            <Input 
-                              {...field} 
-                              placeholder="Enter group name" 
+                            <Input
+                              {...field}
+                              placeholder="Enter group name"
                               data-testid="input-custom-group"
                             />
                           </FormControl>
-                          <Button 
-                            type="button" 
-                            variant="outline" 
+                          <Button
+                            type="button"
+                            variant="outline"
                             onClick={() => {
                               setShowCustomGroupInput(false);
                               field.onChange("");
@@ -670,7 +670,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                           </Button>
                         </div>
                       ) : (
-                        <Select 
+                        <Select
                           onValueChange={(val) => {
                             if (val === "__new__") {
                               setShowCustomGroupInput(true);
@@ -678,7 +678,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                             } else {
                               field.onChange(val === "__none__" ? "" : val);
                             }
-                          }} 
+                          }}
                           value={field.value || "__none__"}
                         >
                           <FormControl>
@@ -954,7 +954,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                 <Label htmlFor="toggle-low-stock" className="text-sm cursor-pointer">Low Stock Alerts</Label>
                 <Switch id="toggle-low-stock" checked={showLowStock} onCheckedChange={setShowLowStock} data-testid="toggle-low-stock" />
               </div>
-              
+
               <div className="flex items-center justify-between">
                 <Label htmlFor="toggle-tags" className="text-sm cursor-pointer">Tags</Label>
                 <Switch id="toggle-tags" checked={showTags} onCheckedChange={setShowTags} data-testid="toggle-tags" />
@@ -985,9 +985,9 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                       {tags.map((tag) => (
                         <Badge key={tag} variant="secondary" className="gap-1">
                           {tag}
-                          <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1" aria-label={`Remove tag ${tag}`}>
+                          <Button surface="remove" type="button" onClick={() => handleRemoveTag(tag)} className="ml-1" aria-label={`Remove tag ${tag}`}>
                             <X className="w-3 h-3" />
-                          </button>
+                          </Button>
                         </Badge>
                       ))}
                     </div>
@@ -1043,23 +1043,23 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
               </div>
               {showPhoto && (
                 <div className="space-y-2 pl-1">
-                  <input
+                  <Input
                     ref={fileInputRef}
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp"
-                    className="hidden"
+                    hidden
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) handlePhotoSelect(file);
                     }}
                     data-testid="input-photo-file"
                   />
-                  <input
+                  <Input
                     ref={cameraInputRef}
                     type="file"
                     accept="image/jpeg,image/png,image/gif,image/webp"
                     capture="environment"
-                    className="hidden"
+                    hidden
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (file) handlePhotoSelect(file);
@@ -1116,9 +1116,9 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel">
                 Cancel
               </Button>
-              <Button 
-                type="submit" 
-                disabled={createMutation.isPending || (showLocationPicker && !effectiveFolderId)} 
+              <Button
+                type="submit"
+                disabled={createMutation.isPending || (showLocationPicker && !effectiveFolderId)}
                 data-testid="button-save-item"
               >
                 {createMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}

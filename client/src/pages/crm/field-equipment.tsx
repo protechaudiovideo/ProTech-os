@@ -51,7 +51,7 @@ export function FieldEquipment({ jobId, items, onChange }: {
             <ul className="divide-y rounded-lg border border-line">
               {catalog.data.products.map(product => (
                 <li key={product.id}>
-                  <Button disabled={items.length >= 50 || items.some(item => item.product.id === product.id && Number(item.quantity) >= 999)} variant="ghost" className="min-h-11 w-full justify-start whitespace-normal px-2 text-left text-foreground" onClick={() => add(product)}>
+                  <Button disabled={items.length >= 50 || items.some(item => item.product.id === product.id && Number(item.quantity) >= 999)} variant="ghost" inset="compact" className="w-full justify-start whitespace-normal text-left text-foreground" onClick={() => add(product)}>
                     <Plus className="text-primary" />
                     <span className="min-w-0 flex-1">{product.name}<span className="block text-[13px] font-normal text-muted-foreground">{product.sku}</span></span>
                     <span className="tabular-nums">{formatCents(product.priceCents)}</span>

@@ -1,4 +1,5 @@
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { ChoiceField } from '@/components/ui/choice-field';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
@@ -262,16 +263,16 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
             <div className="min-w-0">
               <div className="mb-2 flex min-w-0 gap-2 text-small text-ink-muted">
                 <label className={fieldLabelClass + ' flex-1'}>Floor
-                  <select aria-label="Floor level" value={level} onChange={e => {
+                  <ChoiceField aria-label="Floor level" value={level} onChange={e => {
                     setChosen(e.target.value as Level);
                     setPattern(''); setCorner(undefined); setWarning('');
-                  }} className={nativeSelectClass + ' w-full text-ink'}>
+                  }} className="w-full">
                     <option value="unknown">Unspecified</option>
                     <option value="basement">Basement</option>
                     <option value="first">First floor</option>
                     <option value="second">Second floor</option>
                     <option value="other">Other floor</option>
-                  </select>
+                  </ChoiceField>
                 </label>
                 <label className={fieldLabelClass + ' flex-1'}>Whole home (sq ft)
                   <Input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
@@ -285,11 +286,10 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   change={(id, patch) => setChanges(prev => ({ ...prev, [id]: { ...prev[id], ...patch } }))} />}
               {level === 'second' && <label className="mb-2 flex items-center justify-between gap-2 text-small text-ink-muted">
                 Camera direction
-                <select aria-label="Camera direction" value={aim} onChange={e => setAim(e.target.value as CameraAim)}
-                  className={nativeSelectClass + ' text-ink'}>
+                <ChoiceField aria-label="Camera direction" value={aim} onChange={e => setAim(e.target.value as CameraAim)}>
                   <option value="outward">Away from house</option>
                   <option value="along">Along walls</option>
-                </select>
+                </ChoiceField>
               </label>}
               <div ref={viewport} className="no-scrollbar h-[clamp(170px,33dvh,360px)] overflow-auto rounded-xl bg-white md:h-[clamp(240px,45dvh,460px)]">
               <svg className={`select-none ${zoom !== 'fit' ? 'touch-pinch-zoom active:cursor-grabbing' : ''} ${pattern ? 'cursor-crosshair' : zoom !== 'fit' ? 'cursor-grab' : ''}`}
@@ -305,11 +305,11 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               </svg>
               </div>
               <div className="mt-2 flex items-center gap-2">
-                <select aria-label="Mark an area" data-testid="mark-zone" className={nativeSelectClass + ' flex-1 text-ink'}
+                <ChoiceField aria-label="Mark an area" data-testid="mark-zone" className="flex-1"
                   value={pattern} onChange={e => { setCorner(undefined); setWarning(''); setPattern(e.target.value as Pattern | ''); }}>
                   <option value="">{pattern ? 'Cancel drawing' : 'Mark an area…'}</option>
                   {Object.entries(patterns).map(([k, name]) => <option key={k} value={k}>{name}</option>)}
-                </select>
+                </ChoiceField>
                 <Button variant="secondary" size="icon" aria-label={zoom === 'max' ? 'Fit preview' : 'Zoom preview'} onClick={() => zoomAt(zoom === 'max' ? 1 : Math.floor(sheetView.current.scale) + 1)}>
                   {zoom === 'max' ? <Scan className="size-4" /> : <ZoomIn className="size-4" />}
                 </Button>

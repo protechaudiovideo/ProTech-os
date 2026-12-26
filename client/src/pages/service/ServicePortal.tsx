@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { loadStripe } from '@stripe/stripe-js';
@@ -9,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 
 const detailLabels={
@@ -46,7 +47,7 @@ function SecureForm({finish}:{finish:(id:string)=>Promise<void>}){
   }}>
     <PaymentElement/>
     {error&&<p role="alert">{error}</p>}
-    <Button disabled={busy||!stripe} type="submit" className="min-h-11">Confirm payment method</Button>
+    <Button disabled={busy||!stripe} type="submit">Confirm payment method</Button>
   </form>;
 }
 export function ServicePortal({token}:{token:string}){
@@ -93,7 +94,7 @@ export function ServicePortal({token}:{token:string}){
       <p>Authorization · {c.authorization} {c.method&&' · '+c.method}</p>
       {c.proof&&<details><summary className="min-h-11 cursor-pointer py-3">Payment permission verified {day(c.proof.verified_at)}</summary>{c.proof.terms}</details>}
       {c.receipts.map((r,i)=><p key={i} className="border-t pt-3">{day(r.period_start)} – {day(r.period_end)} · {r.status} · {money(r.paid_cents)} received{r.refund_cents>0?' · '+money(r.refund_cents)+' refunded':''}</p>)}
-      <Button className="min-h-11 print:hidden" variant="outline" onClick={()=>window.print()}>Print agreement and receipts</Button>
+      <Button className="print:hidden" variant="outline" onClick={()=>window.print()}>Print agreement and receipts</Button>
     </CardContent></Card>
     {c.offer&&<Card className="print:hidden"><CardContent className="space-y-3 py-5">
       <h2 className="text-lg font-medium">{c.method?'Update payment method':'Set up automatic payments'}</h2>
@@ -114,9 +115,9 @@ export function ServicePortal({token}:{token:string}){
           <Label htmlFor="service-email">Email on this invitation</Label>
           <Input id="service-email" name="email" type="email" required />
         </FieldStack>
-        {c.acceptance==='pending'&&<label className="flex min-h-11 gap-3"><input className="size-5 shrink-0" name="accept" type="checkbox" required/>I accept this service agreement and sign electronically with the name above.</label>}
-        <label className="flex gap-3"><input className="size-5 shrink-0" name="consent" type="checkbox" required/>{c.offer.terms}</label>
-        <Button type="submit" disabled={busy} className="min-h-11">Continue to secure setup</Button>
+        {c.acceptance==='pending'&&<label className="flex min-h-11 gap-3"><Checkbox name="accept" required/>I accept this service agreement and sign electronically with the name above.</label>}
+        <label className="flex gap-3"><Checkbox name="consent" required/>{c.offer.terms}</label>
+        <Button type="submit" disabled={busy}>Continue to secure setup</Button>
       </form>:<><p>{c.offer.terms}</p><Elements stripe={stripe} options={{clientSecret:setup.secret}}><SecureForm finish={finish}/></Elements></>}
     </CardContent></Card>}
     <Card><CardContent className="space-y-3 py-5">
@@ -125,7 +126,7 @@ export function ServicePortal({token}:{token:string}){
       {c.tickets.map(t=><section className="border-t pt-3" key={t.number}>
         <h3 className="font-semibold">Ticket #{t.number} · {t.status.replaceAll('_',' ')} {t.scheduled_for&&' · '+day(t.scheduled_for)}</h3>
         {t.updates.map((u,i)=><p key={i}>{day(u.at)} · {u.body}</p>)}
-        <Button variant="outline" className="min-h-11 print:hidden" onClick={()=>{setReplyTo(t.number);setKind('support');document.getElementById('reply')?.focus();}}>Reply to ticket #{t.number}</Button>
+        <Button variant="outline" className="print:hidden" onClick={()=>{setReplyTo(t.number);setKind('support');document.getElementById('reply')?.focus();}}>Reply to ticket #{t.number}</Button>
       </section>)}
       <form className="space-y-3 print:hidden" onSubmit={async e=>{
         e.preventDefault();setBusy(true);
@@ -139,16 +140,16 @@ export function ServicePortal({token}:{token:string}){
         {replyTo?<p>Replying to ticket #{replyTo} <Button type="button" variant="ghost" onClick={()=>setReplyTo(undefined)}>New request instead</Button></p>:(
           <FieldStack>
             <Label htmlFor="service-request-type">Request type</Label>
-            <select id="service-request-type" className={nativeSelectClass} value={kind} onChange={e=>setKind(e.target.value)}>
+            <ChoiceField id="service-request-type" value={kind} onChange={e=>setKind(e.target.value)}>
               <option value="support">Request support</option><option value="change">Change agreement</option><option value="cancel">Request cancellation</option>
-            </select>
+            </ChoiceField>
           </FieldStack>
         )}
         <FieldStack>
           <Label htmlFor="reply">Message · omit passwords and payment details</Label>
           <Textarea id="reply" required maxLength={1500} className="min-h-24" value={body} onChange={e=>setBody(e.target.value)} />
         </FieldStack>
-        <Button className="min-h-11" disabled={busy}>Submit request</Button>
+        <Button disabled={busy}>Submit request</Button>
       </form>
     </CardContent></Card>
   </main>;

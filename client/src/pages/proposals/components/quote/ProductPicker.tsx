@@ -1,6 +1,8 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useQuery, keepPreviousData } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Search, Loader2 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { type ReactElement, useEffect, useId, useMemo, useState } from 'react';
 import type { PendingProduct } from '@shared/estimating';
 import type { Product } from '@shared/proposals/schemas';
 import { formatCents, parseUsdToCents } from '@shared/proposals/money';
@@ -97,6 +99,16 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
       return next;
     });
   };
+  const isChosen = (p: Product) => pending ? chosen.get(p.id) === p : chosen.has(p.id);
+  const results = (list: ReactElement) => single ? (
+    <RadioGroup asChild className="block gap-0" name={listId} value={data?.products.find(isChosen)?.id ?? ''}
+      onValueChange={id => {
+        const product = data?.products.find(p => p.id === id);
+        if (product) toggle(product);
+      }}>
+      {list}
+    </RadioGroup>
+  ) : list;
   const chosenList = useMemo(() => [...chosen.values()].map(p =>
     isPricePerQuote(p) ? { ...p, priceCents: quotePrice(quotePrices.get(p.id) ?? '') ?? 0 } : p
   ), [chosen, quotePrices]);
@@ -194,19 +206,21 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
             {dq || category ? 'Try a different search or category.' : <>Add products before choosing equipment. <a href="/proposals/catalog" target="_blank" rel="noopener noreferrer">Open catalog in a new tab</a></>}
           </Banner>
         ) : (
-          <ul className="picker-list" aria-label="Catalog results">
+          results(<ul className="picker-list" aria-label="Catalog results">
             {data.products.map((p) => {
               const custom = isPricePerQuote(p);
               const draft = quotePrices.get(p.id) ?? '';
               const price = custom ? quotePrice(draft) : productLinePrice(p);
-              const checked = pending ? chosen.get(p.id) === p : chosen.has(p.id);
+              const checked = isChosen(p);
               const allowed = pending
                 ? p.pricingStatus === 'verified' && !custom && !isClientSupplied(p) && price !== null && price > 0 && price <= LIMITS.unitCentsMax
                 : custom ? checked || price !== null : canAddProduct(p);
               return (
                 <li key={p.id} className={`picker-item ${checked ? 'is-checked' : ''} ${allowed ? '' : 'is-blocked'}`}>
                   <label className="picker-label">
-                    <input type={single ? "radio" : "checkbox"} name={single ? listId : undefined} checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />
+                    {single
+                      ? <RadioGroupItem value={p.id} disabled={!allowed} aria-describedby={allowed ? undefined : `${p.id}-why`} />
+                      : <Checkbox checked={checked} disabled={!allowed} onChange={() => toggle(p)} aria-describedby={allowed ? undefined : `${p.id}-why`} />}
                     <ProductThumb src={p.imageUrl} alt={p.name} />
                     <span className="grow" style={{ minWidth: 0 }}>
                       <span className="picker-name truncate">{p.name}</span>
@@ -241,7 +255,7 @@ export function ProductPicker({ open, onOpenChange, onPick, defaultLocation = ''
                 </li>
               );
             })}
-          </ul>
+          </ul>)
         )}
 
         {data && data.total > 0 && (

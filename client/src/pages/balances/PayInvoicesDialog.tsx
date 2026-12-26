@@ -7,6 +7,8 @@
 //  - while paying is switched off (OUTBOUND_ENABLED and BALANCES_PAYMENTS_ENABLED), only Validate is possible and
 //    the dialog says so; ?dryRun=true still forces Validate;
 //  - invoices with a payment whose result is not confirmed yet can't be picked until a refresh (A-BAL-06).
+import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AlertCircle, CheckCircle2, Loader2, ShieldAlert, X } from 'lucide-react';
@@ -140,7 +142,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
               {forceDryRun && <StatusBadge tone="warn" className="ml-2" testId="badge-dry-run">Dry run</StatusBadge>}
             </p>
           </div>
-          <Button type="button" size="icon" variant="outline" onClick={onClose} disabled={submitting} className="size-8 shrink-0" aria-label="Close" data-testid="pay-dialog-close">
+          <Button type="button" size="sm" variant="outline" onClick={onClose} disabled={submitting} iconOnly="always" aria-label="Close" data-testid="pay-dialog-close">
             <X />
           </Button>
         </div>
@@ -180,8 +182,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                           overdue && 'bg-destructive/5',
                         )}>
                           <td role="cell" className="sm:px-3 sm:py-2">
-                            <input
-                              type="checkbox"
+                            <Checkbox
                               checked={checked.has(inv.invoiceNumber)}
                               onChange={() => toggle(inv.invoiceNumber)}
                               disabled={submitting || isBlocked}
@@ -227,7 +228,7 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                   <p className="text-sm font-semibold text-destructive">Over $25,000: Ben must confirm this payment run.</p>
                   <p className="mt-1 text-xs text-foreground/80">The selected invoices total {formatCents(totalCents)}. The SnapAV ordering SOP stops here for Ben's go-ahead.</p>
                   <label className="mt-3 flex items-center gap-2 text-sm">
-                    <input type="checkbox" checked={benConfirmed} onChange={(e) => setBenConfirmed(e.target.checked)} disabled={submitting} data-testid="confirm-over-limit" />
+                    <Checkbox checked={benConfirmed} onChange={(e) => setBenConfirmed(e.target.checked)} disabled={submitting} data-testid="confirm-over-limit" />
                     Ben confirms paying {formatCents(totalCents)}
                   </label>
                 </div>
@@ -265,14 +266,15 @@ export default function PayInvoicesDialog({ open, onClose, site, paymentsLive, c
                   Account credit of <span className="font-mono tabular-nums text-foreground">{formatCents(creditAppliedCents)}</span> will be applied first; your card will be charged <span className="font-mono tabular-nums text-foreground">{formatCents(cardChargeCents)}</span> for the remaining balance.
                 </p>
               )}
-              <div className="flex flex-col gap-2">
+              <RadioGroup aria-label="Pay with" name="card" className="flex flex-col gap-2" value={walletRawValue}
+                onValueChange={setWalletRawValue} disabled={submitting}>
                 {paymentMethods.map((card) => (
                   <label key={card.rawValue} className={cn('flex cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors', walletRawValue === card.rawValue ? 'border-primary bg-primary/5' : 'border-border/50 hover:bg-muted/30')}>
-                    <input type="radio" name="card" value={card.rawValue} checked={walletRawValue === card.rawValue} onChange={() => setWalletRawValue(card.rawValue)} disabled={submitting} data-testid={`card-radio-${card.last4}`} />
+                    <RadioGroupItem value={card.rawValue} data-testid={`card-radio-${card.last4}`} />
                     <span className="font-mono text-sm">{card.brand} •••• {card.last4}</span>
                   </label>
                 ))}
-              </div>
+              </RadioGroup>
             </section>
           )}
 

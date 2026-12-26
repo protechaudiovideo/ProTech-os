@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -9,8 +10,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { get, post } from '@/lib/api';
 import type { JobBillingEvidence } from '@shared/schema';
-import { longDay, nativeSelect, useAct } from '../money/common';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { longDay, useAct } from '../money/common';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 type Observations = {
   row: JobBillingEvidence | null; today: string; canRecord: boolean;
@@ -48,9 +49,9 @@ export function InstallationEvidence({ jobId }: { jobId: string }) {
     if (ok) setEntry(null);
   }
   return (
-    <Card data-testid="card-installation-evidence">
+    <Card density="compact" data-testid="card-installation-evidence">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
-        <CardTitle className="text-base">Installation dates</CardTitle>
+        <CardTitle>Installation dates</CardTitle>
         {data.canRecord && <Button size="sm" variant="outline" data-testid="button-record-work"
           onClick={() => setEntry({ event: '', occurredOn: today, note: '', revision: row?.revision ?? 0 })}>Record work</Button>}
       </CardHeader>
@@ -74,11 +75,11 @@ export function InstallationEvidence({ jobId }: { jobId: string }) {
           </DialogHeader>
           <FieldStack>
             <Label htmlFor="work-event">What happened?</Label>
-            <select id="work-event" value={entry.event} className={nativeSelect}
+            <ChoiceField id="work-event" value={entry.event} className="w-full"
               onChange={e => setEntry({ ...entry, event: e.target.value })}>
               <option value="">Choose an event</option>
               {options.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
+            </ChoiceField>
           </FieldStack>
           <FieldStack>
             <Label htmlFor="work-date">Actual date</Label>

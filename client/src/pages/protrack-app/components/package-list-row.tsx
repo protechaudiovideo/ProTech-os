@@ -16,7 +16,6 @@ import { EditIcon } from "@/components/ds/edit-icon";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { menuItemClass } from "@/components/ui/kit-styles";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -235,7 +234,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   data-testid={`input-edit-name-${pkg.id}`}
                   autoFocus
                 />
-                <Button type="button" tabIndex={0} size="icon" variant="ghost" className="-my-1.5 size-8 shrink-0" aria-label={`Save name for ${actionTarget}`} onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
+                <Button type="button" tabIndex={0} size="sm" variant="ghost" iconOnly="always" className="-my-1.5" aria-label={`Save name for ${actionTarget}`} onClick={handleSaveName} disabled={updateNameMutation.isPending} data-testid={`button-save-name-${pkg.id}`}>
                   <Check className="h-3 w-3" />
                 </Button>
               </div>
@@ -243,16 +242,16 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <>
                 <Popover>
                   <PopoverTrigger asChild>
-                    <button type="button" className="flex min-w-0 items-start text-left text-[15px] font-semibold leading-5 tracking-[-0.01em] hover:underline sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]"
+                    <Button surface="cell" type="button" className="flex min-w-0 items-start text-left text-[15px] font-semibold leading-5 tracking-[-0.01em] hover:underline sm:max-w-[200px] md:max-w-[350px] lg:max-w-[500px]"
                       onClick={e => e.stopPropagation()} aria-label={'Show full package name: ' + displayName} title={displayName}>
                       <span className="line-clamp-2 [overflow-wrap:anywhere]" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
-                    </button>
+                    </Button>
                   </PopoverTrigger>
                   <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] text-sm [overflow-wrap:anywhere]">{displayName}</PopoverContent>
                 </Popover>
                 {hasPhotos && <Camera className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
-                <Button type="button" variant="ghost" size="icon"
-                  className="-my-1.5 ml-auto size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                <Button type="button" variant="ghost" size="sm"
+                  iconOnly="always" tone="muted" className="-my-1.5 ml-auto hover:text-foreground"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -290,8 +289,8 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             })()}
             {!orderOnly && <Button
               variant="ghost"
-              size="icon"
-              className="-my-1.5 ml-auto h-8 w-8 flex-shrink-0 text-muted-foreground"
+              size="sm"
+              iconOnly="always" tone="muted" className="-my-1.5 ml-auto"
               aria-label="Copy tracking number"
               onClick={(e) => {
                 e.stopPropagation();
@@ -327,7 +326,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               </Button>
             </div>
           ) : pkg.poNumber ? (
-            <button
+            <Button surface="cell" type="button"
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
               className="w-full min-w-0 cursor-pointer"
               data-testid={`badge-po-${pkg.id}`}
@@ -337,12 +336,12 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 <span className="truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
                 <EditIcon className="ml-auto shrink-0" />
               </Badge>
-            </button>
+            </Button>
           ) : (
             <Button
               size="sm"
               variant="ghost"
-              className="h-5 px-1.5 text-xs text-muted-foreground flex-shrink-0"
+              tone="muted" className="px-1.5 flex-shrink-0"
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
               data-testid={`button-add-po-${pkg.id}`}
             >
@@ -361,7 +360,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="h-5 px-1.5 text-xs text-muted-foreground"
+                  tone="muted" className="px-1.5"
                   onClick={(e) => e.stopPropagation()}
                   disabled={addLabelMutation.isPending}
                   data-testid={`button-add-label-list-${pkg.id}`}
@@ -373,10 +372,10 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
               <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
                 <div className="space-y-1">
                   {allLabels.map((label) => (
-                    <button
+                    <Button surface="result"
                       key={label.id}
                       type="button"
-                      className={`${menuItemClass} w-full hover:bg-accent`}
+
                       onClick={(e) => {
                         e.stopPropagation();
                         addLabelMutation.mutate({ labelId: label.id });
@@ -388,7 +387,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                         style={{ backgroundColor: label.color }}
                       />
                       <span className="text-sm truncate">{label.name}</span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </PopoverContent>
@@ -452,9 +451,9 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
             <AlertDialogAction
               disabled={!selectedLocation}
               onClick={() => {
-                updateStatusMutation.mutate({ 
-                  status: 'processed', 
-                  processedLocation: selectedLocation as ProcessedLocation 
+                updateStatusMutation.mutate({
+                  status: 'processed',
+                  processedLocation: selectedLocation as ProcessedLocation
                 });
                 setShowLocationDialog(false);
               }}

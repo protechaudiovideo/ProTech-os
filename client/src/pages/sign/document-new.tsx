@@ -84,7 +84,7 @@ export default function DocumentNew() {
         onClick={(e) => { if (!busy && e.target !== inputRef.current) inputRef.current?.click(); }}
         className={cn("flex cursor-pointer flex-col items-center rounded-xl border-[1.5px] border-dashed bg-surface px-5 py-9 text-center transition-colors", drag ? "border-primary bg-primary/5" : "hover:border-primary/40")}
         data-testid="dropzone-upload">
-        <input ref={inputRef} type="file" accept=".pdf,.docx,application/pdf" className="hidden" onChange={(e) => pick(e.target.files?.[0])} data-testid="input-file" />
+        <Input ref={inputRef} type="file" accept=".pdf,.docx,application/pdf" hidden onChange={(e) => pick(e.target.files?.[0])} data-testid="input-file" />
         <FileUp className="size-5 text-primary" />
         {file ? (
           <div className="mt-3 flex min-w-0 max-w-full items-center gap-3 [overflow-wrap:anywhere]">

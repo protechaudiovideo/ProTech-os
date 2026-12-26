@@ -1,6 +1,7 @@
 // Proposals → Consultations (docs/features/consultations.md CNS-060): recordings from the Plaud pin (or uploaded /
 // pasted), their status, customer and any draft proposal made from them. Phone-friendly: the table becomes
 // stacked rows on narrow screens.
+import { Table } from '@/components/ui/table';
 import { useQueryClient } from '@tanstack/react-query';
 import { FileAudio, Link2, Mic, Plus, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -63,7 +64,7 @@ export default function Consultations() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table cns-table">
+          <Table layout="directory" className="cns-table">
             <thead>
               <tr>
                 <th>Consultation</th>
@@ -91,7 +92,7 @@ export default function Consultations() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
       {adding && <AddConsultationDialog onClose={() => setAdding(false)} />}

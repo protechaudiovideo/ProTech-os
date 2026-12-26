@@ -211,12 +211,12 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
         {step === 'review' && <p className="text-[13px] text-muted-foreground">{ownerReview ? 'Only Ben receives this request. No client message, invoice or work authorization.' : 'Nothing is sent yet. Share the order for signature before starting work.'}</p>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
-          <Button variant="outline" className="min-h-11" disabled={saving} onClick={() => step === 'scope' ? onClose() : move(step === 'review' ? 'estimate' : 'scope')}>
+          <Button variant="outline" disabled={saving} onClick={() => step === 'scope' ? onClose() : move(step === 'review' ? 'estimate' : 'scope')}>
             {step === 'scope' ? 'Cancel' : 'Back'}
           </Button>
-          {step === 'scope' ? <Button className="min-h-11" disabled={!scopeComplete} onClick={() => move('estimate')}>Next</Button> :
-            step === 'estimate' ? <Button className="min-h-11" disabled={!ready} onClick={() => move('review')}>Review price</Button> :
-              <Button className="min-h-11" disabled={saving || !ready} onClick={save}>
+          {step === 'scope' ? <Button disabled={!scopeComplete} onClick={() => move('estimate')}>Next</Button> :
+            step === 'estimate' ? <Button disabled={!ready} onClick={() => move('review')}>Review price</Button> :
+              <Button disabled={saving || !ready} onClick={save}>
                 {saving ? 'Saving…' : ownerReview ? 'Ask Ben to review' : 'Create change order'}
               </Button>}
         </DialogFooter>

@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, ChevronRight, Loader2, Trash2, Upload, X } from "lucide-react";
@@ -154,9 +155,8 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
   return (
     <>
       {/* D-51: a row in the job's grouped summary; the documents open in their dialog as before. */}
-      <button
+      <Button surface="detail-row"
         type="button"
-        className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
         onClick={() => setDocumentsOpen(true)}
         data-testid="button-project-documents"
       >
@@ -164,7 +164,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
         <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Documents</span>
         <span className="text-[13px] md:text-[15px] tabular-nums text-muted-foreground">{documents.length}</span>
         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </button>
+      </Button>
 
       <Dialog open={documentsOpen} onOpenChange={setDocumentsOpen}>
         <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-0">
@@ -193,7 +193,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
                 <SelectTrigger className="h-9 w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
                 <SelectContent>{PROJECT_DOCUMENT_CATEGORIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
               </Select>
-              <input ref={inputRef} type="file" multiple className="hidden" accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.rtf" onChange={chooseFiles} />
+              <Input ref={inputRef} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.rtf" onChange={chooseFiles} />
               <Button size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
                 <Upload className="mr-2 h-4 w-4" /> Add files
               </Button>
@@ -206,13 +206,13 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
           <div className="mb-4 rounded-md border border-primary/20 bg-primary/[.035] p-3">
             <div className="mb-2 flex items-center justify-between gap-3">
               <span className="text-sm font-medium">{selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"} ready for {category}</span>
-              <Button variant="ghost" size="sm" className="h-7" onClick={() => setSelectedFiles([])} disabled={uploadMutation.isPending}>Clear</Button>
+              <Button variant="ghost" size="sm" onClick={() => setSelectedFiles([])} disabled={uploadMutation.isPending}>Clear</Button>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {selectedFiles.map((file, index) => (
                 <Badge key={`${file.name}-${index}`} variant="outline" className="max-w-full gap-1 pr-1 font-normal">
                   <span className="max-w-[190px] truncate">{file.name}</span>
-                  <button type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}><X className="h-3 w-3" /></button>
+                  <Button surface="remove" type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button>
                 </Badge>
               ))}
             </div>
@@ -242,9 +242,9 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
                 <div className="mt-0.5 flex shrink-0 self-start text-primary"><Icon className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{document.fileName}</p><p className="truncate text-xs text-muted-foreground"><span className="font-medium text-foreground/70">{fileTypeLabel(document.mimeType, document.fileName)}</span> · {formatSize(document.fileSize)} · {document.uploadedByName || "Team"} · {document.createdAt ? new Date(document.createdAt).toLocaleDateString() : "Recently"}</p></div>
                 <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:flex-wrap max-md:[&>*]:h-11 max-md:[&>*]:w-auto max-md:[&>*]:px-2 md:[&>*]:size-10">
-                  {document.mimeType === "application/pdf" && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden text-xs">Preview</span></Button>}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden text-xs">Download</span></a></Button>
-                  {canManage && <Button variant="ghost" size="icon" className="h-8 w-8 max-md:ml-auto text-destructive hover:text-destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="h-4 w-4" /><span className="md:hidden text-xs">Delete</span></Button>}
+                  {document.mimeType === "application/pdf" && <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden text-xs">Preview</span></Button>}
+                  <Button variant="ghost" size="sm" iconOnly="always" asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden text-xs">Download</span></a></Button>
+                  {canManage && <Button variant="ghost" size="sm" iconOnly="always" tone="destructive" className="max-md:ml-auto hover:text-destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="h-4 w-4" /><span className="md:hidden text-xs">Delete</span></Button>}
                 </div>
               </div>;
             })}</div>
@@ -262,7 +262,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
                 Preview this PDF document. Use the download button to save a copy.
               </DialogDescription>
             </div>
-            {preview && <Button variant="ghost" size="icon" className="h-8 w-8" asChild aria-label="Download document"><a href={`/api/projects/project-documents/${preview.id}/file?download=1`}><Download className="h-4 w-4" /></a></Button>}
+            {preview && <Button variant="ghost" size="sm" iconOnly="always" asChild aria-label="Download document"><a href={`/api/projects/project-documents/${preview.id}/file?download=1`}><Download className="h-4 w-4" /></a></Button>}
           </DialogHeader>
           {preview && <iframe title={`PDF preview of ${preview.fileName}`} src={`/api/projects/project-documents/${preview.id}/file`} className="min-h-0 flex-1 bg-muted/20" />}
         </DialogContent>

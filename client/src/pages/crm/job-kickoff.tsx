@@ -10,7 +10,7 @@ import { StatusBadge } from '@/components/ds';
 import { LoadError } from '@/components/load-error';
 import { ApiError, post } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { KickoffDialog, type KickoffDialogState } from './kickoff-dialog';
 
 const day = (iso: string) => new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso)
@@ -51,7 +51,7 @@ function TechnicalReview({ v, open }: { v: KickoffView; open: (state: KickoffDia
   const {user} = useAuth();
   const allowed = (module: string) => user?.isAdmin || (user?.access[module] ?? 'none') !== 'none';
   return <>
-    <Card data-testid="kickoff-engineering">
+    <Card density="compact" data-testid="kickoff-engineering">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>Engineering</CardTitle>
@@ -88,7 +88,7 @@ function TechnicalReview({ v, open }: { v: KickoffView; open: (state: KickoffDia
         {v.quoteId && <Link className={link} href={'/proposals/quotes/' + v.quoteId + '?tab=engineering'}>Open Engineering</Link>}
       </CardContent>
     </Card>
-    <Card>
+    <Card density="compact">
       <CardHeader><CardTitle>Drawings and racks</CardTitle></CardHeader>
       <CardContent className="space-y-2">
         {v.drawings.length === 0 && <p className="text-ink-muted">No floor plan linked.</p>}
@@ -116,7 +116,7 @@ function TechnicalReview({ v, open }: { v: KickoffView; open: (state: KickoffDia
         </div>
       </CardContent>
     </Card>
-    {v.checks.map(c => <Card key={c.label}>
+    {v.checks.map(c => <Card density="compact" key={c.label}>
       <CardHeader><CardTitle>{c.label}</CardTitle></CardHeader>
       <CardContent className="space-y-2">
         <Notes items={c.details.slice(0,4)}/>
@@ -162,7 +162,7 @@ function AssignedQuestions({ jobId }: { jobId: string }) {
   }
   if (error) return <LoadError error={error} label="your kickoff questions" retry={() => void refetch()}/>;
   if (!data) return <p role="status">Loading your questions…</p>;
-  return <Card data-testid="kickoff-assigned" className="min-w-0 [overflow-wrap:anywhere]">
+  return <Card density="compact" data-testid="kickoff-assigned" className="min-w-0 [overflow-wrap:anywhere]">
     <CardHeader><CardTitle>Your kickoff questions</CardTitle></CardHeader>
     <CardContent className="divide-y divide-line">
       {!data.questions.length && <p role="status">No questions left for you. The manager reviews the answers.</p>}
@@ -201,7 +201,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
     queryKey: [path], staleTime: 0, refetchOnWindowFocus: true, retry: false,
   });
   if (error && !v) return error instanceof ApiError && [404,409].includes(error.status)
-    ? <Card><CardContent className="pt-3" role="alert">{error.message}</CardContent></Card>
+    ? <Card density="compact"><CardContent className="pt-3" role="alert">{error.message}</CardContent></Card>
     : <LoadError error={error} label="the kickoff package" retry={() => void refetch()}/>;
   if (!v) return <p role="status" className="text-sm text-ink-muted">Loading the accepted package…</p>;
   function saved(result: KickoffView) {
@@ -226,14 +226,14 @@ function ManagerPackage({ jobId }: { jobId: string }) {
   return <section data-testid="kickoff-package" aria-label="Project kickoff"
     className="min-w-0 space-y-4 text-sm [overflow-wrap:anywhere]">
     {error && <LoadError error={error} label="the latest package" retry={() => void refetch()}/>}
-    <Card>
+    <Card density="compact">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-semibold">{returnVisit ? 'Return visit' : 'Project kickoff'}</h2>
             <StatusBadge tone={v.accepted ? 'ok' : 'warn'} testId="kickoff-status">{statusLabel}</StatusBadge>
           </div>
-          <Button variant="ghost" size="icon" className="size-11" aria-label="Refresh package" disabled={isFetching}
+          <Button variant="ghost" size="row" iconOnly="always" aria-label="Refresh package" disabled={isFetching}
             onClick={() => void refetch()}><RefreshCw/></Button>
         </div>
       </CardHeader>
@@ -270,7 +270,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
     </Card>
     <div className="grid min-w-0 gap-4 lg:grid-cols-3">
       <div className="min-w-0 space-y-4 lg:col-span-2">
-        {previous && <Card>
+        {previous && <Card density="compact">
           <CardHeader><CardTitle>Last visit · {day(previous.date)} · {previous.by}</CardTitle></CardHeader>
           <CardContent className="space-y-2">
             <p>{previous.done || 'No completed work recorded.'}</p>
@@ -278,7 +278,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
             {previous.changes && <p><strong>Changes reported</strong> · {previous.changes}</p>}
           </CardContent>
         </Card>}
-        {hasChanges && <Card data-testid="kickoff-differences">
+        {hasChanges && <Card density="compact" data-testid="kickoff-differences">
           <CardHeader><CardTitle>Changes since {day(v.lastAccepted!.at)}</CardTitle></CardHeader>
           <CardContent className="space-y-3">
             {v.differences.map((d,i) => <div key={i}>
@@ -287,7 +287,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
             {!v.differences.length && <p>The package evidence changed. Review its latest revision.</p>}
           </CardContent>
         </Card>}
-        {!!v.decisions.length && <Card data-testid="kickoff-decisions">
+        {!!v.decisions.length && <Card density="compact" data-testid="kickoff-decisions">
           <CardHeader><CardTitle>{gaps.length ? 'Decisions needed' : 'Decisions recorded'}</CardTitle></CardHeader>
           <CardContent className="divide-y divide-line">
             {v.decisions.map(d => <div key={d.id} className="space-y-1 py-2">
@@ -303,7 +303,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
             </div>)}
           </CardContent>
         </Card>}
-        <Card>
+        <Card density="compact">
           <details open={!returnVisit} className="group">
             <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
               <CardTitle>Accepted scope</CardTitle><ChevronDown className="size-4 text-ink-muted group-open:rotate-180"/>
@@ -318,7 +318,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
             </CardContent>
           </details>
         </Card>
-        <Card>
+        <Card density="compact">
           <CardHeader><CardTitle>Room plan · {v.rooms.length}</CardTitle></CardHeader>
           <div className="divide-y divide-line">
             {roomList.map((r,i) => {
@@ -356,7 +356,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
         </Card>
       </div>
       <div className="min-w-0 space-y-4">
-        <Card>
+        <Card density="compact">
           <CardHeader><CardTitle>Handoff record</CardTitle></CardHeader>
           <CardContent>
             <ol className="divide-y divide-line">

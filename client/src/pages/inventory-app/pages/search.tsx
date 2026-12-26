@@ -228,7 +228,7 @@ export default function SearchPage() {
     category: category !== "all" ? category : undefined,
     locationId: location !== "all" ? location : undefined,
   };
-  
+
   const { data: results, isLoading, error, refetch } = useQuery<ItemWithContext[]>({
     queryKey: ["/api/items/search", searchFilters],
     enabled: location !== "",
@@ -259,10 +259,10 @@ export default function SearchPage() {
           folders: [],
         });
       }
-      
+
       const location = locationMap.get(item.locationId)!;
       let folder = location.folders.find((f) => f.folderId === item.folderId);
-      
+
       if (!folder) {
         folder = {
           folderId: item.folderId,
@@ -279,7 +279,7 @@ export default function SearchPage() {
       folder.itemCount++;
       folder.availableQuantity += item.availableQuantity ?? 0;
       folder.reservedQuantity += item.reservedQuantity ?? 0;
-      
+
       // Pre-sort into grouped vs ungrouped
       if (item.groupName) {
         if (!folder.groupedItems.has(item.groupName)) {
@@ -297,7 +297,7 @@ export default function SearchPage() {
         if (origin) origin.reservedQuantity += item.reservedQuantity ?? 0;
       }
     }
-    
+
     return { groupedResults: Array.from(locationMap.values()), projectFolders, reservedCount };
   }, [results]);
 
@@ -342,7 +342,7 @@ export default function SearchPage() {
             {searchSlot && createPortal(<div className="relative flex items-center">
               <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none z-10" />
               <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search inventory" placeholder="Search inventory" className="pl-9 pr-10"
+                aria-label="Search inventory" placeholder="Search inventory" leadingIconInset className="pr-10"
                 data-testid={phone ? "input-mobile-search" : "input-search"} />
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
@@ -449,17 +449,17 @@ export default function SearchPage() {
                 {category !== "all" && (
                   <Badge variant="secondary" className="gap-1 capitalize">
                     {category}
-                    <button onClick={() => setCategory("all")} aria-label={`Remove category filter: ${category}`}>
+                    <Button surface="remove" type="button" onClick={() => setCategory("all")} aria-label={`Remove category filter: ${category}`}>
                       <X className="w-3 h-3" />
-                    </button>
+                    </Button>
                   </Badge>
                 )}
                 {location !== "all" && (
                   <Badge variant="secondary" wrap>
                     {selectedLocationName || "Location"}
-                    <button onClick={() => setLocation("all")} aria-label={selectedLocationName ? `Remove location filter: ${selectedLocationName}` : "Remove location filter"}>
+                    <Button surface="remove" type="button" onClick={() => setLocation("all")} aria-label={selectedLocationName ? `Remove location filter: ${selectedLocationName}` : "Remove location filter"}>
                       <X className="w-3 h-3" />
-                    </button>
+                    </Button>
                   </Badge>
                 )}
               </div>
@@ -486,10 +486,10 @@ export default function SearchPage() {
                 </p>
                 <ToggleAllGroups keys={groupKeys} groups={groups} />
               </div>
-              
+
               {groupedResults.map((locationGroup) => (
-                <div 
-                  key={locationGroup.locationId} 
+                <div
+                  key={locationGroup.locationId}
                   className="space-y-1"
                   style={phone ? undefined : { contentVisibility: 'auto', containIntrinsicSize: 'auto 200px' }}
                 >
@@ -558,7 +558,7 @@ export default function SearchPage() {
                               onNavigate={navigate}
                             />
                           ))}
-                          
+
                           {/* Render ungrouped items */}
                           {folderGroup.ungroupedItems.map((item) => (
                             <SearchItemRow

@@ -135,7 +135,7 @@ function Timing({ rule, canEdit }: { rule: AutomationRuleView; canEdit: boolean 
         <div className="flex items-end gap-2">
           <FieldStack>
             <Label htmlFor={`days-${rule.key}`} className="text-xs">Days before</Label>
-            <Input id={`days-${rule.key}`} className="h-8 w-20" type="number" min={0} max={60} inputMode="numeric" placeholder={String(t.days ?? '')} value={days} onChange={(e) => setDays(e.target.value)} data-testid={`input-days-${rule.key}`} />
+            <Input id={`days-${rule.key}`} density="compact" className="w-20" type="number" min={0} max={60} inputMode="numeric" placeholder={String(t.days ?? '')} value={days} onChange={(e) => setDays(e.target.value)} data-testid={`input-days-${rule.key}`} />
           </FieldStack>
           <Button size="sm" variant="outline" disabled={!days.trim() || save.isPending} onClick={() => save.mutate()} data-testid={`button-save-days-${rule.key}`}>Save</Button>
         </div>

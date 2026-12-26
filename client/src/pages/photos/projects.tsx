@@ -94,7 +94,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <Input ref={search}
             value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="text" inputMode="search" enterKeyHint="search"
-            className="pl-9 pr-8"
+            leadingIconInset className="pr-8"
             aria-label="Search projects" data-testid="input-project-search"
           />
           {text && <IconButton icon={X} className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded-full"
@@ -106,7 +106,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       } filters={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="h-9 shrink-0 px-2.5" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
+            <Button variant="outline" className="shrink-0 px-2.5" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
               <ArrowUpDown className="size-4 text-ink-muted" /><span className="sm:hidden">{{ name: 'A–Z', recent: 'Recent', count: 'Count' }[sort]}</span><span className="max-sm:hidden">{SORTS.find((s) => s.value === sort)!.label}</span>
             </Button>
           </DropdownMenuTrigger>
@@ -165,7 +165,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       )}
       <div ref={sentinel} aria-hidden className="h-px" />
       {hasNextPage && !loadingDirectory && (
-        <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} data-testid="button-more-projects">{list.isFetchingNextPage ? 'Loading…' : 'More projects'}</Button></div>
+        <div className="mt-3 text-center"><Button variant="ghost" size="sm" tone="brand" onClick={() => list.fetchNextPage()} disabled={list.isFetchingNextPage} data-testid="button-more-projects">{list.isFetchingNextPage ? 'Loading…' : 'More projects'}</Button></div>
       )}
     </div>
   );
@@ -238,15 +238,15 @@ function OriginalProjectPicker({ projects, selected, onChange }: {
       <PopoverAnchor asChild>
         <div className="mb-3 flex max-w-md items-center gap-1">
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" data-testid="original-project-picker" className="min-h-11 min-w-0 flex-1 text-left">
+            <Button type="button" variant="outline" data-testid="original-project-picker" className="min-w-0 flex-1 text-left">
               <Folder className="text-brand" />
               <span className="min-w-0 flex-1 truncate">{selected?.name ?? 'Original project'}</span>
               <span className="max-w-[35%] truncate text-xs tabular-nums text-ink-muted">{selected ? '#' + selected.id : options.length}</span>
               <ChevronRight className="rotate-90 text-ink-muted" />
             </Button>
           </PopoverTrigger>
-          {selected && <Button type="button" variant="ghost" size="icon" aria-label="Clear original project" data-testid="clear-original-project"
-            onClick={() => onChange(null)} className="size-11 shrink-0 text-ink-muted"><X /></Button>}
+          {selected && <Button type="button" variant="ghost" size="row" aria-label="Clear original project" data-testid="clear-original-project"
+            onClick={() => onChange(null)} iconOnly="always" tone="muted"><X /></Button>}
         </div>
       </PopoverAnchor>
       <PopoverContent align="start" collisionPadding={12} className="w-[var(--radix-popover-trigger-width)] max-w-[calc(100vw-24px)] p-1">
@@ -303,12 +303,12 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
         </div>
         <div className="flex shrink-0 items-center gap-2 max-sm:w-full empty:hidden">
           {p.kind === 'job' && (
-            <Button asChild variant="outline" className="min-h-10">
+            <Button asChild variant="outline">
               <Link href={`/projects/${p.id}?tab=photos`} title="Open the job" aria-label="Open the job" data-testid="link-project-job"><ExternalLink /> Open job</Link>
             </Button>
           )}
           {zip && p.count > 0 && p.count <= 500 && (
-            <Button asChild variant="outline" className="min-h-10">
+            <Button asChild variant="outline">
               <a href={zip} download title="Download every photo (zip)" aria-label="Download every photo" data-testid="button-project-zip"><Download /> Download ZIP</a>
             </Button>
           )}

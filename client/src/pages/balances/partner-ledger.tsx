@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { format, parseISO } from 'date-fns';
@@ -61,7 +62,7 @@ export function OrderConfirmations({ ledger }: { ledger: Ledger }) {
       <p className="px-3.5 pb-3 text-xs text-ink-muted">Only invoiced purchases affect the estimated balance. Order confirmations are listed here for reference.</p>
       {orders.length > 0 && (
         <div className="max-h-80 overflow-auto rounded-b-xl">
-          <table className="w-full table-fixed text-left text-xs sm:text-sm" aria-label="Partner Store order confirmations">
+          <Table layout="embedded" density="responsive" className="table-fixed text-left" aria-label="Partner Store order confirmations">
             <thead className="sticky top-0 bg-surface-sunk text-ink-muted">
               <tr>
                 <th scope="col" className="w-[37%] py-2 pl-3.5 pr-1 font-medium">Order / date</th>
@@ -86,7 +87,7 @@ export function OrderConfirmations({ ledger }: { ledger: Ledger }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
     </details>

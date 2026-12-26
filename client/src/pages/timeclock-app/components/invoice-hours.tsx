@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from "react";
 import { FileUp, X } from "lucide-react";
 import type { Project } from "@shared/schema/timeclock";
@@ -5,7 +7,7 @@ import { IconButton } from "@/components/ds/icon-button";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass } from "@/components/ui/kit-styles";
 import {
   Dialog,
   DialogContent,
@@ -223,9 +225,9 @@ export function InvoiceHours({
             <div className="grid min-w-0 grid-cols-2 gap-2">
               <label className={fieldLabelClass}>
                 <span>Subcontractor</span>
-                <select
+                <ChoiceField
                   data-testid="invoice-worker"
-                  className={nativeSelectClass + " w-full"}
+                  className="w-full"
                   value={userId}
                   disabled={!!rows.length}
                   onChange={(e) => setUserId(e.target.value)}
@@ -236,7 +238,7 @@ export function InvoiceHours({
                       {workerName(w)}
                     </option>
                   ))}
-                </select>
+                </ChoiceField>
               </label>
               <label className={fieldLabelClass}>
                 <span>Invoice reference</span>
@@ -262,10 +264,10 @@ export function InvoiceHours({
                   <span className="text-xs text-muted-foreground">
                     Text PDF, XLSX, CSV, TSV or TXT · up to 10 MB
                   </span>
-                  <input
+                  <Input
                     aria-label="Invoice file"
                     data-testid="invoice-file"
-                    className="absolute inset-0 w-full cursor-pointer opacity-0"
+                    variant="picker-overlay"
                     disabled={!worker}
                     type="file"
                     accept=".pdf,.xlsx,.csv,.txt,.tsv"
@@ -345,7 +347,7 @@ export function InvoiceHours({
                       </strong>
                       <IconButton
                         icon={X}
-                        className="size-7 max-md:size-[34px] [&_svg]:size-4"
+                        className="md:-my-0.5"
                         aria-label={"Remove " + row.date}
                         onClick={() => {
                           setRows(rows.filter((_, j) => i !== j));
@@ -414,9 +416,8 @@ export function InvoiceHours({
                   </section>
                 ))}
                 <label className="flex items-start gap-2">
-                  <input
-                    className="mt-0.5 size-4 shrink-0"
-                    type="checkbox"
+                  <Checkbox
+                    className="mt-0.5"
                     checked={reviewed}
                     onChange={(e) => setReviewed(e.target.checked)}
                   />

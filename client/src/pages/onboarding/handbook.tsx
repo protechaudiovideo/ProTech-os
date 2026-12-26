@@ -25,7 +25,7 @@ export function HandbookButton({ manage = false }: { manage?: boolean }) {
   const [topic, setTopic] = useState<ProcedureTopic | null>(null);
   return (
     <>
-      <Button variant="outline" className="min-h-11" onClick={() => { setTopic(null); setOpen(true); }} data-testid="open-handbook">
+      <Button variant="outline" onClick={() => { setTopic(null); setOpen(true); }} data-testid="open-handbook">
         <BookOpen /> Handbook
       </Button>
       {open && <BottomSheet open onOpenChange={setOpen} title={topic ? procedureTitles[topic] : 'Team handbook'}
@@ -61,7 +61,7 @@ function HandbookProcedure({ topic, manage }: { topic: ProcedureTopic; manage: b
   if (query.isFetching || query.isPending) return <Loading />;
   if (query.isError || !query.data) return (
     <div role="alert"><p>We couldn’t check the handbook. Ask the owner before proceeding.</p>
-      <Button variant="outline" className="mt-2 min-h-11" onClick={refresh}>Try again</Button></div>
+      <Button variant="outline" className="mt-2" onClick={refresh}>Try again</Button></div>
   );
   const { procedure: p, review } = query.data;
   const candidate = review?.candidate;
@@ -87,16 +87,16 @@ function HandbookProcedure({ topic, manage }: { topic: ProcedureTopic; manage: b
           ? 'Staff and assistants can read this exact wording until the source changes or you withdraw approval.'
           : 'Staff and assistants will lose access through ProTech OS. The original page stays in Notion.'}</p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="min-h-11" onClick={() => setConfirm(null)} disabled={decide.isPending}>Cancel</Button>
-          <Button className="min-h-11" onClick={() => decide.mutate(confirm)} disabled={decide.isPending}>
+          <Button variant="outline" onClick={() => setConfirm(null)} disabled={decide.isPending}>Cancel</Button>
+          <Button onClick={() => decide.mutate(confirm)} disabled={decide.isPending}>
             {confirm.action === 'approve' ? 'Confirm approval' : 'Confirm withdrawal'}
           </Button>
         </div>
       </> : <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className="min-h-11" onClick={refresh}>Check again</Button>
-        {review?.canWithdraw && review.decisionId && <Button variant="outline" className="min-h-11"
+        <Button variant="outline" onClick={refresh}>Check again</Button>
+        {review?.canWithdraw && review.decisionId && <Button variant="outline"
           onClick={() => setConfirm({ action: 'withdraw', decisionId: review.decisionId! })}>Withdraw approval</Button>}
-        {review && candidate && <Button className="min-h-11"
+        {review && candidate && <Button
           onClick={() => setConfirm({ action: 'approve', revision: candidate.revision, decisionId: review.decisionId })}>Approve procedure</Button>}
       </div>}
     </div>

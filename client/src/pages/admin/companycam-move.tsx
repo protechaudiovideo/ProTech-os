@@ -2,6 +2,7 @@
 // ProTech OS. Dry run first (counts, size, how projects match customers), settle the review list, then Import; the
 // page keeps a running import moving while it is open and the server's every-minute job does the rest. CompanyCam is
 // only read; nothing is deleted there or here.
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -490,13 +491,14 @@ function PickDialog({ project, onClose, onChanged }: { project: ProjectRow; onCl
           ))}
         </ul>
         {chosen && (
-          <fieldset className="space-y-1 text-sm" data-testid="fieldset-companycam-job">
-            <legend className="mb-1 font-medium">Job (optional)</legend>
-            <label className="flex min-h-10 items-center gap-2"><input type="radio" name="cc-job" checked={jobId === null} onChange={() => setJobId(null)} /> No job: on the customer</label>
+          <RadioGroup name="cc-job" aria-label="Job (optional)" className="gap-1" data-testid="fieldset-companycam-job"
+            value={jobId ?? ''} onValueChange={next => setJobId(next || null)}>
+            <span className="text-sm font-medium">Job (optional)</span>
+            <label className="flex min-h-10 items-center gap-2 text-sm"><RadioGroupItem value="" /> No job: on the customer</label>
             {chosen.jobs.map((j) => (
-              <label key={j.id} className="flex min-h-10 items-center gap-2"><input type="radio" name="cc-job" checked={jobId === j.id} onChange={() => setJobId(j.id)} /> {j.name}</label>
+              <label key={j.id} className="flex min-h-10 items-center gap-2 text-sm"><RadioGroupItem value={j.id} /> {j.name}</label>
             ))}
-          </fieldset>
+          </RadioGroup>
         )}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>Cancel</Button>

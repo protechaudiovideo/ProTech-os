@@ -21,7 +21,7 @@ import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
-import { Card } from './light-card';
+import { Card } from '@/components/ui/card';
 import { dateTime } from './common';
 import { inquiryApi, inquiryPage, useInquiryRefresh, useInquiryStatus } from './intake-status';
 
@@ -106,7 +106,6 @@ function Setup({ source, close }: { source: InquirySource; close: () => void }) 
           <div className="space-y-2">
             <Button
               variant="secondary"
-              className="min-h-11"
               disabled={busy || missing}
               onClick={() => preview.mutate()}
             >
@@ -171,7 +170,7 @@ export function InquirySources() {
         title="Inquiry sources"
         description="Check the original inbox or call log when a source is off, unverified or overdue."
         actions={
-          <Button asChild variant="secondary" className="min-h-11">
+          <Button asChild variant="secondary">
             <Link href={inquiryPage + 'all'}>All inquiries</Link>
           </Button>
         }
@@ -181,7 +180,7 @@ export function InquirySources() {
       ) : !q.data ? (
         <p role="status">Checking sources…</p>
       ) : (
-        <Card>
+        <Card density="compact">
           <ul className="divide-y divide-line">
             {q.data.sources.map((source) => {
               const { channel, lastSuccessAt, lastReceivedAt } = source;
@@ -213,7 +212,6 @@ export function InquirySources() {
                   {user?.isAdmin && (
                     <Button
                       variant="secondary"
-                      className="min-h-11"
                       onClick={() => setSelected(source)}
                       aria-label={(source.enabled ? 'Manage ' : 'Set up ') + channelLabel[channel]}
                     >

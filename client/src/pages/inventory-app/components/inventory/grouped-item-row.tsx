@@ -119,7 +119,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         apiRequest("PATCH", `/api/items/${item.id}`, { groupName: null, groupId: null })
       );
       await Promise.all(updates);
-      
+
       // Then delete the folder group record if we have the ID
       if (groupId) {
         await apiRequest("DELETE", `/api/folder-groups/${groupId}`);
@@ -142,16 +142,16 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     mutationFn: async ({ draggedId, targetId }: { draggedId: string; targetId: string }) => {
       const draggedIndex = safeItems.findIndex(i => i.id === draggedId);
       const targetIndex = safeItems.findIndex(i => i.id === targetId);
-      
+
       if (draggedIndex === -1 || targetIndex === -1) return;
-      
+
       // Calculate new order - reorder items within the group
       const newItems = [...safeItems];
       const [removed] = newItems.splice(draggedIndex, 1);
       newItems.splice(targetIndex, 0, removed);
-      
+
       // Update sortOrder for all affected items
-      const updates = newItems.map((item, index) => 
+      const updates = newItems.map((item, index) =>
         apiRequest("PATCH", `/api/items/${item.id}`, { sortOrder: index })
       );
       await Promise.all(updates);
@@ -292,13 +292,13 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             onDragEnd={() => onGroupDragEnd?.()}
             className="cursor-grab active:cursor-grabbing"
           >
-            <GripVertical 
-              className="w-4 h-4 text-muted-foreground" 
+            <GripVertical
+              className="w-4 h-4 text-muted-foreground"
               data-testid={`drag-handle-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
             />
           </div>
         </div>
-        <button
+        <Button surface="item" type="button"
           aria-expanded={expanded}
           onClick={onToggle}
           className="flex min-h-10 items-center gap-2 max-md:gap-1 flex-1 text-left min-w-0"
@@ -314,7 +314,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             {groupName}
           </span>
           <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{itemCount}</span>
-        </button>
+        </Button>
 
         {/* Menu button - CSS transition for better performance */}
         <div
@@ -346,7 +346,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setDeleteOpen(true)}
-                className="text-destructive"
+                tone="destructive"
                 data-testid={`button-delete-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
               >
                 <Trash2 className="w-4 h-4 mr-2" />
@@ -361,8 +361,8 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
         <div data-inventory-group={groupName} hidden={!expanded} className="ml-6 border-l border-border/60 pl-1 max-md:ml-3 max-md:pl-0">
           {safeItems.map((item) => (
             <div key={item.id}>
-              <ItemRow 
-                item={item} 
+              <ItemRow
+                item={item}
                 onEdit={onEdit}
                 onLocate={onItemClick ? () => onItemClick(item) : undefined}
                 onDuplicate={onDuplicate}

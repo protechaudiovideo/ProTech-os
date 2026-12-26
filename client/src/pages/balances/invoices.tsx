@@ -85,11 +85,11 @@ function MobileSortBar({ sortKey, sortDir, onSort }: { sortKey: SortKey; sortDir
 function SortHeader({ label, active, dir, onClick, className, testId }: { label: string; active: boolean; dir: SortDir; onClick: () => void; className?: string; testId: string }) {
   return (
     <th className={cn('px-3 py-2 text-left text-xs font-semibold text-muted-foreground', className)}>
-      <button type="button" onClick={onClick} data-testid={testId} className={cn('inline-flex items-center gap-1 transition-colors hover:text-foreground', active && 'text-foreground')}>
+      <Button surface="sort" type="button" onClick={onClick} data-testid={testId} className={cn(active && 'text-foreground')}>
         {label}
         <ArrowUpDown className={cn('h-3 w-3', active ? 'opacity-100' : 'opacity-40')} />
         {active && <span className="text-[10px]">{dir === 'asc' ? '↑' : '↓'}</span>}
-      </button>
+      </Button>
     </th>
   );
 }

@@ -15,6 +15,7 @@
 //    the safe areas padded; the list scrolls; account controls and search stay pinned.
 //  - No slide with reduced motion (the panel still follows the finger while it is dragged).
 // Desktop keeps the left sidebar (AppShell.tsx).
+import { Button } from '@/components/ui/button';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
@@ -371,12 +372,12 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
           <Link href="/" onClick={() => onOpenChange(false)} aria-label="ProTech home">
             <BrandLogo className="h-9" />
           </Link>
-          <button
+          <Button surface="rail-icon"
             type="button" aria-label="Close menu" onClick={() => onOpenChange(false)}
-            className="os-drawer-close flex size-11 items-center justify-center rounded-full text-ink-muted"
+            className="os-drawer-close"
           >
             <PanelLeftClose aria-hidden className="size-5" />
-          </button>
+          </Button>
         </div>
         <div className="os-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-4" data-testid="apps-panel-list">
           <AppDirectory variant="panel" onPick={() => onOpenChange(false)} />
@@ -393,15 +394,15 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
             </div>
             {canSearch && <DrawerCrmSearch onPick={() => onOpenChange(false)} />}
             <SidebarSettings />
-            <button
+            <Button surface="rail-icon"
               type="button"
               onClick={signOut}
               aria-label="Sign out"
-              className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand"
+
               data-testid="panel-sign-out"
             >
               <LogOut className="size-5" aria-hidden />
-            </button>
+            </Button>
           </div>
           <div className="drawer-credit md:hidden pointer-events-none absolute inset-x-0 bottom-0 text-center text-ink-muted">
             <small>© 2026 ProTech Audio &amp; Video</small>

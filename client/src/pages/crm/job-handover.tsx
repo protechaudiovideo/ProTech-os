@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -13,8 +14,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
-import { errorText, longDay, nativeSelect } from '../money/common';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { errorText, longDay } from '../money/common';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { JobProfitReview } from './job-profit';
 
 type Kind = HandoverEvent['kind'];
@@ -102,19 +103,19 @@ function EvidenceDialog({ view, edit: { kind, item, recovery }, close }: EditorP
           </FieldStack>}
           {kind === 'punch' && !recovery && !view.handoverOn && <FieldStack>
             <Label htmlFor="punch-severity">Effect on the client</Label>
-            <select id="punch-severity" className={nativeSelect + ' min-w-0 max-w-full'} disabled={item?.blocking}
+            <ChoiceField id="punch-severity" className="w-full max-w-full" disabled={item?.blocking}
               value={blocking ? 'blocking' : 'minor'} onChange={e => setBlocking(e.target.value === 'blocking')}>
               <option value="minor">Minor adjustment</option>
               <option value="blocking">Prevents normal use</option>
-            </select>
+            </ChoiceField>
             <p className="text-small text-ink-muted">{blocking ? 'Handover waits for a successful repair and retest.' : 'The client can use the system while this stays open.'}</p>
           </FieldStack>}
           {assignment && <FieldStack>
             <Label htmlFor="punch-owner">Return owner</Label>
-            <select className={nativeSelect + ' min-w-0 max-w-full'} id="punch-owner" required value={person} onChange={e => setPerson(e.target.value)}>
+            <ChoiceField className="w-full max-w-full" id="punch-owner" required value={person} onChange={e => setPerson(e.target.value)}>
               <option value="">Choose a team member</option>
               {view.people.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}
-            </select>
+            </ChoiceField>
           </FieldStack>}
           {kind !== 'debrief' && <FieldStack>
             <Label htmlFor="handover-on">{assignment ? 'Return date' : 'Date completed'}</Label>
@@ -155,7 +156,7 @@ export function JobHandover({ jobId }: { jobId: string }) {
   const query = useQuery<HandoverView>({ queryKey: ['/api/money/jobs/' + jobId + '/handover'], staleTime: 0, gcTime: 0 });
   const [edit, setEdit] = useState<Edit | null>(null);
   const [profit, setProfit] = useState(false);
-  if (query.isError) return <Card className="p-4 text-sm"><p role="alert">{errorText(query.error)}</p>
+  if (query.isError) return <Card density="compact" className="p-4 text-sm"><p role="alert">{errorText(query.error)}</p>
     <Button variant="outline" onClick={() => void query.refetch()}>Try again</Button></Card>;
   const view = query.data;
   if (!view) return <p className="text-sm text-ink-muted">Loading handover…</p>;
@@ -163,14 +164,14 @@ export function JobHandover({ jobId }: { jobId: string }) {
   const done = view.punch.filter(item => item.resolvedOn);
   const held = open.some(item => item.blocking);
   const needsReview = !!view.handoverOn && !!view.blockers.length;
-  const editProof = (kind: Kind, saved: boolean) => <Button variant="outline" size="sm" className="min-h-11"
+  const editProof = (kind: Kind, saved: boolean) => <Button variant="outline"
     aria-label={(saved ? 'Edit ' : 'Record ') + labels[kind].toLowerCase()} onClick={() => setEdit({ kind })}>
     {saved ? 'Edit' : 'Record'}
   </Button>;
   const note = (date: string | null, text: string | null) => date ? longDay(date) + ' · ' + text : 'Awaiting confirmation';
   return (
     <>
-      <Card data-testid="job-handover" className="text-sm [overflow-wrap:anywhere]">
+      <Card density="compact" data-testid="job-handover" className="text-sm [overflow-wrap:anywhere]">
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>Client handover</CardTitle>
@@ -193,7 +194,7 @@ export function JobHandover({ jobId }: { jobId: string }) {
               {!view.handoverOn && view.access.submit && editProof('training', !!view.trainedOn)}
             </Proof>
             <Proof label="Technical acceptance" detail={view.commissioned == null ? 'No room checks linked' : view.commissioned ? 'Quality approved' : 'Review the room checks'} done={view.commissioned === true}>
-              <Button asChild size="sm" variant="ghost" className="min-h-11"><Link href={'/projects/' + jobId + '?tab=readiness'}>Review</Link></Button>
+              <Button asChild variant="ghost"><Link href={'/projects/' + jobId + '?tab=readiness'}>Review</Link></Button>
             </Proof>
             {view.access.service && <Proof label="Support contact" detail={note(view.supportOn, view.supportOwner)} done={!!view.supportOn}>
               {view.access.transfer && editProof('support', !!view.supportOn)}
@@ -204,21 +205,21 @@ export function JobHandover({ jobId }: { jobId: string }) {
             <ul className="list-disc space-y-1 pb-2 pl-5">{view.blockers.map(b => <li key={b}>{b}</li>)}</ul>
           </details>}
           {view.access.submit && !view.handoverOn && <div className="mt-2 flex flex-wrap gap-2">
-            {view.access.transfer && <Button className="min-h-11 max-sm:w-full" variant="secondary"
+            {view.access.transfer && <Button className="max-sm:w-full" variant="secondary"
               disabled={!!view.blockers.length} onClick={() => setEdit({ kind: 'handover' })}>Record handover</Button>}
-            {!held && <Button className="min-h-11 max-sm:w-full" variant="outline"
+            {!held && <Button className="max-sm:w-full" variant="outline"
               onClick={() => setEdit({ kind: 'punch', recovery: true })}>Report unusable system</Button>}
           </div>}
           {needsReview && <p className="mt-2 text-warn">Review the current evidence. {view.blockers.join(' ')}</p>}
-          {needsReview && view.access.transfer && <Button className="mt-2 min-h-11" size="sm" variant="outline"
+          {needsReview && view.access.transfer && <Button className="mt-2" variant="outline"
             onClick={() => setEdit({ kind: 'reopen' })}>Correct handover</Button>}
         </CardContent>
       </Card>
 
-      <Card data-testid="handover-punch" className="text-sm [overflow-wrap:anywhere]">
+      <Card density="compact" data-testid="handover-punch" className="text-sm [overflow-wrap:anywhere]">
         <CardHeader><div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2"><ListChecks className="size-4" />Punch list{open.length ? ' · ' + open.length + ' open' : ''}</CardTitle>
-          {view.access.submit && <Button variant="outline" size="sm" className="min-h-11" onClick={() => setEdit({ kind: 'punch' })}><Plus />Add item</Button>}
+          {view.access.submit && <Button variant="outline" onClick={() => setEdit({ kind: 'punch' })}><Plus />Add item</Button>}
         </div></CardHeader>
         <CardContent>
           {!open.length && <p className="text-small text-ink-muted">{view.punchCompleteOn ? 'Completed ' + longDay(view.punchCompleteOn)
@@ -233,8 +234,8 @@ export function JobHandover({ jobId }: { jobId: string }) {
                 <p className="mt-1 text-small text-ink-muted">{item.owner} · {item.dueDate < view.today ? 'Overdue since ' : 'Return '}{longDay(item.dueDate)}</p>
               </div>
               <div className="flex gap-2">
-                {view.access.manager && <Button variant="ghost" className="min-h-11" size="sm" onClick={() => setEdit({ kind: 'punch', item })}>Edit</Button>}
-                {(view.access.manager || view.access.userId === item.ownerId) && <Button variant="outline" className="min-h-11" size="sm"
+                {view.access.manager && <Button variant="ghost" onClick={() => setEdit({ kind: 'punch', item })}>Edit</Button>}
+                {(view.access.manager || view.access.userId === item.ownerId) && <Button variant="outline"
                   onClick={() => setEdit({ kind: 'resolve', item })}>Resolve</Button>}
               </div>
             </div>)}
@@ -243,12 +244,12 @@ export function JobHandover({ jobId }: { jobId: string }) {
             <summary className="min-h-11 cursor-pointer py-3 text-small text-brand">Resolved ({done.length})</summary>
             {done.map(item => <p key={item.id} className="pb-2 text-small">{item.action} · {item.resolution} · {item.resolvedBy} · {longDay(item.resolvedOn)}</p>)}
           </details>}
-          {view.handoverOn && !view.punchCompleteOn && !open.length && view.access.manager && <Button className="mt-2 min-h-11"
-            disabled={needsReview} variant="outline" size="sm" onClick={() => setEdit({ kind: 'punch_complete' })}>Finish punch work</Button>}
+          {view.handoverOn && !view.punchCompleteOn && !open.length && view.access.manager && <Button className="mt-2"
+            disabled={needsReview} variant="outline" onClick={() => setEdit({ kind: 'punch_complete' })}>Finish punch work</Button>}
         </CardContent>
       </Card>
 
-      <Card className="text-sm [overflow-wrap:anywhere]">
+      <Card density="compact" className="text-sm [overflow-wrap:anywhere]">
         <CardContent className="divide-y divide-line pb-0">
           <div className="flex items-center gap-2 py-3">
             <div className="min-w-0 flex-1">
@@ -260,10 +261,10 @@ export function JobHandover({ jobId }: { jobId: string }) {
           {!!view.history.length && <details>
             <summary className="min-h-11 cursor-pointer py-3 text-small text-brand">Recent activity</summary>
             {view.history.map(row => <p key={row.revision} className="pb-2 text-small">{labels[row.event]} · {row.who}{row.bot ? ' (agent)' : ''} · {longDay(row.at)}</p>)}
-            {view.handoverOn && !needsReview && view.access.transfer && <Button className="mb-2 min-h-11" size="sm" variant="outline" onClick={() => setEdit({ kind: 'reopen' })}>Correct handover</Button>}
+            {view.handoverOn && !needsReview && view.access.transfer && <Button className="mb-2" variant="outline" onClick={() => setEdit({ kind: 'reopen' })}>Correct handover</Button>}
           </details>}
           {view.access.owner && <div className="py-2">
-            <Button variant="outline" className="min-h-11 whitespace-normal" onClick={() => setProfit(true)}><LockKeyhole />Review job profit</Button>
+            <Button variant="outline" className="whitespace-normal" onClick={() => setProfit(true)}><LockKeyhole />Review job profit</Button>
           </div>}
         </CardContent>
       </Card>

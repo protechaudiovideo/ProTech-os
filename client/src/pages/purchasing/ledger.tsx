@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { useEffect, useState } from 'react';
@@ -10,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
 import { get, post } from '@/lib/api';
-import { Pad, Section, rows, pillSelect } from '../clean-kit';
+import { Pad, Section, rows } from '../clean-kit';
 import { Chip, day, errorText, PurchasingTabs, useMeta } from './common';
 import { NewDraft } from './native-returns';
 
@@ -192,10 +193,10 @@ export function LedgerPage() {
     <PageTools
       search={<PageSearch aria-label="Search ledger" placeholder="Search ledger" value={query} onChange={e => setQuery(e.target.value)} />}
       action={data?.canImport && <Button variant="secondary" size="sm" onClick={() => setImporting(true)} data-testid="ledger-import"><FileUp /><span>Import CSV</span></Button>}
-      filters={<select aria-label="Record type" className={pillSelect + ' max-w-32'} value={kind} onChange={e => { setKind(e.target.value); setOffset(0); }}>
+      filters={<ChoiceField aria-label="Record type" density="compact" className="max-w-32" value={kind} onChange={e => { setKind(e.target.value); setOffset(0); }}>
         <option value="">All types</option>
         {Object.entries(kinds).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-      </select>}
+      </ChoiceField>}
     />
     {data?.canImport && <MailSettings data={data} />}
     {error ? <LoadError label="order history" error={error} retry={() => void refetch()} /> : !data ? <p role="status">Loading ledger…</p> :

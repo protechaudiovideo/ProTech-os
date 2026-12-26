@@ -148,7 +148,7 @@ export function SettingsHub() {
       <div className="relative flex min-w-0 flex-1 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
         <Input ref={searchField} type="search" variant="embedded" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings"
-          value={search} onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"/>
+          value={search} onChange={e => setSearch(e.target.value)} leadingIconInset className="min-w-0 pr-9 [&::-webkit-search-cancel-button]:hidden"/>
         {search && <Button type="button" variant="ghost" size="icon" tabIndex={0} aria-label="Clear search"
           className="absolute right-0 focus-visible:-outline-offset-3!"
           onClick={() => { setSearch(''); searchField.current?.focus({ preventScroll: true }); }}>

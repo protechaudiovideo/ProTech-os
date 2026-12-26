@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { ApiError, post } from '@/lib/api';
 import { Pad, Section } from '../clean-kit';
-import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
+import { Chip, longDay, todayYmd, useAct } from '../money/common';
 import { ServiceTabs, serviceForm } from './common';
 
 export function CheckIns({ id }: { id?: string }) {
@@ -120,8 +121,8 @@ function Call({ call }: { call: ServiceCheckIn }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <FieldStack>
             <Label htmlFor={key}>What happened?</Label>
-            <select
-              className={nativeSelect}
+            <ChoiceField
+              className="w-full"
               id={key}
               value={choice}
               onChange={(e) => {
@@ -134,7 +135,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
               <option value="no_answer">No answer</option>
               <option value="call_later">Call later</option>
               <option value="already_spoke">Already spoke recently</option>
-            </select>
+            </ChoiceField>
           </FieldStack>
           {retry && (
             <FieldStack>

@@ -173,7 +173,7 @@ export default function Dashboard() {
               placeholder={isMobile ? "Search" : "Search projects..."}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9 h-9"
+              leadingIconInset
               data-testid="input-search-projects"
             />
           </div>
@@ -457,10 +457,10 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
           <div className={cn("absolute right-0.5 top-0.5 sm:right-1 sm:top-1", !tiled && "md:top-1/2 md:-translate-y-1/2")}>
             <DropdownMenuTrigger asChild>
               <Button
-                size="icon"
+                size="lg"
                 variant="ghost"
                 aria-label={`Actions for ${title}${label ? `, ${label}` : ""}`}
-                className="size-10 text-muted-foreground"
+                iconOnly="always" tone="muted"
                 data-testid={`button-project-menu-${project.id}`}
               >
                 <MoreHorizontal className="h-4 w-4" />
@@ -507,7 +507,7 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
             )}
             <DropdownMenuItem
               onSelect={() => setDeleteDialogOpen(true)}
-              className="mt-1 border-t pt-2 text-destructive focus:text-destructive"
+              tone="destructive" className="mt-1 border-t pt-2"
               data-testid={`menu-delete-${project.id}`}
             >
               <Trash2 className="h-4 w-4 mr-2" />

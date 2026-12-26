@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -12,7 +13,6 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { useToast } from '@/hooks/use-toast';
 import { dateTime, money, useDebounced, type CustomerRow, type Paged } from './common';
@@ -112,9 +112,9 @@ function RouteInquiry({
         <p className="text-body text-ink-muted">{item.reason}</p>
         <FieldStack>
           <Label htmlFor="inquiry-decision">Next step</Label>
-          <select
+          <ChoiceField
             id="inquiry-decision"
-            className={nativeSelectClass + ' w-full'}
+            className="w-full"
             value={decision}
             onChange={(e) => {
               setDecision(e.target.value as typeof decision);
@@ -127,7 +127,7 @@ function RouteInquiry({
             <option value="project">File with an active project</option>
             {item.canService && <option value="service">Route to Service</option>}
             <option value="not_inquiry">Not an inquiry</option>
-          </select>
+          </ChoiceField>
           {decision === 'service' && (
             <p className="text-small text-ink-muted">Service reuses a matching open ticket or creates a new one.</p>
           )}
@@ -145,9 +145,9 @@ function RouteInquiry({
             <>
               <FieldStack>
                 <Label htmlFor="inquiry-person">Contact</Label>
-                <select
+                <ChoiceField
                   id="inquiry-person"
-                  className={nativeSelectClass + ' w-full'}
+                  className="w-full"
                   value={personId}
                   onChange={(e) => pick(e.target.value)}
                 >
@@ -158,7 +158,7 @@ function RouteInquiry({
                       {[c.name, c.email, formatPhone(c.phone)].filter(Boolean).join(' · ')}
                     </option>
                   ))}
-                </select>
+                </ChoiceField>
                 {person && (
                   <p className="text-small text-ink-muted">
                     {[person.name, person.email, formatPhone(person.phone)].filter(Boolean).join(' · ')}
@@ -216,8 +216,8 @@ function RouteInquiry({
               {decision === 'attach' && person && (
                 <FieldStack>
                   <Label htmlFor="inquiry-lead">Open lead</Label>
-                  <select
-                    className={nativeSelectClass + ' w-full'}
+                  <ChoiceField
+                    className="w-full"
                     id="inquiry-lead"
                     value={leadId}
                     onChange={(e) => setLeadId(e.target.value)}
@@ -230,14 +230,14 @@ function RouteInquiry({
                           .join(' · ')}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </FieldStack>
               )}
               {decision === 'project' && person && (
                 <FieldStack>
                   <Label htmlFor="inquiry-project">Active project</Label>
-                  <select
-                    className={nativeSelectClass + ' w-full'}
+                  <ChoiceField
+                    className="w-full"
                     id="inquiry-project"
                     value={projectId}
                     onChange={(e) => setProjectId(e.target.value)}
@@ -252,14 +252,14 @@ function RouteInquiry({
                           .join(' · ')}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </FieldStack>
               )}
               {decision !== 'attach' && decision !== 'project' && person && person.properties.length > 0 && (
                 <FieldStack>
                   <Label htmlFor="inquiry-site">Property</Label>
-                  <select
-                    className={nativeSelectClass + ' w-full'}
+                  <ChoiceField
+                    className="w-full"
                     id="inquiry-site"
                     value={propertyId}
                     onChange={(e) => setPropertyId(e.target.value)}
@@ -274,7 +274,7 @@ function RouteInquiry({
                         {p.address}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </FieldStack>
               )}
             </>
@@ -286,7 +286,7 @@ function RouteInquiry({
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <Button className="h-11" disabled={!valid || save.isPending || loading} onClick={() => save.mutate()}>
+          <Button size="row" disabled={!valid || save.isPending || loading} onClick={() => save.mutate()}>
             {save.isPending
               ? 'Saving…'
               : decision === 'service'
@@ -295,7 +295,7 @@ function RouteInquiry({
                   ? 'Create lead'
                   : 'Save decision'}
           </Button>
-          <Button variant="outline" className="h-11" disabled={save.isPending} onClick={() => void refresh()}>
+          <Button variant="outline" size="row" disabled={save.isPending} onClick={() => void refresh()}>
             Refresh
           </Button>
         </div>
@@ -363,31 +363,31 @@ export function InquiryOriginal({ id }: { id: string }) {
             {item.state !== 'review' && <p className="text-small text-ink-muted">{item.reason}</p>}
             <div className="flex flex-wrap gap-2">
               {f.phone && (
-                <Button asChild variant="secondary" className="min-h-11">
+                <Button asChild variant="secondary">
                   <a href={justCallHref(f.phone)}>
                     <Phone /> Call
                   </a>
                 </Button>
               )}
               {item.originalUrl && (
-                <Button asChild variant="secondary" className="min-h-11">
+                <Button asChild variant="secondary">
                   <a href={item.originalUrl} target="_blank" rel="noreferrer">
                     Open Gmail <ExternalLink />
                   </a>
                 </Button>
               )}
               {item.customerId && (
-                <Button asChild variant="outline" className="min-h-11">
+                <Button asChild variant="outline">
                   <Link href={'/customers/' + item.customerId}>Contact</Link>
                 </Button>
               )}
               {item.projectId && (
-                <Button asChild variant="outline" className="min-h-11">
+                <Button asChild variant="outline">
                   <Link href={'/projects/' + item.projectId}>Project</Link>
                 </Button>
               )}
               {item.ticketId && (
-                <Button asChild variant="outline" className="min-h-11">
+                <Button asChild variant="outline">
                   <Link href={'/service/tickets/' + item.ticketId}>Service ticket</Link>
                 </Button>
               )}

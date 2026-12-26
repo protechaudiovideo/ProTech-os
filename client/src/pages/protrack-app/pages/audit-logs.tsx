@@ -331,7 +331,7 @@ function ActivityLog({ adminId }: { adminId?: string }) {
 
         <PageTools search={<div className="relative flex w-full min-w-0 items-center">
           <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-          <Input type="search" aria-label="Search activity log" placeholder="Search activity" className="pl-9"
+          <Input type="search" aria-label="Search activity log" placeholder="Search activity" leadingIconInset
             value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-logs" />
         </div>} />
 
@@ -339,18 +339,18 @@ function ActivityLog({ adminId }: { adminId?: string }) {
         <Card className="mb-4">
           <CardContent className="space-y-3 p-3 sm:p-5">
             <div className="flex items-center justify-between">
-              <button type="button" aria-expanded={filtersOpen} aria-controls="activity-filters"
+              <Button surface="cell" type="button" aria-expanded={filtersOpen} aria-controls="activity-filters"
                 className="flex min-h-10 items-center gap-2 text-sm font-medium text-primary sm:hidden"
                 onClick={() => setFiltersOpen(v => !v)}>
                 <Filter className="size-4" /> {filtersOpen ? "Hide filters" : "Filters"}
                 {hasActiveFilters && <span className="text-xs">Active</span>}
-              </button>
+              </Button>
               <span className="hidden text-sm font-medium sm:block">Filters</span>
               {hasActiveFilters && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="gap-1 h-8"
+                  className="gap-1"
                   onClick={clearFilters}
                   data-testid="button-clear-filters"
                 >

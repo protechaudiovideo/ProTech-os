@@ -1,3 +1,6 @@
+import { Table } from '@/components/ui/table';
+import { Button as KitButton } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DirectoryTools } from '../../components/DirectoryTools';
 import './catalog.css';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -224,9 +227,9 @@ export default function Catalog() {
                     <li key={p.id} className="cat-row">
                       <ProductThumb src={p.imageUrl} alt={p.name} />
                       <div className="cat-main">
-                        <button type="button" className="cat-name" onClick={() => openEdit(p)}>
+                        <KitButton surface="cell" type="button" className="cat-name" onClick={() => openEdit(p)}>
                           {p.name}
-                        </button>
+                        </KitButton>
                         <div className="cat-meta">
                           {[p.manufacturer, p.model && p.model !== p.name ? p.model : p.sku !== p.name ? p.sku : ''].filter(Boolean).join(' · ')}
                           {p.category && <span className="cat-chip">{p.category}</span>}
@@ -350,8 +353,7 @@ function LibraryPanel() {
                     <Badge tone="success">In catalog</Badge>
                   ) : (
                     <label className="check">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={checked}
                         onChange={(ev) =>
                           setSelected((s) => {
@@ -393,7 +395,7 @@ function ImportHistory() {
   return (
     <div className="card">
       <div className="table-wrap">
-        <table className="table">
+        <Table layout="directory">
           <thead>
             <tr>
               <th>Import</th>
@@ -424,7 +426,7 @@ function ImportHistory() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </Table>
       </div>
       <div className="card-foot xs muted">“Partially imported” means a batch failed; batches before it were saved. Re-importing the same sheet updates those products rather than duplicating them.</div>
     </div>

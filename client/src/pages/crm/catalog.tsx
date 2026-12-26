@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 // The CRM's Projects (jobs) list and the product catalog.
 import { LoadError } from '@/components/load-error';
@@ -5,8 +7,8 @@ import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -20,7 +22,6 @@ import { NotFoundPage, PageHeader } from '../main';
 import { canManage, CrmNav, day, money, Pager, useCrmLevel, useDebounced, type Paged, type Project } from './common';
 import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
-import { cn } from '@/lib/utils';
 import { FilterSwitch, directoryFilters, DirectorySearch } from '../grouped';
 
 interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
@@ -56,17 +57,17 @@ export function ProjectsPage() {
         <div className={directoryFilters}>
           <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
           <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
-            <select value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
-              className={nativeSelectClass + ' max-w-48 max-md:max-w-none max-md:flex-1'}>
+            <ChoiceField value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
+              className="max-w-48 max-md:max-w-none max-md:flex-1">
               <option value="">All ({allCount})</option>
               {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
-            </select>
+            </ChoiceField>
           </label>
         </div>
       </div>
-      <Card>
+      <Card density="compact">
         <CardContent className="p-0">
-          <Table data-phone-cards>
+          <Table phoneCards>
             <TableHeader>
               <TableRow>
                 <TableHead>Project</TableHead>
@@ -148,7 +149,7 @@ export function ProductsPage() {
         search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" />}
         action={showCost && <Button aria-label="New product" size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> <span>New<span className="hidden md:inline"> product</span></span></Button>}
       />
-      <Card>
+      <Card density="compact">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -334,7 +335,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
             <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} data-testid="input-product-description" />
           </label>
           <label className="flex items-center gap-2 text-sm sm:col-span-2">
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="size-4" data-testid="checkbox-product-active" />
+            <Checkbox checked={active} onChange={(e) => setActive(e.target.checked)} data-testid="checkbox-product-active" />
             Offered (shows in searches and proposals)
           </label>
         </div>

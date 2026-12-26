@@ -1,9 +1,11 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { get, post } from '@/lib/api';
 import { errText, invalidatePhotos } from '../photos/data';
 
@@ -158,7 +160,7 @@ export function ArchiveFolders() {
           <div key={g.id} className="grid min-w-0 grid-cols-1 gap-2 border-t border-line px-4 py-3 [overflow-wrap:anywhere] md:grid-cols-2 md:items-center"
             data-testid={'archive-folder-row-' + g.id}>
             <label className="flex min-h-11 min-w-0 items-center gap-3">
-              <input type="checkbox" className="size-5 shrink-0" checked={checked} disabled={!destination || pending}
+              <Checkbox checked={checked} disabled={!destination || pending}
                 onChange={e => destination && choose(keyOf(destination), e.target.checked)} data-testid={'archive-folder-check-' + g.id} />
               <span className="min-w-0">
                 <span className="font-semibold">{g.name}</span>
@@ -167,12 +169,12 @@ export function ArchiveFolders() {
               </span>
             </label>
             <div className="min-w-0 space-y-1">
-              {options.length ? <select className={nativeSelectClass + ' w-full truncate'}
+              {options.length ? <ChoiceField className="w-full truncate"
                 aria-label={'Destination for ' + g.name + ' #' + g.id} data-testid={'archive-folder-select-' + g.id}
                 value={destination ? keyOf(destination) : ''} disabled={pending} onChange={e => choose(e.target.value, false)}>
                 <option value="">Choose a folder</option>
                 {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
-              </select> : <p className="text-muted-foreground">No suggested folder</p>}
+              </ChoiceField> : <p className="text-muted-foreground">No suggested folder</p>}
               {destination && <p className="text-xs text-muted-foreground">{describe(destination)}</p>}
               <Button variant="secondary" size="sm" type="button" disabled={pending}
                 aria-expanded={searchId === g.id} data-testid={'archive-folder-find-' + g.id}
@@ -218,14 +220,14 @@ function ClientSearch({ group, disabled, onPick }: {
       {lookup.length >= 3 && (results.isFetching ? <p role="status">Searching…</p>
         : results.error ? <p role="alert">{errText(results.error)}</p>
         : !options.length ? <p>No matching clients</p>
-        : <select aria-label={'Search results for ' + group.name} className={nativeSelectClass + ' w-full truncate'}
+        : <ChoiceField aria-label={'Search results for ' + group.name} className="w-full truncate"
           value="" data-testid={'archive-folder-options-' + group.id} disabled={disabled} onChange={event => {
             const selected = options.find(d => keyOf(d) === event.target.value);
             if (selected) onPick({ ...selected, lookup });
           }}>
           <option value="">Choose a client or job</option>
           {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
-        </select>)}
+        </ChoiceField>)}
     </div>
   );
 }
@@ -251,12 +253,12 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
       <div className="space-y-3 rounded-lg bg-secondary/40 p-3">
         <label className={fieldLabelClass}>
           <span className="text-xs font-medium">Original folder</span>
-          <select className={nativeSelectClass + ' w-full truncate'} data-testid="archive-album-select"
+          <ChoiceField className="w-full truncate" data-testid="archive-album-select"
             value={album ? selected : ''} disabled={disabled} onChange={e => { reset(); setDraft(null); setSelected(e.target.value); }}>
             <option value="">Choose a folder</option>
             {[...albums].sort((a, b) => a.name.localeCompare(b.name) || a.id - b.id).map(a =>
               <option key={a.id} value={a.id}>{a.name} #{a.id}</option>)}
-          </select>
+          </ChoiceField>
         </label>
         {album && edit && (
           <form className="space-y-2" onSubmit={e => {
@@ -282,7 +284,7 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
             <p className="text-xs text-muted-foreground">Leave a field blank to use the original value.</p>
             {album.client === null && (
               <label className="flex min-h-10 items-center gap-2">
-                <input type="checkbox" className="size-5" data-testid="archive-album-company"
+                <Checkbox data-testid="archive-album-company"
                   checked={edit.company} disabled={disabled} onChange={e => change({ company: e.target.checked })} />
                 Company collection
               </label>

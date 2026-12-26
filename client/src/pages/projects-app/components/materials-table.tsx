@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { LaborLine } from "./project-labor";
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
 import { useState } from "react";
@@ -17,8 +18,6 @@ import { Badge } from "@/components/ui/badge";
 import { toneClasses } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { nativeSelectClass } from "@/components/ui/kit-styles";
-import { cn } from "@/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -127,7 +126,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
       ...(item.pickupLocation1 ? [item.pickupLocation1] : []),
     ]));
     const select = (
-      <select
+      <ChoiceField
         data-native-editor="material-pickup"
         aria-label={`Pickup location for ${item.itemName || "item"}`}
         value={item.pickupLocation1 || ""}
@@ -136,12 +135,12 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
         onChange={event => updateItemMutation.mutate({
           itemId: item.id, updates: { pickupLocation1: event.target.value },
         })}
-        className={mobile ? `${itemField} opacity-0 cursor-pointer` : cn(nativeSelectClass, "h-8 w-full")}
+        className={mobile ? `${itemField} opacity-0 cursor-pointer` : "w-full"} density="compact"
         data-testid={`select-pickup-location-${item.id}`}
       >
         <option value="">Not set</option>
         {values.map(value => <option key={value} value={value}>{value}</option>)}
-      </select>
+      </ChoiceField>
     );
     return mobile ? (
       // The invisible system picker is scaled to match the 14px display text.
@@ -374,8 +373,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
             <div
               key={item.id}
               className={`transition-colors last:rounded-b-xl ${isReturned ? "opacity-60" : ""} ${
-                isEditMode && isSelected 
-                  ? 'bg-primary/5' 
+                isEditMode && isSelected
+                  ? 'bg-primary/5'
                   : ''
               }`}
               data-testid={`row-item-${item.id}`}
@@ -384,8 +383,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
               <div className="flex min-h-10 items-center justify-between gap-2 px-3 pt-1">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
                   <div className={isEditMode ? "flex" : "hidden"}>
-                    <Checkbox 
-                      checked={isSelected} 
+                    <Checkbox
+                      checked={isSelected}
                       onCheckedChange={() => onToggleSelect?.(item.id)}
                       onClick={(e) => e.stopPropagation()}
                       className="relative size-3.5 after:absolute after:-inset-3"
@@ -441,7 +440,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="size-9 text-muted-foreground"
+                      tone="muted"
                       aria-label={`Duplicate ${item.itemName || "item"}`}
                       onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
                       data-testid={`button-duplicate-mobile-${item.id}`}
@@ -453,7 +452,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="size-9 text-muted-foreground"
+                        tone="muted"
                         onClick={() => onItemClick(item.id)}
                         aria-label={`View details for ${item.itemName || "item"}`}
                         data-testid={`button-view-${item.id}`}
@@ -464,7 +463,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   )}
                 </div>
               </div>
-              
+
               {/* Details section */}
               <div className="px-3 pt-1 pb-0.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
                 {/* Quantities row */}
@@ -519,31 +518,31 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
                   {/* Only editable statuses should be in the tab order. */}
                   {isEditMode && canStage ? (
-                    <button type="button" className="cursor-pointer" data-testid={`button-ready-toggle-${item.id}`}
+                    <Button surface="cell" type="button" data-testid={`button-ready-toggle-${item.id}`}
                       onClick={() => {
                         const current = item.inBinReady || "No";
                         const next = current === "No" ? "Yes" : current === "Yes" ? "Taken" : "No";
                         updateReadyStatus(item.id, next);
                       }}>
                       {readyBadge}
-                    </button>
+                    </Button>
                   ) : <div data-testid={`button-ready-toggle-${item.id}`}>{readyBadge}</div>}
                   <div className="flex items-center justify-center min-w-0">
                     {isEditMode ? (
-                      <button type="button" className="flex min-w-0 cursor-pointer items-center gap-1"
+                      <Button surface="status" type="button" className="flex gap-1"
                         aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
                         data-testid={`button-status-${item.id}`}
                         onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
                         {orderBadge}
-                      </button>
+                      </Button>
                     ) : <div className="flex min-w-0" data-testid={`button-status-${item.id}`}>{orderBadge}</div>}
                   </div>
                   {isEditMode ? (
-                    <button type="button" className={`${installedClass} cursor-pointer`} aria-pressed={item.installed === "Yes"}
+                    <Button surface="cell" type="button" className={`${installedClass} cursor-pointer`} aria-pressed={item.installed === "Yes"}
                       data-testid={`button-toggle-installed-${item.id}`}
                       onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
                       {installedBadge}
-                    </button>
+                    </Button>
                   ) : (
                     <div className={installedClass} data-testid={`button-toggle-installed-${item.id}`}>
                       {installedBadge}
@@ -594,8 +593,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
             {items.map((item) => {
               const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
               return (
-              <TableRow 
-                key={item.id} 
+              <TableRow
+                key={item.id}
                 className={`hover-elevate ${isReturned ? "opacity-60" : ""}`}
                 data-testid={`row-item-${item.id}`}
               >
@@ -611,7 +610,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     <Input
                       key={`name-${item.itemName || ""}`}
                       defaultValue={item.itemName || ""}
-                      className="h-8 min-w-[220px]"
+                      density="compact" className="min-w-[220px]"
                       onBlur={(e) => {
                         const newValue = e.target.value.trim();
                         if (newValue !== (item.itemName || "")) {
@@ -650,7 +649,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                       min="0"
                       key={`qty-${item.qtyOrdered || 0}`}
                       defaultValue={item.qtyOrdered || 0}
-                      className="h-8 w-16 ml-auto text-right tabular-nums"
+                      density="compact" className="w-16 ml-auto text-right tabular-nums"
                       onBlur={(e) => {
                         const newValue = Math.max(0, parseInt(e.target.value, 10) || 0);
                         e.target.value = String(newValue);
@@ -680,30 +679,30 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   ) : (
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild disabled={!desktopEditable}>
-                      <button
+                      <Button surface="cell" type="button"
                         className={desktopEditable ? "cursor-pointer" : "cursor-default"}
                         onClick={(e) => !desktopEditable && e.preventDefault()}
                         data-testid={`button-toggle-ready-${item.id}`}
                       >
                         {getReadyStatusBadge(item.inBinReady)}
-                      </button>
+                      </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         onClick={() => updateReadyStatus(item.id, "No")}
                         data-testid={`menu-ready-${item.id}-not-ready`}
                       >
                         <XCircle className="h-4 w-4 mr-2 text-red-500" />
                         Unstaged
                       </DropdownMenuItem>
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         onClick={() => updateReadyStatus(item.id, "Yes")}
                         data-testid={`menu-ready-${item.id}-ready`}
                       >
                         <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
                         Staged
                       </DropdownMenuItem>
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         onClick={() => updateReadyStatus(item.id, "Taken")}
                         data-testid={`menu-ready-${item.id}-taken`}
                       >
@@ -719,27 +718,27 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   <div className="flex items-center gap-1.5">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild disabled={!desktopEditable}>
-                        <button 
-                          className={desktopEditable ? "cursor-pointer" : "cursor-default"} 
+                        <Button surface="cell" type="button"
+                          className={desktopEditable ? "cursor-pointer" : "cursor-default"}
                           onClick={(e) => !desktopEditable && e.preventDefault()}
                           data-testid={`button-status-${item.id}`}
                         >
                           {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
-                        </button>
+                        </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start">
                         {statusOptions.map((opt) => (
-                          <DropdownMenuItem 
-                            key={opt.id} 
+                          <DropdownMenuItem
+                            key={opt.id}
                             onClick={() => updateStatus(item.id, opt.value)}
                             data-testid={`menu-status-${item.id}-${opt.value}`}
                           >
                             {equipmentStatusLabel(opt.value)}
                           </DropdownMenuItem>
                         ))}
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           onClick={() => updateStatus(item.id, "")}
-                          className="text-muted-foreground"
+                          tone="muted"
                           data-testid={`menu-status-${item.id}-clear`}
                         >
                           Clear
@@ -748,7 +747,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                         <div className="px-2 py-1.5">
                           <Input
                             placeholder="Custom status..."
-                            className="h-8 text-sm"
+                            density="compact" className="text-sm"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => {
                               e.stopPropagation();
@@ -774,24 +773,24 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild disabled={!desktopEditable}>
-                      <button
+                      <Button surface="cell" type="button"
                         className={desktopEditable ? "cursor-pointer" : "cursor-default"}
                         onClick={(e) => !desktopEditable && e.preventDefault()}
                         aria-label={`Installation status, ${item.installed || "unknown"}`}
                         data-testid={`button-toggle-installed-${item.id}`}
                       >
                         {getInstalledBadge(item.installed)}
-                      </button>
+                      </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         onClick={() => updateInstalledStatus(item.id, "No")}
                         data-testid={`menu-installed-${item.id}-no`}
                       >
                         <XCircle className="h-4 w-4 mr-2 text-red-500" />
                         Not Installed
                       </DropdownMenuItem>
-                      <DropdownMenuItem 
+                      <DropdownMenuItem
                         onClick={() => updateInstalledStatus(item.id, "Yes")}
                         data-testid={`menu-installed-${item.id}-yes`}
                       >
@@ -804,7 +803,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 <TableCell className="px-1" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="icon" className="size-8" aria-label={`Actions for ${item.itemName || "item"}`} data-testid={`button-item-menu-${item.id}`}>
+                      <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Actions for ${item.itemName || "item"}`} data-testid={`button-item-menu-${item.id}`}>
                         <MoreHorizontal className="h-4 w-4" />
                       </Button>
                     </DropdownMenuTrigger>
@@ -814,7 +813,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                         View Details
                       </DropdownMenuItem>
                       {isEditMode && (
-                        <DropdownMenuItem 
+                        <DropdownMenuItem
                           onClick={() => duplicateItemMutation.mutate(item.id)}
                           data-testid={`button-duplicate-${item.id}`}
                         >

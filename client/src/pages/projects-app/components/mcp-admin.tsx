@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
@@ -59,7 +61,7 @@ export function McpAdmin() {
           <div><Label htmlFor="mcp-name">Credential name</Label><Input id="mcp-name" value={name} maxLength={100} required onChange={e => setName(e.target.value)} placeholder="External assistant" /></div>
           <fieldset><legend className="text-sm font-medium mb-2">Scopes</legend><div className="flex gap-5 flex-wrap">
             {["read", "write", "settings", "delete"].map(scope => <label key={scope} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={scopes.includes(scope)} onChange={e => setScopes(e.target.checked ? [...scopes, scope] : scopes.filter(s => s !== scope))} />{scope}
+              <Checkbox checked={scopes.includes(scope)} onChange={e => setScopes(e.target.checked ? [...scopes, scope] : scopes.filter(s => s !== scope))} />{scope}
             </label>)}
           </div></fieldset>
           <div><Label htmlFor="mcp-expiry">Expiration (optional, local time)</Label><Input id="mcp-expiry" type="datetime-local" value={expires} onChange={e => setExpires(e.target.value)} /></div>
@@ -85,9 +87,9 @@ export function McpAdmin() {
       <CardContent className="space-y-3">
         <Button variant="outline" onClick={() => void audit.refetch()}>Refresh</Button>
         {audit.isError && <p role="alert">Unable to load activity.</p>}
-        <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left border-b"><th className="p-2">Time</th><th>Credential</th><th>Operation</th><th>Outcome</th></tr></thead>
+        <div className="overflow-x-auto"><Table layout="embedded"><thead><tr className="text-left border-b"><th className="p-2">Time</th><th>Credential</th><th>Operation</th><th>Outcome</th></tr></thead>
           <tbody>{audit.data?.map(row => <tr key={row.id} className="border-b"><td className="p-2 whitespace-nowrap">{new Date(row.created_at).toLocaleString()}</td><td>{credentials.data?.find(c => c.id === row.credential_id)?.name || (row.credential_id ? "Credential" : "Unauthenticated")}</td><td>{row.tool || row.event}</td><td>{row.outcome}</td></tr>)}</tbody>
-        </table></div>
+        </Table></div>
         {audit.data?.length === 0 && <p>No activity on this page.</p>}
         <div className="flex gap-2"><Button variant="outline" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 50))}>Previous</Button><Button variant="outline" disabled={(audit.data?.length || 0) < 50} onClick={() => setOffset(offset + 50)}>Next</Button></div>
       </CardContent>

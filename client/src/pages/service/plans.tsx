@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { SitePicker } from './Contracts';
@@ -18,9 +19,9 @@ import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
 import { planTier } from '@shared/service';
-import { Chip, longDay, nativeSelect, todayYmd, useAct, usd } from '../money/common';
+import { Chip, longDay, todayYmd, useAct, usd } from '../money/common';
 import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
-import { pillSelect, row, rows, Section } from '../clean-kit';
+import { row, rows, Section } from '../clean-kit';
 
 interface Plan {
   id: string; customerId: string; customerName: string; siteName: string | null; tier: string; billingPeriod: string; startDate: string; renewalDate: string; status: string;
@@ -48,7 +49,7 @@ export function PlansPage() {
       <PageTools
         search={<PageSearch aria-label="Search plans" placeholder="Search plans" value={query} onChange={e => setQuery(e.target.value)} />}
         action={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> <span>Enroll<span className="max-[375px]:sr-only"> a client</span></span></Button>}
-        filters={<select className={pillSelect} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></select>}
+        filters={<ChoiceField density="compact" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></ChoiceField>}
       />
       {data && (
         <Section className="mb-5" bodyClassName={rows} bodyTestId="list-plan-tiers">
@@ -86,7 +87,7 @@ export function PlansPage() {
                     {perm?.approve && p.renewalApproval !== 'declined' && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'decline' }), 'It will end at renewal')}>Not renewing</Button>}
                     {perm?.runs && <details className="text-sm">
                       <summary className="cursor-pointer px-2 py-2 text-muted-foreground max-md:min-h-11">More</summary>
-                      <Button size="sm" variant="ghost" className="text-destructive" onClick={() => window.confirm('End the plan for ' + p.customerName + ' immediately?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>
+                      <Button size="sm" variant="ghost" tone="destructive" onClick={() => window.confirm('End the plan for ' + p.customerName + ' immediately?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>
                     </details>}
                   </div>
                 )}
@@ -114,9 +115,9 @@ function EnrollDialog({ tiers, onClose }: { tiers: PlansView['tiers']; onClose: 
         <div className="grid min-w-0 gap-3">
           <FieldStack><Label htmlFor="input-plan-customer">Client</Label><CustomerPicker value={customer} onChange={v=>{setCustomer(v);pick('')}} testId="input-plan-customer" /></FieldStack>{customer&&<SitePicker customer={customer.id} onChange={pick}/>}
           <FieldStack><Label htmlFor="pl-tier">Plan</Label>
-            <select id="pl-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</select></FieldStack>
+            <ChoiceField id="pl-tier" className="w-full" value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-new-plan-tier">{tiers.map((t) => <option key={t.key} value={t.key}>{t.name}{t.monthlyCents != null ? ` (${usd(t.monthlyCents)}/month)` : ''}</option>)}</ChoiceField></FieldStack>
           <div className="grid gap-3 sm:grid-cols-2">
-            <FieldStack><Label htmlFor="pl-period">Billing</Label><select id="pl-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></FieldStack>
+            <FieldStack><Label htmlFor="pl-period">Billing</Label><ChoiceField id="pl-period" className="w-full" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></ChoiceField></FieldStack>
             <FieldStack><Label htmlFor="pl-start">Starts</Label><Input id="pl-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></FieldStack>
           </div>
         </div>

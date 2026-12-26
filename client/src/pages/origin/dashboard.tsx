@@ -120,7 +120,7 @@ export default function Dashboard() {
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
             <Input type="search" aria-label="Search designs" placeholder="Search designs" value={search}
-              onChange={e => setSearch(e.target.value)} className="min-w-0 pl-9" />
+              onChange={e => setSearch(e.target.value)} leadingIconInset className="min-w-0" />
           </div>
         }
         action={<Button asChild size="sm">
@@ -163,8 +163,8 @@ export default function Dashboard() {
                 data-testid={`card-project-${config.id}`}
                 className="flex items-center gap-2 py-2 pl-3.5 pr-2"
               >
-                <button
-                  className="min-w-0 flex-1 text-left"
+                <Button surface="item" type="button"
+
                   onClick={() => handleOpen(config)}
                 >
                   <div className="break-words text-[14px] font-medium leading-[19px] text-ink">
@@ -189,7 +189,7 @@ export default function Dashboard() {
                       })}
                     </span>
                   </div>
-                </button>
+                </Button>
 
                 <SavedDesignActions id={config.id} name={config.name} canEdit={canEdit}
                   confirming={isDeleting} duplicating={isDuplicating}

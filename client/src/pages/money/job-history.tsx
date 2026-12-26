@@ -3,12 +3,12 @@ import type { JobHistoryReview } from '@shared/job-invoice-history';
 import { Figure } from '@/components/ds/list';
 import { StatusBadge } from '@/components/ds/status-badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardHeader, CardTitle } from '../crm/light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { longDay, usd } from './common';
 
 export function JobHistory({ history }: { history: JobHistoryReview }) {
   const { rows, warning, needsReconciliation } = history;
-  return <Card data-testid="job-invoice-history" className="text-sm [overflow-wrap:anywhere]">
+  return <Card density="compact" data-testid="job-invoice-history" className="text-sm [overflow-wrap:anywhere]">
     <CardHeader>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2"><Archive className="size-4" />D-Tools invoice history</CardTitle>

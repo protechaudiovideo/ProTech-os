@@ -43,11 +43,11 @@ export function PendingJobField({ value, onChange, className }: { value: JobRef 
       ) : (
         <span className="text-muted-foreground" data-testid="text-pending-no-job">No job yet</span>
       )}
-      <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setOpen(true)} data-testid="button-pick-design-job">
+      <Button type="button" variant="ghost" size="sm" inset="compact" onClick={() => setOpen(true)} data-testid="button-pick-design-job">
         <Link2 className="size-3.5" /> {value ? 'Change' : 'Pick job'}
       </Button>
       {value && (
-        <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => onChange(null)} aria-label="No job" data-testid="button-clear-design-job">
+        <Button type="button" variant="ghost" size="sm" inset="compact" onClick={() => onChange(null)} aria-label="No job" data-testid="button-clear-design-job">
           <X className="size-3.5" />
         </Button>
       )}

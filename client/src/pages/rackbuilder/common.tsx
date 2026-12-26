@@ -1,4 +1,6 @@
 // Shared pieces of the Rack Builder screens: section tabs, rack rows, the lock badge, the job picker and "New rack".
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +8,7 @@ import { ChevronRight, Lock, Search, Server, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/ds';
 import { FieldStack } from '@/components/ui/field-stack';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { cn } from '@/lib/utils';
@@ -90,14 +92,14 @@ export function JobPicker({ open, onOpenChange, title, description, onPick, busy
           {isLoading ? <p className="p-4 text-sm text-muted-foreground">Loading…</p>
             : !jobs.length ? <p className="p-4 text-sm text-muted-foreground">No jobs match.</p>
               : jobs.map((j) => (
-                <button key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
-                  className="flex w-full items-start gap-2 border-b border-line px-3 py-2 text-left last:border-b-0 hover:bg-surface-sunk disabled:opacity-50">
+                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
+                 >
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-[14px] font-medium leading-[19px]">{j.name}</p>
                     <p className="truncate text-xs text-ink-muted">{[j.number, j.customerName, j.address].filter(Boolean).join(' · ')}</p>
                   </div>
                   {j.status !== 'active' && <span className="shrink-0 text-xs text-muted-foreground">{j.status}</span>}
-                </button>
+                </Button>
               ))}
         </div>
       </DialogContent>
@@ -117,7 +119,7 @@ function UnitOptions({ original }: { original?: number }) {
 export function RackSizeFields({ value, original, onChange }: {
   value: RackSize; original?: RackSize; onChange: (next: RackSize) => void;
 }) {
-  // Keep native radio keyboard behavior while sharing the same segmented rail and moving marker.
+  // Leave the label and moving marker visible over the shared radio target.
   const [mount, setMount] = useState<HTMLDivElement | null>(null);
   useSelectionTravel(mount, value.type);
   const reference = value.type !== 'swing' && RACK_REFERENCE[value.type];
@@ -126,26 +128,28 @@ export function RackSizeFields({ value, original, onChange }: {
       <div className="grid grid-cols-3 gap-2">
         <fieldset className="col-span-2 min-w-0">
           <legend className="mb-1.5 text-sm font-medium leading-4">Mount</legend>
-          <div ref={setMount} className={cn(choiceTrack, "relative isolate grid grid-cols-2")}>
+          <RadioGroup ref={setMount} aria-label="Mount" name="rack-mount-type" value={value.type}
+            className={cn(choiceTrack, "relative isolate grid grid-cols-2")} onValueChange={type => {
+              if (type === 'floor' || type === 'wall') onChange({ ...value, type,
+                depthIn: original?.type === type ? original.depthIn : RACK_REFERENCE[type].depthIn });
+            }}>
             {(['floor', 'wall'] as const).map((type) => (
               <label key={type} className={cn(choiceLabel, "relative grid min-h-8 cursor-pointer place-items-center")}>
-                <input type="radio" name="rack-mount-type" className="peer absolute inset-0 size-full cursor-pointer opacity-0" checked={value.type === type}
-                  data-testid={`rack-type-${type}`} onChange={() => onChange({ ...value, type,
-                    depthIn: original?.type === type ? original.depthIn : RACK_REFERENCE[type].depthIn })} />
+                <RadioGroupItem value={type} presentation="segment" data-testid={`rack-type-${type}`} />
                 <span aria-hidden data-glass-highlight={value.type === type ? '' : undefined}
                   className={cn(choiceMarker, 'pointer-events-none absolute inset-0 rounded-[inherit]', value.type !== type && 'invisible')} />
-                <span className="pointer-events-none relative z-10 grid size-full place-items-center rounded-[inherit] text-ink-muted peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-brand">
+                <span className="pointer-events-none relative z-10 grid size-full place-items-center rounded-[inherit] text-ink-muted peer-data-[state=checked]:text-ink peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-brand">
                   {type === 'floor' ? 'Floor' : 'Wall'}
                 </span>
               </label>
             ))}
-          </div>
+          </RadioGroup>
         </fieldset>
         <label className={cn(fieldLabelClass, "text-sm font-medium")}>Height
-          <select aria-label="Rack units" className={cn(nativeSelectClass, "w-full")} data-testid="select-rack-units"
+          <ChoiceField aria-label="Rack units" className="w-full" data-testid="select-rack-units"
             value={value.heightU} onChange={(e) => onChange({ ...value, heightU: Number(e.target.value) })}>
             <UnitOptions original={original?.heightU} />
-          </select>
+          </ChoiceField>
         </label>
       </div>
       <p className="text-xs text-ink-muted" data-testid="rack-depth">
@@ -184,11 +188,11 @@ export function DeviceHeightDialog({ device, onClose, onPlace }: {
           <DialogDescription>Use the manufacturer’s height for {deviceName(device)}. Saving updates this model in Devices for all unlocked racks.</DialogDescription>
         </DialogHeader>
         <label className={cn(fieldLabelClass, "text-sm font-medium")}>Device height
-          <select className={cn(nativeSelectClass, "w-full")} value={height}
+          <ChoiceField className="w-full" value={height}
             disabled={save.isPending} onChange={(e) => setHeight(e.target.value)} data-testid="select-device-height">
             <option value="" disabled>Choose height…</option>
             <UnitOptions />
-          </select>
+          </ChoiceField>
         </label>
         {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
         <DialogFooter>

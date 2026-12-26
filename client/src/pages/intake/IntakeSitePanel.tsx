@@ -69,15 +69,15 @@ export function IntakeSitePanel({ site, customerId, canEdit, formAddress, confir
       )}
       {error && <div role="alert" className="text-destructive">{error} <Button variant="link" onClick={() => void work(refresh)}>Refresh intake</Button></div>}
       <div className="flex flex-wrap items-center gap-2">
-        {site.canConfirm && <Button disabled={!choice || !checked} onClick={() => void work(() => confirm(choice))} className="min-h-11">
+        {site.canConfirm && <Button disabled={!choice || !checked} onClick={() => void work(() => confirm(choice))}>
           {site.choices ? 'Confirm job and intake' : 'Confirm site'}
         </Button>}
-        {job && unresolved && site.hasContract && <Button asChild className="min-h-11"><Link href={job + '?tab=kickoff'}>Open Kickoff</Link></Button>}
+        {job && unresolved && site.hasContract && <Button asChild><Link href={job + '?tab=kickoff'}>Open Kickoff</Link></Button>}
         {job && customerId && unresolved && !site.hasContract && !site.choices && (
-          <Button asChild className="min-h-11" variant="outline"><Link href={'/customers/' + customerId}>Review customer properties</Link></Button>
+          <Button asChild variant="outline"><Link href={'/customers/' + customerId}>Review customer properties</Link></Button>
         )}
-        {canEdit && job && (site.currentId || (site.readOnly && !site.hasContract)) && <Button variant={site.canConfirm ? 'outline' : 'default'} className="min-h-11" onClick={() => void work(start)}>Start new intake</Button>}
-        {job && <Button variant="link" asChild className="min-h-11"><Link href={job + '?tab=documents'}>Job documents</Link></Button>}
+        {canEdit && job && (site.currentId || (site.readOnly && !site.hasContract)) && <Button variant={site.canConfirm ? 'outline' : 'default'} onClick={() => void work(start)}>Start new intake</Button>}
+        {job && <Button variant="link" asChild><Link href={job + '?tab=documents'}>Job documents</Link></Button>}
       </div>
     </section>
   );

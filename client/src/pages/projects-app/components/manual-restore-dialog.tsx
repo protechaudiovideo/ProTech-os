@@ -2,6 +2,7 @@
 // app point at PDFs that were never moved; this reads a zip of those PDFs in the browser (entry by entry, never the
 // whole file at once), matches each PDF to its manual (shared/projects/manual-restore.ts) and sends it straight to
 // file storage at the key the row already points to, three at a time. Running it again skips what is already there.
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -219,11 +220,11 @@ export function ManualRestoreDialog({ open, onOpenChange, onAddAsNew }: {
           </DialogDescription>
         </DialogHeader>
 
-        <input
+        <Input
           ref={inputRef}
           type="file"
           accept=".zip,application/zip"
-          className="hidden"
+          hidden
           onChange={(e) => { const f = e.target.files?.[0]; if (f) void choose(f); }}
           data-testid="input-restore-zip"
         />
@@ -310,7 +311,7 @@ export function ManualRestoreDialog({ open, onOpenChange, onAddAsNew }: {
                   {step.plan.unmatched.map((e) => <li key={e.path} className="break-all">{zipBaseName(e.path)} ({mb(e.size)} MB)</li>)}
                 </ul>
                 {onAddAsNew && (
-                  <Button variant="outline" size="sm" className="mt-2 h-auto max-w-full whitespace-normal" onClick={addAsNew} disabled={adding} data-testid="button-restore-add-unmatched">
+                  <Button variant="outline" size="sm" className="mt-2 max-w-full whitespace-normal" onClick={addAsNew} disabled={adding} data-testid="button-restore-add-unmatched">
                     {adding && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                     Add {plural(step.plan.unmatched.length, "PDF")} as new manuals
                   </Button>

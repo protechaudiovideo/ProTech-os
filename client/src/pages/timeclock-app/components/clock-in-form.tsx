@@ -132,7 +132,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               variant="ghost" 
               size="sm"
               onClick={requestGpsLocation}
-              className="px-2"
+              inset="compact"
             >
               Retry
             </Button>
@@ -148,7 +148,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               variant="ghost" 
               size="sm"
               onClick={requestGpsLocation}
-              className="px-2"
+              inset="compact"
             >
               Retry
             </Button>

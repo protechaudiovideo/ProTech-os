@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useRef, useState, type ReactNode, type Dispatch, type SetStateAction } from "react";
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -10,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass } from "@/components/ui/kit-styles";
 
 interface Props {
   tech: Tech;
@@ -128,10 +129,10 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
               className={task ? "size-6" : "size-5"} />
           </label>
           {task && <span className="hidden sm:block mr-2 text-xs font-mono text-muted-foreground">{number}</span>}
-          <button type="button" className={cn("min-w-0 flex-1 py-2 px-1 text-left [overflow-wrap:anywhere] whitespace-pre-wrap",
+          <Button surface="item" type="button" className={cn("py-2 px-1 [overflow-wrap:anywhere] whitespace-pre-wrap",
             task && "font-semibold", checked && "text-muted-foreground line-through")}
             aria-expanded={onExpand ? expanded : undefined}
-            onClick={editing && canEdit ? onEdit : onExpand ?? onNotes}>{item.text}</button>
+            onClick={editing && canEdit ? onEdit : onExpand ?? onNotes}>{item.text}</Button>
           {task && item.steps.length > 0 && (
             <span className="px-1 font-mono text-xs text-muted-foreground">
               {item.steps.filter(s => s.done).length}/{item.steps.length}
@@ -148,9 +149,9 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
       </div>
       {canEdit && editing && (
         <div className="flex items-center justify-end gap-1 px-2 pb-1">
-          <Button type="button" variant="ghost" className="px-2 text-muted-foreground" data-testid={`daily-edit-${item.id}`}
+          <Button type="button" variant="ghost" inset="compact" tone="muted" data-testid={`daily-edit-${item.id}`}
             aria-label={`Edit ${item.text}`} onClick={onEdit}><EditIcon />Edit</Button>
-          <Button type="button" variant="destructive" className="px-2" data-testid={`daily-delete-${item.id}`}
+          <Button type="button" variant="destructive" inset="compact" data-testid={`daily-delete-${item.id}`}
             aria-label={`Delete ${item.text}`} onClick={onDelete}><Trash2 />Delete</Button>
         </div>
       )}
@@ -285,10 +286,10 @@ export function DailyTasks({ tech, crew, onChange, onNotes, canEdit, onHold, hid
                       onChange={e => setEditor({ ...editor, warning: e.target.value })}/>
                   </label>
                   {crew.length > 1 && <label className={fieldLabelClass + " font-medium"}>Technician
-                    <select className={nativeSelectClass + " w-full"} value={editor.owner}
+                    <ChoiceField className="w-full" value={editor.owner}
                       onChange={e => setEditor({ ...editor, owner: e.target.value })}>
                       {crew.map(t => <option key={t.id} value={t.id} disabled={tech.id !== t.id && t.tasks.length >= 150}>{t.name}</option>)}
-                    </select>
+                    </ChoiceField>
                   </label>}
                 </>}
               </div>

@@ -30,9 +30,12 @@ export const choiceClass =
 export const menuSurfaceClass =
   'max-md:max-w-[calc(100vw-1rem)] [overflow-wrap:anywhere] rounded-lg border border-line bg-popover text-popover-foreground shadow-lg outline-none';
 
-/** A row in a menu or a select list: 14px text, 16px icons in the text colour, 8px corners, a soft brand highlight. */
+/** A row in a menu or a select list: 14px text, 16px icons in the text colour, inset corners and one shared focus state. */
 export const menuItemClass =
-  'relative flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-choice px-2.5 py-1.5 text-left text-control outline-none transition-colors focus:bg-accent focus:text-accent-foreground focus-visible:outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&>svg]:size-icon [&>svg[class*="mr-"]]:mr-0';
+  'relative flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-menu-item px-2.5 py-1.5 text-left text-control outline-none transition-colors focus:bg-accent focus:text-accent-foreground focus-visible:outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&>svg]:size-icon [&>svg[class*="mr-"]]:mr-0';
+
+// Reserve room for the mark even on unchecked rows, so labels and counts stay aligned.
+export const menuChoiceClass = 'pe-8';
 
 /** A small grey heading over a group of menu rows. */
 export const menuLabelClass = 'px-2.5 pb-1 pt-1.5 text-label text-muted-foreground';

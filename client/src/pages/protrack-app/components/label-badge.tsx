@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
@@ -16,7 +17,7 @@ export function LabelBadge({ label, onRemove, size = "default", className = "" }
       className={cn(size === "sm" && "h-6 px-1.5 py-0", !label.id && "min-w-0 shrink", className)}
       title={label.name}
       style={{
-        backgroundColor: `${label.color}20`, 
+        backgroundColor: `${label.color}20`,
         color: `color-mix(in srgb, ${label.color} 35%, hsl(var(--ink)))`,
         borderColor: `${label.color}40`,
       }}
@@ -24,18 +25,18 @@ export function LabelBadge({ label, onRemove, size = "default", className = "" }
     >
       <span className={cn("truncate", label.id && "max-w-[100px]")}>{label.name}</span>
       {onRemove && (
-        <button
+        <Button surface="remove"
           type="button"
           aria-label={`Remove ${label.name} label`}
           onClick={(e) => {
             e.stopPropagation();
             onRemove();
           }}
-          className="-mx-2 inline-flex size-8 shrink-0 items-center justify-center rounded-full hover:bg-black/10 dark:hover:bg-white/10"
+          className="-mx-2 size-control-compact hover:bg-black/10 dark:hover:bg-white/10"
           data-testid={`button-remove-label-${label.id}`}
         >
           <X className="h-3 w-3" />
-        </button>
+        </Button>
       )}
     </Badge>
   );
@@ -59,7 +60,7 @@ export function LabelColors({ colors, value, onChange, compact }: LabelColorsPro
   return (
     <div role="group" aria-label="Label color" className={cn("flex flex-wrap", compact ? "gap-1" : "gap-1.5")}>
       {colors.map((color) => (
-        <button
+        <Button surface="swatch"
           key={color}
           type="button"
           aria-label={colorNames[color] ?? color}

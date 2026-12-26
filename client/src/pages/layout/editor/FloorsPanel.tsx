@@ -96,7 +96,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
               <FileUp /> Add plan PDF
             </Button>
           )}
-          <input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="input-plan-pdf"
+          <Input ref={fileRef} type="file" accept="application/pdf,.pdf" multiple hidden data-testid="input-plan-pdf"
             onChange={(e) => { void up.onFiles(e.target.files ? Array.from(e.target.files) : null); e.target.value = ''; }} />
         </div>
         {up.status && <p className="mb-1.5 text-small text-ink-muted" data-testid="text-upload-status">{up.status}</p>}
@@ -109,16 +109,16 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
             return (
               <li key={f.id} className={cn('group flex min-h-9 items-center gap-1 rounded-lg pl-2 pr-0.5', current ? 'bg-brand-soft' : 'hover:bg-surface-sunk/70')} data-testid="floor-row">
                 {phone || readOnly ? (
-                  <button type="button" className={cn('flex min-w-0 flex-1 items-center gap-1 text-left', phone && 'min-h-11')}
+                  <Button surface="item" type="button" className={cn('flex min-w-0 flex-1 items-center gap-1 text-left', phone && 'min-h-11')}
                     onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`} aria-current={current}
                     data-testid={`button-show-floor-${i}`}>
                     <span className="w-4 shrink-0 text-label text-ink-muted">{i + 1}</span>
                     <span className={cn('flex-1 truncate py-1.5 text-[14px]', current && 'text-brand-ink')}>{f.name}</span>
-                  </button>
+                  </Button>
                 ) : (
                   <>
-                    <button type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</button>
-                    <Input className={cn('h-8 flex-1 px-2', current && 'text-brand-ink')} value={f.name} aria-label="Floor name"
+                    <Button surface="cell" type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</Button>
+                    <Input density="compact" className={cn('flex-1 px-2', current && 'text-brand-ink')} value={f.name} aria-label="Floor name"
                       onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
                       data-testid={`input-floor-name-${i}`} />
                   </>
@@ -134,7 +134,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
                       <DropdownMenuItem disabled={i === 0} onSelect={() => ed.moveFloor(f.id, -1)}><ArrowUp /> Move up</DropdownMenuItem>
                       <DropdownMenuItem disabled={i === doc.floors.length - 1} onSelect={() => ed.moveFloor(f.id, 1)}><ArrowDown /> Move down</DropdownMenuItem>
                       <DropdownMenuSeparator />
-                      <DropdownMenuItem className="text-destructive" onSelect={() => setRemoving({ id: f.id, name: f.name, count })} data-testid={`button-remove-floor-${i}`}><Trash2 /> Remove floor</DropdownMenuItem>
+                      <DropdownMenuItem tone="destructive" onSelect={() => setRemoving({ id: f.id, name: f.name, count })} data-testid={`button-remove-floor-${i}`}><Trash2 /> Remove floor</DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
@@ -199,16 +199,16 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
   return (
     <li className={cn('py-1', selected && 'bg-brand-soft/50')} data-testid="room-item">
       <div className="flex min-h-8 items-center gap-1">
-        <button type="button" className="inline-flex size-6 items-center justify-center text-ink-muted disabled:invisible"
+        <Button surface="remove" type="button" className="size-6 text-ink-muted disabled:invisible"
           disabled={!devices.length} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name.trim() || 'room'}`}>
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        </button>
+        </Button>
         {id && !readOnly ? (
-          <Input className="h-8 flex-1 px-2" value={name} autoFocus={autoFocus} aria-label="Room name"
+          <Input density="compact" className="flex-1 px-2" value={name} autoFocus={autoFocus} aria-label="Room name"
             onFocus={(e) => { ed.setSel({ room: id }); if (autoFocus) e.target.select(); }}
             onChange={(e) => ed.mutate((p) => { const r = p.rooms.find((x) => x.id === id); if (r) r.name = e.target.value; })} data-testid="input-room-name" />
         ) : id ? (
-          <button type="button" className="min-w-0 flex-1 truncate text-left text-[14px] font-semibold" onClick={() => ed.setSel({ room: id })}>{name}</button>
+          <Button surface="item" type="button" className="truncate text-control font-semibold" onClick={() => ed.setSel({ room: id })}>{name}</Button>
         ) : (
           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink-muted">{name}</span>
         )}
@@ -223,12 +223,12 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
             const active = ids.every((x) => sel.devices.includes(x));
             return (
               <li key={type}>
-                <button type="button" className={cn('flex min-h-7 w-full items-center gap-2 rounded-md px-1 text-left text-small', active ? 'bg-brand-soft text-brand-ink' : 'hover:bg-surface-sunk/70')}
+                <Button surface="row" type="button" className={cn('flex min-h-7 w-full items-center gap-2 rounded-md px-1 text-left text-small', active ? 'bg-brand-soft text-brand-ink' : 'hover:bg-surface-sunk/70')}
                   onClick={() => ed.setSel({ devices: ids })} title="Select these devices">
                   <IconPreview def={def} size={16} />
                   <span className="min-w-0 flex-1 truncate">{def.name}</span>
                   <span className="tabular-nums text-ink-muted">×{n}</span>
-                </button>
+                </Button>
               </li>
             );
           })}

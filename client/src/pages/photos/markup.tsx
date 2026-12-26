@@ -379,7 +379,6 @@ export function MarkupEditor(props: EditorProps) {
     }
   };
 
-  const iconBtn = 'inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white/90 hover:bg-white/15 active:bg-white/25 disabled:opacity-35 [&_svg]:size-[20px]';
   const textBtn = 'h-9 shrink-0 text-white/90 hover:bg-white/15 active:bg-white/25';
   return (
     <div ref={editor} data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col overflow-hidden bg-black text-white"
@@ -396,11 +395,11 @@ export function MarkupEditor(props: EditorProps) {
           <>
             <Button type="button" variant="ghost" autoFocus className={textBtn} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</Button>
             <div className="flex flex-1 items-center justify-center gap-1">
-              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></Button>
-              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></Button>
-              <Button type="button" variant="ghost" size="icon" className={iconBtn} disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></Button>
+              <Button type="button" surface="media-tool" disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></Button>
+              <Button type="button" surface="media-tool" disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></Button>
+              <Button type="button" surface="media-tool" disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></Button>
             </div>
-            <Button type="button" className="h-9 shrink-0" onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</Button>
+            <Button type="button" className="shrink-0" onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</Button>
           </>
         )}
       </div>
@@ -430,58 +429,58 @@ export function MarkupEditor(props: EditorProps) {
 
       {cropping ? (
         <div className="flex shrink-0 items-center justify-center gap-6 px-3 py-3">
-          <button className="flex flex-col items-center gap-0.5 text-[11px] text-white/85" onClick={rotateLeft} data-testid="button-rotate">
-            <span className="inline-flex size-10 items-center justify-center rounded-full bg-white/10"><RotateCcw className="size-[20px]" /></span>Rotate
-          </button>
-          <button className="flex flex-col items-center gap-0.5 text-[11px] text-white/85 disabled:opacity-40" disabled={cropping.rotate === 0 && isFull(cropping.crop)} onClick={() => setCropping({ rotate: 0, crop: FULL })} data-testid="button-crop-reset">
-            <span className="inline-flex size-10 items-center justify-center rounded-full bg-white/10 text-[12px] font-semibold">1:1</span>Reset
-          </button>
+          <Button surface="crop-caption" type="button" onClick={rotateLeft} data-testid="button-rotate">
+            <span><RotateCcw /></span>Rotate
+          </Button>
+          <Button surface="crop-caption" type="button" disabled={cropping.rotate === 0 && isFull(cropping.crop)} onClick={() => setCropping({ rotate: 0, crop: FULL })} data-testid="button-crop-reset">
+            <span className="text-label font-semibold">1:1</span>Reset
+          </Button>
         </div>
       ) : (
         <div inert={!!textAt} className="shrink-0 space-y-1 px-1 py-2">
           <div className="mx-auto flex max-w-[400px] items-center justify-evenly">
             {TOOLS.map((t) => (
-              <button key={t.key} className={cn(iconBtn, 'w-[11%] max-w-10', tool === t.key && 'bg-white text-black hover:bg-white')}
+              <Button surface="media-tool" type="button" key={t.key} className={cn('w-[11%] max-w-10', tool === t.key && 'bg-white text-black hover:bg-white')}
                 onClick={() => choose(t.key)} disabled={!box.w} aria-label={t.label} aria-pressed={tool === t.key} title={t.label} data-testid={`tool-${t.key}`}>
                 <t.icon />
-              </button>
+              </Button>
             ))}
-            <button className={cn(iconBtn, 'w-[11%] max-w-10')} onClick={startCrop} disabled={!img} aria-label="Crop and rotate" title="Crop and rotate" data-testid="tool-crop"><Crop /></button>
+            <Button surface="media-tool" type="button" className="w-[11%] max-w-10" onClick={startCrop} disabled={!img} aria-label="Crop and rotate" title="Crop and rotate" data-testid="tool-crop"><Crop /></Button>
           </div>
           <div className="mx-auto flex h-10 max-w-[390px] items-center justify-evenly max-[340px]:[&_button]:max-w-9">
             {selectedShape ? (
               <>
-                <button className={iconBtn} onClick={() => transform(1 / 1.2)} aria-label="Make smaller" title="Make smaller" data-testid="button-markup-smaller"><Minus /></button>
-                <button className={iconBtn} onClick={() => transform(1.2)} aria-label="Make larger" title="Make larger" data-testid="button-markup-larger"><Plus /></button>
+                <Button surface="media-tool" type="button" onClick={() => transform(1 / 1.2)} aria-label="Make smaller" title="Make smaller" data-testid="button-markup-smaller"><Minus /></Button>
+                <Button surface="media-tool" type="button" onClick={() => transform(1.2)} aria-label="Make larger" title="Make larger" data-testid="button-markup-larger"><Plus /></Button>
                 {selectedShape.t === 'icon' && (
                   <div className="flex items-center rounded-full bg-white/10">
-                    <button className={cn(iconBtn, 'text-sm font-semibold')} disabled={labelScale <= 0.5} onClick={() => resizeLabel(-0.25)}
-                      aria-label="Make icon label smaller" title="Smaller label" data-testid="button-markup-label-smaller">A−</button>
-                    <button className={cn(iconBtn, 'text-lg font-semibold')} disabled={labelScale >= 2} onClick={() => resizeLabel(0.25)}
-                      aria-label="Make icon label larger" title="Larger label" data-testid="button-markup-label-larger">A+</button>
+                    <Button surface="media-tool" type="button" className="text-sm font-semibold" disabled={labelScale <= 0.5} onClick={() => resizeLabel(-0.25)}
+                      aria-label="Make icon label smaller" title="Smaller label" data-testid="button-markup-label-smaller">A−</Button>
+                    <Button surface="media-tool" type="button" className="text-lg font-semibold" disabled={labelScale >= 2} onClick={() => resizeLabel(0.25)}
+                      aria-label="Make icon label larger" title="Larger label" data-testid="button-markup-label-larger">A+</Button>
                   </div>
                 )}
-                <button className={iconBtn} onClick={() => transform(1, -15)} aria-label="Rotate selection left" title="Rotate left" data-testid="button-markup-rotate-left"><RotateCcw /></button>
+                <Button surface="media-tool" type="button" onClick={() => transform(1, -15)} aria-label="Rotate selection left" title="Rotate left" data-testid="button-markup-rotate-left"><RotateCcw /></Button>
                 {selectedShape.t !== 'icon' && <span className="w-10 text-center text-xs tabular-nums">{Math.round(selectedShape.angle ?? 0)}°</span>}
-                <button className={iconBtn} onClick={() => transform(1, 15)} aria-label="Rotate selection right" title="Rotate right" data-testid="button-markup-rotate-right"><RotateCw /></button>
-                <button className={cn(iconBtn, 'bg-red-500/20 text-red-400')} onClick={remove} aria-label="Delete selected" title="Delete selected" data-testid="button-markup-delete"><Trash2 /></button>
-                <button className={cn(iconBtn, 'bg-white/15')} onClick={() => select(-1)} aria-label="Done editing selection" title="Done" data-testid="button-markup-done"><Check /></button>
+                <Button surface="media-tool" type="button" onClick={() => transform(1, 15)} aria-label="Rotate selection right" title="Rotate right" data-testid="button-markup-rotate-right"><RotateCw /></Button>
+                <Button surface="media-tool" type="button" className="bg-red-500/20 text-red-400" onClick={remove} aria-label="Delete selected" title="Delete selected" data-testid="button-markup-delete"><Trash2 /></Button>
+                <Button surface="media-tool" type="button" className="bg-white/15" onClick={() => select(-1)} aria-label="Done editing selection" title="Done" data-testid="button-markup-done"><Check /></Button>
               </>
             ) : tool ? (
               <>
                 {MARKUP_COLORS.map((c, i) => (
-                  <button key={c} onClick={() => tool === 'highlighter' ? setHighlightColor(c) : setColor(c)}
+                  <Button surface="media-option" type="button" key={c} onClick={() => tool === 'highlighter' ? setHighlightColor(c) : setColor(c)}
                     aria-label={COLOR_NAMES[i]} aria-pressed={ink === c} data-testid={`color-${i}`}
-                    className="inline-flex h-10 w-[10%] items-center justify-center rounded-full">
+                    className="h-10">
                     <span className={cn('size-[22px] rounded-full border border-white/40', ink === c && 'ring-2 ring-white ring-offset-2 ring-offset-black')} style={{ background: c }} />
-                  </button>
+                  </Button>
                 ))}
                 <span className="h-6 w-px bg-white/20" />
                 {MARKUP_WIDTHS.map((_, i) => (
-                  <button key={i} onClick={() => setSize(i)} aria-label={SIZE_NAMES[i]} aria-pressed={size === i} data-testid={`size-${i}`}
-                    className={cn('inline-flex aspect-square w-[10%] items-center justify-center rounded-full', size === i && 'bg-white/20')}>
+                  <Button surface="media-option" type="button" key={i} onClick={() => setSize(i)} aria-label={SIZE_NAMES[i]} aria-pressed={size === i} data-testid={`size-${i}`}
+                    className={cn('aspect-square', size === i && 'bg-white/20')}>
                     <span className="rounded-full border border-white/40" style={{ width: 5 + i * 4, height: 5 + i * 4, background: ink }} />
-                  </button>
+                  </Button>
                 ))}
               </>
             ) : (
@@ -494,7 +493,7 @@ export function MarkupEditor(props: EditorProps) {
       {textAt && (
         <div className="absolute inset-0 z-10 overscroll-contain bg-black/40 px-3" style={{ paddingTop: 'calc(var(--top-row-center) - 1.75rem)' }}>
           <div className="mx-auto flex max-w-lg items-start gap-2 rounded-2xl border border-white/20 bg-[#1c1c1e] p-2 pt-[7px] shadow-xl">
-            <Button type="button" variant="ghost" size="icon" className={iconBtn} aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></Button>
+            <Button type="button" surface="media-tool" aria-label="Cancel text" onClick={() => setTextAt(null)}><X /></Button>
             <Textarea ref={input} value={text} onChange={e => setText(e.target.value)} rows={3} maxLength={200} placeholder="Add text"
               aria-label="Markup text" onKeyDown={e => { if (e.key === 'Escape') setTextAt(null); }}
               className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none select-text")}

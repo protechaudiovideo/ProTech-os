@@ -227,7 +227,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
               {i === crumbs.length - 1 ? (
                 <span className="font-semibold text-ink [overflow-wrap:anywhere]" aria-current="page">{c.at === 'customers' ? 'Clients' : c.label}</span>
               ) : (
-                <button type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.at === 'customers' ? 'Clients' : c.label}</button>
+                <Button surface="cell" type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.at === 'customers' ? 'Clients' : c.label}</Button>
               )}
             </span>
           ))}
@@ -241,13 +241,13 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
               {/* Phones: straight to the camera (the Upload picker also offers it on iPhone). */}
               <Button variant="outline" size="sm" className="sm:hidden" onClick={() => cameraInput.current?.click()} aria-label="Take a photo" iconOnly="always" data-testid="button-drive-camera"><Camera /></Button>
               {!uploadRef && <Button size="sm" onClick={() => fileInput.current?.click()} data-testid="button-drive-upload"><Upload /> Upload</Button>}
-              <input ref={uploadRef ?? fileInput} type="file" multiple className="hidden" data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
-              <input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" className="hidden" data-testid="drive-camera-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
+              <Input ref={uploadRef ?? fileInput} type="file" multiple hidden data-testid="drive-upload-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
+              <Input ref={cameraInput} type="file" accept="image/*,video/*" capture="environment" hidden data-testid="drive-camera-input" onChange={(e) => { if (e.target.files) startUploads(e.target.files); e.target.value = ''; }} />
             </>
           )}
         </div>
         {folderFilter == null && (data.kind === 'customers' || data.folders.length + data.files.length > 12 || !!filter) && (
-          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} aria-label={data.kind === 'customers' ? 'Find a client' : 'Filter this folder'} className="h-8 flex-1 sm:max-w-xs" data-testid="input-drive-filter" />
+          <Input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={data.kind === 'customers' ? 'Find a client…' : 'Filter this folder…'} aria-label={data.kind === 'customers' ? 'Find a client' : 'Filter this folder'} density="compact" className="flex-1 sm:max-w-xs" data-testid="input-drive-filter" />
         )}
         <div className={cn('ml-auto shrink-0 items-center gap-1.5', data.folders.length + data.files.length === 0 ? 'hidden' : 'flex')}>
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
@@ -354,7 +354,7 @@ function Row({ name, kind, onOpen, icon, badge, date, size, meta, menu }: {
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_2rem] items-center gap-2 py-1 pl-3 pr-1.5 hover:bg-surface-sunk/60 md:grid-cols-[minmax(0,1fr)_8rem_6rem_2rem] md:gap-3" data-testid="drive-row" data-kind={kind} data-name={name}>
-      <button type="button" onClick={onOpen} className="flex min-h-10 min-w-0 items-center gap-2.5 py-0.5 text-left" data-testid={`open-${kind}`}>
+      <Button surface="item" type="button" onClick={onOpen} className="flex min-h-10 items-center gap-2.5 py-0.5" data-testid={`open-${kind}`}>
         {icon}
         <span className="min-w-0">
           <span className="flex min-w-0 flex-wrap items-center gap-x-2"><span className="break-words text-[14px] font-medium leading-[19px] text-ink [overflow-wrap:anywhere]">{name}</span>{badge}</span>
@@ -364,7 +364,7 @@ function Row({ name, kind, onOpen, icon, badge, date, size, meta, menu }: {
             </span>
           )}
         </span>
-      </button>
+      </Button>
       <span className="hidden text-small text-ink-muted md:block">{date}</span>
       <span className="hidden text-right text-small tabular-nums text-ink-muted md:block">{size}</span>
       <span className="flex justify-end">{menu}</span>
@@ -375,13 +375,13 @@ function Row({ name, kind, onOpen, icon, badge, date, size, meta, menu }: {
 function Tile({ name, kind, onOpen, visual, meta, menu }: { name: string; kind: 'folder' | 'file'; onOpen: () => void; visual: ReactNode; meta?: string; menu: ReactNode }) {
   return (
     <div className="group relative min-w-0 overflow-hidden rounded-xl border border-line bg-surface shadow-card" data-testid="drive-tile" data-kind={kind} data-name={name}>
-      <button type="button" onClick={onOpen} className="block w-full text-left">
+      <Button surface="line" type="button" onClick={onOpen}>
         <span className="flex h-16 items-center justify-center overflow-hidden bg-surface-sunk has-[img]:aspect-[4/3] has-[img]:h-auto">{visual}</span>
         <span className="block px-2 pb-1.5 pt-1 pr-8">
           <span className="block break-words text-[13px] font-medium leading-[18px] [overflow-wrap:anywhere]">{name}</span>
           {meta && <span className="block text-xs text-ink-muted">{meta}</span>}
         </span>
-      </button>
+      </Button>
       {menu && <span className="absolute bottom-0.5 right-0.5">{menu}</span>}
     </div>
   );
@@ -390,7 +390,7 @@ function Tile({ name, kind, onOpen, visual, meta, menu }: { name: string; kind: 
 function MenuButton({ label }: { label: string }) {
   return (
     <DropdownMenuTrigger asChild>
-      <Button variant="ghost" size="icon" className="size-8 text-ink-muted" aria-label={label} data-testid="button-drive-menu"><MoreHorizontal /></Button>
+      <Button variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label={label} data-testid="button-drive-menu"><MoreHorizontal /></Button>
     </DropdownMenuTrigger>
   );
 }
@@ -407,7 +407,7 @@ function FileMenu({ f, onPreview, onRename, onMove, onTrash }: { f: DriveFileEnt
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onRename} data-testid="menu-rename"><EditIcon /> Rename</DropdownMenuItem>
             <DropdownMenuItem onSelect={onMove} data-testid="menu-move"><FolderInput /> Move</DropdownMenuItem>
-            <DropdownMenuItem onSelect={onTrash} className="text-destructive focus:text-destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
+            <DropdownMenuItem onSelect={onTrash} tone="destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>
@@ -426,7 +426,7 @@ function FolderMenu({ f, canSetAdminsOnly, onRename, onMove, onTrash, onAdminsOn
         {canSetAdminsOnly && <DropdownMenuSeparator />}
         {canSetAdminsOnly && <DropdownMenuItem onSelect={onAdminsOnly} data-testid="menu-admins-only"><Lock /> {f.adminsOnly ? 'Show to everyone with Files' : 'Admins only'}</DropdownMenuItem>}
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onTrash} className="text-destructive focus:text-destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
+        <DropdownMenuItem onSelect={onTrash} tone="destructive" data-testid="menu-trash"><Trash2 /> Move to trash</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -594,7 +594,7 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {(data?.breadcrumbs ?? []).map((c, i, all) => (
             <span key={c.at} className="flex items-center gap-0.5">
               {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground" />}
-              {i === all.length - 1 ? <span className="font-medium">{c.at === 'customers' ? 'Clients' : c.label}</span> : <button type="button" className="rounded px-1 text-muted-foreground hover:bg-accent" onClick={() => setAt(c.at)}>{c.at === 'customers' ? 'Clients' : c.label}</button>}
+              {i === all.length - 1 ? <span className="font-medium">{c.at === 'customers' ? 'Clients' : c.label}</span> : <Button surface="cell" type="button" className="rounded px-1 text-muted-foreground hover:bg-accent" onClick={() => setAt(c.at)}>{c.at === 'customers' ? 'Clients' : c.label}</Button>}
             </span>
           ))}
         </nav>
@@ -603,9 +603,9 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
           {!isLoading && !folders.length && <p className="p-3 text-sm text-muted-foreground">No folders here.</p>}
           {folders.slice(0, 300).map((f) => (
-            <button key={f.at} type="button" onClick={() => setAt(f.at)} className="flex min-h-10 w-full items-center gap-3 px-3 text-left text-sm hover:bg-accent" data-testid="move-folder" data-name={f.kind === 'customers' ? 'Clients' : f.name}>
+            <Button surface="row" key={f.at} type="button" onClick={() => setAt(f.at)} className="min-h-10 gap-3 px-3 text-sm hover:bg-accent" data-testid="move-folder" data-name={f.kind === 'customers' ? 'Clients' : f.name}>
               <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{f.kind === 'customers' ? 'Clients' : f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
-            </button>
+            </Button>
           ))}
         </div>
         {err && <p className="text-sm text-destructive">{err}</p>}

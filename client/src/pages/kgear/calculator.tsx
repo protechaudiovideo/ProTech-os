@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from "@/components/ui/dropdown-menu";
 // KGEAR Calculator: the app's one page, the Project Builder (web/pages/calculator.tsx), inside the ProTech OS
@@ -492,7 +493,6 @@ function ProjectBuilderTab({
                 variant="outline"
                 size="sm"
                 onClick={() => setShowProjects(!showProjects)}
-                className="text-xs"
                 data-testid="button-load-projects"
               >
                 {showProjects ? "Hide" : "Load"} Projects{projects.data ? ` (${savedProjects.length})` : ""}
@@ -519,7 +519,7 @@ function ProjectBuilderTab({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-6 w-6 p-0 text-muted-foreground hover:text-red-400"
+                      className="w-6 p-0 text-muted-foreground hover:text-red-400"
                       onClick={() => handleDeleteProject(p.id)}
                       aria-label={`Delete ${p.name}`}
                       data-testid={`button-delete-project-${p.id}`}
@@ -552,9 +552,9 @@ function ProjectBuilderTab({
                 {zones.length > 1 && (
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     onClick={() => removeZone(zone.id)}
-                    className="text-muted-foreground hover:text-red-400 shrink-0 h-9 w-9 p-0"
+                    tone="muted" className="hover:text-red-400"
                     aria-label="Remove zone"
                     data-testid="button-remove-zone"
                   >
@@ -600,9 +600,9 @@ function ProjectBuilderTab({
                 {zone.speakers.length > 1 && (
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="icon"
                     onClick={() => removeSpeakerFromZone(zone.id, entry.id)}
-                    className="text-muted-foreground hover:text-red-400 h-9 w-9 p-0 shrink-0"
+                    tone="muted" className="hover:text-red-400"
                     aria-label="Remove speaker"
                     data-testid="button-remove-speaker"
                   >
@@ -615,7 +615,7 @@ function ProjectBuilderTab({
               variant="outline"
               size="sm"
               onClick={() => addSpeakerToZone(zone.id)}
-              className="w-full text-xs"
+              className="w-full"
               data-testid="button-add-speaker"
             >
               + Add Speaker
@@ -761,7 +761,7 @@ function ProjectBuilderTab({
               Shopping List
             </h3>
             <div className="rounded-xl border border-line bg-surface overflow-hidden">
-              <table className="w-full text-sm" data-testid="table-shopping-list">
+              <Table layout="embedded" data-testid="table-shopping-list">
                 <thead>
                   <tr className="border-b border-border bg-muted/30">
                     <th className="text-left px-3 py-2 font-medium text-muted-foreground">Item</th>
@@ -780,7 +780,7 @@ function ProjectBuilderTab({
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
           </div>
 

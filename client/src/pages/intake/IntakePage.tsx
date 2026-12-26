@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { Button } from '@/components/ui/button';
 import { ClientResult } from '@/components/ds/client-result';
 import { rowDividers } from '@/components/ui/collection-styles';
@@ -5,7 +6,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/components/page-chrome';
 // Intake module, staff side: every intake is on the server (D-04), shared by the team.
@@ -208,9 +208,9 @@ function IntakeForm({ currentId, list, setCurrentId, canEdit, section, refreshLi
           <div className="project-switcher">
             <label htmlFor="intake-picker">Intake</label>
             <div className="project-row">
-              <select id="intake-picker" className={cn(nativeSelectClass, 'h-8 flex-1')} disabled={busy} value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
+              <ChoiceField id="intake-picker" density="compact" className="flex-1" disabled={busy} value={currentId ?? ''} onChange={(e) => void switchTo(e.target.value || null)} data-testid="select-intake">
                 {list.length === 0 ? <option value="">No intakes yet</option> : list.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
+              </ChoiceField>
             </div>
             {canEdit && (
               <div className="project-row">

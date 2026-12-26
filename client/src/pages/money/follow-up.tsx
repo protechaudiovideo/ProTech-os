@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import type { FollowUpHold } from '@shared/money';
 import { Button } from '@/components/ui/button';
@@ -6,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { put } from '@/lib/api';
-import { longDay, nativeSelect, todayYmd, useAct } from './common';
+import { longDay, todayYmd, useAct } from './common';
 
 type Props = { subject: 'invoices' | 'milestones'; id: string; hold: FollowUpHold | null; pending?: boolean };
 export function FollowUpControl({ subject, id, hold, pending }: Props) {
@@ -41,13 +42,13 @@ export function FollowUpControl({ subject, id, hold, pending }: Props) {
           </DialogHeader>
           <FieldStack>
             <Label htmlFor="reminder-reason">Client follow-up</Label>
-            <select id="reminder-reason" className={nativeSelect} value={reason} onChange={e => setReason(e.target.value)}>
+            <ChoiceField id="reminder-reason" className="w-full" value={reason} onChange={e => setReason(e.target.value)}>
               <option value="">Choose a reason</option>
               <option value="promise">Payment promised</option>
               <option value="reply">Client replied</option>
               <option value="dispute">Dispute</option>
               {active && <option value="resume">Clear this pause</option>}
-            </select>
+            </ChoiceField>
           </FieldStack>
           {reason === 'promise' && <FieldStack>
             <Label htmlFor="reminder-date">Pause through</Label>

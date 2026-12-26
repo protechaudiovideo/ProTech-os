@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -20,7 +22,6 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { CrmNav, Pager } from './common';
 import { inquiryApi, inquiryPage, original, useCanReadInquiries, useInquiryRefresh } from './intake-status';
@@ -91,13 +92,13 @@ function Capture({ close }: { close: () => void }) {
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <FieldStack>
               <Label htmlFor="manual-channel">Source</Label>
-              <select id="manual-channel" name="channel" className={nativeSelectClass + ' w-full'}>
+              <ChoiceField id="manual-channel" name="channel" className="w-full">
                 {channels.map((k) => (
                   <option value={k} key={k}>
                     {channelLabel[k]}
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
             </FieldStack>
             <FieldStack>
               <Label htmlFor="manual-id">Original message ID</Label>
@@ -109,11 +110,11 @@ function Capture({ close }: { close: () => void }) {
             </FieldStack>
             <FieldStack>
               <Label htmlFor="manual-intent">Request type</Label>
-              <select id="manual-intent" name="intent" className={nativeSelectClass + ' w-full'}>
+              <ChoiceField id="manual-intent" name="intent" className="w-full">
                 <option value="unknown">Check first</option>
                 <option value="sales">New work</option>
                 <option value="service">Service</option>
-              </select>
+              </ChoiceField>
             </FieldStack>
             <FieldStack>
               <Label htmlFor="manual-name">Name</Label>
@@ -182,7 +183,7 @@ function Capture({ close }: { close: () => void }) {
               </FieldStack>
             </div>
             <Label htmlFor="manual-plans" className="flex min-h-11 items-center gap-2">
-              <input id="manual-plans" type="checkbox" name="plans" className="size-5" /> Plans attached
+              <Checkbox id="manual-plans" name="plans" /> Plans attached
             </Label>
           </details>
           {save.error && (
@@ -240,10 +241,10 @@ function History({ view }: { view: 'review' | 'all' }) {
           <Label htmlFor="filter-inquiry" className="sr-only">
             Filter by source
           </Label>
-          <select
+          <ChoiceField
             id="filter-inquiry"
             value={channel}
-            className={nativeSelectClass + ' max-w-full'}
+            className="max-w-full"
             onChange={(e) => {
               setChannel(e.target.value);
               setPage(1);
@@ -255,7 +256,7 @@ function History({ view }: { view: 'review' | 'all' }) {
                 {channelLabel[k]}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </div>
         <Button asChild variant="link" className="px-1 md:ml-auto">
           <Link href={inquiryPage + 'sources'}>Check sources</Link>

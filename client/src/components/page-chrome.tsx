@@ -6,12 +6,13 @@ import { type ComponentType, type ReactNode, useEffect, useContext, useRef, useS
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
-import { Check, ChevronDown, MoreHorizontal } from 'lucide-react';
+import { ChevronDown, MoreHorizontal } from 'lucide-react';
 
 
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
 import { cn } from '@/lib/utils';
 
 // The one PageHeader lives with the design-system components (title, context line, headline numbers, primary action).
@@ -266,11 +267,11 @@ function MoreMenuContent({ groups, location, TabLink, side, className, placement
               {t.label}
             </DropdownMenuItem>
           ) : (
-            <DropdownMenuItem key={t.href} asChild className={cn(isTabActive(t, location) && 'bg-accent text-accent-foreground')}>
+            <DropdownMenuItem key={t.href} asChild>
               <TabLink href={t.href} aria-current={isTabActive(t, location) ? 'page' : undefined} data-testid={t.testId ?? `tab-${slug(t.label)}`}>
                 {t.icon && <t.icon className="size-4" />}
                 {t.label}
-                {isTabActive(t, location) && <Check aria-hidden className="ml-auto size-4" />}
+                {isTabActive(t, location) && <MenuSelectionMark />}
               </TabLink>
             </DropdownMenuItem>
           ))}

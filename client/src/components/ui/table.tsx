@@ -1,18 +1,44 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
+import './table.css';
 
-const Table = React.forwardRef<
-  HTMLTableElement,
-  React.HTMLAttributes<HTMLTableElement>
->(({ className, ...props }, ref) => (
-  <div className="relative w-full overflow-auto">
-    <table
-      ref={ref}
-      className={cn('w-full caption-bottom text-sm', className)}
-      {...props}
-    />
-  </div>
-));
+// A hosted grid already has its own scroller. Adding another can break sticky
+// headings or prevent a phone card from filling the width of its container.
+type TableProps = React.TableHTMLAttributes<HTMLTableElement> & {
+  phoneCards?: boolean;
+} & (
+  | { layout?: 'scroll' | 'directory'; density?: never }
+  | { layout: 'embedded'; density?: 'normal' | 'compact' | 'dense' | 'responsive' | 'inherit' }
+);
+
+const embeddedType = {
+  normal: 'text-sm',
+  compact: 'text-small',
+  dense: 'table-dense',
+  responsive: 'text-xs sm:text-sm',
+  inherit: '',
+};
+
+const Table = React.forwardRef<HTMLTableElement, TableProps>(
+  ({ layout = 'scroll', density = 'normal', phoneCards, className, ...props }, ref) => {
+    const table = (
+      <table
+        ref={ref}
+        data-table-layout={layout}
+        data-phone-cards={phoneCards || undefined}
+        className={cn(
+          'w-full border-collapse',
+          layout === 'scroll' && 'caption-bottom text-sm',
+          layout === 'embedded' && embeddedType[density],
+          layout === 'directory' && 'table',
+          className,
+        )}
+        {...props}
+      />
+    );
+    return layout === 'scroll' ? <div className="relative w-full overflow-auto">{table}</div> : table;
+  },
+);
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef<

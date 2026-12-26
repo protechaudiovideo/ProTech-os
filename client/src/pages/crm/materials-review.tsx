@@ -42,7 +42,7 @@ export function MaterialsReview({ review, refresh }: {
             <p className="min-w-0 flex-1 basis-44 text-small text-ink-muted">
               A list with the same project number has {review.entries} {review.entries === 1 ? 'entry' : 'entries'}. Check it before creating another.
             </p>
-            <Button variant="secondary" size="action" className="!min-h-11" onClick={compare} disabled={checking}>
+            <Button variant="secondary" size="row" onClick={compare} disabled={checking}>
               {checking ? 'Checking…' : 'Review list'}
             </Button>
           </div>
@@ -68,8 +68,8 @@ export function MaterialsReview({ review, refresh }: {
               </dl>
               <p className="text-small text-ink-muted">Check the equipment against the signed scope. An admin or Clients manager can link the list in Projects. Until then it stays separate.</p>
               <DialogFooter>
-                <Button variant="secondary" size="action" className="!min-h-11" onClick={() => setSelected(null)}>Close</Button>
-                <Button asChild size="action" className="!min-h-11">
+                <Button variant="secondary" size="row" onClick={() => setSelected(null)}>Close</Button>
+                <Button asChild size="row">
                   <Link href={'/jobs/projects/' + encodeURIComponent(review.listId)}>Open materials list</Link>
                 </Button>
               </DialogFooter>

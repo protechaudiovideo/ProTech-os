@@ -195,13 +195,13 @@ export default function AdminProjects() {
                 aria-label="Search projects" placeholder="Search projects"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
+                leadingIconInset
                 data-testid="input-search-projects"
               />
             </div>
           } action={
             <DialogTrigger asChild>
-              <Button size="sm" className="gap-1.5 [&_svg]:size-3.5" onClick={() => handleOpenDialog()} data-testid="button-add-project">
+              <Button size="sm" className="gap-1.5" onClick={() => handleOpenDialog()} data-testid="button-add-project">
                 <Plus />
                 <span>Add <span>Project</span></span>
               </Button>
@@ -410,7 +410,7 @@ export default function AdminProjects() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="ml-auto gap-1.5 px-2.5 text-destructive"
+                      tone="destructive" className="ml-auto gap-1.5 px-2.5"
                       onClick={() => openDeleteDialog(project)}
                       data-testid={`button-delete-mobile-${project.id}`}
                     >
@@ -517,7 +517,7 @@ export default function AdminProjects() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="gap-1 px-2 text-destructive hover:text-destructive"
+                        inset="compact" tone="destructive" className="gap-1 hover:text-destructive"
                         onClick={() => openDeleteDialog(project)}
                         data-testid={`button-delete-${project.id}`}
                       >

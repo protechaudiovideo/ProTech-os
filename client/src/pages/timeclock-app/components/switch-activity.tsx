@@ -109,7 +109,7 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
             >Cancel</Button>
             <Button
               type="button"
-              className="min-w-0 flex-1 px-2"
+              inset="compact" className="min-w-0 flex-1"
               disabled={disabled || !selectedProject || sameActivity}
               data-testid="button-confirm-switch"
               onClick={() => onSwitch({

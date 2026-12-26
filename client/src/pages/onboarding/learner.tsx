@@ -40,7 +40,7 @@ export function LibraryPage() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" className="min-w-0 pl-9" data-testid="input-library-search" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" leadingIconInset className="min-w-0" data-testid="input-library-search" />
           </div>
         }
       />
@@ -111,7 +111,7 @@ export function ToolsPage() {
             const link = t.webUrl ?? t.iosUrl ?? t.androidUrl;
             return (
               <li key={t.accessId} data-testid={`tool-${t.name}`}>
-                <button type="button" onClick={() => setOpen(isOpen ? null : t.accessId)} aria-expanded={isOpen} className="flex min-h-11 w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-surface-sunk/60">
+                <Button surface="row" type="button" onClick={() => setOpen(isOpen ? null : t.accessId)} aria-expanded={isOpen} className="min-h-11 items-start gap-3 px-4 py-2.5">
                   <span aria-hidden className="mt-0.5 flex shrink-0 text-ink-muted"><Smartphone className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-[21px]">{t.name}</span>
@@ -119,7 +119,7 @@ export function ToolsPage() {
                     <span className="mt-1 flex"><StatusBadge tone={ACCESS_TONE[t.state]}>{t.state === 'user_reports_access' ? 'Waiting to verify' : ACCESS_LABEL[t.state]}</StatusBadge></span>
                   </span>
                   <ChevronDown aria-hidden className={cn('size-4 shrink-0 self-center text-ink-muted', isOpen && 'rotate-180')} />
-                </button>
+                </Button>
                 {isOpen && (
                   <div className="space-y-3 border-t border-line px-4 py-3">
                     <p className="text-small text-ink">{t.description}</p>

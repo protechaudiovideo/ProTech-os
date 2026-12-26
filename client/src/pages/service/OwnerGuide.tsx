@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, FileText } from 'lucide-react';
@@ -315,8 +316,7 @@ function GuideDialog({
           {action === 'demonstrated' &&
             Array.from(new Set(data.guide.equipment.map((e) => e.topic))).map((topic) => (
               <label key={topic} className="flex min-h-11 items-center gap-3 text-sm">
-                <input
-                  type="checkbox"
+                <Checkbox
                   checked={topics.includes(topic)}
                   onChange={(e) => setTopics(e.target.checked ? [...topics, topic] : topics.filter((t) => t !== topic))}
                 />
@@ -341,7 +341,7 @@ function GuideDialog({
           )}
           {(action === 'verify' || action === 'show') && (
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
+              <Checkbox checked={checked} onChange={(e) => setChecked(e.target.checked)} />
               {action === 'verify'
                 ? 'I confirmed the number, 24/7 availability and any request link.'
                 : 'I reviewed this version for this client and approve sharing it on their portal.'}

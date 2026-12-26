@@ -6,7 +6,7 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent } from './light-card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
@@ -77,7 +77,7 @@ function ReviewSection() {
           </SelectContent>
         </Select>
       </div>
-      <Card>
+      <Card density="compact">
         <CardContent className="divide-y p-0">
           {items.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-reviews">{status === 'pending' ? 'No matches to review.' : status === 'resolved' ? 'No resolved matches.' : 'No dismissed matches.'}</p>}
           {items.map((r) => {
@@ -155,7 +155,7 @@ function ReviewCustomerPicker({ value, options, onChange }: { value: string; opt
   const all = [...options, ...(data?.items ?? []).filter((c) => !options.some((o) => o.id === c.id)).map((c) => ({ id: c.id, name: `${c.displayName}${c.city ? ` (${c.city})` : ''}` }))];
   return (
     <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full">
-      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" className="h-8 min-w-0 sm:w-44" />
+      <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" density="compact" className="min-w-0 sm:w-44" />
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger className="h-8 min-w-0 sm:w-56" aria-label="Customer"><SelectValue placeholder="Pick the customer" /></SelectTrigger>
         <SelectContent>{all.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>

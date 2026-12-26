@@ -157,7 +157,7 @@ export default function Reports() {
                 <div className="relative">
                   <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input type="search" aria-label="Search project reports" placeholder="Search projects"
-                    className="pl-9" value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
+                    leadingIconInset value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
                 </div>
               } />}
               <div className="flex flex-wrap gap-2">

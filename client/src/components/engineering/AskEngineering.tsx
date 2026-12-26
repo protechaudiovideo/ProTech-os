@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Camera, Check, ImagePlus, MessageSquareText, Send, X } from 'lucide-react';
@@ -121,7 +122,7 @@ function Photos({
     <section className="space-y-2 rounded-xl border p-3">
       {take && (
         <div className="flex flex-wrap gap-2">
-          <input
+          <Input
             hidden
             ref={camera}
             type="file"
@@ -129,7 +130,7 @@ function Photos({
             capture="environment"
             onChange={(e) => enqueue(e.currentTarget)}
           />
-          <input
+          <Input
             hidden
             ref={library}
             type="file"
@@ -164,14 +165,14 @@ function Photos({
           {photos.map((photo) => {
             const active = selected.includes(photo.id);
             return (
-              <button
+              <Button surface="thumbnail"
                 type="button"
                 key={photo.id}
                 tabIndex={0}
                 aria-label={'Attach ' + (photo.caption || 'photo ' + when(photo.takenAt))}
                 aria-pressed={active}
                 className={cn(
-                  'kit-photo-target relative aspect-square overflow-hidden rounded-lg disabled:opacity-40',
+                  'aspect-square disabled:opacity-40',
                   active && 'ring-2 ring-primary ring-offset-1',
                 )}
                 disabled={!active && !capacity}
@@ -186,7 +187,7 @@ function Photos({
                 {active && (
                   <Check className="absolute right-1 top-1 size-5 rounded-full bg-primary p-0.5 text-primary-foreground" />
                 )}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -466,12 +467,12 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
         {see && draft.photoIds.length > 0 && (
           <div className="flex flex-wrap gap-2">
             {draft.photoIds.map((id, i) => (
-              <button
+              <Button surface="thumbnail"
                 key={id}
                 type="button"
                 tabIndex={0}
                 aria-label={'Remove photo ' + (i + 1)}
-                className="kit-photo-target relative rounded-lg"
+
                 disabled={waiting}
                 onClick={() => update({ photoIds: draft.photoIds.filter((x) => x !== id) })}
               >
@@ -481,7 +482,7 @@ function Conversation({ jobId, photoId, userId }: Props & { userId: string }) {
                   alt={'View ' + (i + 1)}
                 />
                 <X className="absolute right-0 top-0 size-5 rounded-full bg-black/70 p-1 text-white" />
-              </button>
+              </Button>
             ))}
           </div>
         )}

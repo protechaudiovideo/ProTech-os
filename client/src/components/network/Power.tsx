@@ -1,7 +1,8 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { BatteryCharging, Cable, ExternalLink, Gauge, Zap } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { calculatePower, powerSchema, UPS_PROFILES, type PowerInput } from '@shared/network-power';
 import { hardwareFor } from '@shared/network-planner';
 import type { NetworkPlan } from '@shared/network-types';
@@ -75,10 +76,10 @@ export function Power({ plan, stale, visible }: { plan: NetworkPlan; stale: bool
           </h3>
           <label className={fieldLabelClass}>
             Load source
-            <select className={nativeSelectClass} value={measured ? 'measured' : 'plan'} onChange={(e) => setMeasured(e.target.value === 'measured')}>
+            <ChoiceField value={measured ? 'measured' : 'plan'} onChange={(e) => setMeasured(e.target.value === 'measured')}>
               <option value="plan">Network plan + other loads</option>
               <option value="measured">Measured UPS output</option>
-            </select>
+            </ChoiceField>
           </label>
           {measured ? (
             <>
@@ -127,14 +128,14 @@ export function Power({ plan, stale, visible }: { plan: NetworkPlan; stale: bool
           </h3>
           <label className={fieldLabelClass}>
             UPS model
-            <select className={nativeSelectClass} value={ups} onChange={(e) => setUps(e.target.value as PowerInput['ups'])}>
+            <ChoiceField value={ups} onChange={(e) => setUps(e.target.value as PowerInput['ups'])}>
               {Object.entries(UPS_PROFILES).map(([k, m]) => (
                 <option key={k} value={k}>
                   {m.name}
                 </option>
               ))}
               <option value="custom">Other UPS · enter ratings</option>
-            </select>
+            </ChoiceField>
           </label>
           {preset ? (
             <p>

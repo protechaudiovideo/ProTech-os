@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
 import { catalogLabor, stockEdit } from '@shared/proposals/crew-plan';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -187,7 +189,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
           <Field label="Reason">{(p) => <Input {...p} value={reason} disabled={!editable} onChange={(e) => setReason(e.target.value)} />}</Field>
         </div>
         <div className="table-wrap">
-          <table className="table co-lines">
+          <Table layout="directory" className="co-lines">
             <thead>
               <tr>
                 <th>Line</th>
@@ -205,7 +207,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                 <CoLineRow key={l.id} line={l} editable={editable} onChange={(p) => update(l.id, p)} onRemove={() => setLines((ls) => ls.filter((x) => x.id !== l.id))} />
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
         {issues.length > 0 && (
           <Banner kind="warn" title="Fix before saving">
@@ -351,7 +353,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
       </td>
       <td className="r">
         {l.optional ? (
-          <input type="checkbox" aria-label={`Include optional ${l.name}`} checked={l.selected} disabled={!editable} onChange={(e) => onChange({ selected: e.target.checked })} />
+          <Checkbox aria-label={`Include optional ${l.name}`} checked={l.selected} disabled={!editable} onChange={(e) => onChange({ selected: e.target.checked })} />
         ) : (
           <span className="xs muted">Yes</span>
         )}

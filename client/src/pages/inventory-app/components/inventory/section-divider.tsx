@@ -192,7 +192,7 @@ export function SectionDivider({
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={handleKeyDown}
-                className="h-8 w-48"
+                density="compact" className="w-48"
                 autoFocus
                 aria-label="Section name"
                 data-testid={`input-section-name-${section.id}`}
@@ -269,7 +269,7 @@ export function SectionDivider({
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => setDeleteOpen(true)}
-                className="text-destructive"
+                tone="destructive"
                 data-testid={`menu-item-delete-section-${section.id}`}
               >
                 <Trash2 className="w-4 h-4 mr-2" />

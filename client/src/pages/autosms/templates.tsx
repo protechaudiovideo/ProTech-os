@@ -347,12 +347,12 @@ export default function Templates() {
                           </p>
                         </div>
                         {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
-                          <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
+                          <Button variant="outline" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
                             <EditIcon /> Edit
                           </Button>
                           <details>
                             <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
-                          <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
+                          <Button variant="ghost" tone="destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>
                           </details>
@@ -382,12 +382,12 @@ export default function Templates() {
                           <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
                         </div>
                         {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
-                          <Button variant="outline" size="sm" className="min-h-10" onClick={() => openEdit(template)}>
+                          <Button variant="outline" onClick={() => openEdit(template)}>
                             <EditIcon /> Edit
                           </Button>
                           <details>
                             <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
-                          <Button variant="ghost" size="sm" className="min-h-10 text-destructive" onClick={() => deleteMutation.mutate(template.id)}>
+                          <Button variant="ghost" tone="destructive" onClick={() => deleteMutation.mutate(template.id)}>
                             <Trash2 className="w-4 h-4" /> Delete
                           </Button>
                           </details>

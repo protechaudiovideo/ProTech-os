@@ -13,7 +13,6 @@ import {
 import type { PhotoView } from '@shared/photos';
 import { Button } from '@/components/ui/button';
 import { ClientResult } from '@/components/ds/client-result';
-import { menuItemClass } from '@/components/ui/kit-styles';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -196,7 +195,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
               <span className="pl-2 text-[13px] font-semibold tabular-nums" role="status" data-testid="text-selected-count">
                 {gathering ? 'Selecting…' : `${ids.length} selected`}
               </span>
-              <Button type="button" variant="ghost" size="sm" className="ml-auto min-h-10 px-2 text-brand" disabled={gathering}
+              <Button type="button" variant="ghost" inset="compact" tone="brand" className="ml-auto" disabled={gathering}
                 data-testid="button-select-all-photos" onClick={() => ids.length === Math.min(total, MAX_SELECTION) ? setSelected(new Set()) : void selectRange()}>
                 {ids.length === Math.min(total, MAX_SELECTION) ? 'Clear' : total > MAX_SELECTION ? 'First 500' : 'Select all'}
               </Button>
@@ -224,7 +223,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-ink">{g.label} <span className="font-normal text-ink-muted">{g.items.length}</span></h3>
               {selecting && (
-                <Button type="button" variant="ghost" size="sm" disabled={gathering} className="-my-1 min-h-9 px-1 text-brand"
+                <Button type="button" variant="ghost" disabled={gathering} tone="brand" className="-my-1 px-1"
                   onClick={() => void selectRange(g.key)}>
                   {g.items.every(({ p }) => selected.has(p.id)) && !(q.hasNextPage && g === groups[groups.length - 1]) ? 'Clear day' : 'Select day'}
                 </Button>
@@ -246,7 +245,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
       {q.isFetchNextPageError && <p role="alert" className="mt-3 text-center text-sm text-ink-muted">Couldn’t load more photos. Try again below.</p>}
       <div ref={sentinel} aria-hidden className="h-px" />
       {q.hasNextPage && (
-        <div className="mt-3 text-center"><Button variant="ghost" size="sm" className="text-brand" onClick={() => q.fetchNextPage()} disabled={gathering || q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
+        <div className="mt-3 text-center"><Button variant="ghost" size="sm" tone="brand" onClick={() => q.fetchNextPage()} disabled={gathering || q.isFetchingNextPage} data-testid="button-more-photos">{q.isFetchingNextPage ? 'Loading…' : `Load more (${total - photos.length})`}</Button></div>
       )}
       {action === 'save' && !!ids.length && <SavePhotos key={ids.join(',')} photos={chosen} onClose={() => setAction(null)} />}
       {action === 'move' && !!ids.length && !blockedMove && permissions?.take &&
@@ -289,7 +288,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
   };
   useEffect(() => cancel, [p.id, selecting]);
   return (
-    <button
+    <Button surface="photo-tile"
       type="button" title={p.caption || undefined} aria-label={p.caption?.trim() || `Photo ${when(p.takenAt)}`} aria-haspopup={selecting ? undefined : "dialog"}
       aria-pressed={selecting ? selected : undefined}
       style={{ WebkitTouchCallout: 'none' }}
@@ -316,7 +315,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
       onPointerUp={cancel} onPointerLeave={cancel} onPointerCancel={cancel} onLostPointerCapture={cancel}
       onKeyDown={() => { skipClick.current = false; }}
       onClick={event => { if (!skipClick.current) onClick(event.currentTarget); }}
-      className={cn('group relative aspect-square touch-manipulation select-none overflow-hidden bg-surface-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:rounded-[3px]', selected && 'after:absolute after:inset-0 after:bg-white/25')}
+      className={cn('group aspect-square touch-manipulation select-none overflow-hidden bg-surface-sunk focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:rounded-[3px]', selected && 'after:absolute after:inset-0 after:bg-white/25')}
       data-testid={`photo-tile-${p.id}`} data-selected={selected || undefined}
     >
       <img src={p.urls.thumb} alt="" loading="lazy" decoding="async" className={cn('pointer-events-none size-full object-cover transition-transform', selected && 'scale-[0.94]')} draggable={false} />
@@ -328,7 +327,7 @@ function PhotoTile({ p, showJob, selecting, selected, onClick, onHold }: {
       {label && (
         <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-left text-[11px] font-medium leading-[14px] text-white">{label}</span>
       )}
-    </button>
+    </Button>
   );
 }
 
@@ -369,8 +368,8 @@ function useFileInputs(target: Target | null, onAdded?: () => void) {
     <>
       {open && target && <InAppCamera label={target.label} onClose={close}
         onFallback={() => camera.current?.click()} onSave={(file, details) => queue([file], details)} />}
-      <input ref={camera} type="file" accept="image/*" capture="environment" multiple className="hidden" onChange={take} data-testid="input-photo-camera" />
-      <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={take} data-testid="input-photo-library" />
+      <Input ref={camera} type="file" accept="image/*" capture="environment" multiple hidden onChange={take} data-testid="input-photo-camera" />
+      <Input ref={library} type="file" accept="image/*" multiple hidden onChange={take} data-testid="input-photo-library" />
     </>
   );
   return { inputs, openCamera: () => setOpen(true), openLibrary: () => library.current?.click() };
@@ -475,14 +474,14 @@ function JobChooser({ customer, onPick }: { customer?: { id: string; name: strin
           <ClientResult onClick={() => onPick(null)} displayName={customer.name} detail="No job (the customer)" data-testid="pick-no-job" />
         )}
         {jobs.map((j) => (
-          <button type="button" tabIndex={0} key={j.id} onClick={() => onPick({ ...j, address: addresses.get(j.id) })}
-            className={cn(menuItemClass, 'w-full justify-between hover:bg-accent hover:text-accent-foreground')} data-testid={`pick-job-${j.id}`}>
+          <Button surface="result" type="button" tabIndex={0} key={j.id} onClick={() => onPick({ ...j, address: addresses.get(j.id) })}
+            className="justify-between" data-testid={`pick-job-${j.id}`}>
             <span className="min-w-0">
               <span className="block break-words font-medium">{j.name}</span>
               <span className="block break-words text-xs text-muted-foreground">{[j.customerName, j.number, addresses.get(j.id)].filter(Boolean).join(' · ')}</span>
             </span>
             {j.recent && <Badge variant="secondary" className="shrink-0">Recent</Badge>}
-          </button>
+          </Button>
         ))}
         {!isLoading && !jobs.length && !customer && <p className="py-4 text-center text-sm text-muted-foreground">No jobs found.</p>}
       </div>
@@ -566,10 +565,10 @@ function MoveDialog({ ids, sourceKey, onClose, onMoved }: {
                   : error ? <div className="p-3 text-center text-sm"><p>{errText(error)}</p><Button variant="ghost" onClick={() => void refetch()}>Try again</Button></div>
                   : !folders.length && !hasNextPage ? <p className="p-4 text-center text-sm text-ink-muted">{q ? 'No other folders match.' : 'No other folders in Photos.'}</p>
                   : folders.map(folder => (
-                    <button key={folder.key} className="block w-full px-3 py-2.5 hover:bg-surface-sunk"
+                    <Button surface="line" type="button" key={folder.key} className="px-3 py-2.5 hover:bg-surface-sunk"
                       onClick={() => setDestination(folder)} data-testid={`pick-folder-${folder.key}`}>
                       <FolderSummary folder={folder} />
-                    </button>
+                    </Button>
                   ))}
               </div>
             </>

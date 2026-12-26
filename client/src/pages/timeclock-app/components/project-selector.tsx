@@ -106,7 +106,7 @@ export function ProjectSelector({
   const options = (
     <>
       {allowClear && (
-        <button
+        <Button surface="line"
           type="button"
           aria-pressed={!value}
           onClick={() => {
@@ -121,25 +121,25 @@ export function ProjectSelector({
           data-testid={`${testIdPrefix}-clear`}
         >
           {clearLabel}
-        </button>
+        </Button>
       )}
       {choices.map((project) => {
         const isSelected = project.id === value;
         return (
-          <button
+          <Button surface="choice-row"
             key={project.id}
             type="button"
             onClick={() => selectProject(project)}
             aria-pressed={isSelected}
             className={cn(
-              "flex w-full items-start justify-between gap-2 border-b border-line px-3 py-2 text-left transition-colors last:border-b-0 hover:bg-surface-sunk",
+              "justify-between",
               isSelected && "bg-brand-soft",
             )}
             data-testid={`${testIdPrefix}-${project.id}`}
           >
             <ProjectDetails project={project} />
             {isSelected && <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />}
-          </button>
+          </Button>
         );
       })}
       {choices.length === 0 && (
@@ -157,7 +157,7 @@ export function ProjectSelector({
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => { if (event.key === "Enter") event.preventDefault(); }}
           placeholder={searchPlaceholder}
-          className="pl-9"
+          leadingIconInset
           aria-label="Search projects"
           data-testid={searchTestId || `${testIdPrefix}-search`}
         />
@@ -176,7 +176,7 @@ export function ProjectSelector({
           <Button
             type="button"
             variant="outline"
-            className={cn("h-auto min-h-9 min-w-0 w-full justify-between gap-2 px-3 py-2 text-left font-normal", className)}
+            className={cn("h-auto min-w-0 w-full justify-between gap-2 py-2 text-left font-normal", className)}
             data-testid={triggerTestId || `${testIdPrefix}-trigger`}
           >
             {selected ? <ProjectDetails project={selected} /> : <span className="text-muted-foreground">{placeholder}</span>}

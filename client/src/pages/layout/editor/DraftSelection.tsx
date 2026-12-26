@@ -1,4 +1,6 @@
-import { nativeSelectClass } from '@/components/ui/kit-styles';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { DEVICE_MAP } from '@shared/layout/devices';
@@ -57,12 +59,11 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
   return <div role="group" aria-label={name} className="border-t border-line">
     <div className="flex items-stretch">
       <label className="flex min-h-10 w-9 shrink-0 cursor-pointer items-center justify-center">
-        <input type="checkbox" aria-label={summary ? name + ' · ' + summary : name} className="size-4 cursor-pointer"
-          ref={input => { if (input) input.indeterminate = count > 0 && count < devices.length; }}
-          checked={count === devices.length} onChange={e => toggle(devices, e.target.checked)} />
+        <Checkbox aria-label={summary ? name + ' · ' + summary : name}
+          checked={count > 0 && count < devices.length ? 'indeterminate' : count === devices.length} onChange={e => toggle(devices, e.target.checked)} />
       </label>
-      <button type="button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
-        className="flex min-h-10 min-w-0 flex-1 items-center gap-1.5 py-1.5 pr-1 text-left" onClick={() => setOpen(v => !v)}>
+      <Button surface="item" type="button" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+        className="flex min-h-10 items-center gap-1.5 py-1.5 pr-1" onClick={() => setOpen(v => !v)}>
         {icon && <IconPreview def={DEVICE_MAP[icon]!} size={18} />}
         <span className="min-w-0 flex-1 break-words">
           <span className="text-sm font-medium">{name}</span>
@@ -70,7 +71,7 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
         </span>
         <span className="text-label tabular-nums text-ink-muted">{count}/{devices.length}</span>
         <ChevronRight className={`size-4 shrink-0 text-ink-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
-      </button>
+      </Button>
     </div>
     {open && <div className="ml-4 border-l border-line">
       {rows.map(({ device, room, name, detail, ordinal }) => {
@@ -78,7 +79,7 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
         const title = icon ? room.name : name;
         const label = [name + (detail ? ' ' + ordinal : ''), room.name, detail].filter(Boolean).join(' · ');
         return <label key={device.id} className="flex min-h-10 cursor-pointer items-center gap-2 px-2.5 py-1 text-small">
-          <input type="checkbox" aria-label={label} className="size-4 shrink-0"
+          <Checkbox aria-label={label}
             checked={!excluded.has(device.id)} onChange={e => toggle([device], e.target.checked)} />
           {!icon && <IconPreview def={DEVICE_MAP[type]!} size={17} />}
           <span className="min-w-0 break-words">{title}
@@ -89,11 +90,10 @@ function DeviceGroup({ section, excluded, toggle, changeWall }: Selection & { se
       {!icon && rows[0].room.groups.filter(g => g.wall).map(g =>
         <label key={g.id} className="ml-3 flex min-h-11 items-center justify-between gap-2 text-small">
           TV wall
-          <select aria-label="TV wall" value={g.wall} disabled={devices.every(d => d.group !== g || excluded.has(d.id))}
-            className={nativeSelectClass + ' text-ink'}
+          <ChoiceField aria-label="TV wall" value={g.wall} disabled={devices.every(d => d.group !== g || excluded.has(d.id))}
             onChange={e => changeWall(g.id, e.target.value as Wall)}>
             {walls.map(w => <option key={w} value={w}>{w[0].toUpperCase() + w.slice(1)}</option>)}
-          </select>
+          </ChoiceField>
         </label>)}
     </div>}
   </div>;

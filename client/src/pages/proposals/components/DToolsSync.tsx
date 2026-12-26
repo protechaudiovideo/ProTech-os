@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Ellipsis, RefreshCw } from 'lucide-react';
@@ -35,7 +36,7 @@ export function ProposalListOptions({ label, children, fallback }: {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button ref={trigger} variant="ghost" size="icon" className="size-8" aria-label={label}><Ellipsis aria-hidden /></Button>
+          <Button ref={trigger} variant="ghost" size="sm" iconOnly="always" aria-label={label}><Ellipsis aria-hidden /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" onCloseAutoFocus={event => { if (open) event.preventDefault(); }}>
           {children}
@@ -152,7 +153,7 @@ function Report({ run, browse }: { run: Run; browse: (kind: DToolsRecordKind) =>
         <p className="text-ink-muted">{run.status === 'running' && names[run.phase] ? names[run.phase] + ' · ' : ''}{run.message}</p>
       </div>
       {!!rows.length && (
-        <table className="w-full text-right tabular-nums [&_th]:whitespace-nowrap [&_td:not(:first-child)]:whitespace-nowrap [&_td:not(:first-child)]:pl-1">
+        <Table layout="embedded" density="inherit" className="text-right tabular-nums [&_th]:whitespace-nowrap [&_td:not(:first-child)]:whitespace-nowrap [&_td:not(:first-child)]:pl-1">
           <thead className="text-ink-muted">
             <tr>
               <th className="text-left font-medium">Records</th>
@@ -171,7 +172,7 @@ function Report({ run, browse }: { run: Run; browse: (kind: DToolsRecordKind) =>
               <td className={c.review + c.failed ? 'font-semibold' : ''}>{c.review + c.failed}</td>
             </tr>)}
           </tbody>
-        </table>
+        </Table>
       )}
       {!!run.issues.length && <details>
         <summary className="cursor-pointer font-medium">Review flagged records</summary>

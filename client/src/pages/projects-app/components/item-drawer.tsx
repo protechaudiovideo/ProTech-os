@@ -539,7 +539,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <fieldset disabled={readOnly} className="min-w-0 space-y-3 md:space-y-4 max-md:[&>div]:space-y-2.5">
                     <div className="space-y-4">
                       <h4 className="text-sm font-medium text-muted-foreground">Basic Info</h4>
-                      
+
                       <FormField
                         control={form.control}
                         name="itemName"
@@ -668,7 +668,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
 
                     <div className="space-y-4">
                       <h4 className="text-sm font-medium text-muted-foreground">Quantities & Cost</h4>
-                      
+
                       <div className="grid grid-cols-3 items-end gap-2 md:gap-4">
                         <FormField
                           control={form.control}
@@ -719,13 +719,13 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <FormItem>
                               <FormLabel>Cost Per Unit (MSRP)</FormLabel>
                               <FormControl>
-                                <Input 
-                                  {...field} 
+                                <Input
+                                  {...field}
                                   onKeyDown={handleKeyboardDismiss}
                                   enterKeyHint="done"
                                   inputMode="decimal"
                                   placeholder="0.00"
-                                  data-testid="input-cost-per-unit" 
+                                  data-testid="input-cost-per-unit"
                                 />
                               </FormControl>
                             </FormItem>
@@ -739,13 +739,13 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <FormItem>
                               <FormLabel>Discount</FormLabel>
                               <FormControl>
-                                <Input 
-                                  {...field} 
+                                <Input
+                                  {...field}
                                   onKeyDown={handleKeyboardDismiss}
                                   enterKeyHint="done"
                                   inputMode="decimal"
                                   placeholder="0.00"
-                                  data-testid="input-discount" 
+                                  data-testid="input-discount"
                                 />
                               </FormControl>
                             </FormItem>
@@ -850,12 +850,12 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
             <TabsContent value="manuals" className="flex-1 min-h-0 mt-4 overflow-hidden data-[state=active]:flex data-[state=active]:flex-col">
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-6">
                 <div className="space-y-4 pb-4">
-                  <input
+                  <Input
                     ref={fileInputRef}
                     type="file"
                     accept=".pdf"
                     multiple
-                    className="hidden"
+                    hidden
                     onChange={(e) => e.target.files && handleManualUpload(e.target.files)}
                     data-testid="input-upload-manual"
                   />
@@ -977,7 +977,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="shrink-0 gap-1 px-2 max-md:min-h-11"
+                              inset="compact" className="shrink-0 gap-1 max-md:min-h-11"
                               onClick={() => unlinkManualMutation.mutate(im.id)}
                               disabled={featureSettingsLoading || !manualMatchingEnabled || unlinkManualMutation.isPending}
                               aria-label={`Unlink ${im.manual.name} from this item`}
@@ -1011,10 +1011,10 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           .filter(m => !itemManuals.some(im => im.manualId === m.id))
                           .sort((a, b) => a.name.localeCompare(b.name))
                           .map((manual) => (
-                            <button
+                            <Button surface="row"
                               key={manual.id}
                               type="button"
-                              className="flex min-h-11 w-full items-center gap-3 p-2 rounded-md text-left hover:bg-muted"
+                              className="min-h-11 gap-3 p-2 rounded-md hover:bg-muted"
                               disabled={linkManualMutation.isPending}
                               onClick={() => linkManualMutation.mutate(manual.id)}
                               aria-label={`Link ${manual.name} to this item`}
@@ -1023,7 +1023,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               <FileText className="h-4 w-4 text-muted-foreground shrink-0" />
                               <span className="min-w-0 text-sm flex-1 [overflow-wrap:anywhere]">{manual.name}</span>
                               <Plus className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
-                            </button>
+                            </Button>
                           ))}
                       </div>
                     )}

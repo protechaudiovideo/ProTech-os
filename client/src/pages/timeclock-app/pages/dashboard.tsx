@@ -157,7 +157,7 @@ export default function Dashboard({ user }: DashboardProps) {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="gap-1.5 px-2 text-brand [&_svg]:size-3.5"
+                      inset="compact" tone="brand" className="gap-1.5"
                       data-testid="button-time-change-menu"
                     >
                       <Clock />

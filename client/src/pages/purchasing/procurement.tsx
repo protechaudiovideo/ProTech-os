@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
@@ -15,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { post } from '@/lib/api';
-import { day, errorText, money, nativeSelect, useAct, type Meta, type Order, type Request } from './common';
+import { day, errorText, money, useAct, type Meta, type Order, type Request } from './common';
 
 const path = '/api/purchasing/review';
 const dollars = (amount: number | null) => (amount == null ? '' : (amount / 100).toFixed(2));
@@ -94,8 +96,7 @@ export function CostReview({ request: r }: { request: Request }) {
               <>
                 <label className={field}>
                   Reason
-                  <select
-                    className={nativeSelect}
+                  <ChoiceField
                     name="purpose"
                     disabled={substitutionLocked}
                     defaultValue={r.purpose === 'standard' ? 'unexpected' : r.purpose}
@@ -103,7 +104,7 @@ export function CostReview({ request: r }: { request: Request }) {
                     <option value="unexpected">Unexpected cost</option>
                     <option value="substitution">Proposed substitution</option>
                     <option value="test">Test purchase · use Engineering</option>
-                  </select>
+                  </ChoiceField>
                   {substitutionLocked && (
                     <span className="text-xs text-muted-foreground">Only the company owner can clear a substitution.</span>
                   )}
@@ -270,7 +271,7 @@ export function EarlyReview({ requests }: { requests: Request[] }) {
                     />
                   </label>
                   <label className="flex items-start gap-2">
-                    <input type="checkbox" required name="confirmed" className="mt-1" />I authorize these items for this
+                    <Checkbox required name="confirmed" className="mt-1" />I authorize these items for this
                     project before the deposit clears.
                   </label>
                 </>
@@ -392,7 +393,7 @@ export function ReviewStatus({ order, check, canEdit }: { order: Order; check: O
                   <Textarea name="evidence" rows={2} required minLength={3} maxLength={500} />
                 </label>
                 <label className="flex items-start gap-2 text-sm">
-                  <input className="mt-1" type="checkbox" name="confirmed" required />I verified no order was submitted.
+                  <Checkbox className="mt-1" name="confirmed" required />I verified no order was submitted.
                 </label>
                 <DialogFooter>
                   <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
@@ -540,7 +541,7 @@ function RecordReceipt({ order }: { order: Order }) {
               />
             </label>
             <label className="flex items-start gap-2">
-              <input className="mt-1" type="checkbox" name="confirmed" required />I verified that this order was already
+              <Checkbox className="mt-1" name="confirmed" required />I verified that this order was already
               placed and these are the actual charges.
             </label>
             <DialogFooter>

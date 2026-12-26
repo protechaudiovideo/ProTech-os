@@ -1,5 +1,5 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { ReplyField } from '@/components/ui/reply-field';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { FieldStack } from '@/components/ui/field-stack';
 import { BoardPreview, CardPreview, CatalogMenu, RoomPickerPreview, Section, StylePreview } from './design/catalog';
@@ -148,7 +148,7 @@ export function DesignPage() {
         <Section id="buttons" note="Use a light blue primary action with white text and quiet secondary buttons. Keep destructive labels red. Use compact buttons in rows and toolbars.">
           <div className="flex flex-wrap items-center gap-2">
             <Button data-testid="design-button-primary" onClick={say('Sample marked delivered')}>Mark delivered</Button>
-            <Button variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
+            <Button data-testid="design-button-row" size="row" variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
             <Button variant="outline" onClick={say('Canceled')}>Cancel</Button>
             <Button variant="link" size="inline" data-testid="design-inline-link" asChild><a href="#ds-list">View all</a></Button>
             <Button variant="destructive" onClick={() => setSheet('delete')}>Delete sample</Button>
@@ -198,7 +198,7 @@ export function DesignPage() {
                     <DropdownMenuItem onSelect={say('Duplicate')}><Copy /> Duplicate</DropdownMenuItem>
                     <DropdownMenuItem onSelect={say('Share')}><Share /> Share tracking link</DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={say('Delete')}><Trash2 /> Delete package</DropdownMenuItem>
+                    <DropdownMenuItem tone="destructive" onSelect={say('Delete')}><Trash2 /> Delete package</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <Select defaultValue="fedex">
@@ -263,10 +263,10 @@ export function DesignPage() {
                     <SelectItem value="truck">Truck 2</SelectItem>
                   </SelectContent>
                 </Select>
-                <select aria-label="Leave type" className={nativeSelectClass} defaultValue="pto">
+                <ChoiceField aria-label="Leave type" defaultValue="pto">
                   <option value="pto">PTO</option>
                   <option value="sick">Sick</option>
-                </select>
+                </ChoiceField>
                 <Textarea placeholder="Notes" aria-label="Notes" />
                 <ReplyField
                   value={reply} onChange={setReply}
@@ -350,7 +350,7 @@ export function DesignPage() {
               </ListGroup>
             </div>
             <div>
-              <ListGroup title="Invoices" action={<Button variant="ghost" size="sm" className="text-brand">View all</Button>}>
+              <ListGroup title="Invoices" action={<Button variant="ghost" size="sm" tone="brand">View all</Button>}>
                 <ListRow icon={Receipt} tone="ok" title="Smith residence · deposit" meta="INV-1042 · Paid Dec 9" end={<Figure>$14,550.00</Figure>} onClick={say('Open invoice')} />
                 <ListRow icon={Receipt} tone="warn" title="Garcia theater · progress" meta="INV-1043 · Due Friday" end={<Figure>$8,200.00</Figure>} onClick={say('Open invoice')} />
                 <ListRow icon={Receipt} tone="danger" title="Lopez kitchen audio" meta="INV-1039 · 12 days late" end={<Figure>$2,480.00</Figure>} onClick={say('Open invoice')} />
@@ -393,7 +393,7 @@ export function DesignPage() {
               ]}
             />
             <BandStack bleed={false} className="mt-2 md:mt-4">
-              <SectionBand title="Instructions" action={<Button variant="ghost" size="sm" className="text-brand">Edit</Button>}>
+              <SectionBand title="Instructions" action={<Button variant="ghost" size="sm" tone="brand">Edit</Button>}>
                 <p className="text-body text-ink">Gate code 4417. Park on the left of the drive; the client works from home, so knock before using the saw.</p>
               </SectionBand>
               <SectionBand title="Equipment" status="12 of 14 on site" testId="design-band-equipment">
@@ -409,7 +409,7 @@ export function DesignPage() {
                   { id: 'c', label: 'Trim out', when: 'Jan 6', state: 'todo' },
                 ]} />
               </SectionBand>
-              <SectionBand title="Money" action={<Button variant="ghost" size="sm" className="text-brand">Invoices</Button>}>
+              <SectionBand title="Money" action={<Button variant="ghost" size="sm" tone="brand">Invoices</Button>}>
                 <dl className="grid grid-cols-2 gap-y-1 text-body">
                   <dt className="text-ink-muted">Contract</dt><dd className="text-right"><Figure>$48,500.00</Figure></dd>
                   <dt className="text-ink-muted">Paid</dt><dd className="text-right"><Figure>$14,550.00</Figure></dd>

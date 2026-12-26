@@ -2,13 +2,21 @@ import * as React from 'react';
 import { cardSurfaces, type CardVariant } from './surfaces';
 import { cn } from '@/lib/utils';
 
+// Let the whole card choose its rhythm once. A nested card starts a fresh
+// density, and a flush table can still opt out of padding with p-0.
+type CardDensity = 'standard' | 'compact';
+const Density = React.createContext<CardDensity>('standard');
+
 export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: CardVariant;
+  density?: CardDensity;
 }
 const Card = React.forwardRef<HTMLDivElement, CardProps>(
-  ({ className, variant = 'standard', ...props }, ref) => (
-    <div ref={ref} data-slot="card" data-card-variant={variant}
-      className={cn(cardSurfaces[variant], className)} {...props} />
+  ({ className, variant = 'standard', density = 'standard', ...props }, ref) => (
+    <Density.Provider value={density}>
+      <div ref={ref} data-slot="card" data-card-variant={variant} data-card-density={density}
+        className={cn(cardSurfaces[variant], density === 'compact' && 'min-w-0', className)} {...props} />
+    </Density.Provider>
   ),
 );
 Card.displayName = 'Card';
@@ -19,7 +27,9 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex flex-col space-y-1 p-5 [[data-card-variant=inset]>&]:p-3', className)}
+    className={cn('flex flex-col space-y-1',
+      React.useContext(Density) === 'compact' ? 'px-4 pb-2 pt-3' : 'p-5',
+      '[[data-card-variant=inset]>&]:p-3', className)}
     {...props}
   />
 ));
@@ -32,7 +42,9 @@ const CardTitle = React.forwardRef<
   <div
     ref={ref}
     data-slot="card-title"
-    className={cn('text-[16px] font-semibold leading-[22px] tracking-[-0.01em]', className)}
+    className={cn('font-semibold',
+      React.useContext(Density) === 'compact' ? 'text-body-strong leading-5' : 'text-heading tracking-[-0.01em]',
+      className)}
     {...props}
   />
 ));
@@ -44,17 +56,22 @@ const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('text-[13px] leading-[18px] text-muted-foreground', className)}
+    className={cn('text-small text-muted-foreground', className)}
     {...props}
   />
 ));
 CardDescription.displayName = 'CardDescription';
 
+function useCardBodyPadding() {
+  return cn(React.useContext(Density) === 'compact' ? 'px-4 pb-3.5 pt-0' : 'p-5 pt-0',
+    '[[data-card-variant=inset]>&]:px-3 [[data-card-variant=inset]>&]:pb-3');
+}
+
 const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn('p-5 pt-0 [[data-card-variant=inset]>&]:px-3 [[data-card-variant=inset]>&]:pb-3', className)} {...props} />
+  <div ref={ref} className={cn(useCardBodyPadding(), className)} {...props} />
 ));
 CardContent.displayName = 'CardContent';
 
@@ -64,7 +81,7 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('flex items-center p-5 pt-0 [[data-card-variant=inset]>&]:px-3 [[data-card-variant=inset]>&]:pb-3', className)}
+    className={cn('flex items-center', useCardBodyPadding(), className)}
     {...props}
   />
 ));

@@ -134,7 +134,7 @@ export default function LocationPage() {
   const [csvImportOpen, setCsvImportOpen] = useState(false);
   const [deleteItemsDialogOpen, setDeleteItemsDialogOpen] = useState(false);
   const [moveItemsOpen, setMoveItemsOpen] = useState(false);
-  
+
   // Read the destination from the route, including a same-folder jump. A page
   // being replaced during navigation must not consume the next page's target.
   const highlightItemId = new URLSearchParams(useSearch()).get("highlight");
@@ -145,7 +145,7 @@ export default function LocationPage() {
   }, [highlightItemId]);
 
   const { registerAddAction, unregisterAddAction } = useAddAction();
-  
+
   // Inline editing state
   const [editingLocationName, setEditingLocationName] = useState(false);
   const [editingFolderName, setEditingFolderName] = useState(false);
@@ -155,7 +155,7 @@ export default function LocationPage() {
   const [folderIconPickerOpen, setFolderIconPickerOpen] = useState(false);
   const locationNameInputRef = useRef<HTMLInputElement>(null);
   const folderNameInputRef = useRef<HTMLInputElement>(null);
-  
+
   // Inline editing for folder cards
   const [editingFolderCardId, setEditingFolderCardId] = useState<string | null>(null);
   const [inlineFolderCardName, setInlineFolderCardName] = useState("");
@@ -234,7 +234,7 @@ export default function LocationPage() {
     },
     onSuccess: () => {
       invalidatePageData();
-      queryClient.invalidateQueries({ 
+      queryClient.invalidateQueries({
         predicate: (query) => {
           const key = query.queryKey[0];
           return typeof key === "string" && key.startsWith("/api/folders");
@@ -457,7 +457,7 @@ export default function LocationPage() {
 
   const handleDuplicateItem = async (sourceItem: Item) => {
     if (!resolvedFolderId) return;
-    
+
     // Create duplicate without sortOrder
     const duplicateData = {
       folderId: sourceItem.folderId,
@@ -474,35 +474,35 @@ export default function LocationPage() {
       groupName: sourceItem.groupName,
       variantLabel: sourceItem.variantLabel,
     };
-    
+
     const response = await apiRequest("POST", "/api/items", duplicateData);
     const newItem = await response.json();
-    
+
     // Build the unified list and insert new item after the original
     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
-    
+
     folderSections?.forEach(s => {
       allEntries.push({ type: 'section', id: s.id, sortOrder: s.sortOrder });
     });
-    
+
     folderGroups?.forEach(g => {
       allEntries.push({ type: 'group', id: g.id, sortOrder: g.sortOrder ?? 0 });
     });
-    
+
     // Add all ungrouped items including the new one
     items?.filter(i => !i.groupName).forEach(i => {
       allEntries.push({ type: 'item', id: i.id, sortOrder: i.sortOrder ?? 0 });
     });
     // Add the new item at the end (will be repositioned)
     allEntries.push({ type: 'item', id: newItem.id, sortOrder: 999999 });
-    
+
     // Sort by current sortOrder
     allEntries.sort((a, b) => a.sortOrder - b.sortOrder);
-    
+
     // Find the original item and insert the new one right after it
     const originalIndex = allEntries.findIndex(e => e.type === 'item' && e.id === sourceItem.id);
     const newIndex = allEntries.findIndex(e => e.type === 'item' && e.id === newItem.id);
-    
+
     if (originalIndex !== -1 && newIndex !== -1) {
       // Remove new item from end
       const [newEntry] = allEntries.splice(newIndex, 1);
@@ -510,10 +510,10 @@ export default function LocationPage() {
       const insertPos = newIndex < originalIndex ? originalIndex : originalIndex + 1;
       allEntries.splice(insertPos, 0, newEntry);
     }
-    
+
     const orderedList = allEntries.map(e => ({ type: e.type, id: e.id }));
     await apiRequest("POST", `/api/folders/${resolvedFolderId}/reorder-contents`, { orderedList });
-    
+
     // Invalidate queries to refresh data
     invalidatePageData();
     queryClient.invalidateQueries({ queryKey: ["/api/items"] });
@@ -539,20 +539,20 @@ export default function LocationPage() {
 
   const handleFolderDrop = (targetFolder: FolderType) => {
     if (!dragSourceFolder || dragSourceFolder.id === targetFolder.id || !folders) return;
-    
+
     const sortedFolders = [...folders].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const sourceIndex = sortedFolders.findIndex(f => f.id === dragSourceFolder.id);
     const targetIndex = sortedFolders.findIndex(f => f.id === targetFolder.id);
-    
+
     if (sourceIndex === -1 || targetIndex === -1) return;
-    
+
     const newOrder = [...sortedFolders];
     const [removed] = newOrder.splice(sourceIndex, 1);
     newOrder.splice(targetIndex, 0, removed);
-    
+
     const newFolderIds = newOrder.map(f => f.id);
     reorderFoldersMutation.mutate(newFolderIds);
-    
+
     setDragSourceFolder(null);
     setDragTargetFolder(null);
   };
@@ -575,41 +575,41 @@ export default function LocationPage() {
   const handleItemDrop = (targetItem: Item) => {
     if (!dragSourceItem || dragSourceItem.id === targetItem.id || !folderId) return;
     if (filtering || sortAlphabetically) return;
-    
+
     // Use the unified list reordering for consistency
     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
-    
+
     // Add sections
     folderSections?.forEach(s => {
       allEntries.push({ type: 'section', id: s.id, sortOrder: s.sortOrder });
     });
-    
+
     // Add groups
     folderGroups?.forEach(g => {
       allEntries.push({ type: 'group', id: g.id, sortOrder: g.sortOrder ?? 0 });
     });
-    
+
     // Add ungrouped items only (items with groupName are handled separately within groups)
     items?.filter(i => !i.groupName).forEach(i => {
       allEntries.push({ type: 'item', id: i.id, sortOrder: i.sortOrder ?? 0 });
     });
-    
+
     // Sort by current sortOrder
     allEntries.sort((a, b) => a.sortOrder - b.sortOrder);
-    
+
     // Find source and target positions
     const sourceIndex = allEntries.findIndex(e => e.type === 'item' && e.id === dragSourceItem.id);
     const targetIndex = allEntries.findIndex(e => e.type === 'item' && e.id === targetItem.id);
-    
+
     if (sourceIndex === -1 || targetIndex === -1) return;
-    
+
     // Move the item
     const [removed] = allEntries.splice(sourceIndex, 1);
     allEntries.splice(targetIndex, 0, removed);
-    
+
     const orderedList = allEntries.map(e => ({ type: e.type, id: e.id }));
     reorderFolderContentsMutation.mutate({ folderId: resolvedFolderId!, orderedList });
-    
+
     setDragSourceItem(null);
     setDragTargetItem(null);
   };
@@ -632,11 +632,11 @@ export default function LocationPage() {
     e.preventDefault();
     e.stopPropagation();
     setDropTargetGroup(null);
-    
+
     if (draggedItem && draggedItem.groupName !== groupName) {
-      changeItemGroupMutation.mutate({ 
-        itemId: draggedItem.id, 
-        groupName 
+      changeItemGroupMutation.mutate({
+        itemId: draggedItem.id,
+        groupName
       });
     }
     setDraggedItem(null);
@@ -661,16 +661,16 @@ export default function LocationPage() {
         handleItemDrop(targetItem);
       }
     } else if (targetType === 'group' && draggedItem) {
-      changeItemGroupMutation.mutate({ 
-        itemId: draggedItem.id, 
-        groupName: targetId 
+      changeItemGroupMutation.mutate({
+        itemId: draggedItem.id,
+        groupName: targetId
       });
       setDraggedItem(null);
       setDropTargetGroup(null);
     } else if (targetType === 'ungrouped' && draggedItem?.groupName) {
-      changeItemGroupMutation.mutate({ 
-        itemId: draggedItem.id, 
-        groupName: null 
+      changeItemGroupMutation.mutate({
+        itemId: draggedItem.id,
+        groupName: null
       });
       setDraggedItem(null);
       setDropTargetGroup(null);
@@ -698,20 +698,20 @@ export default function LocationPage() {
 
   const handleGroupReorderDrop = (targetGroupId: string) => {
     if (!dragSourceGroup || dragSourceGroup.groupId === targetGroupId || !folderGroups) return;
-    
+
     const sortedGroups = [...folderGroups].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     const sourceIndex = sortedGroups.findIndex(g => g.id === dragSourceGroup.groupId);
     const targetIndex = sortedGroups.findIndex(g => g.id === targetGroupId);
-    
+
     if (sourceIndex === -1 || targetIndex === -1) return;
-    
+
     const newOrder = [...sortedGroups];
     const [removed] = newOrder.splice(sourceIndex, 1);
     newOrder.splice(targetIndex, 0, removed);
-    
+
     const newGroupIds = newOrder.map(g => g.id);
     reorderGroupsMutation.mutate(newGroupIds);
-    
+
     setDragSourceGroup(null);
     setDragTargetGroup(null);
   };
@@ -734,78 +734,78 @@ export default function LocationPage() {
 
   const handleSectionDrop = (targetSection: FolderSection) => {
     if (!dragSourceSection || dragSourceSection.id === targetSection.id || !folderId) return;
-    
+
     // Build the unified list for reordering
     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
-    
+
     // Add sections
     folderSections?.forEach(s => {
       allEntries.push({ type: 'section', id: s.id, sortOrder: s.sortOrder });
     });
-    
+
     // Add groups
     folderGroups?.forEach(g => {
       allEntries.push({ type: 'group', id: g.id, sortOrder: g.sortOrder ?? 0 });
     });
-    
+
     // Add ungrouped items
     items?.filter(i => !i.groupName).forEach(i => {
       allEntries.push({ type: 'item', id: i.id, sortOrder: i.sortOrder ?? 0 });
     });
-    
+
     // Sort by current sortOrder
     allEntries.sort((a, b) => a.sortOrder - b.sortOrder);
-    
+
     // Find and move the dragged section
     const sourceIndex = allEntries.findIndex(e => e.type === 'section' && e.id === dragSourceSection.id);
     const targetIndex = allEntries.findIndex(e => e.type === 'section' && e.id === targetSection.id);
-    
+
     if (sourceIndex === -1 || targetIndex === -1) return;
-    
+
     const [removed] = allEntries.splice(sourceIndex, 1);
     allEntries.splice(targetIndex, 0, removed);
-    
+
     const orderedList = allEntries.map(e => ({ type: e.type, id: e.id }));
     reorderFolderContentsMutation.mutate({ folderId: resolvedFolderId!, orderedList });
-    
+
     setDragSourceSection(null);
     setDragTargetSection(null);
   };
 
   const handleItemDropOnSection = (targetSection: FolderSection) => {
     if (!resolvedFolderId) return;
-    
+
     // Get the item or group being dragged
     const draggedItemData = dragSourceItem || draggedItem;
     const draggedGroupData = dragSourceGroup;
-    
+
     if (!draggedItemData && !draggedGroupData) return;
-    
+
     // Build the unified list for reordering
     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
-    
+
     // Add sections
     folderSections?.forEach(s => {
       allEntries.push({ type: 'section', id: s.id, sortOrder: s.sortOrder });
     });
-    
+
     // Add groups
     folderGroups?.forEach(g => {
       allEntries.push({ type: 'group', id: g.id, sortOrder: g.sortOrder ?? 0 });
     });
-    
+
     // Add ungrouped items
     items?.filter(i => !i.groupName).forEach(i => {
       allEntries.push({ type: 'item', id: i.id, sortOrder: i.sortOrder ?? 0 });
     });
-    
+
     // Sort by current sortOrder
     allEntries.sort((a, b) => a.sortOrder - b.sortOrder);
-    
+
     // Find the target section's position
     const targetIndex = allEntries.findIndex(e => e.type === 'section' && e.id === targetSection.id);
     if (targetIndex === -1) return;
-    
+
     if (draggedItemData) {
       // Remove the item from its current position and place it after the section
       const sourceIndex = allEntries.findIndex(e => e.type === 'item' && e.id === draggedItemData.id);
@@ -825,10 +825,10 @@ export default function LocationPage() {
         allEntries.splice(insertIndex, 0, removed);
       }
     }
-    
+
     const orderedList = allEntries.map(e => ({ type: e.type, id: e.id }));
     reorderFolderContentsMutation.mutate({ folderId: resolvedFolderId!, orderedList });
-    
+
     // Clean up drag state
     setDragSourceItem(null);
     setDraggedItem(null);
@@ -861,11 +861,11 @@ export default function LocationPage() {
     e.preventDefault();
     e.stopPropagation();
     setDropTargetId(null);
-    
+
     if (draggedItem && draggedItem.folderId !== targetFolder.id) {
-      moveItemMutation.mutate({ 
-        itemId: draggedItem.id, 
-        targetFolderId: targetFolder.id 
+      moveItemMutation.mutate({
+        itemId: draggedItem.id,
+        targetFolderId: targetFolder.id
       });
     }
     setDraggedItem(null);
@@ -974,7 +974,7 @@ export default function LocationPage() {
   const filteredAndSortedItems = (() => {
     if (!items) return [];
     let result = [...items];
-    
+
     // Apply search filter
     if (folderSearch.trim()) {
       const searchLower = folderSearch.toLowerCase().trim();
@@ -983,19 +983,19 @@ export default function LocationPage() {
         item.tags?.some((tag) => tag.toLowerCase().includes(searchLower))
       );
     }
-    
+
     if (selectedTags.size > 0) {
       result = result.filter((item) =>
         item.tags?.some((tag) => selectedTags.has(tag))
       );
     }
-    
+
     if (sortAlphabetically) {
       result.sort((a, b) => a.name.localeCompare(b.name));
     } else {
       result.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
     }
-    
+
     return result;
   })();
 
@@ -1010,7 +1010,7 @@ export default function LocationPage() {
 
   // State for single item move
   const [singleMoveItemId, setSingleMoveItemId] = useState<string | null>(null);
-  
+
   const handleMoveItem = (item: Item) => {
     setSingleMoveItemId(item.id);
     setMoveItemsOpen(true);
@@ -1041,7 +1041,7 @@ export default function LocationPage() {
         placeholder="Search this folder"
         value={folderSearch}
         onChange={(e) => setFolderSearch(e.target.value)}
-        className="pl-9 pr-10"
+        leadingIconInset className="pr-10"
         data-testid="input-folder-search"
       />
       {folderSearch && (
@@ -1104,11 +1104,8 @@ export default function LocationPage() {
                   // Folder icon with popover picker
                   <Popover open={folderIconPickerOpen} onOpenChange={setFolderIconPickerOpen}>
                     <PopoverTrigger asChild>
-                      <button
-                        className={cn(
-                          "w-7 h-7 max-md:size-10 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
-                          organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
-                        )}
+                      <Button surface="icon-picker" type="button"
+                        className="-ml-1"
                         onClick={() => organizing && setFolderIconPickerOpen(true)}
                         disabled={!organizing}
                         aria-label="Change folder icon"
@@ -1118,7 +1115,7 @@ export default function LocationPage() {
                           const FolderIcon = currentFolder?.icon ? getFolderIcon(currentFolder.icon) : FolderOpen;
                           return <FolderIcon className="w-4 h-4 text-primary" style={currentFolder?.iconColor ? { color: currentFolder.iconColor } : undefined} />;
                         })()}
-                      </button>
+                      </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-3" align="start">
                       <InlineIconPicker kind="folder" testPrefix="inline-folder-icon-"
@@ -1137,18 +1134,15 @@ export default function LocationPage() {
                   // Location icon with popover picker
                   <Popover open={locationIconPickerOpen} onOpenChange={setLocationIconPickerOpen}>
                     <PopoverTrigger asChild>
-                      <button
-                        className={cn(
-                          "w-7 h-7 max-md:size-10 -ml-1 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
-                          organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
-                        )}
+                      <Button surface="icon-picker" type="button"
+                        className="-ml-1"
                         onClick={() => organizing && setLocationIconPickerOpen(true)}
                         disabled={!organizing}
                         aria-label="Change location icon"
                         data-testid="button-location-icon"
                       >
                         <Icon className="w-4 h-4 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
-                      </button>
+                      </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-3" align="start">
                       <InlineIconPicker kind="location" testPrefix="inline-location-icon-"
@@ -1164,7 +1158,7 @@ export default function LocationPage() {
                     </PopoverContent>
                   </Popover>
                 )}
-                
+
                 {/* Name - clickable when unlocked */}
                 <div className="min-w-0">
                   {folderId ? (
@@ -1322,7 +1316,7 @@ export default function LocationPage() {
                       const canDrop = isDragging && draggedItem?.folderId !== folder.id;
                       const isFolderDragTarget = dragTargetFolder?.id === folder.id;
                       const isFolderDragSource = dragSourceFolder?.id === folder.id;
-                      
+
                       return (
                         <div
                           key={folder.id}
@@ -1370,16 +1364,12 @@ export default function LocationPage() {
                               <GripVertical className="w-4 h-4 text-muted-foreground flex-shrink-0 cursor-grab" />
                             )}
                             {/* Folder icon - clickable when unlocked */}
-                            <Popover 
-                              open={folderCardIconPickerOpenId === folder.id} 
+                            <Popover
+                              open={folderCardIconPickerOpenId === folder.id}
                               onOpenChange={(open) => setFolderCardIconPickerOpenId(open ? folder.id : null)}
                             >
                               <PopoverTrigger asChild>
-                                <button
-                                  className={cn(
-                                    "w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 transition-all",
-                                    organizing && "cursor-pointer hover:ring-2 hover:ring-primary/50"
-                                  )}
+                                <Button surface="row-icon-picker" type="button"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     if (organizing) {
@@ -1397,7 +1387,7 @@ export default function LocationPage() {
                                     const FolderIcon = getFolderIcon(folder.icon);
                                     return <FolderIcon className="w-4 h-4 text-primary" style={folder.iconColor ? { color: folder.iconColor } : undefined} />;
                                   })()}
-                                </button>
+                                </Button>
                               </PopoverTrigger>
                               <PopoverContent className="w-auto p-3" align="start" onClick={(e) => e.stopPropagation()}>
                                 <InlineIconPicker kind="folder" value={folder.icon || "folder"} color={folder.iconColor}
@@ -1405,7 +1395,7 @@ export default function LocationPage() {
                                   onColor={iconColor => updateFolderCardMutation.mutate({ folderId: folder.id, data: { iconColor } })} />
                               </PopoverContent>
                             </Popover>
-                            
+
                             {/* Folder name - clickable when unlocked */}
                             {editingFolderCardId === folder.id ? (
                               <Input
@@ -1437,7 +1427,7 @@ export default function LocationPage() {
                               />
                             ) : (
                               <>
-                              <span 
+                              <span
                                 className={cn(
                                   "text-sm font-medium line-clamp-2 break-words",
                                   organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 transition-colors"
@@ -1466,7 +1456,7 @@ export default function LocationPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="text-muted-foreground hover:text-destructive"
+                                tone="muted" className="hover:text-destructive"
                                 onClick={(e) => handleDeleteFolder(e, folder)}
                                 aria-label={`Delete folder ${folder.name}`}
                                 data-testid={`button-delete-folder-${folder.id}`}
@@ -1522,12 +1512,12 @@ export default function LocationPage() {
                     {allTags.length > 8 && <Input type="search" aria-label="Find a tag" placeholder="Find a tag" value={tagQuery} onChange={e => setTagQuery(e.target.value)} />}
                     <div className="max-h-[42dvh] divide-y overflow-y-auto overscroll-contain">
                       {allTags.filter(tag => allTags.length <= 8 || tag.toLowerCase().includes(tagQuery.trim().toLowerCase())).map(tag => (
-                        <button key={tag} type="button" aria-pressed={selectedTags.has(tag)}
+                        <Button surface="row" key={tag} type="button" aria-pressed={selectedTags.has(tag)}
                           onClick={() => toggleTag(tag)} data-testid={`badge-tag-${tag}`}
-                          className="flex min-h-11 w-full items-center justify-between gap-2 py-2 text-left text-sm aria-pressed:text-primary">
+                          className="min-h-11 justify-between py-2 text-sm aria-pressed:text-primary">
                           <span className="min-w-0 [overflow-wrap:anywhere]">{tag}</span>
                           {selectedTags.has(tag) ? <CheckSquare className="size-4 shrink-0" /> : <Square className="size-4 shrink-0 text-muted-foreground" />}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                     <div className="flex items-center justify-between">
@@ -1591,10 +1581,10 @@ export default function LocationPage() {
               displayItems.forEach((item) => {
                 if (item.groupName) {
                   const folderGroup = folderGroups?.find(g => g.name === item.groupName);
-                  const existing = groupedItems.get(item.groupName) || { 
-                    items: [], 
-                    groupId: folderGroup?.id, 
-                    sortOrder: folderGroup?.sortOrder ?? 0 
+                  const existing = groupedItems.get(item.groupName) || {
+                    items: [],
+                    groupId: folderGroup?.id,
+                    sortOrder: folderGroup?.sortOrder ?? 0
                   };
                   existing.items.push(item);
                   groupedItems.set(item.groupName, existing);
@@ -1612,13 +1602,13 @@ export default function LocationPage() {
             });
 
             // Create unified list of sections, groups and ungrouped items
-            type ListEntry = 
+            type ListEntry =
               | { type: 'section'; section: FolderSection; sortOrder: number }
               | { type: 'group'; groupName: string; groupData: { items: Item[]; groupId?: string; sortOrder: number }; sortOrder: number }
               | { type: 'item'; item: Item; sortOrder: number };
-            
+
             const unifiedList: ListEntry[] = [];
-            
+
             // Add sections to unified list
             folderSections?.forEach((section) => {
               unifiedList.push({
@@ -1627,7 +1617,7 @@ export default function LocationPage() {
                 sortOrder: section.sortOrder,
               });
             });
-            
+
             // Add groups to unified list
             groupedItems.forEach((groupData, groupName) => {
               unifiedList.push({
@@ -1637,7 +1627,7 @@ export default function LocationPage() {
                 sortOrder: groupData.sortOrder,
               });
             });
-            
+
             // Add ungrouped items to unified list
             ungroupedItems.forEach((item) => {
               unifiedList.push({
@@ -1646,19 +1636,19 @@ export default function LocationPage() {
                 sortOrder: item.sortOrder ?? 0,
               });
             });
-            
+
             // Sort unified list
             if (sortAlphabetically) {
               // When sorting alphabetically, keep sections in their sortOrder position
               // but sort groups and items alphabetically within sections
-              
+
               // First, sort by sortOrder to establish base order
               unifiedList.sort((a, b) => a.sortOrder - b.sortOrder);
-              
+
               // Find section boundaries and sort content within each boundary
               const result: ListEntry[] = [];
               let currentBatch: ListEntry[] = [];
-              
+
               for (const entry of unifiedList) {
                 if (entry.type === 'section') {
                   // Sort the current batch alphabetically and add to result
@@ -1669,14 +1659,14 @@ export default function LocationPage() {
                   });
                   result.push(...currentBatch);
                   currentBatch = [];
-                  
+
                   // Add the section itself
                   result.push(entry);
                 } else {
                   currentBatch.push(entry);
                 }
               }
-              
+
               // Don't forget the last batch after the last section (or if no sections)
               currentBatch.sort((a, b) => {
                 const nameA = a.type === 'group' ? a.groupName : a.type === 'item' ? a.item.name : '';
@@ -1684,11 +1674,11 @@ export default function LocationPage() {
                 return nameA.localeCompare(nameB, undefined, { sensitivity: 'base' });
               });
               result.push(...currentBatch);
-              
+
               // Replace unifiedList content
               unifiedList.length = 0;
               unifiedList.push(...result);
-              
+
               // Also sort items within each group alphabetically
               groupedItems.forEach((groupData) => {
                 groupData.items.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
@@ -1728,7 +1718,7 @@ export default function LocationPage() {
                   </p>
                   <ToggleAllGroups keys={Array.from(groupedItems.keys())} groups={groups} />
                 </div>
-                <div 
+                <div
                   className="rounded-xl bg-card divide-y divide-border/60 min-h-[44px]"
                   onDragOver={(e) => {
                     // Allow drop on blank space when dragging items/groups/sections
@@ -1740,33 +1730,33 @@ export default function LocationPage() {
                   onDrop={(e) => {
                     // Handle drop on blank space - move to end of list
                     if (!folderId || !organizing || filtering || sortAlphabetically) return;
-                    
+
                     const hasActiveDrag = dragSourceItem || draggedItem || dragSourceGroup || dragSourceSection;
                     if (!hasActiveDrag) return;
-                    
+
                     e.preventDefault();
-                    
+
                     // Build the unified list for reordering
                     const allEntries: Array<{ type: 'section' | 'group' | 'item'; id: string; sortOrder: number }> = [];
-                    
+
                     folderSections?.forEach(s => {
                       allEntries.push({ type: 'section', id: s.id, sortOrder: s.sortOrder });
                     });
-                    
+
                     folderGroups?.forEach(g => {
                       allEntries.push({ type: 'group', id: g.id, sortOrder: g.sortOrder ?? 0 });
                     });
-                    
+
                     items?.filter(i => !i.groupName).forEach(i => {
                       allEntries.push({ type: 'item', id: i.id, sortOrder: i.sortOrder ?? 0 });
                     });
-                    
+
                     allEntries.sort((a, b) => a.sortOrder - b.sortOrder);
-                    
+
                     // Find what's being dragged and move it to the end
                     let sourceType: 'section' | 'group' | 'item' | null = null;
                     let sourceId: string | null = null;
-                    
+
                     if (dragSourceSection) {
                       sourceType = 'section';
                       sourceId = dragSourceSection.id;
@@ -1777,18 +1767,18 @@ export default function LocationPage() {
                       sourceType = 'item';
                       sourceId = (dragSourceItem || draggedItem)?.id || null;
                     }
-                    
+
                     if (!sourceType || !sourceId) return;
-                    
+
                     const sourceIndex = allEntries.findIndex(e => e.type === sourceType && e.id === sourceId);
                     if (sourceIndex !== -1) {
                       const [removed] = allEntries.splice(sourceIndex, 1);
                       allEntries.push(removed); // Move to end
                     }
-                    
+
                     const orderedList = allEntries.map(e => ({ type: e.type, id: e.id }));
                     reorderFolderContentsMutation.mutate({ folderId: resolvedFolderId!, orderedList });
-                    
+
                     // Clean up drag state
                     setDragSourceItem(null);
                     setDraggedItem(null);
@@ -1868,8 +1858,8 @@ export default function LocationPage() {
                         } else {
                           const { item } = entry;
                           return (
-                            <div 
-                              key={item.id} 
+                            <div
+                              key={item.id}
                               className={cn(
                                 "px-1 py-0.5",
                                 dragTargetItem?.id === item.id && "ring-2 ring-primary",
@@ -1908,9 +1898,9 @@ export default function LocationPage() {
                                 // Handle dropping a grouped item onto ungrouped area to ungroup it
                                 if (draggedItem && draggedItem.groupName) {
                                   setDropTargetGroup(null);
-                                  changeItemGroupMutation.mutate({ 
-                                    itemId: draggedItem.id, 
-                                    groupName: null 
+                                  changeItemGroupMutation.mutate({
+                                    itemId: draggedItem.id,
+                                    groupName: null
                                   });
                                   setDraggedItem(null);
                                   return;
@@ -1924,14 +1914,14 @@ export default function LocationPage() {
                                   const sourceIndex = unifiedList.findIndex(
                                     entry => entry.type === 'group' && entry.groupData.groupId === dragSourceGroup.groupId
                                   );
-                                  
+
                                   if (targetIndex !== -1 && sourceIndex !== -1 && targetIndex !== sourceIndex) {
                                     const newList = [...unifiedList];
                                     const [removed] = newList.splice(sourceIndex, 1);
                                     // After removing source, if source was before target, target shifted left by 1
                                     const insertIndex = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
                                     newList.splice(insertIndex, 0, removed);
-                                    
+
                                     const orderedList = newList.map(entry => {
                                       if (entry.type === 'section') {
                                         return { type: 'section' as const, id: entry.section.id };
@@ -1941,7 +1931,7 @@ export default function LocationPage() {
                                         return { type: 'item' as const, id: entry.item.id };
                                       }
                                     }).filter(e => e.id);
-                                    
+
                                     reorderFolderContentsMutation.mutate({ folderId: resolvedFolderId!, orderedList });
                                   }
                                   setDragSourceGroup(null);
@@ -2010,9 +2000,9 @@ export default function LocationPage() {
                             e.stopPropagation();
                             setDropTargetGroup(null);
                             if (draggedItem && draggedItem.groupName) {
-                              changeItemGroupMutation.mutate({ 
-                                itemId: draggedItem.id, 
-                                groupName: null 
+                              changeItemGroupMutation.mutate({
+                                itemId: draggedItem.id,
+                                groupName: null
                               });
                             }
                             setDraggedItem(null);

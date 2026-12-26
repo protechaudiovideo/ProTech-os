@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
@@ -24,7 +25,7 @@ export function StatusSelector({ packageName, currentStatus, onStatusChange, dis
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild disabled={disabled}>
-        <button
+        <Button surface="status"
           type="button"
           aria-label={`Change status for ${packageName}, ${getStatusLabel(currentStatus)}`}
           className={`-my-1 inline-flex h-8 items-center gap-0.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${className}`}
@@ -36,7 +37,7 @@ export function StatusSelector({ packageName, currentStatus, onStatusChange, dis
         >
           <StatusBadge status={currentStatus} size="sm" className={badgeClassName} />
           <ChevronDown aria-hidden className="h-3 w-3 opacity-50 flex-shrink-0" />
-        </button>
+        </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"

@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { packageEditHandlers } from "../lib/inline-edit";
 import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { packageLocationText } from "../lib/package-location";
@@ -10,7 +11,6 @@ import { StatusSelector } from "@/pages/protrack-app/components/status-selector"
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { LabelBadge, LabelColors } from "@/pages/protrack-app/components/label-badge";
 import { Button } from "@/components/ui/button";
-import { menuItemClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import {
   Popover,
@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/tooltip";
 
 const LABEL_COLORS = [
-  "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", 
+  "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6",
   "#3b82f6", "#8b5cf6", "#ec4899", "#6b7280"
 ];
 
@@ -107,7 +107,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   const [labelPopoverOpen, setLabelPopoverOpen] = useState(false);
   const longPressTimer = useRef<NodeJS.Timeout | null>(null);
   const isLongPress = useRef(false);
-  
+
   // Inline editing state
   const nameInput = useRef<HTMLInputElement>(null);
   const [editedName, setEditedName] = useState(pkg.name || "");
@@ -131,7 +131,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON' || target.closest('input, textarea, button')) {
       return;
     }
-    
+
     isLongPress.current = false;
     longPressTimer.current = setTimeout(() => {
       isLongPress.current = true;
@@ -145,7 +145,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'BUTTON' || target.closest('input, textarea, button')) {
       return;
     }
-    
+
     // Prevent text selection during long press
     e.preventDefault();
     handleTouchStart(e);
@@ -159,7 +159,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
         return;
       }
     }
-    
+
     if (longPressTimer.current) {
       clearTimeout(longPressTimer.current);
       longPressTimer.current = null;
@@ -175,7 +175,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
   const [showNewLabelForm, setShowNewLabelForm] = useState(false);
   const [newLabelName, setNewLabelName] = useState("");
   const [newLabelColor, setNewLabelColor] = useState(LABEL_COLORS[0]);
-  
+
   const displayName = packageTitle(pkg);
   const actionTarget = packageActionTarget(displayName, pkg.trackingNumber);
   const orderOnly = pkg.carrier === "amazon" && amazonOrderNumber(pkg.trackingNumber);
@@ -361,8 +361,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
         {/* Keep tracking numbers aligned below a two-line name, including during rename. */}
         <div className="flex items-start gap-2 pr-5 sm:pr-0">
           {onSelect && (
-            <input
-              type="checkbox"
+            <Checkbox
               checked={isSelected}
               onChange={() => onSelect()}
               onClick={(e) => e.stopPropagation()}
@@ -370,7 +369,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               onTouchStart={(e) => e.stopPropagation()}
               aria-label={`Select ${displayName}`}
               disabled={actionsDisabled}
-              className="hidden sm:block h-4 w-4 mt-[3px] shrink-0 cursor-pointer"
+              className="hidden sm:block mt-[3px]"
               data-testid={`checkbox-package-${pkg.id}`}
             />
           )}
@@ -410,7 +409,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     </Button>
                   )}
                 </div>
-                <Button type="button" tabIndex={0} size="icon" variant="ghost" className="h-8 w-8 flex-shrink-0" aria-label={`Save name for ${actionTarget}`}
+                <Button type="button" tabIndex={0} size="sm" variant="ghost" iconOnly="always" aria-label={`Save name for ${actionTarget}`}
                   onClick={handleSaveName} disabled={updateNameMutation.isPending}>
                   <Check className="h-3 w-3" />
                 </Button>
@@ -420,8 +419,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <h3 title={displayName} className="h-11 min-w-0 line-clamp-2 [overflow-wrap:anywhere] text-[15px] font-semibold leading-[22px] tracking-[-0.01em]" data-testid={`text-package-name-${pkg.id}`}>
                   {displayName}
                 </h3>
-                <Button type="button" variant="ghost" size="icon"
-                  className="-my-[5px] size-8 shrink-0 text-muted-foreground hover:text-foreground"
+                <Button type="button" variant="ghost" size="sm"
+                  iconOnly="always" tone="muted" className="-my-[5px] hover:text-foreground"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -474,9 +473,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
             })()}
             {!orderOnly && showCopyButton && (
               <Button
-                size="icon"
+                size="sm"
                 variant="ghost"
-                className="h-8 w-8 flex-shrink-0 text-muted-foreground"
+                iconOnly="always" tone="muted"
                 aria-label="Copy tracking number"
                 onClick={handleCopyTracking}
                 data-testid={`button-copy-tracking-${pkg.id}`}
@@ -516,7 +515,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                         aria-label="Label name"
                         value={newLabelName}
                         onChange={(e) => setNewLabelName(e.target.value)}
-                        className="h-8"
+                        density="compact"
                         data-testid="input-new-label-name"
                         onClick={(e) => e.stopPropagation()}
                       />
@@ -552,10 +551,10 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   ) : (
                     <div className="space-y-1">
                       {allLabels.map((label) => (
-                        <button
+                        <Button surface="result"
                           key={label.id}
                           type="button"
-                          className={`${menuItemClass} w-full hover:bg-accent`}
+
                           onClick={(e) => {
                             e.stopPropagation();
                             setLabelPopoverOpen(false);
@@ -568,11 +567,11 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                             style={{ backgroundColor: label.color }}
                           />
                           <span className="text-sm truncate">{label.name}</span>
-                        </button>
+                        </Button>
                       ))}
-                      <button
+                      <Button surface="result"
                         type="button"
-                        className={`${menuItemClass} w-full hover:bg-accent border-t border-border mt-1 pt-2`}
+                        className="mt-1 border-t border-border pt-2"
                         onClick={(e) => {
                           e.stopPropagation();
                           setShowNewLabelForm(true);
@@ -581,7 +580,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                       >
                         <Plus className="h-3 w-3 text-muted-foreground" />
                         <span className="text-sm text-muted-foreground">Add new label</span>
-                      </button>
+                      </Button>
                     </div>
                   )}
                 </PopoverContent>
@@ -605,13 +604,13 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 data-testid={`input-edit-po-${pkg.id}`}
                 autoFocus
               />
-              <Button type="button" tabIndex={0} size="icon" variant="ghost" className="-my-1 h-8 w-8" aria-label={`Save purchase order number for ${actionTarget}`}
+              <Button type="button" tabIndex={0} size="sm" variant="ghost" iconOnly="always" className="-my-1" aria-label={`Save purchase order number for ${actionTarget}`}
                 onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
             </div>
           ) : pkg.poNumber ? (
-            <button
+            <Button surface="cell" type="button"
               onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}
               className={`${chipHit} cursor-pointer min-w-0 text-foreground`}
               data-testid={`badge-po-${pkg.id}`}
@@ -621,7 +620,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 <span className="truncate" title={pkg.poNumber}>{pkg.poNumber}</span>
                 <EditIcon className="text-muted-foreground" />
               </span>
-            </button>
+            </Button>
           ) : (
             <Button
               size="sm"
@@ -694,7 +693,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           <div className="flex shrink-0 items-center gap-2">
             {camera}
             {onDelete && (
-              <Button size="icon" variant="ghost" className="hidden size-9 rounded-full border border-border text-destructive sm:inline-flex"
+              <Button size="icon" variant="ghost" tone="destructive" className="hidden border border-border sm:inline-flex"
                 onClick={event => { event.stopPropagation(); onDelete(); }} disabled={actionsDisabled}
                 aria-label={`Package actions for ${actionTarget}`} title="Package actions" data-testid={`button-delete-package-${pkg.id}`}>
                 <Trash2 />
@@ -746,9 +745,9 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               onClick={() => {
                 const finalLocation = selectedLocation === '__custom' ? customLocation.trim() : selectedLocation;
                 if (!finalLocation) return;
-                updateStatusMutation.mutate({ 
-                  status: 'processed', 
-                  processedLocation: finalLocation 
+                updateStatusMutation.mutate({
+                  status: 'processed',
+                  processedLocation: finalLocation
                 });
                 setShowLocationDialog(false);
               }}

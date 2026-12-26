@@ -74,7 +74,7 @@ export default function Contacts() {
           search={
             <div className="relative flex min-w-0 flex-1 items-center">
               <Search className="pointer-events-none absolute left-3 z-10 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search contacts" placeholder="Search contacts" className="pl-9" data-testid="input-search-contacts" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search contacts" placeholder="Search contacts" leadingIconInset data-testid="input-search-contacts" />
             </div>
           }
           action={<Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} aria-label="Add contact" data-testid="button-add-contact"><Plus /><span>Add<span className="hidden md:inline"> contact</span></span></Button>}
@@ -98,8 +98,8 @@ export default function Contacts() {
                 <div className="truncate text-xs text-ink-muted">{c.email}</div>
               </div>
               <Badge variant="secondary" className="hidden sm:inline-flex">{c.role}</Badge>
-              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Edit" onClick={(e) => openForm(e.currentTarget, { id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" })} data-testid={`button-edit-contact-${c.id}`}><EditIcon /></Button>
-              <Button size="icon" variant="ghost" className="size-8 text-ink-muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
+              <Button size="sm" variant="ghost" iconOnly="always" tone="muted" aria-label="Edit" onClick={(e) => openForm(e.currentTarget, { id: c.id, name: c.name, email: c.email, role: c.role, company: c.company ?? "" })} data-testid={`button-edit-contact-${c.id}`}><EditIcon /></Button>
+              <Button size="sm" variant="ghost" iconOnly="always" tone="muted" aria-label="Delete" onClick={() => setToDelete(c)} data-testid={`button-delete-contact-${c.id}`}><Trash2 /></Button>
             </li>
           ))}
           {!rows.length && <li className="px-4 py-6 text-center text-small text-ink-muted">No contacts match "{search}".</li>}

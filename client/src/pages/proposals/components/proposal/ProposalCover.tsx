@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, ArrowUp, Maximize, Menu, Minimize, MoveDown, X } from 'lucide-react';
 import type { CustomerDocument } from '@shared/proposals/document';
@@ -100,9 +101,9 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
     void change.catch(() => {}); // Continue in the window when the browser disallows fullscreen.
   };
   const contents = (
-    <button type="button" className="pc-contents" aria-label="Contents" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
+    <Button surface="document" type="button" className="pc-contents" aria-label="Contents" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
       Contents <Menu aria-hidden strokeWidth={0.85} />
-    </button>
+    </Button>
   );
   return (
     <>
@@ -136,9 +137,9 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
           <h1 data-size={size} data-testid="text-proposal-title">{line}{italic && <> <em>{italic}</em></>}</h1>
         </div>
         {presenter && <div className="pc-controls">
-          <button type="button" className="pc-explore" onClick={() => go(destinations[0][0])}>
+          <Button surface="document" type="button" className="pc-explore" onClick={() => go(destinations[0][0])}>
             <span><MoveDown strokeWidth={0.9} aria-hidden /></span> Explore proposal
-          </button>
+          </Button>
           {photos.length > 1 && (
             <div className="pc-gallery" role="group" aria-label="Cover photos"
               onKeyDown={e => {
@@ -147,16 +148,16 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
                   advance(e.key === 'ArrowLeft' ? -1 : 1);
                 }
               }}>
-              <button type="button" aria-label="Previous photo" onClick={() => advance(-1)}><ArrowLeft strokeWidth={1.3} /></button>
+              <Button surface="document" type="button" aria-label="Previous photo" onClick={() => advance(-1)}><ArrowLeft strokeWidth={1.3} /></Button>
               <progress aria-label="Gallery position" value={index + 1} max={photos.length} />
               <span aria-live={visited ? 'polite' : 'off'} aria-atomic>{count(index + 1)} / {count(photos.length)}</span>
-              <button type="button" aria-label="Next photo" onClick={() => advance(1)}><ArrowRight strokeWidth={1.3} /></button>
+              <Button surface="document" type="button" aria-label="Next photo" onClick={() => advance(1)}><ArrowRight strokeWidth={1.3} /></Button>
             </div>
           )}
         </div>}
       </header>}
       {!presenter && <div className="pc-navigation pc-glass">
-        <button className="pc-back" type="button" aria-label="Return to cover" onClick={() => go('cover')}><ArrowUp strokeWidth={1.35} size={18} />Back to top</button>
+        <Button surface="document" className="pc-back" type="button" aria-label="Return to cover" onClick={() => go('cover')}><ArrowUp strokeWidth={1.35} size={18} />Back to top</Button>
         {toolbar}
         {contents}
       </div>}
@@ -169,17 +170,17 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
               <span aria-live="polite">{count(step)} <span>/ {count(destinations.length)}</span></span>
               <span className="deck-track" aria-hidden><span style={{transform: `scaleX(${step/destinations.length})`}} /></span>
             </div>
-            <button type="button" onClick={() => presenter.go(step - 1)} aria-label="Previous section"><ArrowLeft strokeWidth={1.2} /></button>
+            <Button surface="document" type="button" onClick={() => presenter.go(step - 1)} aria-label="Previous section"><ArrowLeft strokeWidth={1.2} /></Button>
             {step < destinations.length ?
-              <button type="button" aria-label="Next section" onClick={() => presenter.go(step + 1)}><ArrowRight strokeWidth={1.2} /></button>
-              : <button type="button" onClick={() => presenter.go(0)} aria-label="Return to cover"><ArrowUp strokeWidth={1.2} /></button>}
+              <Button surface="document" type="button" aria-label="Next section" onClick={() => presenter.go(step + 1)}><ArrowRight strokeWidth={1.2} /></Button>
+              : <Button surface="document" type="button" onClick={() => presenter.go(0)} aria-label="Return to cover"><ArrowUp strokeWidth={1.2} /></Button>}
           </div>
-          {more && <button type="button" onClick={showMore} aria-label="Show more of this section" className="deck-more pc-glass">More <MoveDown size={17} strokeWidth={1.35}/></button>}
+          {more && <Button surface="document" type="button" onClick={showMore} aria-label="Show more of this section" className="deck-more pc-glass">More <MoveDown size={17} strokeWidth={1.35}/></Button>}
           <div className="deck-actions pc-glass">
-            {document.fullscreenEnabled && <button type="button" onClick={toggleFullScreen} aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}>
+            {document.fullscreenEnabled && <Button surface="document" type="button" onClick={toggleFullScreen} aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}>
               {fullScreen ? <Minimize strokeWidth={1.25}/> : <Maximize strokeWidth={1.25}/>}
-            </button>}
-            <button type="button" aria-label="Exit presentation" onClick={presenter.exit}><span>Exit</span><X strokeWidth={1.25}/></button>
+            </Button>}
+            <Button surface="document" type="button" aria-label="Exit presentation" onClick={presenter.exit}><span>Exit</span><X strokeWidth={1.25}/></Button>
           </div>
         </nav>
       )}
@@ -187,17 +188,17 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
         onClick={e => { if (e.target === e.currentTarget) menu.current?.close(); }}>
         <nav>
           <div className="pc-menu-top">Contents
-            <button type="button" aria-label="Close contents" onClick={() => menu.current?.close()}><X strokeWidth={1.2}/></button>
+            <Button surface="document" type="button" aria-label="Close contents" onClick={() => menu.current?.close()}><X strokeWidth={1.2}/></Button>
           </div>
           {destinations.map(([id, name], i) => (
-            <button type="button" key={id} aria-current={step === i+1 ? "step" : undefined} onClick={() => go(id)}>
+            <Button surface="document" type="button" key={id} aria-current={step === i+1 ? "step" : undefined} onClick={() => go(id)}>
               <small>{count(i+1)}</small>{name}<ArrowRight aria-hidden strokeWidth={1} />
-            </button>
+            </Button>
           ))}
           {presenter && <div className="deck-tools">
-            {step > 0 && <button type="button" onClick={() => go('cover')}>Cover</button>}
-            {document.fullscreenEnabled && <button type="button" onClick={toggleFullScreen}>{fullScreen ? 'Exit full screen' : 'Full screen'}</button>}
-            <button type="button" onClick={presenter.exit}>Exit presentation</button>
+            {step > 0 && <Button surface="document" type="button" onClick={() => go('cover')}>Cover</Button>}
+            {document.fullscreenEnabled && <Button surface="document" type="button" onClick={toggleFullScreen}>{fullScreen ? 'Exit full screen' : 'Full screen'}</Button>}
+            <Button surface="document" type="button" onClick={presenter.exit}>Exit presentation</Button>
           </div>}
           <div className="pc-menu-tail">{preparedBy.name}<br />{p.number} · v{p.version}</div>
         </nav>
@@ -210,7 +211,7 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
             {preparedFor.address}
           </div>}
         {p.expiresOn && !accepted && <div>Valid through {formatDateOnly(p.expiresOn, 'long')}</div>}
-        <button type="button" onClick={() => go('investment')}>View pricing <MoveDown size={17} strokeWidth={1.4} /></button>
+        <Button surface="document" type="button" onClick={() => go('investment')}>View pricing <MoveDown size={17} strokeWidth={1.4} /></Button>
       </div>}
     </>
   );

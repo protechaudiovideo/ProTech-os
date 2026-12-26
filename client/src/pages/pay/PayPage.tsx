@@ -3,6 +3,7 @@
 // no fee) or card through Stripe's own fields. Only the local payment fixture simulates a fee.
 // Card and bank numbers never touch ProTech OS. Also the receipt (/pay/<token>/receipt/<id>) and a printable
 // invoice (/pay/<token>/invoice).
+import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
@@ -188,7 +189,7 @@ export function PayPage({ token }: { token: string }) {
               <legend className="px-1 font-semibold">Optional automatic payments</legend>
               <p>Only your project deposit and any displayed card fee are due today. Leave these unchecked to pay without saving a method for service.</p>
               {data.serviceOffers.map(o=><label key={o.key} className="flex min-h-11 items-start gap-3">
-                <input type="checkbox" className="mt-1 size-5 shrink-0" checked={offers.includes(o.key)}
+                <Checkbox className="mt-1" checked={offers.includes(o.key)}
                   onChange={e=>setOffers(e.target.checked?[...offers,o.key]:offers.filter(k=>k!==o.key))}/>
                 {o.terms}
               </label>)}
@@ -250,11 +251,11 @@ function Row({ label, value, strong, testId }: { label: string; value: string; s
 
 function MethodButton({ icon, title, note, onClick, busy, testId }: { icon: ReactNode; title: string; note: string; onClick: () => void; busy: boolean; testId: string }) {
   return (
-    <button type="button" onClick={onClick} disabled={busy} data-testid={testId}
+    <Button surface="row" type="button" onClick={onClick} disabled={busy} data-testid={testId}
       className="flex min-h-14 w-full items-center gap-3 rounded-lg border bg-background px-4 py-3 text-left transition hover:bg-accent disabled:opacity-60 [&_svg]:size-5 [&_svg]:shrink-0">
       {busy ? <Loader2 className="animate-spin" /> : icon}
       <span className="min-w-0"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{note}</span></span>
-    </button>
+    </Button>
   );
 }
 
@@ -301,12 +302,12 @@ function FakeForm({ token, intent, onDone }: { token: string; intent: Intent; on
       {intent.method === 'card' ? (
         <>
           <Button className="h-12 w-full text-base" disabled={busy} onClick={() => void go('succeeded')} data-testid="button-submit-payment">Pay {money(intent.totalCents)}</Button>
-          <Button variant="outline" className="h-11 w-full" disabled={busy} onClick={() => void go('failed')} data-testid="button-fake-decline">Use a card that is declined</Button>
+          <Button variant="outline" size="row" className="w-full" disabled={busy} onClick={() => void go('failed')} data-testid="button-fake-decline">Use a card that is declined</Button>
         </>
       ) : (
         <>
           <Button className="h-12 w-full text-base" disabled={busy} onClick={() => void go('processing')} data-testid="button-submit-payment">Connect bank and pay {money(intent.totalCents)}</Button>
-          <Button variant="outline" className="h-11 w-full" disabled={busy} onClick={() => void go('verify')} data-testid="button-fake-microdeposits">Enter account numbers (micro-deposits)</Button>
+          <Button variant="outline" size="row" className="w-full" disabled={busy} onClick={() => void go('verify')} data-testid="button-fake-microdeposits">Enter account numbers (micro-deposits)</Button>
         </>
       )}
     </div>
@@ -402,8 +403,8 @@ export function ReceiptPage({ token, paymentId }: { token: string; paymentId: st
           </section>}
           {processing && <p className="text-sm text-muted-foreground">Bank transfers take a few business days to clear. Nothing else is needed from you.</p>}
           <div className="flex flex-wrap gap-2 print:hidden">
-            <Button variant="outline" className="h-11" onClick={() => window.print()}><Printer /> Print</Button>
-            <Button variant="ghost" className="h-11" asChild><a href={`/pay/${token}`} data-testid="link-back-invoice"><ArrowLeft /> Back to the invoice</a></Button>
+            <Button variant="outline" size="row" onClick={() => window.print()}><Printer /> Print</Button>
+            <Button variant="ghost" size="row" asChild><a href={`/pay/${token}`} data-testid="link-back-invoice"><ArrowLeft /> Back to the invoice</a></Button>
           </div>
         </CardContent>
       </Card>
@@ -422,8 +423,8 @@ export function PrintableInvoice({ token }: { token: string }) {
     <div className="min-h-svh bg-muted/30 px-4 pb-6 print:bg-white print:p-0">
       <div className="mx-auto max-w-3xl space-y-3">
         <div className="top-row flex flex-wrap gap-2 print:hidden">
-          <Button className="h-11" onClick={() => window.print()} data-testid="button-print"><Printer /> Print or save as PDF</Button>
-          <Button variant="ghost" className="h-11" asChild><a href={`/pay/${token}`}><ArrowLeft /> Back</a></Button>
+          <Button size="row" onClick={() => window.print()} data-testid="button-print"><Printer /> Print or save as PDF</Button>
+          <Button variant="ghost" size="row" asChild><a href={`/pay/${token}`}><ArrowLeft /> Back</a></Button>
         </div>
         <article className="space-y-6 rounded-lg bg-white p-6 text-sm text-black shadow-sm sm:p-10 print:rounded-none print:p-0 print:shadow-none" data-testid="printable-invoice">
           <header className="flex flex-wrap items-start justify-between gap-4">

@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { PageTools } from "@/shell/PageTools";
 import { LoadError } from '@/components/load-error';
 import { useState, useRef, useEffect, useMemo } from "react";
@@ -15,7 +16,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { PhotoMatchDialog, usePhotoMatchUpload } from "@/pages/protrack-app/components/photo-match";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
-import { 
+import {
   Check,
   CheckSquare,
   Camera,
@@ -255,9 +256,9 @@ export default function UnassignedPhotos() {
             >
               <div className="relative aspect-square">
                 {selectionMode ? thumbnail : (
-                  <button
+                  <Button surface="photo-tile"
                     type="button"
-                    className="block size-full kit-photo-target relative"
+                    className="block size-full"
                     aria-haspopup="dialog"
                     aria-label={`View photo ${index + 1} of ${galleryPhotos.length}`}
                     onClick={event => {
@@ -266,12 +267,12 @@ export default function UnassignedPhotos() {
                     }}
                   >
                     {thumbnail}
-                  </button>
+                  </Button>
                 )}
                 {selectionMode && (
-                  <button
+                  <Button surface="photo-tile"
                     type="button"
-                    className="kit-photo-target absolute inset-0 z-10 cursor-pointer bg-black/10"
+                    className="absolute inset-0 z-10 bg-black/10"
                     onClick={() => togglePhotoSelection(photo.key)}
                     aria-label={`Select photo ${index + 1} of ${galleryPhotos.length}`}
                     aria-pressed={isSelected}
@@ -286,16 +287,16 @@ export default function UnassignedPhotos() {
                     >
                       <Check className="size-4" aria-hidden />
                     </span>
-                  </button>
+                  </Button>
                 )}
                 {!selectionMode && unassignedPhoto && (
                   <div className="absolute top-2 right-2">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button
-                          size="icon"
+                          size="sm"
                           variant="media"
-                          className="size-8"
+                          iconOnly="always"
                           aria-label={`Actions for photo ${index + 1}`}
                           data-testid={`button-photo-menu-${unassignedPhoto.id}`}
                         >
@@ -312,7 +313,7 @@ export default function UnassignedPhotos() {
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           onClick={() => handleDelete(unassignedPhoto)}
-                          className="text-destructive focus:text-destructive"
+                          tone="destructive"
                           data-testid={`menu-delete-${unassignedPhoto.id}`}
                         >
                           <Trash2 className="h-4 w-4 mr-2" />
@@ -422,23 +423,23 @@ export default function UnassignedPhotos() {
       </>} />
 
       {/* Camera input - opens camera on mobile */}
-      <input
+      <Input
         ref={fileInputRef}
         type="file"
         accept="image/*"
         capture="environment"
         onChange={handleFileSelect}
-        className="hidden"
+        hidden
         data-testid="input-photo-file"
       />
-      
+
       {/* Gallery input - opens photo picker without camera (specific types to skip iOS camera prompt) */}
-      <input
+      <Input
         ref={galleryInputRef}
         type="file"
         accept=".jpg,.jpeg,.png,.gif,.webp,.heic,.heif"
         onChange={handleFileSelect}
-        className="hidden"
+        hidden
         data-testid="input-gallery-file"
       />
 
@@ -490,7 +491,7 @@ export default function UnassignedPhotos() {
             <Button variant="ghost" onClick={() => setDeleteDialogOpen(false)}>
               Cancel
             </Button>
-            <Button 
+            <Button
               variant="destructive"
               onClick={confirmDelete}
               disabled={deletePhotoMutation.isPending}

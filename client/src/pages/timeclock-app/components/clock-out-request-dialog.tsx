@@ -223,14 +223,14 @@ export function ClockOutRequestDialog({
               <Button
                 type="button"
                 variant="outline"
-                className="min-w-0 flex-1 px-2"
+                inset="compact" className="min-w-0 flex-1"
                 onClick={() => onOpenChange(false)}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
-                className="min-w-0 flex-1 px-2"
+                inset="compact" className="min-w-0 flex-1"
                 disabled={submitRequestMutation.isPending}
                 data-testid="button-submit-clock-out-request"
               >

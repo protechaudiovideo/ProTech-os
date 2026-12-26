@@ -53,10 +53,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { 
-  MapPin, 
+import {
+  MapPin,
   ArrowLeft,
-  Trash2, 
+  Trash2,
   ExternalLink,
   Copy,
   Check,
@@ -126,7 +126,7 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
           placeholder={label}
           onChange={event => onChange(event.target.value)}
           autoFocus
-          className="h-9 pr-9"
+          className="pr-9"
           data-testid={field === "name" ? "input-package-name" : `input-${field}-number`}
         />
         {value && (
@@ -541,8 +541,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   </h2>
                   <Button
                     variant="ghost"
-                    size="icon"
-                    className="size-8 shrink-0 text-muted-foreground"
+                    size="sm"
+                    iconOnly="always" tone="muted"
                     onClick={() => {
                       setEditedName(savedName ?? pkg.name ?? "");
                       setIsEditingName(true);
@@ -577,8 +577,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 )}
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="ml-1 size-8 shrink-0"
+                  size="sm"
+                  iconOnly="always" className="ml-1"
                   onClick={handleCopyTracking}
                   aria-label={copied ? "Copied" : "Copy tracking number"}
                   data-testid="button-copy-tracking"
@@ -587,8 +587,8 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="size-8 shrink-0"
+                  size="sm"
+                  iconOnly="always"
                   onClick={() => {
                     setEditedTracking(displayTracking);
                     setIsEditingTracking(true);
@@ -671,15 +671,15 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 <h3 className="shrink-0 text-muted-foreground">Est. delivery</h3>
                 <Popover open={isEditingDelivery} onOpenChange={setIsEditingDelivery}>
                   <PopoverTrigger asChild>
-                    <button
-                      className="inline-flex min-h-9 items-center gap-1.5 text-right"
+                    <Button surface="status" type="button"
+                      className="min-h-control-standard gap-1.5 text-right"
                       data-testid="button-edit-delivery"
                     >
                       <span className="font-medium">
                         {formatEstimatedDelivery(estimatedDelivery, "full") ?? "Not set"}
                       </span>
                       <EditIcon className="text-muted-foreground" />
-                    </button>
+                    </Button>
                   </PopoverTrigger>
                   <PopoverContent className="w-auto p-0" align="start">
                     <Calendar
@@ -698,7 +698,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="w-full text-destructive"
+                          tone="destructive" className="w-full"
                           onClick={() => updateEstimatedDeliveryMutation.mutate(null)}
                           disabled={updateEstimatedDeliveryMutation.isPending}
                           data-testid="button-clear-delivery"
@@ -793,9 +793,9 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 </div>
               </div>
             ) : (
-              <button
+              <Button surface="row"
                 type="button"
-                className="flex min-h-11 w-full items-center justify-between gap-3 py-1.5 text-left"
+                className="min-h-11 justify-between gap-3 py-1.5"
                 onClick={() => {
                   setEditedNotes(notes);
                   setIsEditingNotes(true);
@@ -808,7 +808,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   <span className="line-clamp-2 whitespace-pre-line" data-testid="text-notes">{notes || "Add notes"}</span>
                   <EditIcon className="text-muted-foreground" />
                 </span>
-              </button>
+              </Button>
             )}
             <div>
               <div className="flex min-h-11 items-center justify-between gap-2">
@@ -860,7 +860,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           </div>
           <Button type="button" variant="ghost" size="sm" disabled={returnMutation.isPending}
             onClick={() => returnMutation.mutate(!pkg.isReturn)} data-testid="button-toggle-return"
-            className="mt-1 gap-1.5 px-1 text-muted-foreground">
+            tone="muted" className="mt-1 gap-1.5 px-1">
             <Undo2 /> {pkg.isReturn ? "Move back to Packages" : "This is a return"}
           </Button>
         </section>
@@ -871,18 +871,18 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           <div className="bg-surface border border-line flex items-center gap-1 rounded-full p-1">
             {mobile && (
               <Button type="button" variant="secondary" size="icon" onClick={onClose} aria-label="Back to packages"
-                data-testid="button-detail-cancel" className="size-9 rounded-full">
+                data-testid="button-detail-cancel">
                 <ArrowLeft />
               </Button>
             )}
             {canceled || processed ? (
-              <Button type="button" variant="secondary" className="h-9 rounded-full px-4" disabled={busy}
+              <Button type="button" variant="secondary" className="px-4" disabled={busy}
                 onClick={() => updateStatusMutation.mutate({ status: canceled ? "pending" : "delivered" })}
                 data-testid={canceled ? "button-uncancel-package" : mobile ? "button-detail-mark-active" : "button-desktop-unarchive"}>
                 <RotateCcw /> {canceled ? "Restore" : "Active"}
               </Button>
             ) : (
-              <Button type="button" variant="outline" className="h-9 rounded-full border-transparent bg-ok-soft px-4 text-ok hover:text-ok"
+              <Button type="button" variant="outline" className="border-transparent bg-ok-soft px-4 text-ok hover:text-ok"
                 disabled={busy} data-testid={mobile ? "button-detail-process" : "button-desktop-process"}
                 onClick={() => {
                   setSelectedLocation("locker");
@@ -893,10 +893,10 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </Button>
             )}
           </div>
-          <Button type="button" variant="ghost" size="icon" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
+          <Button type="button" variant="ghost" size="row" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
             data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
             onClick={() => setActionsOpen(true)}
-            className="bg-surface border border-line size-11 shrink-0 rounded-full text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
+            iconOnly="always" className="bg-surface border border-line text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
             <Trash2 className="size-[18px]" />
           </Button>
         </div>
@@ -949,7 +949,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           </div>
           <AlertDialogFooter>
             <AlertDialogCancel data-testid="button-cancel-location-mobile">Cancel</AlertDialogCancel>
-            <AlertDialogAction 
+            <AlertDialogAction
               onClick={() => {
                 const finalLocation = selectedLocation === '__custom' ? customLocation.trim() : selectedLocation;
                 if (!finalLocation) {

@@ -123,18 +123,18 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
     // Use pending quantity if there's one, otherwise use the item's current quantity
     const baseQty = pendingQty !== null ? pendingQty : (item.quantity || 0);
     const newQty = Math.max(0, baseQty + delta);
-    
+
     if (Math.abs(delta) >= 10) {
       setTempQty(String(newQty));
       setEditingQty(true);
     } else {
       setPendingQty(newQty);
-      
+
       // Clear existing debounce timer
       if (qtyDebounceRef.current) {
         clearTimeout(qtyDebounceRef.current);
       }
-      
+
       // Set new debounce timer - send update after 1.5 seconds of no changes
       qtyDebounceRef.current = setTimeout(() => {
         updateMutation.mutate({ quantity: newQty });
@@ -143,7 +143,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       }, 1500);
     }
   };
-  
+
   // Cleanup debounce timer on unmount
   useEffect(() => {
     return () => {
@@ -152,7 +152,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       }
     };
   }, []);
-  
+
   // Reset pending quantity when item data updates from server
   useEffect(() => {
     if (pendingQty !== null && item.quantity === pendingQty) {
@@ -256,14 +256,14 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
 
   return (
     <>
-      <Card 
+      <Card
         className={cn(
           "hover-elevate transition-all",
           canEdit && !selectable && "cursor-grab",
           selectable && "cursor-pointer",
           isBeingDragged && "opacity-50 ring-2 ring-primary",
           selected && "ring-2 ring-primary bg-primary/5"
-        )} 
+        )}
         data-testid={`card-item-${item.id}`}
         draggable={canEdit && !selectable}
         onDragStart={handleDragStart}
@@ -272,11 +272,11 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       >
         <CardContent className="p-4 space-y-3">
           {/* Hidden file input */}
-          <input
+          <Input
             ref={fileInputRef}
             type="file"
             accept="image/jpeg,image/png,image/gif,image/webp"
-            className="hidden"
+            hidden
             onChange={(e) => {
               const file = e.target.files?.[0];
               if (file) handleImageUpload(file);
@@ -299,7 +299,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   {selected && <Check className="w-6 h-6 text-primary-foreground" />}
                 </div>
               ) : (
-              <button
+              <Button surface="thumbnail" type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   item.imageUrl ? setImageViewOpen(true) : (canEdit && fileInputRef.current?.click());
@@ -321,7 +321,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                 ) : (
                   <Package className="w-5 h-5 text-muted-foreground" />
                 )}
-              </button>
+              </Button>
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -361,7 +361,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                         <ImageIcon className="w-4 h-4 mr-2" />
                         View Photo
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={handleImageDelete} className="text-destructive">
+                      <DropdownMenuItem onClick={handleImageDelete} tone="destructive">
                         <X className="w-4 h-4 mr-2" />
                         Remove Photo
                       </DropdownMenuItem>
@@ -371,7 +371,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     <ScanLine className="w-4 h-4 mr-2" />
                     {item.barcode ? "Edit Barcode" : "Add Barcode"}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive">
+                  <DropdownMenuItem onClick={() => setDeleteOpen(true)} tone="destructive">
                     <Trash2 className="w-4 h-4 mr-2" />
                     Delete Item
                   </DropdownMenuItem>
@@ -408,7 +408,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
-                <button
+                <Button surface="cell" type="button"
                   onClick={() => canEdit && setEditingQty(true)}
                   disabled={!canEdit}
                   className={cn(
@@ -420,7 +420,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   data-testid={`text-qty-${item.id}`}
                 >
                   {isUpdating ? <Loader2 className="w-4 h-4 animate-spin mx-auto" /> : (pendingQty !== null ? pendingQty : item.quantity)}
-                </button>
+                </Button>
               )}
 
               <Button
@@ -455,7 +455,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   <span className="text-sm text-muted-foreground">ft</span>
                 </div>
               ) : (
-                <button
+                <Button surface="cell" type="button"
                   onClick={() => canEdit && setEditingLength(true)}
                   disabled={!canEdit}
                   className={cn(
@@ -467,7 +467,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   data-testid={`text-length-${item.id}`}
                 >
                   {isUpdating ? <Loader2 className="w-4 h-4 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
-                </button>
+                </Button>
               )}
               {item.wireNotes && (
                 <p className="text-xs text-muted-foreground mt-1">{item.wireNotes}</p>
@@ -477,7 +477,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
 
           {item.category === "consumable" && item.sundryTrackingMode !== "quantity" && (
             <div className="flex justify-center">
-              <button
+              <Button surface="status" type="button"
                 onClick={() => canEdit && handleStatusCycle()}
                 disabled={!canEdit || isUpdating}
                 className={cn(
@@ -497,7 +497,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     <span className="capitalize">{item.consumableStatus}</span>
                   </>
                 )}
-              </button>
+              </Button>
             </div>
           )}
 

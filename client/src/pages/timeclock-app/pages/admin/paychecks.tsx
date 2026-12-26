@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -8,7 +9,7 @@ import { EmptyState, PageHeader, Segmented, StatusBadge, type StatusTone } from 
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass } from "@/components/ui/kit-styles";
 import { Skeleton } from "@/components/ui/skeleton";
 import { timeclockFetch } from "../../lib/queryClient";
 import {
@@ -51,7 +52,7 @@ function RunRow({ run, today, openLedger }: {
   const recorded = run.state === "approved" || run.state === "recorded" || run.state === "changed";
   return (
     <li data-testid={"pay-run-" + key}>
-      <button type="button" className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-surface-sunk/60 focus-visible:outline-offset-[-2px] sm:gap-4 sm:px-5"
+      <Button surface="cell" type="button" className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 px-3 py-3 text-left transition-colors hover:bg-surface-sunk/60 focus-visible:outline-offset-[-2px] sm:gap-4 sm:px-5"
         data-testid={"review-pay-" + key} onClick={() => recorded ? openLedger() : setOpen(true)}>
         <span className="min-w-0 space-y-1">
           <span className="block text-[15px] font-semibold [overflow-wrap:anywhere]">{run.name}</span>
@@ -70,7 +71,7 @@ function RunRow({ run, today, openLedger }: {
           <StatusTag status={run.state} />
         </span>
         <ChevronRight className="size-4 text-ink-muted" />
-      </button>
+      </Button>
       {open && <ReviewDialog run={run} today={today} close={() => setOpen(false)} approved={openLedger} />}
     </li>
   );
@@ -118,7 +119,7 @@ function LedgerRow({ entry, today, expanded }: { entry: LedgerEntry; today: stri
           {entry.note && <p className="whitespace-pre-wrap text-ink-muted">{entry.note}</p>}
           {approved && entry.handoff && !entry.archived && <Handoff text={entry.handoff} approved />}
           {!entry.archived && !adjustment && (
-            <Button size="sm" variant="secondary" className="min-h-10" data-testid={"confirm-pay-" + entry.id} onClick={() => setAdding(true)}>
+            <Button variant="secondary" data-testid={"confirm-pay-" + entry.id} onClick={() => setAdding(true)}>
               {paid ? "Record adjustment" : "Add provider confirmation"}
             </Button>
           )}
@@ -181,7 +182,7 @@ export default function AdminPaychecks() {
           <Button size="icon" variant="ghost" onClick={() => void query.refetch()} disabled={query.isFetching} aria-label="Refresh paychecks">
             <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
           </Button>
-          <Button asChild size="sm" variant="outline" className="min-h-9">
+          <Button asChild variant="outline">
             <Link href={settingsPath(employees.has(worker) ? worker : "")} data-testid="link-pay-settings">
               <Settings2 /><span className="max-sm:sr-only">Pay settings</span>
             </Link>
@@ -194,12 +195,12 @@ export default function AdminPaychecks() {
           onChange={next => { setView(next); setFocus(""); }} />
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2 md:w-[24rem]">
           <label className={fieldLabelClass + " text-xs font-medium text-ink-muted"}>Employee
-            <select className={nativeSelectClass + " w-full truncate text-ink"} value={worker}
+            <ChoiceField className="w-full truncate" value={worker}
               data-testid="filter-pay-worker" onChange={e => { setWorker(e.target.value); setFocus(""); }}>
               <option value="">All employees</option>
               {worker && !selectionArchived && !employees.has(worker) && <option value={worker}>Selected employee</option>}
               {[...employees].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
+            </ChoiceField>
           </label>
           <label className={fieldLabelClass + " text-xs font-medium text-ink-muted"}>Date in period
             <Input type="date" min="2000-01-01" max={today} value={date} data-testid="filter-pay-date"

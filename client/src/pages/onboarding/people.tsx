@@ -1,13 +1,13 @@
 // People, a person's training record, practical sign-off and Reviews (ONB-070..ONB-085). Managers see everyone and
 // assign paths here (Admin → Users only creates the login); mentors see the people they mentor and sign off their
 // practicals. Readiness approval sits on the person's page, with what still blocks it.
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ClipboardCheck, Clock, ExternalLink, FileCheck, Package, ShieldAlert, ShieldCheck, UserPlus, Users, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { BottomSheet, EmptyState, Segmented, StatusBadge } from '@/components/ds';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +22,6 @@ import { errorText, Group, Loading, OnbPage, Problem, Progress, READINESS_TONE, 
 import { stepMeta } from './home';
 import { ACCESS_TONE } from './learner';
 
-const field = nativeSelectClass + ' w-full';
 const todayISO = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
 
 function Field({ label, htmlFor, children, hint }: { label: string; htmlFor: string; children: ReactNode; hint?: string }) {
@@ -109,24 +108,24 @@ function AssignSheet({ person, onClose }: { person: { userId: string; name: stri
       <div className="space-y-3">
         <Segmented aria-label="Employee or contractor" fill value={employmentType} onChange={(v) => { setType(v); setTemplate(''); }} options={[{ value: 'employee', label: 'Employee' }, { value: 'contractor', label: 'Contractor' }]} />
         <Field label="Path" htmlFor="assign-path" hint={chosen?.description ?? undefined}>
-          <select id="assign-path" className={field} value={templateId} onChange={(e) => setTemplate(e.target.value)} data-testid="select-assign-path">
+          <ChoiceField id="assign-path" className="w-full" value={templateId} onChange={(e) => setTemplate(e.target.value)} data-testid="select-assign-path">
             <option value="">Choose a path</option>
             {shown.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          </ChoiceField>
         </Field>
         <Field label="Start date" htmlFor="assign-start" hint="Due dates count from here.">
           <Input id="assign-start" type="date" value={startDate} onChange={(e) => setStart(e.target.value)} data-testid="input-assign-start" />
         </Field>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Manager" htmlFor="assign-manager">
-            <select id="assign-manager" className={field} value={managerId} onChange={(e) => setManager(e.target.value)} data-testid="select-assign-manager">
+            <ChoiceField id="assign-manager" className="w-full" value={managerId} onChange={(e) => setManager(e.target.value)} data-testid="select-assign-manager">
               <option value="">None</option>{others.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </ChoiceField>
           </Field>
           <Field label="Mentor" htmlFor="assign-mentor" hint="Signs off practicals. Give them Onboarding “edit”.">
-            <select id="assign-mentor" className={field} value={mentorId} onChange={(e) => setMentor(e.target.value)} data-testid="select-assign-mentor">
+            <ChoiceField id="assign-mentor" className="w-full" value={mentorId} onChange={(e) => setMentor(e.target.value)} data-testid="select-assign-mentor">
               <option value="">None</option>{others.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-            </select>
+            </ChoiceField>
           </Field>
         </div>
       </div>
@@ -218,7 +217,7 @@ export function PersonPage({ id }: { id: string }) {
 
       {view === 'more' && (
         <>
-          <Group title="Equipment" action={<Button variant="outline" size="sm" className="min-h-10 px-3" onClick={() => setSheet({ kind: 'equipment' })} data-testid="button-issue-equipment">Issue item</Button>}>
+          <Group title="Equipment" action={<Button variant="outline" onClick={() => setSheet({ kind: 'equipment' })} data-testid="button-issue-equipment">Issue item</Button>}>
             {data.equipment.length ? data.equipment.map((e) => (
               <Row key={e.id} icon={Package} tone={e.acknowledgedAt ? 'ok' : 'warn'} title={e.description} meta={`${EQUIPMENT_TYPES[e.itemType]} · ${shortDate(e.assignedOn)}${e.returnStatus !== 'issued' ? ` · ${e.returnStatus}` : ''}`}
                 end={<StatusBadge tone={e.acknowledgedAt ? 'ok' : 'warn'}>{e.acknowledgedAt ? 'Received' : 'Not confirmed'}</StatusBadge>} />
@@ -317,11 +316,11 @@ function ToolSheet({ app, url, onClose }: { app: AppRow; url: string; onClose: (
         {to === 'verified' && (
           <>
             <Field label="How you checked" htmlFor="tool-method">
-              <select id="tool-method" className={field} value={method} onChange={(e) => setMethod(e.target.value)} data-testid="select-verify-method">
+              <ChoiceField id="tool-method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value)} data-testid="select-verify-method">
                 <option value="manager_confirmation">I saw them signed in</option>
                 <option value="provider_lookup">Checked the admin console</option>
                 <option value="access_check">They opened what they need</option>
-              </select>
+              </ChoiceField>
             </Field>
             <Field label="Permission level given" htmlFor="tool-role"><Input id="tool-role" value={role} onChange={(e) => setRole(e.target.value)} data-testid="input-granted-role" /></Field>
           </>
@@ -341,7 +340,7 @@ function EquipmentSheet({ userId, url, onClose }: { userId: string; url: string;
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title="Issue an item" description="They confirm it on their phone. Never record access codes." testId="sheet-equipment"
       footer={<Button className="w-full sm:w-auto" disabled={description.trim().length < 2 || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: onClose })} data-testid="button-equipment-save">Issue</Button>}>
       <div className="space-y-3">
-        <Field label="Type" htmlFor="eq-type"><select id="eq-type" className={field} value={itemType} onChange={(e) => setType(e.target.value as keyof typeof EQUIPMENT_TYPES)}>{Object.entries(EQUIPMENT_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+        <Field label="Type" htmlFor="eq-type"><ChoiceField id="eq-type" className="w-full" value={itemType} onChange={(e) => setType(e.target.value as keyof typeof EQUIPMENT_TYPES)}>{Object.entries(EQUIPMENT_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</ChoiceField></Field>
         <Field label="Item" htmlFor="eq-desc"><Input id="eq-desc" value={description} onChange={(e) => setDesc(e.target.value)} placeholder="DeWalt drill kit" data-testid="input-equipment-desc" /></Field>
         <Field label="Serial or tag (optional)" htmlFor="eq-ref"><Input id="eq-ref" value={reference} onChange={(e) => setRef(e.target.value)} /></Field>
       </div>
