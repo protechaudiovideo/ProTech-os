@@ -533,6 +533,12 @@ function retainedPlayerMove(p: DraftLine, room: string, cite: number[], sentence
   return true;
 }
 
+// Keep unresolved installation requests separate even when they share a room.
+// A later labor-only decision can resolve the named task, never a generic hold.
+export const confirmWiredPlayer = 'Confirm the client’s wired Apple TV 4K setup and the labor it requires.';
+export const confirmDisplay = (size: string | number, model: string) =>
+  'Confirm approval to mount the ' + size + '-inch ' + model.toUpperCase() + ' display.';
+
 export function addClientInstallations(
   plan: DraftPlan,
   requested: Installation[],
@@ -655,7 +661,14 @@ export function addClientInstallations(
       cancel.test(text) ||
       later
     ) {
-      check('Verify the exact equipment, quantity and approved work before adding time.');
+      const single = count === 1 && !same.length && !ambiguous && !later && !cancel.test(text) &&
+        fold(item.room) && fold(text).includes(fold(item.room));
+      const size = display(p) && inches(p);
+      const series = /\b([a-z]+\d+[a-z0-9]+)\b/i.exec(p.name)?.[1];
+      if (single && size && series && matching && work) check(confirmDisplay(size, series));
+      else if (single && player && /\bapple tv 4k\b/i.test(text) && /\bethernet\b/i.test(text))
+        check(confirmWiredPlayer);
+      else check('Verify the exact equipment, quantity and approved work before adding time.');
       continue;
     }
     if (same.some((l) => l.clientSupplied)) continue;

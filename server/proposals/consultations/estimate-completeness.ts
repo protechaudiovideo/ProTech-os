@@ -1,6 +1,10 @@
 import type { EstimateCompleteness, EstimateReport } from '@shared/estimating';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { bulkWire } from './prewire';
+import { verifiedOwnedPlayerVisit } from './owned-setup';
+
+export const noSelectedEquipment =
+  'No selected equipment — No active proposal lines to compare. Save the intended equipment or confirm the existing system.';
 
 type Inputs = Pick<EstimateReport, 'laborTasks' | 'checks' | 'engineering' | 'hours'> & {
   gaps: Array<{ key: string; critical: boolean; question: string }>;
@@ -22,7 +26,8 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const unpriced = plan.openQuestions.some((q) => q.startsWith('Reconcile unpriced wiring'));
   const unresolved = holds.length || (unpriced || cable?.provisionalRuns || (bulkCable && !routes.length) ? 1 : 0);
   const blockers: string[] = [];
-  if (!plan.lines.length)
+  const ownedVisit = verifiedOwnedPlayerVisit(plan, input.hours);
+  if (!plan.lines.length && !ownedVisit)
     blockers.push(
       input.hours
         ? 'Labor only. Confirm who supplies equipment and materials before quoting.'
@@ -50,7 +55,9 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   blockers.push(...held.filter((q) => !pendingProducts.includes(q)));
   blockers.push(
     ...input.gaps.filter((g) => g.critical && !g.key.startsWith('scope.')).map((g) => g.question),
-    ...input.engineering.findings.filter((f) => f.startsWith('Critical')),
+    ...input.engineering.findings.filter(
+      (f) => f.startsWith('Critical') && !(ownedVisit && f === 'Critical · ' + noSelectedEquipment),
+    ),
     ...pendingProducts,
   );
   const unique = (values: string[]) => [...new Set(values)];

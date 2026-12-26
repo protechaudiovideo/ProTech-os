@@ -81,6 +81,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   expect(result).toMatchObject({status:'review', paidRunStarted:false, saved:false, passes:1,
     report:{ version:ESTIMATE_VERSION, rateCents:29500, customer:null, engineering:{status:'local'}, history:{eligible:0} }});
   expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:2,room:'Loft',hours:1}));
+  expect(result.report.crew).toMatchObject({ deviceHours: 1, reserveHours: 0 });
+  expect(result.proposal.lines.find((line:{sku:string})=>line.sku==='AN-520-AP-I')).not.toHaveProperty('laborBasis');
   expect(result.proposal.schedule.map((s:{basisPoints:number})=>s.basisPoints)).toEqual([5000,4000,1000]);
   expect(result.proposal.plans.filter((p:{recommended:boolean})=>p.recommended)).toHaveLength(1);
   expect(JSON.stringify(result)).not.toMatch(/12345|costCents":12345|laborCostCents/);

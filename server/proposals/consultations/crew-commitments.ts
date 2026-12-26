@@ -2,6 +2,8 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths, laborHundredths } from '@shared/proposals/money';
 
+import { ownedPlayerVisit } from './owned-setup';
+
 type Tasks = NonNullable<EstimateReport['laborTasks']>;
 type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number };
 const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
@@ -41,42 +43,80 @@ function spokenTurns(source: string) {
   return turns;
 }
 
+// Recognize elapsed hours followed by a minute remainder. An alternative,
+// a range, two unrelated tasks or a per-person limit is never an addition.
+function oneDuration(text: string) {
+  const matches = [...text.matchAll(duration)];
+  if (matches.length === 1) {
+    const match = matches[0];
+    return { units: hundredths(match), crew: !!match[4] };
+  }
+  if (matches.length !== 2) return;
+  const [a,b] = matches;
+  if (!a[5].startsWith('h') || !b[5].startsWith('m') || a[1].includes('.') || a[2] || a[3] || b[2] || b[3]) return;
+  const separator = text.slice(a.index! + a[0].length, b.index);
+  if (!/^(?:\s+and\s+|,\s*(?:and\s+)?|\s+)$/.test(separator)) return;
+  const h = hundredths(a), minutes = hundredths(b);
+  if (!h || !minutes || minutes >= 100) return;
+  return { units: h + minutes, crew: !!a[4] || !!b[4] };
+}
+
+const sentences = (v: string) => v.split(/(?:\.(?!\d)|[!;])\s+|(?<=\?)\s+/);
+const wholeVisit = (s: string) =>
+  /\b(?:entire|whole|full) (?:visit|crew|team)\b|\bfor (?:the|this|our) (?:visit|entire job|entire installation)\b/.test(s) &&
+  /\b(?:installation labor|labor|installation|crew time|crew hours?|crew minutes?)\b/.test(s) &&
+  /\b(?:start to finish|total|all[- ]in|altogether|including everything)\b/.test(s);
+
+// The purchaser can ask to *pay for* a second session in question form.
+// Require affirmative acceptance of the same duration by the estimator.
+function agreedLesson(turns: ReturnType<typeof spokenTurns>, index: number, units: number) {
+  const prior = turns[index-1], seller = turns[index];
+  if (!prior || prior.seller || cancel.test(prior.text) || !/\b(?:yes|sure|absolutely|agreed|okay)\b/.test(seller.text)) return false;
+  if (!/\b(?:can|could|may) (?:we|i) pay for (?:another|an extra|an additional)\b/.test(prior.text) ||
+      /\b(?:if|or|maybe|per|each|past|instead|next time|previously)\b/.test(prior.text)) return false;
+  return oneDuration(prior.text)?.units === units;
+}
+
 function instructions(source: string) {
   const turns = spokenTurns(source);
   const candidates: Commitment[] = [];
   for (const [index, turn] of turns.entries()) {
     if (!turn.seller) continue;
     const context = turns.slice(Math.max(0, index - 2), index + 3).map(t => t.text).join(' ');
-    for (const s of turn.text.split(/(?:\.(?!\d)|[!;])\s+|(?<=\?)\s+/)) {
-      const matches = [...s.matchAll(duration)];
-      if (matches.length !== 1 || /\b(?:used to|originally|prior|back then|early estimate|hypothetical|imagine|other customer|would've|would have)\b/.test(s) || pastOrUncertain.test(s) || notElapsed.test(s) ||
+    for (const s of sentences(turn.text)) {
+      const clock = oneDuration(s);
+      if (!clock || /\b(?:used to|originally|prior|back then|early estimate|hypothetical|imagine|other customer|would've|would have)\b/.test(s) || pastOrUncertain.test(s) || notElapsed.test(s) ||
         /\b(?:to|or|through|between)\s+(?:\d+|[a-z]+)(?: crew)?[ -](?:hours?|minutes?)\b|\d\s*[-–]\s*\d/.test(s)) continue;
-      const m = matches[0], units = hundredths(m);
+      const {units, crew} = clock;
       if (!units || /\b(?:unbilled|buffer|reserve|slack|calendar|no charge|off the (?:bill|quote)|scheduling only|no extra cost)\b/.test(s)) continue;
-      if (wiring.test(s) && !project.test(s) && !partial.test(s) && !extra.test(s) && (m[4] || /\b(?:total|all[- ]in|altogether)\b/.test(s)) &&
+      if (wiring.test(s) && !project.test(s) && !partial.test(s) && !extra.test(s) && (crew || /\b(?:total|all[- ]in|altogether)\b/.test(s)) &&
         quotation.test(turn.text) && !/\b(?:pull(?:ing)? only|plus|except|excluding|before termination|excavat\w*|burial|materials?|boxes?|reels?)\b/.test(s)) {
         candidates.push({ type: 'wire', units, index });
-      } else if (project.test(s) && !wiring.test(s) && !extra.test(s) && !partial.test(s)
-        && (m[4] || /\b(?:total|all[- ]in|altogether|start to finish)\b/.test(s))
+      } else if ((project.test(s) || wholeVisit(s)) && !wiring.test(s) && !extra.test(s) && !partial.test(s)
+        && (crew || /\b(?:total|all[- ]in|altogether|start to finish)\b/.test(s))
         && (quotation.test(turn.text) || /\b(?:will be|i'm putting|we'll do|we're doing|i've allowed)\b/.test(s))) {
         candidates.push({ type: 'project', units, index });
       } else if (action.test(s) && extra.test(s) && practice.test(context) &&
         (practice.test(s) || /\b(?:on top of|beyond|in addition to) (?:the )?(?:normal|standard|regular|usual) (?:installation|install|check|setup)\b/.test(s)) &&
         !/\b(?:travel|troubleshooting|driving|labor minimum|pulling|loading|unloading|procurement|clean(?:ing)? up|project management|mobilization)\b/.test(s)
-        && turns.slice(Math.max(0, index - 2), index + 3).some((t) =>
+        && (agreedLesson(turns, index, units) || turns.slice(Math.max(0, index - 2), index + 3).some((t) =>
           !t.seller && practice.test(t.text) && !pastOrUncertain.test(t.text) &&
-          /\b(?:add|include|yes|please|want|would like|i'd like|we'd like|let's do|sign me up)\b/.test(t.text))) {
+          /\b(?:add|include|yes|please|want|would like|i'd like|we'd like|let's do|sign me up)\b/.test(t.text)))) {
         candidates.push({ type: 'lesson', units, index });
       }
     }
   }
-  return candidates.filter(c => !withdrawn.test(turns[c.index + 1]?.text ?? '') && !turns.slice(c.index).some(t => {
-    if (!cancel.test(t.text)) return false;
-    return (c.type === 'wire' ? /\b(?:total|hours?|crew|time|cables?|cabling|wir\w*|pull\w*|prewire)\b/.test(t.text)
-      : c.type === 'project' ? /\b(?:total|hours?|crew|time|install\w*|proposal|job|project|quote|estimate)\b/.test(t.text)
-      : practice.test(t.text) || /\b(?:extra|additional|minutes?)\b/.test(t.text)) ||
-      /\b(?:skip|scratch|cancel|forget|drop|remove|ignore|leave out) (?:it|that|this|that part)\b/.test(t.text);
-  }));
+  // Scope changes only revoke the affected commitment. A statement about
+  // keeping the existing wiring cannot cancel an unrelated agreed crew total
+  // in a different sentence of the same turn.
+  return candidates.filter(c => !withdrawn.test(turns[c.index + 1]?.text ?? '') && !turns.slice(c.index).some(t =>
+    sentences(t.text).some(s => {
+      if (!cancel.test(s)) return false;
+      return (c.type === 'wire' ? /\b(?:total|hours?|crew|time|cables?|cabling|wir\w*|pull\w*|prewire)\b/.test(s)
+        : c.type === 'project' ? /\b(?:total|hours?|crew|time|install\w*|proposal|job|project|quote|estimate)\b/.test(s)
+        : practice.test(s) || /\b(?:extra|additional|minutes?)\b/.test(s)) ||
+        /\b(?:skip|scratch|cancel|forget|drop|remove|ignore|leave out|disregard) (?:it|that|this|that part)\b/.test(s);
+    })));
 }
 
 // Preserve an explicit non-billable time block. For an unavoidable live
@@ -121,7 +161,6 @@ export function crewSchedule(plan: DraftPlan, source: string) {
 /** An agreed total is inclusive. A separate lesson credits any existing
  * instruction. Neither overwrites product times or adds percentage padding. */
 export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string) {
-  if (!plan.lines.length && !plan.labor.length) return;
   const claims = instructions(source);
   if (!claims.length) return;
   const hold = (s: string) => {
@@ -132,6 +171,15 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   const target = claims[0];
   if (claims.some(c => c.type !== target.type || c.units !== target.units))
     return hold('conflicting or overlapping installation commitments. No additional hours were assumed.');
+  if (!plan.lines.length && !plan.labor.length) {
+    if (target.type !== 'project' || target.units > 400 || tasks.length) return;
+    const visit = ownedPlayerVisit(plan, source);
+    if (!visit) return;
+    const hours = target.units / 100;
+    plan.labor.push({ key: 'task-owned-player-visit', description: visit.task, room: visit.room, hours, note: '' });
+    tasks.push({task: visit.task, hours, credit: 0, basis: visit.basis});
+    return;
+  }
   if (target.type === 'wire') {
     // Retain one routing task. Never divide a crew commitment by material
     // quantities or stack it with already included routing and finish time.

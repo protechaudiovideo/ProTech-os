@@ -39,8 +39,18 @@ export function wiringWork(line: QuoteLine): boolean {
 }
 
 export function wholeHomeWork(text: string): boolean {
-  return /\b(?:whole[- ](?:home|house)|throughout (?:the )?(?:house|home)|entire (?:house|home))\b/i.test(text)
-    && !/\b(?:supply only|equipment only|no installation|installation by others)\b/i.test(text);
+  // A network can cover every room. Only compare an integrated project with
+  // the whole-home reference, never a single trade, a future phase or a room count.
+  if (/\b(?:supply[- ]only|equipment[- ]only|no installation|installation by others|pre[- ]?wire only)\b/i.test(text))
+    return false;
+  return text.split(/[.!?\n]/).some(part => {
+    if (!/\b(?:whole[- ](?:home|house)|throughout (?:the )?(?:house|home)|entire (?:house|home))\b/i.test(part)
+      || /\b(?:future|later|eventually|instead of|not (?:a |the )?whole|excluding|existing whole)\b/i.test(part)) return false;
+    if (/\b(?:a\/?v|audio[, /&-]+(?:and )?video|home integration|integrated home)\b/i.test(part)) return true;
+    const systems = [/\b(?:audio|music|speakers?)\b/i, /\b(?:displays?|tvs?|theater|video distribution)\b/i,
+      /\b(?:lighting|shades?)\b/i, /\b(?:control4|automation|integrated control)\b/i, /\b(?:network|wi-?fi)\b/i];
+    return systems.filter(re => re.test(part)).length >= 2;
+  });
 }
 
 /** Keep quote totals authoritative, including per-rate rounding and options. */

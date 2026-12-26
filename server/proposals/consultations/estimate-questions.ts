@@ -3,6 +3,8 @@ import { formatCents } from '@shared/proposals/money';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { outstandingAmplification } from './installation-audio';
 import { bulkWire } from './prewire';
+import { noSelectedEquipment } from './estimate-completeness';
+import { verifiedOwnedPlayerVisit } from './owned-setup';
 
 const critical = /^Critical\b\s*(?:·|:|—|-)?\s*/i;
 const design = /^Design review · /;
@@ -536,14 +538,13 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   let unpriced = false;
   let detail = false;
   const laborOnly = 'Labor only. Confirm who supplies equipment and materials before quoting.';
-  const noEquipment =
-    'No selected equipment — No active proposal lines to compare. Save the intended equipment or confirm the existing system.';
+  const ownedVisit = verifiedOwnedPlayerVisit(plan, report.hours);
   const wireOnly =
     !plan.lines.length &&
     report.hours > 0 &&
     !!completeness?.wiring?.runs &&
     review.has(laborOnly) &&
-    warnings.has(noEquipment);
+    warnings.has(noSelectedEquipment);
   // The design compiler emits these reminders only for retained equipment
   // or separate suppliers. Neither establishes a verified model or capacity.
   const supplied = new Set<string>();
@@ -556,7 +557,8 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   }
 
   for (const q of warnings) {
-    if (wireOnly && q === noEquipment) {
+    if (ownedVisit && q === noSelectedEquipment) continue;
+    if (wireOnly && q === noSelectedEquipment) {
       result.add(
         'Critical · Labor only. Confirm who supplies materials for the wiring, add missing items and verify the existing equipment.',
       );

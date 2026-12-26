@@ -35,7 +35,10 @@
     "server/proposals/consultations/estimate-labor.ts",
     "server/proposals/consultations/installation-labor.ts",
     "server/proposals/consultations/installation-scope.ts",
+    "server/proposals/consultations/installation-visit-scope.ts",
     "server/proposals/consultations/history.ts",
+    "server/proposals/consultations/owned-setup.ts",
+    "server/proposals/consultations/installation-ownership.ts",
     "server/proposals/consultations/materialize.ts",
     "server/proposals/consultations/labor-mix.ts",
     "shared/proposals/crew-plan.ts",
@@ -47,6 +50,7 @@
     "server/proposals/consultations/design-access-points.ts",
     "server/proposals/consultations/quote-withdrawal.ts",
     "server/proposals/consultations/estimate-dependencies.ts",
+    "server/proposals/consultations/estimate-questions.ts",
     "server/proposals/consultations/estimate-completeness.ts"
   ],
   "Power": [

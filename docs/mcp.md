@@ -388,6 +388,14 @@ Read the original pending list with `consultations_get` and the current one with
 
 ### Rehearsing a fictional consultation
 
+For fictional tests compare `report.crew` and the credited time in `report.laborTasks`.
+An agreed visit total includes the time on the devices. An approved extra lesson
+is counted once, even when two people practice. A material line with
+`laborBasis` of `total` carries one allowance regardless of the box count.
+Check who pulls the cables, who finishes the ends and who supplies the stock
+separately. One scope item can be agreed even when others are pending.
+A labor share is descriptive. Whole-home comparison is for integrated projects.
+
 An administrator with Proposals manage and `proposals:write` can call
 `proposals_rehearse_estimate` with `synthetic: true`, the full fictional
 `transcript` and an optional fictional `recorderSummary`. Keep real recordings,

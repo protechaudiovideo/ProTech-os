@@ -15,7 +15,7 @@ function orderClause(sentence: string) {
   const target = instruction(sentence).replace(/^take [^,;.!?]+ off and /, '');
   const clause = target.replace(/^(?:in|for|at|on) [^,;.!?]+,\s*/, '');
   if (
-    /^(?:(?:let's|let us|(?:i|we)(?:'d|'ll| will| would| want to| need to| would like to)) )?(?:add|install|quote|order|buy|supply|provide|include|put|mount|use|choose|go ahead with)\b/.test(
+    /^(?:(?:let's|let us|(?:i|we)(?:'d|'ll|'re going to|'m going to| are going to| am going to| will| would| want to| need to| would like to)) )?(?:add|install|quote|order|buy|supply|provide|include|put|mount|use|choose|go ahead with)\b/.test(
       clause,
     ) ||
     /^(?:i|we) (?:recommend|want|need) (?:an?|the|one|two|three|four|five|six|new|araknis|indoor|outdoor|\d+)\b/.test(

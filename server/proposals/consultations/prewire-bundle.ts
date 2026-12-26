@@ -1,5 +1,6 @@
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { excerpts } from './openai-draft';
+import { spokenMeasures } from './installation-ownership';
 
 const numbers = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
 const token = '(?:[1-9]\\d{0,2}|' + numbers.slice(1).join('|') + ')';
@@ -52,15 +53,120 @@ const approval =
 const speaker = /^(?:[\p{L}'’-]+(?: [\p{L}'’-]+)?|Speaker\s*\d+)\s*:\s*/u;
 const voice = (s: string) => speaker.exec(s)?.[0].trim().toLowerCase();
 const plain = (s: string) => s.replace(speaker, '').trim();
+const installerVoice = (s: string) => /^(?:ben|installer|protech|technician|estimator)\b/i.test(s);
+const lastVoice = (sentences: string[], index: number) =>
+  sentences.slice(0, index + 1).reverse().find((s) => voice(s)) ?? '';
 const key = (s: string) =>
   s
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+
+// A passed, already terminated line has neither a pull nor any end work.
+// The count must describe the leads themselves, not the number of devices.
+const tested = new RegExp(
+  '\\b(both|' + token + ') (?:already )?terminated (camera|access point|ap) (?:lines|cables|drops|runs) ' +
+    '(?:have |both )?passed(?: (?:the )?test(?:ing)?)?[, ]+(?:so )?(?:nothing new to (?:run|pull)|no new (?:runs|cables|pulls|lines)(?: needed)?)\\b',
+  'i',
+);
+export function testedFeeds(s: string, endpoint: PrewireRoute['endpoint']) {
+  const match = tested.exec(s);
+  if (!match || (match[2].toLowerCase() === 'camera' ? 'camera' : 'ap') !== endpoint ||
+      /\?|\b(?:if|unless|not|never|maybe|might|previously|last time|failed|except|but|instead)\b/i.test(s)) return 0;
+  return /^both$/i.test(match[1]) ? 2 : amount(match[1]);
+}
+
+// This is a time instruction, never a second cable request.
+export function openingInstruction(s: string) {
+  const text = spokenMeasures(plain(s));
+  const ordered = /^(?:add|allow|include|budget) (\d{1,3}) (?:minutes? of crew (?:labor|time)|crew minutes?) (?:for|to) (?:making|make|cutting|cut) (?:both|2) access (?:openings|holes|cuts) (?:together|in total),? (?:separate from|in addition to|on top of) (?:the )?(?:running|pulling|routing|pull)(?: and (?:finishing|terminating))?(?: the cable)?[.!]?$/i.exec(text);
+  return ordered && Number(ordered[1]) <= 120 ? Number(ordered[1]) : 0;
+}
+
+// A route through finished surfaces is already priced for that access.
+// A separate cut budget needs an approved opening, a single named pull
+// and a combined, installer-stated increment. Never price patch or paint.
+export function openingMinutes(
+  route: Pick<PrewireRoute, 'room' | 'endpoint' | 'status' | 'locations' | 'cuts'> & { evidence?: string },
+  raw: string[], cites?: number[],
+) {
+  if (!route.cuts || !route.evidence || !route.room || route.endpoint !== 'data' ||
+      route.status !== 'new' || route.locations !== 1 || !key(route.evidence).includes(key(route.room))) return 0;
+  const first = route.evidence.split(/(?<=[.!?])\s+/)[0];
+  const at = raw.findIndex((s) => s.includes(first));
+  const allowed = (i: number) => !!raw[i] && (!cites || cites.includes(i + 1)) && excerpts(raw[i]).length === 1;
+  if (at < 0 || !allowed(at) || !installerVoice(lastVoice(raw, at)) ||
+      !raw.slice(at, at + 4).join(' ').includes(route.evidence) ||
+      raw.slice(at + 1).some((s) => s.includes(first))) return 0;
+  const begin = Math.max(0, at - 12);
+  const authorized = raw.slice(begin, at).findIndex((q, j) => {
+    const i = begin + j;
+    const before = raw[i - 1] ?? '';
+    const response = raw[i + 1] ?? '';
+    return /\b(?:okay|good|fine|ok|approve)\b.{0,25}\b(?:two|both|2) (?:access )?(?:cuts|openings|holes)\?/i.test(q) &&
+      allowed(i - 1) && allowed(i) && allowed(i + 1) && installerVoice(lastVoice(raw, i - 1)) &&
+      /\b(?:we['’]ll|we will|we need to|protech will)\b.{0,28}\b(?:cut|make)\b.*\b(?:opening|hole|openings|holes)\b/i.test(before) &&
+      !uncertain.test(before) && !!voice(response) && !installerVoice(response) && approval.test(plain(response));
+  });
+  if (authorized < 0) return 0;
+  const minutes: number[] = [];
+  for (const [i, s] of raw.entries()) {
+    if (i < begin + authorized + 2) continue;
+    if (/\b(?:cancel|skip|forget|hold off|scratch that|instead|no longer|do not|don['’]t|not approved|by others|no)\b/i.test(s) &&
+        /\b(?:that|them|those|it|everything|access|cuts?|holes?|openings?|minutes?|crew|labor)\b/i.test(s)) return 0;
+    if (!/\b(?:openings?|holes?|cuts?)\b/i.test(s)) continue;
+    if (/\b(?:electrician|owner|painter|builder|contractor|client) (?:will|is|to|can) (?:cut|open|make|do|handle|take care of)\b/i.test(s)) return 0;
+    if (!/\b(?:minutes?|hours?|mins?|hrs?)\b/i.test(s)) continue;
+    if (i <= at || i > at + 10 || !allowed(i) || !installerVoice(lastVoice(raw, i))) return 0;
+    const ordered = openingInstruction(s);
+    if (!ordered) return 0;
+    minutes.push(ordered);
+  }
+  return minutes.length === 1 ? minutes[0] : 0;
+}
 const clientClaim =
   /^(?:owner|homeowner|client|customer|builder|electrician):.{0,90}\b(?:we|our (?:team|crew|people|guys|installers|techs))\b/i;
 const pullOnly =
   /\b(?:(?:just|only) (?:pull|run|fish)(?:s|es|ing|ning)?|(?:pull|wiring|cabling) only|leave (?:the )?(?:ends|wires|cables) (?:loose|unfinished|unterminated))\b/i;
+
+// A quoted origin and a single named destination can come before the
+// installer describes the common pull. Consent may follow an access check,
+// but must name this wiring work, not a "yes" to an unrelated question.
+function orderedBundle(
+  route: PrewireRoute, raw: string[], safe: string[], start: number, cites: number[],
+  requirement?: { state: string; quantity: number | null },
+) {
+  const source = plain(safe[start]);
+  if (route.status !== 'new' || route.endpoint !== 'data' || !/^quote /i.test(source)) return;
+  const [bundle, extra] = source.matchAll(count);
+  if (!bundle || extra || !route.evidence.includes(bundle[0])) return;
+  const end = source.slice(bundle.index! + bundle[0].length);
+  const destination = /^ from (?:the |this )?(?:[\w-]+ ){0,3}(?:closet|cabinet|panel|rack) to (?:the )?(?:one |single )([\w -]+?)(?: location| opening)?[.!]?$/i.exec(end);
+  if (!destination || key(destination[1]) !== key(route.room) || /\b(?:and|or|each)\b/i.test(end)) return;
+  const n = amount(bundle[1]);
+  if (n < 2) return;
+  if (!requirement || requirement.state !== 'include' || requirement.quantity !== n ||
+      route.locations !== 1 || route.cablesPerLocation !== n || uncertain.test(source) ||
+      key(source.slice(0, bundle.index)) !== 'quote' || !installerVoice(lastVoice(raw, start))) return null;
+  const pull = safe[start + 1] ?? '';
+  const ends = safe[start + 2] ?? '';
+  const number = /\b(?:we['’]re|we are|we['’]ll|we will|protech will) (?:pull(?:ing)?|run(?:ning)?) (?:all )?(\w+) together\b/i.exec(pull);
+  if (!number || amount(number[1]) !== n || !shared.test(pull) || !finish.test(ends) ||
+      !/\blabel\w*\b/i.test(ends) || !/\btest\w*\b/i.test(ends) ||
+      [source, pull, ends].some((s, i) => !cites.includes(start + i + 1) || uncertain.test(s) || clientClaim.test(s)))
+    return null;
+  const agreement = safe.slice(start + 3, start + 13).some((s, i) =>
+    cites.includes(start + i + 4) && !installerVoice(lastVoice(raw, start + i + 3)) &&
+    /^go ahead with (?:the |that )?(?:wiring|cabling|cable) (?:quote|work|estimate)[.!]?$/i.test(plain(s)),
+  );
+  const later = raw.slice(start + 1).filter((s) =>
+    !/^(?:no,? )?(?:it['’]s |the (?:path|route) is )?(?:wide )?open[.!]?$/i.test(plain(s)),
+  );
+  if (!agreement || reversed(later, route, n) ||
+      later.some((s) => [...s.matchAll(count)].length || /\b(?:cancel|hold off|forget|skip|omit|withdraw)\b/i.test(s)))
+    return null;
+  return { locations: 1, cablesPerLocation: n, open: false, cuts: false };
+}
 
 // Match the actual end of a single run. A shared tray by itself can serve
 // several destinations, and an order quantity can include unopened stock.
@@ -188,6 +294,8 @@ export function verifiedBundle(
   cites: number[],
   requirement?: { state: string; quantity: number | null },
 ) {
+  const ordered = orderedBundle(route, sentences, safe, index, cites, requirement);
+  if (ordered !== undefined) return ordered;
   const n = destinationCount(route, sentences[index]);
   if (!n || !cites.length || !requirement || !cites.includes(index + 1)) return;
   // Keep explicit installation commands on the existing single-quote path.

@@ -10,6 +10,14 @@ describe('internal equipment and labor comparison', () => {
       reference: 'whole-home',
     });
   });
+  it.each(['Wi-Fi throughout the house', 'Whole-home audio', 'Whole-house camera video', 'Future whole-home AV',
+    'Not a whole-home AV installation', 'Network in the entire house', 'Pre-wire only for whole home AV'])(
+    'never suggests an integrated job target just because of coverage in %s', (scope) => {
+      expect(laborMix(696868, 562250, { ...project, scope }, 0)).toMatchObject({
+        laborShare: 562250 / 1259118, reference: null,
+      });
+    },
+  );
   it('keeps a dedicated theater descriptive without suggesting a target', () => {
     expect(laborMix(6000000, 600000, { ...project, scope: 'New construction home theater' }, 6)).toEqual({
       equipmentRatio: 0.1,
