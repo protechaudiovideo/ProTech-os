@@ -52,11 +52,14 @@ it('enforces administrator and every sync scope for discovery and both callers, 
   const names = async (auth: string) => (await rpc(auth, 'tools/list')).tools.map((tool: { name: string }) => tool.name);
   expect(await names(limited)).not.toContain(name);
   expect(await names(granted)).toContain(name);
+  const schema = (await rpc(granted, 'tools/list')).tools.find((t: { name: string }) => t.name === name).inputSchema;
+  expect(schema.properties.includeCrews).toBeDefined();
+  await request(app).post(url).set('Authorization', limited).send({ kind: 'quote', includeCrews: true }).expect(403);
   await request(app).post(url).set('Authorization', limited).send({ kind: 'quote' }).expect(403);
   await request(app).post(url).set('Authorization', granted).send({ kind: 'quote' }).expect(200);
-  const empty = await rpc(granted, 'tools/call', { name, arguments: { kind: 'project' } });
+  const empty = await rpc(granted, 'tools/call', { name, arguments: { kind: 'project', includeCrews: true } });
   expect(JSON.parse(empty.content[0].text)).toMatchObject({ runId: null, total: 0, rows: [] });
-  for (const args of [{ kind: 'time' }, { raw: true }, { offset: -1 }, { limit: 51 }, { parentId: '?' }, { runId: 0 }])
+  for (const args of [{ kind: 'time' }, { includeCrews: 'true' }, { raw: true }, { offset: -1 }, { limit: 51 }, { parentId: '?' }, { runId: 0 }])
     await admin.post(url).send({ kind: 'quote', ...args }).expect(400);
   expect((await db.execute(sql`select 1 from core.dt_sync_runs union all select 1 from core.dt_sync_queue`)).rows).toEqual([]);
 });
@@ -186,4 +189,73 @@ it('keeps provisional added and credited work separate from a signed delta and m
   expect(a.work.lines[2].catalogRef).toBeNull();
   expect(JSON.stringify(a)).not.toMatch(/Never-Return|free text/);
   for(const x of [c,d,e]) expect(x.work.visibleChange).toBeNull();
+});
+
+it('uses explicit header staffing for mixed work and leaves existing reads unchanged', async () => {
+  const n = await run();
+  const laborTypes = [
+    { ...install, name: 'Installation (2 technicians)', totalTimeInSeconds: 2400 },
+    { id: 2, name: ' Programming & Configuration (1 Technician)  ', totalTimeInSeconds: 1800 },
+    { id: 3, name: 'Prewire (3 Techs)', totalTimeInSeconds: 1200 },
+    { id: 4, name: 'PRE-WIRE (3 technicians)', totalTimeInSeconds: 600 },
+    { id: 5, name: 'Secret note', totalTimeInSeconds: 0 },
+  ];
+  await save(n, 'a', {
+    number: 'Q-1', state: 'Accepted', laborTypes,
+    items: [{ type: 'Product', quantity: 3, laborTypeId: 2, laborItems: [
+      { time: 600, laborTypeId: 2 }, { time: 800, laborTypeId: 1 }, { time: 600, laborTypeId: 3 },
+    ] }],
+  }, 'quote');
+  const args = { kind: 'quote', includeWork: true };
+  const original = (await read(args)).rows[0];
+  expect(original).not.toHaveProperty('staffing');
+  const { staffing, ...same } = (await read({ ...args, includeCrews: true })).rows[0];
+  expect(same).toEqual(original);
+  expect(same).toMatchObject({ reportedSeconds: 6000, work: { lines: [{ role: 'mixed' }] } });
+  expect(staffing).toEqual({
+    personSeconds: 12000, unassignedSeconds: 0,
+    groups: [
+      { role: 'installation', technicians: 2, seconds: 2400 },
+      { role: 'programming', technicians: 1, seconds: 1800 },
+      { role: 'prewire', technicians: 3, seconds: 1800 },
+    ],
+  });
+  expect(JSON.stringify(staffing)).not.toMatch(/Secret|99999|44444|price|cost|note/i);
+});
+
+it('reports unassigned time without guessing crew sizes from rates, names or ambiguous labels', async () => {
+  const n = await run();
+  const labels = ['Installation', 'Secret (2 Techs)', 'Installation (2 or 3 techs)', 'Prewire (0 techs)',
+    'Installation (3 techs) plus one', 'Programming (1 person)', 'Installation (13 technicians)', null];
+  const laborTypes = labels.map((name, i) => ({ ...install, id: i + 1, name, totalTimeInSeconds: 60 }));
+  await save(n, 'a', { laborTypes: [...laborTypes, { ...install, id: 9, name: 'Installation (1 technician)' }] }, 'project');
+  const { rows } = await read({ kind: 'project', includeCrews: true });
+  expect(rows[0].staffing).toEqual({
+    groups: [
+      { role: 'unassigned', technicians: null, seconds: 480 },
+      { role: 'installation', technicians: 1, seconds: 3600 },
+    ], unassignedSeconds: 480, personSeconds: null,
+  });
+  expect(JSON.stringify(rows)).not.toMatch(/Secret|99999|44444|price|cost/i);
+});
+
+it('withholds unsafe, missing and negative breakdowns and keeps additions separate from net changes', async () => {
+  const n = await run();
+  const type = { ...install, name: 'Installation (3 technicians)' };
+  const examples = [null, [], [type, type], [{ ...type, totalTimeInSeconds: -60 }],
+    [{ ...type, totalTimeInSeconds: Number.MAX_SAFE_INTEGER }], [{ ...type, totalTimeInSeconds: 0.5 }]];
+  for (const [i, laborTypes] of examples.entries()) await save(n, 'a' + i, { ...change, laborTypes });
+  await save(n, 'b', { ...change, laborTypes: [type],
+    items: [...change.items, { changeType: 'Removed', quantity: -1, unitLaborTime: 900 }] });
+  await save(n, 'c', { ...change, laborTypes: [{ ...type, totalTimeInSeconds: 0 }] });
+  const { rows } = await read({ includeCrews: true, includeWork: true, limit: 50 });
+  expect(rows).toHaveLength(5);
+  for (const r of rows) expect(r.staffing).toBeNull();
+  const { rows: more } = await read({ includeCrews: true, includeWork: true, offset: 5, runId: n });
+  expect(more[0].staffing).toBeNull();
+  expect(more[1]).toMatchObject({
+    staffing: { personSeconds: 10800 }, reportedSeconds: 3600, acceptedDeltaSeconds: null,
+    work: { visibleChange: { addedSeconds: 3600, removedSeconds: 900 } },
+  });
+  expect(more[2].staffing).toEqual({ personSeconds: 0, unassignedSeconds: 0, groups: [] });
 });

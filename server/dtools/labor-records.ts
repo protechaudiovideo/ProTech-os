@@ -12,6 +12,7 @@ import { canSync } from './access';
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const input = {
   kind: z.enum(['quote', 'project', 'changeOrder']),
+  includeCrews: z.literal(true).optional().describe('Group the original labor totals by explicit technician count. Only source time, never actual shifts or a signed change.'),
   includeWork: z.literal(true).optional().describe('Return numeric work evidence by line. Pages of five, up to 500 items per record. Never infer net hours from the header alone.'),
   runId: z.number().int().positive().optional().describe('Require the same latest completed or partial refresh on all pages.'),
   sourceId: key.optional().describe('Exact D-Tools source key from dtools_sync_records.'),
@@ -61,6 +62,39 @@ function totals(types: unknown) {
     if (!integer(groups[role]) || !integer(seconds)) return null;
   }
   return { seconds, groups };
+}
+
+// A product may mix installation and programming. Use the header's separate
+// labor types, never the first component, the hourly rate or item quantity.
+// Only recognized labels leave the archive, never user-defined text.
+function crewBreakdown(types: unknown, reported: number | null) {
+  if (!Array.isArray(types) || reported === null) return null;
+  const groups = new Map<string, { role: string; technicians: number | null; seconds: number }>();
+  let personSeconds = 0, unassignedSeconds = 0, elapsed = 0;
+  for (const type of types) {
+    if (!object(type) || !integer(type.totalTimeInSeconds) || type.totalTimeInSeconds < 0) return null;
+    const seconds = type.totalTimeInSeconds;
+    if (!seconds) continue;
+    const match = /^(installation|pre[ -]?wire|programming(?: (?:&|and) configuration)?)\s*\(([1-9]|1[0-2])\s+(?:techs?|technicians?)\)$/.exec(
+      words(type.name).replace(/\s+/g, ' '),
+    );
+    const role = !match ? 'unassigned' : match[1].startsWith('pre') ? 'prewire' :
+      match[1].startsWith('program') ? 'programming' : 'installation';
+    const technicians = match ? Number(match[2]) : null;
+    const key = role + '/' + technicians;
+    const group = groups.get(key) ?? { role, technicians, seconds: 0 };
+    group.seconds += seconds;
+    groups.set(key, group);
+    elapsed += seconds;
+    if (technicians === null) unassignedSeconds += seconds;
+    else personSeconds += seconds * technicians;
+    if (!integer(elapsed) || !integer(personSeconds)) return null;
+  }
+  if (elapsed !== reported) return null;
+  return {
+    groups: [...groups.values()], unassignedSeconds,
+    personSeconds: unassignedSeconds ? null : personSeconds,
+  };
 }
 
 // A displayed quantity can be negative AND marked Removed. Apply the sign once.
@@ -208,7 +242,7 @@ function workEvidence(raw: Detail, kind: Kind, header: number | null) {
   };
 }
 
-function project(row: RecordRow, kind: Kind, includeWork: boolean) {
+function project(row: RecordRow, kind: Kind, includeWork: boolean, includeCrews: boolean) {
   let raw: unknown;
   try { raw = unseal<unknown>(row.sealed, null); } catch { raw = null; }
   const parent = kind === 'quote' ? 'opportunityId' : kind === 'changeOrder' ? 'projectId' : 'clientId';
@@ -232,6 +266,7 @@ function project(row: RecordRow, kind: Kind, includeWork: boolean) {
     laborTypeCount: Array.isArray(raw.laborTypes) ? raw.laborTypes.length : null,
     reportedSeconds, reportedHours: reportedSeconds == null ? null : reportedSeconds / 3600,
     byTypeSeconds: source?.groups ?? null, ...items,
+    ...(includeCrews && { staffing: crewBreakdown(raw.laborTypes, reportedSeconds) }),
     ...(includeWork && { work: workEvidence(raw, kind, reportedSeconds) }),
     acceptedDeltaSeconds: kind === 'changeOrder' && accepted && !reviewed && row.parent_id && matched ? reportedSeconds : null,
   };
@@ -245,9 +280,11 @@ registerTool({
     'only. Do not add overlapping versions, project totals or pending changes. Only acceptedDeltaSeconds gives a ' +
     'matched signed change. Null means unknown or held. Optional includeWork shows quantity, change direction and ' +
     'unitTime with partTime as a cross-check, in raw units. Never add these two measures. ' +
+    'Optional includeCrews groups header seconds by explicit staffing. staffing.personSeconds is null for ' +
+    'unassigned time. A header can contain additions only. Never use it as a net change. ' +
     'Match lineRef or catalogRef only inside a verified job. work.visibleChange is provisional visible time, ' +
     'not a signed budget. Check headerBasis, unratedLines and acceptance. No refresh or payroll.',
-  async handler({ kind, runId, sourceId, parentId, offset = 0, includeWork, limit: requested = 25 }, { db }) {
+  async handler({ kind, runId, sourceId, parentId, offset = 0, includeWork, includeCrews, limit: requested = 25 }, { db }) {
     const limit = includeWork ? Math.min(requested, 5) : requested;
     // Limit the sealed data transfer to this page. Count and read in one statement so
     // a concurrent refresh cannot mix records from two runs or invalidate the offset.
@@ -267,7 +304,7 @@ registerTool({
     return {
       runId: latest?.run_id ?? null, runStatus: latest?.status ?? null, kind, total,
       nextOffset: offset + limit < total ? offset + limit : null,
-      rows: result.rows.filter(row => row.source_id != null).map(row => project(row, kind, !!includeWork)),
+      rows: result.rows.filter(row => row.source_id != null).map(row => project(row, kind, !!includeWork, !!includeCrews)),
     };
   },
 });
