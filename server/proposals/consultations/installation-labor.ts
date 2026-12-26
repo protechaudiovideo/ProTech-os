@@ -133,7 +133,6 @@ export function burialEstimate(plan: DraftPlan, transcript: string, scope: strin
     route.endpoint !== 'speaker' ||
     !route.locations ||
     !route.cablesPerLocation ||
-    route.access === 'unknown' ||
     route.access === 'blocked' ||
     !route.evidence ||
     !transcript.includes(route.evidence) ||
@@ -143,29 +142,65 @@ export function burialEstimate(plan: DraftPlan, transcript: string, scope: strin
   )
     return;
   const count = /\b(\w+) (?:speaker )?(?:lines?|runs?|cables?|wires?)\b/i.exec(route.evidence);
-  if (!count || quantity(count[1].toLowerCase()) !== route.locations * route.cablesPerLocation) return;
+  const cables = route.locations * route.cablesPerLocation;
+  if (!count || quantity(count[1].toLowerCase()) !== cables) return;
+
+  const scoped = statements(scope);
+  const otherRooms = plan.prewire.filter((r) => r !== route && r.room).map((r) => r.room.toLowerCase());
+  const elsewhere = (s: string) => otherRooms.some((room) => s.includes(room));
+  // A provisional route may lack an access citation. Accept only the
+  // quoting installer's explicit confirmation of access to the endpoints.
+  if (route.access === 'unknown') {
+    const access =
+      /\b(?:gives? (?:me|us)|(?:we|i) have) (?:clear |direct )?access to (?:both |all |the |these |those )*speakers?\b/;
+    const unavailable = (s: string) =>
+      /\b(?:access|route|path)\b/.test(s) &&
+      (declined.test(s) || /\b(?:blocked|inaccessible|denied|unavailable|can't|cannot)\b/.test(s));
+    if (!route.provisional || !quote.speaker || scoped.some(unavailable) || turns.some((t) => unavailable(t.s))) return;
+    if (
+      !turns.some(
+        ({ speaker, s }) =>
+          speaker === quote.speaker && access.test(s) && !elsewhere(s) && !declined.test(s) && !speculative.test(s),
+      )
+    )
+      return;
+  }
 
   // Marking utilities remains a site check. A handoff of the excavation or
   // restoration, unresolved responsibility, or cancellation is a hard hold.
-  const scoped = statements(scope);
   const names = anchors(route.room);
   const named = (s: string) => names.some((name) => s.match(/[a-z]+/g)?.includes(name));
-  const scopedBurial = scoped.findIndex(
-    (s, i) =>
-      bury.test(s) &&
-      !speculative.test(s) &&
-      (named(s) || (i > 0 && named(scoped[i - 1]) && /\b(?:them|these|those|it)\b/.test(s))),
-  );
-  if (
-    scopedBurial < 0 ||
-    !scoped.slice(scopedBurial, scopedBurial + 3).some((s) => restore.test(s) && !speculative.test(s))
-  )
-    return;
+  // A single routing instruction can separate a named bundle from "bury
+  // the lines" or its restoration. Never follow a reference into another run.
+  const cable = /\b(?:lines?|runs?|cables?|wires?)\b/;
+  const detail = (s: string) =>
+    /^(?:follow|route|stay|keep)\b/.test(s) &&
+    !/\b(?:runs?|lines|wires?|cables?|speakers?|wiring|other|another)\b/.test(s) &&
+    !elsewhere(s) &&
+    !fieldWork(s);
+  const scopedBurial = scoped.findIndex((s, i) => {
+    if (!bury.test(s) || speculative.test(s)) return false;
+    if (named(s) || (i > 0 && named(scoped[i - 1]) && /\b(?:them|these|those|it)\b/.test(s))) return true;
+    const ref = /\bbury (?:the|these|those) (?:(\d+) )?(?:speaker )?(?:lines?|runs?|cables?|wires?)\b/.exec(
+      spokenMeasures(s),
+    );
+    if (!ref || (ref[1] && Number(ref[1]) !== cables)) return false;
+    const prior = i > 1 && detail(scoped[i - 1]) ? i - 2 : i - 1;
+    if (prior < 0 || !named(scoped[prior]) || !cable.test(scoped[prior])) return false;
+    const bundle = /\b(\d+) (?:[a-z]+ ){1,3}(?:lines?|runs?|cables?|wires?)\b/.exec(spokenMeasures(scoped[prior]));
+    if (bundle && Number(bundle[1]) !== cables) return false;
+    return scoped
+      .slice(prior, i + 1)
+      .every((part) => !declined.test(part) && !speculative.test(part) && !otherParty.test(part) && !elsewhere(part));
+  });
+  if (scopedBurial < 0) return;
+  const end = scopedBurial + (detail(scoped[scopedBurial + 1] ?? '') ? 4 : 3);
+  if (!scoped.slice(scopedBurial, end).some((s) => restore.test(s) && !speculative.test(s) && !elsewhere(s))) return;
   const conflict = (s: string) =>
     fieldWork(s) &&
     (declined.test(s) ||
       otherParty.test(s) ||
-      /\b(?:others|by someone else|optional|later|pending approval|on hold)\b/.test(s));
+      /\b(?:others|by someone else|optional|later|pending approval|on hold|can't|cannot)\b/.test(s));
   if (
     scoped.some(conflict) ||
     turns.some((t) => conflict(t.s)) ||
@@ -384,13 +419,28 @@ function freestandingDisplayMove(
     /\b(?:upstairs|downstairs|between floors)\b/.test(action)
   )
     return;
-  const work = scoped.slice(scoped.indexOf(action), scoped.indexOf(action) + 2);
-  const player = work.find(
-    (s) =>
-      setup.test(s) &&
-      /\b(?:your|their|existing|current|supplied) (?:existing )?(?:amazon )?fire (?:tv )?stick\b/.test(s),
-  );
-  if (!player && !work.some((s) => /\b(?:reconnect|set it up|hook it up)\b/.test(s))) return;
+  // The hookup may follow several instructions about the same display.
+  // Follow those details only. Never borrow a player from the next room.
+  const playerSetup = (s: string) =>
+    setup.test(s) &&
+    /\b(?:your|their|existing|current|supplied) (?:existing )?(?:amazon )?fire (?:tv )?stick\b/.test(s);
+  const reconnect = /\b(?:reconnect (?:it|the (?:tv|television|display))|set it up|hook it up)\b/;
+  const work = [action];
+  for (const s of scoped.slice(scoped.indexOf(action) + 1)) {
+    const mentionedRoom = roomName.exec(s)?.[0];
+    if ((mentionedRoom && mentionedRoom !== room) || declined.test(s) || speculative.test(s)) break;
+    if (playerSetup(s)) {
+      work.push(s);
+      break;
+    }
+    const detail =
+      /\b(?:it|its|tv|television|display)\b/.test(s) &&
+      /\b(?:input|picture|sound|audio|speakers?|volume|remote|outlet|power|feet|stand)\b/.test(s);
+    if (!detail && !reconnect.test(s)) break;
+    work.push(s);
+  }
+  const player = work.find(playerSetup);
+  if (!player && !work.some((s) => reconnect.test(s))) return;
   const elsewhere = (s: string) => !!destination(s) && destination(s) !== room;
   if (player && elsewhere(player.slice(player.search(setup)))) return;
 
@@ -668,7 +718,7 @@ export function installationLabor(
     remote &&
     agreed(
       /\b(?:programming|source changes?|remote changes?|rename|watch menu|menu changes?)\b/,
-      /\b(?:rename|remove|change|simplify|clean up)\b.{0,80}\b(?:selections?|sources?|inputs?|menu|activit(?:y|ies)|room name|watch (?:to|list))\b/,
+      /\b(?:rename|remove|change|simplify|clean up)\b.{0,80}\b(?:selections?|sources?|inputs?|menu|activit(?:y|ies)|room name|watch (?:to|list)|(?:obsolete|old|unused)\b.{0,26}\bchoice\b.{0,55}\bin watch)\b/,
       /\b(?:rename|reprogram|clean up (?:the |your )?(?:screen|menu)|remove (?:the |an )?(?:old |obsolete )?(?:source|activity))\b/,
     )
   )
@@ -698,7 +748,7 @@ export function installationLabor(
     remote &&
     agreed(
       /\b(?:playback|retest|dropouts?|diagnos\w*|problem disc|picture loss)\b/,
-      /\b(?:test|retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|problem disc|disc\b.{0,35}\b(?:loses|drops) (?:the )?(?:picture|sound)|intermittent (?:picture|video|sound))\b/,
+      /\b(?:test|retest|reproduce|troubleshoot|diagnose|play (?:the |a )?(?=disc\b))\b.{0,55}\b(?:dropouts?|picture loss|problem disc|disc\b.{0,35}\b(?:loses|drops) (?:the )?(?:picture|sound)|intermittent (?:picture|video|sound))\b/,
       /\b(?:retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|disc)|\bdisc\b.{0,80}\b(?:you can play|try it|test it)\b/,
     )
   )
@@ -767,18 +817,30 @@ export function installationLabor(
       /\b(?:cutover|changeover|router radio)\b/i,
     );
   const liveWalk =
-    /\b(?:roaming|coverage (?:walk|test)|live (?:call|test)|walk test|(?:walking|moving) between rooms)\b/;
+    /\b(?:roaming|coverage (?:walk|test)|live (?:call|test)|walk test|(?:walking|moving) between (?:the )?rooms|video call test|laptop test)\b/;
+  const installingAccessPoint = has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|unifi u[67])\b/i);
+  // Separate the customer’s real-use test from checking whether a radio
+  // comes online. A wish for better coverage alone doesn't add an allowance.
+  const clientDeviceWalk =
+    installingAccessPoint &&
+    agreed(
+      liveWalk,
+      /\b(?:walk\b.{0,68}\b(?:laptop|phone|computer)\b.{0,75}\bswitch(?:es|ing)? (?:access points|connections)|test (?:a |the )?video call\b.{0,90}\bdoor (?:closed|shut))\b/,
+      /\bwe(?:'ll| will) walk (?:that|the|this) (?:path|route)\b.{0,60}\b(?:see|check|test)\b/,
+    ) &&
+    source.some((s) => /\b(?:computer|phone|laptop)\b.{0,55}\b(?:switch|decides? when|hand[ -]?off)\b/.test(s));
   if (
     network &&
     (agreed(
       liveWalk,
-      /\b(?:check|test|verify)\b.{0,110}\b(?:roaming (?:across|under|between|while)|(?:walking|moving) between rooms|during a call|coverage\b.{0,55}\bwith the door (?:closed|shut))\b|\bwalk between rooms\b.{0,75}\b(?:check|verify|test) (?:roaming|the connection|coverage)\b/,
+      /\b(?:check|test|verify)\b.{0,110}\b(?:roaming (?:across|under|between|while)|roaming\b.{0,80}\bdoor (?:shut|closed)|(?:walking|moving) between (?:the )?rooms|during a call|coverage\b.{0,55}\bwith the door (?:closed|shut))\b|\bwalk between (?:the )?rooms\b.{0,75}\b(?:check|verify|test) (?:roaming|the connection|coverage)\b/,
       /\b(?:walk it|walk between rooms|make a call|try a call|test roaming|test a call)\b/,
     ) ||
-      (has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|unifi u[67])\b/i) &&
+      clientDeviceWalk ||
+      (installingAccessPoint &&
         agreed(
           liveWalk,
-          /\b(?:check|test|verify) roaming (?:through|across|between)\b|\bwalk\b.{0,65}\b(?:(?:check|test|verify) roaming|check coverage\b.{0,45}\badjust\b.{0,40}\baccess points)\b/,
+          /\b(?:check|test|verify) roaming (?:through|across|between)\b|\bwalk\b.{0,65}\b(?:(?:check|test|verify) roaming|check coverage\b.{0,45}\badjust\b.{0,40}\b(?:access points|roaming))\b/,
           /\bwe(?:'ll| will) walk around\b.{0,65}\b(?:dial (?:those|them) in|adjust the access points)\b.{0,65}\b(?:move around|roam)\b/,
         )))
   )
@@ -789,8 +851,19 @@ export function installationLabor(
       'a live room-to-room or closed-door connection test beyond basic access point checks',
       /\b(?:roaming|coverage walk|live (?:call|test)|walk test)\b/i,
     );
-  if (
-    network &&
+  const radioTopic = /\b(?:channels?|transmit (?:power|levels?)|radio (?:balance|tuning)|old coverage|existing coverage|radio overlap)\b/;
+  // Existing radios can be identified collectively in the field and by
+  // location in the scope. Require both the cross-radio work and ownership.
+  const mixedSystem =
+    installingAccessPoint &&
+    agreed(
+      radioTopic,
+      /\bchannels?\b.{0,35}\b(?:transmit power|transmit levels?) across\b.{0,75}\baccess points\b/,
+      /\b(?:new one|new access point)\b.{0,46}\b(?:same way as|alongside|together with) the others\b/,
+    ) &&
+    !scope.some((s) => /\b(?:only (?:the )?new|new (?:units|devices|access points) only)\b/.test(s));
+  const retainRadios =
+    mixedSystem ||
     scope.some(
       (s) =>
         !declined.test(s) &&
@@ -798,44 +871,69 @@ export function installationLabor(
         /\b(?:retain(?:ed)?|keep|existing)\b.{0,90}\baccess points?\b|\baccess points\b.{0,48}\b(?:retained|existing)\b.{0,48}\b(?:units?|aps?)\b/.test(
           s,
         ),
-    ) &&
+    );
+  const balanceChannels =
+    retainRadios &&
     agreed(
-      /\b(?:channels?|transmit (?:power|levels?))\b/,
+      radioTopic,
       /\b(?:review|check|adjust|tune|optimize)\b.{0,45}\bchannels?\b.{0,45}\b(?:levels?|power)\b/,
       /\b(?:look at|check|adjust|tune)\b.{0,80}\b(?:broadcasting|transmit power|signal)\b.{0,65}\bchannels?\b/,
-    )
-  )
+    );
+  // A separate check of overlap with a retained radio may require changing
+  // only the new units. Do not promise to reconfigure a customer's old gear.
+  const coordinateRadios =
+    installingAccessPoint &&
+    confirmed(
+      scope,
+      /\b(?:tune|balance|adjust)\b.{0,30}\bnew (?:radios|aps|access points)\b.{0,55}\b(?:alongside|existing|retained)\b.{0,40}\b(?:unit|access point|radio)s?\b/,
+      radioTopic,
+    ) &&
+    confirmed(
+      // "Make sure the radios are not competing" describes the desired
+      // result of a check. A negated action is still a cancellation.
+      source.map(s => s.replace(/\bradios are not (competing|interfering)\b/g, "radios aren't $1")),
+      /\b(?:we'll|we will)\b.{0,28}\bcheck (?:the )?(?:old|existing) coverage\b.{0,58}\bradios?\b.{0,28}\b(?:competing|interfering|overlap)\b/,
+      radioTopic,
+    );
+  if (network && (balanceChannels || coordinateRadios))
     add(
       'radio-tuning',
       'Balance existing and new access points',
       1,
-      'reviewing channels and power levels on retained equipment alongside the new equipment',
+      balanceChannels
+        ? 'reviewing channels and power levels on retained equipment alongside the new equipment'
+        : 'checking overlap with the existing radios and tuning the new access points alongside them',
       /\b(?:radio tuning|channel (?:plan|tuning)|transmit power)\b/i,
     );
 
   const alarmHardware = /\b(?:alarm panel|security panel|proa7\w*|proseries .{0,45}panel)\b/i;
   const alarm = has(alarmHardware);
-  const power = /\b(?:panel power|power (?:lead|wire|cable)|power to (?:the |that )?panel)\b/i;
+  const power = /\b(?:panel (?:power|lead)|power (?:lead|wire|cable)|power to (?:the |that )?panel)\b/i;
+  const panelReference = /\b(?:alarm panel|security panel|pro ?a7(?:plus)?|proseries)\b/;
+  const permission = /\b(?:approv\w*|permission|consent|pending agreement|by others|unless|subject to agreement)\b/;
+  const pathCheck = /\b(?:check|verify|confirm)\b.{0,90}\b(?:path|wall(?: cavity)?|route)\b/;
+  const differentDevice =
+    /\b(?:(?:patch|lighting|solar|electrical) panel|tv|television|projector|router|camera|doorbell|shades?|network switch)\b/;
   // A short route pending a physical access check is provisional. Pending
   // client approval, delegation or a second routing line remains unpriced.
   const leadScope = scope.map((s, i) => {
     const previous = scope[i - 1] ?? '';
-    const pathCheck = /\b(?:check|verify|confirm)\b.{0,90}\b(?:path|wall(?: cavity)?|route)\b/;
-    if (pathCheck.test(s) && !/\b(?:approval|permission|consent)\b/.test(s)) {
+    if (pathCheck.test(s) && !permission.test(s)) {
       s = s.replace(/\bif (?:accessible|clear|usable),\s*(?=(?:run|pull|route|fish)\b)/, '');
     }
     if (declined.test(previous) || speculative.test(previous)) return s;
-    const panel = /\b(?:alarm panel|security panel|pro ?a7|proseries)\b/.test(previous);
+    const panel = panelReference.test(previous) && !differentDevice.test(previous);
     // Resolve a pronoun only against the immediately preceding alarm device.
     // "If suitable" must refer to a physical path check, never owner consent.
     if (panel) s = s.replace(/\bits (?:short )?power (lead|wire|cable)\b/, 'the panel power $1');
-    if (pathCheck.test(previous) && !/\b(?:approval|permission|consent)\b/.test(previous))
-      s = s.replace(/^if suitable,\s*/, '');
+    if (pathCheck.test(previous) && !permission.test(previous)) s = s.replace(/^if suitable,\s*/, '');
     return s.replace(/^if (?:the )?(?:path|wall cavity|route) is (?:clear|usable|open|accessible),\s*/, '');
   });
   const pullLead = /\b(?:run|pull|get|route|fish|conceal)\b.{0,45}\bpower (?:wire|lead|cable)\b/;
   // A physical path check alone never implies a run. Require the same
   // low-voltage lead in a recorded statement and the pending panel route.
+  const leadEvidence = (s: string) =>
+    pullLead.test(s) && !differentDevice.test(s) && !declined.test(s) && !speculative.test(s);
   const pendingLead = plan.prewire?.filter(
     (r) =>
       r.endpoint === 'other' &&
@@ -844,27 +942,39 @@ export function installationLabor(
       r.room &&
       r.evidence &&
       transcript.includes(r.evidence) &&
-      pullLead.test(r.evidence.toLowerCase()) &&
-      hardware.some((l) => l.room.toLowerCase() === r.room.toLowerCase() && alarmHardware.test(l.name)),
+      (r.locations ?? 1) === 1 &&
+      (r.cablesPerLocation ?? 1) === 1 &&
+      leadEvidence(r.evidence.toLowerCase()) &&
+      hardware.some((l) => l.room.toLowerCase() === r.room.toLowerCase() && alarmHardware.test(l.name + ' ' + l.sku)),
   );
-  const scopedLeadCheck = (s: string, i: number) =>
-    pendingLead?.length === 1 &&
-    !/\b(?:approval|consent|permission|pending agreement|by others)\b/.test(s) &&
-    /\b(?:check|verify|confirm)\b.{0,60}\bpower (?:source|supply|outlet)\b.{0,35}\b(?:wall (?:path|route)|path through the wall)\b/.test(
-      s,
-    ) &&
-    /\b(?:install|mount|place|locate)\b.{0,60}\b(?:alarm panel|security panel|pro ?a7|proseries)\b/.test(
-      leadScope[i - 1] ?? '',
-    ) &&
-    !declined.test(leadScope[i - 1] ?? '') &&
-    !speculative.test(leadScope[i - 1] ?? '') &&
-    ![...scope, ...source].some(
-      (t) => power.test(t) && /\b(?:approval|consent|permission|pending agreement|by others)\b/.test(t),
+  const scopedLeadCheck = (s: string, i: number) => {
+    const prior = leadScope[i - 1] ?? '';
+    if (
+      pendingLead?.length !== 1 ||
+      !/\b(?:install|mount|place|locate|fit)\b/.test(prior) ||
+      !panelReference.test(prior) ||
+      differentDevice.test(prior + ' ' + s) ||
+      declined.test(prior) ||
+      speculative.test(prior) ||
+      permission.test(prior + ' ' + s) ||
+      !pathCheck.test(s)
+    )
+      return false;
+    // A shortened "panel lead" needs both a power check and a physical
+    // path in this sentence. Never infer its purpose from the SKU alone.
+    return (
+      (/\bpower (?:source|supply|outlet)\b/.test(s) && /\b(?:wall (?:path|route)|path through the wall)\b/.test(s)) ||
+      (/\bpower\b/.test(s) &&
+        /\b(?:(?:wire|wall|cable) (?:path|route)|path through the wall)\b/.test(s) &&
+        /\b(?:rout(?:e|ing)|pull(?:ing)?|run(?:ning)?|fish(?:ing)?) (?:the |a |one )?(?:short )?panel lead\b/.test(s))
     );
+  };
   if (
     alarm &&
     ![...scope, ...source].some(
-      (s) => power.test(s) && /\b(?:mains|line voltage|120 ?v|240 ?v|electrical circuit)\b/.test(s),
+      (s) =>
+        power.test(s) &&
+        (permission.test(s) || /\b(?:mains|line[ -]voltage|120 ?v|240 ?v|electrical circuit)\b/.test(s)),
     ) &&
     !plan.prewire?.some((r) => r.status !== 'unknown' && power.test(r.evidence)) &&
     confirmed(
@@ -873,7 +983,7 @@ export function installationLabor(
       power,
       scopedLeadCheck,
     ) &&
-    confirmed(source, pullLead, power)
+    confirmed(source.filter((s) => declined.test(s) || !differentDevice.test(s)), pullLead, power)
   )
     add(
       'panel-lead',
@@ -1086,20 +1196,44 @@ export function installationLabor(
 
   const practice =
     /\b(?:training|practice|walkthrough|(?:show|guide) (?:us|staff|both)|teach\w*|demonstrat\w* (?:arming|disarming))\b/i;
-  const practiceScope =
-    /\b(?:(?:show|teach|train|guide) (?:both (?:home)?owners|staff|both of you)\b.{0,70}\b(?:arm(?:ing)?|disarm(?:ing)?|codes?)|(?:check|demonstrate|practice|explain)\b.{0,75}\b(?:stay and away|arming|disarming)\b.{0,65}\bwith (?:both (?:home)?owners|staff|you))\b/;
+  const alarmLesson =
+    /\b(?:training|practice|walkthrough|arming|disarming|(?:show|guide) (?:us|staff|both)|teach\w*)\b/;
+  const guidedPractice =
+    /\b(?:show|teach|train|guide|walk(?= [a-z ]{1,35} through\b)) (?:the |both )?(?:(?:home)?owners|staff|users|both of you)\b.{0,70}\b(?:arm(?:ing)?|disarm(?:ing)?|(?:alarm|user) codes?)\b/;
+  // Attendance can precede the demonstration. Keep the action and the
+  // audience in one statement so a separate sensor test cannot supply it.
+  const attendedDemo = (s: string) =>
+    /\bwith (?:the |both )?(?:(?:home)?owners|staff|users|you)\b/.test(s) &&
+    /\b(?:check|demonstrate|practice|explain)\b.{0,75}\b(?:stay and away|arming|disarming)\b/.test(s);
+  const modes = /\bwith you\b.{0,50}\bstay\b.{0,100}\barm away\b/;
+  const otherLesson = /\b(?:remotes?|shades?|blinds?|routers?|wi[ -]?fi|tv|television|projector|cameras?|music|speakers?|door locks?|thermostats?)\b/;
+  // On a staffed site the question about individual codes, the answer
+  // and the offer to teach the change often fall in different turns.
+  const teachAccess = (s: string, i: number) => {
+    if (!/\bshow you how to add (?:somebody|a user)\b.{0,40}\b(?:remove them|take them off)\b/.test(s))
+      return false;
+    const exchange = source.slice(Math.max(0, i - 4), i + 1).join(' ');
+    return (
+      !otherLesson.test(exchange) &&
+      /\b(?:code|number|pin)\b/.test(exchange) &&
+      /\b(?:each|everybody|everyone|individual|their own)\b/.test(exchange) &&
+      scope.some(line => guidedPractice.test(line) && /\b(?:own|individual|user|staff) codes?\b/.test(line)) &&
+      source.slice(Math.max(0, i - 12), i).some(line => /\b(?:alarm|arming|disarming|security panel)\b/.test(line))
+    );
+  };
+  const spokenPractice = (s: string, i: number) =>
+    /\bpractice (?:arming|disarming)\b/.test(s) ||
+    guidedPractice.test(s) ||
+    teachAccess(s, i) ||
+    (/\bhave both of you do it\b/.test(s) && !otherLesson.test(s) && !otherLesson.test(source[i - 1] ?? '')) ||
+    (/\b(?:show you how to add (?:somebody|a user)|teach (?:both|staff))\b/.test(s) &&
+      !otherLesson.test(s) &&
+      /\b(?:alarm|arming|disarming|security panel)\b/.test((source[i - 1] ?? '') + ' ' + s));
   if (
     alarm &&
-    (agreed(
-      practice,
-      practiceScope,
-      /\b(?:have both of you do it|show you how to add (?:somebody|a user)|teach (?:both|staff)|practice (?:arming|disarming)|with you\b.{0,50}\bstay\b.{0,100}\barm away)\b/,
-    ) ||
-      agreed(
-        practice,
-        /\bdemonstrate stay\b.{0,75}\band away\b.{0,55}\b(?:motion|sensors?|doors?)\b/,
-        /\bwith you\b.{0,50}\bstay\b.{0,100}\barm away\b/,
-      ))
+    ((confirmed(scope, guidedPractice, alarmLesson, attendedDemo) &&
+      confirmed(source, modes, alarmLesson, spokenPractice)) ||
+      agreed(alarmLesson, /\bdemonstrate stay\b.{0,75}\band away\b.{0,55}\b(?:motion|sensors?|doors?)\b/, modes))
   )
     add(
       'alarm-training',
@@ -1112,7 +1246,7 @@ export function installationLabor(
     control &&
     agreed(
       practice,
-      /\b(?:walk|guide|take) (?:both (?:home)?owners|both of you|staff) through\b|\bwith (?:both (?:home)?owners|staff) present\b.{0,30}\b(?:demonstrate|practice)\b.{0,65}\b(?:one-button viewing|room selection|source changes)\b/,
+      /\b(?:walk|guide|take) (?:both (?:home)?owners|both of you|staff) through\b|\bwith (?:both (?:home)?owners|staff) present\b.{0,30}\b(?:demonstrate|practice)\b.{0,65}\b(?:one-button viewing|room selection|source changes)\b|\b(?:demonstrate|practice)\b.{0,52}\b(?:one-button viewing|room selection|source changes)\b.{0,75}\bwith (?:both (?:home)?owners|staff)\b/,
       /\b(?:go through it with you|go through it on your phones|(?:walk|guide) (?:you both|both owners) through)\b/,
     )
   )

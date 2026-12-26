@@ -374,3 +374,132 @@ it('keeps a separate explicit pull in another room', () => {
   expect(prewire.map((r) => r.status)).toEqual(['reuse', 'new']);
   expect(summary.wiring.runs).toBe(2);
 });
+
+it('keeps a labeled pair when the excerpt spans two turns and checks uncited changes', () => {
+  const { text, row } = inspectedPair('speaker');
+  text.splice(2, 0, 'One is marked near, one is marked far.');
+  const pair = { ...row, evidence: text.slice(1, 3).join(' '), cites: [2, 3, 4, 5, 6] };
+  expect(assess(text, [pair]).prewire).toMatchObject([{ status: 'reuse', locations: 2, cablesPerLocation: 1 }]);
+  expect(assess(text, [{ ...pair, cites: [3, 4, 5, 6] }]).summary.wiring.unresolved).toBe(1);
+  expect(assess([...text, 'Forget it, replace the patio speaker cables.'], [pair]).summary.wiring.unresolved).toBe(
+    1,
+  );
+});
+
+it('discards a named existing conduit only when both ends are confirmed', () => {
+  const { text, row } = inspectedPair('display');
+  text.unshift('Here is the conduit.', 'The other end comes out here.');
+  const display = { ...row, path: 'media-wall', cites: [1, 2, 3, 4, 5, 6] };
+  const result = assess(text, [display]);
+  expect(result.prewire).toMatchObject([{ status: 'reuse', locations: 1, cablesPerLocation: 2, path: '' }]);
+  expect(result.plan.openQuestions).toEqual([]);
+  for (const edit of ['The other end might be here.', 'The conduit is blocked.', 'Is the other end here?']) {
+    text[1] = edit;
+    expect(assess(text, [display]).summary.wiring).toMatchObject({ runs: 0, unresolved: 1 });
+  }
+});
+
+function inspectedAccessPoint() {
+  const text = [
+    'The drawing shows a cable above the tile.',
+    'There is a green cable with a connector on it, tagged thirty.',
+    'Somebody suggested a wire along the desk instead.',
+    'I was hoping to avoid that.',
+    'The access point gets its power over this wire.',
+    'Put that in the library.',
+    "We'll test the existing cables end to end before connecting them.",
+    "If a cable is damaged, we'll discuss it with you before opening anything.",
+  ];
+  const row: Parameters<typeof verifyPrewire>[0][number] = {
+    room: 'Library',
+    endpoint: 'ap',
+    status: 'reuse',
+    locations: 1,
+    cablesPerLocation: 1,
+    path: '',
+    access: 'finished',
+    transition: true,
+    cuts: false,
+    evidence: text[1],
+    cites: [1, 2, 5, 6, 7, 8],
+  };
+  const device = { room: 'Library', role: 'ap', state: 'include', quantity: 1, cites: [5, 6] };
+  return { text, row, device };
+}
+
+it.each([
+  'There is a green cable with a connector on it, tagged thirty.',
+  "The plug's already on.",
+  'Outdoor Cat six already has a plug on it.',
+])('requires approval and a test of each inspected AP lead, including %s', (evidence) => {
+  const { text, row, device } = inspectedAccessPoint();
+  text[1] = evidence;
+  const result = assess([...text, 'Cancel the garage access point.'], [{ ...row, evidence }], [device]);
+  expect(result.prewire).toMatchObject([
+    { status: 'reuse', locations: 1, cablesPerLocation: 1, transition: false, access: 'unknown' },
+  ]);
+  expect(result.plan.openQuestions).toEqual([]);
+  expect(result.summary.wiring).toMatchObject({ runs: 0, unresolved: 0, crewHours: 0 });
+});
+
+it.each([
+  'Remove the library access point.',
+  'Cancel the cable in the library.',
+  'The library cable failed.',
+  'Do not reuse that wire in the library.',
+  'Run a Cat6 cable to the library.',
+  'Skip all the access points.',
+])('holds an inspected drop on an uncited reversal, %s', (reversal) => {
+  const { text, row, device } = inspectedAccessPoint();
+  const result = assess([...text, ...Array<string>(25).fill('Okay.'), reversal], [row], [device]);
+  expect(result.summary.wiring).toMatchObject({ runs: 0, unresolved: 1, crewHours: 0 });
+});
+
+it('keeps a rejected wire suggestion, mismatched room, conflicting count or speculative test unresolved', () => {
+  const { text, row, device } = inspectedAccessPoint();
+  for (const change of [
+    { evidence: text[2], cites: [3, 5, 6, 7] },
+    { room: 'Library Desk' },
+    { locations: 2 },
+    { cablesPerLocation: 2 },
+    { cuts: true },
+    { cites: [2, 5, 6] },
+    { cites: [2, 5, 6, 7, 90] },
+  ])
+    expect(assess(text, [{ ...row, ...change }], [device]).summary.wiring.unresolved).toBe(1);
+  for (const change of [{ quantity: 2 }, { state: 'exclude' }, { cites: [1, 5] }]) {
+    expect(assess(text, [row], [{ ...device, ...change }]).summary.wiring.unresolved).toBe(1);
+  }
+  for (const edit of ['Should we test the existing cables?', 'We might test the existing cables.']) {
+    text[6] = edit;
+    expect(assess(text, [row], [device]).summary.wiring.unresolved).toBe(1);
+  }
+});
+
+it('keeps a short patch lead separate from the in-wall HDMI, except when both are withdrawn', () => {
+  const { text, row } = inspectedPair('display');
+  const note = 'Skip the short HDMI for the streamer.';
+  expect(assess([...text, note], [row]).prewire[0].status).toBe('reuse');
+  const evidence = "I'd do a twenty foot in-wall HDMI to the display.";
+  const lead = {
+    ...row,
+    room: 'Media wall (HDMI)',
+    endpoint: 'other' as const,
+    evidence,
+    status: 'new' as const,
+    cites: [1, 2],
+    cablesPerLocation: 1,
+  };
+  const approval = 'Yes, do that.';
+  const check = (last: string) => assess([evidence, approval, 'Okay.', last], [lead]).summary.wiring.runs;
+  expect(check(note)).toBe(1);
+  expect(check('Skip the in-wall HDMI.')).toBe(0);
+  expect(check('Skip the short HDMI and the in-wall HDMI.')).toBe(0);
+});
+
+it('uses uncited private decisions only as a veto, without exposing their contents', () => {
+  const { text, row, device } = inspectedAccessPoint();
+  const result = assess([...text, 'Do not reuse the cable in the library. Private@example.org'], [row], [device]);
+  expect(result.prewire[0].status).toBe('unknown');
+  expect(JSON.stringify(result)).not.toContain('@');
+});

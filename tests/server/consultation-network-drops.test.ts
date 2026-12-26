@@ -97,6 +97,37 @@ function prepare(
 }
 
 describe('consultation LAN evidence', () => {
+  it.each([' - ', ' – ', ' — '])(
+    'links a named projector endpoint once with the original route digest (%s)',
+    (dash) => {
+      const p = create();
+      const projector = p.prewire![1];
+      projector.room = 'Movie' + dash + 'projector';
+      prepare(p);
+      expect(dataDrops(p).filter((n) => n.label === 'Laser projector')).toMatchObject([{ room: 'Movie' }]);
+      expect(p.openQuestions.join(' ')).not.toContain('wired display equipment');
+      projector.room = 'Basement' + dash + 'projector';
+      expect(dataDrops(p).some((n) => n.label === 'Laser projector')).toBe(false);
+    },
+  );
+  it('keeps distinct rooms, competing routes and a later projector cancellation out of the switch map', () => {
+    for (const scenario of ['room', 'duplicate', 'dark', 'multiple', 'data', 'unlabeled']) {
+      const p = create();
+      p.prewire![1].room = scenario === 'room' ? 'Movie – West' : 'Movie – projector';
+      if (scenario === 'duplicate') p.prewire!.push(route('Movie', 'Leave the projector unpatched.'));
+      if (scenario === 'multiple') p.lines.push(line('pj2', 'Movie', 'Second projector'));
+      if (scenario === 'data') p.prewire!.push(route('Movie', 'One Cat 6 jack at the projector.', 'data', 1));
+      prepare(p, [
+        video,
+        scenario === 'unlabeled' ? 'For the video extender.' : control,
+        scenario === 'dark' ? 'Do not connect the Movie projector.' : 'The other is for video.',
+      ]);
+      expect(
+        dataDrops(p).some((n) => n.label === 'Laser projector'),
+        scenario,
+      ).toBe(false);
+    }
+  });
   it('keeps confirmed links separate from provisional rack ports and reproduces one map after replay', () => {
     const p = create();
     expect(prepare(p)).toBe(2);

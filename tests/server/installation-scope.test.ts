@@ -68,6 +68,53 @@ const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
   const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  it('only calls a third-party cable an internet handoff with local provider evidence', () => {
+    const p = draft(line('Cabinet', 'Network router'));
+    p.prewire = [route('Cabinet', { endpoint: 'other', status: 'others', evidence: 'Their line will stop there.' })];
+    installationScope(p, 'That is for the internet provider. Their line will stop there.');
+    expect(p.scope).toContain('internet service connection at the Cabinet');
+    installationScope(p, 'The fiber provider may come. This one is for the alarm. Their line will stop there.');
+    expect(p.scope).not.toContain('internet service connection');
+  });
+  it('qualifies only verified printer and reserved data runs and respects later activation', () => {
+    const p = draft(line('Cabinet', 'Network router'));
+    const question = 'Do you want a network drop for the printer?';
+    p.prewire = [
+      route('Library', { evidence: question }),
+      route('Attic', { evidence: 'Run two Cat 6 cables.', cablesPerLocation: 2, endpoint: 'display' }),
+    ];
+    const transcript = question + ' Yes please. Leave the two cables in the attic disconnected.';
+    installationScope(p, transcript, [{ newRuns: 3 }]);
+    expect(p.scope).toContain('Library Printer');
+    expect(p.scope).toContain('leave the Attic lines disconnected from the switch');
+    for (const other of [
+      transcript.replace('two cables', 'three cables'),
+      transcript.replace('attic', 'bedroom'),
+      transcript + ' Actually patch both lines.',
+      transcript.replace('Leave', 'Do not leave'),
+      transcript.replace('disconnected.', 'disconnected?'),
+    ]) {
+      installationScope(p, other, [{ newRuns: 3 }]);
+      expect(p.scope).not.toContain('disconnected from the switch');
+    }
+    installationScope(p, transcript.replace('Yes please.', 'I am not sure.'), [{ newRuns: 3 }]);
+    expect(p.scope).not.toContain('Library Printer');
+    installationScope(p, transcript + ' Skip the printer.', [{ newRuns: 3 }]);
+    expect(p.scope).not.toContain('Library Printer');
+    installationScope(p, transcript, []);
+    expect(p.scope).not.toContain('disconnected from the switch');
+  });
+  it('keeps a camera privacy commitment distinct from a conditional framing check', () => {
+    const p = draft(line('Workshop', 'Video camera'));
+    const text = 'Keep the card reader out of the shot. If I can move it, I can keep it away from the desks.';
+    installationScope(p, text);
+    expect(p.scope).toContain('keep the card reader out of the picture');
+    expect(p.scope).toContain('whether we can keep the desks out of view');
+    installationScope(p, text + ' Cover the desks instead.');
+    expect(p.scope).not.toContain('keep the desks');
+    installationScope(p, text + ' Include the card reader.');
+    expect(p.scope).not.toContain('card reader');
+  });
   it('keeps a priced furniture move distinct from a wall installation and existing AV cable checks', () => {
     const p = draft(
       line('Great Room', '65" OLED TV'),
@@ -213,6 +260,26 @@ describe('installation scope after the estimate is reconciled', () => {
     installationScope(missing, music.replace('phono preamp', 'CD player'));
     expect(missing.scope).not.toContain('phono preamp');
   });
+  it('ties a site-specific Wi-Fi walkthrough to the installed hardware and confirmed work', () => {
+    const p = draft(line('Courtyard', 'Outdoor access point'));
+    p.labor = [task('roaming'), task('radio-tuning')];
+    const discussion =
+      'I take a video call on a company laptop. We’ll walk that path and test the connection. ' +
+      'The cable has enough room for a drip loop and we’ll fit the weather seal. ' +
+      'We’ll update the labels on the drawing. I will show you which light to check if a unit goes offline.';
+    installationScope(p, discussion);
+    expect(p.scope).toContain('try a call on your laptop');
+    expect(p.scope).toContain('tune the new access point to work');
+    expect(p.scope).toContain('fit the weather seal');
+    expect(p.scope).toContain('wiring record');
+    expect(p.scope).toContain('connection status');
+    installationScope(p, discussion + ' Skip the video call, loop and seal. Skip the lesson and labels.');
+    expect(p.scope).not.toMatch(/your laptop|weather seal|wiring record|connection status/i);
+    const other = draft(line('Office', 'Indoor access point'));
+    installationScope(other, discussion);
+    expect(other.scope).not.toMatch(/your laptop|weather seal|wiring record/i);
+  });
+
   it('orders prerequisites and handover chronologically and keeps the phone and access lessons separate', () => {
     const p = draft(line('Entry', 'Video Doorbell'), line('Office', 'Alarm Panel'), line('Den', 'Apple TV 4K'));
     p.labor = [task('alarm-training')];
@@ -448,6 +515,7 @@ describe('installation scope after the estimate is reconciled', () => {
     p.labor = [{ key: 'task-audio-walk', description: 'Walk the listening areas', hours: 1, room: 'Pool', note: '' }];
     installationScope(p, 'Install outdoor audio.');
     expect(p.scope).toContain('outside this total');
+    expect(p.scope).toContain('separate amplifier');
     expect(p.scope).toContain('If you defer the amplifier');
     expect(copy(p)).not.toMatch(/grouped playback|how to play music/);
   });

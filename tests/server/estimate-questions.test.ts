@@ -59,6 +59,8 @@ it('groups a matching move and model check with the credited hours without dropp
   const cues = ownerConfirmations(plan, report, items);
   expect(cues).toEqual(expect.arrayContaining([expect.stringContaining(request + ' Check access and the 1.33 hours')]));
   expect(cues.join(' ')).not.toContain('provisional setup time');
+  const variant = request.replace('model numbers', 'exact models');
+  expect(ownerConfirmations(plan, report, [check, variant]).join(' ')).toContain(variant + ' Check access and the 1.33 hours');
   expect(items).toEqual([check, request]);
   for (const other of [
     request.replace('Office', 'Loft'),

@@ -197,7 +197,7 @@ function moveReview(plan: DraftPlan, prompts: string[]) {
   const check = 'Verify access, supplied models and provisional setup time in ' + task.room + ' before approval.';
   const rows = prompts.filter(
     (q) =>
-      /\bmodel numbers\b/i.test(q) &&
+      /\b(?:model numbers|exact models)\b/i.test(q) &&
       /\bFire (?:TV )?Stick\b/i.test(q) &&
       new RegExp('\\b' + size + '[- ]inch (?:TV|television)\\b', 'i').test(q) &&
       new RegExp('\\b' + task.room + '\\b', 'i').test(q),

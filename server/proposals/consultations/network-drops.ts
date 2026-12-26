@@ -57,12 +57,30 @@ export function planEquipmentLinks(
       data(p.room).some((d) => d.evidence === p.evidence || /\b(?:tv|projector|soundbar|display)\b/i.test(d.evidence))
     )
       continue;
-    const devices = roomLines(p.room).filter((l) => !accessory.test(l.name));
     const one = (kind: RegExp) => {
+      // Readers sometimes qualify the route with its endpoint. Keep the
+      // exact route for invalidation and recognize only a literal projector
+      // suffix, never another room, a general prefix or an ambiguous route.
+      const base = p.room.replace(/\s+[-–—]\s+projector\s*$/i, '');
+      const qualified = kind === projector && base !== p.room && !roomLines(p.room).length;
+      const room = qualified ? base : p.room;
+      if (
+        qualified &&
+        (data(room).some((d) => d.evidence === p.evidence || projector.test(d.evidence)) ||
+          plan.prewire?.some(
+            (other) =>
+              other !== p &&
+              other.endpoint === 'display' &&
+              norm(other.room.replace(/\s+[-–—]\s+projector\s*$/i, '')) === norm(room),
+          ))
+      ) {
+        ask('Confirm the wired display equipment in ' + room + ' before assigning LAN ports.');
+        return;
+      }
       if (
         sentences.some(
           (s) =>
-            norm(s).includes(norm(p.room)) &&
+            norm(s).includes(norm(room)) &&
             kind.test(s) &&
             /\b(?:unpatched|leave (?:it |them )?disconnected|(?:don't|don’t|do not|never) (?:connect|patch|hardwire)|wi[ -]?fi only)\b/i.test(
               s,
@@ -72,7 +90,7 @@ export function planEquipmentLinks(
         ask('Resolve conflicting LAN instructions in ' + p.room + ' before patching.');
         return;
       }
-      const matches = devices.filter((l) => kind.test(l.name));
+      const matches = roomLines(room).filter((l) => !accessory.test(l.name) && kind.test(l.name));
       if (matches.length === 1 && matches[0].quantity === 1) confirm(matches[0], p);
       else ask('Confirm the wired display equipment in ' + p.room + ' before assigning LAN ports.');
     };
