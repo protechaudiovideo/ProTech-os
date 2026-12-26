@@ -68,6 +68,48 @@ const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
   const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  it('ties theater and portable playback details to confirmed room choices and priced service', () => {
+    const p = draft(
+      line('Lounge', '65-inch TV'),
+      line('Lounge', 'Tilting TV mount'),
+      line('Lounge', 'Sonos Beam'),
+      line('Lounge', 'Sonos Era 100', { quantity: 2, sku: 'SONOS-ERA-100-BL' }),
+      line('Lounge', 'HDMI cable'),
+      line('Library', 'Sonos Move 2'),
+      line('Lounge', 'Sonos Sub Mini'),
+    );
+    p.labor = [task('audio-training'), task('apple-reconnect')];
+    const instructions =
+      'We will check that the shutter opens fully. Set the two up as left and right surrounds with the Beam. ' +
+      'I can show you Bluetooth from your phone. We’ll use your shelf and strap and test the Apple remote. ' +
+      'We’ll show you the bass adjustment.';
+    installationScope(p, instructions);
+    expect(p.scope).toContain('shutters can open fully');
+    expect(p.scope).toContain('reconnect your Apple TV 4K with the new HDMI cable');
+    expect(p.scope).toContain('left and right surround channels');
+    expect(p.scope).toContain('a portable speaker in the Library');
+    expect(p.scope).toContain('grouping rooms');
+    expect(p.scope).toContain('phone over Bluetooth');
+    expect(p.scope).toContain('retaining strap');
+    expect(p.scope).toContain('turn the bass down');
+    installationScope(
+      p,
+      instructions +
+        ' Skip the surrounds. Skip Bluetooth. Remove the shutters. Replace the shelf. Skip the bass lesson.',
+    );
+    expect(p.scope).not.toMatch(/surround channels|Bluetooth|shutters|retaining strap|turn the bass down/);
+    p.labor = [];
+    p.lines[3].room = 'Bedroom';
+    installationScope(p, instructions);
+    expect(p.scope).not.toMatch(/reconnect your Apple TV|surround channels|grouping rooms|Bluetooth/);
+    p.lines[3].room = 'Lounge';
+    p.lines[3].quantity = 1;
+    installationScope(p, instructions);
+    expect(p.scope).not.toContain('surround channels');
+    p.lines[3].quantity = 2;
+    installationScope(p, 'Could we set them up as rear surrounds with the Beam? Maybe later.');
+    expect(p.scope).not.toContain('surround channels');
+  });
   it('only calls a third-party cable an internet handoff with local provider evidence', () => {
     const p = draft(line('Cabinet', 'Network router'));
     p.prewire = [route('Cabinet', { endpoint: 'other', status: 'others', evidence: 'Their line will stop there.' })];

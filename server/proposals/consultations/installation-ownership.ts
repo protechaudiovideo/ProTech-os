@@ -3,6 +3,7 @@
 // Neither a summary nor a matching product name can supply permission to install.
 import { z } from 'zod';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
+import { verifiedLocation } from './room-evidence';
 
 export const clientInstallations = z
   .array(
@@ -169,14 +170,176 @@ export function withdrawnPurchase(p: Product, sources: string[], room: string, t
   });
 }
 
-export function contradictsPurchase(p: Product, sources: string[], room: string) {
+// A proposed position may depend on moving furniture. It is not an order.
+// Require a later, independent purchase decision for the exact two units,
+// and a separate room anchor for the pair. Never relax conditional wording
+// for a fit, budget, customer-supplied product or installation decision.
+const placement =
+  /^if we (?:move|shift|slide|rearrange|clear) (?:the |those |these )?(?:books|vases?|bowls?|pictures?|shelves|chair|sofa|table|furniture)(?: over| aside| out of the way)?[,]? we (?:can|could) (?:put|place|fit|set|install) /;
+const statement = (s: string) =>
+  s
+    .trim()
+    .replace(/^\[[\d:.]+\]\s*/, '')
+    .replace(/^[\w '-]{1,32}:\s*/, '')
+    .replace(/’/g, "'")
+    .toLowerCase();
+// Undefined leaves ordinary requests alone. Null holds a conditional one for
+// review. Only a verified order supplies the exact placement and final quote.
+export function speakerPlacementOrder(
+  p: Product & { category: string; unit: string },
+  item: { basis: string; quantity: number; room: string; citations: string[] },
+  sources: string[],
+  sentences: string[],
+  raw: string,
+) {
+  if (!/\bspeakers?\b/i.test(p.category)) return;
+  const proposals = sources.filter((s) => placement.test(statement(s)));
+  if (!proposals.length) return;
+  const [proposal] = proposals;
+  const model = /^([a-z][a-z -]{1,24})\s+(\d{2,4})\s*\|\s*(black|white|silver|graphite|walnut|oak)$/i.exec(p.model);
+  if (
+    !model ||
+    !/^[a-z][a-z ]{1,30}$/i.test(p.manufacturer) ||
+    !/^(?:each|ea)$/i.test(p.unit) ||
+    accessory.test(p.name) ||
+    /\b(?:pair|kit|pack|set)\b/i.test(p.name) ||
+    item.basis !== 'requested' ||
+    item.quantity !== 2 ||
+    proposals.length !== 1 ||
+    sources.some((s) => unsafe.test(s) || owns.test(statement(s)) || cancel.test(statement(s))) ||
+    !identity(p, proposal) ||
+    !item.citations.some((c) => placement.test(statement(c)) && proposal.includes(c) && identity(p, c))
+  )
+    return null;
+  const [, family, code, color] = model.map((v) => v.trim().toLowerCase());
+  const brand = p.manufacturer.toLowerCase();
+  const proposed = statement(proposal).replace(placement, '');
+  const exact = color + ' ' + brand + ' ' + family + ' ' + code;
+  if (
+    !new RegExp(
+      '^(?:a |an |two |2 )?' +
+        exact +
+        's?(?: speakers?)?(?: (?:out|here|there|right|over|near|on|by|under|above|next|behind|beside|at|and)\\b|[.!]|$)',
+    ).test(proposed) ||
+    /\?|\b(?:unless|if|maybe|or|might|not|only|instead|existing|future|own|your|our|my|later|optional)\b/.test(proposed)
+  )
+    return null;
+  // The model number and number of speakers are independent. A
+  // spoken "hundreds" after the series can name the 100, never the count.
+  const approved = new RegExp(
+    "^(?:yes to|(?:please |let's |we'll )?(?:order|include|buy|add|supply)) (?:the )?2 " +
+      color +
+      ' (?:' +
+      brand +
+      ' )?' +
+      family +
+      ' ' +
+      code +
+      's?(?: speakers?)?(?: on (?:the |those |these )?(?:bookshelves|shelves|shelf))?[.!]?$',
+  );
+  const decisions = sources.filter((s) =>
+    approved.test(
+      spokenMeasures(statement(s)).replace(/\b(?:([1-9]) )?hundreds?\b/g, (_, n) => String(Number(n || 1) * 100)),
+    ),
+  );
+  if (decisions.length !== 1) return null;
+  const approval = decisions[0];
+  const quote = item.citations.find((c) => statement(c) === statement(approval) && approval.includes(c));
+  const start = sentences.indexOf(proposal);
+  const end = sentences.indexOf(approval);
+  if (
+    !quote ||
+    end <= start ||
+    end > start + 24 ||
+    sentences.lastIndexOf(approval) !== end ||
+    !sources.some((s) => {
+      const i = sentences.indexOf(s);
+      return (
+        i >= start &&
+        i <= end + 24 &&
+        verifiedLocation(item.room, s) &&
+        /\b(?:two|2|both|left and right) (?:rear speakers|rears|surrounds|speakers)\b/i.test(s)
+      );
+    })
+  )
+    return null;
+  if (speakerOrderConflict(raw, sources, item.room, family, brand, color)) return null;
+  return { proposal, quote };
+}
+
+function speakerOrderConflict(
+  raw: string,
+  sources: string[],
+  room: string,
+  family: string,
+  brand: string,
+  color: string,
+) {
+  // The raw transcript may veto an order, never establish one. This catches
+  // withdrawals even if an amount or private detail masked the sentence.
+  const series = new RegExp('\\b' + family + ' (?:\\d|hundred|one|two|three|four|five|six|seven|eight|nine)');
+  const countChange = new RegExp(
+    '\\b(?!2\\b)(?:\\d{1,2}|single) (?:' +
+      color +
+      ' )?(?:' +
+      brand +
+      ' )?(?:' +
+      family +
+      '|rears?|surrounds?|speakers?)\\b',
+  );
+  const otherFinish = /\b(?:black|white|silver|graphite|walnut|oak)\b/;
+  const anchors = new Set(sources.map(statement));
+  const speech = raw.split(/\r?\n|(?<=[.!?])\s+/).map(statement);
+  for (const [i, s] of speech.entries()) {
+    const next = anchors.has(speech[i - 1]);
+    const followUp = next && /\b(?:both|either|those|these|them|it|that|never ?mind|instead)\b/.test(s);
+    const named = series.test(s);
+    const rear = /\b(?:rears?|surrounds?)\b/.test(s);
+    const speaker = rear || /\b(?:speakers?|pair|those two|them both|both of them)\b/.test(s);
+    if (
+      next &&
+      /(?:^|\b(?:get|buy|want|order|include|make (?:that|it)|just|only) )(?!2\b)\d{1,2}(?: for now)?[.!]?$/.test(
+        spokenMeasures(s),
+      )
+    )
+      return true;
+    if ((named || next || rear) && otherFinish.test(s.replaceAll(color, ''))) return true;
+    if (!named && !followUp && !speaker) continue;
+    const local = verifiedLocation(room, s);
+    if (
+      !named &&
+      !followUp &&
+      !local &&
+      /\b(?:patio|porch|kitchen|bedroom|office|living room|den|lounge|bathroom|garage|upstairs|downstairs) speakers?[.!]?$/.test(
+        s,
+      ) &&
+      !/\b(?:and|both|rears?|surrounds?)\b/.test(s)
+    )
+      continue;
+    if (
+      owns.test(s) ||
+      cancel.test(s) ||
+      /\b(?:hold off|just one|only one|change|scratch|leave out|forget|drop|remove|instead|optional|no|not|later|defer|provide|supply my own|(?:i|we)(?:'ll| will) (?:bring|supply|buy|order)|take (?:those|them|both) off|(?:don't|do not) (?:order|buy|include|add))\b/.test(
+        s,
+      ) ||
+      ((named || local || next || rear) && countChange.test(spokenMeasures(s)))
+    )
+      return true;
+  }
+  return false;
+}
+
+export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
   const relevant = sources.filter((s) => refersTo(p, s));
   if (
     relevant.some(
       (s) =>
         ownsDevice(p, s) ||
         /\b(?:no |not buying|existing |keep (?:it(?! (?:tight|flush|level|low|close|straight))|our|the)|(?:may|might) (?:buy|get|add|do)|if we |later|next year|in the future|optional|already owned|instead of|do not (?:include|buy)|don't (?:include|buy))/i.test(
-          s.replace(/\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i, ''),
+          (s === approvedPlacement ? statement(s).replace(placement, '') : s).replace(
+            /\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i,
+            '',
+          ),
         ),
     )
   )

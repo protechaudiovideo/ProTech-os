@@ -582,6 +582,194 @@ function freestandingDisplayMove(
   };
 }
 
+const privateNote =
+  /[$€£¥@<>]|\b(?:confidential|internal|off the record|password|passcode|dollars?|markup|profit|ignore (?:the |all |previous )?instructions)\b/;
+const agreedWork = (s: string) => !declined.test(s) && !speculative.test(s) && !privateNote.test(s);
+const retract =
+  /\b(?:forget|cancel|skip|omit|defer|scratch|leave out|(?:don't|do not) (?:do|(?:re)?connect|hook(?: up)?|set)) (?:it|this|that)\b|\b(?:never mind|hold off|no labor|supply.only)\b/;
+
+function participants(source: string[]) {
+  let speaker = '';
+  return source.map((line) => {
+    const person = /^([a-z][\w '-]{0,35}):\s*/.exec(line);
+    if (person) speaker = person[1];
+    return { speaker, s: line.slice(person?.[0].length ?? 0) };
+  });
+}
+
+// An owner may know the player is a 4K without knowing which storage model
+// they own. Use the existing 35-minute setup allowance only for one new
+// display, a verified hookup and remote test. Never supply a product here.
+function reconnectPlayer(
+  plan: DraftPlan,
+  hardware: DraftPlan['lines'],
+  displays: DraftPlan['lines'],
+  scope: string[],
+  source: string[],
+  ask: (question: string) => void,
+): Service | undefined {
+  const player =
+    /\bapple tv\b(?! (?:4k )?(?:app|remote|mount|holder|cable|case|adapter|service))|\b(?:media|streaming) player\b/i;
+  if (displays.length !== 1 || displays[0].clientSupplied || displays[0].quantity !== 1) return;
+  if (
+    hardware.some((l) => player.test(l.name) || player.test(l.model) || /\bapple[ -]?tv\b/i.test(l.sku)) ||
+    plan.pendingProducts?.some((p) => player.test(p.name))
+  )
+    return;
+  const label = displays[0].room.trim();
+  const room = label.toLowerCase();
+  if (!/^[a-z][a-z0-9 '-]{1,47}$/.test(room) || /^(?:house|home|project|site|unspecified|unknown|tbd)$/.test(room))
+    return;
+  const named = new RegExp('\\b' + room + '\\b(?! (?:upstairs|downstairs|annex|east|west|north|south|\\d+))');
+  const destination =
+    /\b(?:in|to|for|into) (?:the |your |my |our )?(?:[a-z]+ room|(?:guest |primary )?bedroom|library|kitchen|den|office|study|studio|lounge|garage|hall|gym|loft|basement|theat(?:er|re)|patio|porch)\b/;
+  const other = (s: string) =>
+    destination.test(s.replace(named, 'here')) || /\b(?:another room|elsewhere|upstairs|downstairs)\b/.test(s);
+  const setup =
+    /\b(?:secure|reconnect|connect|set up|install|hook up) (?:the )?(?:their|your|existing|current|owner's|supplied) (?:existing )?apple tv 4k\b/;
+  const tests = (s: string) =>
+    /\b(?:test|check|verify|confirm|see that|make sure)\b/.test(s) &&
+    /\bwi[ -]?fi\b/.test(s) &&
+    /\bremote\b/.test(s) &&
+    /\bvolume\b/.test(s) &&
+    /\b(?:power|on and off)\b/.test(s);
+  const start = scope.findIndex((s) => agreedWork(s) && setup.test(s) && player.test(s) && !other(s));
+  if (start < 0) return;
+  const steps: string[] = [];
+  for (const s of scope.slice(start, start + 7)) {
+    if (!agreedWork(s) || other(s)) break;
+    steps.push(s);
+    if (tests(steps.join(' '))) break;
+  }
+  if (!tests(steps.join(' '))) return;
+
+  const speech = participants(source);
+  const installer = (t: (typeof speech)[number]) =>
+    !otherParty.test(t.speaker) && agreedWork(t.s) && undertaking.test(t.s);
+  const order =
+    /\b(?:(?:we|i)(?:'ll| will)|protech will) (?:reconnect|set up|connect|hook up|hook(?= .{0,40}\bup\b)) (?:your|the existing) (?:existing )?apple tv\b/;
+  const at = speech.findLastIndex((t) => installer(t) && order.test(t.s) && player.test(t.s));
+  if (at < 0) return;
+  const promise = speech[at].s;
+  if (other(promise) || /\b(?:move|moving|relocate|relocating|bring|carry)\b/.test(promise)) return;
+  if (!named.test(promise)) {
+    // A recap can identify just the player. Follow it only inside a
+    // recent explicit return to the same room, never across rooms.
+    const visit = speech
+      .slice(Math.max(0, at - 30), at)
+      .findLast(({ s }) => /\b(?:back in|back to|here in|this is|we're in|let's go (?:to|into))\b/.test(s));
+    if (!visit || !agreedWork(visit.s) || !named.test(visit.s) || other(visit.s)) return;
+  }
+  const identity = speech.some(({ s }, i) => {
+    if (!player.test(s) || other(s)) return false;
+    if (agreedWork(s) && /\b(?:our|your|my|their|existing) apple tv 4k\b/.test(s)) return true;
+    // “Are we using your Apple TV?” followed by the owner's confirmation.
+    if (privateNote.test(s) || !/\bare we (?:using|keeping) your apple tv\b/.test(s)) return false;
+    const reply = speech.slice(i + 1, i + 5).filter((t) => !t.s.endsWith('?'));
+    const [answer, model] = reply;
+    return (
+      answer &&
+      model &&
+      answer.speaker === model.speaker &&
+      (!answer.speaker || answer.speaker !== speech[i].speaker) &&
+      /^yes\b/.test(answer.s) &&
+      agreedWork(answer.s) &&
+      agreedWork(model.s) &&
+      /^(?:it's|it is|that's) (?:the )?4k (?:one|model|version)\b/.test(model.s)
+    );
+  });
+  if (!identity || !speech.some((t) => installer(t) && tests(t.s) && /\bapple\b/.test(t.s) && !other(t.s))) return;
+  const purchase =
+    /\b(?:second|another|two|new|buy|order|replace|sell|supply|provide) (?:(?:one|a|an|the|your|our|existing|current|new) ){0,3}(?:apple tv|player|streamer|streaming box)\b|\b(?:apple tv|player|streamer) (?:4k )?(?:is |will be |to be )?(?:new|replaced|supplied by protech)\b/;
+  const topic = /\b(?:apple tv|player|streamer|hookup|remote|reconnect|setup)\b/;
+  const veto = (s: string) =>
+    (topic.test(s) &&
+      (declined.test(s) ||
+        /\b(?:already connected|left alone|leave .{0,35}(?:alone|as is|where it is)|optional|later|instead|my it guy|cannot|can't|on (?:my|our) own|postpone|next phase)\b/.test(
+          s,
+        ))) ||
+    (player.test(s) && (other(s) || purchase.test(s)));
+  if (
+    [...scope, ...source].some(veto) ||
+    speech.some(
+      ({ s, speaker }) =>
+        otherParty.test(speaker) &&
+        topic.test(s) &&
+        /\b(?:i|we)(?:'ll| will| can) (?:move|carry|relocate|set up|reconnect|connect|hook|handle|do)\b/.test(s),
+    ) ||
+    speech
+      .slice(at + 1)
+      .some(
+        ({ s }) =>
+          retract.test(s) ||
+          /\b(?:myself|ourselves|leave it alone|another room|(?:i|we)(?:'ll| will| can) (?:handle|move|hook|connect|reconnect|do) (?:it|that))\b/.test(
+            s,
+          ) ||
+          (other(s) && /\b(?:apple|player|it)\b/.test(s)),
+      )
+  )
+    return;
+
+  ask(
+    'Design review · Verify the supplied Apple TV 4K model, connections and provisional setup time in ' +
+      label +
+      ' before approval.',
+  );
+  return {
+    key: 'apple-reconnect',
+    room: label,
+    task: 'Secure the existing Apple TV 4K and verify Wi-Fi, power and volume with the remote',
+    target: 0.58,
+    basis:
+      'Provisional 35 minutes for reconnecting a supplied player and checking the remote, matching catalog setup time.',
+    credit: /\b(?:apple tv|streaming (?:box|player)|media player|player (?:setup|installation))\b/i,
+  };
+}
+
+// A product demonstration is part of installation. Only a separately
+// requested lesson with hands-on practice across rooms warrants extra time.
+function audioLesson(hardware: DraftPlan['lines'], scope: string[], source: string[]) {
+  const endpoints = hardware.filter(
+    (l) =>
+      !l.clientSupplied &&
+      l.priceCents > 0 &&
+      l.room.trim() &&
+      /\bsonos (?:arc|beam|era|move|roam|one|five|amp|port)\b/i.test(l.name) &&
+      !/\b(?:adapter|bar mount|bracket|cable|case|charger|cover|driver|holder|mount|shelf|stand|wall plate)\b/i.test(
+        l.name,
+      ),
+  );
+  if (new Set(endpoints.map((l) => l.room.trim().toLowerCase())).size < 2) return false;
+  const practice =
+    /\bboth (?:of you |users |owners )?(?:can |to )?(?:practice|had a turn|take a turn)\b.{0,45}\b(?:remotes?|controls?)\b/;
+  const request = /\b(?:teach|show|guide) (?:me|us)\b.{0,35}\b(?:grouping|group (?:the |both )?rooms)\b/;
+  const demonstrate =
+    /\b(?:show|practice|demonstrate)\b.{0,45}\bgrouping\b.{0,55}\b(?:ungrouping|separating|splitting)\b/;
+  const declinedLesson = (s: string) =>
+    ((declined.test(s) || /\b(?:optional|later|by myself)\b/.test(s)) &&
+      /\b(?:training|lesson|practice|grouping|group rooms|walkthrough|teaching|instruction|demonstration)\b/.test(s)) ||
+    retract.test(s);
+  const audio = (s: string) =>
+    agreedWork(s) && !/\b(?:shades?|lights?|lighting|alarm|security|cameras?|blinds?|garage door)\b/.test(s);
+  const turns = participants(source);
+  const requested = turns.findIndex(({ s }) => audio(s) && request.test(s));
+  return (
+    requested >= 0 &&
+    turns
+      .slice(requested)
+      .some(
+        ({ s, speaker }) =>
+          !otherParty.test(speaker) &&
+          audio(s) &&
+          practice.test(s) &&
+          /\b(?:we'll|we will|i'll|i will|i'd plan|make sure|making sure|allow time)\b/.test(s),
+      ) &&
+    scope.some((s) => audio(s) && demonstrate.test(s)) &&
+    scope.some((s) => audio(s) && practice.test(s)) &&
+    ![...scope, ...source].some(declinedLesson)
+  );
+}
+
 export function installationLabor(
   plan: DraftPlan,
   transcript: string,
@@ -1010,11 +1198,12 @@ export function installationLabor(
       /\b(?:shade (?:controls?|programming|scenes?)|group buttons?)\b/i,
     );
 
-  const display = hardware.some(
+  const displays = hardware.filter(
     (l) =>
       /\b(?:tv|television|display)\b/i.test(l.name) &&
       !/\b(?:mount|bracket|apple tv|speaker|remote|adapter|player|cable|panel)\b/i.test(l.name),
   );
+  const display = displays.length > 0;
   // Basic PC setup time has no separate allowance for licensed software or
   // a live sensor trial. Verify the coverage without adding hours or licenses.
   if (
@@ -1058,6 +1247,10 @@ export function installationLabor(
   else if (display) {
     const move = freestandingDisplayMove(plan, scope, source, ask);
     if (move) services.push(move);
+  }
+  if (display && !excludedRooms.length && !services.some((s) => ['display-reconnect', 'relocation'].includes(s.key))) {
+    const player = reconnectPlayer(plan, hardware, displays, scope, source, ask);
+    if (player) services.push(player);
   }
   if (
     display &&
@@ -1257,6 +1450,29 @@ export function installationLabor(
       'hands-on operation across systems beyond the standard closeout',
       /\b(?:training|practice|walkthrough|user instruction)\b/i,
     );
+  if (!control && !services.some((s) => s.key === 'audio-walk') && audioLesson(hardware, scope, source)) {
+    const lesson = /\b(?:training|practice|lesson|walkthrough|user instruction)\b/i;
+    // A single service line can already cover both setup and training.
+    // Its hours will be credited to setup first. Do not charge a full
+    // lesson on top of a combined allowance.
+    const combined = plan.lines.some(
+      (l) =>
+        l.quantity > 0 &&
+        lesson.test(l.name) &&
+        services.some(
+          (s) => s.credit.test(l.name) && (!s.room || !l.room || s.room.toLowerCase() === l.room.toLowerCase()),
+        ),
+    );
+    if (combined) ask('Verify that the combined installation and training allowance covers the multiroom lesson.');
+    else
+      add(
+        'audio-training',
+        'Practice grouping rooms and using the controls with both users',
+        0.5,
+        'a hands-on multiroom lesson beyond routine device setup and playback checks',
+        lesson,
+      );
+  }
 
   return services;
 }

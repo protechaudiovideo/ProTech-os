@@ -2,7 +2,14 @@ import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
 import { addInstallationMaterials, materialSkus } from './installation-materials';
-import { addClientInstallations, clientInstallations, contradictsPurchase, spokenMeasures, withdrawnPurchase } from './installation-ownership';
+import {
+  addClientInstallations,
+  clientInstallations,
+  contradictsPurchase,
+  speakerPlacementOrder,
+  spokenMeasures,
+  withdrawnPurchase,
+} from './installation-ownership';
 import { addInstallationLinks, linkSkus } from './installation-links';
 import { fulfillsRequest } from './estimate-requests';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
@@ -745,9 +752,12 @@ async function verifyEstimate(
       questions.add('Confirm installation labor for client-supplied ' + p.name + ' in ' + i.room + '.');
       continue;
     }
+    const speakerOrder = p && proof && speakerPlacementOrder(p, i, sources, transcript, opts.transcript);
     if (
       !p ||
-      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room) ||
+      speakerOrder === null ||
+      (speakerOrder && proof?.partial) ||
+      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room, speakerOrder?.proposal) ||
       withdrawnPurchase(p, sources, i.room, transcript) ||
       (correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku))) ||
       plan.lines.length >= 100 ||
@@ -803,7 +813,7 @@ async function verifyEstimate(
       taxable: p.taxable,
       imageUrl: p.image,
     });
-    evidence.push({ lineKey: key, quote: proof.quote });
+    evidence.push({ lineKey: key, quote: speakerOrder?.quote ?? proof.quote });
     if (proof.partial || (!proof.counted && i.quantity > 1)) {
       questions.add(
         'Verify ' + i.quantity + ' × ' + p.name + ' in ' + room + '. ' + (restricted.test(i.reason) ? '' : i.reason),
