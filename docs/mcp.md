@@ -60,6 +60,16 @@ snapshot to its quotes or changes. Select one accepted version for each original
 These are planned durations. No employee records, prices, financial adjustments or
 new D-Tools calls enter this comparison.
 
+Use `includeCrews: true` for `staffing.groups` on the same record. Each group gives
+the original elapsed seconds and the technician count explicitly named on an
+installation, prewire or programming labor type. A mixed product can span groups.
+Unrecognized labels contribute to `unassignedSeconds` and leave `personSeconds`
+null whenever positive time is unassigned. A missing, invalid, negative or unsafe
+breakdown returns null. For a complete header, divide `personSeconds` by 3,600
+for planned person-hours. This describes one original header. Changes can show
+only additions even when work was removed. Check credits and acceptance separately.
+Never infer headcount from the rate or multiply a header by the quantity of parts.
+
 To investigate replacements, request `includeWork: true` for up to five records per
 page. Follow `nextOffset` even if you requested a larger page. Check `work.truncated`
 and `work.lines`. The source measures `unitTime` and `partTime` describe the same
