@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { mfaChallenges, mfaFactors, oauthStates, sessions, users } from '@shared/schema';
 import { resetEnvCache } from '../../server/env';
 import { setTokenExchange } from '../../server/auth/google';
-import { sha256 } from '../../server/lib/crypto';
+import { randomToken, sha256 } from '../../server/lib/crypto';
 import { agent, createUser, db, loggedIn, resetDb, TEST_PASSWORD } from './helpers';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -196,6 +197,102 @@ describe('Sign in with Google', () => {
 
   it('reports whether Google sign-in is available', async () => {
     expect((await agent().get('/api/auth/state')).body.googleEnabled).toBe(true);
+  });
+});
+
+describe('iPhone Google sign-in', () => {
+  const callback = 'com.protechaudiovideo.os.owner.d7164a21://google/complete';
+  const finish = '/api/auth/google/ios/finish';
+  const email = 'ios@example.com';
+
+  async function begin() {
+    const browser = agent();
+    const verifier = randomToken();
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const start = await browser.get('/api/auth/google/start').query({ ios_challenge: challenge }).expect(302);
+    const google = new URL(start.headers.location!);
+    expect(google.origin).toBe('https://accounts.google.com');
+    expect(google.searchParams.get('redirect_uri')).toMatch(/\/api\/auth\/google\/callback$/);
+    expect(google.searchParams.get('code_challenge')).not.toBe(challenge);
+    currentNonce = google.searchParams.get('nonce')!;
+    nextClaims = good(email);
+    const state = google.searchParams.get('state')!;
+    return { browser, verifier, state };
+  }
+
+  async function authorize() {
+    const { browser, verifier, state } = await begin();
+    const cb = await browser.get('/api/auth/google/callback').query({ state, code: 'abc' }).expect(302);
+    const code = new URL(cb.headers.location!).searchParams.get('code');
+    expect(code).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(cb.headers.location).toBe(`${callback}?code=${code}`);
+    await browser.get('/api/auth/me').expect(401);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+    return { code: code!, verifier };
+  }
+
+  it('creates a verified session only in the app and redeems the handoff once, even in a race', async () => {
+    const user = await createUser({ email, role: 'technician' });
+    const proof = await authorize();
+    const [row] = await db.select().from(oauthStates).where(eq(oauthStates.stateHash, sha256(proof.code)));
+    expect(row).toMatchObject({ purpose: 'ios_complete', userId: user.id });
+    expect(JSON.stringify(row)).not.toContain(proof.verifier);
+    const clients = [agent(), agent()];
+    const replies = await Promise.all(clients.map(client => client.post(finish).send(proof)));
+    expect(replies.map(r => r.status).sort()).toEqual([204, 401]);
+    for (const [i, reply] of replies.entries()) {
+      if (reply.status === 204) {
+        expect(reply.get('Set-Cookie')?.some(c => /^pt_session=.+;.*HttpOnly/i.test(c))).toBe(true);
+        expect((await clients[i].get('/api/auth/me').expect(200)).body.id).toBe(user.id);
+      } else await clients[i].get('/api/auth/me').expect(401);
+    }
+    expect(await db.select().from(sessions)).toMatchObject([{ userId: user.id, googleVerifiedAt: expect.any(Date) }]);
+    await agent().post(finish).send(proof).expect(401);
+  });
+
+  it('rejects malformed app requests and never treats ordinary Google state as an app handoff', async () => {
+    await agent().get('/api/auth/google/start?ios_challenge=invalid').expect(400);
+    await agent().post(finish).send({ code: 'abc', verifier: randomToken() }).expect(400);
+    const browser = agent();
+    const start = await browser.get('/api/auth/google/start').expect(302);
+    const google = new URL(start.headers.location!);
+    const state = google.searchParams.get('state')!;
+    await agent().post(finish).send({ code: state, verifier: randomToken() }).expect(401);
+    await createUser({ email, role: 'technician' });
+    currentNonce = google.searchParams.get('nonce')!;
+    nextClaims = good(email);
+    const cb = await browser.get('/api/auth/google/callback').query({ state, code: 'abc' }).expect(302);
+    expect(cb.headers.location).toBe('/');
+    await browser.get('/api/auth/me').expect(200);
+  });
+
+  it('returns cancellation, cookie mismatch and unknown-account errors to the app without signing in', async () => {
+    const cancel = await begin();
+    const denied = await cancel.browser.get('/api/auth/google/callback').query({ state: cancel.state, error: 'access_denied' });
+    expect(denied.headers.location).toBe(`${callback}?error=google_cancelled`);
+    const wrong = await agent().get('/api/auth/google/callback').query({ state: (await begin()).state, code: 'abc' });
+    expect(wrong.headers.location).toBe(`${callback}?error=google_expired`);
+    expect(exchanged).toBeUndefined();
+    const unknown = await begin();
+    const refused = await unknown.browser.get('/api/auth/google/callback').query({ state: unknown.state, code: 'abc' });
+    expect(refused.headers.location).toBe(`${callback}?error=google_no_account`);
+    expect(await db.select().from(oauthStates).where(eq(oauthStates.purpose, 'ios_complete'))).toHaveLength(0);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('rejects a mismatched app verifier, expired code or account disabled before redemption', async () => {
+    const user = await createUser({ email, role: 'technician' });
+    const client = agent();
+    const mismatch = await authorize();
+    await client.post(finish).send({ ...mismatch, verifier: randomToken() }).expect(401);
+    const expired = await authorize();
+    await db.update(oauthStates).set({ expiresAt: new Date(0) }).where(eq(oauthStates.stateHash, sha256(expired.code)));
+    await client.post(finish).send(expired).expect(401);
+    const disabled = await authorize();
+    await db.update(users).set({ isActive: false }).where(eq(users.id, user.id));
+    await client.post(finish).send(disabled).expect(401);
+    await client.get('/api/auth/me').expect(401);
+    expect(await db.select().from(sessions)).toHaveLength(0);
   });
 });
 
