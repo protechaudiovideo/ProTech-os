@@ -3,6 +3,7 @@ import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
+import { plannedRoutes, routeCableType } from '../../server/proposals/consultations/prewire';
 import { verifyPrewire } from '../../server/proposals/consultations/prewire-extraction';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
@@ -49,6 +50,121 @@ it('does not accept unsupported counts, cuts, shared paths or access', () => {
   ]);
   expect(questions.size).toBe(1);
 });
+
+it.each([
+  ['Library ceiling – 14/2 speaker wire', 'speaker', 'library', 'speaker'],
+  ['Garage – 22/2 contact wire', 'other', 'garage', 'alarm'],
+  ['Studio - Cat6 data cable', 'data', 'studio', 'data'],
+] as const)('separates a wiring legend from the actual location in %s', (room, endpoint, place, family) => {
+  const evidence = 'Pull one wire to the ' + place + '.';
+  const input = {
+    ...route,
+    endpoint,
+    room,
+    evidence,
+    locations: 1,
+    cablesPerLocation: 1,
+    path: '',
+  };
+  const read = (end: string) =>
+    verifyPrewire([input], [evidence, 'The ceiling is open.', 'The panel is nearby.', end], /@/, new Set())[0];
+  const actual = read('We can expand later without having to pull more wire or cable.');
+  expect(actual).toMatchObject({
+    room,
+    status: 'new',
+    locations: 1,
+    cablesPerLocation: 1,
+  });
+  expect(routeCableType(actual)).toBe(family);
+  expect(read('Cancel the wire in the ' + place + '.').status).toBe('unknown');
+  expect(read('Do the wiring in the ' + place + ' later.').status).toBe('unknown');
+  expect(read('The electrician will pull the cable in the ' + place + '.').status).toBe('unknown');
+  expect(read('No new wiring.').status).toBe('unknown');
+});
+
+it.each(['speaker', 'other'] as const)(
+  'keeps two powered-sub signal paths independent of the passive speaker count for %s',
+  (endpoint) => {
+    const evidence = 'We can get a separate line to each one back to the receiver.';
+    const pair = 'Those two subs have their own power.';
+    const sub = {
+      ...route,
+      endpoint,
+      room: 'Theater',
+      evidence,
+      locations: 2,
+      cablesPerLocation: 1,
+      path: '',
+    };
+    const passive = {
+      ...sub,
+      endpoint: 'speaker' as const,
+      evidence: 'Five speakers around the seating.',
+      locations: 5,
+      cablesPerLocation: null,
+    };
+    const prewire = verifyPrewire([sub, passive], [evidence, 'Do that.', pair, passive.evidence], /@/, new Set());
+    expect(prewire).toMatchObject([
+      {
+        endpoint: 'other',
+        status: 'new',
+        locations: 2,
+        cablesPerLocation: 1,
+        provisional: true,
+      },
+      { endpoint: 'speaker', status: 'unknown' },
+    ]);
+    const plan = {
+      prewire,
+      title: '',
+      scope: '',
+      summary: '',
+      assumptions: [],
+      labor: [],
+      rooms: [],
+      openQuestions: [],
+      finished: false,
+      lines: [
+        {
+          key: '1',
+          source: 'pricelist' as const,
+          productId: 'p',
+          sku: 'c',
+          name: 'In-wall speaker',
+          model: 'C',
+          manufacturer: '',
+          category: 'Speakers',
+          room: 'Theater',
+          quantity: 5,
+          system: '',
+          note: '',
+          imageUrl: '',
+          costCents: 100,
+          priceCents: 200,
+          msrpCents: null,
+          taxable: true,
+          laborHoursPerUnit: 1,
+        },
+      ],
+    };
+    const paths = plannedRoutes(plan, 'New build. We are doing all the low voltage.', [], () => {}).filter(
+      (r) => r.status === 'new',
+    );
+    expect(paths.map((r) => [routeCableType(r), r.locations])).toEqual([
+      ['other', 2],
+      ['speaker', 5],
+    ]);
+    for (const t of [
+      [evidence, 'Maybe.', pair],
+      [evidence, 'We will run the display wiring.', pair],
+      [evidence, 'Do that.', 'A sub is optional.'],
+      [evidence, 'Do that.', pair, 'Skip those lines.'],
+      [evidence, 'Do that.', pair, 'Actually, no subs.'],
+      [evidence, 'Do that.', 'Could we add two subs?'],
+    ])
+      expect(verifyPrewire([sub], t, /@/, new Set())[0].status).toBe('unknown');
+  },
+);
 
 it('isolates the new part of a mixed pull and does not confuse per-location cable counts with endpoint counts', () => {
   const mixed = 'Reuse existing wiring for two and run three new cables.';

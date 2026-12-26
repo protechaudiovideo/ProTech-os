@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { proposalTextBlocks } from '@shared/proposals/proposal-text';
 import { installationScope } from '../../server/proposals/consultations/installation-scope';
+import { wiringAssumption } from '../../server/proposals/consultations/prewire';
 
 function line(room: string, name: string, overrides: Partial<DraftLine> = {}): DraftLine {
   return {
@@ -66,6 +67,140 @@ const owned = {
 const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
+  it('keeps meaningful commissioning requests only for installed equipment and positive answers', () => {
+    const p = draft(
+      line('Lobby', 'Network Router'),
+      line('Cafe', 'Wireless Access Point'),
+      line('Den', 'Sonos Beam'),
+      line('Loft', 'Sonos Amp'),
+    );
+    const offer = 'Would you like a separate guest network?';
+    const group = 'We can group the music from multiple rooms. You can adjust their volumes together.';
+    installationScope(p, offer);
+    expect(copy(p)).not.toMatch(/visitor|group the soundbar/);
+    installationScope(p, offer + ' Yes please. ' + group);
+    expect(copy(p)).toContain('visitor');
+    expect(copy(p)).toContain('group the soundbar');
+    installationScope(p, offer + ' Yes please. ' + group + ' Skip the guest network and keep the rooms separate.');
+    expect(copy(p)).not.toMatch(/visitor|group the soundbar/);
+    installationScope(p, offer + ' Yes, but only if we upgrade.');
+    expect(copy(p)).not.toContain('visitor');
+    const absent = draft(line('Hall', 'Remote'));
+    installationScope(absent, offer + ' Yes. ' + group);
+    expect(copy(absent)).not.toMatch(/visitor|group the soundbar/);
+  });
+  it('ties operator practice, app preferences and site preparation to the paid work', () => {
+    const p = draft(
+      line('Office', 'PoE Camera'),
+      line('Hall', 'Motorized Shade'),
+      line('Desk', 'Alarm Panel'),
+      line('Back', 'Door Contact Sensor'),
+    );
+    const visit =
+      'We’ll check for glare. We’ll do that on both your phones. Skip the timer. Try the remote with your phone. Turn the door chime on. If we have to open the wall we’ll check with you first. To paint it you’ll handle that part.';
+    installationScope(p, visit);
+    expect(copy(p)).toMatch(/glare/);
+    expect(copy(p)).toMatch(/door chime/);
+    expect(copy(p)).toMatch(/approval before opening/);
+    expect(copy(p)).toMatch(/wall repairs/);
+    expect(copy(p)).not.toMatch(/both phones|automatic schedules/);
+    p.labor = ['shade-scenes', 'camera-training'].map((key) => ({
+      key: 'task-' + key,
+      description: 'Setup and practice',
+      room: 'Hall',
+      hours: 1,
+      note: '',
+    }));
+    installationScope(p, visit);
+    expect(copy(p)).toContain('saving a clip on both phones');
+    expect(copy(p)).toContain('automatic schedules off');
+    installationScope(
+      p,
+      visit + ' Actually, just my phone. Disable the door chime. Add a timer. Don’t disable the camera microphones.',
+    );
+    expect(copy(p)).not.toMatch(/both phones|door chime|automatic schedules|saved clips are silent/);
+  });
+  it('protects the priced route while omitting the gauge from the room label and keeping private text out', () => {
+    const p = draft(line('Closet', 'Cat 6 cable'));
+    p.prewire = [
+      route('Parlor ceiling – 14/2 speaker wire', { endpoint: 'speaker' }),
+      route('TV wall', { endpoint: 'display', evidence: 'Pull one Cat 6 cable.' }),
+    ];
+    installationScope(p, 'We’ll label them and take a photo before trim. Do not share private words.', [
+      { newRuns: 2 },
+    ]);
+    expect(copy(p)).toContain('Parlor Ceiling');
+    expect(copy(p)).toContain('Cat 6 cable');
+    expect(copy(p)).toContain('photograph');
+    expect(copy(p)).not.toMatch(/14 2|14\/2|private/);
+    expect(p.prewire[0].room).toBe('Parlor ceiling – 14/2 speaker wire');
+  });
+  it('limits a shipping cutover to confirmed register work and an explicit delivery window', () => {
+    const p = draft(line('Office', 'Network Router'));
+    const request =
+      'Please wait on changing anything until we finish shipments. We can check the registers before we open.';
+    installationScope(p, request);
+    expect(p.scope).not.toContain('shipping can finish');
+    p.labor = [{ key: 'task-pos', description: 'Test the registers', hours: 0.75, room: 'Office', note: '' }];
+    installationScope(p, request);
+    expect(p.scope).toContain('shipping can finish');
+    installationScope(p, request + ' No need to wait.');
+    expect(p.scope).not.toContain('shipping can finish');
+  });
+  it('keeps proposals from promising handover items mentioned only as questions', () => {
+    const p = draft(
+      line('Workshop', 'PoE camera'),
+      line('Office', 'Network Video Recorder'),
+      line('Office', 'Hard drive'),
+      line('Office', 'Wireless Access Point'),
+    );
+    installationScope(
+      p,
+      'Can we turn off the camera microphones? Can we keep thirty days of motion history? Can we do the Wi-Fi after lunch?',
+    );
+    expect(copy(p)).not.toMatch(/saved clips are silent|thirty days|after lunch/i);
+    installationScope(
+      p,
+      'We are looking to get about thirty days. Just if there’s movement. Do the Wi-Fi change after lunch. Try a call with the door closed.',
+    );
+    expect(copy(p)).toMatch(/thirty days of motion history/);
+    expect(copy(p)).toMatch(/after lunch/);
+    expect(copy(p)).toMatch(/door closed/);
+    installationScope(
+      p,
+      'We want sixty days of motion history. Actually, record continuously. Do the Wi-Fi change after lunch. Make that in the morning instead.',
+    );
+    expect(copy(p)).not.toMatch(/sixty days|after lunch/);
+  });
+
+  it('keeps one cable total, separates data from other paths and preserves authored clarifications', () => {
+    const p = draft(line('Shop', 'Cat 6 cable'));
+    const data = (n: number) =>
+      'Preliminary data wiring covers ' +
+      n +
+      ' runs. Confirm pathways, measured cable lengths and trade responsibilities before installation.';
+    const written = 'Provisional wiring allowance for 3 cables. We will use your existing cable trays.';
+    p.scope =
+      'Provisional cabling scope — 3 cable runs are provisional. Verify routes, access and any existing wiring before approval.';
+    p.prewire = [
+      route('Shop', { provisional: true, locations: 2 }),
+      route('Hall', { provisional: true, endpoint: 'speaker' }),
+    ];
+    const test = () => installationScope(p, 'Run three cables.', [{ newRuns: 3, provisionalRuns: 3 }]);
+    p.assumptions = [data(2), wiringAssumption(3, false, 0), written];
+    test();
+    test();
+    expect(p.assumptions).toContain('The cable total includes two data runs.');
+    expect(p.assumptions).toContain(written);
+    expect(p.assumptions.join(' ')).not.toMatch(/before presentation|Preliminary data/);
+    p.assumptions = [data(3), wiringAssumption(3, true, 0)];
+    test();
+    expect(p.assumptions).toHaveLength(1);
+    expect(p.assumptions[0]).toContain('Reusable wiring');
+    p.assumptions = [data(4), wiringAssumption(4, false, 0)];
+    test();
+    expect(p.assumptions).toEqual([data(4), wiringAssumption(4, false, 0)]);
+  });
   it('ties handover details to the final equipment and avoids repeating private speech', () => {
     const camera = line('Workshop', 'PoE camera');
     const rack = [line('Office', 'Network Video Recorder'), line('Office', 'Hard drive')];

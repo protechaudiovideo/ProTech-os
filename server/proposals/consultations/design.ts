@@ -473,6 +473,21 @@ export function compileDesign(
       ask('Check the source reference for ' + r.role + ' in ' + r.room + '.');
       return [];
     }
+    // Data wall plates belong to the wiring allowance. A request for jacks
+    // at a desk is never proof of a display for a rack power unit.
+    if (
+      r.role === 'faceplate' &&
+      !r.model &&
+      citations.some((s) =>
+        /\b(?:wall ?plates?|face ?plates?|white plates?|two[ -]port plates?|double plates?|blank covers?)\b/i.test(s),
+      ) &&
+      citations.some((s) => /\b(?:jacks?|cat ?(?:6|six)|data|keystone|low[ -]voltage rings?)\b/i.test(s)) &&
+      !citations.some((s) => /\b(?:rack|wattbox|power strip|managed power)\b/i.test(s))
+    ) {
+      if (r.state === 'include')
+        ask('Verify data plates, jack counts and finishes in ' + r.room + ' against the materials allowance.');
+      return [];
+    }
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
@@ -498,6 +513,50 @@ export function compileDesign(
       }
     }
     const asserted = citations.filter((c) => affirmative(c, r.role));
+    // On a service call the model label, the decision to replace it and the
+    // room often come in separate turns. A model label alone is inventory.
+    if (
+      r.role === 'ap' &&
+      r.state === 'include' &&
+      !asserted.length &&
+      r.quantity === 1 &&
+      !outside.test(r.room) &&
+      !r.model
+    ) {
+      const model = citations.find(
+        (s) =>
+          /\b(?:araknis (?:five[ -]twenty|520)[, -]+indoor|AN-520-AP-I)\b/i.test(s) &&
+          !withheld.test(s) &&
+          !/\?|\b(?:not|no|maybe|if|other|sample)\b/i.test(s),
+      );
+      const placement = citations.find((s) => {
+        const target = /\b(?:one|a|1) replacement (?:in|for) (?:the )?([^,.!?]+)/i.exec(s);
+        return (
+          target &&
+          same(target[1].trim(), r.room) &&
+          !withheld.test(s) &&
+          !/\?|\b(?:no|not|future|later|if|might|could|maybe|instead|avoid)\b/i.test(s)
+        );
+      });
+      const ordered = citations.some((s) =>
+        /(?:^|:\s*)(?:please )?(?:put the new one up|install (?:the |a )?new one|replace (?:that one|it))[.!]?$/i.test(
+          s.trim(),
+        ),
+      );
+      if (
+        model &&
+        placement &&
+        ordered &&
+        !citations.some((s) =>
+          /\b(?:cancel|scratch that|no replacement|no new|do not replace|don['’]t replace|not replacing|never mind|owner supplied|by others)\b/i.test(
+            s,
+          ),
+        ) &&
+        !citations.some((s) => /\b(?:outdoor|wi[ -]?fi (?:seven|7)|unifi|AN-5(?!20)|530)\b/i.test(s))
+      ) {
+        asserted.push(placement);
+      }
+    }
     const quote =
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
@@ -622,8 +681,41 @@ export function compileDesign(
   });
   const applies = (r: Requirement, room?: string) =>
     !room || same(room, r.room) || /^(whole home|whole house|project|all|site)$/i.test(r.room);
+  // A separate camera contractor's private switch can be tagged "whole
+  // house". It does not supply a second, explicitly requested LAN switch.
+  // Never use this distinction to infer a switch from a generic network job.
+  const separateVideoSwitch = (held: (typeof rows)[number], room?: string) =>
+    held.role === 'switch' &&
+    held.state === 'others' &&
+    !!room &&
+    !same(held.room, room) &&
+    /\b(?:cameras?|surveillance|CCTV)\b/i.test(held.text) &&
+    /\b(?:their own|separate(?:ly)?)\b/i.test(held.text) &&
+    /\b(?:recorder|NVR)\b.{0,22}\bswitch\b/i.test(held.text) &&
+    !/\b(?:all switches|entire network|whole (?:house|home) network|our network|our switch|both switches)\b/i.test(
+      held.text,
+    ) &&
+    rows.some(
+      (r) =>
+        r.role === 'switch' &&
+        r.state === 'include' &&
+        same(r.room, room) &&
+        verifiedLocation(room, r.text) &&
+        /\b(?:our (?:stuff|devices|network|equipment)|home network|main network|house network)\b/i.test(r.text) &&
+        /\b(?:araknis|unifi|ubiquiti)\b/i.test(r.text) &&
+        /\bpoe\b/i.test(r.text) &&
+        r.cites.some((n) => {
+          const s = sentences[n - 1];
+          return (
+            affirmative(s, 'switch') &&
+            !s.includes('?') &&
+            /\b(?:install|add|include|supply|provide|do|use|quote)\b/i.test(s) &&
+            !/\b(?:if|might|consider|security|cameras?|surveillance|builder|others)\b/i.test(s)
+          );
+        }),
+    );
   const blocked = (role: Role, room?: string) =>
-    rows.some((r) => r.role === role && r.state !== 'include' && applies(r, room));
+    rows.some((r) => r.role === role && r.state !== 'include' && applies(r, room) && !separateVideoSwitch(r, room));
   const platform = (roles: Role[], pattern: RegExp) =>
     rows.some(
       (r) => roles.includes(r.role) && ['existing', 'include', 'unknown'].includes(r.state) && pattern.test(r.text),

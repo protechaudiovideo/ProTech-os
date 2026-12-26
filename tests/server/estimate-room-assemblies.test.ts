@@ -68,6 +68,47 @@ function compile(transcript: string, requests: Requirement[], overrides: Partial
 }
 
 describe('location and evidence boundaries', () => {
+  it('keeps wall plates for jacks separate from a rack power display', () => {
+    const p = compile('Add the white plate and two data jacks in the study. Add a six outlet WattBox in the cabinet.', [
+      request('faceplate', 'Study', [1]),
+      request('power', 'Cabinet', [2]),
+    ]);
+    expect(p.parts).not.toContain('WB-800-FP');
+    expect(p.plan.openQuestions.join(' ')).toContain('data plates, jack counts');
+  });
+  it('requires the model, installation order and named room together for a replacement radio', () => {
+    const r = request('ap', 'Library', [1, 2, 3]);
+    const title = 'Araknis 520 indoor.';
+    const put = 'Please put the new one up.';
+    const room = 'Keep the upstairs unit, one replacement in the library.';
+    const run = (a = title, b = put, c = room) => compile([a, b, c].join(' '), [r]).lines('AN-520-AP-I');
+    expect(run()).toEqual([['Library', 1]]);
+    expect(run('Araknis five twenty, indoor.')).toEqual([['Library', 1]]);
+    expect(run('Old model.')).toEqual([]);
+    expect(run(title, 'Put the new one up?')).toEqual([]);
+    expect(run(title, put, 'One replacement in the office.')).toEqual([]);
+    expect(run(title, put, 'Maybe a replacement in the library.')).toEqual([]);
+    expect(run(title, put, 'No replacement in the library.')).toEqual([]);
+    expect(run(title, put, 'One replacement in the library. Skip the Library access point.')).toEqual([]);
+  });
+  it('separates a camera vendor’s private switch from an ordered house switch without weakening whole-site holds', () => {
+    const other = 'The builder handles cameras separately. They supply their own recorder and switch.';
+    const line = 'Install the Araknis twenty-four port PoE switch in the utility room for our network.';
+    const stock = 'AN-220-SW-R-24-POE';
+    const held = request('switch', 'Whole house', [1, 2], 1, 'others');
+    const wanted = request('switch', 'Utility room', [3]);
+    const run = (a = other, b = line, state: Requirement['state'] = 'others') =>
+      compile(a + ' ' + b, [{ ...held, state }, wanted]).lines(stock);
+    expect(run()).toEqual([['Utility room', 1]]);
+    expect(run(other, line, 'exclude')).toEqual([]);
+    expect(run(other, line, 'existing')).toEqual([]);
+    expect(run('They handle all switches and cameras. They supply their own recorder and switch.')).toEqual([]);
+    expect(run(other, line.replace('our network', 'the cameras'))).toEqual([]);
+    expect(run(other, line.replace('Install', 'Should we install').replace('.', '?'))).toEqual([]);
+    expect(
+      compile(other + ' Install a home network.', [held, request('network', 'Utility room', [3])]).parts.join(' '),
+    ).not.toMatch(/SW-/);
+  });
   it('limits a named labor-only area to its room and keeps ambiguous or project-wide requests closed', () => {
     const text = 'Labor only in the gym. Install one access point in the gym. Add one access point in the office.';
     const result = compile(text, [request('ap', 'Gym', [2]), request('ap', 'Office', [3])], {
