@@ -38,12 +38,20 @@ async function opportunity(ctx: Context): Promise<Mirror> {
   const stage = stageOf(o);
   const old = (await tx.execute<{
     id: string; source: string; client_id: string; name: string; stage: string; budget: number; target_date: string;
-    native_work: boolean; project: boolean;
+    native_work: boolean; project: boolean; deleted: boolean;
   }>(sql`select o.id,o.source,o.client_id,o.name,o.stage,o.budget_cents::float8 budget,o.target_date,
+      o.deleted_at is not null as deleted,
       exists(select 1 from proposals.quotes q where q.opportunity_id=o.id and q.source<>'dtools' and q.status<>'declined') native_work,
       exists(select 1 from proposals.projects p where p.opportunity_id=o.id) project
     from proposals.opportunities o where o.tenant_id='protech' and o.dtools_id=${o.id}`)).rows[0];
   if ((old && old.source !== 'dtools') || (linked && linked !== old?.id)) return review('Local opportunity link differs.');
+  // Keep the exact source link and refresh history only. Filtering deleted rows
+  // out of the lookup above would make a later sync try to insert them again.
+  if (old?.deleted) {
+    return stage === 'won' || [o.stageGroup, o.systemState].some(s => /^(accepted|approved)$/i.test(s ?? ''))
+      ? review('A deleted opportunity is now marked won in D-Tools.', old.id)
+      : { id: old.id, change: 'unchanged' };
+  }
 
   // Require a prior source link or the exact CRM identity, including a folded duplicate.
   // Names can flag possible duplicates, but cannot establish identity.
@@ -66,7 +74,7 @@ async function opportunity(ctx: Context): Promise<Mirror> {
       and (customer_id is null or customer_id=${client.customer} or ${client.customer}::uuid is null)`);
     if (!exact.rows.length || (!client.client && !client.clients.length && !linked)) return review('Check client identity.');
     if (!old && (await tx.execute(sql`select 1 from proposals.opportunities where tenant_id='protech' and client_id=${clientId}
-      and dtools_id is null and lower(trim(name))=lower(${name(o)}) limit 1`)).rows.length) return review('Possible existing opportunity.');
+      and deleted_at is null and dtools_id is null and lower(trim(name))=lower(${name(o)}) limit 1`)).rows.length) return review('Possible existing opportunity.');
   } else {
     if (!client.customer || !client.display_name) return review('No exact client link.');
     if ((await tx.execute(sql`select 1 from proposals.clients where tenant_id='protech' and
@@ -114,7 +122,8 @@ async function opportunity(ctx: Context): Promise<Mirror> {
 
 async function quote(ctx: Context, q: DtQuote): Promise<Mirror> {
   const { tx, parent, linked, rev, now } = ctx;
-  const opp = (await tx.execute<{id: string; name: string; parent_id: string}>(sql`select o.id,o.name,h.parent_id from proposals.opportunities o
+  const opp = (await tx.execute<{id: string; name: string; parent_id: string; deleted: boolean}>(sql`
+    select o.id,o.name,h.parent_id,o.deleted_at is not null as deleted from proposals.opportunities o
     join proposals.dt_history h on h.kind='opportunity' and h.source_id=o.dtools_id and h.local_id=o.id and h.published
     where o.tenant_id='protech' and o.source='dtools' and o.dtools_id=${parent}`)).rows[0];
   if (!opp || (q.clientId && opp.parent_id !== q.clientId)) return review('No exact opportunity link.');
@@ -136,6 +145,12 @@ async function quote(ctx: Context, q: DtQuote): Promise<Mirror> {
   const state = q.state || q.systemState || '';
   const status = /^(draft|open|in progress|reopened)$/i.test(state) ? 'open'
     : /^(sent|presented)$/i.test(state) ? 'presented' : built.status;
+  if (opp.deleted) {
+    // Existing versions remain untouched. New versions have source history only.
+    const id = old?.id ?? null;
+    return status === 'accepted' ? review('A quote for a deleted opportunity is now marked accepted in D-Tools.', id)
+      : { id, change: 'unchanged' };
+  }
   const expires = day(q.validUntilDate);
   if (old) {
     // Only immutable imported rows can be refreshed. Native revisions have their

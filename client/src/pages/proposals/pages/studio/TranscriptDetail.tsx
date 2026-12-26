@@ -57,17 +57,17 @@ export default function TranscriptDetail() {
         sub={
           <span className="row" style={{ gap: 8 }}>
             <Badge tone={t.status === 'applied' ? 'success' : t.status === 'review' ? 'info' : t.analyzing ? 'signal' : 'neutral'}>{STATUS_LABELS[t.status]}</Badge>
-            <Link to={`/opportunities?focus=${t.opportunityId}`}>{t.opportunityName}</Link> · {t.clientName} · imported {formatInstant(t.createdAt)}
+            {t.opportunityName ? <><Link to={`/opportunities?focus=${t.opportunityId}`}>{t.opportunityName}</Link> · {t.clientName}</> : 'Opportunity deleted'} · imported {formatInstant(t.createdAt)}
           </span>
         }
       />
       {params.get('existing') && <Banner kind="info">This exact transcript was already imported, so the existing record was opened instead of creating a duplicate.</Banner>}
-      {t.appliedQuoteId && (
+      {t.appliedQuoteId && t.appliedQuoteNumber && (
         <Banner kind="success" title={`Draft ${t.appliedQuoteNumber ?? ''} was created from this transcript`} action={<ButtonLink size="s"><Link to={`/quotes/${t.appliedQuoteId}`}><FileText aria-hidden /> Open draft</Link></ButtonLink>}>
           Each transcript creates at most one linked draft. Edit quantities, rooms and products in the proposal editor.
         </Banner>
       )}
-      {canEstimate && (t.sourceKind === 'plaud-mcp' || t.sourceKind === 'plaud-export') && (
+      {t.opportunityName && canEstimate && (t.sourceKind === 'plaud-mcp' || t.sourceKind === 'plaud-export') && (
         <Estimating key={t.id} kind="studio" id={t.id} />
       )}
       <div className="tx-grid">
@@ -91,7 +91,7 @@ export default function TranscriptDetail() {
             ))}
           </ol>
         </section>
-        <div className="stack-l">
+        {t.opportunityName && <div className="stack-l">
           <section className="card" aria-labelledby="an-h">
             <div className="card-head">
               <h2 id="an-h">Analysis</h2>
@@ -139,7 +139,7 @@ export default function TranscriptDetail() {
             </div>
           </section>
           <AgentHandoff t={t} />
-        </div>
+        </div>}
       </div>
       <ConfirmDialog
         open={confirmRerun}

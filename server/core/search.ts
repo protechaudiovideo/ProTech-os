@@ -47,7 +47,7 @@ const SOURCES: Source[] = [
   {
     type: 'proposal', label: 'Proposals', module: 'proposals',
     run: async (db, like) => (await rows(db, sql`select distinct on (o.id) q.id, o.name, c.name as client, q.status from proposals.quotes q
-      join proposals.opportunities o on o.id = q.opportunity_id join proposals.clients c on c.id = o.client_id
+      join proposals.opportunities o on o.id = q.opportunity_id and o.deleted_at is null join proposals.clients c on c.id = o.client_id
       where o.name ilike ${like} or c.name ilike ${like} or q.number ilike ${like}
       order by o.id, q.version desc limit ${PER_GROUP}`))
       .map((r) => ({ id: String(r.id), title: String(r.name), subtitle: join(r.client, r.status === 'open' ? 'Draft' : String(r.status).replace(/^./, (c) => c.toUpperCase())), url: `/proposals/quotes/${r.id}` })),

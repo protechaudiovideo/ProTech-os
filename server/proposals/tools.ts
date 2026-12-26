@@ -159,7 +159,7 @@ registerTool({
   input: { quoteId: recordId },
   handler: ({ quoteId }, { db }) => readProposal(async () => {
     const { ctx, tenantId } = source();
-    const row = await ctx.db.prepare('SELECT id FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, quoteId);
+    const row = await ctx.db.prepare('SELECT q.id FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id WHERE q.tenant_id = ? AND q.id = ? AND o.deleted_at IS NULL').get(tenantId, quoteId);
     if (!row) throw new HttpError(404, 'Proposal not found.');
     const result = await storedSharingStatus(ctx, tenantId, quoteId);
     const delivery = (await deliveryStates(db, 'proposal', [quoteId])).get(quoteId);
@@ -307,3 +307,4 @@ registerTool({
   }),
 });
 import './discard-test';
+import './delete-opportunity';

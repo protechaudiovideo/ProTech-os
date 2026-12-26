@@ -27,7 +27,7 @@ export async function proposalConversations(db: Db, p: Principal, today: string,
       exists (select 1 from core.timeline_events e where e.customer_id=c.customer_id
         and e.kind in ('call','email','text') and e.occurred_at > h.updated_at) as "newActivity"
     from proposals.quotes q
-    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
     join proposals.clients c on c.id=o.client_id and c.tenant_id=q.tenant_id
     left join core.client_documents d on d.ref_id=q.id and d.kind='proposal'
     left join core.proposal_conversations h on h.quote_id=q.id and h.quote_rev=q.rev

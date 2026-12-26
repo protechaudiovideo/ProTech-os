@@ -69,7 +69,7 @@ export async function dtoolsProjects(db: Db, p: Principal): Promise<DToolsProjec
         from lists l where l.source = s.source and (j.id is null or l.core_project_id is null or l.core_project_id = j.id)) as lists,
       array(select o.id from proposals.opportunities o
         join proposals.clients c on c.id = o.client_id and c.tenant_id = o.tenant_id
-        where o.tenant_id = ${tenantId}
+        where o.tenant_id = ${tenantId} and o.deleted_at is null
           and (o.core_project_id = j.id or (o.core_project_id is null and o.dtools_id = s.source))
           and (j.customer_id is null or c.customer_id is null or c.customer_id = j.customer_id)
         order by o.id) as opportunity_ids

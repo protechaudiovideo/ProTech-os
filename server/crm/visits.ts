@@ -81,7 +81,7 @@ async function visitRows(db: Db, p: Principal, id?: string) {
         max(u.created_at) filter (where u.action='reviewed' and u.created_at > booking.result_at) as reviewed
       from core.consultation_updates u where u.booking_id=booking.booking_id
     ) history on true
-    where o.tenant_id=${PROTECH_TENANT}
+    where o.tenant_id=${PROTECH_TENANT} and o.deleted_at is null
       and (j.id is null or (j.customer_id=l.customer_id and (j.lead_id is null or j.lead_id=l.id)))
       ${p.isAdmin ? sql`` : sql`and l.owner_user_id=${p.userId}`}
       ${id ? sql`and o.id=${id}` : sql`and booking.visit_result in ('missed','cancelled')`}

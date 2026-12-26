@@ -180,7 +180,7 @@ async function products(db: Db, input: Input) {
   if (!input.quoteId) return [];
   const { rows } = await db.execute(sql`
     select distinct p.id as "productId",p.manufacturer,p.model,p.sku from proposals.quotes q
-    join proposals.opportunities o on o.tenant_id=q.tenant_id and o.id=q.opportunity_id
+    join proposals.opportunities o on o.tenant_id=q.tenant_id and o.id=q.opportunity_id and o.deleted_at is null
     join proposals.clients c on c.id=o.client_id and c.tenant_id=q.tenant_id
     cross join lateral jsonb_array_elements(core.engineering_quote_content(q.id)->'lines') l
     join proposals.products p on p.id=l->>'productId' and p.tenant_id=q.tenant_id and p.pricing_status='verified'

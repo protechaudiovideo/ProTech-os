@@ -162,7 +162,7 @@ const workspaceTool = defineTool({
   name: 'fieldline_workspace',
   title: 'Read Fieldline workspace',
   description:
-    'Read clients, opportunities, proposal versions, project summaries and workspace revision. pendingProductCount counts unresolved items excluded from totals. Show clientName first, then name (the job) and stage. Pass opportunityId for one job, its client, newest versions first and linked projects. With CRM read access, linked clients include customerId for crm_get_customer, booked jobs include siteAddress (empty needs review), visitOn and visitResult (confirm appointments with crm_visit), and linked imports use the published total, version and recorded status.',
+    'Read clients, non-deleted opportunities (rev is the opportunity revision), proposal versions, project summaries and workspace revision. pendingProductCount counts unresolved items excluded from totals. Show clientName first, then name (the job) and stage. Pass opportunityId for one job, its client, newest versions first and linked projects. With CRM read access, linked clients include customerId for crm_get_customer, booked jobs include siteAddress (empty needs review), visitOn and visitResult (confirm appointments with crm_visit), and linked imports use the published total, version and recorded status.',
   input: z.object({
     opportunityId: id.optional().describe('Exact opportunity ID. Omit for the full workspace. An unknown ID returns empty lists.'),
   }).strict(),
@@ -189,7 +189,7 @@ const workspaceTool = defineTool({
         ...(c.customerId ? { customerId: c.customerId } : {}),
       })),
       opportunities: opps.map((o) => ({
-        id: o.id, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', name: o.name, stage: o.stage,
+        id: o.id, rev: o.rev, clientId: o.clientId, clientName: clientName.get(o.clientId) ?? '', name: o.name, stage: o.stage,
         budgetCents: o.budgetCents, targetDate: o.targetDate,
         ...(p.canReadHistory && o.siteAddress !== undefined ? { siteAddress: o.siteAddress, visitOn: o.visitOn ?? null, visitResult: o.visitResult } : {}),
       })),

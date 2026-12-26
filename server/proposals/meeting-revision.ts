@@ -440,7 +440,7 @@ export async function prepareMeetingRevision(db: Db, input: Input): Promise<Meet
     const current = () =>
       ctx.db
         .prepare(
-          `SELECT DISTINCT ON (o.id) q.id,q.dtools_id FROM clients c JOIN opportunities o ON o.client_id=c.id AND o.tenant_id=c.tenant_id
+          `SELECT DISTINCT ON (o.id) q.id,q.dtools_id FROM clients c JOIN opportunities o ON o.client_id=c.id AND o.tenant_id=c.tenant_id AND o.deleted_at IS NULL
       JOIN quotes q ON q.opportunity_id=o.id AND q.tenant_id=c.tenant_id
       JOIN core.customers person ON person.id=c.customer_id AND person.merged_into_id IS NULL AND person.removed_at IS NULL
       WHERE c.tenant_id=? AND c.customer_id=? AND o.stage NOT IN ('lost','won') ORDER BY o.id,q.version DESC`,

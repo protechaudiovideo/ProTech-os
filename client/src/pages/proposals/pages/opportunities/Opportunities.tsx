@@ -1,7 +1,8 @@
 import { DToolsSync } from '../../components/DToolsSync';
 import { ClientResult } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
-import { PilotHeader } from '@/shell/PilotHeader';
+import { post } from '@/lib/api';
+import { PilotHeader, PilotUser } from '@/shell/PilotHeader';
 import { Button as KitButton } from '@/components/ui/button';
 import { DirectorySearch } from '../../components/DirectoryTools';
 import {
@@ -9,17 +10,17 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { EditIcon } from '@/components/ds/edit-icon';
-import { ChevronDown, ChevronRight, Ellipsis, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, UserRound } from 'lucide-react';
-import { useEffect, useMemo, useState, type DragEvent } from 'react';
+import { ChevronDown, ChevronRight, Ellipsis, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, Trash2, UserRound } from 'lucide-react';
+import { useContext, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
 import { matchesOpportunity, opportunityRows, type OpportunityRow } from '@shared/proposals/opportunities';
 import type { Opportunity, Project } from '@shared/proposals/schemas';
 import { QuoteStatusBadge, StageBadge } from '../../components/StatusBadges';
-import { ButtonLink, Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, TestBadge, Select, useToast } from '../../components/ui';
+import { ButtonLink, Banner, Button, ConfirmDialog, Dialog, EmptyState, Field, Input, IssueList, Money, TestBadge, Select, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { quoteTotal } from '../../lib/metrics';
-import { useCommand, useWs } from '../../lib/workspace';
+import { useCommand, useRefreshWorkspace, useWs } from '../../lib/workspace';
 import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { VisitPanel, visitTitle } from './VisitPanel';
 import './opportunities.css';
@@ -483,14 +484,37 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
   );
 }
 
+type DeletePreview = {
+  clientName: string;
+  name: string;
+  versions: number;
+  imported: boolean;
+  confirmation: string;
+  deleted: boolean;
+};
+
+async function deleteOpportunity(opportunityId: string, expectedRev: number, confirmation?: string) {
+  const { result } = await post<{ result: DeletePreview }>('/api/agent/tools/proposals_delete_opportunity', {
+    opportunityId, expectedRev, confirmation,
+  });
+  return result;
+}
+
 function OpportunityDialog({ opportunity: o, project, onClose }: {
   opportunity: OpportunityRow; project?: Project; onClose: () => void;
 }) {
   const ws = useWs();
   const navigate = useNavigate();
   const toast = useToast();
-  const { run, pending } = useCommand();
+  const { run, pending: saving } = useCommand();
+  const refresh = useRefreshWorkspace();
+  const user = useContext(PilotUser);
+  const [checking, setChecking] = useState(false);
+  const [preview, setPreview] = useState<(DeletePreview & { expectedRev: number }) | null>(null);
+  const pending = saving || checking;
   const { versions, client } = o;
+  const canDelete = user?.isAdmin && user.kind !== 'device' && o.stage !== 'won' && !project &&
+    !versions.some(q => q.status === 'accepted');
   const closed = o.stage === 'won' || o.stage === 'lost';
   const clientLocked = o.siteAddress !== undefined || o.stage === 'won' || versions.some(q => q.status === 'presented' || q.status === 'accepted');
   const [edit, setEdit] = useState<{ name: string; clientId: string; revision: number } | null>(null);
@@ -522,6 +546,44 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
       setError(e);
     }
   };
+
+  const previewDelete = async () => {
+    setError(null);
+    setChecking(true);
+    try {
+      const result = await deleteOpportunity(o.id, o.rev);
+      if (!result.confirmation || result.deleted) throw new Error('Could not verify this opportunity. Refresh and try again.');
+      setPreview({ ...result, expectedRev: o.rev });
+    } catch (e) {
+      setError(e);
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  if (preview && canDelete) {
+    const job = preview.name === preview.clientName ? o.jobName : preview.name;
+    return (
+      <ConfirmDialog
+        open danger
+        title="Delete opportunity?"
+        confirmLabel="Delete opportunity"
+        onOpenChange={open => { if (!open) setPreview(null); }}
+        body={<div className="stack [overflow-wrap:anywhere]">
+          <strong>{preview.clientName}{job && <> · {job}</>}</strong>
+          <p>This removes the opportunity{preview.versions > 0 && ` and ${preview.versions} proposal version${preview.versions === 1 ? '' : 's'}`} from ProTech OS. The client stays in your contacts.</p>
+          {preview.imported && <p>D-Tools keeps the original. Sync won’t bring this opportunity back.</p>}
+        </div>}
+        onConfirm={async () => {
+          const result = await deleteOpportunity(o.id, preview.expectedRev, preview.confirmation);
+          if (!result.deleted) throw new Error('Opportunity was not deleted. Refresh and try again.');
+          onClose();
+          toast.show({ kind: 'success', message: 'Opportunity deleted' });
+          await refresh();
+        }}
+      />
+    );
+  }
 
   return (
     <Dialog
@@ -560,14 +622,21 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
               ) : client ? (
                 <ButtonLink size="s"><Link to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link></ButtonLink>
               ) : <span className="muted small">No linked client</span>}
-              <Button size="s" variant="ghost" icon={<EditIcon aria-hidden />} aria-label="Edit opportunity" disabled={pending}
-                onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>
-                Edit
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button size="s" variant="ghost" icon={<EditIcon aria-hidden />} aria-label="Edit opportunity" disabled={pending}
+                  onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>
+                  Edit
+                </Button>
+                {canDelete && <Button size="s" variant="ghost" className="text-destructive max-[375px]:px-2"
+                  icon={<Trash2 aria-hidden />} aria-label="Delete opportunity" title="Delete opportunity"
+                  pending={checking} disabled={pending} onClick={previewDelete}>
+                  <span className="max-[375px]:hidden">Delete</span>
+                </Button>}
+              </div>
             </div>
             <div className="row-between opp-proposals-head">
               <h3>Proposals</h3>
-              {!closed && <Button variant="primary" size="s" icon={<Plus aria-hidden />} pending={pending} onClick={newProposal}>New proposal</Button>}
+              {!closed && <Button variant="primary" size="s" icon={<Plus aria-hidden />} pending={saving} disabled={checking} onClick={newProposal}>New proposal</Button>}
             </div>
             {!versions.length ? <p className="small muted">No proposals yet.</p> : (
               <ul className="opp-versions">

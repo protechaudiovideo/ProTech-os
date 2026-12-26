@@ -272,7 +272,7 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
     select q.id,q.number,q.content,o.id as opportunity,coalesce(c.customer_id::text,c.id) as customer,
       coalesce(h.core_project_id,o.core_project_id) as job, p.id as project
     from proposals.quotes q
-    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
     join proposals.clients c on c.id=o.client_id and c.tenant_id=q.tenant_id
     left join proposals.projects p on p.quote_id=q.id and p.tenant_id=q.tenant_id
     left join proposals.job_handoffs h on h.project_id=p.id and h.tenant_id=q.tenant_id

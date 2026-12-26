@@ -105,7 +105,7 @@ export async function loadContext(db: Db, quoteId: string, principal: Principal)
       q.source_transcript_id as "transcriptId", q.parent_quote_id as "parentId", c.customer_id as "customerId", o.notes,
       o.core_project_id as "opportunityJob", p.core_project_id as "projectJob", h.core_project_id as "handedOffJob"
     from proposals.quotes q
-    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+    join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
     join proposals.clients c on c.id=o.client_id and c.tenant_id=q.tenant_id
     left join proposals.projects p on p.quote_id=q.id and p.tenant_id=q.tenant_id and p.opportunity_id=o.id and p.client_id=c.id
     left join proposals.job_handoffs h on h.quote_id=q.id and h.project_id=p.id and h.tenant_id=q.tenant_id

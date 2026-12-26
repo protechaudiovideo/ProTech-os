@@ -201,7 +201,9 @@ export default function Overview() {
           ) : (
             <ol className="activity">
               {ws.activity.slice(0, 12).map((a) => {
-                const href = activityHref(a.refType, a.refId);
+                const removed = (a.refType === 'opportunity' && !idx.opportunities.has(a.refId)) ||
+                  (a.refType === 'quote' && !idx.quotes.has(a.refId));
+                const href = removed ? null : activityHref(a.refType, a.refId);
                 return (
                   <li key={a.id}>
                     <time className="xs muted num" dateTime={a.at}>

@@ -49,7 +49,7 @@ registerTool({
       join proposals.clients b on b.customer_id=s.customer_id and b.tenant_id=o.tenant_id
       join proposals.opportunities orig on orig.client_id=b.id and orig.tenant_id=o.tenant_id and orig.id<>o.id
       join proposals.quotes k on k.opportunity_id=orig.id and k.tenant_id=o.tenant_id
-      where o.tenant_id=${PROTECH_TENANT} and o.id=${op} and o.stage in ('estimating','discovery')
+      where o.deleted_at is null and orig.deleted_at is null and o.tenant_id=${PROTECH_TENANT} and o.id=${op} and o.stage in ('estimating','discovery')
         and o.dtools_id is null and o.source='' and o.core_project_id is null
         and k.id=${keep} and k.source='dtools' and k.dtools_id is not null
         and s.id=${c} and s.status='draft_ready' and s.quote_id=${ids.at(-1)!} and s.lease_owner is null
