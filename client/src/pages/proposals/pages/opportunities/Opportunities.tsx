@@ -1,4 +1,4 @@
-import { DToolsSync } from '../../components/DToolsSync';
+import { ProposalListOptions } from '../../components/DToolsSync';
 import { ClientResult } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { post } from '@/lib/api';
@@ -10,7 +10,7 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { EditIcon } from '@/components/ds/edit-icon';
-import { ChevronDown, ChevronRight, Ellipsis, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, Trash2, UserRound } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, FolderKanban, LayoutGrid, List, Plus, Search, Target, Trash2, UserRound } from 'lucide-react';
 import { useContext, useEffect, useMemo, useState, type DragEvent } from 'react';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router';
 import { ACTIVE_STAGES, OPPORTUNITY_STAGES, STAGE_LABELS, type OpportunityStage } from '@shared/proposals/constants';
@@ -82,7 +82,6 @@ export default function Opportunities() {
       <PilotHeader
         kind="opportunities"
         search={<DirectorySearch label="Search opportunities" value={q} setValue={setQ} />}
-        secondaryAction={<DToolsSync />}
         action={
           <KitButton size="sm" aria-label="New opportunity" onClick={() => setCreating(true)}>
             <Plus aria-hidden /> <span>New<span className="hidden md:inline"> opportunity</span></span>
@@ -108,22 +107,17 @@ export default function Opportunities() {
           </DropdownMenu>
         }
         more={
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <KitButton variant="ghost" size="icon" className="size-8" aria-label="Opportunity options"><Ellipsis /></KitButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>View</DropdownMenuLabel>
-              <DropdownMenuRadioGroup value={view} onValueChange={value => { setView(value as View); scrollPageTop(); }}>
-                <DropdownMenuRadioItem value="board"><LayoutGrid aria-hidden /> Board</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="list"><List aria-hidden /> List</DropdownMenuRadioItem>
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={openPalette}><Search aria-hidden /> Search proposals</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => navigate('/quotes?new=1')}><FileText aria-hidden /> New proposal</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => navigate('/clients?new=1')}><UserRound aria-hidden /> New client</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ProposalListOptions label="Opportunity options">
+            <DropdownMenuLabel>View</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={view} onValueChange={value => { setView(value as View); scrollPageTop(); }}>
+              <DropdownMenuRadioItem value="board"><LayoutGrid aria-hidden /> Board</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="list"><List aria-hidden /> List</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={openPalette}><Search aria-hidden /> Search proposals</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate('/quotes?new=1')}><FileText aria-hidden /> New proposal</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => navigate('/clients?new=1')}><UserRound aria-hidden /> New client</DropdownMenuItem>
+          </ProposalListOptions>
         }
       />
       <span className="sr-only" role="status">{filtered.length} shown</span>

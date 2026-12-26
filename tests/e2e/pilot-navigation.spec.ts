@@ -58,28 +58,28 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
   }
 });
 
-test('D-Tools dock actions match across proposal lists and stay solid over rows', async ({ page, isMobile }) => {
+test('D-Tools sync stays in list options, away from search and primary actions', async ({ page, isMobile }) => {
   await login(page, 'admin@e2e.test');
-  for (const width of isMobile ? [320, 393] : [820, 1440]) {
-    await page.setViewportSize({ width, height: 852 });
-    const sizes = [];
-    for (const list of ['opportunities', 'projects']) {
-      await page.goto('/proposals/' + list);
-      const sync = page.getByRole('button', { name: 'Sync with D-Tools' });
-      await expect(sync).toBeVisible();
-      await page.evaluate(() => document.fonts.ready);
-      const metrics = await sync.evaluate(el => {
-        const ctx = document.createElement('canvas').getContext('2d')!;
-        ctx.fillStyle = getComputedStyle(el).backgroundColor;
-        ctx.fillRect(0, 0, 1, 1);
-        const { width, height } = el.getBoundingClientRect();
-        return { w: Math.round(width), h: Math.round(height), alpha: ctx.getImageData(0, 0, 1, 1).data[3] };
-      });
-      if (isMobile) expect(metrics.alpha).toBe(255);
-      if (width === 320 || width === 820) expect(metrics.w).toBe(metrics.h);
-      else await expect(sync.getByText('Sync', { exact: false }).first()).toBeVisible();
-      sizes.push([metrics.w, metrics.h]);
+  const requests: string[] = [];
+  page.on('request', req => { if (req.url().includes('/dtools_sync')) requests.push(req.url()); });
+  for (const list of ['opportunities', 'projects']) {
+    await page.goto('/proposals/' + list);
+    for (const width of isMobile ? [320, 393] : [820, 1440]) {
+      await page.setViewportSize({ width, height: 852 });
+      const options = page.getByRole('button', { name: list === 'projects' ? 'Project options' : 'Opportunity options' });
+      await expect(options).toBeVisible();
+      await expect(page.getByRole('button', { name: /sync with d-tools/i })).toHaveCount(0);
+      await expect(page.locator('.pilot-dock input')).toBeVisible();
+      await options.click();
+      const item = page.getByRole('menuitem', { name: 'Sync with D-Tools' });
+      await expect(item).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('menuitem', { name: 'Search proposals' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(item).toBeHidden();
     }
-    expect(sizes[0]).toEqual(sizes[1]);
   }
+  expect(requests).toEqual([]);
+  await page.getByRole('button', { name: 'Project options' }).click();
+  await page.getByRole('menuitem', { name: 'Search proposals' }).click();
+  await expect(page.getByRole('dialog', { name: 'Search proposals' })).toBeVisible();
 });

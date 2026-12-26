@@ -1,8 +1,9 @@
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { RefreshCw } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
+import { Ellipsis, RefreshCw } from 'lucide-react';
+import { useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { post } from '@/lib/api';
 import { PilotUser } from '@/shell/PilotHeader';
@@ -20,13 +21,38 @@ const archiveNames: Record<string, string> = {
 };
 const stamp = (s: string) => new Date(s).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-export function DToolsSync() {
+/** Keep the dialog mounted outside the menu so closing the menu never
+ * interrupts a running sync or resets its status. */
+export function ProposalListOptions({ label, children, fallback }: {
+  label: string; children: ReactNode; fallback?: ReactNode;
+}) {
   const user = useContext(PilotUser);
-  return user?.isAdmin && user.kind !== 'device' ? <SyncDialog userId={user.id} /> : null;
+  const canSync = user?.isAdmin && user.kind !== 'device';
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  if (!canSync && fallback) return fallback;
+  return (
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button ref={trigger} variant="ghost" size="icon" className="size-8" aria-label={label}><Ellipsis aria-hidden /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={event => { if (open) event.preventDefault(); }}>
+          {children}
+          {canSync && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setOpen(true)}><RefreshCw aria-hidden /> Sync with D-Tools</DropdownMenuItem>
+          </>}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {canSync && <SyncDialog userId={user.id} open={open} setOpen={setOpen} trigger={trigger} />}
+    </>
+  );
 }
 
-function SyncDialog({ userId }: { userId: string }) {
-  const [open, setOpen] = useState(false);
+function SyncDialog({ userId, open, setOpen, trigger }: {
+  userId: string; open: boolean; setOpen: (open: boolean) => void; trigger: RefObject<HTMLButtonElement | null>;
+}) {
   const [browse, setBrowse] = useState<DToolsRecordKind | null>(null);
   const previous = useRef<number | null>(null);
   const client = useQueryClient();
@@ -67,13 +93,7 @@ function SyncDialog({ userId }: { userId: string }) {
 
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setBrowse(null); if (!isPending) reset(); }}>
-      <DialogTrigger asChild>
-        <Button aria-label="Sync with D-Tools" title="Sync with D-Tools" variant="outline" size="sm" iconOnly="dock">
-          <RefreshCw aria-hidden className={running ? 'motion-safe:animate-spin' : ''} />
-          <span>{running ? 'Syncing' : 'Sync'}<span className="hidden xl:inline"> with D-Tools</span></span>
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="flex max-h-[min(90dvh,840px)] max-w-lg flex-col gap-3 overflow-hidden">
+      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }} className="flex max-h-[min(90dvh,840px)] max-w-lg flex-col gap-3 overflow-hidden">
         <DialogHeader>
           <DialogTitle>{browse ? names[browse] : 'Sync with D-Tools'}</DialogTitle>
           <DialogDescription>{browse ? 'From the last finished sync · Read only' : 'One-way sync into ProTech OS'}</DialogDescription>
