@@ -259,3 +259,55 @@ it('withholds unsafe, missing and negative breakdowns and keeps additions separa
   });
   expect(more[2].staffing).toEqual({ personSeconds: 0, unassignedSeconds: 0, groups: [] });
 });
+
+it('separates named two and three person installation types without promoting a roster to confirmed staffing', async () => {
+  const n = await run();
+  const laborTypes = [
+    { ...install, name: 'Installation (Alice & Claire)' },
+    { id: 2, name: 'Installation (Amy, Claire & Omar)', totalTimeInSeconds: 2400 },
+    { id: 3, name: 'Installation (2 Technicians)', totalTimeInSeconds: 600 },
+    { id: 4, name: 'Installation (Sam & Lana)', totalTimeInSeconds: 900 },
+  ];
+  await save(n, 'a', { laborTypes }, 'quote');
+  const { rows } = await read({ kind: 'quote', includeCrews: true });
+  expect(rows[0].staffing).toEqual({
+    groups: [
+      { role: 'installation', technicians: null, rosterSize: 2, seconds: 4500 },
+      { role: 'installation', technicians: null, rosterSize: 3, seconds: 2400 },
+      { role: 'installation', technicians: 2, seconds: 600 },
+    ],
+    personSeconds: null, unassignedSeconds: 6900,
+  });
+  expect(rows[0].reportedSeconds).toBe(7500);
+  expect(JSON.stringify(rows)).not.toMatch(/Alice|Claire|Amy|Omar|Sam|Lana|99999|44444/);
+  expect((await read({ kind: 'quote' })).rows[0]).not.toHaveProperty('staffing');
+});
+
+it('keeps the explicit single technician on a named labor type without exposing the suffix', async () => {
+  const n = await run();
+  await save(n, 'a', { laborTypes: [
+    { ...install, name: 'Installation (1 Technician) - Morgan' },
+    { id: 2, name: 'Installation (1 Technician) - Morgan and team', totalTimeInSeconds: 300 },
+  ] }, 'project');
+  const { rows } = await read({ kind: 'project', includeCrews: true });
+  expect(rows[0].staffing).toEqual({
+    groups: [
+      { role: 'installation', technicians: 1, seconds: 3600 },
+      { role: 'unassigned', technicians: null, seconds: 300 },
+    ], unassignedSeconds: 300, personSeconds: null,
+  });
+  expect(JSON.stringify(rows)).not.toMatch(/Morgan/i);
+});
+
+it('keeps ambiguous lists, repeated names, parts, tasks and private annotations unclassified', async () => {
+  const n = await run();
+  const tags = ['Parts & Materials', 'Install & Trim', 'Audio & Video', 'Sam & Sam', 'Alice & Claire & Amy',
+    'Tom, John, Amy & Sam', 'Alice + Claire', 'Sam & Claire 2', 'Amy & Claire) - (Other', 'Amy, Sam & Crew',
+    '2 techs & Bill', 'Sam & ' + 'a'.repeat(170)];
+  await save(n, 'a', { laborTypes: tags.map((s, i) => ({
+    id: i, name: 'Installation (' + s + ')', totalTimeInSeconds: 1,
+  })) }, 'project');
+  const { rows } = await read({ kind: 'project', includeCrews: true });
+  expect(rows[0].staffing.groups).toEqual([{ role: 'unassigned', technicians: null, seconds: tags.length }]);
+  expect(rows[0].staffing.personSeconds).toBeNull();
+});
