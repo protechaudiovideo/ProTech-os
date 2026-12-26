@@ -3,6 +3,7 @@ import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
 import { pullSchedule, splitPair } from './prewire-schedule';
+import { confirmedCrawlSpace } from './prewire-crawl-access';
 import { agreedOutlets, customerPulls, siteConfirmations } from './prewire-site-confirmation';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
@@ -1246,6 +1247,7 @@ export function verifyPrewire(
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
+    delete r.accessDetail;
     const q = r.evidence;
     const match = locate(q, transcript, cites);
     if (!match || q.length < 4 || [q, r.room, r.path].some((s) => restricted.test(s))) {
@@ -1448,7 +1450,14 @@ export function verifyPrewire(
         ))
     )
       r.path = '';
-    if ((bundle?.open || outlets?.open.has(input)) && input.access === 'open') {
+    if (r.status === 'new' && outlets?.joists.has(input)) {
+      r.access = 'basement';
+      r.accessDetail = 'open_joists';
+    } else if (r.status === 'new' && valid && !revoked && r.locations === input.locations &&
+        r.cablesPerLocation === input.cablesPerLocation && confirmedCrawlSpace(input, safe, transcript)) {
+      r.access = 'basement';
+      r.accessDetail = 'crawl_space';
+    } else if ((bundle?.open || outlets?.open.has(input)) && input.access === 'open') {
       r.access = 'open';
     } else if (
       !context.some(

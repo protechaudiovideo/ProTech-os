@@ -38,6 +38,8 @@ export interface PrewireRoute {
   cablesPerLocation: number | null;
   path: string;
   access: 'open' | 'attic' | 'basement' | 'finished' | 'blocked' | 'unknown';
+  /** Verified site detail within the below-floor labor tier. Never accepted from a model. */
+  accessDetail?: 'open_joists' | 'crawl_space';
   transition: boolean;
   cuts: boolean;
   evidence: string;

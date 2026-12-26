@@ -74,6 +74,48 @@ function siteTurns(safe: string[], raw: string[]) {
   });
 }
 
+// Open joists *below* the room establish access from underneath. They
+// do not prove that the wall is open, that several plates share a pull
+// or that the installers have to cut the finish. Require the two named
+// drops, the route and the installer's confirmation on both citations.
+function joistsBelow(rows: Reading[], turns: ReturnType<typeof siteTurns>, end: number) {
+  const result = new Set<Reading>();
+  const named = (s: string, row: Reading) => (' ' + place(s) + ' ').includes(' ' + place(row.room) + ' ');
+  const detail = /\b(?:open|exposed|accessible) (?:floor )?joists?(?: bays?)?\b/;
+  const clear = /\b(?:clear|open|unobstructed|accessible) (?:cable |wiring )?(?:path|access|route|run|space) (?:under|beneath|below|underneath) (?:both|the 2|these 2|those 2) (?:rooms|locations|spaces)\b/;
+  const conflict = /\b(?:blocked|covered|obstruction|obstructed|closed|inaccessible|hidden|clad|no way|not possible|no route|impassable|no clear|no open|not usable|no longer open|not accessible|in the way|not open|was open|were open|no access|no longer|can't get|sealed|cannot get|drywalled|have to cut|may have to|might have to|uncertain|unsure|wrong|doesn't|don't|won't|can't|cannot|couldn't|wouldn't|isn't|aren't|wasn't|weren't)\b/;
+  const other = /\b(?:other|different|last|prior|previous|next|old) (?:site|house|place|job|room|property|project|floor)\b/;
+  const unsafe = (s: string) => conditional.test(s) || conflict.test(s) || other.test(s) ||
+    /\b(?:example|usually|normally|potentially|possibly|probably|guess|assume|assuming|think|might|used to|either|perhaps|but|or|on paper|according to|on the (?:plan|drawings?)|only (?:one|1)|check whether|plan to open)\b/.test(s);
+  const related = /\b(?:joists?|path|access|pull|route|framing|ceiling|underneath|below|under|beneath|crawl ?space|basement)\b/;
+  if (turns.some(t => related.test(t.words) && (conflict.test(t.words) || other.test(t.words)))) return result;
+  for (const claim of turns.slice(1,end)) {
+    if (!claim.installer || !clear.test(claim.text) || unsafe(claim.text)) continue;
+    const recap = turns[claim.i-1];
+    if (!recap.installer || unsafe(recap.text) ||
+        !/\b(?:cables?|lines?|runs?|drops?|jacks?|outlets?)\b/.test(recap.text)) continue;
+    const pair = rows.filter(r => named(recap.text,r));
+    if (pair.length !== 2 || pair.some(r =>
+        !['data','display'].includes(r.endpoint) || !['basement','unknown'].includes(r.access) ||
+        !r.cites?.includes(claim.i+1) || !r.cites.includes(recap.i+1))) continue;
+    const anchors = pair.map(r => turns.findIndex(t => t.text && t.words.includes(spokenMeasures(r.evidence))));
+    if (anchors.includes(-1) || new Set(anchors).size !== 2) continue;
+    const start = Math.min(...anchors);
+    if (start < claim.i-14 || Math.max(...anchors) >= recap.i) continue;
+    const span = turns.slice(start,claim.i+1);
+    if (span.some(t => !t.text || (!t.client && !t.installer) || rows.some(r => !pair.includes(r) && named(t.text,r)))) continue;
+    const proof = span.filter(t => t.installer && detail.test(t.text) && !unsafe(t.text) &&
+      /\b(?:use|follow|route|run|pull|fish|pass|through|along|across|under|below)\b/.test(t.text) &&
+      pair.every(r => r.cites!.includes(t.i+1)));
+    if (proof.length !== 1) continue;
+    if (turns.slice(claim.i+1).some(t =>
+      (related.test(t.words) || pair.some(r => named(t.words,r))) &&
+      /\b(?:scratch|actually|correction|instead|wait|stop|hold off|exception|except|change|closed|wrong|different|restricted|unconfirmed|unsure|blocked|only|cancel|lost|unable|avoid|unless|maybe|might|sealed|occupied|can no longer|verify|not sure|unusable)\b/.test(t.words))) continue;
+    pair.forEach(r => result.add(r));
+  }
+  return result;
+}
+
 // Verify the *entire* agreed set before using a recap to confirm a
 // location. A tally never supplies a missing destination. Each outlet
 // needs its own spoken quantity, independent requirement and citations.
@@ -86,7 +128,7 @@ export function agreedOutlets(rows: Reading[], requirements: Requirement[], safe
   const stock = turns.find(t => /\b(?:we|i)(?:'ll| will) use your (?:supplies|parts|materials|wire|cable)\b/.test(t.text));
   const work = turns.find(t => /\b(?:just|only) (?:the )?(?:installation )?labou?r\b|\blabou?r[ -]only\b/.test(t.text));
   if (!totals.length || !stock || !work) return;
-  const held = { held: true, refusals: new Set<number>(), open: new Set<Reading>() };
+  const held = { held: true, refusals: new Set<number>(), open: new Set<Reading>(), joists: new Set<Reading>() };
   const total = totals[0];
   const n = Number(recap.exec(total.text)![1]);
   const approval = /\b(?:go ahead|proceed|approve|do|quote) (?:with )?(?:all |those |the |these )*(\d+)(?: (?:new |data |network )?(?:drops|lines|runs|cables))?[.!]?$/;
@@ -104,7 +146,7 @@ export function agreedOutlets(rows: Reading[], requirements: Requirement[], safe
         /\b(?:we|they|i)(?:'ll| will)\b/.test(t.text) && /\b(?:finish|terminate) both ends\b/.test(t.text) &&
         /\b(?:mark|label|number)\b/.test(t.text) && /\b(?:test|check|verify)\b.*\b(?:every|each|all)\b/.test(t.text) &&
         rows.every(r => cited(r, t.i)))) return held;
-  const result = { held: false, refusals: new Set<number>(), open: new Set<Reading>() };
+  const result = { held: false, refusals: new Set<number>(), open: new Set<Reading>(), joists: new Set<Reading>() };
   const evidence = new Set<number>();
   const named = (s: string, room: string) => (' ' + place(s) + ' ').includes(' ' + room + ' ');
   for (const [index, row] of rows.entries()) {
@@ -165,6 +207,7 @@ export function agreedOutlets(rows: Reading[], requirements: Requirement[], safe
         (conflict.test(s) && (i >= total.i || /\b(?:cables?|wiring|lines?|drops?|runs?|it|those|that|them|all)\b/.test(s) ||
           rooms.some(r => named(s,r))))) return held;
   }
+  result.joists = joistsBelow(rows, turns, total.i);
   return result;
 }
 

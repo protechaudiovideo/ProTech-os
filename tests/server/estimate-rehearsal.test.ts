@@ -40,6 +40,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       const tool = body.find((item:{name:string}) => item.name === name);
       expect(tool.description).toContain('each confirmed source and its cable separately');
       expect(tool.description).toContain('cut lengths');
+      expect(tool.description).toContain('routes[].accessDetail');
       expect(tool.description).toContain('hands-on phone training');
       expect(tool.description).toContain('camera alerts');
       expect(tool.description).toContain('streaming player from its holder');
@@ -53,7 +54,10 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     .set('Authorization','Bearer '+token).send(body);
   for (const token of [reader,pm]) await call(input,token).expect(403);
   for (const extra of [{ synthetic:false },{ customerId:'real' },{ confirmPaid:true },{ readings:['broken'] },
-    {quoteId:'real'},{ priceCents:1 }]) await call({...input,...extra}).expect(400);
+    {quoteId:'real'},{ priceCents:1 }, {readings:[JSON.stringify({...reading, prewire:[{
+      endpoint:'data', room:'Loft', status:'new', locations:1, cablesPerLocation:2, path:'', access:'basement',
+      cuts:false, transition:false, evidence:'Install two indoor access points in the Loft.', cites:[2], accessDetail:'open_joists',
+    }]})]}]) await call({...input,...extra}).expect(400);
 
   await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,cost_cents,price_cents,labor_hours,created_at,updated_at)
     values('testap','protech','Araknis Indoor Access Point','Araknis','AN-520-AP-I','an520api','verified','araknis access point indoor',12345,47500,0.5,'2026','2026')`);

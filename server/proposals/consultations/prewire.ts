@@ -944,7 +944,8 @@ export function prewireAllowance(
       dataFinishes.set(area, (dataFinishes.get(area) ?? 0) + wires * cableFinish);
     }
     const flags = [
-      label[access],
+      access === 'basement' && r.accessDetail === 'open_joists' ? 'open joists below' :
+        access === 'basement' && r.accessDetail === 'crawl_space' ? 'crawl space access' : label[access],
       r.provisional ? 'provisional minimum' : '',
       r.transition ? 'floor or ceiling transition' : '',
       r.cuts ? 'access cuts' : '',
