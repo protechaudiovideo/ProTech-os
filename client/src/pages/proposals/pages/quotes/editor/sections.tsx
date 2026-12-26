@@ -17,6 +17,7 @@ import { Banner, Button, Checkbox, Field, Input, Select, Textarea } from '../../
 import { CommitText, MoneyInput, PercentInput } from '../../../components/quote/inputs';
 import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quoteView';
 import type { Draft } from './useQuoteDraft';
+import { CrewPlan } from './CrewPlan';
 import { activeItems } from '@shared/proposals/proposalLibrary';
 import { useWorkspace } from '../../../lib/workspace';
 import { useState, type ReactNode } from 'react';
@@ -165,18 +166,21 @@ export function OverviewSection({
 
       <div className="card card-pad qo-pricing">
         <div className="row-between">
-          <h2 className="qe-h2">Pricing</h2>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button size="s" variant="ghost" iconOnly aria-label="How pricing works" icon={<Info aria-hidden />} />
-            </PopoverTrigger>
-            <PopoverContent align="end" collisionPadding={8} aria-label="How pricing works" className="space-y-2">
-              <p>The client price applies to installation hours unless an item has its own rate. Internal cost affects profit only.</p>
-              <p>Choosing a library rate sets both hourly amounts. Editing either amount makes the rate custom.</p>
-              <p>The discount applies to equipment and labor before adjustments. Enter a negative adjustment for a credit.</p>
-              <p>Check both tax rates for this job. Sales tax applies to taxable equipment and adjustments. Labor tax applies to taxable labor.</p>
-            </PopoverContent>
-          </Popover>
+          <div className="flex items-center">
+            <h2 className="qe-h2">Pricing</h2>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="s" variant="ghost" iconOnly aria-label="How pricing works" icon={<Info aria-hidden />} />
+              </PopoverTrigger>
+              <PopoverContent align="start" collisionPadding={8} aria-label="How pricing works" className="space-y-2">
+                <p>The client price applies to installation hours unless an item has its own rate. Internal cost affects profit only.</p>
+                <p>Choosing a library rate sets both hourly amounts. Editing either amount makes the rate custom.</p>
+                <p>The discount applies to equipment and labor before adjustments. Enter a negative adjustment for a credit.</p>
+                <p>Check both tax rates for this job. Sales tax applies to taxable equipment and adjustments. Labor tax applies to taxable labor.</p>
+              </PopoverContent>
+            </Popover>
+          </div>
+          <CrewPlan draft={draft} totals={totals} locked={disabled} onApply={(crewPlan) => setDraft((d) => ({ ...d, crewPlan }))} />
         </div>
         <div className="qo-labor">
           <Field label="Labor rate">

@@ -66,7 +66,37 @@ and `work.lines`. The source measures `unitTime` and `partTime` describe the sam
 work in the vendor's original units. Verify the time unit and change direction before
 drawing conclusions. An empty or unavailable breakdown cannot establish a credit.
 A header can count gross additions while the project already excludes removed items.
+Match opaque `lineRef` and `catalogRef` only within a confirmed job. Multiple lines
+can share a catalog reference. A change order's optional `work.visibleChange` reports
+only timed lines when a single unit matches the signed or additions-only header.
+Subtract removed seconds once. Check acceptance and `unratedLines` separately.
+Missing times stay unknown. This diagnostic never replaces `acceptedDeltaSeconds`.
 Keep the original sale, item evidence, field work and confirmed budget distinct.
+
+### Comparing planned crew hours with field time
+
+Use `proposals_labor_plan` with a quote ID and Proposals read access. It separates
+equipment, wiring, other tasks, additional technical work and unbilled time.
+Use `previewPlan` on an open native draft for a read-only comparison. Supply all
+five fields in decimal crew hours (`access`, `integration`, `returnVisit`,
+`instruction`, `reserve`). Only reserve is free. The estimate report includes
+the same crew split when available. Do not add PM or mobilization to those hours.
+Imported totals are a reconstruction. Check the original sale separately.
+
+On an editable draft, `proposals_edit_proposal` can set `schedulingReserveHours`
+as an absolute value, with the normal revision and request ID. It cannot write
+additional billable hours. Set those in Overview → Pricing → Labor plan.
+A bulk cable quantity change preserves the extended labor. Count pulls in the
+wiring task. Never price the same route again on the material.
+
+Use `money_job_crew_time` with a linked job ID and the same permissions as
+`money_job_labor`. It merges on-site overlap, separates time with one, two or at
+least three people and compares clock-only entries with all usable entries in
+Eastern time. The first tool reports gross elapsed presence. The second totals
+person time across activities after breaks. Check identity, dates, coverage,
+changes, service work and return visits before comparing a site window with a
+proposal. A missing link or an incomplete clock does not establish zero work.
+Neither tool changes a budget, employee entry, customer price or status.
 
 ### Deleting a duplicate or accidental opportunity
 

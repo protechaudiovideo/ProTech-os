@@ -25,10 +25,27 @@
   "Prewire": [
     "server/proposals/consultations/prewire.ts",
     "server/proposals/consultations/prewire-scope.ts",
-    "server/proposals/consultations/prewire-extraction.ts"
+    "server/proposals/consultations/prewire-extraction.ts",
+    "server/proposals/consultations/prewire-bundle.ts",
+    "server/proposals/consultations/installation-materials.ts",
+    "shared/proposals/bulk-wire.ts"
+  ],
+  "Labor": [
+    "server/proposals/consultations/crew-commitments.ts",
+    "server/proposals/consultations/estimate-labor.ts",
+    "server/proposals/consultations/installation-labor.ts",
+    "server/proposals/consultations/installation-scope.ts",
+    "server/proposals/consultations/history.ts",
+    "server/proposals/consultations/materialize.ts",
+    "server/proposals/consultations/labor-mix.ts",
+    "shared/proposals/crew-plan.ts",
+    "shared/proposals/calc.ts",
+    "shared/proposals/pricing-rules.ts"
   ],
   "Design": [
     "server/proposals/consultations/design.ts",
+    "server/proposals/consultations/design-access-points.ts",
+    "server/proposals/consultations/quote-withdrawal.ts",
     "server/proposals/consultations/estimate-dependencies.ts",
     "server/proposals/consultations/estimate-completeness.ts"
   ],

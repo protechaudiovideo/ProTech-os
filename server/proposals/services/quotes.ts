@@ -1,6 +1,7 @@
+import { stockEdit } from '@shared/proposals/crew-plan';
 import { isMonitoring, monitoringPlans, samePlanDefinition, servicePlansForTotal, standardOffers, syncPlanRecommendation } from '@shared/proposals/service-plans';
 import { canonicalJson } from '@shared/proposals/document';
-import { repriceRuleLines } from '@shared/proposals/pricing-rules';
+import { needsRuleReprice, repriceRuleLines } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../../rules/store';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import * as schema from '@shared/schema';
@@ -16,6 +17,7 @@ import { LIMITS, QUOTE_DEFAULTS } from '@shared/proposals/constants';
 import { addDays, compareDateOnly } from '@shared/proposals/dates';
 import {
   quoteContentSchema,
+  quoteLineSchema,
   type Opportunity,
   type Quote,
   type QuoteContent,
@@ -104,6 +106,15 @@ export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch, 
         if (l.priceOverride || merged.costCents === 0) delete merged.markupBps;
         if (l.markupBps != null && !l.priceOverride) delete merged.priceOverride;
       }
+      // Backward compatible clients omit the flat basis. A quantity edit must
+      // preserve the previous job total. A product swap resets its basis.
+      if (prior?.laborBasis && l.laborBasis === undefined &&
+        (prior.productId !== merged.productId || prior.kind !== merged.kind)) delete merged.laborBasis;
+      if (!merged.laborBasis && (!prior || prior.quantity !== merged.quantity ||
+        prior.laborHours !== merged.laborHours || prior.productId !== merged.productId)) {
+        const parsed = quoteLineSchema.safeParse(merged);
+        if (parsed.success) return stockEdit(parsed.data, prior);
+      }
       return merged;
     });
   }
@@ -162,6 +173,7 @@ export async function writeQuote(env: WriteEnv, q: Quote, totals: QuoteTotals): 
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    ...(q.crewPlan ? { crewPlan: q.crewPlan } : {}),
     crew: q.crew ?? '',
     paymentTermsKey: q.paymentTermsKey ?? '',
   } satisfies QuoteContent);
@@ -325,10 +337,7 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   const merged = mergeContentPatch(quote, contentPatch, initialDraft);
   const checked = validateContentOrThrow(merged);
   const previous = calculateQuote(quote);
-  const basisChanged = previous.equipmentCents !== checked.totals.equipmentCents ||
-    previous.laborCents !== checked.totals.laborCents || previous.laborHundredths !== checked.totals.laborHundredths;
-  const reprice = env.tenantId === PROTECH_TENANT && basisChanged &&
-    checked.content.lines.some(l => ['pm', 'mobilization', 'invisible_labor'].includes(l.ruleKey));
+  const reprice = env.tenantId === PROTECH_TENANT && needsRuleReprice(checked.content, previous, checked.totals);
   const { content, totals } = reprice
     ? validateContentOrThrow(repriceRuleLines(checked.content,
         await env.ctx.db.transaction(client => getBusinessRules(drizzle(client, { schema })))))

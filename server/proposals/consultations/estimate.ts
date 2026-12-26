@@ -31,7 +31,9 @@ import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
 import { laborMix } from './labor-mix';
 import { estimateCompleteness } from './estimate-completeness';
-import { estimateLabor } from './estimate-labor';
+import { applyCrewCommitments, crewSchedule } from './crew-commitments';
+import { summarizeCrew } from '@shared/proposals/crew-plan';
+import { estimateLabor, prepareCatalogLabor } from './estimate-labor';
 import { ESTIMATE_VERSION, priorReplay, recordDraftUsage } from './estimate-store';
 import { currentSalesRules } from './settings';
 import type { EstimateMatch } from './estimate-match';
@@ -112,6 +114,7 @@ export async function estimate(
     gaps,
     options: alternatives,
   } = await reviseEstimate(options, id, deadline, first);
+  prepareCatalogLabor(plan, transcript);
   // In calibration, even a second client record, an earlier revision, or
   // an unlinked job must not reveal the outcome. Skip all history queries.
   const history: EstimateReport['history'] = params.blind
@@ -123,6 +126,10 @@ export async function estimate(
         transcript,
       });
   const laborTasks = estimateLabor(plan, history, transcript, first.originalScope);
+  applyCrewCommitments(plan, laborTasks, transcript);
+  const reserve = crewSchedule(plan, transcript);
+  if (reserve) plan.schedulingReserveHours = reserve.hours;
+  else delete plan.schedulingReserveHours;
   // The client copy may use friendlier titles. Keep the original job type
   // for the internal comparison without feeding it back into pricing.
   const laborContext = { title: plan.title, summary: plan.summary, scope: plan.scope, lines: plan.lines };
@@ -229,6 +236,8 @@ export async function estimate(
       },
     } : {}),
     completeness,
+    crew: summarizeCrew(content, totals),
+    ...(reserve && { scheduleBasis: reserve.basis }),
     laborMix: laborMix(equipmentCents, totals.laborCents, laborContext, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
     calculators: calculatorVersions(origin),

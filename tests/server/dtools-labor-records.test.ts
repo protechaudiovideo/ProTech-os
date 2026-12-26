@@ -163,3 +163,27 @@ it('exposes only controlled work evidence and preserves an unresolved swap', asy
   expect(last.work.truncated).toBe(true);
   expect(last.work.lines).toHaveLength(500);
 });
+
+it('keeps provisional added and credited work separate from a signed delta and matches only opaque references', async () => {
+  const id = await run();
+  const added = {...change.items[0], id: 17, catalogId:'Catalog-Never-Return-This'};
+  const removed = {id:19, catalogId:added.catalogId, changeType:'Removed', quantity:-1, unitLaborTime:900};
+  const missing = {id:20, catalogId:'free text', changeType:'Added', quantity:2};
+  const rows = [added, removed, missing];
+  await save(id,'a',{...change,items:rows});
+  await save(id,'b',{...change,items:[added,removed]});
+  await save(id,'c',{...change,items:[added,removed,removed]});
+  await save(id,'d',{...change,items:[added,{...removed, isOptional:true}]});
+  await save(id,'e',{...change,items:[added,{...removed, unitLaborTime:3540}]});
+  const [a,b,c,d,e] = (await read({includeWork:true})).rows;
+  expect(a.acceptedDeltaSeconds).toBeNull();
+  expect(a.work.visibleChange).toEqual({headerBasis:'additionsOnly',unratedLines:1,addedSeconds:3600,removedSeconds:900,netSeconds:2700});
+  expect(b.work.visibleChange.unratedLines).toBe(0);
+  expect(a.work.lines[0].catalogRef).toMatch(/^[a-f0-9]{24}$/);
+  expect(a.work.lines[0].catalogRef).toBe(b.work.lines[1].catalogRef);
+  expect(a.work.lines[0].lineRef).not.toBe(b.work.lines[1].lineRef);
+  expect(a.work.lines[0].lineRef).toBe(b.work.lines[0].lineRef);
+  expect(a.work.lines[2].catalogRef).toBeNull();
+  expect(JSON.stringify(a)).not.toMatch(/Never-Return|free text/);
+  for(const x of [c,d,e]) expect(x.work.visibleChange).toBeNull();
+});

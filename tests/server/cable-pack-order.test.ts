@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
+import type { Requirement } from '../../server/proposals/consultations/design';
+import {
+  addInstallationMaterials,
+  hasCablePackRequest,
+  materialSkus,
+} from '../../server/proposals/consultations/installation-materials';
+
+const defaultCable = 'NST-CAT6-1000-BLU';
+const product = (sku = defaultCable, key = ''): DraftLine => ({
+  sku,
+  key,
+  productId: 'test-' + sku,
+  source: 'pricelist',
+  model: sku,
+  name: sku,
+  manufacturer: 'Test',
+  room: 'Office',
+  system: 'Wiring',
+  category: 'Cable',
+  imageUrl: '',
+  note: '',
+  taxable: true,
+  quantity: 1,
+  priceCents: 12033,
+  costCents: 6748,
+  msrpCents: null,
+  laborHoursPerUnit: 7,
+});
+const stock = materialSkus.map((s) => product(s));
+const question = 'Could you supply six boxes of blue Cat 6, the thousand foot size, including what gets used here?';
+const agreed =
+  '[00:01:32] Customer: ' +
+  question +
+  ' I want to keep any remaining wire.\n[00:01:50] Installer: Sure. We can leave it here.';
+const route = (status: PrewireRoute['status'] = 'new', count = 3): PrewireRoute => ({
+  room: 'Office',
+  endpoint: 'data',
+  status,
+  locations: 1,
+  cablesPerLocation: count,
+  path: 'rack-office',
+  access: 'open',
+  transition: false,
+  cuts: false,
+  evidence: 'Pull ' + count + ' new Cat6 cables to the office.',
+});
+function apply(
+  words: string,
+  routes: PrewireRoute[] = [],
+  lines: DraftLine[] = [],
+  requirements: Requirement[] = [],
+  catalog = stock,
+) {
+  const plan: DraftPlan = {
+    title: '',
+    summary: '',
+    scope: '',
+    assumptions: [],
+    finished: true,
+    openQuestions: [],
+    labor: [],
+    rooms: ['Office'],
+    prewire: structuredClone(routes),
+    lines: structuredClone(lines),
+  };
+  const proof = lines.map(({ key }) => ({ lineKey: key, quote: 'Initial product' }));
+  const text = [...routes.map((r) => r.evidence), words].join('\n');
+  const update = () => addInstallationMaterials(plan, catalog, text, proof, requirements);
+  update();
+  return { plan, proof, update };
+}
+
+describe('a confirmed wire stock purchase is independent of the pull', () => {
+  it.each([1, 3, 6, 11])(
+    'quotes exactly the ordered quantity for %i pulls and one consolidated stock line',
+    (count) => {
+      const rows = [route('new', count)];
+      const prior = [product(defaultCable, 'D1'), { ...product(defaultCable, 'L2'), quantity: count }];
+      const result = apply(agreed, rows, prior);
+      const before = structuredClone(result.plan);
+      expect(result.plan.lines).toEqual([
+        expect.objectContaining({
+          sku: defaultCable,
+          quantity: 6,
+          laborHoursPerUnit: 0,
+          priceCents: 12033,
+          costCents: 6748,
+        }),
+      ]);
+      expect(result.proof).toEqual([{ lineKey: result.plan.lines[0].key, quote: question }]);
+      expect(result.plan.prewire).toEqual(rows);
+      expect(result.plan.labor).toEqual([]);
+      result.update();
+      expect(result.plan).toEqual(before);
+      expect(result.proof).toHaveLength(1);
+      expect(stock.find((l) => l.sku === defaultCable)?.laborHoursPerUnit).toBe(7);
+    },
+  );
+
+  it.each(['others', 'unknown'] as const)(
+    'continues to quote ordered stock for %s without inventing a pull',
+    (status) => {
+      const rows = [{ ...route(status), evidence: 'The electrician will pull the three Cat6 cables.' }];
+      const req: Requirement = {
+        role: 'dataWire',
+        state: 'others',
+        room: 'Office',
+        quantity: 3,
+        anchor: rows[0].evidence,
+        cites: [1],
+        model: '',
+      };
+      const { plan } = apply('We have the Cat 6 jacks.\n' + agreed, rows, [], [req]);
+      expect(plan.lines.map((l) => [l.sku, l.quantity, l.laborHoursPerUnit])).toEqual([[defaultCable, 6, 0]]);
+      expect(plan.prewire).toEqual(rows);
+      expect(plan.labor).toEqual([]);
+    },
+  );
+
+  it('distinguishes an approved quantity from installed footage, no-install jobs and pack capacity', () => {
+    const desk = { ...route(), evidence: 'Pull three Cat6 lines together, fifty feet each including slack.' };
+    const measured = apply(agreed.replace('six boxes', 'four boxes'), [desk]);
+    expect(measured.plan.lines[0]?.quantity).toBe(4);
+    const aggregate = apply('Cat6 total 180 feet including slack. Include five boxes of Cat6.', [route()]);
+    expect(aggregate.plan.lines[0]?.quantity).toBe(5);
+    const requirement = 'Supply only. Please include two 1000-ft boxes of Cat6.';
+    expect(hasCablePackRequest(requirement)).toBe(true);
+    const { plan } = apply(requirement);
+    expect(plan.lines[0]).toMatchObject({ quantity: 2, laborHoursPerUnit: 0 });
+    expect(plan.prewire).toEqual([]);
+    expect(plan.labor).toEqual([]);
+  });
+
+  it('respects recognized cable specifications, quantities and catalog pack sizes', () => {
+    const { plan } = apply('Please quote 8 boxes of blue Cat6A. Supply two 500-foot reels of white 14/2 speaker wire.');
+    expect(plan.lines.map((l) => [l.sku, l.quantity])).toEqual([
+      ['SP-CAT6A-1000-BLU', 8],
+      ['SP-142-500-WHT', 2],
+    ]);
+    expect(apply('Provide two rolls of 22/2 alarm wire.').plan.lines[0]?.sku).toBe('SB-222PL-SLD-500-WH');
+    const delegated = apply('Include 2 boxes of Cat6, the electrician will pull each line.');
+    expect(delegated.plan.lines[0]).toMatchObject({ quantity: 2, sku: defaultCable });
+  });
+
+  it.each([
+    question,
+    question + ' No.',
+    question + ' Sure, but only if there is enough stock.',
+    question + ' Sure?',
+    question + ' The budget is $500. Yes.',
+    question + ' Should we do this later? Yes.',
+    question + ' Yes, for $820.',
+    question + ' Private: Yes.',
+    'Speaker 1: ' + question + '\nSpeaker 1: Sure.',
+    'Installer: ' + question + '\nCustomer: Yes.',
+    'Owner: ' + question + '\nInstaller: Yes, four.',
+    'Include two boxes of Cat6 for $600.',
+    'Put two boxes of Cat6 into storage.',
+    'Supply 6 boxes of Cat6. Scratch that.',
+    'Order four boxes of Cat6. Make that six boxes.',
+    'Provide 4 boxes of Cat6. Include 4 boxes of plenum Cat6.',
+    'I will supply 6 boxes of Cat 6.',
+    'Could I bring six boxes of Cat 6? Sure.',
+    'Please order 4 or 5 boxes of Cat6.',
+    'Include three boxes of green Cat6.',
+    'Include 4 boxes of Cat5e.',
+    'Include 2 boxes of Cat6, 500 ft each.',
+    'Include 2 boxes of Cat6. Use 2500 ft of Cat6 total.',
+    'Include 2 boxes of Cat6. Order three boxes of Cat6.',
+    'Include 2 boxes of Cat6. Bill by the foot.',
+    'Bring six boxes of Cat6. Our electrician will provide the cable.',
+    'Labor only. Include 4 boxes of Cat 6.',
+    agreed + ' Actually cancel the order.',
+    agreed + ' The owner has the cable.',
+    agreed + ' Forget the boxes.',
+    agreed + ' Skip those boxes for $400.',
+    agreed + ' I will supply the wire.',
+    agreed + ' Owner supplied Cat6.',
+  ])('holds unconfirmed, withdrawn, conflicting or supplied cable (%#)', (text) => {
+    const result = apply(text, [route()], [product(defaultCable, 'D1'), product(defaultCable, 'L2')]);
+    expect(result.plan.lines).toEqual([]);
+    expect(result.proof).toEqual([]);
+  });
+
+  it('requires a verifiable catalog product and leaves hand-entered equipment alone', () => {
+    const ours = product(defaultCable, 'manual');
+    expect(apply(agreed, [], [ours]).plan.lines).toEqual([ours]);
+    for (const catalog of [[], [...stock, product()], [{ ...product(), priceCents: 0 }]]) {
+      const result = apply(agreed, [], [], [], catalog);
+      expect(result.plan.lines).toEqual([]);
+      expect(result.plan.finished).toBe(false);
+    }
+    expect(apply('Include a box of Cat 6 jacks.').plan.lines.some((l) => l.sku === defaultCable)).toBe(false);
+    expect(hasCablePackRequest('Quote two boxes of Cat6 jacks.')).toBe(false);
+  });
+});

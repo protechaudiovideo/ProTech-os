@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
+import { verifiedBundle } from './prewire-bundle';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
@@ -1165,6 +1166,9 @@ export function verifyPrewire(
     const valid =
       ids.every((n) => !!safe[n - 1]) && (!ids.length || ids.some((n) => n > sourceIndex && n <= match.end + 1));
     const proof = valid ? [...new Set(ids)].sort((a, b) => a - b).map((n) => safe[n - 1]) : [];
+    const bundle = valid && !restricted.test(source) && !conditionalLead(transcript, sourceIndex) && !revoked
+      ? verifiedBundle(input, transcript, safe, sourceIndex, ids, requirement)
+      : undefined;
     const list = listedRoute(source, r.room);
     // A favorable snippet cannot override a negation elsewhere in its own clause.
     const clause = allowedFuture(source.split(/[,;]|\b(?:but|and then|and)\b/i).find((s) => s.includes(q)) ?? source);
@@ -1243,7 +1247,16 @@ export function verifyPrewire(
       }
     }
     if (r.status === 'new' && /\b(?:one|1) (?:wire|cable|drop|run) each[:,]\s/i.test(q)) r.status = 'unknown';
-    if (
+    if (bundle === null) {
+      // A confirmed destination with conflicting responsibility or a
+      // contested quantity must not fall back to a weaker nearby approval.
+      r.status = 'unknown';
+      r.locations = r.cablesPerLocation = null;
+    } else if (bundle) {
+      r.status = input.status;
+      r.locations = bundle.locations;
+      r.cablesPerLocation = bundle.cablesPerLocation;
+    } else if (
       valid &&
       !restricted.test(source) &&
       !conditionalLead(transcript, sourceIndex) &&
@@ -1300,7 +1313,9 @@ export function verifyPrewire(
         ))
     )
       r.path = '';
-    if (
+    if (bundle?.open && input.access === 'open') {
+      r.access = 'open';
+    } else if (
       !context.some(
         (s) => access[r.access].test(s) && !/\?|\b(?:if|unless|maybe|sometimes|possibly|at our old)\b/i.test(s),
       ) ||
@@ -1314,7 +1329,9 @@ export function verifyPrewire(
       )
     )
       r.transition = false;
-    if (
+    if (bundle?.cuts && r.status === 'new') {
+      r.cuts = true;
+    } else if (
       r.cuts &&
       (!/\b(?:cut\w*|access (?:holes?|openings?)|open (?:the )?drywall)\b/i.test(q) ||
         /\b(?:avoid|no|without) (?:any |drywall )?cuts?\w*/i.test(q))

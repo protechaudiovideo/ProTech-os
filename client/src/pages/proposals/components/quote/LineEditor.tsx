@@ -1,3 +1,4 @@
+import { stockEdit, wireStock, wiringWork } from '@shared/proposals/crew-plan';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { DirectorySearch } from '../DirectoryTools';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -238,7 +239,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
 
   const update = useCallback(
     (id: string, patch: Partial<QuoteLine>) => {
-      onChange(lines.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+      onChange(lines.map((l) => (l.id === id ? stockEdit({ ...l, ...patch }, l) : l)));
     },
     [lines, onChange],
   );
@@ -675,6 +676,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
         <QuoteItemDrawer
           key={item.id}
           line={item}
+          separateWiring={lines.some((line) => wiringWork(line) && (!line.optional || line.selected))}
           lt={totals?.lines[item.id]}
           disabled={!!disabled}
           showCosts={showCosts}
@@ -694,7 +696,8 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
           canCopy={!atLimit}
           onCopy={() => {
             if (disabled || atLimit) return;
-            const copy = { ...item, id: newLineId(), selected: item.optional ? false : item.selected };
+            const copy = { ...item, ...(wireStock(item) && { laborBasis: 'total' as const, laborHours: 0 }),
+              id: newLineId(), selected: item.optional ? false : item.selected };
             const next = lines.slice();
             next.splice(lines.indexOf(item) + 1, 0, copy);
             onChange(next);

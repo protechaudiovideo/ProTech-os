@@ -1,3 +1,4 @@
+import { catalogLabor, stockEdit } from '@shared/proposals/crew-plan';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -78,7 +79,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
   const delta = proposedTotal - co.baseContractCents;
   const dirty = title !== co.title || reason !== co.reason || JSON.stringify(lines) !== JSON.stringify(co.proposed.lines);
 
-  const update = (id: string, patch: Partial<QuoteLine>) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
+  const update = (id: string, patch: Partial<QuoteLine>) => setLines((ls) => ls.map((l) => (l.id === id ? stockEdit({ ...l, ...patch }, l) : l)));
 
   const save = async () => {
     setError(null);
@@ -247,7 +248,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                   quantity: 1,
                   costCents: p.costCents,
                   priceCents: productLinePrice(p) ?? p.priceCents,
-                  laborHours: p.laborHours,
+                  ...catalogLabor(p, p.laborHours),
                   location,
                   system: p.category,
                   phase: '',

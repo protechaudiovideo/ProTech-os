@@ -1,3 +1,5 @@
+import { isBulkWire } from './bulk-wire';
+import { extraCrewHundredths } from './crew-plan';
 import { LIMITS, RESERVED_MILESTONE_IDS } from './constants';
 import { applyBps, extendCents, hoursToHundredths, laborHundredths, mulDivRound } from './money';
 import { canonicalMilestoneId, type Milestone, type QuoteContent, type QuoteLine, type ScheduledMilestone } from './schemas';
@@ -10,7 +12,7 @@ import { canonicalMilestoneId, type Milestone, type QuoteContent, type QuoteLine
 
 export type PricingInput = Pick<
   QuoteContent,
-  'lines' | 'discountBps' | 'taxBps' | 'laborTaxBps' | 'laborRateCents' | 'laborCostCents' | 'adjustments'
+  'crewPlan' | 'lines' | 'discountBps' | 'taxBps' | 'laborTaxBps' | 'laborRateCents' | 'laborCostCents' | 'adjustments'
 >;
 
 export interface LineTotals {
@@ -104,7 +106,9 @@ export function calculateQuote(input: PricingInput): QuoteTotals {
       const costRate = line.laborCostCents ?? input.laborCostCents;
       lt.extendedCents = extendCents(line.quantity, line.priceCents);
       lt.extendedCostCents = extendCents(line.quantity, line.costCents);
-      lt.laborHundredths = laborHundredths(line.quantity, line.laborHours);
+      lt.laborHundredths = line.laborBasis === 'total'
+        ? hoursToHundredths(line.laborHours)
+        : laborHundredths(line.quantity, line.laborHours);
       lt.laborCents = mulDivRound(lt.laborHundredths, sellRate, 100);
       if (included) {
         includedLineCount++;
@@ -123,6 +127,15 @@ export function calculateQuote(input: PricingInput): QuoteTotals {
     lineTotals[line.id] = lt;
   }
 
+  // Price only additional installation work. Calendar reserve never contributes
+  // to cost, margins, adjustments, taxes, project fees or payment milestones.
+  const extra = extraCrewHundredths(input.crewPlan);
+  if (extra) {
+    hundredthsTotal += extra;
+    addToGroup(sellGroups, input.laborRateCents, extra);
+    addToGroup(costGroups, input.laborCostCents, extra);
+    addToGroup(taxableSellGroups, input.laborRateCents, extra);
+  }
   const attachedLabor = sumGroups(sellGroups);
   const attachedLaborCost = sumGroups(costGroups);
   const taxableAttachedLabor = sumGroups(taxableSellGroups);
@@ -245,6 +258,8 @@ export function validateQuoteContent(content: QuoteContent): { issues: ContentIs
   const lineIds = new Set<string>();
   content.lines.forEach((l, i) => {
     if (lineIds.has(l.id)) issues.push({ path: `lines.${i}.id`, message: `Duplicate line ID "${l.id}".` });
+    if (l.laborBasis === 'total' && (l.kind !== 'equipment' || !isBulkWire(l)))
+      issues.push({ path: `lines.${i}.laborBasis`, message: 'Total cable hours apply only to bulk wire.' });
     lineIds.add(l.id);
   });
   const adjIds = new Set<string>();

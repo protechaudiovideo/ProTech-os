@@ -6,16 +6,21 @@ const bid = '(?:quote|estimate|proposal|bid)';
 const request = `(?:(?:the|this|my|our|that|your|a|an|any) )?(?:(?:whole|entire|full|new) )?(?:${bid}(?: request)?|request for (?:a |an )?${bid})`;
 const project = '(?:the |this |our )?(?:whole|entire|full) (?:project|job|scope)';
 const client = '(?:the )?(?:client|owner|customer|homeowner)';
-const prepare = '(?:prepare|make|write up|create|draw up|put together|draft) (?:me |us )?';
-const noPricing =
-  "(?:don't|do not) (?:even )?(?:quote|bid|price|estimate)(?: out)? (?:anything|any of (?:it|this|that))";
+const prepare = '(?:prepare|make|write(?: up)?|create|draw up|put together|draft) (?:me |us )?';
+const anything = '(?:anything|any of (?:it|this|that))';
+const noPricing = `(?:don't|do not) (?:even )?(?:quote|bid|price|estimate)(?: out)? ${anything}`;
+const noDraft = `(?:don't|do not) (?:even )?${prepare}${request}(?: for ${anything})?`;
+const noBid = `no ${bid} (?:at all|for ${anything})`;
 const cancel = [
   `(?:(?:i|we) (?:want to |need to |would like to )?|let's |i'm |we're )?(?:cancel|cancell?ing|withdraw|withdrawing|call off|drop|scrap|scratch) (?:${request}|${project})(?:(?:, | and |, and )${noPricing})?`,
   `${client} (?:has )?(?:cancell?ed|withdrew|withdrawn) ${request}`,
   `${request} (?:is|has been) (?:cancell?ed|withdrawn)`,
-  `(?:i|we) (?:don't|do not|no longer) (?:want|need) ${request}`,
+  `(?:i|we) (?:don't|do not|no longer) (?:want|need) ${request}(?: for ${anything})?`,
   noPricing,
-  `(?:don't|do not) (?:even )?${prepare}${request}`,
+  noDraft,
+  noBid,
+  // "The whole thing" may refer to one room. Require a whole-bid instruction.
+  `(?:let's )?(?:cancel|drop|scrap|scratch) the (?:whole|entire) thing(?:, | and |, and | [—-] )(?:${noPricing}|${noDraft}|${noBid})`,
 ];
 const reinstate = [
   `(?:reinstate|resume|restart|reopen|restore|go ahead with|proceed with|move forward with) ${request}`,

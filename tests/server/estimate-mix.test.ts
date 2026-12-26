@@ -17,9 +17,9 @@ describe('internal equipment and labor comparison', () => {
       reference: null,
     });
   });
-  it('distinguishes construction, substantial wiring, and smaller work without changing pricing', () => {
-    expect(laborMix(100, 10, { ...project, scope: 'New build wiring' }, 6)?.reference).toBe('new-construction');
-    expect(laborMix(100, 10, project, 4)?.reference).toBe('wiring');
+  it('keeps new construction, substantial wiring and smaller work free of a whole-home target', () => {
+    expect(laborMix(100, 10, { ...project, scope: 'New build wiring' }, 6)?.reference).toBeNull();
+    expect(laborMix(100, 10, project, 4)?.reference).toBeNull();
     expect(laborMix(100, 10, project, 1)?.reference).toBeNull();
     expect(laborMix(100, 0, { ...project, scope: 'Equipment only for whole house' }, 6)).toEqual({
       equipmentRatio: 0,
@@ -27,5 +27,9 @@ describe('internal equipment and labor comparison', () => {
       reference: null,
     });
     expect(laborMix(0, 4000, project, 5)).toBeUndefined();
+    expect(laborMix(800000, 600000, { ...project, title: 'Network retrofit', scope: 'Four floors and cameras' }, 14))
+      .toMatchObject({ reference: null, laborShare: 3/7 });
+    expect(laborMix(600000, 210000, { ...project, title: 'Whole house audio, video and control' }, 3))
+      .toMatchObject({ reference: 'whole-home', laborShare: 21/81 });
   });
 });

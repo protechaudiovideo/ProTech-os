@@ -227,6 +227,8 @@ export const quoteLineSchema = z.object({
   costCents: centsSchema.default(0),
   priceCents: centsSchema.default(0),
   laborHours: laborHoursSchema.default(0),
+  /** A single crew duration for a stock line, independent of the amount purchased. */
+  laborBasis: z.literal('total').optional(),
   location: text(LIMITS.group).default(''),
   system: text(LIMITS.group).default(''),
   phase: text(LIMITS.group).default(''),
@@ -334,7 +336,19 @@ const pendingProductsSchema = z.array(z.strictObject({
 // The original estimate and up to two corrections each allow twenty requests.
 }) satisfies z.ZodType<import('../estimating').PendingProduct>).max(60).optional();
 
+const crewHours = z.number().min(0).max(160).refine((h) => hasMaxDecimals(h, 2), 'Use hours to two decimal places');
+/** Internal crew budget. Only the first four fields add to installation labor. */
+export const crewPlanSchema = z.object({
+  access: crewHours,
+  integration: crewHours,
+  returnVisit: crewHours,
+  instruction: crewHours,
+  reserve: crewHours,
+}).strict();
+export type CrewPlan = z.infer<typeof crewPlanSchema>;
+
 export const quoteContentSchema = z.object({
+  crewPlan: crewPlanSchema.optional(),
   pendingProducts: pendingProductsSchema,
   title: name(),
   lines: z.array(quoteLineSchema).max(LIMITS.quoteLines, `A proposal can have at most ${LIMITS.quoteLines} lines`).default([]),
@@ -378,6 +392,7 @@ const linePatch = patchFields(quoteLineSchema.shape).extend({ id: idSchema });
 
 /** Quote content fields that may be patched by quote.save (all optional; omitted fields are preserved). */
 export const quoteContentPatchSchema = z.object({
+  crewPlan: crewPlanSchema.optional(),
   pendingProducts: pendingProductsSchema,
   title: name().optional(),
   lines: z.array(linePatch).max(LIMITS.quoteLines).optional(),

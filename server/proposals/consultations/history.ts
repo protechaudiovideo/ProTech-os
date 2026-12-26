@@ -2,8 +2,8 @@ import { isBundledAccessory } from './standards-checks';
 // Accepted estimates are evidence, not price lists. This module is entirely local.
 // Only aggregate operational data leaves the query. No names, addresses, staff,
 // free-form proposal copy, notes or historical sell prices go into a draft.
-import { bulkWire } from './prewire';
-import { historicalWiringRate } from './estimate-labor';
+import { bulkWire, networkFamily } from './prewire';
+import { historicalWiringRate, installationWork } from './estimate-labor';
 import { sql } from 'drizzle-orm';
 import type { EstimateHistory } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
@@ -14,6 +14,7 @@ import { PROTECH_TENANT } from '../services/tenants';
 
 export type HistoryReport = EstimateHistory;
 type Actuals = Pick<HistoryReport['matches'][number], 'actualHours' | 'elapsedCrewHours' | 'completedBeforeVisit' | 'purchasedCents' | 'changeOrders' | 'serviceCalls' | 'fieldIssues'>;
+type Attendance = Actuals & { scopeUncertain: boolean };
 interface Options {
   excludeCustomerId?: string | null;
   excludeQuoteId?: string | null;
@@ -41,7 +42,7 @@ const hardware: [string, RegExp][] = [
 function family(l: Item) {
   const label = l.name + ' ' + l.category;
   if (accessory.test(l.name)) return '';
-  return hardware.find(([, rx]) => rx.test(label))?.[0] ?? '';
+  return networkFamily(l) ?? hardware.find(([, rx]) => rx.test(label))?.[0] ?? '';
 }
 const building = (text: string) => {
   const existing = /\b(?:retrofit|existing (?:house|home|walls)|finished (?:walls|home)|drywall|renovat\w*|plaster|remodel\w*)\b/i.test(text);
@@ -50,13 +51,17 @@ const building = (text: string) => {
 };
 type Counts = Map<string, number>;
 function profile(lines: Item[], rooms: string[], scope: string) {
-  const parts: Counts = new Map(), types: Counts = new Map();
+  const parts: Counts = new Map(), types: Counts = new Map(), installed: Counts = new Map();
   const add = (map: Counts, id: string, n: number) => { if (id) map.set(id, (map.get(id) ?? 0) + n); };
   for (const line of lines) {
     add(parts, identity(line), line.quantity);
+    // Preserve quantities for evidence, but purchasing a larger roll or
+    // more boxes cannot make one crew a better match than another.
+    if (bulkWire(line)) continue;
+    add(installed, identity(line), line.quantity);
     add(types, family(line), line.quantity);
   }
-  return { parts, types, rooms: new Set(rooms.map(key).filter(Boolean)).size, build: building(scope) };
+  return { parts, installed, types, rooms: new Set(rooms.map(key).filter(Boolean)).size, build: building(scope) };
 }
 type Profile = ReturnType<typeof profile>;
 function overlap(a: Counts, b: Counts) {
@@ -70,7 +75,7 @@ function overlap(a: Counts, b: Counts) {
   return weight ? (2 * common) / weight : 0;
 }
 function similarity(a: Profile, b: Profile) {
-  const sku = overlap(a.parts, b.parts);
+  const sku = overlap(a.installed, b.installed);
   const devices = overlap(a.types, b.types);
   if (!sku && !devices) return 0;
   const rooms = Math.min(a.rooms, b.rooms) / Math.max(1, a.rooms, b.rooms);
@@ -89,7 +94,9 @@ function rank(rows: RecordRow[], target: Profile, report: HistoryReport) {
   for (const r of rows) {
     try {
       const parsed = quoteContentSchema.parse(JSON.parse(r.content));
-      const items = parsed.lines.filter(l => l.kind === 'equipment' && isLineIncluded(l) && !l.ruleKey && l.priceCents > 0);
+      // Price policy tags are not fees. UniFi devices still require setup.
+      const items = parsed.lines.filter(l => l.kind === 'equipment' && isLineIncluded(l) &&
+        (!l.ruleKey || l.ruleKey === 'unifi_markup') && l.priceCents > 0);
       if (!items.length) continue;
       const other = profile(items, items.map(l => l.location), parsed.scope);
       const totals = calculateQuote(parsed);
@@ -120,15 +127,15 @@ function median(xs: number[]) {
   return Math.round((xs[Math.floor((xs.length - 1) / 2)] + xs[Math.floor(xs.length / 2)]) * 500) / 1000;
 }
 
-// A box of wire is a procurement unit. Its labor is only transferable when
-// similar endpoints are installed, even when both quotes have the same box.
+// Only independent routing tasks with the same endpoint mix inform a
+// per-run comparison. A previous allowance on the stock never transfers.
 function sameRuns(a: Profile, b: Profile) {
   const endpoints = ['access point', 'camera', 'speaker', 'display', 'shades'];
   return endpoints.some(type => a.types.has(type)) &&
     endpoints.every(type => a.types.get(type) === b.types.get(type));
 }
 
-function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, report: HistoryReport) {
+function applyEvidence(plan: DraftPlan, installed: DraftLine[], target: Profile, matches: Candidates, report: HistoryReport) {
   // Infer crew hours by endpoint from similarly built installations. Keep
   // timeclock person-hours and unrelated install categories out of this rate.
   const rates = matches.filter(m => target.build && m.other.build === target.build && m.score >= 55 && sameRuns(target, m.other))
@@ -145,13 +152,15 @@ function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, re
     .filter(a => a.count >= 2 && a.count * 2 >= matches.length).sort((a, b) => b.count - a.count).slice(0, 8);
 
   const shown = new Set<string>();
-  for (const line of plan.lines) {
+  for (const line of installed) {
     const id = identity(line);
     if (!id || line.source !== 'pricelist' || line.priceCents <= 0) continue;
     const sample = [];
     for (const m of matches) {
       const lines = m.items.filter(l => identity(l) === id);
-      if (!lines.length || lines.some(l => !l.laborHours)) continue;
+      // A flat cable allowance is already extended across the job. It
+      // cannot be compared to a per-unit rate or multiplied by quantity.
+      if (!lines.length || lines.some(l => l.laborBasis === 'total' || l.laborHours <= 0.01)) continue;
       const hours = lines.reduce((sum, l) => sum + l.laborHours * l.quantity, 0) / m.other.parts.get(id)!;
       const sameQuantity = target.parts.get(id) === m.other.parts.get(id);
       const consistent = !target.build || !m.other.build || target.build === m.other.build;
@@ -168,9 +177,9 @@ function applyEvidence(plan: DraftPlan, target: Profile, matches: Candidates, re
     // turn job-wide person-hours into per-device crew hours.
     if (isBundledAccessory(line) || bulkWire(line) || line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
     const usable = sample.filter(s => s.comparable);
-    // A single estimate needs either high overall similarity or a direct
-    // comparison of cable endpoints plus the same material and another exact SKU.
-    if (!usable.length || (usable.length === 1 && usable[0].match.score < 70 && family(line) !== 'cable')) continue;
+    // A single estimate may contain a one-off site allowance. Keep it
+    // available as a comparison without changing the price of this job.
+    if (usable.length < 2) continue;
     const values = usable.map(s => s.hours).sort((a, b) => a - b);
     const to = median(values);
     if (to <= 0.01 || to > 16 || to * target.parts.get(id)! > 32 || values.at(-1)! > 2 * values[0]) continue;
@@ -193,9 +202,9 @@ const missing: Actuals = { actualHours: null, elapsedCrewHours: null, purchasedC
 // originating module. Never add mirrored lifecycle and proposal counts together.
 async function operations(db: Db, matches: Candidates, cutoff: string) {
   const keys = matches.filter(m => m.job || m.project).map(m => sql`(${m.match.quoteId}::text,${m.job}::uuid,${m.project}::text)`);
-  const results = new Map<string, Actuals>();
+  const results = new Map<string, Attendance>();
   if (!keys.length) return results;
-  const rows = await db.execute<{ id: string } & Actuals>(sql`
+  const rows = await db.execute<{ id: string } & Attendance>(sql`
     with jobs(id,job,project) as (values ${sql.join(keys, sql`,`)}),
     shifts as (
       select j.id, e.clock_in_time as started, e.clock_out_time as ended, coalesce(e.break_minutes,0) as minutes
@@ -210,6 +219,21 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
       from shifts group by id
     )
     select j.id, a.person as "actualHours",
+      exists(select 1 from core.projects p where p.id=j.job and (
+        exists(select 1 from timeclock.projects tp join timeclock.time_entries te on te.project_id=tp.id
+          where tp.core_project_id=j.job and te.clock_in_time<(${cutoff}::timestamptz at time zone 'UTC')
+          and (te.location_type='service-call' or (te.location_type='on-site' and (
+            te.break_minutes is distinct from 0 or te.break_start_time is not null
+            or te.clock_out_time > te.clock_in_time + interval '24 hours'
+            or te.clock_in_time::date < (coalesce(p.dtools_created_at,p.created_at) at time zone 'UTC')::date
+            or te.clock_out_time::date > (p.completed_at at time zone 'UTC')::date))))
+        or exists(select 1 from core.change_orders where job_id=j.job and status in ('ready','approved','sent')
+          and coalesce(decided_at,ready_at,created_at)<${cutoff}::timestamptz)
+        or exists(select 1 from proposals.change_orders where tenant_id=${PROTECH_TENANT} and project_id=j.project
+          and status in ('presented','accepted') and coalesce(applied_at,updated_at)<${cutoff})
+        or exists(select 1 from proposals.dt_history dh where dh.kind in ('change','service')
+          and dh.parent_id=p.dtools_id and dh.published)
+      )) as "scopeUncertain",
       exists(select 1 from core.projects p where p.id=j.job and p.completed_at<${cutoff}::timestamptz
         and lower(p.status) not in ('cancelled','canceled','void','deleted')
         and not exists (select 1 from timeclock.projects tp join timeclock.time_entries te on te.project_id=tp.id
@@ -257,7 +281,12 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
     return report;
   }
   const cutoff = new Date(Math.min(opts.before?.getTime() ?? Date.now(), Date.now())).toISOString();
-  const target = profile(plan.lines, plan.lines.map(l => l.room), [plan.scope, opts.transcript ?? ''].join(' '));
+  const { lines } = installationWork(plan, opts.transcript ?? '');
+  if (!lines.length) {
+    report.notes.push('No installed equipment to compare.');
+    return report;
+  }
+  const target = profile(lines, lines.map(l => l.room), [plan.scope, opts.transcript ?? ''].join(' '));
   const excluded = opts.excludeQuoteId ?? null;
   const customer = opts.excludeCustomerId ?? null;
   // The last update must predate the recording too. Prefer missing a late import
@@ -290,13 +319,25 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
     report.notes.push('No comparable accepted proposals before the cutoff. Catalog allowances retained.');
     return report;
   }
-  let actuals = new Map<string, Actuals>();
+  let actuals = new Map<string, Attendance>();
   try { actuals = await operations(db, matches, cutoff); }
   catch { report.notes.push('Operational history unavailable. Only accepted estimates were compared.'); }
-  report.matches = matches.map(m => ({ ...m.match, ...(actuals.get(m.match.quoteId) ?? missing) }));
-  const variance = crewVariance(report.matches);
+  // Completed jobs can still include service returns, time outside the
+  // original project window, unknown break overlap, and imported changes
+  // without reliable dates or decisions. Preserve observed hours, but
+  // withhold these jobs from the original-scope comparison.
+  report.matches = matches.map(m => {
+    const row = actuals.get(m.match.quoteId);
+    if (!row) return { ...m.match, ...missing };
+    const { scopeUncertain: _scopeUncertain, ...metrics } = row;
+    return { ...m.match, ...metrics };
+  });
+  const clean = report.matches.filter(m => !actuals.get(m.quoteId)?.scopeUncertain);
+  if (clean.length < report.matches.length)
+    report.notes.push('Crew comparison excludes jobs with possible changes, service visits, uncertain break times or irregular attendance.');
+  const variance = crewVariance(clean);
   if (variance) report.crewVariance = variance;
-  applyEvidence(plan, target, matches, report);
+  applyEvidence(plan, lines, target, matches, report);
   report.notes.push('Scores compare equipment quantities, SKU overlap, room counts and construction type. Only accepted estimates inform allowances.');
   if (report.matches.some(m => m.actualHours !== null || m.purchasedCents !== null)) {
     report.notes.push('Crew time counts overlapping on-site shifts once, including breaks without timestamps. Person-hours deduct recorded breaks. Purchases are placed order totals before returns. Job records may be partial.');
