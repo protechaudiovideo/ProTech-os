@@ -60,6 +60,14 @@ snapshot to its quotes or changes. Select one accepted version for each original
 These are planned durations. No employee records, prices, financial adjustments or
 new D-Tools calls enter this comparison.
 
+To investigate replacements, request `includeWork: true` for up to five records per
+page. Follow `nextOffset` even if you requested a larger page. Check `work.truncated`
+and `work.lines`. The source measures `unitTime` and `partTime` describe the same
+work in the vendor's original units. Verify the time unit and change direction before
+drawing conclusions. An empty or unavailable breakdown cannot establish a credit.
+A header can count gross additions while the project already excludes removed items.
+Keep the original sale, item evidence, field work and confirmed budget distinct.
+
 ### Deleting a duplicate or accidental opportunity
 
 An administrator with Proposals manage access can preview `proposals_delete_opportunity`
