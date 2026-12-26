@@ -68,9 +68,9 @@ function SyncDialog({ userId }: { userId: string }) {
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setBrowse(null); if (!isPending) reset(); }}>
       <DialogTrigger asChild>
-        <Button aria-label="Sync with D-Tools" title="Sync with D-Tools" variant="outline" size="sm" className="pointer-events-auto max-md:h-[42px]">
+        <Button aria-label="Sync with D-Tools" title="Sync with D-Tools" variant="outline" size="sm" iconOnly="dock">
           <RefreshCw aria-hidden className={running ? 'motion-safe:animate-spin' : ''} />
-          <span className="hidden min-[380px]:inline md:hidden xl:inline">{running ? 'Syncing' : 'Sync'}<span className="hidden xl:inline"> with D-Tools</span></span>
+          <span>{running ? 'Syncing' : 'Sync'}<span className="hidden xl:inline"> with D-Tools</span></span>
         </Button>
       </DialogTrigger>
       <DialogContent className="flex max-h-[min(90dvh,840px)] max-w-lg flex-col gap-3 overflow-hidden">
