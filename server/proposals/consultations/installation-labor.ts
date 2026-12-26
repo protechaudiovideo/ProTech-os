@@ -1,4 +1,5 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { listeningLesson } from './installation-listening';
 import { spokenMeasures } from './installation-ownership';
 import { networkCamera } from './prewire';
 
@@ -740,6 +741,7 @@ function audioLesson(hardware: DraftPlan['lines'], scope: string[], source: stri
       ),
   );
   if (new Set(endpoints.map((l) => l.room.trim().toLowerCase())).size < 2) return false;
+  if (listeningLesson(endpoints, scope, source)) return true;
   const practice =
     /\bboth (?:of you |users |owners )?(?:can |to )?(?:practice|had a turn|take a turn)\b.{0,45}\b(?:remotes?|controls?)\b/;
   const request = /\b(?:teach|show|guide) (?:me|us)\b.{0,35}\b(?:grouping|group (?:the |both )?rooms)\b/;

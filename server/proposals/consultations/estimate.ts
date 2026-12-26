@@ -129,7 +129,7 @@ export async function estimate(
   // Never use unverified model prose to promise missing equipment. The
   // customer scope follows the corrected assemblies and priced work.
   if (plan.lines.length || plan.prewire?.length || laborTasks.length)
-    installationScope(plan, transcript, laborTasks, evidence);
+    installationScope(plan, transcript, laborTasks, evidence, [first.originalSummary, first.originalScope].join('\n'));
   // Calendar matches alone cannot trigger a public lookup. Require one
   // exact CRM service address. Never load a customer during blind replay.
   const wiring = laborTasks.some(t => !!t.newRuns) || !!plan.prewire?.some(r => r.status === 'new');

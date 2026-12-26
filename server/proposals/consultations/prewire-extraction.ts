@@ -476,6 +476,87 @@ function delegatedDrops(rows: Reading[], transcript: string[], raw: string[], re
   return accepted;
 }
 
+const buildingPath =
+  /\b(?:in[ -]wall|(?:through|inside|in|across) (?:the |a |that |this )?(?:drywall|walls?|floor|room|hall|closet|stud|opening|cavity)|chase|conduit|ceiling|attic|basement|fish|pull|pre[ -]?wire|run (?:it|the cable))\b/i;
+const leadWithdrawal =
+  /^(?:no[,.! ]|never mind)|\b(?:cancel|skip|omit|instead|scratch that|changed (?:my|our) minds?|(?:not|don['’]t|won['’]t) (?:use|bring|add|install|need|want))\b/i;
+
+const stereoLead = /\b(?:rca|red(?: and | & |\/|-)white) (?:audio |stereo )?(?:cord|lead|cable|interconnect)\b/i;
+const speakerLead = /\bbanana (?:plugs?|connectors?)\b/i;
+const perSpeaker = /\bone (?:for each|per|to each) speaker\b/i;
+
+// A reader may quote the inventory question or reach check. Neither is
+// authorization. Require a separate, definite choice of the inspected lead.
+function inspectedLead(input: Reading, source: Source, safe: string[], raw: string[]) {
+  if (input.path || input.cuts || input.transition || !['unknown', 'finished'].includes(input.access)) return;
+  const pair = input.endpoint === 'speaker';
+  const label = pair ? speakerLead : stereoLead;
+  const other = pair ? stereoLead : /\bspeaker (?:leads?|cables?|wires?)\b/i;
+  const cited = (input.cites ?? []).filter((n) => n > source.index - 20 && n <= source.end + 21).sort((a, b) => a - b);
+  const inventory = cited.find((n) => label.test(safe[n - 1]));
+  if (!inventory) return;
+  const nearby = cited.filter((n) => n >= inventory - 6 && n <= inventory + 20);
+  const local = nearby.map((n) => speech(safe[n - 1]));
+  const owned = (s: string) =>
+    pair
+      ? /\b(?:have|got|my|your|existing) (?:(?:these|those) (?:two|2)|(?:two|2) (?:speaker |finished )?(?:leads?|cables?|wires?))\b/i.test(
+          s,
+        )
+      : /\b(?:got it|have it|mine)\b/i.test(s) || (label.test(s) && /\b(?:my|your|existing)\b/i.test(s));
+  const use = (s: string) => {
+    const target = /\b(?:we|i)(?:['’]ll| will) (?:keep|use|reuse) (.+)/i.exec(s)?.[1];
+    return !!target && (/^(?:this|that|it|these|those|both|them)(?=[,.!]|$)/i.test(target) || label.test(target));
+  };
+  const chosen = nearby.find(
+    (n, i) =>
+      n >= inventory &&
+      definite(local[i]) &&
+      use(local[i]) &&
+      !conditionalLead(raw, n - 1) &&
+      (!pair || perSpeaker.test(local[i])),
+  );
+  if (
+    !chosen ||
+    !nearby.some((n) => n > source.index && n <= source.end + 1) ||
+    !local.some((s, i) => nearby[i] <= chosen && Math.abs(nearby[i] - inventory) <= 6 && definite(s) && owned(s)) ||
+    !local.some((s) => /\b(?:shelf|cabinet|stands?|console)\b/i.test(s)) ||
+    !local.some(
+      (s) =>
+        /\bbehind\b/i.test(s) &&
+        (definite(s) ||
+          (definite(s.replace(/^if /i, '')) &&
+            /\b(?:reaches|to spare|(?:extra|another) (?:foot|meter|metre)|slack)\b/i.test(s))),
+    ) ||
+    !(label.test(source.source) || use(source.source) || /\bbehind\b/i.test(source.source))
+  )
+    return;
+  // Uncited changes can still veto reuse. Check references to this lead
+  // throughout the visit and unqualified reversals in the nearby turns.
+  const conflict = raw.slice(inventory - 1).some((line, offset) => {
+    const s = speech(line);
+    const named = label.test(s) || /\b(?:cords?|leads?|speaker (?:cables?|wires?))\b/i.test(s);
+    if (!label.test(s) && other.test(s)) return false;
+    if (!named && (networkWords.test(s) || inventory + offset > chosen + 12)) return false;
+    if (/^(?:nothing(?:['’]s| is)? (?:going )?through the wall|no (?:in[ -]wall|new) (?:work|wiring))[.!]?$/i.test(s))
+      return false;
+    return (
+      buildingPath.test(s) ||
+      (leadWithdrawal.test(s) && (named || inventory + offset <= chosen + 3)) ||
+      /\b(?:replace|damaged|broken|blocked|unsafe|frayed|unusable|too short|(?:can['’]t|won['’]t|cannot|do not|don['’]t) (?:reach|reuse|keep))\b/i.test(
+        s,
+      )
+    );
+  });
+  if (conflict) return;
+  const decision = safe[chosen - 1];
+  return {
+    status: 'reuse' as const,
+    locations: pair ? 2 : 1,
+    cablesPerLocation: 1,
+    ...(label.test(decision) && decision.length <= 400 ? { evidence: decision } : {}),
+  };
+}
+
 // During an inspection the inventory, terminations and test plan can be
 // separate utterances. Only recover the topology when all three agree.
 // A cable length or conductor gauge is never a cable count.
@@ -1111,7 +1192,10 @@ export function verifyPrewire(
     }
     // A connector or inventory alone is not a reuse instruction. An
     // uncited reversal, including a private line, can veto positive proof.
-    const inspected = input.status === 'reuse' && (pairInventory(input) || terminatedDrop(input));
+    const looseLead =
+      (input.endpoint === 'other' && (stereoLead.test(source) || proof.some((s) => stereoLead.test(s)))) ||
+      (input.endpoint === 'speaker' && (speakerLead.test(source) || perSpeaker.test(source)));
+    const inspected = input.status === 'reuse' && (looseLead || pairInventory(input) || terminatedDrop(input));
     if (r.status === 'reuse' && (inspected || !/\b(?:reuse|reusing|existing|present|already|prewired|keep)\b/i.test(q)))
       r.status = 'unknown';
     if (r.status === 'others' && !byOthers.test(q) && !/\bby others\b/i.test(q)) r.status = 'unknown';
@@ -1157,9 +1241,11 @@ export function verifyPrewire(
       const verified = delegated.has(input)
         ? { status: 'others' as const, locations: 1, cablesPerLocation: 1 }
         : inspected
-          ? input.endpoint === 'ap'
-            ? inspectedDrop(input, match, safe, transcript, requirements)
-            : inspectedPair(input, match, safe, transcript)
+          ? looseLead
+            ? inspectedLead(input, match, safe, transcript)
+            : input.endpoint === 'ap'
+              ? inspectedDrop(input, match, safe, transcript, requirements)
+              : inspectedPair(input, match, safe, transcript)
           : walkthrough(input, match, safe, proof, requirement, accepted.has(input), list);
       if (
         verified &&
@@ -1557,12 +1643,8 @@ function localLeadRecap(transcript: string[], index: number) {
     )
   )
     return false;
-  const route =
-    /\b(?:in[ -]wall|(?:through|inside|in|across) (?:the |a |that |this )?(?:drywall|walls?|floor|room|hall|closet|stud|opening|cavity)|chase|conduit|ceiling|attic|basement|fish|pull|pre[ -]?wire|run (?:it|the cable))\b/i;
-  const withdrawn =
-    /^(?:no[,.! ]|never mind)|\b(?:cancel|skip|omit|instead|scratch that|changed (?:my|our) minds?|(?:not|don['’]t|won['’]t) (?:use|bring|add|install|need|want))\b/i;
   return ![...prior.slice(order), ...transcript.slice(index + 1, index + 3)].some(
-    (s) => !s || route.test(s) || withdrawn.test(s) || networkWords.test(s),
+    (s) => !s || buildingPath.test(s) || leadWithdrawal.test(s) || networkWords.test(s),
   );
 }
 

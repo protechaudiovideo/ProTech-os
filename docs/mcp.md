@@ -369,7 +369,7 @@ an unsupported installation or a pending technical check.
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 23
+  `clientInstallations`. Keep sale quantities in `items`. A version 24
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
 - A supplied display or player without an exact catalog match may have a
@@ -385,6 +385,11 @@ an unsupported installation or a pending technical check.
   placement and later withdrawals. Check owner-supplied player reconnection
   and a separate music lesson against existing labor credits. A shelf change
   alone cannot authorize speakers or extra labor.
+- Confirm a retained local audio lead against the verified route and final
+  system. Compare the hands-on lesson with the paid service tasks. Recheck
+  viewing positions, room controls, trade assignments, repair details and
+  existing player connections in the client scope. A reading may identify a
+  detail to verify. It cannot authorize a new purchase or change the terms.
 - Check `report.laborTasks` and `routes` for a move onto furniture or reused
   AV cables. A credited setup can add less than the full allowance. Verify
   access and the supplied model before approval. Separate a named model and

@@ -2,11 +2,14 @@ import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './prewire';
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
+import { acceptedHandoff, commissioning } from './installation-commissioning';
+import { siteResponsibilities } from './installation-site-scope';
+import { takeoverDetails, takeoverHdmi } from './installation-takeover-scope';
 import { wiringDetails, wiringDestination, wiringHandover } from './installation-wiring-copy';
 
 type Route = ReturnType<typeof plannedRoutes>[number];
 type Task = { task?: string; newRuns?: number; provisionalRuns?: number; basis?: string };
-type Service = (key: string) => boolean;
+export type Service = (key: string) => boolean;
 type Evidence = { lineKey: string; quote: string };
 
 const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
@@ -146,7 +149,7 @@ function role(l: DraftLine) {
 }
 
 type Role = ReturnType<typeof role>;
-type Work = { role: Role; room: string; owned: boolean; units: number; line: DraftLine; evidence: string };
+export type Work = { role: Role; room: string; owned: boolean; units: number; line: DraftLine; evidence: string };
 const choose = (rows: Work[], ...roles: Role[]) => rows.filter((w) => roles.includes(w.role));
 const sum = (rows: Work[]) => rows.reduce((n, w) => n + w.units, 0);
 const rooms = (rows: Work[]) => unique(rows.map((w) => w.room));
@@ -185,8 +188,8 @@ function positions(rows: Work[], preposition = 'at') {
   );
 }
 
-type Section = (title: string, text: string) => void;
-function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], jobs: Work[], add: Section) {
+export type Section = (title: string, text: string) => void;
+function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], jobs: Work[], add: Section, setup: Setup) {
   const routes = plan.prewire ?? [];
   const budget = tasks.reduce((n, t) => n + (t.newRuns ?? 0), 0);
   const runs = (r: Route) => (r.locations ?? 0) * (r.cablesPerLocation ?? 0);
@@ -210,7 +213,9 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
     const av = reuse.filter(
       (r) => (r.endpoint === 'speaker' || (r.endpoint === 'display' && /\bhdmi\b/i.test(r.evidence))) && runs(r) > 0,
     );
-    const other = reuse.filter((r) => !av.includes(r));
+    const other = reuse.filter(
+      (r) => !av.includes(r) && !(r.endpoint === 'other' && setup.turntable === location(r.room)),
+    );
     if (av.length) {
       const groups = [av.filter((r) => r.endpoint === 'display'), av.filter((r) => r.endpoint === 'speaker')].filter(
         (g) => g.length,
@@ -229,12 +234,13 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
           points(other) +
           '.',
       );
-    add(
-      heading,
-      av.length
-        ? 'If a run fails, we’ll discuss the options and get your approval before replacing it.'
-        : 'If a run fails, we’ll review replacement options with you first.',
-    );
+    if (av.length || other.length)
+      add(
+        heading,
+        av.length
+          ? 'If a run fails, we’ll discuss the options and get your approval before replacing it.'
+          : 'If a run fails, we’ll review replacement options with you first.',
+      );
   }
   if (byOthers.length) {
     const trades = unique(
@@ -417,7 +423,16 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   return budget;
 }
 
-function roomWork(room: string, rows: Work[], all: Work[], add: Section, service: Service, pendingAudio: boolean) {
+type Setup = ReturnType<typeof commissioning> & { replacement?: string };
+function roomWork(
+  room: string,
+  rows: Work[],
+  all: Work[],
+  add: Section,
+  service: Service,
+  pendingAudio: boolean,
+  setup: Setup,
+) {
   const select = (...roles: Role[]) => choose(rows, ...roles);
   const has = (...roles: Role[]) => !!select(...roles).length;
   const says = (re: RegExp) =>
@@ -445,7 +460,8 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
           (sum(tv) === 1 ? ' on a ' + bracket : ' on ' + bracket + 's') +
           '.' +
           (arm
-            ? ' We’ll check the viewing angles and make sure the cables can move freely as the screen turns.'
+            ? (setup.viewing ? ' We’ll check the view from the ' + setup.viewing : ' We’ll check the viewing angles') +
+              ' and make sure the cables can move freely as the screen turns.'
             : tilt
               ? ' We’ll set the tilt from your viewing position.'
               : ''),
@@ -485,6 +501,7 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
           : '') +
         'We’ll connect ' +
         (has('barMount') && !bars.some((w) => w.owned) ? 'the soundbar' : label) +
+        (setup.suppliedLead === room ? ' to the TV’s eARC port with the included HDMI cable' : '') +
         (match(bars, /Sonos (?:Beam|Arc)/i)
           ? ' and show you how to adjust speech and night settings.'
           : ' and check dialogue at your usual listening level.'),
@@ -509,7 +526,8 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
     );
   } else {
     if (has('holder')) write('We’ll fit the streaming player holder and check access to the connections.');
-    if (has('hdmi')) write('We’ll connect the HDMI lead and check the picture and sound when switching inputs.');
+    if (has('hdmi'))
+      write(setup.replacement ?? 'We’ll connect the HDMI lead and check the picture and sound when switching inputs.');
   }
   if (screens.length)
     write(
@@ -883,42 +901,16 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
   return { headline, goals, handsOn };
 }
 
-// Keep the spoken request and the reply adjacent. Questions or a description
-// of what a system can do are not instructions to include that work.
-function acceptedHandoff(source: string) {
-  const turns = source
-    .toLowerCase()
-    .replace(/[’‘]/g, "'")
-    .replace(/\[[\d:]+\]\s*/g, '')
-    .split(/[.!;\n]|(?<=\?)\s+/)
-    .map((s) => s.trim().replace(/^[^:]{1,35}:\s*/, ''))
-    .filter(Boolean);
-  const yes = /^(?:yes|yeah|yep|please|absolutely|sure|i'd like that|sounds good|that works|do that)\b/;
-  const doubt =
-    /\b(?:maybe|might|possibly|eventually|not yet|never mind|next phase|previous|example|hypothetical|cancel|decline|ignore|optional|not now|instead|only if|unless)\b/;
-  return (offer: RegExp, undo: RegExp, requireReply = false) => {
-    const lastReversal = turns.findLastIndex((s) => undo.test(s));
-    return turns.some((s, i) => {
-      if (i <= lastReversal) return false;
-      if (!offer.test(s) || doubt.test(s) || /\b(?:no|not|don't|do not|never|won't|skip|without)\b/.test(s))
-        return false;
-      const next = turns[i + 1] ?? '';
-      if (
-        /^(?:(?:actually|please)[, ]+)?(?:(?:skip|don't do|cancel|forget|scratch|omit) (?:it|that|this)\b|hold off|never mind|no(?: thanks)?$|not now)/.test(
-          next,
-        )
-      )
-        return false;
-      if (!requireReply && !s.includes('?') && !/\b(?:if|could|can we|would you|should we|would like to)\b/.test(s))
-        return true;
-      return yes.test(next) && !doubt.test(next) && !/\?|\b(?:no|but|not|don't|only|if)\b/.test(next);
-    });
-  };
-}
-
 // Include commissioning decisions only alongside equipment in the paid
 // installation. Never copy a sentence, name, credential or price from speech.
-function handoverDetails(rows: Work[], add: Section, service: Service, transcript: string, pendingAudio: boolean) {
+function handoverDetails(
+  rows: Work[],
+  add: Section,
+  service: Service,
+  transcript: string,
+  pendingAudio: boolean,
+  setup: Setup,
+) {
   const select = (...roles: Role[]) => choose(rows, ...roles);
   const has = (...roles: Role[]) => !!select(...roles).length;
   const accepted = acceptedHandoff(transcript);
@@ -1003,10 +995,26 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
       sonosBar[0].room,
       'We’ll pair the two rear speakers with the soundbar and check the left and right surround channels from your seats.',
     );
+  if (setup.turntable) {
+    if (setup.stands)
+      add(
+        setup.turntable,
+        'We’ll check the stability and clearance of your existing stands, then position the left and right speakers and check the sound from your seat.',
+      );
+    add(
+      setup.turntable,
+      'We’ll check the LINE setting on your turntable, connect it to the amplifier with your existing RCA cable and test both channels.' +
+        (setup.manual
+          ? ' We’ll leave automatic switching off and show you how to select the turntable when you want to play a record.'
+          : ''),
+    );
+  }
   if (service('audio-training') && !pendingAudio && rooms([...sonosBar, ...musicZones, ...select('amp')]).length > 1) {
     add(
       'Music Playback',
-      'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.',
+      setup.turntable && setup.twoPhones
+        ? 'You’ll sign in on your own phones. Together we’ll group the rooms, play a record and check the timing and volume in each room. Then you’ll practice separating the rooms to stream music in one while the record keeps playing in the other.'
+        : 'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.',
     );
     if (
       match(musicZones, /\bSonos Move\b/i) &&
@@ -1289,7 +1297,10 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
           /\b(?:include|show|record|film|point at|cover)\b.{0,40}\bdesks?\b/,
         )
       )
-        add('Camera Views', 'We’ll check the camera angles with you to see whether we can keep the desks out of view.');
+        add(
+          'Camera Views',
+          'Before recording, we’ll check whether we can keep the desks out of view. If the angle won’t allow it, we’ll agree on a different position with you first.',
+        );
     }
     if (
       accepted(
@@ -1305,7 +1316,10 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
         /\b(?:one phone|skip the phones|just my phone|no mobile access)\b/,
       )
     )
-      add('Camera Views', 'We’ll practice saving a clip on both phones and review how to adjust notifications.');
+      add(
+        'Camera Views',
+        'We’ll practice saving a clip on both phones and review how to adjust notifications. We’ll confirm which views should send alerts on each phone.',
+      );
     if (
       agreed(
         /\b(?:no (?:recording (?:audio|sound|conversations)|camera audio)|(?:do not|don't) (?:want (?:any )?conversations (?:getting )?recorded|record (?:audio|sound|conversations))|(?:disable|turn off) (?:the )?(?:camera )?microphones?|(?:leave|keep|turn) (?:the )?(?:camera )?audio off on all (?:\w+ )?(?:new )?(?:cameras|ones))\b/,
@@ -1543,24 +1557,6 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   )
     add('Before Installation', 'You’ll handle any wall repairs and painting after installation.');
   if (
-    has('mount') &&
-    /\byour electrician\b/i.test(transcript) &&
-    sentences.some((s) => /\boutlet (?:has to|needs to) move\b.{0,45}\bmy (?:guy|electrician)\b/.test(s))
-  )
-    add(
-      'Before Installation',
-      'We’ll review outlet locations with you first. Any outlet changes are for your electrician.',
-    );
-  if (
-    service('relocation') &&
-    accepted(
-      /\b(?:moving|move) (?:the |your )?mirror\b.{0,82}\bout of the way\b/,
-      /\b(?:leave|keep) (?:the |your )?mirror\b/,
-      true,
-    )
-  )
-    add('Before Installation', 'Please clear the mounting area and move the mirror before our visit.');
-  if (
     has('speaker') &&
     accepted(
       /\b(?:get|send|give|deliver)\b.{0,32}\b(?:speaker covers|speaker grilles)\b.{0,18}\bpainter\b/,
@@ -1583,7 +1579,9 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   )
     add(
       'Music Playback',
-      'We’ll show you how to group the soundbar, amplified speakers and compatible existing rooms for music, then adjust each room’s volume separately.',
+      'We’ll show you how to group the soundbar, amplified speakers and ' +
+        (setup.retained ? 'your existing ' + setup.retained + ' speaker' : 'compatible existing rooms') +
+        ' for music, then adjust each room’s volume separately.',
     );
   if (
     has('router') &&
@@ -1685,6 +1683,7 @@ export function installationScope(
   transcript: string,
   tasks: readonly Task[] = [],
   evidence: readonly Evidence[] = [],
+  suggestion = '',
 ): void {
   const verified = new Map(
     evidence.filter((e) => e.quote && transcript.includes(e.quote)).map((e) => [e.lineKey, e.quote]),
@@ -1768,7 +1767,12 @@ export function installationScope(
       );
     }
   }
-  const budget = work.supply ? 0 : wiring({ ...plan, lines: work.lines }, transcript, paid, jobs, add);
+  const pendingAudio = outstandingAmplification(plan);
+  const setup = {
+    ...commissioning(jobs, plan.prewire, transcript, suggestion, pendingAudio),
+    replacement: takeoverHdmi(jobs, service, transcript),
+  };
+  const budget = work.supply ? 0 : wiring({ ...plan, lines: work.lines }, transcript, paid, jobs, add, setup);
   if (service('concealed-records'))
     add(
       'Wiring and Connections',
@@ -1779,7 +1783,7 @@ export function installationScope(
       'Wiring and Connections',
       'The preliminary allowance covers the outdoor cable pull, burial and surface cleanup together. We’ll confirm the route, utility markings and ground conditions with you before digging.',
     );
-  const pendingAudio = outstandingAmplification(plan);
+  siteResponsibilities(jobs, add, service, transcript);
   for (const room of rooms(jobs))
     roomWork(
       room,
@@ -1788,7 +1792,9 @@ export function installationScope(
       add,
       service,
       pendingAudio,
+      setup,
     );
+  takeoverDetails(jobs, add, service, transcript);
   if (service('source-switching'))
     add(
       'Computer Playback',
@@ -1828,9 +1834,14 @@ export function installationScope(
     plan.finished = false;
   }
   const { headline, goals, handsOn } = systems(jobs, add, service, pendingAudio);
+  if (setup.turntable && service('audio-training')) {
+    const music = goals.indexOf('balance the sound across your listening areas');
+    if (music >= 0)
+      goals[music] = 'connect your turntable and set up music you can play together or separately in each room';
+  }
   if (move && !work.supply && !work.wiringOnly)
     goals.push('get your existing TV working in ' + places([location(move.room)]));
-  handoverDetails(jobs, add, service, transcript, pendingAudio);
+  handoverDetails(jobs, add, service, transcript, pendingAudio, setup);
   const wiringOnly =
     budget && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
   if (wiringOnly) {
@@ -1850,6 +1861,8 @@ export function installationScope(
   } else if (handsOn.length) {
     const alarm = handsOn.indexOf('arm and disarm the alarm');
     if (alarm >= 0 && service('alarm-training')) handsOn.splice(alarm, 1);
+    const music = handsOn.indexOf('play music');
+    if (music >= 0 && service('audio-training') && !pendingAudio) handsOn.splice(music, 1);
     if (handsOn.length)
       add(
         'Testing and Handover',

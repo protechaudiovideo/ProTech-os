@@ -68,6 +68,86 @@ const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
 
 describe('installation scope after the estimate is reconciled', () => {
   const task = (key: string) => ({ key: 'task-' + key, description: 'Commissioning', hours: 0.5, room: '', note: '' });
+  it('checks the approved view and supplied soundbar connection without publishing model prose', () => {
+    const display = () =>
+      draft(line('Loft', '55-inch TV'), line('Loft', 'Articulating TV Mount'), line('Loft', 'Sonos Beam'));
+    const intent = 'Turn the screen toward the recliner. Use the included HDMI cable for eARC. Internal 4421.';
+    const visit = 'I watch from the recliner. The soundbar comes with an HDMI cord. It uses eARC.';
+    const p = display();
+    installationScope(p, visit, [], [], intent);
+    expect(p.scope).toContain('check the view from the recliner');
+    expect(p.scope).toContain('eARC port with the included HDMI cable');
+    expect(p.scope).not.toContain('4421');
+    for (const source of [
+      'Could we put in a recliner? Maybe next year.',
+      visit + ' Skip the recliner. The supplied lead is too short.',
+      'Private example from the recliner. Can we use eARC?',
+    ]) {
+      const changed = display();
+      installationScope(changed, source, [], [], intent);
+      expect(changed.scope).not.toMatch(/recliner|eARC port|4421/);
+    }
+    p.lines.push(line('Hall', 'Full motion TV mount'));
+    installationScope(p, visit, [], [], intent);
+    expect(p.scope).not.toContain('recliner');
+  });
+
+  it('connects a retained turntable only with a verified local lead and a single compatible input', () => {
+    const visit =
+      'Your turntable has a built-in preamp. It’s set to LINE. Use your RCA cable. We’ll leave it manual. The speakers go on your stands. Have both phones handy.';
+    const suggestion =
+      'Connect your turntable set to LINE with your RCA cable. Leave autoplay off. Use your stands and set up both phones.';
+    const input = route('Office', {
+      endpoint: 'other',
+      status: 'reuse',
+      access: 'finished',
+      evidence: 'Your stereo cable',
+    });
+    const audio = () => {
+      const p = draft(
+        line('Office', 'Sonos Amp'),
+        line('Office', 'Bookshelf Speakers (Pair)'),
+        line('Study', 'Sonos Era 100'),
+      );
+      p.prewire = [input];
+      return p;
+    };
+    const p = audio();
+    installationScope(p, visit, [], [], suggestion);
+    expect(p.scope).toMatch(/LINE setting on your turntable/);
+    expect(p.scope).toContain('automatic switching off');
+    expect(p.scope).toContain('stability and clearance');
+    expect(p.scope).not.toMatch(/sign in|both phones/);
+    p.labor = [task('audio-training')];
+    installationScope(p, visit, [], [], suggestion);
+    expect(p.scope).toContain('sign in on your own phones');
+    expect(p.scope).not.toContain('existing wiring at');
+    for (const decline of [
+      'Skip the turntable.',
+      'It is phono only.',
+      'The RCA cable is broken.',
+      'Leave it disconnected.',
+    ]) {
+      const held = audio();
+      installationScope(held, visit + ' ' + decline, [], [], suggestion);
+      expect(held.scope).not.toMatch(/turntable|LINE|existing RCA|automatic switching/);
+    }
+    for (const changes of [
+      { room: 'Patio' },
+      { evidence: 'Their fiber drop.' },
+      { locations: 2 },
+      { transition: true },
+      { provisional: true },
+    ]) {
+      const other = audio();
+      other.prewire = [{ ...input, ...changes }];
+      installationScope(other, visit, [], [], suggestion);
+      expect(other.scope).not.toMatch(/turntable|existing RCA/);
+    }
+    p.lines.push(line('Studio', 'Sonos Port'));
+    installationScope(p, visit, [], [], suggestion);
+    expect(p.scope).not.toContain('turntable');
+  });
   it('ties theater and portable playback details to confirmed room choices and priced service', () => {
     const p = draft(
       line('Lounge', '65-inch TV'),

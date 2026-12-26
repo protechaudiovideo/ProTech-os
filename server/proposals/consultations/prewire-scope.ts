@@ -141,11 +141,35 @@ export function reconcileWiringScope(
     'gi',
   );
   const count = (s: string) => Number(s) || words.indexOf(s.toLowerCase());
+  // A local stereo interconnect can be described across two sentences.
+  // Require a single verified retained lead, adjacent ownership evidence
+  // and a furniture-only instruction. Any additional cable work keeps its hold.
+  const local = plan.prewire?.filter((r) => r.endpoint === 'other');
+  const lead = local?.length === 1 ? local[0] : undefined;
+  const retainedLead =
+    lead?.status === 'reuse' &&
+    lead.locations === 1 &&
+    lead.cablesPerLocation === 1 &&
+    !lead.path &&
+    !lead.transition &&
+    !lead.cuts &&
+    !lead.provisional &&
+    ['unknown', 'finished'].includes(lead.access);
+  const dressing = (line: string, previous: string) =>
+    retainedLead &&
+    /^\s*(?:route|run|dress) (?:this|that|the) (?:stereo |audio |rca )?(?:lead|cable|cord) behind (?:the |your )?(?:cabinet|console|shelf|stand)[.!]?\s*$/i.test(
+      line,
+    ) &&
+    /\b(?:your|existing|retained) (?:[a-z-]+ ){0,5}rca (?:lead|cable|cord)[.]$/i.test(previous) &&
+    !/\b(?:new|replace|wall|conduit|ceiling|attic|damaged|short|another|second|instead|install|pull|provide|buy)\b/i.test(
+      previous,
+    );
   const strip = (s: string, maximum: number) =>
     s
       .split(/(?<=[.!?])(?=\s)|(?=\n)/)
-      .filter((sentence) => {
+      .filter((sentence, i, pieces) => {
         if (!promised(sentence)) return true;
+        if (i && dressing(sentence, pieces[i - 1])) return true;
         if (
           maximum &&
           !Array.from(
