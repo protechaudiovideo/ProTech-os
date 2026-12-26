@@ -699,6 +699,36 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       Boolean,
     );
     routes = (label ? label + ' · ' : '') + 'Confirm ' + list.format(scope) + '.';
+    // A confirmed multi-input setup may only need verification of the
+    // installed paths. Retain the wiring hold without assuming a new pull.
+    const video = plan.labor.find((t) => t.key === 'task-video-inputs' && t.hours > 0);
+    if (
+      video?.room &&
+      wiring &&
+      !unpriced &&
+      !plans &&
+      !wiring.startsWith('Provisional') &&
+      !completeness?.wiring?.runs &&
+      !completeness?.wiring?.bulkCable &&
+      plan.prewire?.length &&
+      plan.prewire.every(
+        (r) =>
+          r.room === video.room &&
+          (r.endpoint === 'display' || r.endpoint === 'data') &&
+          (r.status === 'unknown' || r.status === 'reuse') &&
+          !r.cuts &&
+          !r.transition &&
+          !r.provisional &&
+          r.access !== 'blocked',
+      )
+    ) {
+      const lesson = plan.labor.some((t) => t.key === 'task-video-training' && t.hours > 0 && t.room === video.room);
+      routes =
+        label +
+        ' · Check access, cable counts and connections for each input. Verify ' +
+        (lesson ? 'setup and practice time' : 'setup time') +
+        ' and who handles any new runs.';
+    }
     checkStock =
       !!wiring &&
       !!completeness?.wiring?.bulkCable &&

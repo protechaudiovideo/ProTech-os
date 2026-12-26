@@ -5,13 +5,15 @@ import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
 import { cameraAlertScope } from './installation-camera-alerts';
 import { guidedPhonePlayback } from './installation-listening';
+import { videoInputTask, videoLessonTask } from './installation-labor';
+import { videoSources } from './installation-video-sources';
 import { siteResponsibilities } from './installation-site-scope';
 import { retainedAudioDetails, sourcePlayback } from './installation-retained-audio';
 import { takeoverDetails, takeoverHdmi } from './installation-takeover-scope';
 import { wiringDetails, wiringDestination, wiringHandover } from './installation-wiring-copy';
 
 type Route = ReturnType<typeof plannedRoutes>[number];
-type Task = { task?: string; newRuns?: number; provisionalRuns?: number; basis?: string };
+type Task = { task?: string; credit?: number; newRuns?: number; provisionalRuns?: number; basis?: string };
 export type Service = (key: string) => boolean;
 type Evidence = { lineKey: string; quote: string };
 
@@ -1788,6 +1790,48 @@ export function installationScope(
       );
     }
   }
+  // Checking moving obstructions is part of positioning a wall display.
+  // No measurement, modification or removal is promised from a discussion.
+  const screens = choose(jobs, 'tv');
+  if (
+    sum(screens) === 1 &&
+    rooms(jobs).length === 1 &&
+    sum(choose(jobs, 'mount')) === 1 &&
+    choose(jobs, 'mount').some((m) => m.room === screens[0].room)
+  ) {
+    const atScreen = /\b(?:screen|tv|television|display|mount|center|centering|clearance|fit|between)\b/i;
+    const nearby = (pattern: RegExp, text: string) =>
+      text
+        .split(/[.!?\n]/)
+        .some(
+          (s) =>
+            atScreen.test(s) &&
+            pattern.test(s) &&
+            !/\b(?:internal|private|maybe|if|example|skip|cancel|removed?|ignore|later|elsewhere)\b/i.test(s),
+        );
+    const obstacles = [
+      ['door', /\b(?:door|slider|doorway)\b/i],
+      ['drawers', /\bdrawers?\b/i],
+      ['trays', /\btrays?\b/i],
+    ] as const;
+    const limits = obstacles.filter(
+      ([, pattern]) =>
+        nearby(pattern, transcript) &&
+        nearby(pattern, suggestion) &&
+        !transcript
+          .split(/[.!?\n]/)
+          .some(
+            (s) =>
+              pattern.test(s) &&
+              /\b(?:skip|ignore|remove|removed|no longer|elsewhere|forget|gone|taking out|demolish)\b/i.test(s),
+          ),
+    );
+    if (limits.length)
+      add(
+        screens[0].room,
+        'Before drilling, we’ll check clearance with the ' + list(limits.map(([noun]) => noun)) + ' fully open.',
+      );
+  }
   const pendingAudio = outstandingAmplification(plan);
   const setup = {
     ...commissioning(jobs, plan.prewire, transcript, suggestion, pendingAudio),
@@ -1855,6 +1899,53 @@ export function installationScope(
     plan.finished = false;
   }
   const { headline, goals, handsOn } = systems(jobs, add, service, pendingAudio);
+  // A fully credited task is still part of the agreed work. Held
+  // allowances and unrelated manual labor never authorize client copy.
+  const credited = (name: string) => paid.some((t) => t.task === name && (t.credit ?? 0) > 0);
+  const video = videoSources(work.lines, transcript, suggestion);
+  const supervised = service('video-training') || credited(videoLessonTask);
+  if (video?.switching && (service('video-inputs') || credited(videoInputTask(video)))) {
+    const room = location(video.room);
+    const sources = [...(video.disc ? ['disc player'] : []), ...(video.camera ? ['document camera'] : [])];
+    const goal = goals.indexOf('set up everyday viewing in ' + places([room]));
+    if (goal >= 0)
+      goals[goal] =
+        'set up the TV in ' +
+        places([room]) +
+        ' for easy switching between ' +
+        list(['streaming', ...sources.map((source) => 'your ' + source)]);
+    add(
+      room,
+      'We’ll reconnect your ' +
+        list(sources) +
+        ' and check the picture and sound as we switch inputs.' +
+        (video.wired ? ' We’ll test streaming over your existing Ethernet connection.' : ''),
+    );
+    if (supervised && video.practice) {
+      const actions = ['change inputs', 'adjust the volume'];
+      if (video.mirroring) actions.push('start and stop sharing photos from your phone');
+      if (video.captions) actions.push('turn on captions where available');
+      const large = /\b(?:large[ -]print|large type|big writing)\b/i;
+      const print =
+        video.card &&
+        large.test(suggestion) &&
+        /(?:^|\n)(?:\[[\d:.]+\] )?(?:[^:\n]{1,32}: )?(?:in |please use |use )?(?:large[ -]print|large type|big writing)(?: please)?[.!]?(?:\n|$)/i.test(
+          transcript,
+        ) &&
+        !/\b(?:skip|cancel|no|without|don't|do not|instead|smaller|regular|normal|standard|fine)\b.{0,38}\b(?:print|type|writing)\b/i.test(
+          transcript,
+        );
+      add(
+        'Testing and Handover',
+        'You’ll try the controls yourself while we show you how to ' +
+          list(actions) +
+          '.' +
+          (video.card ? ' We’ll leave a ' + (print ? 'large-print ' : '') + 'guide to switching inputs.' : ''),
+      );
+      const routine = handsOn.indexOf('switch inputs and adjust the volume');
+      if (routine >= 0) handsOn.splice(routine, 1);
+    }
+  }
   retainedAudioDetails(jobs, add, service, setup.retainedSources, transcript, suggestion, pendingAudio);
   if (!pendingAudio && setup.retainedSources?.turntable && setup.retainedSources?.cd && service('retained-sources')) {
     const music = goals.indexOf('balance the sound across your listening areas');
@@ -1928,6 +2019,7 @@ export function installationScope(
           : 'We’ll walk through the controls together so you can try each step yourself.',
       );
   } else if (
+    !(supervised && sections.has('Testing and Handover')) &&
     jobs.some((w) =>
       ['screen', 'mount', 'touch', 'rack', 'recorder', 'streamer', 'projectorMount', 'lighting', 'lock'].includes(
         w.role,

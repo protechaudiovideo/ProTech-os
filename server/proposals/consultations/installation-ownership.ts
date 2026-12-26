@@ -410,6 +410,129 @@ function ownedStereoMate(
   return sentences[owned - 1];
 }
 
+// Only this catalog variant has a known generation for the checks below.
+const ethernetPlayer = (p: Product) =>
+  p.sku === 'MN893LL/A' &&
+  /^apple$/i.test(p.manufacturer) &&
+  !accessory.test(p.name) &&
+  /\bapple tv 4k\b/i.test(p.name) &&
+  /\bethernet\b/i.test(p.name);
+
+// A customer can say when they bought a player just before its label is read.
+// Require a separate request and the installer's placement of that same unit.
+// "A holder for your Apple TV" by itself establishes neither work nor ownership
+// of the holder. Keep this evidence out of the purchase checks.
+function retainedPlayerMove(p: DraftLine, room: string, cite: number[], sentences: string[]) {
+  const at = (n: number) => statement(sentences[n - 1]);
+  const named = /\bapple tv\b/;
+  const models = cite.filter((n) => named.test(at(n)) && !accessory.test(at(n)) && identity(p, at(n)));
+  if (models.length !== 1) return false;
+  const [model] = models;
+  const bought = cite.find(
+    (n) =>
+      n < model &&
+      model - n <= 4 &&
+      /^(?:i|we)(?:'ve| have)? (?:only )?(?:just |recently |already )?(?:got|bought|purchased) (?:it|this one)(?: (?:last|in|this|back in|a|on) [a-z0-9 ]+| recently)?[.!]?$/.test(
+        at(n),
+      ),
+  );
+  if (!bought) return false;
+  for (let n = bought; n < model; n++) {
+    const s = at(n);
+    if (
+      accessory.test(s) ||
+      cancel.test(s) ||
+      /\?|\b(?:if|not|instead|other|another|borrowed|phone|tablet|speaker|camera|receiver|tv|display|player)\b/.test(s)
+    )
+      return false;
+  }
+  const request = cite.find(
+    (n) =>
+      n > model &&
+      n - model <= 40 &&
+      /^(?:(?:no|yes|okay|sure),? )?(?:please |go ahead and )?(?:put|move|mount|place) (?:it|that|this|the apple tv) (?:up|behind (?:the |our )?(?:new )?(?:screen|tv|display|set|television))[.!]?$/.test(
+        at(n),
+      ),
+  );
+  if (!request) return false;
+  const placement = cite.find((n) => {
+    if (n <= request || n - request > 5) return false;
+    const s = at(n);
+    return (
+      /^(?:i|we)(?:'ll| will) /.test(s) &&
+      /\b(?:(?:put|move|mount|place|install|relocate) your apple tv|(?:holder|mount|bracket) for your apple tv\b[^.!?]{0,70}\b(?:(?:put|move|mount|place|install) it|give it (?:its own|a) (?:spot|place|home))) (?:right )?behind (?:the |your )?(?:new )?(?:screen|tv|display|set|television)\b/.test(
+        s,
+      )
+    );
+  });
+  if (!placement || !cite.some((n) => named.test(at(n)) && verifiedLocation(room, at(n)))) return false;
+  // Naming a player after a room does not put it there.
+  if (
+    !cite.some((n) => {
+      const s = at(n);
+      return (
+        (named.test(s) || /\b(?:installation|working|set up|install)\b/.test(s)) &&
+        [...s.matchAll(/\b(?:in|into|at|inside) (?:the )?([a-z][a-z -]{0,50})/g)].some((m) =>
+          verifiedLocation(room, m[1]),
+        )
+      );
+    })
+  )
+    return false;
+
+  // Omitted corrections may only veto an installation. A general discussion
+  // of the alternative before the customer decides is not a change of plan.
+  const capacity = /\b(\d+)\s*gb\b/i.exec(p.name)?.[1];
+  for (let n = 1; n <= sentences.length; n++) {
+    const s = at(n);
+    const cited = cite.includes(n);
+    const player = /\bapple\b/.test(s);
+    const followUp = n > request && (n <= placement + 3 || player || /\b(?:player|streamer)\b/.test(s));
+    const correction = n > model && n - model <= 4 && /(?:\bgen(?:eration)?\b|gb\b|\bethernet\b)/.test(s);
+    if (!cited && !player && !followUp && !correction) continue;
+    if (cited || followUp) {
+      if ((cited || player) && s.includes('?')) return false;
+      if (cited && /\b(?:assuming|provided|as long as|depending on|perhaps|only when|only after)\b/.test(s))
+        return false;
+      if (
+        cancel.test(s) ||
+        /\b(?:if|unless|could|might|maybe|would|optional|instead|not|don't|won't|ourselves|myself|yourself|hold off|later|scratch|forget)\b/.test(
+          s,
+        ) ||
+        /\b(?:leave|keep) (?:it|that|(?:the |my |your |our |this )?apple(?: tv)?) (?:there|where|alone|in|on|down|as is|as it is)\b/.test(
+          s,
+        ) ||
+        /\b(?:(?:my|our|the) \w+ (?:will|can|is going to)|(?:i|we)(?:'ll| will| (?:am|are) going to)) (?:handle|do|install|move|mount|put|set up|take care of) (?:it|that|this|the setup|the apple)\b/.test(
+          s,
+        )
+      )
+        return false;
+      if (followUp && /\b(?:put|move|mount|place|install|take|relocate|behind|goes|belongs)\b/.test(s)) {
+        const target = /\b(?:in|into|to) the ([a-z][a-z -]{0,45})(?=[.!?,]|$)/.exec(s);
+        if (target && !verifiedLocation(room, target[1])) return false;
+      }
+    }
+    if (!player && !followUp && !correction) continue;
+    const spoken = spokenMeasures(s);
+    if (
+      /\b(?:both|another|other|[2-9]|[1-9]\d+) (?:existing )?apple tvs?\b|\b(?:new apple tv|apple tv hd|wi[ -]?fi only|(?:no|without) ethernet)\b/.test(
+        spoken,
+      ) ||
+      /\b(?:gen(?:eration)?[. -]+(?!3\b)\d+|(?!(?:third|3rd|3)\b)(?:first|second|fourth|fifth|\d+(?:st|nd|rd|th)?)[ -]+gen(?:eration)?)\b/.test(
+        spoken,
+      ) ||
+      [...spoken.matchAll(/\b(\d+)\s*gb\b/g)].some((m) => m[1] !== capacity)
+    )
+      return false;
+    const destination =
+      /\b(?:in|into|to|for) (?:the )?((?:[a-z]+ ){0,2}(?:room|office|den|study|kitchen|bedroom|patio|garage|loft|basement|theater))\b/.exec(
+        s,
+      );
+    if (destination && !verifiedLocation(room, destination[1])) return false;
+  }
+  return true;
+}
+
 export function addClientInstallations(
   plan: DraftPlan,
   requested: Installation[],
@@ -458,8 +581,14 @@ export function addClientInstallations(
       ).test(spokenMeasures(text));
     const matching = identity(p, text);
     const subject = speech.find((s) => identity(p, s)) ?? speech.find((s) => boundary(s, p.manufacturer.split(' ')[0]));
+    const player = ethernetPlayer(p);
     const own =
-      decided.some((s) => ownsDevice(p, s.replace(/’/g, "'"))) ||
+      decided.some(
+        (s) =>
+          // An installer's placement statement cannot also prove ownership.
+          !(player && /\b(?:move|mount|install|relocate|put|place) your apple tv\b/i.test(s)) &&
+          ownsDevice(p, s.replace(/’/g, "'")),
+      ) ||
       cite.some(
         (n, i) =>
           i > 0 &&
@@ -496,9 +625,25 @@ export function addClientInstallations(
           decided.slice(i + 1, i + 3).some((t) => /\b(?:yes|yeah|please|do it|go ahead|correct)\b/i.test(t))),
     );
     const same = plan.lines.filter((l) => l.productId === p.productId && fold(l.room) === fold(item.room));
-    const approved = (own || move) && work;
-    const mate = count === 1 && !approved &&
-      ownedStereoMate(p, same.filter(l => !l.clientSupplied), evidence, cite, sentences);
+    const approved =
+      (work && (own || move)) ||
+      (player &&
+        count === 1 &&
+        !plan.lines.some(
+          (l) =>
+            (l.productId === p.productId || l.sku === p.sku) && !(l.clientSupplied && fold(l.room) === fold(item.room)),
+        ) &&
+        retainedPlayerMove(p, item.room, cite, sentences));
+    const mate =
+      count === 1 &&
+      !approved &&
+      ownedStereoMate(
+        p,
+        same.filter((l) => !l.clientSupplied),
+        evidence,
+        cite,
+        sentences,
+      );
     if (
       !unitsSupported ||
       !subject ||
