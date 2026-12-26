@@ -3,7 +3,7 @@ import { cardSurfaces } from './surfaces';
 // custom row markup. Keep layout and interactions in the calling component.
 export const listSurface = 'overflow-hidden ' + cardSurfaces.standard;
 export const rowDividers = 'divide-y divide-line';
-export const rowTitle = 'text-[14px] font-semibold leading-[18px] text-ink';
+export const rowTitle = 'text-row text-ink';
 export const rowMeta = 'text-xs leading-4 text-ink-muted';
 export const rowPad = 'px-3 py-2';
 // Tabs and segmented filters share one track and one stationary set of labels.

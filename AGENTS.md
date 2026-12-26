@@ -28,5 +28,8 @@
 
 ## UI review
 
+- Before creating or changing frontend code, read [DESIGN.md](DESIGN.md), the shared guide and [.agents/skills/protech-frontend/SKILL.md](.agents/skills/protech-frontend/SKILL.md). Use this skill automatically. Capture real baseline pages before edits. Use shared tokens and run `npm run design:lint -- <pre-change-sha>` before release.
+- After editing, render each affected page with isolated fixtures. Inspect screenshots for alignment, whitespace, hierarchy, safe areas and mobile adaptation. Fix reproducible defects and recapture before finishing. Mark blocked states explicitly. Embed matched phone and desktop results in chat.
+
 - For new pages or changes to existing screens, follow [the shared design guide](docs/design-system/README.md) and the live /design page. Use shared components and tokens. Keep buttons and menus flat. Reserve Liquid Glass for navigation and search bars.
 - Follow the daily and on-demand review checklist in that guide. Show matched before-and-after screenshots for every UI change on phone and desktop.

@@ -76,7 +76,7 @@ export function PageHeader({ title, description, actions, primaryAction, stats, 
           <div className="min-w-0">
             <div className="flex min-w-0 items-start">
               <AppBackButton />
-              <h1 className="text-display text-ink max-[379px]:text-[24px] max-[379px]:leading-[30px]" data-testid={testId}>{title}</h1>
+              <h1 className="text-display text-ink max-[379px]:text-display-compact" data-testid={testId}>{title}</h1>
             </div>
             {description && <p className="mt-1 text-small text-ink-muted">{description}</p>}
           </div>

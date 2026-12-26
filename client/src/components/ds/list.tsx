@@ -74,7 +74,7 @@ export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', le
         </span>
       ))}
       <span className="block min-w-0 flex-1">
-        <span className={cn('block truncate text-ink', compact ? 'text-[13px] font-medium leading-4' : rowTitle)}>{title}</span>
+        <span className={cn('block truncate text-ink', compact ? 'text-small font-medium leading-4' : rowTitle)}>{title}</span>
         {/* Only the drawer's secondary line opts out of the phone's 12px minimum. */}
         {meta && <span className={cn('block truncate text-ink-muted', compact ? 'text-[9px]! font-medium leading-3' : rowMeta)}>{meta}</span>}
       </span>
@@ -109,5 +109,5 @@ export function ListRow({ title, meta, compact, icon: Icon, tone = 'neutral', le
 
 /** Money, quantities and tracking numbers: the `figure` style (mono, tabular). */
 export function Figure({ children, className, muted }: { children: ReactNode; className?: string; muted?: boolean }) {
-  return <span className={cn('font-mono text-[15px] font-medium leading-[22px] tabular-nums', muted ? 'text-ink-muted' : 'text-ink', className)}>{children}</span>;
+  return <span className={cn('font-mono text-body font-medium tabular-nums', muted ? 'text-ink-muted' : 'text-ink', className)}>{children}</span>;
 }

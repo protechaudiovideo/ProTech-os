@@ -144,7 +144,7 @@ export function StylePreview() {
           );
         })}
       </div>
-      <FieldStack className="mt-3 max-w-xs">
+      <FieldStack className="mt-3 max-w-xs max-md:me-16">
         <Label htmlFor="design-local-action">Proposal button</Label>
         <Select value={local} onValueChange={(variant) => setLocal(variant as keyof typeof actionStyles)}>
           <SelectTrigger id="design-local-action" data-testid="design-local-action"><SelectValue /></SelectTrigger>
@@ -176,7 +176,7 @@ export function CardPreview() {
         </div>
         <Card variant={variant} data-testid="design-card-example">
           <CardContent className="p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 md:justify-between">
               <h3 className="text-heading">Dining room audio</h3>
               <span className="text-sm font-semibold tabular-nums">$1,640.00</span>
             </div>

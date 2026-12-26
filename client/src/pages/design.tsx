@@ -63,8 +63,8 @@ const TYPE: Array<{ cls: string; name: string; sample: string; use: string }> = 
   { cls: 'text-heading', name: 'heading 16/22', sample: 'Araknis AN-220 switch', use: 'Card titles' },
   { cls: 'text-body', name: 'body 15/22', sample: 'Delivered to the shop at 2:14 PM.', use: 'Running text' },
   { cls: 'text-body-strong', name: 'body-strong 15/22', sample: 'Deposit received', use: 'Emphasis' },
-  { cls: 'text-sm font-medium leading-5', name: 'control 14/20', sample: 'Review proposal', use: 'Buttons, selectors and search' },
-  { cls: 'text-[14px] font-semibold leading-[18px]', name: 'row 14/18', sample: 'Sonos Amp', use: 'List titles' },
+  { cls: 'text-control font-medium', name: 'control 14/20', sample: 'Review proposal', use: 'Buttons, selectors and search' },
+  { cls: 'text-row', name: 'row 14/18', sample: 'Sonos Amp', use: 'List titles' },
   { cls: 'text-small text-ink-muted', name: 'small 13/18', sample: 'FedEx · 5507 5123 4567', use: 'Help text, compact actions' },
   { cls: 'text-label', name: 'label 12/16', sample: 'Delivered', use: 'Secondary details and badges' },
 ];

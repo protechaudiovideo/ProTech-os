@@ -13,7 +13,7 @@
     input:not([class], [type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])
   ):where(:not(.fl-root *, [data-kit-off] *, [data-design-search] *, [data-sign-field])) {
     min-width: 0;
-    min-height: 36px;
+    min-height: var(--spacing-control-standard);
     padding: 4px var(--control-inset);
     border: 1px solid transparent;
     border-radius: var(--control-pill);
@@ -64,7 +64,7 @@
   outline: 2px solid transparent;
 }
 :root:has([data-shell-main]) button[data-kit-choice][role="checkbox"]:focus-visible { border-radius: 5px; }
-:root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible { border-radius: 999px; }
+:root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible { border-radius: var(--radius-pill); }
 @media (forced-colors: active) {
   :root select:not([multiple], [size]:not([size="1"]), [data-kit-off] *) {
     appearance: auto !important;

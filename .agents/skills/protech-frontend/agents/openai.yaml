@@ -1,0 +1,4 @@
+interface:
+  display_name: "ProTech Frontend"
+  short_description: "Build and inspect compact ProTech OS screens"
+  default_prompt: "Use $protech-frontend to update this ProTech page and verify the rendered layouts."

@@ -104,9 +104,31 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
-/* Design-system type (seven styles, README "Type"): text-display, text-title, text-heading, text-body,
-   text-body-strong, text-small, text-label. Figures: font-mono tabular-nums. */
-@theme {
+/* One Tailwind scale for React utilities and native CSS. Keep these properties
+   available to separately loaded menu, control and shell stylesheets. */
+@theme static {
+  --spacing: 0.25rem;
+  --spacing-control-compact: 2rem;
+  --spacing-control-standard: 2.25rem;
+  --spacing-control-prominent: 2.5rem;
+  --spacing-control-action: 3rem;
+  --spacing-bar: 56px;
+  --spacing-icon: 1rem;
+  --spacing-icon-edit: 0.75rem;
+  --spacing-icon-tool: 1.25rem;
+
+  --radius-chip: 6px;
+  --radius-choice: 8px;
+  --radius-menu-item: 10px;
+  --radius-surface: 0.75rem;
+  --radius-menu: 14px;
+  --radius-pane: 16px;
+  --radius-pill: 999px;
+
+  --text-control: 0.875rem; --text-control--line-height: 1.25rem;
+  --text-row: 14px; --text-row--line-height: 18px; --text-row--font-weight: 600;
+  --text-pane-title: 17px; --text-pane-title--line-height: 22px; --text-pane-title--font-weight: 600; --text-pane-title--letter-spacing: -0.01em;
+  --text-display-compact: 24px; --text-display-compact--line-height: 30px; --text-display-compact--font-weight: 600; --text-display-compact--letter-spacing: -0.02em;
   --text-display: 28px; --text-display--line-height: 34px; --text-display--font-weight: 600; --text-display--letter-spacing: -0.02em;
   --text-title: 20px; --text-title--line-height: 26px; --text-title--font-weight: 600; --text-title--letter-spacing: -0.01em;
   --text-heading: 16px; --text-heading--line-height: 22px; --text-heading--font-weight: 600;
@@ -206,15 +228,15 @@
   --app-font-heading: var(--app-font-sans);
   --app-font-serif: Georgia, serif;
   --app-font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
-  --radius: 0.75rem; /* Base corner radius for cards and surfaces. */
+  --radius: var(--radius-surface); /* Base corner radius for cards and surfaces. */
   --shadow-sm: 0 1px 2px hsl(0 0% 12% / .08); --shadow: 0 1px 3px hsl(0 0% 12% / .10);
   --shadow-md: 0 1px 2px hsl(0 0% 12% / .06), 0 6px 16px -4px hsl(0 0% 12% / .12); --shadow-lg: 0 2px 4px hsl(0 0% 12% / .06), 0 18px 40px -8px hsl(0 0% 12% / .20);
   --shadow-2xs: none; --shadow-xs: none; --shadow-xl: var(--shadow-lg); --shadow-2xl: var(--shadow-lg);
-  --tracking-normal: 0em; --spacing: 0.25rem;
+  --tracking-normal: 0em;
   /* Phone navigation (UI-045): the bottom tab bar's height, 0 where there is none. Anything fixed to the bottom of
      the screen keeps clear of it: floating bars and buttons use bottom: calc(<gap> + var(--shell-bottom-inset)),
      bars docked to the bottom use bottom: var(--shell-bottom-bar) with padding-bottom: var(--shell-bottom-safe). */
-  --tab-bar-height: 56px;
+  --tab-bar-height: var(--spacing-bar);
   --tab-bar-gap: max(8px, calc(env(safe-area-inset-bottom) - 12px));
   --tab-bar-space: calc(var(--tab-bar-height) + var(--tab-bar-gap));
   --shell-bottom-bar: 0px;

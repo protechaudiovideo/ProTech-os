@@ -15,7 +15,7 @@ export const darkControlClass =
   'text-white [--control-face:rgb(255_255_255/0.095)] [--field-focus:rgb(255_255_255/0.6)]';
 
 /** Native dropdowns keep native options and form submission. Width belongs to the caller. */
-export const nativeSelectClass = fieldClass + ' h-9 px-3';
+export const nativeSelectClass = fieldClass + ' h-control-standard px-3';
 
 /** Use a label directly around a single control when a separate FieldStack is unnecessary. */
 export const fieldStackClass = 'grid min-w-0 grid-cols-1 content-start gap-y-1.5';
@@ -32,10 +32,10 @@ export const menuSurfaceClass =
 
 /** A row in a menu or a select list: 14px text, 16px icons in the text colour, 8px corners, a soft brand highlight. */
 export const menuItemClass =
-  'relative flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[14px] leading-5 outline-none transition-colors focus:bg-accent focus:text-accent-foreground focus-visible:outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&>svg]:size-4 [&>svg[class*="mr-"]]:mr-0';
+  'relative flex min-w-0 cursor-pointer select-none items-center gap-2 rounded-choice px-2.5 py-1.5 text-left text-control outline-none transition-colors focus:bg-accent focus:text-accent-foreground focus-visible:outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-foreground data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-[state=indeterminate]:bg-accent data-[state=indeterminate]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&>svg]:size-icon [&>svg[class*="mr-"]]:mr-0';
 
 /** A small grey heading over a group of menu rows. */
-export const menuLabelClass = 'px-2.5 pb-1 pt-1.5 text-[12px] font-medium leading-4 text-muted-foreground';
+export const menuLabelClass = 'px-2.5 pb-1 pt-1.5 text-label text-muted-foreground';
 
 /** The hairline between groups of menu rows. */
 export const menuSeparatorClass = '-mx-1 my-1 h-px bg-line';
@@ -48,19 +48,19 @@ export const paneClass = 'grid-cols-1 min-w-0 [overflow-wrap:anywhere] [&>*]:min
 export const paneHeaderClass = 'flex flex-col gap-1 text-left';
 
 /** Title of a dialog, an alert, a sheet and a drawer: 17px semibold (the iOS title size). */
-export const paneTitleClass = 'text-[17px] font-semibold leading-[22px] tracking-[-0.01em] text-foreground';
+export const paneTitleClass = 'text-pane-title text-foreground';
 
 /** A programmatically focused heading needs an indicator separate from its controls. */
 export const paneTitleFocusClass = '[overflow-wrap:anywhere] outline-none! focus-visible:underline focus-visible:underline-offset-4';
 
 /** The context line under the title. */
-export const paneDescriptionClass = 'text-[14px] leading-5 text-muted-foreground';
+export const paneDescriptionClass = 'text-control text-muted-foreground';
 
 /** The buttons of a dialog, an alert, a sheet and a drawer. Phones: stacked full width, the confirming (primary)
  *  button last, nearest the thumb, 40px tall. Wider screens: one row at the right, primary on the right. Keep the
  *  order Cancel, then the action, at every call site. */
 export const paneFooterClass =
-  'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end max-sm:[&>*]:w-full max-sm:[&>button]:min-h-10 max-sm:[&>button]:h-auto max-sm:[&>button]:whitespace-normal';
+  'flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end max-sm:[&>*]:w-full max-sm:[&>button]:min-h-control-prominent max-sm:[&>button]:h-auto max-sm:[&>button]:whitespace-normal';
 
 /** The round grey close button in the corner of a dialog and a sheet (iOS's). */
 export const paneCloseClass =

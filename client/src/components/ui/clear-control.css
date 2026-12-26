@@ -1,12 +1,12 @@
 /* A single system-font scale for controls. A form's reading text, amounts and
    headings continue to use the content hierarchy. Never stretch the row. */
 :root, .light, .dark {
-  --control-text: .875rem;
-  --control-leading: 1.25rem;
-  --control-gap: .375rem;
-  --control-inset: .75rem;
-  --control-pill: 999px;
-  --field-multiline-radius: 16px;
+  --control-text: var(--text-control);
+  --control-leading: var(--text-control--line-height);
+  --control-gap: calc(var(--spacing) * 1.5);
+  --control-inset: calc(var(--spacing) * 3);
+  --control-pill: var(--radius-pill);
+  --field-multiline-radius: var(--radius-pane);
   --field-focus: hsl(var(--foreground) / .60);
   --menu-surface-dark: #29292c;
   --action-blue: #0079cc;
@@ -131,7 +131,7 @@
   padding-inline:10px;
 }
 :root :is(.pilot-more,.pilot-filter) > [data-clear-control]:has(> svg:only-of-type):not(.w-full) {
-  min-width:32px;
+  min-width:var(--spacing-control-compact);
 }
 /* The height of each button size supplies the icon diameter. Keep visible
    labels and counts outside this rule, including across responsive changes. */
@@ -150,7 +150,7 @@
 }
 :root .pilot-more > [data-clear-control] {
   padding-inline: 0;
-  min-height: 32px;
+  min-height: var(--spacing-control-compact);
 }
 :root [data-kit-select]:focus-visible, :root select:focus-visible{
   outline:2px solid currentColor;
