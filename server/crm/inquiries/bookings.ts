@@ -162,7 +162,7 @@ export async function appointmentChecks(
       select o.id, c.customer_id as customer, booking.calendar_id as appointment,
         coalesce(j.property_id, booking.verified_site) as site,
         coalesce(j.lead_id, case when booking.customer_id=c.customer_id then booking.lead_id end) as lead,
-        o.stage in ('discovery','estimating','proposal','on_hold') as active
+        o.deleted_at is null and o.stage in ('discovery','estimating','proposal','on_hold') as active
       from proposals.opportunities o
       join proposals.clients c on c.id=o.client_id and c.tenant_id=o.tenant_id
       left join core.projects j on j.id=o.core_project_id and j.customer_id=c.customer_id

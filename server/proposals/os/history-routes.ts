@@ -47,6 +47,17 @@ function clean(value:unknown, finance:boolean, admin:boolean):unknown {
   ).map(([k,v])=>[k,clean(v,finance,admin)]));
 }
 
+// Keep the immutable source accessible without linking to deleted workspace rows.
+const visibleLocalId = sql`case
+  when h.kind='opportunity' and not exists (
+    select 1 from proposals.opportunities o where o.id=h.local_id and o.deleted_at is null
+  ) then null
+  when h.kind='quote' and not exists (
+    select 1 from proposals.quotes q join proposals.opportunities o on o.id=q.opportunity_id
+    where q.id=h.local_id and o.deleted_at is null
+  ) then null
+  else h.local_id end as local_id`;
+
 export function historyRoutes(db:Db) {
   const r=Router();
   r.use(requireModule('proposals','view'),(req,res,next)=>{
@@ -78,7 +89,7 @@ export function historyRoutes(db:Db) {
   });
 
   r.get('/',async(_req,res)=>{
-    const {rows}=await db.execute<Row>(sql`select kind,source_id,title,number,local_id from proposals.dt_history
+    const {rows}=await db.execute<Row>(sql`select kind,source_id,title,number,${visibleLocalId} from proposals.dt_history h
       where published order by kind,number,title`);
     res.json(rows.map(x=>({...item(x),localId:x.local_id})));
   });
@@ -93,7 +104,7 @@ export function historyRoutes(db:Db) {
   });
   r.get('/:kind/:id',async(req,res)=>{
     const p=currentPrincipal(req);
-    const row=(await db.execute<Row>(sql`select * from proposals.dt_history where published
+    const row=(await db.execute<Row>(sql`select kind,source_id,parent_id,title,number,payload,${visibleLocalId} from proposals.dt_history h where published
       and kind=${req.params.kind} and source_id=${req.params.id}`)).rows[0];
     if (!row) throw notFound();
     const finance=seesFinances(p);

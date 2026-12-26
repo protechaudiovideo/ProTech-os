@@ -146,7 +146,7 @@ async function source(db: Db, p: Principal, quoteId: string) {
         when r.status='completed' and coalesce(jsonb_array_length(r.result->'findings'),0)=0 then 'incomplete'
         else r.status end review
     from proposals.quotes q
-      join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+      join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
       join proposals.clients c on c.id=o.client_id and c.tenant_id=q.tenant_id
       left join proposals.projects s on s.quote_id=q.id and s.opportunity_id=o.id and s.client_id=c.id and s.tenant_id=q.tenant_id
       left join proposals.job_handoffs h on h.project_id=s.id and h.quote_id=q.id and h.tenant_id=q.tenant_id

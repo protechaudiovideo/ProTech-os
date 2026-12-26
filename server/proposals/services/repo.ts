@@ -124,7 +124,7 @@ export const mapOpportunity = (r: OpportunityRow): Opportunity => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
-const opportunityQuery = `SELECT o.*, booking.address AS booked_site, booking.visit_on, booking.visit_result FROM opportunities o ${bookedSiteJoin} WHERE o.tenant_id = ?`;
+const opportunityQuery = `SELECT o.*, booking.address AS booked_site, booking.visit_on, booking.visit_result FROM opportunities o ${bookedSiteJoin} WHERE o.tenant_id = ? AND o.deleted_at IS NULL`;
 export async function getOpportunity(db: DB, tenantId: string, id: string): Promise<Opportunity | null> {
   const r = await db.prepare(opportunityQuery + ' AND o.id = ?').get(tenantId, id) as OpportunityRow | undefined;
   return r ? mapOpportunity(r) : null;
@@ -175,7 +175,8 @@ const quoteQuery = `SELECT q.*,
     AND NOT EXISTS (SELECT 1 FROM activity a WHERE a.tenant_id = q.tenant_id AND a.ref_type = 'quote'
          AND a.ref_id = q.id AND a.kind IN ('quote.presented','quote.status','quote.accepted'))
   ELSE FALSE END AS editable_copy
-  FROM quotes q WHERE q.tenant_id = ?`;
+  FROM quotes q JOIN opportunities parent ON parent.id = q.opportunity_id AND parent.tenant_id = q.tenant_id
+  WHERE q.tenant_id = ? AND parent.deleted_at IS NULL`;
 
 function quoteContent(r: QuoteRow) {
   const content = normalizeContent(JSON.parse(r.content) as QuoteContent);
@@ -412,7 +413,9 @@ export async function listActivity(db: DB, tenantId: string, limit = 100): Promi
 }
 
 export async function countRows(db: DB, table: string, tenantId: string): Promise<number> {
-  return (await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ?`).get(tenantId) as { n: number }).n;
+  const visible = table === 'opportunities' ? ' AND deleted_at IS NULL'
+    : table === 'quotes' ? ' AND EXISTS (SELECT 1 FROM opportunities o WHERE o.id = quotes.opportunity_id AND o.deleted_at IS NULL)' : '';
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE tenant_id = ?${visible}`).get(tenantId) as { n: number }).n;
 }
 
 // ---------------------------------------------------------------------------

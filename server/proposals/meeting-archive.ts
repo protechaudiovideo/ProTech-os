@@ -23,7 +23,7 @@ export async function checkMeetingArchive(db: Db, quoteId: string): Promise<Arch
   const [link] = (
     await db.execute<Link>(sql`
    select q.dtools_id as quote, o.dtools_id as opportunity, person.dtools_id as client, o.name
-   from proposals.quotes q join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+   from proposals.quotes q join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
    join proposals.clients c on c.id=o.client_id and c.tenant_id=o.tenant_id
    join core.customers person on person.id=c.customer_id
    where q.tenant_id=${PROTECH_TENANT} and q.id=${quoteId} and q.source='dtools'

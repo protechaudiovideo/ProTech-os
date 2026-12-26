@@ -101,7 +101,7 @@ export async function customerProposals(db: Db, customerId: string) {
       q.id as quote_id, q.number as quote_number, q.version as quote_version, q.status as quote_status, q.total_cents as quote_total, q.updated_at as quote_updated
     from proposals.opportunities o
     left join lateral (select * from proposals.quotes q where q.opportunity_id = o.id order by q.version desc limit 1) q on true
-    where o.client_id in (${inList(ids)}) order by o.updated_at desc limit 100`)).rows as Row[];
+    where o.deleted_at is null and o.client_id in (${inList(ids)}) order by o.updated_at desc limit 100`)).rows as Row[];
   const projects = (await db.execute(sql`select id, number, name, status, contract_cents, updated_at from proposals.projects
     where client_id in (${inList(ids)}) order by updated_at desc limit 100`)).rows as Row[];
   return {
@@ -162,7 +162,7 @@ export function registerCustomerHub(r: Router, db: Db) {
     const tabs = {
       jobs: await n(sql`select count(*)::int as n from core.projects where customer_id = ${c.id}`),
       proposals: canRead(p, 'proposals')
-        ? await n(sql`select count(*)::int as n from proposals.opportunities o join proposals.clients cl on cl.id = o.client_id where cl.customer_id = ${c.id}`)
+        ? await n(sql`select count(*)::int as n from proposals.opportunities o join proposals.clients cl on cl.id = o.client_id where cl.customer_id = ${c.id} and o.deleted_at is null`)
         : null,
       documents: canRead(p, 'sign') || canRead(p, 'intake')
         ? (canRead(p, 'sign') ? await n(sql`select count(*)::int as n from sign.documents where customer_id = ${c.id} and deleted_at is null`) : 0)

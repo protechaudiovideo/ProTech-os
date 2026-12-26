@@ -407,6 +407,7 @@ export async function listReviews(db: Db, p: Principal): Promise<EngineeringSumm
           or r.checked_at<now()-interval '30 days' or coalesce(jsonb_array_length(r.result->'findings'),0)=0
           then 1 else 0 end as unresolved
     from core.engineering_reviews r join proposals.quotes q on q.id=r.quote_id and q.tenant_id=r.tenant_id
+    join proposals.opportunities o on o.id=q.opportunity_id and o.deleted_at is null
     where r.tenant_id=${PROTECH_TENANT} and r.visibility=${visibility(p)}
     order by critical desc, r.checked_at desc`);
   return rows;

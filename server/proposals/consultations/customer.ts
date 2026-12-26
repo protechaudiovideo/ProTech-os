@@ -106,7 +106,7 @@ export async function customerView(db: Db, customerId: string | null, suggestion
   const { ctx, tenantId } = await os();
   const quotes = (await ctx.db
     .prepare(`SELECT q.content, q.status FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id JOIN clients c ON c.id = o.client_id
-               WHERE q.tenant_id = ? AND c.customer_id = ? ORDER BY q.created_at DESC LIMIT 10`)
+               WHERE q.tenant_id = ? AND o.deleted_at IS NULL AND c.customer_id = ? ORDER BY q.created_at DESC LIMIT 10`)
     .all(tenantId, customerId)) as Array<{ content: string; status: string }>;
   return {
     chosen: true,

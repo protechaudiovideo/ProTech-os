@@ -31,6 +31,48 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllEnvs(); resetEnvCache(); });
 
 describe('D-Tools ongoing sales refresh', () => {
+  it('keeps deleted sales out of the workspace while recording new source versions and decisions', async () => {
+    await submit();
+    await quoteSync();
+    await db.execute(sql`update proposals.opportunities set deleted_at=now() where dtools_id='op-1'`);
+    const before = await native();
+    const versions = await quotes();
+    expect(await submit()).toBe('unchanged');
+    expect(await quoteSync()).toBe('unchanged');
+    expect(await submit({ name: 'New remote name', stage: 'Revisions' })).toBe('updated');
+    expect(decode(await snapshot('opportunity')).name).toBe('New remote name');
+    expect(await quoteSync({ price: 250 })).toBe('updated');
+    expect(decode(await snapshot('quote')).price).toBe(250);
+    expect(await submit({ stage: 'Won' })).toBe('review');
+    expect(await quoteSync({ state: 'Accepted' })).toBe('review');
+    expect(decode(await snapshot('opportunity')).stage).toBe('Won');
+    expect(decode(await snapshot('quote')).state).toBe('Accepted');
+    expect((await snapshot('opportunity')).local_id).toBe(before!.id);
+    expect((await snapshot('quote')).local_id).toBe(versions[0]!.id);
+    const newVersion = { id: 'q2', version: 2, state: 'Draft' };
+    expect(await quoteSync(newVersion)).toBe('updated');
+    expect(await quoteSync(newVersion)).toBe('unchanged');
+    expect(await quoteSync({ ...newVersion, state: 'Accepted' })).toBe('review');
+    const sourceOnly = (await db.execute<Row>(sql`select * from proposals.dt_history where kind='quote' and source_id='q2'`)).rows[0]!;
+    expect(sourceOnly.local_id).toBeNull();
+    expect(decode(sourceOnly).state).toBe('Accepted');
+    expect(await native()).toEqual(before);
+    expect(await quotes()).toEqual(versions);
+    expect((await db.execute(sql`select id from proposals.opportunities`)).rows).toHaveLength(1);
+  });
+
+  it('does not let a deleted native duplicate block a different D-Tools ID', async () => {
+    await submit();
+    await db.execute(sql`insert into proposals.opportunities(id,tenant_id,client_id,name,stage,rev,created_at,updated_at)
+      select 'op_local','protech',client_id,'Network','new',1,'2026-01-01','2026-01-01' from proposals.opportunities`);
+    const other = { id: 'op-2', name: 'Network' };
+    expect(await submit(other)).toBe('review');
+    await db.execute(sql`update proposals.opportunities set deleted_at=now() where id='op_local'`);
+    expect(await submit(other)).toBe('created');
+    expect(await submit(other)).toBe('unchanged');
+    expect(await applySale(db, 'quote', { ...quote, opportunityId: 'op-2' }, 'op-2')).toBe('created');
+  });
+
   it('mirrors stages, decisions, reopens and exact amounts without creating jobs or charges', async () => {
     expect(await Promise.all([submit(), submit()])).toEqual(expect.arrayContaining(['created', 'unchanged']));
     const old = await native();

@@ -86,7 +86,7 @@ async function candidates(db: Db, principal: Principal, leadId?: string) {
         from proposals.opportunities o join proposals.clients pc on pc.id=o.client_id and pc.tenant_id=o.tenant_id
         left join core.projects j on j.id=o.core_project_id
         where pc.customer_id=l.customer_id and pc.tenant_id='protech'
-          and o.source<>'dtools' and o.stage not in ('won','lost')
+          and o.deleted_at is null and o.source<>'dtools' and o.stage not in ('won','lost')
           and (j.id is null or (j.customer_id=l.customer_id and j.lead_id is null))
           and (j.property_id is null or l.property_id is null or j.property_id=l.property_id)
           and not exists (select 1 from core.lead_call_outcomes a where a.opportunity_id=o.id)

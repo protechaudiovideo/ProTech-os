@@ -43,6 +43,19 @@ invoice, deposit and settlement archive remains a point-in-time copy accessible 
 `balances_dtools_archive`. No tool returns raw source documents or payment links.
 Retired cutover and historical import routes remain disabled.
 
+### Deleting a duplicate or accidental opportunity
+
+An administrator with Proposals manage access can preview `proposals_delete_opportunity`
+with the exact `opportunityId` and its `rev` from `proposals_workspace` as `expectedRev`.
+Check the client, job and number of versions. Only after explicit authorization for
+that opportunity, repeat the request with the returned `confirmation`. A stale preview
+requires another check. Read back the workspace by ID to confirm it is empty.
+
+Deletion removes the opportunity and its versions from the workspace and search.
+It preserves the client, audit trail and D-Tools source history. A refresh cannot reopen
+the same source ID. Later wins or accepted quotes are flagged for review. Never use
+the separate test-draft cleanup tool as a fallback for a protected opportunity.
+
 ### Finding a client’s proposal versions
 
 Call `proposals_workspace` with `{}` to find the client and job. Pass the

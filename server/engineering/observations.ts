@@ -373,7 +373,7 @@ async function impacts(db: Db, rows: Row[]): Promise<Impact[]> {
  select coalesce(h.core_project_id,p.core_project_id,o.core_project_id) job,q.number||' v'||q.version as title,
  '/proposals/quotes/'||q.id||'?tab=engineering' url,case when ep.presented_at is not null and q.status='open' then 'presented' else q.status end stage,
  'quote:'||q.id||':'||coalesce(e->>'location','') as scope, upper(trim(e->>'manufacturer')||'|'||trim(coalesce(nullif(e->>'model',''),e->>'sku'))) part
- from proposals.quotes q join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id
+ from proposals.quotes q join proposals.opportunities o on o.id=q.opportunity_id and o.tenant_id=q.tenant_id and o.deleted_at is null
  left join proposals.projects p on p.quote_id=q.id and p.tenant_id=q.tenant_id
  left join proposals.job_handoffs h on h.quote_id=q.id and h.tenant_id=q.tenant_id
  left join core.engineering_presentations ep on ep.quote_id=q.id

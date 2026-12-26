@@ -17,7 +17,7 @@ async function quoteRefs(ids: string[]): Promise<Map<string, QuoteRef>> {
   const { ctx, tenantId } = await os();
   const out = new Map<string, QuoteRef>();
   for (const id of want) {
-    const r = (await ctx.db.prepare('SELECT id, version, status, content FROM quotes WHERE tenant_id = ? AND id = ?').get(tenantId, id)) as { id: string; version: number; status: string; content: string } | undefined;
+    const r = (await ctx.db.prepare('SELECT q.id, q.version, q.status, q.content FROM quotes q JOIN opportunities o ON o.id = q.opportunity_id WHERE q.tenant_id = ? AND q.id = ? AND o.deleted_at IS NULL').get(tenantId, id)) as { id: string; version: number; status: string; content: string } | undefined;
     if (!r) continue;
     let title = '';
     try {
