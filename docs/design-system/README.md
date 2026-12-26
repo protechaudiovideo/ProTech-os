@@ -1,6 +1,8 @@
 # ProTech OS design system
 
-**Current standard · December 25, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
+Read [DESIGN.md](../../DESIGN.md) and run the [frontend skill](../../.agents/skills/protech-frontend/SKILL.md) for every frontend change.
+
+**Current standard · December 26, 2026.** The live reference is [/design](https://os.protechaudiovideo.com/design). Start every page with the shared components shown there. This guide supersedes previous glass control examples, including archived screenshots and D-46. Use the [review checklist](#daily-and-on-demand-ui-review) when adding a route or reviewing a release.
 
 ProTech OS is the one app ProTech Audio & Video runs on: jobs, packages, inventory, time, proposals and money, used mostly on an iPhone in a truck or on a job site, and on a laptop in the office. This system is what makes every screen look and work the same. It replaces the five separate button-and-dialog kits that came over with the old apps, which is why screens look different from module to module today.
 
@@ -33,6 +35,7 @@ Use the device system font from `--app-font-sans`. Use tabular figures for amoun
 | `display` 28/34 semibold | the page title, once per screen |
 | `title` 20/26 semibold | section and sheet titles |
 | `heading` 16/22 semibold | row and card titles |
+| `row` 14/18 semibold | compact list titles |
 | `body` 15/22 | running text |
 | `body-strong` 15/22 semibold | emphasis in content |
 | `--control-text` 14/20 | buttons, field text, hints, menu choices and selectors. Focused phone fields use at least 16px to avoid zoom |
@@ -43,8 +46,8 @@ Use sentence case and normal tracking. Reserve compact 9px supporting lines for 
 
 ## Space, shape, size
 
-- Spacing steps of 4: `space-1` 4px up to `space-6` 32px. The phone side gutter is always `space-4` (16px).
-- Standard cards and groups use the shared surface radius. Single-line fields, buttons, select triggers and search share the same capsule shape. Multiline text areas use 16px corners. Use 14px for menu corners, 8px for choices and 16px for sheets.
+- Use the 4px Tailwind unit. Steps 1, 2, 3, 4, 5, 6 and 8 give 4, 8, 12, 16, 20, 24 and 32px. The phone side gutter is always `space-4` (16px).
+- Standard cards and groups use the shared surface radius. Single-line fields, buttons, select triggers and search share the same capsule shape. Multiline text areas use 16px corners. Use 14px for menu corners, 10px for menu rows inset by 4px, 8px for standalone choices and 16px for sheets.
 - Use 32px for compact buttons and inline actions, 36px for standard buttons and fields, and 40px for prominent actions. Preserve the 56px header plus safe areas. Use extra invisible hit space only when it cannot overlap neighboring actions. Reserve larger visible controls for a demonstrated need.
 
 ## Controls: one look in every app
@@ -58,7 +61,7 @@ Use sentence case and normal tracking. Reserve compact 9px supporting lines for 
 | Buttons | Flat capsules, no lens. 14px medium or semibold. Compact 32px, standard 36px, prominent 40px. Icons 16px. The floating mobile action has an opaque fill and the wrapper stays clear. |
 | Photo controls | Use `Button variant="media"` for actions over images. Use `kit-photo-target` on a positioned thumbnail button to keep its two-tone keyboard outline inside the crop. |
 | Short text actions | Use `Button variant="link" size="inline"` for More, Clear, Retry and related text actions. Use `asChild` with an anchor for navigation. Use a single interactive element with a visible focus outline. |
-| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 8px corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
+| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 10px inset corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
 | Fields | Use Input and Textarea for text, Select for choices and FieldStack for spacing. Leave 6px from label to field and 4px to supporting copy. Native single selects and kit selects share a filled trigger. Preserve native selection and keyboard behavior. |
 | Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: a solid track with a white thumb in both themes. Radios: grey ring, blue when chosen. Native checkboxes and radios take the shared `--action-blue` from `kit-base.css`. Preserve high contrast settings, keyboard behavior and mixed values. |
 | Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |

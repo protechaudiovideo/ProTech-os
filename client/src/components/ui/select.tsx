@@ -30,7 +30,7 @@ const SelectTrigger = React.forwardRef<
       className={cn(
         // Design system: exactly the inputs' field (kit-styles fieldClass), with the chevron at the right.
         fieldClass,
-        'flex h-9 min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-4',
+        'flex h-control-standard min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-icon',
         className,
       )}
       {...props}

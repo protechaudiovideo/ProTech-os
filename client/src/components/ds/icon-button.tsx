@@ -26,7 +26,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       data-tap="inline"
       data-testid={testId}
       className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-[6px] text-ink-muted hover:bg-surface-sunk hover:text-ink active:bg-surface-sunk',
+        'inline-flex size-control-compact shrink-0 items-center justify-center rounded-chip text-ink-muted hover:bg-surface-sunk hover:text-ink active:bg-surface-sunk',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:pointer-events-none disabled:opacity-40',
         tone === 'danger' && 'text-danger hover:text-danger',
         className,

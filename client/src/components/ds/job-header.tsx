@@ -80,9 +80,9 @@ export function JobHeader({ stage, jobNumber, title, customer, total, address, p
         <StatusBadge tone={stageTone(stage)} testId="badge-job-stage">{stageLabel}</StatusBadge>
         {jobNumber && <span className="font-mono text-small tabular-nums text-ink-muted" data-testid="text-job-number">{jobNumber}</span>}
       </div>
-      <h1 className="text-[24px] font-semibold leading-[30px] tracking-[-0.02em] text-ink" data-testid="text-job-title">{title}</h1>
+      <h1 className="text-display-compact text-ink" data-testid="text-job-title">{title}</h1>
       {(customer || total) && (
-        <p className="mt-0.5 text-[15px] font-medium leading-[22px] text-ink-muted">
+        <p className="mt-0.5 text-body font-medium text-ink-muted">
           {customer}
           {customer && total && ' · '}
           {total && <span className="font-mono tabular-nums">{total}</span>}
@@ -90,7 +90,7 @@ export function JobHeader({ stage, jobNumber, title, customer, total, address, p
       )}
       {address && (
         <div className="mt-3 flex items-start justify-between gap-3">
-          <p className="min-w-0 text-[15px] leading-[22px] text-ink" data-testid="text-job-address">{address}</p>
+          <p className="min-w-0 text-body text-ink" data-testid="text-job-address">{address}</p>
           <Button variant="secondary" size="sm" asChild className="shrink-0">
             <a href={directionsUrl(address)} target="_blank" rel="noreferrer" data-testid="link-directions"><Navigation />Directions</a>
           </Button>

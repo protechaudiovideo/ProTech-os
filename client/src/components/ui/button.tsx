@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-[14px] leading-5 font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0' +
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg text-control font-semibold tracking-[-0.01em] transition-[background-color,box-shadow,filter] focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-icon [&_svg]:shrink-0' +
     ' hover-elevate active-elevate-2',
   {
     variants: {
@@ -23,14 +23,14 @@ const buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'min-h-9 px-3 py-1.5',
-        sm: 'min-h-8 rounded-lg px-3 text-[13px]',
+        default: 'min-h-control-standard px-3 py-1.5',
+        sm: 'min-h-control-compact px-3',
         // Short text actions beside a label or summary. Keep the shared type,
         // focus and touch behavior without reserving space for a filled button.
         inline: 'min-w-0 whitespace-normal p-0 [overflow-wrap:anywhere]',
-        lg: 'min-h-10 rounded-lg px-4 text-[14px]',
-        action: 'min-h-12 whitespace-normal px-4 py-2 text-base [overflow-wrap:anywhere]',
-        icon: 'h-9 w-9',
+        lg: 'min-h-control-prominent px-4',
+        action: 'min-h-control-action whitespace-normal px-4 py-2 [overflow-wrap:anywhere]',
+        icon: 'h-control-standard w-control-standard',
       },
     },
     defaultVariants: {

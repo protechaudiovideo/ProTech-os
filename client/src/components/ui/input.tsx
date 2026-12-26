@@ -24,7 +24,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             ? 'h-auto bg-transparent p-0 text-sm leading-5'
             : variant === 'embedded'
               ? 'kit-filter-control w-auto min-w-0 border-0 bg-transparent p-0 text-sm outline-none'
-              : [fieldClass, 'h-9 px-3 py-1 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground'],
+              : [fieldClass, 'h-control-standard px-3 py-1 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground'],
           variant === 'code' && 'font-mono',
           className,
         )}

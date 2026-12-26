@@ -9,7 +9,7 @@
   --pt-rest: scale(.98);
   overflow: clip;
   isolation: isolate;
-  border-radius: 14px;
+  border-radius: var(--radius-menu);
   border-color: hsl(var(--foreground) / .13);
   background-color: color-mix(in srgb, hsl(var(--popover)), hsl(var(--foreground)) 1%);
   box-shadow: 0 9px 28px rgb(0 0 0 / .15), 0 2px 6px rgb(0 0 0 / .08);
@@ -30,9 +30,9 @@
   background-color: hsl(var(--foreground) / .12);
 }
 [data-clear-menu] :is([role^="menuitem"], [role="option"]) {
-  border-radius: 10px;
-  font-size: var(--control-text, .875rem);
-  line-height: 1.25rem;
+  border-radius: var(--radius-menu-item);
+  font-size: var(--control-text);
+  line-height: var(--control-leading);
   font-weight: 400;
 }
 [data-clear-menu] :is([role^="menuitem"], [role="option"]):is([data-state="checked"], [data-state="indeterminate"]) {
