@@ -52,7 +52,7 @@ const disputed =
 // Canonicalize a spoken position without ever using a model number, a
 // neighboring station or a generic mounting surface to identify its room.
 const place = (text: string) =>
-  normalize(text).replace(/\b(top|bottom) of (?:the )?(?:stairs|staircase)\b/g, (_, end) =>
+  normalize(text).replace(/\b(top|bottom) of (?:(?:the|your|my) )?(?:stairs|staircase)\b/g, (_, end) =>
     end === 'top' ? 'upstairs landing' : 'downstairs landing',
   );
 const aliases = (room: string) =>
@@ -65,6 +65,157 @@ const aliases = (room: string) =>
         !/^(?:room|wall|ceiling|spot|side|path|camera|access point|cable|line|data|network|location|plate)$/.test(x),
     );
 
+function siteTurns(safe: string[], raw: string[]) {
+  let voice = '';
+  return raw.map((line, i) => {
+    voice = label.exec(line)?.[1] ?? voice;
+    const words = spokenMeasures(line.replace(label, ''));
+    return { i, words, text: safe[i] ? words : '', installer: seller.test(voice), client: buyer.test(voice) };
+  });
+}
+
+// Verify the *entire* agreed set before using a recap to confirm a
+// location. A tally never supplies a missing destination. Each outlet
+// needs its own spoken quantity, independent requirement and citations.
+export function agreedOutlets(rows: Reading[], requirements: Requirement[], safe: string[], raw: string[]) {
+  if (rows.length < 2 || rows.some(r => !['data', 'display', 'ap'].includes(r.endpoint) ||
+      r.status !== 'new' || !r.cites?.length)) return;
+  const turns = siteTurns(safe, raw);
+  const recap = /\b(?:total(?: of| is)?|adds? up to|brings? (?:us|it|that) to|that(?:'s| is)|makes?) (\d+) (?:new |data |network |cat ?6 )*(?:cables|lines|runs|drops|home runs)\b/;
+  const totals = turns.filter(t => recap.test(t.text));
+  const stock = turns.find(t => /\b(?:we|i)(?:'ll| will) use your (?:supplies|parts|materials|wire|cable)\b/.test(t.text));
+  const work = turns.find(t => /\b(?:just|only) (?:the )?(?:installation )?labou?r\b|\blabou?r[ -]only\b/.test(t.text));
+  if (!totals.length || !stock || !work) return;
+  const held = { held: true, refusals: new Set<number>(), open: new Set<Reading>() };
+  const total = totals[0];
+  const n = Number(recap.exec(total.text)![1]);
+  const approval = /\b(?:go ahead|proceed|approve|do|quote) (?:with )?(?:all |those |the |these )*(\d+)(?: (?:new |data |network )?(?:drops|lines|runs|cables))?[.!]?$/;
+  const approved = turns.find(t => t.client && t.i > total.i && approval.test(t.text));
+  const cited = (r: Reading, i: number) => r.cites!.includes(i + 1);
+  const wires = requirements.filter(v => v.role === 'dataWire' && v.state === 'include');
+  const rooms = rows.map(r => place(r.room));
+  const rejects = /\b(?:maybe|might|if|unless|only if|optional|not|won't|don't|can't|instead|could|would|probably|estimate|or|roughly|about|around|approximately|later|another time|eventually|future|example|previously|already|previous|last job|other house)\b|\?/;
+  if (totals.length !== 1 || !total.installer || rejects.test(total.text) || !approved || rejects.test(approved.text) ||
+      !stock.installer || !work.client || rejects.test(stock.text) || /\b(?:if|not|never|maybe|no|don't)\b/.test(work.text) ||
+      stock.i >= approved.i || work.i >= approved.i || Number(approval.exec(approved.text)?.[1]) !== n ||
+      n !== rows.reduce((sum,r) => sum + (r.cablesPerLocation ?? 0), 0) ||
+      wires.length !== rows.length || new Set(rooms).size !== rows.length ||
+      !turns.some(t => t.i > total.i && t.i < approved.i && t.installer && !rejects.test(t.text) &&
+        /\b(?:we|they|i)(?:'ll| will)\b/.test(t.text) && /\b(?:finish|terminate) both ends\b/.test(t.text) &&
+        /\b(?:mark|label|number)\b/.test(t.text) && /\b(?:test|check|verify)\b.*\b(?:every|each|all)\b/.test(t.text) &&
+        rows.every(r => cited(r, t.i)))) return held;
+  const result = { held: false, refusals: new Set<number>(), open: new Set<Reading>() };
+  const evidence = new Set<number>();
+  const named = (s: string, room: string) => (' ' + place(s) + ' ').includes(' ' + room + ' ');
+  for (const [index, row] of rows.entries()) {
+    const room = rooms[index], count = row.cablesPerLocation;
+    const items = wires.filter(v => place(v.room) === room);
+    const anchors = turns.filter(t => safe[t.i]?.includes(row.evidence));
+    const t = anchors[0], req = items[0];
+    if (!room || !count || row.locations !== 1 || row.provisional || row.cuts || row.access === 'blocked' ||
+        items.length !== 1 || req.quantity !== count || anchors.length !== 1 || evidence.has(t.i) || t.i >= total.i ||
+        rejects.test(t.text) || (!t.installer && !t.client) || !row.cites!.every(i => !!safe[i-1]) ||
+        !req.cites.every(i => !!safe[i-1]) || ![t, total, approved].every(v => cited(row,v.i) && req.cites.includes(v.i+1)) ||
+        !req.anchor || !safe[t.i].includes(req.anchor) ||
+        /\b(?:cancel|skip|omit|defer|postpone|forget|no|without|builder|electrician|contractor|by others|don't|take over|temporarily|next year)\b/.test(t.text) ||
+        requirements.some(v => v.role === 'dataWire' && v !== req && place(v.room) === room) ||
+        /\b(?:hdmi|phone|coax|speaker|alarm|existing|spare|cords?|boxes?|feet|ports?|power)\b/.test(t.text)) return held;
+    const roomTurn = turns.slice(Math.max(0,t.i-8),t.i+1).findLast(v =>
+      rooms.some(r => named(v.text,r)));
+    if (!roomTurn || !named(roomTurn.text,room) || !cited(row,roomTurn.i) || !req.cites.includes(roomTurn.i+1) ||
+        !turns.some(v => cited(row,v.i) && req.cites.includes(v.i+1) && cable.test(v.text) && !rejects.test(v.text))) return held;
+    evidence.add(t.i);
+    const quantity = /\b(\d+|both|single|a single|a pair of) (?:new |separate |data |network |cat ?6 )*(?:cables?|lines?|runs?|drops?|jacks?|outlets?)\b/g;
+    const counts = [...t.text.matchAll(quantity)];
+    const jack = /\b(?:bring|pull|run|fish) 1\b.*\b(?:finish|terminate)\b.*\b(?:jack|outlet)\b/.test(t.text);
+    if (jack) {
+      if (count !== 1 || counts.length || !t.installer || !/\b(?:we|i)(?:'ll| will)\b/.test(t.text)) return held;
+    } else {
+      const word = counts[0]?.[1];
+      const amount = word === 'both' || word === 'a pair of' ? 2 : word?.includes('single') ? 1 : Number(word);
+      if (counts.length !== 1 || amount !== count || (count > 1 &&
+          !/\b(?:together|(?:same|single|1) (?:plate|outlet|location|box))\b/.test(t.text))) return held;
+    }
+    // A declined device is separate from its explicitly finished wire.
+    // Mask just the immediate answer to a device-only question. Later
+    // reversals, including an uncited one, remain decisive.
+    const question = turns[t.i + 1], answer = turns[t.i + 2];
+    if (row.endpoint === 'ap' || /\b(?:ceiling|access point)\b/.test(t.text)) {
+      const device = requirements.filter(v => v.role === 'ap' && place(v.room) === room);
+      if (!jack || device.length !== 1 || device[0].state !== 'others' ||
+          !question?.installer || !answer?.client || !cited(row,question.i) || !cited(row,answer.i) ||
+          !device[0].cites.includes(answer.i+1) || !device[0].cites.includes(question.i+1) ||
+          !/\b(?:hang|install|mount|put up) (?:the |that |your )?(?:wireless )?(?:access point|ap)(?: too| as well)?\?$/.test(question.text) ||
+          /\b(?:cables?|lines?|wires?|run|pull|jack|wiring)\b/.test(question.text) ||
+          !/^no[, ]+(?:i|we)(?:'ll| will) (?:handle|do|install|mount|hang) (?:that|it)(?: myself| ourselves| and (?:all )?(?:the )?network setup)?[.!]?$/.test(answer.text)) return held;
+      result.refusals.add(answer.i);
+    }
+    if (row.access === 'open' && turns.slice(roomTurn.i,t.i).some(v => cited(row,v.i) &&
+        !rejects.test(v.text) && /\b(?:leaving|leave|keep|keeping)\b.*\bwall open\b/.test(v.text))) result.open.add(row);
+  }
+  const conflict = /\b(?:never mind|scratch that|instead|cancel\w*|omit|skip|hold off|take over|change (?:it|that|the)|make (?:that|it)|reduce|no longer|no|forget|withdraw|defer\w*|postpone|not now|not yet|excluded|by others|don't|do not|won't|later|next (?:year|month|phase)|already wired|separate (?:paths|pulls)|not together|leave out|remove|add another|drop the|different (?:path|pull)s?|put off)\b/;
+  for (const {i, words:s, client} of turns) {
+    if (result.refusals.has(i)) continue;
+    if (/\b(?:another|last|other|previous|different) (?:job|house|home|site|project|property)\b/.test(s)) return held;
+    if (/\b(?:electrician|builder|owner|homeowner|contractor|client|customer)(?:'ll| will| to| can| is| has)\b.*\b(?:run|pull|wire|install|handle|finish|terminate)\w*\b/.test(s) ||
+        (!turns[i].installer && /\b(?:we|i)(?:'ll| will| am going to| are going to) (?:pull|run|fish|wire|terminate|finish)\b/.test(s) &&
+          !/\b(?:short|patch) cord\b/.test(s))) return held;
+    if (evidence.has(i)) continue;
+    if ((client && i > total.i && /\bonly \d+\b/.test(s)) ||
+        (conflict.test(s) && (i >= total.i || /\b(?:cables?|wiring|lines?|drops?|runs?|it|those|that|them|all)\b/.test(s) ||
+          rooms.some(r => named(s,r))))) return held;
+  }
+  return result;
+}
+
+// A device replacement can use two different retained connections.
+// The customer tested the speaker pair and the short network lead
+// independently. Neither test establishes new wire or a topology for
+// concealed leads. Keep a missing cable count missing.
+function retainedConnections(rows: Reading[], requirements: Requirement[], safe: string[], turns: ReturnType<typeof siteTurns>) {
+  if (rows.length !== 2 || rows.some(r => r.status !== 'reuse' || r.path || r.transition || r.cuts ||
+      r.provisional || r.access === 'blocked' || !r.cites?.length || !r.cites.every(i => safe[i-1]))) return;
+  const speaker = rows.find(r => r.endpoint === 'speaker');
+  const patch = rows.find(r => r.endpoint === 'data');
+  const network = requirements.filter(v => v.role === 'router');
+  if (!speaker || !patch || speaker.locations !== 2 || speaker.cablesPerLocation !== null ||
+      patch.locations !== 1 || patch.cablesPerLocation !== 1 || network.length !== 1 ||
+      network[0].state !== 'existing' || network[0].quantity !== 1 ||
+      requirements.some(v => /(?:speaker|dataWire)/i.test(v.role) && v.state !== 'existing')) return;
+  const cited = (row: Reading, i: number) => !!row.cites?.includes(i+1);
+  const source = (row: Reading) => {
+    const names = turns.filter(t => safe[t.i]?.includes(row.evidence));
+    if (names.length === 1 && cited(row,names[0].i)) return names[0];
+  };
+  const pair = source(speaker), cord = source(patch);
+  const veto = /\b(?:don't|cannot|can't|no|not|never|won't|if|later|maybe|possibly|seems|might|sometimes|or|instead|probably|example|different|other job|last house)\b/;
+  if (!pair?.client || !cord?.installer || pair.i >= cord.i || veto.test(pair.text) ||
+      !/\b(?:sound|music|audio) (?:out of |from |through )?both\b.*\b(?:wires?|leads?|cables?)\b.*\b(?:already|existing|in place)\b/.test(pair.text) ||
+      !/\bshort (?:network|ethernet|patch) (?:cord|cable|lead)\b.*\bconnected to (?:the |your )?router\?$/.test(cord.text) ||
+      !network[0].cites.includes(cord.i+1)) return;
+  const speakers = turns.slice(Math.max(0,pair.i-5),pair.i).find(t => cited(speaker,t.i) && t.installer &&
+    /\b(?:2 speakers|pair of speakers)\b/.test(t.text) && !veto.test(t.text) &&
+    turns[t.i+1]?.client && cited(speaker,t.i+1) && /^(?:yes|right|correct)\b/.test(turns[t.i+1].text));
+  const connected = turns[cord.i+1], tested = turns[cord.i+2];
+  if (!speakers || !connected?.client || !tested?.client ||
+      ![connected,tested].every(t => cited(patch,t.i) && network[0].cites.includes(t.i+1) && !veto.test(t.text)) ||
+      !/^(?:yes|correct|right)[.!]?$/.test(connected.text) || !/\b(?:used|tested|tried) (?:it|that|the cord)\b.*\b(?:laptop|computer|tester)\b.*\b(?:worked|passed)\b/.test(tested.text)) return;
+  const mutual = turns.filter(t => cited(speaker,t.i) && cited(patch,t.i));
+  if (!mutual.some(t => t.i < cord.i && t.client && !veto.test(t.text) &&
+      (' '+place(t.text)+' ').includes(' '+place(patch.room)+' ') && /\b(?:shelf|cabinet|rack|console)\b/.test(t.text))) return;
+  const hookup = mutual.find(t => t.i > tested.i && t.i <= tested.i+4 && t.installer && !veto.test(t.text) &&
+    /\b(?:we|i)(?:'ll| will)\b.*\b(?:hook|connect|use|reuse)\b.*\b(?:that|the|this) (?:cord|cable|lead)\b.*\bexisting speaker (?:wires|cables|leads)\b/.test(t.text));
+  if (!hookup || !turns.some(t => t.i > hookup.i && cited(speaker,t.i) && t.installer && !veto.test(t.text) &&
+      (' '+place(t.text)+' ').includes(' '+place(speaker.room)+' ') && /\b(?:check|test|verify)\b.*\b(?:playback|audio|music|sound)\b/.test(t.text)) ||
+      !mutual.some(t => t.i > hookup.i && t.client && !veto.test(t.text) &&
+        /\b(?:approve|go ahead|proceed)\b.*\b(?:replace\w*|swap|installation)\b/.test(t.text))) return;
+  if (turns.some(({words:s}) =>
+    /\b(?:cancel|skip|omit|scratch that|defer|hold off|instead|failed|intermittent|bad wire|never mind|not working|didn't work|won't work|doesn't work|damaged|uncertain)\b/.test(s) ||
+    (/\b(?:cords?|cables?|speakers?|wires?|leads?|wiring|network|router|pair|both)\b/.test(s) &&
+      /\b(?:broken|wrong|unplugged|disconnected|don't|not|replace|new|repull|reconnect later|pull|change|swap|remove|install)\b/.test(s)))) return;
+  return [speaker,patch];
+}
+
 // A multi-turn installation needs independent evidence of the count,
 // destination, assignment and approval. The reader supplies candidates,
 // never the authority to install. Raw words can veto even when uncited.
@@ -76,13 +227,9 @@ export function siteConfirmations(
   customer: Set<number>,
 ) {
   if (!requirements.length || !rows.some((r) => r.cites?.length)) return new Map<Reading, { room?: string; endpoint?: 'data' }>();
-  let voice = '';
-  const turns = raw.map((line, i) => {
-    voice = label.exec(line)?.[1] ?? voice;
-    const words = spokenMeasures(line.replace(label, ''));
-    return { i, words, text: safe[i] ? words : '', installer: seller.test(voice), client: buyer.test(voice) };
-  });
+  const turns = siteTurns(safe, raw);
   const verified = evidenceLocations(rows, requirements, turns, safe, customer);
+  for (const row of retainedConnections(rows, requirements, safe, turns) ?? []) verified.set(row, {});
   const atRoom = (r: Reading, role: string) =>
     requirements.filter((v) => v.role === role && normalize(v.room) === normalize(r.room));
   const valid = (ids?: number[]) => ids?.length && ids.every((id) => !!safe[id - 1]);

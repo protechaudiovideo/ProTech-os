@@ -2,7 +2,7 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths } from '@shared/proposals/money';
 import { revokeVisit, tentativeTime } from './crew-visit-budget';
-import { agreedBlocks, spokenTurns } from './crew-blocks';
+import { agreedBlocks, spokenTurns, unconfirmedSplit } from './crew-blocks';
 import { oneDuration } from './crew-duration';
 import { networkFamily } from './prewire';
 import { cleanTranscript } from './design';
@@ -99,7 +99,11 @@ export function reviewCrewTime(
   const cable = tasks.find((t) => t.newRuns && !t.provisionalRuns);
   const access = plan.lines.filter((l) => networkFamily(l) === 'access point' || ap.test(l.name));
   const total = hoursToHundredths(pricedHours);
-  const agreement = agreedBlocks(spokenTurns(source));
+  const turns = spokenTurns(source);
+  const agreement = agreedBlocks(turns);
+  const proposed = !agreement ? unconfirmedSplit(turns) : undefined;
+  if (proposed && proposed.units > total)
+    checks.push({ kind:'total', statedHours:proposed.units/100, comparedHours:total/100, status:'review' });
   if (agreement) {
     const blocks = agreement.blocks.map(b=>{
       const cite = rows[agreement.index].parts.find(s=>s.replace(installer,'')===b.sentence);
@@ -118,7 +122,7 @@ export function reviewCrewTime(
       const key = raw.replace(/^speaker\s*\d+\s*:\s*/, '');
       const cite = ids.get(key)?.pop();
       const hint = cite && pointers.get(cite);
-      if (agreement?.index===i) continue;
+      if (agreement?.index===i || (proposed?.index===i && proposed.units>total)) continue;
       if (!row.seller && !row.unknown) continue;
       const s = raw.replace(/^(?:speaker\s*\d+|installer clarification):\s*/, '').replace(installer, '');
       const time = oneDuration(s);

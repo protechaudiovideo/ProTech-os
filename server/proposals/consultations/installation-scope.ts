@@ -9,7 +9,7 @@ import { zoneScope } from './installation-zone-order';
 import { pairedPanel } from './installation-panel-routing';
 import { networkHandoff } from './installation-network-handoff';
 import { accessPhoneHandoff } from './installation-access-evidence';
-import { siteHandoff } from './installation-site-handoff';
+import { siteHandoff, suppliedCableHandoff } from './installation-site-handoff';
 import { visitHandoff } from './installation-visit-handoff';
 import { confirmedCableDelivery, ownerSuppliedDataCable } from './installation-materials';
 import { verifiedOwnedPlayerVisit } from './owned-setup';
@@ -1738,7 +1738,7 @@ export function installationScope(
   tasks: readonly Task[] = [],
   evidence: readonly Evidence[] = [],
   suggestion = '',
-): void {
+): 'verified-amp-reuse' | undefined {
   const verified = new Map(
     evidence.filter((e) => e.quote && transcript.includes(e.quote)).map((e) => [e.lineKey, e.quote]),
   );
@@ -1785,10 +1785,14 @@ export function installationScope(
       'and test playback on the existing display. No new equipment is included.';
     return;
   }
-  const handoff = visitHandoff(plan, jobs, tasks, transcript, suggestion);
+  const equipmentVisit = visitHandoff(plan, jobs, tasks, transcript, suggestion);
+  const handoff = equipmentVisit ?? suppliedCableHandoff(plan, transcript, tasks);
   if (handoff) {
-    Object.assign(plan, handoff);
-    return;
+    // Route the evidence decision back to the gap review. Only the three
+    // public copy fields belong on the saved plan.
+    const { title, summary, scope } = handoff;
+    Object.assign(plan, { title, summary, scope });
+    return equipmentVisit?.verifiedAmpReuse ? 'verified-amp-reuse' : undefined;
   }
   const delegatedOnly = finishingByOthers(plan.prewire ?? [], tasks) > 0;
   if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) return;

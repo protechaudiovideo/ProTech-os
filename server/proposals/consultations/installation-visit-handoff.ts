@@ -4,6 +4,7 @@ import { agreedBlocks, spokenTurns, type VisitBlocks } from './crew-blocks';
 import type { VisitScope } from './crew-visits';
 import type { Work } from './installation-scope';
 import { verifiedLocation } from './room-evidence';
+import { replacementAmp, replacementReceiver, displayAudio } from './installation-component-handoff';
 
 type Task = {
   task?: string;
@@ -59,9 +60,21 @@ function dialogue(turns: ReturnType<typeof spokenTurns>) {
         );
       return topic.test(decision) && conflict.test(decision);
     });
-  return { says, installer, owner, veto, turns };
+  // Questions are useful only when the other party gives an immediate,
+  // unambiguous answer. Never infer consent from a requirement in the reading.
+  const exchange = (seller: boolean, question: RegExp, reply: RegExp) =>
+    turns.some((t, i) => {
+      const a = turns[i + 1];
+      if (!a || t.seller !== seller || a.seller === seller || !buyer.test(seller ? a.text : t.text)) return false;
+      return (
+        !sensitive.test(t.text + ' ' + a.text) &&
+        question.test(t.text) &&
+        reply.test(a.text.replace(buyer, '').split(/(?<=[.!?;])\s+/)[0])
+      );
+    });
+  return { says, installer, owner, veto, turns, exchange };
 }
-type Dialogue = ReturnType<typeof dialogue>;
+export type Dialogue = ReturnType<typeof dialogue>;
 
 function display(v: Dialogue, visit: VisitBlocks, reading: string): VisitScope | undefined {
   const [crew, setup] = visit.blocks;
@@ -244,7 +257,7 @@ export function visitHandoff(
   tasks: readonly Task[],
   transcript: string,
   suggestion: string,
-): VisitScope | undefined {
+): (VisitScope & { verifiedAmpReuse?: true }) | undefined {
   const [job] = jobs,
     [labor] = plan.labor,
     [task] = tasks,
@@ -267,7 +280,37 @@ export function visitHandoff(
     ) ||
     !job.evidence ||
     !transcript.includes(job.evidence) ||
-    !['mount', 'amp'].includes(job.role) ||
+    !['mount', 'amp', 'receiver'].includes(job.role)
+  )
+    return;
+  const hours = job.line.laborHoursPerUnit;
+  if (!(hours > 0) || !hasMaxDecimals(hours, 3)) return;
+  const turns = spokenTurns(transcript);
+  const reading = lower(suggestion);
+  const v = dialogue(turns);
+  const cited = (quote: string, topic: RegExp) => {
+    const [first, extra] = spokenTurns(quote);
+    return !extra && topic.test(first.text) && v.installer.some((s) => s.includes(first.text));
+  };
+  if (
+    v.owner.some((s) =>
+      /\b(?:i|we)(?:'ll| will| already)? (?:own|have|buy|bring|supply|provide|bought|ordered)\b.{0,32}\b(?:mount|bracket|amp|amplifier|new receiver)\b/.test(
+        s,
+      ),
+    )
+  )
+    return;
+  if (
+    job.role === 'amp' &&
+    !plan.labor.length &&
+    !tasks.length &&
+    /^sonos amp$/i.test(job.line.name) &&
+    cited(job.evidence, /\bsonos amp\b/)
+  ) {
+    const swap = replacementAmp(v, job, plan.prewire ?? [], reading, transcript);
+    return swap && { ...swap, verifiedAmpReuse: true };
+  }
+  if (
     plan.labor.length !== 1 ||
     labor.key !== 'task-crew-total' ||
     labor.hours <= 0 ||
@@ -291,47 +334,40 @@ export function visitHandoff(
     route.cuts ||
     route.transition ||
     route.access === 'blocked' ||
-    (route.cablesPerLocation ?? 1) !== 1
+    ((route.cablesPerLocation ?? 1) !== 1 && !(job.role === 'mount' && route.cablesPerLocation === 2))
   )
     return;
-  const turns = spokenTurns(transcript);
   const visit = agreedBlocks(turns);
-  const hours = job.line.laborHoursPerUnit;
   if (
     !visit ||
-    !(hours > 0) ||
     hours > visit.units / 100 ||
     labor.hours > visit.units / 100 ||
-    !hasMaxDecimals(hours, 3) ||
     !hasMaxDecimals(labor.hours, 2) ||
     laborHundredths(1, hours) / 100 !== task.credit ||
     (visit.units - hoursToHundredths(labor.hours)) / 100 !== task.credit
   )
     return;
-  const reading = lower(suggestion);
-  const v = dialogue(turns);
-  const cited = (quote: string, topic: RegExp) => {
-    const [first, extra] = spokenTurns(quote);
-    return !extra && topic.test(first.text) && v.installer.some((s) => s.includes(first.text));
-  };
   if (
-    v.owner.some((s) =>
-      /\b(?:i|we)(?:'ll| will| already)? (?:own|have|buy|bring|supply|provide|bought|ordered)\b.{0,32}\b(?:mount|bracket|amp|amplifier)\b/.test(
-        s,
-      ),
-    )
+    job.role === 'receiver' &&
+    /\breceiver\b/i.test(job.line.name) &&
+    route.endpoint === 'speaker' &&
+    cited(job.evidence, /\breceiver\b/) &&
+    cited(route.evidence, /\b(?:wires?|leads|cables?)\b/)
   )
-    return;
+    return replacementReceiver(v, visit, reading);
   if (
     job.role === 'mount' &&
     route.endpoint === 'display' &&
     (route.locations ?? 1) === 1 &&
     /\btilt(?:ing)?\b/i.test(job.line.name) &&
     cited(job.evidence, /\btilt(?:ing)?\b/) &&
-    cited(route.evidence, /\b(?:cable|hdmi|lead)\b/) &&
     !/\b(?:full[- ]motion|articulating)\b/i.test(job.line.name)
-  )
-    return display(v, visit, reading);
+  ) {
+    if (visit.blocks.length === 1 && route.status === 'reuse' && (route.cablesPerLocation ?? 2) === 2)
+      return displayAudio(v, visit, route.evidence, reading);
+    if ((route.cablesPerLocation ?? 1) === 1 && cited(route.evidence, /\b(?:cable|hdmi|lead)\b/))
+      return display(v, visit, reading);
+  }
   if (
     job.role === 'amp' &&
     route.endpoint === 'speaker' &&

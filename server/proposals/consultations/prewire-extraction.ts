@@ -3,7 +3,7 @@ import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
 import { pullSchedule, splitPair } from './prewire-schedule';
-import { customerPulls, siteConfirmations } from './prewire-site-confirmation';
+import { agreedOutlets, customerPulls, siteConfirmations } from './prewire-site-confirmation';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
@@ -1237,11 +1237,12 @@ export function verifyPrewire(
   const pairedVisit = routes.length === 1 && splitPair(routes[0], recorded);
   const customer = customerPulls(transcript);
   const site = siteConfirmations(routes, requirements, safe, transcript, customer);
+  const outlets = agreedOutlets(routes, requirements, safe, transcript);
   // Cancelling a previously discussed third cable does not revoke the
   // confirmed pair. Keep every other word for the usual withdrawal checks.
   const cancelled = cancellations(pairedVisit
     ? transcript.map(s => s.replace(/^(?:cancel|skip|omit) (?:the )?(?:third|3rd) (?:one|line|cable|wire)\b/i, ''))
-    : transcript);
+    : outlets?.refusals.size ? transcript.map((s,i) => outlets.refusals.has(i) ? '' : s) : transcript);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -1352,7 +1353,21 @@ export function verifyPrewire(
       }
     }
     if (r.status === 'new' && /\b(?:one|1) (?:wire|cable|drop|run) each[:,]\s/i.test(q)) r.status = 'unknown';
-    if (valid && !revoked && (independent.has(input) || scheduled || pairedVisit)) {
+    if (outlets) {
+      if (outlets.held || !valid || revoked || conditionalLead(transcript, sourceIndex)) {
+        r.status = 'unknown';
+        r.locations = r.cablesPerLocation = null;
+      } else {
+        r.endpoint = 'data';
+        r.status = 'new';
+        r.locations = input.locations;
+        r.cablesPerLocation = input.cablesPerLocation;
+        // Each physical outlet gets its own first pull. A double jack
+        // only shares the pull within its own plate.
+        r.path = '';
+        delete r.provisional;
+      }
+    } else if (valid && !revoked && (independent.has(input) || scheduled || pairedVisit)) {
       r.status = 'new';
       r.locations = input.locations;
       r.cablesPerLocation = input.cablesPerLocation;
@@ -1433,7 +1448,7 @@ export function verifyPrewire(
         ))
     )
       r.path = '';
-    if (bundle?.open && input.access === 'open') {
+    if ((bundle?.open || outlets?.open.has(input)) && input.access === 'open') {
       r.access = 'open';
     } else if (
       !context.some(
@@ -1921,6 +1936,11 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
       }
       continue;
     }
+    // Vacant patch-panel positions are capacity at the common end,
+    // not another pull. Keep any actual pull in the same sentence.
+    const remaining = priced.length && /\b(?:patch )?panel\b/i.test(text)
+      ? text.replace(/\b(?:available|free|open) for (?:the |these |those )?new (?:data |network )?cables\b/gi, '')
+      : text;
     if (
       !matching.length &&
       !/\b(?:you can|one can|could|would|typically|for example|like,? take|take .* out of)\b/i.test(text) &&
@@ -1928,7 +1948,7 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
       !unsafeContext(text) &&
       !nonPull.test(text) &&
       /\b(?:(?:pull(?:ing)?|run(?:ning)?|fish(?:ing)?)\b.{0,40}\b(?:drops?|cables?|lines?|wires?|coax|ethernet|cat ?(?:[5-8]|six))|pre[ -]?wir(?:e|ing)|new (?:network |data )?(?:drops?|cables?|wiring))\b/i.test(
-        text,
+        remaining,
       ) &&
       !/\b(?:already|existing|previously|currently|we used to|was|were|had|has been|ran)\b/i.test(text) &&
       !localLeadRecap(transcript, i)

@@ -431,6 +431,11 @@ agrees, check each block's people and hours. Add the elapsed hours once.
 Multiply within each block only to check staffing. In `proposals_estimate_result`,
 a changing crew has `people: null` at visit level and numeric `blocks` in time order.
 The planned headcount never changes the selected sell rate.
+For an installer assignment without a time commitment, use `staffingEstimate`.
+It reports the assigned people and an estimate of person-hours using current
+work hours. It excludes unbilled buffer time. It never adds a charge, confirms
+a duration or books the team. A clarification can precede approval only when
+the installer restates the work and the client explicitly agrees.
 Compare private `report.timeChecks` to the included hours. A match means the
 amounts agree, without proving the actual job duration. A review flag should
 keep the estimate incomplete. Context alone cannot authorize labor. Compare

@@ -1,5 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
+import { ownerDataMaterials } from './installation-owner-materials';
 import { pairedPanel } from './installation-panel-routing';
 import { dataFittings } from './installation-visit-scope';
 
@@ -11,6 +12,9 @@ export function sourceOutletParts(
   transcript: string,
   tasks: NonNullable<EstimateReport['laborTasks']>,
 ) {
+  // A labor-only offer, including one held for clarification, cannot
+  // authorize a new dealer purchase or another product search.
+  if (ownerDataMaterials(transcript)) return;
   const confirmed = dataFittings(plan, transcript, tasks);
   if (confirmed) holdOutletParts(plan, confirmed);
   else if (tasks.some(t => t.newRuns === 2 && !t.provisionalRuns) && pairedPanel(plan, transcript))

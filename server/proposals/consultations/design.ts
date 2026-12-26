@@ -588,6 +588,19 @@ export function compileDesign(
       return [{ ...r, state: 'unknown' as const, quote: citations[0], text: citations.join(' ') }];
     }
     let text = citations.join(' ');
+    // A client can own bulk stock at the panel without having an
+    // installed feed there. Keep separately evidenced live or previously
+    // pulled cable, including a mixed inventory and reuse discussion.
+    if (
+      r.role === 'dataWire' &&
+      r.state === 'existing' &&
+      r.quantity === null &&
+      /^(?:[^:]{1,30}:\s*)?(?:(?:solid|copper|bulk|plenum|riser|outdoor|shielded|unshielded|utp) )*cat(?:egory)?[ -]?(?:six|[5-8][ea]?)(?: (?:cable|wire|utp))?[.!]?$/i.test(quote.trim()) &&
+      /\b(?:box(?:es)?|cartons?|rolls?|spools?|reels?)\b/i.test(text) &&
+      /\b(?:bought|purchased|ordered|got|providing|suppl(?:y|ied|ying)|use your)\b/i.test(text) &&
+      !/\b(?:existing|installed|pre[ -]?wired|wired|already (?:there|in place|run|pulled)|connected|reuse|keep|live|terminated|working|tested|jacks?|outlets?|drops?|patch(?:ed)?|spare (?:line|wire|feed|cable))\b/i.test(text)
+    )
+      return [];
     // An extractor may cite only the initial purchase. A later, explicit
     // cancellation is independent of the chosen excerpt and preserves wiring.
     if (
