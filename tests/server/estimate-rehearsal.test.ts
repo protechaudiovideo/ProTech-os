@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { os } from '../../server/proposals/os/context';
 import { setProposalsContext } from '../../server/proposals';
+import { ESTIMATE_VERSION } from '../../server/proposals/consultations/estimate-store';
 
 const name = 'proposals_rehearse_estimate';
 const transcript = 'This is an existing home. Install two indoor access points in the Loft.';
@@ -69,12 +70,21 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   const answer = { ...input, readings:[JSON.stringify(reading)] };
   const result = (await call(answer).expect(200)).body.result;
   expect(result).toMatchObject({status:'review', paidRunStarted:false, saved:false, passes:1,
-    report:{ rateCents:29500, customer:null, engineering:{status:'local'}, history:{eligible:0} }});
+    report:{ version:ESTIMATE_VERSION, rateCents:29500, customer:null, engineering:{status:'local'}, history:{eligible:0} }});
   expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:2,room:'Loft',hours:1}));
   expect(result.proposal.schedule.map((s:{basisPoints:number})=>s.basisPoints)).toEqual([5000,4000,1000]);
   expect(result.proposal.plans.filter((p:{recommended:boolean})=>p.recommended)).toHaveLength(1);
   expect(JSON.stringify(result)).not.toMatch(/12345|costCents":12345|laborCostCents/);
   expect((await call(answer).expect(200)).body.result.report.totalCents).toBe(result.report.totalCents);
+  const replacement = {
+    ...reading, requirements:[{ ...reading.requirements[0], cites:[2,3,4], quantity:1, anchor:'Araknis 520 indoor' }],
+  };
+  const retry = { ...input, transcript:'This is an existing home. Araknis 520 indoor. Put the new one up. One replacement in the loft.',
+    readings:[JSON.stringify(replacement)] };
+  const replacementResult = (await call(retry).expect(200)).body.result;
+  expect(replacementResult.proposal.lines).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:1, location:'Loft'}));
+  expect(replacementResult.report.laborTasks).toBeInstanceOf(Array);
+  expect(replacementResult.report.completeness.status).toMatch(/review|incomplete/);
   expect(external).not.toHaveBeenCalled();
   for (const table of ['estimate_runs','opportunities','quotes','clients'])
     expect((await db.execute(sql`select count(*)::int n from proposals.${sql.identifier(table)}`)).rows[0].n).toBe(0);

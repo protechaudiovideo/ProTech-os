@@ -1,7 +1,8 @@
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
-import { bulkWire, plannedRoutes, routeCableType } from './prewire';
+import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './prewire';
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
+import { wiringDestination, wiringHandover } from './installation-wiring-copy';
 
 type Route = ReturnType<typeof plannedRoutes>[number];
 type Task = { task?: string; newRuns?: number; provisionalRuns?: number; basis?: string };
@@ -207,7 +208,7 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   const types = new Map<string, Map<string, number>>();
   for (const r of pulls) {
     const cable = routeCableType(r);
-    const room = location(r.room);
+    const room = location(wiringDestination(r.room));
     const future = /\b(?:future|prewire only|for later|later phase)\b/i.test(r.evidence ?? '');
     const planned = (...roles: Role[]) =>
       !future &&
@@ -237,7 +238,9 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
                       : r.endpoint === 'display' && planned('projector')
                         ? 'projector'
                         : r.endpoint === 'display'
-                          ? forLater('tv', 'display')
+                          ? cable === 'data' && /\bcat[ -]?(?:6|six)\b/i.test(r.evidence ?? '')
+                            ? 'Cat 6'
+                            : forLater('tv', 'display')
                           : r.endpoint === 'touchscreen'
                             ? forLater('touch', 'touchscreen')
                             : cable === 'data'
@@ -270,6 +273,23 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
       'Before the walls close, we’ll photograph the concealed wiring and record measurements so the cable ends can be found later.',
     );
   if (returns) add(heading, 'We’ll return for trim to finish and test the data connections.');
+  if (
+    !record &&
+    pulls.some((r) => routeCableType(r) === 'speaker') &&
+    /\b(?:we|i)(?:'ll| will)\b.{0,38}\b(?:tag|label)\b.{0,65}\b(?:photo|picture)\b.{0,42}\bbefore\b.{0,44}\btrim\b/i.test(
+      transcript.replace(/’/g, "'"),
+    ) &&
+    !/\b(?:no|skip|without|don't take)\b.{0,20}\b(?:photos?|pictures?)\b/i.test(transcript)
+  )
+    add(heading, 'We’ll photograph the labeled speaker wiring before the trim goes on.');
+  if (
+    pulls.some((r) => routeCableType(r) === 'data') &&
+    /\bwe(?:'ll| will) (?:bring|supply|provide) (?:the )?patch (?:cables|cords)\b/i.test(
+      transcript.replace(/’/g, "'"),
+    ) &&
+    !/\b(?:skip|don't need|no new|already have)\b.{0,12}\bpatch (?:cables|cords)\b/i.test(transcript)
+  )
+    add(heading, 'We’ll confirm the patch cord lengths needed to connect the equipment.');
   if (
     returns &&
     /\b(?:our|your|existing|spare) (?:cat ?6 )?(?:patch panel|ports?)\b/i.test(transcript) &&
@@ -708,22 +728,64 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
   return { headline, goals, handsOn };
 }
 
+// Keep the spoken request and the reply adjacent. Questions or a description
+// of what a system can do are not instructions to include that work.
+function acceptedHandoff(source: string) {
+  const turns = source
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\[[\d:]+\]\s*/g, '')
+    .split(/[.!;\n]|(?<=\?)\s+/)
+    .map((s) => s.trim().replace(/^[^:]{1,35}:\s*/, ''))
+    .filter(Boolean);
+  const yes = /^(?:yes|yeah|yep|please|absolutely|sure|i'd like that|sounds good|that works|do that)\b/;
+  const doubt =
+    /\b(?:maybe|might|possibly|eventually|not yet|never mind|next phase|previous|example|hypothetical|cancel|decline|ignore|optional|not now|instead|only if|unless)\b/;
+  return (offer: RegExp, undo: RegExp, requireReply = false) => {
+    const lastReversal = turns.findLastIndex((s) => undo.test(s));
+    return turns.some((s, i) => {
+      if (i <= lastReversal) return false;
+      if (!offer.test(s) || doubt.test(s) || /\b(?:no|not|don't|do not|never|won't|skip|without)\b/.test(s))
+        return false;
+      const next = turns[i + 1] ?? '';
+      if (
+        /^(?:(?:actually|please)[, ]+)?(?:(?:skip|don't do|cancel|forget|scratch|omit) (?:it|that|this)\b|hold off|never mind|no(?: thanks)?$|not now)/.test(
+          next,
+        )
+      )
+        return false;
+      if (!requireReply && !s.includes('?') && !/\b(?:if|could|can we|would you|should we|would like to)\b/.test(s))
+        return true;
+      return yes.test(next) && !doubt.test(next) && !/\?|\b(?:no|but|not|don't|only|if)\b/.test(next);
+    });
+  };
+}
+
 // Include commissioning decisions only alongside equipment in the paid
 // installation. Never copy a sentence, name, credential or price from speech.
 function handoverDetails(rows: Work[], add: Section, service: Service, transcript: string, pendingAudio: boolean) {
   const select = (...roles: Role[]) => choose(rows, ...roles);
   const has = (...roles: Role[]) => !!select(...roles).length;
+  const accepted = acceptedHandoff(transcript);
   const sentences = transcript
     .toLowerCase()
     .replace(/[’‘]/g, "'")
-    .split(/[.!;\n]|\?(?:\s|$)/);
+    .split(/[.!;\n]|(?<=\?)(?:\s|$)/)
+    .filter((s) => !s.includes('?'));
   const agreed = (action: RegExp, withdrawn: RegExp) => {
     let decision = false;
     for (const s of sentences) {
-      if (withdrawn.test(s)) decision = false;
+      if (
+        withdrawn.test(s) ||
+        (action.test(s) &&
+          /\b(?:do not|don't|never|won't|not going to|skip) (?:disable|enable|turn|try|test|switch|change|do|schedule|group|add|install|set up|make|place|move)\b/.test(
+            s,
+          ))
+      )
+        decision = false;
       else if (
         action.test(s) &&
-        !/\b(?:maybe|if we|if you|might|not yet|at my last|hypothetical|example|eventually|next year|ignore|previous project)\b/.test(
+        !/\b(?:maybe|if we|if you|might|not yet|at my last|hypothetical|example|eventually|next year|ignore|previous project|not asking|do not need|don't need|do not want to|don't want to|not planning to)\b/.test(
           s,
         )
       )
@@ -732,6 +794,21 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
     return decision;
   };
   if (has('camera')) {
+    if (
+      accepted(
+        /\b(?:we'll|we will)\b.{0,70}\b(?:check|make sure|adjust|test)\b.{0,60}\bglare\b/,
+        /\b(?:skip|ignore)\b.{0,20}\bglare\b/,
+      )
+    )
+      add('Camera Views', 'We’ll check for glare from nearby lights and adjust the view where needed.');
+    if (
+      service('camera-training') &&
+      accepted(
+        /\bwe(?:'ll| will)\b.{0,55}\bon both (?:your |of your )?phones\b/,
+        /\b(?:one phone|skip the phones|just my phone|no mobile access)\b/,
+      )
+    )
+      add('Camera Views', 'We’ll practice saving a clip on both phones and review how to adjust notifications.');
     if (
       agreed(
         /\b(?:no (?:recording (?:audio|sound|conversations)|camera audio)|(?:do not|don't) (?:want (?:any )?conversations (?:getting )?recorded|record (?:audio|sound|conversations))|(?:disable|turn off) (?:the )?(?:camera )?microphones?)\b/,
@@ -743,10 +820,17 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
       // This is a target, never a promise of retention. Do not promote a
       // default calculator period or an unrelated warranty to a client goal.
       const goals = new Set(
-        sentences.flatMap((s) => {
+        sentences.flatMap((s, i) => {
+          const target =
+            /\b(?:looking to get|aim for|target|want|need)\b/.test(s) &&
+            /\b(?:motion|movement|footage|history|recording|hard drive)\b/.test(
+              sentences.slice(i + 1, i + 4).join(' '),
+            );
           if (
-            !/\b(?:record\w*|history|storage|movement|motion|footage|hard drive|clips)\b/.test(s) ||
-            /\b(?:warranty|ago|example|not|skip|never|don't|used to|at our last|might|instead)\b/.test(s)
+            (!target && !/\b(?:record\w*|history|storage|movement|motion|footage|hard drive|clips)\b/.test(s)) ||
+            /\b(?:warranty|labor|delivery|shipping|returns?|payment|invoice|quote|valid|due|ago|example|not|skip|never|don't|used to|at our last|might|instead)\b/.test(
+              s,
+            )
           )
             return [];
           return [...s.matchAll(/\b(7|14|30|45|60|90|seven|fourteen|thirty|forty[- ]five|sixty|ninety) days\b/g)].map(
@@ -756,6 +840,11 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
       );
       if (
         goals.size === 1 &&
+        !sentences.some((s) =>
+          /\b(?:no motion|skip motion|continuous recording|record continuously|all day recording|24\/7 recording|do not record|don't record video)\b/.test(
+            s,
+          ),
+        ) &&
         /\b(?:motion (?:clips|recording)|days of motion|just if there's movement|let's do motion)\b/.test(
           sentences.join(' '),
         )
@@ -768,6 +857,194 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
         );
     }
   }
+  if (has('ap')) {
+    if (
+      service('cutover') &&
+      accepted(
+        /\b(?:turn|switch) (?:those |the |both )?(?:status |indicator )?lights? off\b|\bdisable (?:the )?(?:access point |wi-fi )?(?:status leds?|indicator lights?)\b/,
+        /\b(?:leave|keep|turn) (?:those |the |both )?(?:status |indicator )?lights? on\b/,
+      )
+    )
+      add('Wi-Fi Coverage', 'We’ll check the access point indicators and switch them off where the hardware allows.');
+    if (
+      service('radio-tuning') &&
+      accepted(
+        /\bkeep the same (?:network |wi-fi )?name\b/,
+        /\b(?:new name|change (?:the )?(?:network |wi-fi )?name)\b/,
+        true,
+      )
+    )
+      add('Wi-Fi Coverage', 'We’ll keep the network name and check that your devices reconnect.');
+    if (
+      has('router') &&
+      !service('segmentation') &&
+      accepted(/\bseparate guest (?:network|one|wi[ -]?fi)\b/, /\b(?:skip|no|drop|remove)\b.{0,24}\bguest\b/, true)
+    )
+      add('Wi-Fi Coverage', 'We’ll set up a separate guest network and show you how to connect a visitor’s device.');
+    if (
+      agreed(
+        /\b(?:change|switch|cut ?over|move|migrate|do)\b.{0,40}\bwi[ -]?fi\b.{0,26}\bafter lunch\b/,
+        /\b(?:before lunch|in the morning instead|no changeover|do not change|don't change)\b/,
+      )
+    )
+      add('Wi-Fi Coverage', 'We’ll schedule the Wi-Fi changeover for after lunch.');
+    if (
+      agreed(
+        /\b(?:try|test|make|place)\b.{0,20}\b(?:video |wi[ -]?fi )?call\b.{0,42}\bdoor (?:shut|closed)\b/,
+        /\b(?:no|skip|cancel|drop)\b.{0,20}\b(?:test |video )?call\b/,
+      )
+    )
+      add('Wi-Fi Coverage', 'With the door closed, we’ll have you try a call from your usual work spot.');
+  }
+  if (
+    has('router') &&
+    sentences.some((s) =>
+      /\bwe(?:'d|'ll| will) (?:leave|keep|reuse) (?:the |your )?(?:existing )?fiber (?:box|terminal)\b/.test(s) &&
+      !/\b(?:maybe|if|might|could|example|never|used to|other project|not sure)\b/.test(s)) &&
+    !sentences.some((s) => /\b(?:new|replace|remove|change|don't keep)\b.{0,20}fiber (?:box|terminal)\b/.test(s))
+  )
+    add('Wiring and Connections', 'We’ll retain your fiber terminal and check the connection to the new router.');
+  if (
+    has('panel') &&
+    has('contact') &&
+    accepted(
+      /\b(?:turn|switch) (?:the |your )?(?:door )?chime on\b|\b(?:enable|test) (?:the )?door chime\b/,
+      /\b(?:no|skip|disable)\b.{0,20}\bchime\b|\bchime off\b/,
+    )
+  )
+    add('Alarm Sensors', 'We’ll demonstrate the door chime while the system is disarmed.');
+  if (has('shade') && service('shade-scenes')) {
+    if (
+      agreed(
+        /\b(?:forget|skip|no|without) (?:the |a )?(?:timer|automatic schedule)\b/,
+        /\b(?:add|enable|set up|include) (?:the |a )?(?:timer|schedule)\b/,
+      )
+    )
+      add('Shade Controls', 'You’ll control the shades on demand. We’ll leave automatic schedules off.');
+    if (
+      accepted(
+        /\b(?:use|using) (?:the |your )?rechargeable motors?\b/,
+        /\b(?:hardwired|line voltage|no rechargeable)\b/,
+      ) &&
+      /\b(?:charging leads?|chargers?)\b.{0,60}\bremote\b/i.test(transcript)
+    )
+      add(
+        'Shade Controls',
+        'We’ll verify the rechargeable motors, charging leads and local remote with the shade supplier before ordering.',
+      );
+    if (
+      accepted(/\bon both (?:your |of your )?phones\b/, /\b(?:one phone|just my phone|no app|skip (?:the )?phone)\b/) &&
+      /\b(?:phone.{0,48}remote|remote.{0,48}phone)\b/i.test(transcript)
+    )
+      add('Shade Controls', 'We’ll try the controls on both phones and check the handheld remote with you.');
+  }
+  if (
+    service('playback') &&
+    has('remote') &&
+    accepted(
+      /\b(?:disc|blu[ -]?ray)\b.{0,70}\b(?:play it|test it|reproduce|try it)\b/,
+      /\b(?:remove|skip|cancel)\b.{0,20}(?:disc|blu[ -]?ray)\b/,
+    )
+  )
+    add(
+      'Testing and Handover',
+      'We’ll use a disc that has given you trouble to check playback and sound through your existing speakers.',
+    );
+  if (
+    service('audio-routing') &&
+    accepted(
+      /\bset (?:a |the )?(?:volume )?limit\b.{0,30}\b(?:app|volume)\b/,
+      /\b(?:skip|no|forget|remove) (?:the |a )?(?:volume )?limit\b/,
+      true,
+    )
+  )
+    add('Music Playback', 'We’ll set a volume limit with you in the app.');
+  if (
+    service('burial') &&
+    accepted(
+      /\b(?:put|putting|replace|restore)\b.{0,42}\bmulch\b/,
+      /\b(?:skip|no new|by others|landscaper handles)\b.{0,25}\bmulch\b/,
+    )
+  )
+    add('Wiring and Connections', 'We’ll put the soil and mulch back over the finished cable route.');
+  if (
+    has('tv') &&
+    match(select('amp'), /Sonos Amp/i) &&
+    accepted(
+      /\bvolume\b.{0,30}\b(?:television|tv) remote\b.{0,50}\bsonos\b/,
+      /\b(?:skip|no|instead of) (?:the )?(?:tv|television) remote\b/,
+    )
+  )
+    add(
+      'Testing and Handover',
+      'We’ll test the TV remote with the Sonos amplifier and show you how to adjust the TV sound.',
+    );
+  if (
+    has('tv') &&
+    service('relocation') &&
+    accepted(/\b(?:we'll|we will)\b.{0,36}\bwi[ -]?fi\b.{0,38}\byoutube\b/, /\b(?:skip|no|without) (?:the )?youtube\b/)
+  )
+    add('Moving Your TV', 'We’ll connect the relocated TV to Wi-Fi and test YouTube using its own speakers.');
+  if (
+    has('panel', 'mount') &&
+    sentences.some((s) =>
+      /\b(?:open (?:up|anything|the wall)|holes? in the walls?|wall openings?)\b.{0,68}\b(?:we'll|we will) (?:show you where|check with you|ask you) first\b/.test(
+        s,
+      ),
+    )
+  )
+    add('Before Installation', 'We’ll show you where we need access and get your approval before opening a wall.');
+  if (
+    has('panel', 'mount') &&
+    sentences.some((s) =>
+      /\b(?:paint|paint it)\b.{0,44}\byou(?:'d| are|'re| will|'ll) (?:take care of|doing|handle) that part\b/.test(s),
+    ) &&
+    !/\b(?:protech|we)(?:'ll| will| can)? (?:repair|patch|repaint|paint)\b/i.test(transcript.replace(/’/g, "'"))
+  )
+    add('Before Installation', 'You’ll handle any wall repairs and painting after installation.');
+  if (
+    has('mount') &&
+    /\byour electrician\b/i.test(transcript) &&
+    sentences.some((s) => /\boutlet (?:has to|needs to) move\b.{0,45}\bmy (?:guy|electrician)\b/.test(s))
+  )
+    add(
+      'Before Installation',
+      'We’ll review outlet locations with you first. Any outlet changes are for your electrician.',
+    );
+  if (
+    service('relocation') &&
+    accepted(
+      /\b(?:moving|move) (?:the |your )?mirror\b.{0,82}\bout of the way\b/,
+      /\b(?:leave|keep) (?:the |your )?mirror\b/,
+      true,
+    )
+  )
+    add('Before Installation', 'Please clear the mounting area and move the mirror before our visit.');
+  if (
+    has('speaker') &&
+    accepted(
+      /\b(?:get|send|give|deliver)\b.{0,32}\b(?:speaker covers|speaker grilles)\b.{0,18}\bpainter\b/,
+      /\b(?:skip|cancel|no|without)\b.{0,24}\b(?:paint|painter)\b/,
+    )
+  )
+    add(
+      'Before Installation',
+      'We’ll coordinate delivery of the speaker grilles to your painter before final fitting.',
+    );
+  if (
+    has('bar') &&
+    match(select('amp'), /Sonos Amp/i) &&
+    !pendingAudio &&
+    accepted(
+      /\b(?:can group|group together|group the music)\b.{0,65}\b(?:music|kitchen|speakers|rooms)\b/,
+      /\b(?:no grouping|do not group|don't group|skip grouping|keep (?:the )?rooms separate)\b/,
+    ) &&
+    /\b(?:control|adjust)\b.{0,36}\bvolumes? together\b/i.test(transcript)
+  )
+    add(
+      'Music Playback',
+      'We’ll show you how to group the soundbar, amplified speakers and compatible existing rooms for music, then adjust each room’s volume separately.',
+    );
   if (
     has('router') &&
     service('segmentation') &&
@@ -780,11 +1057,15 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   if (
     has('router', 'switch') &&
     service('pos') &&
-    agreed(/\b(?:wait|hold off|after).{0,75}\bshipments?\b/, /\b(?:before shipping|no need to wait)\b/)
+    sentences.some((s) => /\b(?:wait|hold off)\b.{0,45}\b(?:till|until|after)\b.{0,45}\bshipments?\b/.test(s)) &&
+    !sentences.some((s) =>
+      /\b(?:before shipping|no need to wait|don't wait|do not wait|never mind|not necessary to wait)\b/.test(s),
+    ) &&
+    sentences.some((s) => /\b(?:check|test|verify)\b.{0,40}\bregisters?\b.{0,20}\bbefore (?:we )?(?:re)?open\b/.test(s))
   )
     add(
       'Network Changeover',
-      'We’ll keep the current connections in place during shipping, then change over and check the registers with your staff before reopening.',
+      'We’ll coordinate the changeover with your team so shipping can finish first and the registers can be checked before you reopen.',
     );
   if (
     has('motion') &&
@@ -959,9 +1240,16 @@ export function installationScope(
   if (wiringOnly) {
     headline.push('Structured Wiring');
     goals.push('prepare the wiring now so you can add equipment later');
+    const details = plan.prewire?.some((r) => r.status === 'new' && r.locations && r.cablesPerLocation)
+      ? wiringHandover(transcript)
+      : [];
+    for (const text of details) add('Wiring Handover', text);
     add(
       'Wiring Handover',
-      'We’ll walk through the labels and test results with you. This phase covers wiring and connections only. Equipment setup is separate.',
+      (details.some((s) => s.includes('test result'))
+        ? ''
+        : 'We’ll walk through the labels and test results with you. ') +
+        'This phase covers wiring and connections only. Equipment setup is separate.',
     );
   } else if (handsOn.length) {
     const alarm = handsOn.indexOf('arm and disarm the alarm');
@@ -1015,4 +1303,29 @@ export function installationScope(
   if (plan.summary.length > 950)
     plan.summary = 'ProTech Audio & Video will complete the work described below by location.';
   plan.scope = scope;
+  // The labor record retains the full calculation and internal review
+  // instructions. Express data runs as a subset of the overall allowance
+  // in customer copy. Never rewrite manually authored assumptions.
+  if (provisional && Number(provisional[1]) === budget) {
+    plan.assumptions = plan.assumptions.flatMap((note) => {
+      const data =
+        /^Preliminary data wiring covers (\d+) runs\. Confirm pathways, measured cable lengths and trade responsibilities before installation\.$/.exec(
+          note,
+        );
+      if (data && Number(data[1]) > 0 && Number(data[1]) <= budget) {
+        if (Number(data[1]) === budget) return [];
+        return ['The cable total includes ' + counted(Number(data[1]), 'data run') + '.'];
+      }
+      const shade = /( The wiring estimate includes (\d+) dedicated shade runs\..+)$/.exec(note);
+      const shades = Number(shade?.[2] ?? 0);
+      const inferred = note === wiringAssumption(budget, true, shades);
+      if (inferred || note === wiringAssumption(budget, false, shades)) {
+        const terms = inferred
+          ? 'Where wiring is missing, we’ve allowed for one new cable per network device unless specified otherwise. We’ll check the routes, lengths and who supplies each cable. Reusable wiring may reduce the cost.'
+          : 'We’ve allowed for shared paths where several cables run together. We’ll confirm lengths, routes and who supplies each cable before installation.';
+        return [terms + (shade?.[1] ?? '')];
+      }
+      return [note];
+    });
+  }
 }

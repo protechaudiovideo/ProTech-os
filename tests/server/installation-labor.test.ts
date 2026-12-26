@@ -361,6 +361,95 @@ describe('agreed service work separate from catalog installation', () => {
   });
 });
 
+describe('independent wording for the same verified tasks', () => {
+  it('keeps an indoor radio change and roaming walk independent of unrelated wireless exclusions', () => {
+    const p = quote(line('Wireless access point'));
+    const text = 'We will turn off the wireless part of the router. We will walk between rooms with streaming audio.';
+    const scope =
+      'Disable just the router’s Wi-Fi. Walk between rooms while streaming to check roaming. Ongoing Wi-Fi service is excluded. No outdoor Wi-Fi.';
+    const result = (spoken: string) => installationLabor(p, spoken, scope).map((t) => t.key);
+    expect(result(text)).toEqual(['cutover', 'roaming']);
+    expect(result(text + ' Skip the cutover.')).toEqual(['roaming']);
+    expect(result(text + ' Do not test roaming.')).toEqual(['cutover']);
+    expect(result('We will install an access point.')).toEqual([]);
+    expect(installationLabor(p, text, 'Walk between rooms to check the finish.')).toEqual([]);
+  });
+
+  it('requires a verified same-room panel lead before treating an access check as provisional routing', () => {
+    const p = quote(line('Alarm panel', 2.5));
+    const scope = 'Install the alarm panel. Check the power source and wall route before installation.';
+    const text = 'We will check that we can get the small power wire up the wall.';
+    const pending: PrewireRoute = { ...route, endpoint: 'other', status: 'unknown', access: 'unknown', evidence: text };
+    const services = (spoken = text, work = scope) => installationLabor(p, spoken, work);
+    expect(services()).toEqual([]);
+    p.prewire = [pending];
+    expect(services()).toMatchObject([{ key: 'panel-lead', target: 0.5 }]);
+    expect(
+      services(text, 'Install the alarm panel. Check the wall first and, if accessible, run the panel power wire.'),
+    ).toHaveLength(1);
+    expect(services(text, 'Check the wall first and, if approved, run the panel power wire.')).toEqual([]);
+    expect(services(text, 'Install a TV. Check the power source and wall route first.')).toEqual([]);
+    expect(services(text + ' The electrician will run the power wire.')).toEqual([]);
+    expect(services(text + ' Stop. No panel power lead.')).toEqual([]);
+    for (const patch of [
+      { room: 'Other' },
+      { status: 'others' as const },
+      { access: 'blocked' as const },
+      { evidence: 'Pull the power cable.' },
+    ]) {
+      p.prewire = [{ ...pending, ...patch }];
+      expect(services()).toEqual([]);
+    }
+  });
+
+  it('requires user practice and explicit grouped actions, not a generic phone or panel setup', () => {
+    const p = quote(line('Control4 shade driver'), line('Motorized shade'), line('Alarm panel'));
+    const scope =
+      'Set up phone controls to lower all shades and raise them together. Demonstrate Stay with the doors protected and Away with motion sensing.';
+    const text =
+      'Press one button that raises both. We will set up with you so in Stay you can move and outside arm Away.';
+    expect(installationLabor(p, text, scope).map((t) => t.key)).toEqual(['shade-scenes', 'alarm-training']);
+    expect(installationLabor(p, text, 'Set up phone controls. Test motion in Away mode.')).toEqual([]);
+    expect(installationLabor(p, text + ' Skip training and group buttons.', scope)).toEqual([]);
+  });
+
+  it('covers a dealer access request, a reproducible disc fault and attended control practice only with corroboration', () => {
+    const p = quote(line('Control4 universal remote'));
+    const scope =
+      'Request dealer release. Test the disc that drops the picture. With both owners present, demonstrate room selection and source changes.';
+    const spoken =
+      'We want to take over the system. I will leave the disc so you can play it. We will go through it with you.';
+    expect(installationLabor(p, spoken, scope).map((t) => t.key)).toEqual(['transfer', 'playback', 'control-training']);
+    expect(installationLabor(p, 'We will set up a new remote.', scope)).toEqual([]);
+    expect(installationLabor(p, spoken, 'Request the invoice. Test a new disc. Explain the remote.')).toEqual([]);
+  });
+
+  it('requires an isolation agreement or commitment before pricing provider coordination', () => {
+    const p = quote(line('Network router'));
+    const scope = 'Coordinate payment isolation with the payment provider.';
+    const offer = 'We can keep payments separate.';
+    expect(installationLabor(p, offer, scope)).toEqual([]);
+    expect(installationLabor(p, offer + ' Yes.', scope).map((t) => t.key)).toEqual(['segmentation']);
+    expect(installationLabor(p, offer + ' Yes. The provider will handle isolation.', scope)).toEqual([]);
+    expect(installationLabor(p, offer + ' Yes. Skip payment isolation.', scope)).toEqual([]);
+  });
+
+  it('holds licensed simulator setup and live testing without assuming more hours or equipment', () => {
+    const p = quote(line('Golf simulator computer', 0.17));
+    const scope = 'Install the simulator software and check sensor tracking with the owner.';
+    const spoken = 'Put my golf software on that computer and let me hit some balls.';
+    estimateLabor(p, history, spoken, scope);
+    expect(p.openQuestions.join(' ')).toMatch(/licensed simulator software/);
+    expect(p.finished).toBe(false);
+    expect(p.lines.map((l) => l.laborHoursPerUnit)).toEqual([0.17]);
+    expect(keys(p)).toEqual([]);
+    const holds: string[] = [];
+    installationLabor(p, spoken + ' I will install the software myself.', scope, [], (q) => holds.push(q));
+    installationLabor(quote(line('Projector')), spoken, scope, [], (q) => holds.push(q));
+    expect(holds).toEqual([]);
+  });
+});
+
 describe('labor follows the affected equipment and room', () => {
   it('adds measured records only for explicitly counted concealed positions outside the prewire records allowance', () => {
     const p = quote(line('Wi-Fi access point'));
@@ -375,6 +464,11 @@ describe('labor follows the affected equipment and room', () => {
     const tasks = (speech: string, basis = counted, work = scope) =>
       installationLabor(p, speech, work, [], undefined, basis);
     expect(tasks(promised)).toMatchObject([{ key: 'concealed-records', target: 0.3 }]);
+    p.prewire[0].evidence = promised;
+    expect(tasks(promised)).toMatchObject([{ key: 'concealed-records', target: 0.3 }]);
+    p.prewire[0].evidence = promised + ' Skip those records.';
+    expect(tasks(promised)).toEqual([]);
+    p.prewire[0].evidence = evidence;
     expect(tasks(promised, counted + ' Allow 0.3 crew h for measured location records and photos.')).toEqual([]);
     expect(tasks(promised + ' The owner will take pictures.')).toEqual([]);
     expect(tasks('Homeowner: ' + promised)).toEqual([]);
@@ -394,6 +488,7 @@ describe('labor follows the affected equipment and room', () => {
     for (const scope of [
       'Walk the home to check coverage and adjust the access points.',
       'Check roaming through the house and courtyard.',
+      'Adjust the access points and walk through the house to check roaming and coverage.',
     ]) {
       expect(installationLabor(p, spoken, scope)).toMatchObject([{ key: 'roaming', target: 0.5 }]);
       expect(installationLabor(p, spoken + ' Skip the roaming test.', scope)).toEqual([]);

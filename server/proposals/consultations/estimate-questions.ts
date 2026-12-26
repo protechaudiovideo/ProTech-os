@@ -105,10 +105,56 @@ function decisionText(text: string) {
   return [question, ...keep].join(' ');
 }
 
+// A second pass can rephrase a request for the same site visit. Normalize
+// only the scheduling language. A different location, deadline, price or
+// restriction still generates a separate decision.
+function siteRequest(q: string) {
+  if (money.test(q)) return q;
+  const [lead, ...tail] = q.split(/(?<=\?)\s+/);
+  if (consent.test(lead)) return q;
+  if (/\b(?:sprinklers?|irrigation|utilities|gas lines?)\b/i.test(lead))
+    return q.replace(/\bbe flagged for (?=(?:the |a )?(?:cable|trench|conduit) route\b)/i, 'be marked for ');
+  const framing =
+    /^When will (?:the builder release the framing|framing be available) (before (?:insulation|drywall|wall closure))(?: and allow a return for finishing|,? and when can we return for trim and testing)\?$/i.exec(
+      lead,
+    );
+  if (framing) {
+    return [
+      'When can the builder release the framing ' + framing[1] + ' and allow a return for trim and testing?',
+      ...tail,
+    ].join(' ');
+  }
+  const plans =
+    /^(Can we get (?:the )?(?:revised )?(?:scaled )?)floor (?:plans?, reflected ceiling plan|and ceiling plans) and (?:the )?([^?]+? date) to (.+) before (rough-in|framing|drywall)\?$/i.exec(
+      lead,
+    );
+  if (plans) {
+    const action = plans[3];
+    return [
+      plans[1] + 'floor and ceiling plans and the ' + plans[2] + ' before ' + plans[4] + '?',
+      (/reflected ceiling/i.test(lead) ? 'Include the reflected ceiling plan. ' : '') +
+        action[0].toUpperCase() +
+        action.slice(1) +
+        '.',
+      ...tail,
+    ].join(' ');
+  }
+  return q;
+}
+
 // A correction can repeat the same access question with an additional
 // requirement. Retain distinct conditions on both passes.
 function mergeDecisions(decisions: Set<string>, entry: Set<string>) {
-  const requests = [...decisions, ...entry];
+  const originals = [...decisions, ...entry];
+  const rewritten = originals.map(siteRequest);
+  const wordings = new Map<string, Set<string>>();
+  const topic = (q: string) => q.split('?')[0];
+  for (const [i, q] of rewritten.entries()) {
+    const variants = wordings.get(topic(q)) ?? new Set<string>();
+    variants.add(topic(originals[i]));
+    wordings.set(topic(q), variants);
+  }
+  const requests = rewritten.map((q, i) => (wordings.get(topic(q))!.size > 1 ? q : originals[i]));
   const grouped = new Map<string, Set<string>>();
   for (const q of requests) {
     // A site sample and a physical clearance check are one decision when
@@ -138,9 +184,60 @@ function mergeDecisions(decisions: Set<string>, entry: Set<string>) {
     grouped.set(question, details);
   }
   return [...grouped].flatMap(([question, details]) => {
+    if (details.size > 1) {
+      for (const note of details) {
+        if (
+          note.startsWith('Confirm locations and measure ') &&
+          [...details].some((d) => /Confirm the [^.]+ locations\./.test(d))
+        ) {
+          details.delete(note);
+          details.add(note.replace(/^Confirm locations and measure /, 'Measure '));
+        }
+        const supplied = /^Confirm the builder's (.+) before pulling\.$/.exec(note);
+        if (supplied && details.has('Confirm the approved ' + supplied[1] + '.')) {
+          details.delete(note);
+          details.delete('Confirm the approved ' + supplied[1] + '.');
+          details.add('Confirm the builder’s approved ' + supplied[1] + ' before pulling.');
+        }
+      }
+    }
     const together = [question, ...details].join(' ');
-    return together.length <= 240 || details.size < 2 ? [together] : [...details].map((s) => question + ' ' + s);
+    return together.length <= 300 || details.size < 2 ? [together] : [...details].map((s) => question + ' ' + s);
   });
+}
+
+// A pending search can refer to items already on the estimate in a bulk
+// unit. Prompt a comparison, never assume equivalence or clear the hold.
+function possibleOverlap(report: EstimateReport, pending: Set<string>) {
+  const compare = new Set<string>();
+  for (const request of pending) {
+    const jacks = /\bcat[ -]?6\b/i.test(request) && /\bjacks?\b/i.test(request);
+    const gauge = /\b(1[246]\/[24])\b/.exec(request)?.[1];
+    const burial = gauge && /\bdirect[ -]burial\b/i.test(request) && /\bspeaker\b/i.test(request);
+    if (!jacks && !burial) continue;
+    for (const item of report.items) {
+      if (!(item.equipmentCents > 0 && item.quantity > 0)) continue;
+      if (
+        jacks &&
+        /\bcat[ -]?6\b/i.test(item.name) &&
+        /\bjacks?\b/i.test(item.name) &&
+        /\b\d+[ -]pack\b/i.test(item.name)
+      )
+        compare.add('jack pack');
+      if (
+        burial &&
+        gauge &&
+        /\b(1[246]\/[24])\b/.exec(item.name)?.[1] === gauge &&
+        /\bdirect[ -]burial\b/i.test(item.name) &&
+        /\bspeaker\b/i.test(item.name) &&
+        /\b(?:roll|spool|\d+ (?:ft|feet))\b/i.test(item.name)
+      )
+        compare.add('speaker wire roll');
+    }
+  }
+  return compare.size
+    ? 'Check the type and quantity in the priced ' + list.format(compare) + ' before adding materials.'
+    : '';
 }
 
 // Group short repeated findings, breaking only between complete issues.
@@ -193,8 +290,23 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   let engineering = report.engineering.status !== 'completed';
   let unpriced = false;
   let detail = false;
+  const laborOnly = 'Labor only. Confirm who supplies equipment and materials before quoting.';
+  const noEquipment =
+    'No selected equipment — No active proposal lines to compare. Save the intended equipment or confirm the existing system.';
+  const wireOnly =
+    !plan.lines.length &&
+    report.hours > 0 &&
+    !!completeness?.wiring?.runs &&
+    review.has(laborOnly) &&
+    warnings.has(noEquipment);
 
   for (const q of warnings) {
+    if (wireOnly && q === noEquipment) {
+      result.add(
+        'Critical · Labor only. Confirm who supplies materials for the wiring, add missing items and verify the existing equipment.',
+      );
+      continue;
+    }
     const topic = recurringWarning(q);
     if (topic) criticalTopics.add(topic);
     else result.add('Critical · ' + q);
@@ -209,6 +321,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     const text = raw.replace(critical, '').trim();
     if (!text || warnings.has(text)) continue;
     const q = text.replace(design, '');
+    if (wireOnly && q === laborOnly) continue;
     if (labor.test(q) && !holds.has(raw) && !routine.test(q)) {
       beforePresenting.add(/\b(?:owner|client|customer)\b/i.test(q) ? 'labor on client equipment' : 'labor coverage');
     }
@@ -253,6 +366,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       detail = true;
     } else if (
       money.test(q) ||
+      /\b(?:bill cut cable|billing unit|before charging for)\b/i.test(q) ||
       consent.test(q) ||
       /^(?:Missing (?:equipment|products?)|No verified items|Labor only)\b/i.test(q)
     ) {
@@ -287,6 +401,8 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   }
 
   const products: string[] = [];
+  const overlap = possibleOverlap(report, pending);
+  if (overlap) products.push(overlap);
   if (pending.size)
     products.push(
       outstandingAmplification(plan)

@@ -626,6 +626,24 @@ function existingFinish(routes: Route[], transcript: string) {
   };
 }
 
+export function wiringAssumption(provisional: number, inferredNetwork: boolean, shadeRuns: number) {
+  const shadeAssumption = shadeRuns
+    ? ' The wiring estimate includes ' +
+      shadeRuns +
+      ' dedicated shade runs. Confirm locations and cable type with the shade installer.'
+    : '';
+  return (
+    'Provisional wiring allowance for ' +
+    provisional +
+    ' cable' +
+    (provisional === 1 ? '' : 's') +
+    (inferredNetwork
+      ? '. This assumes one new cable per uncovered wired network device unless a different count was specified. Verify access, cable counts and who supplies each run before approval. Existing or separately provided wiring may reduce this allowance.'
+      : '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.') +
+    shadeAssumption
+  );
+}
+
 export function prewireAllowance(
   plan: DraftPlan,
   history: EstimateHistory,
@@ -831,20 +849,7 @@ export function prewireAllowance(
     basis += ' Excavation and restoration need a separate labor review. Avoid charging twice for the cable pull.';
   }
   if (provisional) {
-    const shadeAssumption = shadeRuns
-      ? ' The wiring estimate includes ' +
-        shadeRuns +
-        ' dedicated shade runs. Confirm locations and cable type with the shade installer.'
-      : '';
-    const assumption =
-      'Provisional wiring allowance for ' +
-      provisional +
-      ' cable' +
-      (provisional === 1 ? '' : 's') +
-      (inferredNetwork
-        ? '. This assumes one new cable per uncovered wired network device unless a different count was specified. Verify access, cable counts and who supplies each run before approval. Existing or separately provided wiring may reduce this allowance.'
-        : '. For confirmed pulls with incomplete counts, allow one shared path per destination group or one cable per explicitly requested wired location. Confirm routes and quantities before presentation.') +
-      shadeAssumption;
+    const assumption = wiringAssumption(provisional, inferredNetwork, shadeRuns);
     basis += ' ' + assumption;
     if (!plan.assumptions.includes(assumption)) plan.assumptions.push(assumption);
   }

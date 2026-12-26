@@ -686,14 +686,26 @@ function walkthrough(
   )
     return priced();
   const next = transcript.slice(end + 1, end + 9);
+  // A powered sub's signal lead is a separate run to the receiver. A
+  // speaker label on this row must not consume the passive speaker count
+  // in the same room. Require a local commitment and the sub count.
   if (
-    input.endpoint === 'other' &&
+    (input.endpoint === 'other' || input.endpoint === 'speaker') &&
     /\b(?:separate|dedicated) (?:line|cable|run) to each\b/i.test(first) &&
     /\breceiver\b/i.test(first) &&
-    [...proof, ...next].some(approved) &&
-    [...proof, ...next].some((s) => /\b(?:two|both) (?:those |the )?(?:subs|subwoofers)\b/i.test(s) && !reject(s))
+    !/\?|\b(?:speakers?|if|unless|maybe|might|could|instead)\b/i.test(first) &&
+    (approved(first) ||
+      next.slice(0, 4).some((s) => approved(s) && /\b(?:do that|those (?:runs|cables|lines)|subs|subwoofers)\b/i.test(s))) &&
+    [...near, ...next].some(
+      (s) => /\b(?:two|both) (?:those |the )?(?:subs|subwoofers)\b/i.test(s) && !reject(s) && !uncertainWork.test(s),
+    ) &&
+    !next.some(
+      (s) =>
+        /\b(?:subs?|subwoofers?|those (?:lines|runs|cables))\b/i.test(s) &&
+        (reject(s) || /\b(?:no|one instead|only one|wireless)\b/i.test(s)),
+    )
   )
-    return priced(2, 1);
+    return { ...priced(2, 1), endpoint: 'other' as const };
   if (
     input.endpoint === 'display' &&
     /\b(?:a|one|1) (?:[\w -]+ (?:foot|ft) )?in[ -]wall hdmi\b/i.test(first) &&
@@ -963,6 +975,15 @@ function unsafeContext(s: string) {
     (byOthers.test(s) && !/\b(?:we|protech) (?:will |can )?(?:pull|run|add|fish|pre[ -]?wire)\b/i.test(s))
   );
 }
+// Some readers include a wiring legend in a destination. "Wire" cannot
+// establish which room is being discussed in a later phase. Keep the
+// original label for material selection and explicit scope withdrawals.
+const wireSuffix = new RegExp(
+  '\\s+[-–—]\\s+(?:' +
+    gauge +
+    '|cat ?[5-8][ae]?)?\\s*(?:(?:speaker|alarm|contact|data|network|shade) )?(?:wires?|cables?|runs?|drops?)$',
+  'i',
+);
 function cancellations(transcript: string[]) {
   const spoken = transcript.map(speech);
   const last = spoken.findLastIndex((s) =>
@@ -973,25 +994,27 @@ function cancellations(transcript: string[]) {
   // A specific late reversal can follow a lengthy discussion in other rooms.
   // Only carry it back to the same named work, not every earlier drop.
   const changes = spoken.flatMap((text, at) => {
-    if (
-      uncertainWork.test(text) ||
-      !wiring.test(text) ||
-      !(
-        withdrawal.test(text) ||
-        byOthers.test(text) ||
-        deferred.test(text) ||
-        /\b(?:cancel|omit|skip|defer|reuse|drop the)\b/i.test(text)
-      )
-    )
-      return [];
-    return [{ text, at, room: spokenRoom(text), kind: endpoint(text) }];
+    if (uncertainWork.test(text) || !wiring.test(text)) return [];
+    const explicit =
+      withdrawal.test(text) || byOthers.test(text) || /\b(?:cancel|omit|skip|defer|reuse|drop the)\b/i.test(text);
+    if (!explicit && !deferred.test(text)) return [];
+    const namesCable =
+      /\b(?:that|those|this|these|the|all|speaker|alarm|contact|data|network|shade|cat ?6) (?:wires?|cables?|wiring|drops?|runs?)\b/i.test(
+        text,
+      );
+    return [{ text, at, room: spokenRoom(text), kind: endpoint(text), explicit: explicit || namesCable }];
   });
   return (index: number, room = '') =>
     index < last ||
     changes.some((change) => {
       if (change.at <= index) return false;
       const location = room || spokenRoom(spoken[index]);
-      if (!location || !(change.room ? sameRoom(location, change.room) : overlaps(location, change.text))) return false;
+      if (!location) return false;
+      const destination = location.replace(wireSuffix, '');
+      if (change.room) {
+        if (!sameRoom(destination.replace(/ (?:ceiling|wall)$/i, ''), change.room) && !sameRoom(location, change.room))
+          return false;
+      } else if (!overlaps(change.explicit ? location : destination, change.text)) return false;
       const kind = endpoint(spoken[index]);
       return change.kind === kind || change.kind === 'other' || kind === 'other';
     }) ||

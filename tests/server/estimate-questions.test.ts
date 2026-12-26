@@ -215,3 +215,84 @@ it('breaks long critical summaries only between complete warnings and retains ev
   expect(lines.every((s) => s.length <= 200)).toBe(true);
   for (const system of systems) expect(lines.some((s) => s.includes(system + ' (6+ requested, 2 listed)'))).toBe(true);
 });
+
+it('merges equivalent site visits and keeps the approved route and timing constraints', () => {
+  const { plan, report } = fixture();
+  const a =
+    'When will the builder release the framing before drywall and allow a return for finishing? Confirm the approved pathway and access to the cabinet.';
+  const b =
+    "When will framing be available before drywall, and when can we return for trim and testing? Confirm the builder's pathway and access to the cabinet before pulling.";
+  const c = b.replace('drywall', 'insulation');
+  expect(ownerConfirmations(plan, report, [a])).toEqual([a]);
+  const merged = ownerConfirmations(plan, report, [a, b, c]);
+  expect(merged).toHaveLength(2);
+  expect(merged.join(' ')).toMatch(
+    /before drywall.*trim and testing.*approved pathway and access to the cabinet before pulling/,
+  );
+  expect(merged).toContain(c);
+});
+
+it('combines matching plan requests without losing measurements, design details or separate dates', () => {
+  const { plan, report } = fixture();
+  const a =
+    'Can we get the scaled floor plans, reflected ceiling plan and hallway closing date to confirm the cabinet locations before rough-in?';
+  const b =
+    'Can we get the scaled floor and ceiling plans and the hallway closing date to confirm locations and measure the 8 cable routes before rough-in?';
+  const c = b.replace('hallway', 'kitchen');
+  const merged = ownerConfirmations(plan, report, [a, b, c]);
+  expect(merged).toHaveLength(2);
+  expect(merged).toContain(c);
+  expect(merged[0]).toMatch(/hallway closing date.*reflected ceiling plan.*cabinet locations.*8 cable routes/);
+});
+
+it('recognizes marking synonyms only for the same route and leaves changed access conditions intact', () => {
+  const { plan, report } = fixture();
+  const q = 'When will the utilities be flagged for the trench route?';
+  const later = q + ' Verify the $150 after-hours surcharge before booking.';
+  const summary = ownerConfirmations(plan, report, [q, q.replace('flagged', 'marked'), later]);
+  expect(summary.join(' ')).toContain('$150');
+  expect(summary.filter((s) => s.includes('trench route'))).toHaveLength(2);
+  expect(summary.join(' ')).toContain('before booking');
+});
+
+it('highlights potential bulk duplicates without matching unverified models or clearing their holds', () => {
+  const { plan, report } = fixture();
+  const item = { room: 'Utility', sku: 'pack', quantity: 1, hours: 0, equipmentCents: 100, evidence: 'private' };
+  report.items = [
+    { ...item, name: 'Cat 6 Jacks (White, 10-Pack)' },
+    { ...item, name: '14/2 Direct Burial Speaker Wire (250 ft)' },
+  ];
+  report.pendingProducts = ['Cat 6 jack', '12/2 direct burial speaker wire'].map((name) => ({
+    name,
+    query: name,
+    status: 'needs_match',
+  }));
+  const before = structuredClone(report);
+  const first = ownerConfirmations(plan, report, []).join(' ');
+  expect(first).toContain('priced jack pack');
+  expect(first).not.toMatch(/speaker wire roll|private/);
+  expect(first).toContain('availability and price');
+  expect(report).toEqual(before);
+  report.items[1].name = '12/2 Direct-Burial Speaker Wire (250 ft)';
+  report.items[0].equipmentCents = 0;
+  const second = ownerConfirmations(plan, report, []).join(' ');
+  expect(second).toContain('priced speaker wire roll');
+  expect(second).not.toContain('jack pack');
+});
+
+it('explains missing wiring materials once while preserving the exact cut footage and safety checks', () => {
+  const { plan, report } = fixture();
+  report.hours = 1;
+  report.completeness!.wiring.runs = 2;
+  const scope = 'Labor only. Confirm who supplies equipment and materials before quoting.';
+  const finding =
+    'Critical · No selected equipment — No active proposal lines to compare. Save the intended equipment or confirm the existing system.';
+  report.engineering.findings = [finding];
+  const cut =
+    'Design review · Verify 126 ft of Cat 6. Confirm jacket rating and how to bill cut cable before charging for a full box.';
+  const summary = ownerConfirmations(plan, report, [scope, cut]);
+  expect(summary.join(' ')).toMatch(/Critical.*labor.*supplies materials.*126 ft.*jacket rating/i);
+  expect(summary).not.toContain(scope);
+  report.completeness!.wiring.runs = 0;
+  expect(ownerConfirmations(plan, report, [scope, cut])).toContain(finding);
+});

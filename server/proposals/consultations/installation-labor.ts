@@ -240,7 +240,8 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
       /\b(\w+) (?:speaker )?(?:spots?|positions?|locations?|loops?|lines?|wires?)\b/gi,
     );
     if (![...counts].some((m) => quantity(m[1].toLowerCase()) === r.locations)) return false;
-    const evidence = r.evidence.toLowerCase().replace(/[’‘]/g, "'");
+    const [evidence, extra] = statements(r.evidence);
+    if (!evidence || extra) return false;
     const promise = source.some(
       (s, i) =>
         s.includes(evidence) &&
@@ -317,7 +318,7 @@ export function installationLabor(
     control &&
     agreed(
       takeover,
-      /\b(?:confirm|obtain|arrange|complete|verify|take over)\b.{0,60}\b(?:dealer (?:release|transfer|change)|transfer|existing (?:system|project))\b/,
+      /\b(?:confirm|obtain|request|arrange|complete|verify|take over)\b.{0,60}\b(?:dealer (?:release|transfer|change)|transfer|existing (?:system|project))\b/,
       /\b(?:want|need|please|we'll|going to|include|arrange|complete)\b.{0,50}\b(?:take over (?:the |our |this )?(?:system|project)|dealer change|dealer transfer)\b/,
     )
   ) {
@@ -435,7 +436,7 @@ export function installationLabor(
     remote &&
     agreed(
       /\b(?:playback|retest|dropouts?|diagnos\w*|problem disc|picture loss)\b/,
-      /\b(?:test|retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|problem disc|intermittent (?:picture|video|sound))\b/,
+      /\b(?:test|retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|problem disc|disc\b.{0,35}\b(?:loses|drops) (?:the )?(?:picture|sound)|intermittent (?:picture|video|sound))\b/,
       /\b(?:retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|disc)|\bdisc\b.{0,80}\b(?:you can play|try it|test it)\b/,
     )
   )
@@ -489,7 +490,9 @@ export function installationLabor(
   if (
     network &&
     agreed(
-      /\b(?:radio|wireless|changeover|cutover|wi-?fi)\b/,
+      // A separate cancellation of outdoor Wi-Fi or recurring support
+      // cannot undo an indoor router changeover.
+      /\b(?:router(?:'s)? (?:radio|wireless|wi-?fi)|wireless (?:part|radio)|radio|changeover|cutover|wi-?fi (?:switch|change))\b/,
       /\b(?:disabl\w*|turn\w* off|switch\w* off)\b.{0,50}\b(?:radio|wireless|wi-?fi)\b/,
       /\b(?:turn off|switch off|disable)\b.{0,40}\b(?:wireless part|existing wi-?fi|router|radio)\b/,
     )
@@ -507,13 +510,13 @@ export function installationLabor(
     network &&
     (agreed(
       liveWalk,
-      /\b(?:check|test|verify)\b.{0,110}\b(?:roaming (?:across|under|between|while)|(?:walking|moving) between rooms|during a call|coverage\b.{0,55}\bwith the door (?:closed|shut))\b/,
+      /\b(?:check|test|verify)\b.{0,110}\b(?:roaming (?:across|under|between|while)|(?:walking|moving) between rooms|during a call|coverage\b.{0,55}\bwith the door (?:closed|shut))\b|\bwalk between rooms\b.{0,75}\b(?:check|verify|test) (?:roaming|the connection|coverage)\b/,
       /\b(?:walk it|walk between rooms|make a call|try a call|test roaming|test a call)\b/,
     ) ||
       (has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|unifi u[67])\b/i) &&
         agreed(
           liveWalk,
-          /\b(?:check|test|verify) roaming (?:through|across|between)\b|\bwalk\b.{0,60}\bcheck coverage\b.{0,45}\badjust\b.{0,40}\baccess points\b/,
+          /\b(?:check|test|verify) roaming (?:through|across|between)\b|\bwalk\b.{0,65}\b(?:(?:check|test|verify) roaming|check coverage\b.{0,45}\badjust\b.{0,40}\baccess points)\b/,
           /\bwe(?:'ll| will) walk around\b.{0,65}\b(?:dial (?:those|them) in|adjust the access points)\b.{0,65}\b(?:move around|roam)\b/,
         )))
   )
@@ -548,21 +551,54 @@ export function installationLabor(
       /\b(?:radio tuning|channel (?:plan|tuning)|transmit power)\b/i,
     );
 
-  const alarm = has(/\b(?:alarm panel|security panel|proa7\w*|proseries .{0,45}panel)\b/i);
+  const alarmHardware = /\b(?:alarm panel|security panel|proa7\w*|proseries .{0,45}panel)\b/i;
+  const alarm = has(alarmHardware);
   const power = /\b(?:panel power|power (?:lead|wire|cable)|power to (?:the |that )?panel)\b/i;
   // A short route pending a physical access check is provisional. Pending
   // client approval, delegation or a second routing line remains unpriced.
   const leadScope = scope.map((s, i) => {
     const previous = scope[i - 1] ?? '';
+    const pathCheck = /\b(?:check|verify|confirm)\b.{0,90}\b(?:path|wall(?: cavity)?|route)\b/;
+    if (pathCheck.test(s) && !/\b(?:approval|permission|consent)\b/.test(s)) {
+      s = s.replace(/\bif (?:accessible|clear|usable),\s*(?=(?:run|pull|route|fish)\b)/, '');
+    }
     if (declined.test(previous) || speculative.test(previous)) return s;
-    const pathCheck = /\b(?:check|verify|confirm)\b.{0,90}\b(?:path|wall cavity|route)\b/.test(previous);
     const panel = /\b(?:alarm panel|security panel|pro ?a7|proseries)\b/.test(previous);
     // Resolve a pronoun only against the immediately preceding alarm device.
     // "If suitable" must refer to a physical path check, never owner consent.
     if (panel) s = s.replace(/\bits (?:short )?power (lead|wire|cable)\b/, 'the panel power $1');
-    if (pathCheck && !/\b(?:approval|permission|consent)\b/.test(previous)) s = s.replace(/^if suitable,\s*/, '');
+    if (pathCheck.test(previous) && !/\b(?:approval|permission|consent)\b/.test(previous))
+      s = s.replace(/^if suitable,\s*/, '');
     return s.replace(/^if (?:the )?(?:path|wall cavity|route) is (?:clear|usable|open|accessible),\s*/, '');
   });
+  const pullLead = /\b(?:run|pull|get|route|fish|conceal)\b.{0,45}\bpower (?:wire|lead|cable)\b/;
+  // A physical path check alone never implies a run. Require the same
+  // low-voltage lead in a recorded statement and the pending panel route.
+  const pendingLead = plan.prewire?.filter(
+    (r) =>
+      r.endpoint === 'other' &&
+      r.status === 'unknown' &&
+      r.access !== 'blocked' &&
+      r.room &&
+      r.evidence &&
+      transcript.includes(r.evidence) &&
+      pullLead.test(r.evidence.toLowerCase()) &&
+      hardware.some((l) => l.room.toLowerCase() === r.room.toLowerCase() && alarmHardware.test(l.name)),
+  );
+  const scopedLeadCheck = (s: string, i: number) =>
+    pendingLead?.length === 1 &&
+    !/\b(?:approval|consent|permission|pending agreement|by others)\b/.test(s) &&
+    /\b(?:check|verify|confirm)\b.{0,60}\bpower (?:source|supply|outlet)\b.{0,35}\b(?:wall (?:path|route)|path through the wall)\b/.test(
+      s,
+    ) &&
+    /\b(?:install|mount|place|locate)\b.{0,60}\b(?:alarm panel|security panel|pro ?a7|proseries)\b/.test(
+      leadScope[i - 1] ?? '',
+    ) &&
+    !declined.test(leadScope[i - 1] ?? '') &&
+    !speculative.test(leadScope[i - 1] ?? '') &&
+    ![...scope, ...source].some(
+      (t) => power.test(t) && /\b(?:approval|consent|permission|pending agreement|by others)\b/.test(t),
+    );
   if (
     alarm &&
     ![...scope, ...source].some(
@@ -573,8 +609,9 @@ export function installationLabor(
       leadScope,
       /\b(?:run|pull|route|fish)\w*\b.{0,65}\b(?:alarm |panel )power (?:wire|lead|cable)\b/,
       power,
+      scopedLeadCheck,
     ) &&
-    confirmed(source, /\b(?:run|pull|get|route|fish|conceal)\b.{0,45}\bpower (?:wire|lead|cable)\b/, power)
+    confirmed(source, pullLead, power)
   )
     add(
       'panel-lead',
@@ -589,7 +626,7 @@ export function installationLabor(
     has(/\b(?:shade|blind)s?\b/i) &&
     agreed(
       /\b(?:shade controls?|scenes?|group buttons?|buttons?\b.{0,48}\bshades?)\b/,
-      /\b(?:group buttons?|shade scenes?|custom shade controls?|(?:program|create|add)\b.{0,80}\bbutton\b.{0,35}\b(?:lowers?|raises?|opens?|closes?) (?:both|all) shades)\b/,
+      /\b(?:group buttons?|shade scenes?|custom shade controls?|(?:program|create|add)\b.{0,80}\bbutton\b.{0,35}\b(?:lowers?|raises?|opens?|closes?) (?:both|all) shades|(?:program|set up)\b.{0,75}\b(?:controls?|phones?)\b.{0,65}\b(?:lower|close) (?:both|all) shades\b.{0,55}\b(?:raise|open) (?:them together|both|all))\b/,
       /\b(?:program|set up|add|create)\b.{0,55}\b(?:group buttons?|shade scenes?)\b|\bpress one\b.{0,55}\b(?:puts|moves|raises) both\b/,
     )
   )
@@ -606,6 +643,25 @@ export function installationLabor(
       /\b(?:tv|television|display)\b/i.test(l.name) &&
       !/\b(?:mount|bracket|apple tv|speaker|remote|adapter|player|cable|panel)\b/i.test(l.name),
   );
+  // Basic PC setup time has no separate allowance for licensed software or
+  // a live sensor trial. Verify the coverage without adding hours or licenses.
+  if (
+    has(/\bsimulator (?:pc|computer)\b/i) &&
+    agreed(
+      /\b(?:software|simulator setup|shot test)\b/,
+      /\b(?:install|configure|set up)\b.{0,65}\b(?:simulator|golf) software\b/,
+      /\b(?:install|load|put|set up)\b.{0,50}\b(?:simulator|golf) software\b/,
+    ) &&
+    agreed(
+      /\b(?:trial|test shot|shot test|tracking test)\b/,
+      /\b(?:confirm|check|test|verify|registers?)\b.{0,55}\b(?:shots?|tracking|reader|sensor)\b/,
+      /\b(?:hit\b.{0,20}\b(?:balls?|shots?)|check\b.{0,45}\b(?:shot|tracking))\b/,
+    )
+  ) {
+    ask(
+      'Verify the PC setup labor covers licensed simulator software, owner sign-in, a live tracking test and handover. Confirm any additional time before approval.',
+    );
+  }
   if (
     display &&
     scope.some(
@@ -648,7 +704,7 @@ export function installationLabor(
     has(/\b(?:surround receiver|avr|subwoofer|theater speaker)\b/i) &&
     agreed(
       /\b(?:acoustic\w*|calibrat\w*|tun(?:e|ing)|sound measurements?)\b/,
-      /^(?=.{0,180}\b(?:seats?|seating|listening (?:positions?|area)|(?:front|first|back) row)\b).{0,130}\b(?:measure|calibrate|tune)\b.{0,70}\b(?:sound|audio|speakers?|subwoofers?|bass|(?:speaker|channel) (?:levels?|timing)|levels? (?:and|&) timing)\b/,
+      /^(?=.{0,180}\b(?:seats?|chairs?|seating|listening (?:positions?|area)|(?:front|first|back) row)\b).{0,130}\b(?:measure|calibrate|tune)\b.{0,70}\b(?:sound|audio|speakers?|subs?|subwoofers?|bass|(?:speaker|channel) (?:levels?|timing)|levels? (?:and|&) timing)\b/,
       /\b(?:listen|tune|calibrate)\b.{0,50}\b(?:measurements?|seating|seats?|listening positions?)\b|\b(?:measure|calibrate|tune)\b.{0,45}\b(?:sound|audio|subwoofers?|bass|speaker levels?)\b/,
     )
   )
@@ -660,13 +716,32 @@ export function installationLabor(
       /\b(?:acoustic\w*|calibrat\w*|room tuning)\b/i,
     );
 
+  const paymentTopic = /\b(?:payment (?:network|traffic|isolation)|segmentation|separate (?:the )?payments?)\b/;
+  const isolate = /\b(?:keep|put|isolate|separate)\b.{0,55}\bpayments?\b.{0,25}\b(?:separate|isolated|network)\b/;
+  // Coordinating with a register provider is not, by itself, an agreement
+  // to configure isolation. Require the spoken offer and the owner's assent.
+  const acceptedIsolation = (s: string, i: number) =>
+    isolate.test(s) &&
+    source.slice(i + 1, i + 3).some((t) => /^(?:[^:]+: )?(?:yes|sure|please do|do that|agreed)\b/.test(t));
   if (
     network &&
-    agreed(
-      /\b(?:payment (?:network|traffic)|segmentation)\b/,
-      /\b(?:set up|configure|separate|isolate)\b.{0,95}\bpayment (?:traffic|network)\b/,
-      /\b(?:keep|put|isolate|separate)\b.{0,55}\bpayments?\b.{0,25}\b(?:separate|isolated|network)\b/,
-    )
+    (agreed(paymentTopic, /\b(?:set up|configure|separate|isolate)\b.{0,95}\bpayment (?:traffic|network)\b/, isolate) ||
+      (confirmed(
+        scope,
+        /\bcoordinate payment isolation with\b.{0,45}\b(?:register|pos|payment) provider\b/,
+        paymentTopic,
+      ) &&
+        confirmed(
+          source,
+          /\b(?:we will|we'll) (?:isolate|separate) (?:your |the )?payment (?:network|traffic)\b/,
+          paymentTopic,
+          acceptedIsolation,
+        ) &&
+        ![...scope, ...source].some((s) =>
+          /\b(?:provider|vendor)\b.{0,32}\b(?:will|to|handles?)\b.{0,30}\b(?:isolate|separate|isolation|segmentation)\b/.test(
+            s,
+          ),
+        )))
   )
     add(
       'segmentation',
@@ -695,7 +770,7 @@ export function installationLabor(
   // request followed by a commitment may span several short speaker turns.
   const exportTopic = /\b(?:clip export|training|saving clips?|export\w* (?:clips?|footage))\b/;
   const clipHelp =
-    /\b(?:show|teach|train|demonstrate)\b.{0,85}\b(?:sav(?:e|ing)|export(?:ing)?|download(?:ing)?|tak(?:e|ing))\b.{0,35}\b(?:clip|footage|video)s?\b/;
+    /\b(?:show|teach|train|demonstrate|have (?:staff|both (?:home)?owners|you) find)\b.{0,85}\b(?:sav(?:e|ing)|export(?:ing)?|download(?:ing)?|tak(?:e|ing))\b.{0,35}\b(?:clip|footage|video)s?\b/;
   const agreedDemo = (s: string, i: number) => {
     if (!/\bwe(?: will|'ll) (?:walk you through (?:it|that)|do that (?:with you|on (?:both |your )*phones))\b/.test(s))
       return false;
@@ -725,7 +800,7 @@ export function installationLabor(
     has(/\b(?:landscape speaker|outdoor speaker|outdoor audio|hardscape subwoofer)s?\b/i) &&
     agreed(
       /\b(?:grouping|walkthrough|sync\w*)\b/,
-      /\b(?:walk through|demonstrate|verify|show you how to)\b.{0,80}\bgroup(?:ing| rooms)\b.{0,65}\bvolume\b/,
+      /\b(?:walk through|demonstrate|verify|show you how to)\b.{0,80}\bgroup(?:ing| rooms|ed (?:playback|music|audio))\b.{0,65}\bvolume\b/,
       /\b(?:music|audio|speakers?)\b.{0,60}\bsync\w*\b.{0,40}\bwalk\b/,
     )
   )
@@ -743,11 +818,16 @@ export function installationLabor(
     /\b(?:(?:show|teach|train|guide) (?:both (?:home)?owners|staff|both of you)\b.{0,70}\b(?:arm(?:ing)?|disarm(?:ing)?|codes?)|(?:check|demonstrate|practice|explain)\b.{0,75}\b(?:stay and away|arming|disarming)\b.{0,65}\bwith (?:both (?:home)?owners|staff|you))\b/;
   if (
     alarm &&
-    agreed(
+    (agreed(
       practice,
       practiceScope,
       /\b(?:have both of you do it|show you how to add (?:somebody|a user)|teach (?:both|staff)|practice (?:arming|disarming)|with you\b.{0,50}\bstay\b.{0,100}\barm away)\b/,
-    )
+    ) ||
+      agreed(
+        practice,
+        /\bdemonstrate stay\b.{0,75}\band away\b.{0,55}\b(?:motion|sensors?|doors?)\b/,
+        /\bwith you\b.{0,50}\bstay\b.{0,100}\barm away\b/,
+      ))
   )
     add(
       'alarm-training',
@@ -760,7 +840,7 @@ export function installationLabor(
     control &&
     agreed(
       practice,
-      /\b(?:walk|guide|take) (?:both owners|both of you|staff) through\b/,
+      /\b(?:walk|guide|take) (?:both (?:home)?owners|both of you|staff) through\b|\bwith (?:both (?:home)?owners|staff) present\b.{0,30}\b(?:demonstrate|practice)\b.{0,65}\b(?:one-button viewing|room selection|source changes)\b/,
       /\b(?:go through it with you|go through it on your phones|(?:walk|guide) (?:you both|both owners) through)\b/,
     )
   )

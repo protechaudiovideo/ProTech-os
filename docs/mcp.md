@@ -349,6 +349,15 @@ together. It cannot verify a hosted model, an actual address or outside product
 research. No credentials for paid AI, sales records or stored replays are used.
 For an authorized paid test of a saved recording use `proposals_sandbox_estimate`.
 
+Record the estimator revision in `report.version` and compare both a new reading
+and the same structured answers on the revised estimator. Inspect room, quantity
+and ownership in `proposal.lines` as well as `report.laborTasks`. Check total cable
+runs separately from data runs, which can be just one part of that total. Keep
+another trade's private system separate from the client’s network. Use `review`
+for decisions and `report.completeness`, `report.questions` and `report.engineering`
+for the checks behind them. Rehearsal status alone cannot clear a missing price,
+an unsupported installation or a pending technical check.
+
 ### Checking a walkthrough before presenting
 
 - A withdrawal of the entire bid stops a new run before drafting. An explicit
@@ -358,7 +367,7 @@ For an authorized paid test of a saved recording use `proposals_sandbox_estimate
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 17
+  `clientInstallations`. Keep sale quantities in `items`. A version 18
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
 - Read `consultations_get` for the short list of owner confirmations. Check
