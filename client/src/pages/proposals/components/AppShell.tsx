@@ -1,6 +1,8 @@
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ProposalListOptions } from './DToolsSync';
 import { AppOpening } from '@/shell/AppOpening';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FolderKanban, LayoutDashboard, Library, Mic, Plug, Command, Settings, Target, Users } from 'lucide-react';
+import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FolderKanban, LayoutDashboard, Library, Mic, Plug, Command, Search, Settings, Target, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
@@ -149,6 +151,11 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey);
   }, [ready]);
 
+  const paletteButton = (
+    <Button disabled={!ready} variant="ghost" size="s" iconOnly aria-label="Search (Command K)"
+      title="Search and create in Proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Command aria-hidden />} />
+  );
+
   return (
     <>
       <a href="#main" className="skip-link">
@@ -164,8 +171,11 @@ export function AppShell() {
         location={section}
         linkComponent={RouterTabLink}
         end={
-          <Button disabled={!ready} variant="ghost" size="s" iconOnly aria-label="Search (Command K)"
-            title="Search and create in Proposals (Ctrl/Cmd K)" onClick={() => setPaletteOpen(true)} icon={<Command aria-hidden />} />
+          ready && location.pathname.replace(/\/$/, '') === '/projects' ? (
+            <ProposalListOptions label="Project options" fallback={paletteButton}>
+              <DropdownMenuItem onSelect={() => setPaletteOpen(true)}><Search aria-hidden /> Search proposals</DropdownMenuItem>
+            </ProposalListOptions>
+          ) : paletteButton
         }
       />}
       <div className="shell">

@@ -55,7 +55,7 @@ export interface ButtonProps
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
   /** Use a square when the action shows only its icon. Labels retain their natural width. */
-  iconOnly?: 'always' | 'below-sm' | 'dock';
+  iconOnly?: 'always' | 'below-sm';
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

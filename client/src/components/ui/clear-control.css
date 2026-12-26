@@ -148,20 +148,6 @@
     flex-shrink: 0;
   }
 }
-/* Dock actions show their caption on roomy phones and wide desktops.
-   Change label visibility and geometry together, including tablet toolbars. */
-:root .pilot-action > [data-icon-layout=dock] {
-  flex: none;
-  padding-inline: var(--control-inset);
-}
-@media (width < 380px), (48rem <= width < 80rem) {
-  :root .pilot-action > [data-icon-layout=dock] {
-    padding: 0;
-    width: auto;
-    aspect-ratio: 1;
-  }
-  :root .pilot-action > [data-icon-layout=dock] > span { display: none; }
-}
 :root .pilot-more > [data-clear-control] {
   padding-inline: 0;
   min-height: var(--spacing-control-compact);

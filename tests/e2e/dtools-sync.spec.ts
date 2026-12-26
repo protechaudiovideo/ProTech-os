@@ -53,7 +53,9 @@ test('admin sync progresses once, refreshes the workspace, and separates payment
     } } });
   });
   await page.goto('/proposals/opportunities');
-  const trigger = page.getByRole('button', { name: 'Sync with D-Tools' });
+  const options = page.getByRole('button', { name: 'Opportunity options' });
+  await options.click();
+  const trigger = page.getByRole('menuitem', { name: 'Sync with D-Tools' });
   await trigger.click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Standalone invoices');
@@ -95,7 +97,9 @@ test('admin sync progresses once, refreshes the workspace, and separates payment
   await expect(dialog).toContainText('Substantial completion');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+  await expect(options).toBeFocused();
   await page.goto('/proposals/projects');
+  await page.getByRole('button', { name: 'Project options' }).click();
   await trigger.click();
   await expect(dialog).toContainText('Partially synced');
   expect(actions).toEqual(['start', 'continue', 'pause', 'resume']);
@@ -110,6 +114,14 @@ test('project managers have no D-Tools sync controls or sync requests', async ({
     await page.goto('/proposals/' + name);
     await expect(page.getByLabel('Search ' + name, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sync with D-Tools' })).toHaveCount(0);
+    if (name === 'opportunities') {
+      await page.getByRole('button', { name: 'Opportunity options' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Search proposals' })).toBeVisible();
+      await expect(page.getByRole('menuitem', { name: 'Sync with D-Tools' })).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('button', { name: 'Project options' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Search (Command K)' })).toBeVisible();
+    }
   }
   expect(calls).toEqual([]);
 });
