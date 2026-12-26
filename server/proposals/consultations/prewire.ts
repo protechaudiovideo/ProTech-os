@@ -1,40 +1,21 @@
+import { isBulkWire, networkCable } from '@shared/proposals/bulk-wire';
+import { hardwareFor } from '@shared/network-hardware';
 import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
+import { verifiedFinish } from './prewire-bundle';
 
-type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'>;
+type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'> & Partial<Pick<DraftLine, 'sku' | 'model'>>;
 type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
 type Access = Route['access'];
 
-export const networkCable =
-  /\b(?:cat(?:egory)?\s*[- ]?(?:[5-8][ae]?s?|six(?:es)?)|ethernet|data|network|twisted pair)\b/i;
-const nonBulk =
-  /\b(?:patch|cords?|jumper|hdmi|plugs?|jacks?|adapter|extender|tester|wall plate|usb|connectors?|couplers?|pull(?:ing)? (?:line|string|rope|tape)|fish tape|brackets?|supply|management|organizer|clips?|ties|strippers?|bars?|leads?|harness|pre[- ]?terminated)\b/i;
-const interconnect =
-  /\b(?:interconnects?|rca|xlr|toslink|optical audio|s\/?pdif|trs|trrs|(?:fe)?male[ -]to[ -](?:fe)?male)\b/i;
-const structured =
-  /\b(?:bulk|spools?|reels?|rolls?|drums?|unterminated|structured|direct[ -]burial|plenum|riser|in[ -]wall|cm[prx]|cl[23][pr]?|pull[ -]box|[12]\d[/-][2468]|(?:250|500|1,?000)[ -]?(?:ft|feet|foot))\b/i;
+export { networkCable };
 const shade = /\b(?:shades?|curtains?|blinds?|drapes?|qsc-m)\b/i;
-export const shadeCable = (l: Part) =>
-  /\bqsc-m\b/i.test(l.name) ||
-  (shade.test(l.name) && !nonBulk.test(l.name) && /\b(?:wire|cable|bulk|spool|reel)\b/i.test(l.name));
-
-export function bulkWire(l: Part) {
-  if (shadeCable(l)) return true;
-  // A length in feet also occurs on finished audio and video leads. Keep
-  // stock and structured wire eligible even under a broad catalog heading.
-  const label = l.name + ' ' + l.category;
-  if (interconnect.test(label) && !structured.test(label) && !networkCable.test(l.name)) return false;
-  return (
-    !nonBulk.test(l.name) &&
-    /\b(?:cables?|wires?|bulk|spools?|box|reels?|cmr|cmp|utp|stp)\b/i.test(l.name) &&
-    (networkCable.test(label) ||
-      (structured.test(label) && /\b(?:wires?|cables?)\b/i.test(l.name)) ||
-      /\b(?:bulk|spools?|reels?|speaker|alarm|led|shade|coax(?:ial)?|rg-?6|[0-9]+[ /-]ft)\b/i.test(l.name) ||
-      /\b\d{3,4}\s*ft\b/i.test(l.name))
-  );
-}
+export const bulkWire = (line: Part) => isBulkWire(line);
+export const networkStock = (line: Part) =>
+  bulkWire(line) && networkCable.test([line.name, line.category, line.sku, line.model].join(' '));
+export const shadeCable = (line: Part) => shade.test([line.name, line.sku, line.model].join(' ')) && bulkWire(line);
 
 // A material quantity is never the count of drops. A confirmed route from the
 // recording takes precedence over counting endpoints in a legacy equipment list.
@@ -144,7 +125,7 @@ function inferredRoutes(
     ask('Confirm the number and destinations of the new cable runs before pricing multiple routes.');
     return [];
   }
-  const data = materials.some((l) => networkCable.test(l.name + ' ' + l.category));
+  const data = materials.some(networkStock);
   const speaker = materials.some((l) => /\bspeaker\b/i.test(l.name));
   const candidates = plan.lines.filter((l) => {
     if (devices.includes(l)) return wired || data;
@@ -231,7 +212,7 @@ const dedicatedOutlet = (r: Route) =>
     !apMention.test(r.evidence ?? '') &&
     !cameraMention.test(r.evidence ?? ''));
 
-const roomKey = (room: string) =>
+export const roomKey = (room: string) =>
   room
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
@@ -294,6 +275,22 @@ function noPull(sentence: string) {
 export const networkCamera =
   /\b(?:cameras?|(?:unifi|ubiquiti) g[3-9] (?:pro )?(?:turret|dome|bullet|flex|entry|180))\b/i;
 
+// Some catalog titles only state the finish. Resolve the exact device
+// identity without treating a mount containing its model as the device.
+export function networkFamily(line: Part) {
+  for (const text of [line.sku, line.model, line.name]) {
+    if (!text) continue;
+    const device = hardwareFor(text) ?? hardwareFor(text.trim().replace(/\s+/g, '-'));
+    if (!device) continue;
+    if (device.kind === 'switch') return 'switch';
+    if (device.kind === 'gateway') return 'router';
+    if (device.sku.startsWith('UVC-')) return 'camera';
+    if (/^(?:U[67]|E7|UAP|AN-\d+-AP)\b/.test(device.sku)) return 'access point';
+    return;
+  }
+}
+export const cameraEndpoint = (line: Part) => networkCamera.test(line.name) || networkFamily(line) === 'camera';
+
 function provisionNetwork(
   verified: PrewireRoute[],
   devices: DraftLine[],
@@ -316,7 +313,7 @@ function provisionNetwork(
   const slots = candidates.map((d) => ({
     room: d.room,
     key: roomKey(d.room),
-    endpoint: networkCamera.test(d.name) ? ('camera' as const) : ('ap' as const),
+    endpoint: cameraEndpoint(d) ? ('camera' as const) : ('ap' as const),
     left: d.quantity,
   }));
   const compatible = (r: Route, kind: string) => r.endpoint === kind || r.endpoint === 'data' || r.endpoint === 'other';
@@ -592,7 +589,20 @@ export function plannedRoutes(
 ): Route[] {
   const text = transcript.trim() || (plan.prewire === undefined ? plan.scope : '');
   if (plan.prewire === undefined) return inferredRoutes(plan, text, devices, plan.lines.filter(bulkWire), ask);
-  return audioRoutes(plan, provisionNetwork(plan.prewire, devices, text, ask), text, ask);
+  // Stored routes can bypass extraction. Count an exact repeat of a
+  // quoted pull once, preserving separate rooms, paths and cable types.
+  const seen = new Set<string>();
+  const routes = plan.prewire.filter((r) => {
+    if (r.status !== 'new' || !r.evidence || r.provisional) return true;
+    const key = JSON.stringify([
+      roomKey(r.room), r.endpoint, r.path.trim().toLowerCase(), r.locations, r.cablesPerLocation,
+      r.transition, r.access, r.cuts, r.evidence.trim(),
+    ]);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return audioRoutes(plan, provisionNetwork(routes, devices, text, ask), text, ask);
 }
 
 /** Cable demand is measured at destinations. Wire packaging/footage is a separate decision. */
@@ -619,15 +629,16 @@ export function routeDemand(routes: Route[]) {
 function existingFinish(routes: Route[], transcript: string) {
   const sentences = transcript.split(/(?<=[.!?])\s+|\n+/).filter(Boolean);
   const counted = new Set<string>();
+  const finishes = new Map<string, number>();
+  const byRoom = new Map<string, number>();
   let wires = 0,
+    delegated = 0,
     moved = 0;
-  for (const r of routes) {
-    if (r.status !== 'reuse' || !r.locations || !r.cablesPerLocation || !r.evidence || routeCableType(r) !== 'data')
-      continue;
-    const index = sentences.findIndex((s) => s.includes(r.evidence!) || (r.evidence!.includes(s) && s.length >= 20));
-    if (index < 0) continue;
+  const retainedFinish = (evidence: string) => {
+    const index = sentences.findIndex((s) => s.includes(evidence) || (evidence.includes(s) && s.length >= 20));
+    if (index < 0) return false;
     const nearby = sentences.slice(Math.max(0, index - 2), index + 5);
-    const committed = nearby.some(
+    return nearby.some(
       (s) =>
         /\b(?:re-?terminate|terminate|put (?:new |the )?ends on|get (?:the )?ends on|fit (?:new )?(?:ends|jacks))\b/i.test(
           s,
@@ -637,22 +648,37 @@ function existingFinish(routes: Route[], transcript: string) {
           s,
         ),
     );
-    const key = roomKey(r.room) + ':' + r.endpoint;
-    if (!committed || counted.has(key)) continue;
+  };
+  for (const r of routes) {
+    if (!r.locations || !r.cablesPerLocation || !r.evidence || routeCableType(r) !== 'data') continue;
+    // A subcontracted pull never implies a ProTech trim visit. Require a
+    // separate, confirmed handoff for these specific cables.
+    const byOthers = r.status === 'others' && verifiedFinish({ ...r, evidence: r.evidence }, transcript);
+    if (!byOthers && !(r.status === 'reuse' && retainedFinish(r.evidence))) continue;
+    const area = roomKey(r.room);
+    const key = area + ':' + r.endpoint;
+    const quantity = r.locations * r.cablesPerLocation;
+    if (counted.has(key) || !Number.isSafeInteger(quantity) || quantity <= 0) continue;
     counted.add(key);
-    wires += r.locations * r.cablesPerLocation;
-    if (/\b(?:move|shift|relocate|reposition|bring (?:the |that )?(?:other )?one)\b/i.test(r.evidence))
-      moved += r.locations;
+    const moves = !byOthers && /\b(?:move|shift|relocate|reposition|bring (?:the |that )?(?:other )?one)\b/i.test(r.evidence)
+      ? r.locations : 0;
+    if (byOthers) delegated += quantity;
+    wires += quantity;
+    moved += moves;
+    finishes.set(area, (finishes.get(area) ?? 0) + quantity * cableFinish);
+    byRoom.set(area, (byRoom.get(area) ?? 0) + quantity * cableFinish + moves * finalBranch);
   }
   const hours = round(wires * cableFinish + moved * finalBranch);
   return {
+    finishes, byRoom, delegated,
     hours,
     basis: wires
       ? hours +
         ' provisional crew h for finishing, labeling and testing ' +
         wires +
-        ' existing cable' +
+        (delegated ? ' cable' : ' existing cable') +
         (wires === 1 ? '' : 's') +
+        (delegated ? ' (' + delegated + ' pulled by others)' : '') +
         (moved ? ' including repositioning slack' : '') +
         '. No replacement pull included.'
       : '',
@@ -677,6 +703,104 @@ export function wiringAssumption(provisional: number, inferredNetwork: boolean, 
   );
 }
 
+// Revisiting a closed wall is separate from putting the ends on the wire.
+// Keep the physical destination as the unit, including on a shared path.
+function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
+  const returns = new Map<string, number>();
+  const records = new Map<string, number>();
+  const visit = /\b(?:return|come back|be back|separate visit|second visit|trim visit)\b/i;
+  if (!visit.test(transcript)) return { returns, records };
+  const finish = /\b(?:jacks?|plates?|faceplates?|keystones?|terminat\w*|punch[ -]?down)\b/i;
+  const later = /\b(?:(?:after|once|when)\b.{0,35}\b(?:drywall|sheetrock|paint(?:ing|ed)?|walls? (?:close|are closed|are up))|(?:separate|second) visit)\b/i;
+  const photo = /\b(?:(?:take|give|send|provide|record|get)\b.{0,40}\b(?:pictures?|photos?)|photograph)\b/i;
+  const measure = /\b(?:measure|measured|measurements?|dimensions?|locations and the numbers)\b/i;
+  const concealed = /\b(?:concealed|behind|before\b.{0,45}\b(?:close|cover|seal|drywall|sheetrock)|wire locations?)\b/i;
+  const assigned = /\b(?:(?:we|i)(?:['’]ll| will| are going to| am going to)|protech(?: will| to)|our (?:crew|team) will)\b/i;
+  const withdrawn = /\b(?:cancel|skip|omit|defer|instead|hold off|no|never|not|won['’]t|don['’]t|by others|(?:builder|electrician|owner|contractor|client|someone else) (?:will|is going to|handles?|return|come back|to))\b/i;
+  const uncertain = /\?|\b(?:maybe|might|could|possibly|optional|if|unless|should|unsure|pending|tentative|except|some of|one of|selected)\b/i;
+  const sameDay = /\b(?:after lunch|today|this (?:afternoon|morning|evening)|same (?:day|visit|trip))\b/i;
+  // A single-route conversation can refer back to "the jacks". A
+  // different named destination must not inherit that same permission.
+  const plainFinish = /\b(?:for|fit|install|add|terminate|punch down|put (?:on|in)) (?:the |both |all |those |these |our |your |wall |data |network )*(?:jacks?|plates?|keystones?|ends?|runs?|cables?)(?: (?:there|and (?:label and )?test(?: (?:both |all )?(?:runs?|ends?|cables?))?))?[.!;]?$/i;
+  const targetRooms = [...new Set([...plan.rooms, ...plan.lines.map(l => l.room), ...routes.map(r => r.room)].map(roomKey))]
+    .filter(Boolean).sort((a, b) => b.length - a.length);
+  const source = transcript.replace(/^\s*\[?\d{1,2}:\d\d(?::\d\d)?\]?\s*/gm, '');
+  const sentences = source.split(/\n+/).flatMap((turn) => {
+    const label = /^([^:]{1,40}):\s+/.exec(turn);
+    const ours = !label || /^(?:ben|installer|protech|technician)\b/i.test(label[1]);
+    return turn.slice(label?.[0].length ?? 0).split(/(?<=[.!?;])\s+/)
+      .filter(Boolean).map((text) => ({ text: text.trim(), ours }));
+  }).map(({ text, ours }) => {
+    let words = ' ' + roomKey(text) + ' ';
+    const rooms: string[] = [];
+    // Match Home Office before Office. Preserve two explicit names.
+    for (const key of targetRooms) if (words.includes(' ' + key + ' ')) {
+      rooms.push(key);
+      words = words.replaceAll(' ' + key + ' ', ' ');
+    }
+    return { text, rooms, ours };
+  });
+  const data = routes.filter(r => routeCableType(r) === 'data');
+  for (const r of data) {
+    if (r.status !== 'new' || r.access !== 'open' || !r.evidence || !source.includes(r.evidence) ||
+      !r.locations || r.locations < 1 || !Number.isSafeInteger(r.locations) ||
+      !r.cablesPerLocation || r.cablesPerLocation < 1 || !Number.isSafeInteger(r.cablesPerLocation) ||
+      r.endpoint === 'camera' || r.endpoint === 'ap') continue;
+    const area = roomKey(r.room);
+    // A repeated room name without a distinct destination is ambiguous.
+    if (data.some(other => other !== r && roomKey(other.room) === area)) continue;
+    const first = r.evidence.split(/(?<=[.!?;])\s+/)[0];
+    const start = sentences.findIndex(s => s.text.includes(first) || (s.text.length >= 12 && first.includes(s.text)));
+    if (start < 0) continue;
+    let trim = false, staged = false, documented = false;
+    let lastTrim = -2, lastRecord = -2;
+    for (const [i, s] of sentences.entries()) {
+      const { text, rooms } = s;
+      const single = routes.length === 1 && i >= start && i - start <= 4;
+      const all = /\b(?:all|both|each|every) (?:the )?(?:data|network|cat ?6) (?:positions?|locations?|jacks?|plates?|outlets?)\b/i.test(text);
+      const local = rooms.length ? rooms.includes(area) : single || all;
+      const returning = visit.exec(text);
+      const finishing = finish.test(text);
+      const photos = photo.test(text);
+      if (withdrawn.test(text) || (!s.ours && assigned.test(text))) {
+        if (!rooms.length || local) {
+          const reversal = /\b(?:cancel|skip|omit|defer|hold off on|forget) (?:that|this|it)\b/i.test(text);
+          if (returning || finishing || /\btrim\b/i.test(text) || (reversal && lastTrim === i - 1)) trim = staged = false;
+          if (photos || measure.test(text) || /\b(?:pictures?|photos?)\b/i.test(text) || (reversal && lastRecord === i - 1))
+            documented = false;
+        }
+        continue;
+      }
+      if (!local || !s.ours || !assigned.test(text) || uncertain.test(text)) continue;
+      const after = returning ? text.slice(returning.index) : '';
+      if (finish.test(after) && !sameDay.test(after) && (rooms.length || all || plainFinish.test(after))) {
+        trim = true;
+        lastTrim = i;
+        // A provisional single-plate pull must also cite our agreement
+        // to pull and return together. Inferred endpoints never qualify.
+        staged ||= later.test(text) && (!r.provisional || (
+          single && r.locations === 1 && !!r.path && /\b(?:pull|run|fish)\b.{0,75}\b(?:return|come back)\b/i.test(text)
+        ));
+      }
+      if (!photos || !concealed.test(text) || r.provisional || /\b(?:speakers?|rack|television|tv|projector|cabinet)\b/i.test(text)) continue;
+      const next = sentences[i + 1];
+      const adjacent = next && next.ours &&
+        (!next.rooms.length || next.rooms.includes(area)) &&
+        /^(?:(?:we|i)(?:['’]ll| will) )?(?:record|give|include|take|measure|provide)\b/i.test(next.text) &&
+        measure.test(next.text) && !withdrawn.test(next.text) && !uncertain.test(next.text);
+      if (measure.test(text) || adjacent) {
+        documented = true;
+        lastRecord = adjacent ? i + 1 : i;
+      }
+    }
+    if (trim && (staged || documented)) {
+      returns.set(area, round(r.locations * finalBranch));
+      if (documented) records.set(area, round(r.locations * 0.1));
+    }
+  }
+  return { returns, records };
+}
+
 export function prewireAllowance(
   plan: DraftPlan,
   history: EstimateHistory,
@@ -690,7 +814,11 @@ export function prewireAllowance(
   const inferred = plan.prewire === undefined;
   const routes = plannedRoutes(plan, transcript, devices, ask);
   const retained = existingFinish(routes, transcript);
-  if (retained.hours)
+  // Only charge the remaining finish work at an outlet already carrying
+  // termination labor. A jack cannot pay for a pull or for another room.
+  const dataFinishes = retained.finishes;
+  const byRoom = retained.byRoom;
+  if (retained.hours > retained.delegated * cableFinish)
     ask('Verify existing cable condition and termination labor. Get approval before replacing a failed run.');
   const { shadeRuns } = routeDemand(routes);
   let shadeHours = 0;
@@ -700,7 +828,6 @@ export function prewireAllowance(
   let provisional = 0,
     runs = 0,
     locations = 0,
-    dataLocations = 0,
     cutsPossible = false,
     newRuns = false;
   const network = routes.every((r) => r.endpoint === 'ap' || r.endpoint === 'camera');
@@ -735,11 +862,16 @@ export function prewireAllowance(
     const prior = segments.get(key) ?? 0;
     const current = Math.max(prior, shared ? trunk : n * trunk);
     segments.set(key, current);
+    const area = roomKey(r.room);
+    const routeHours = current - prior + n * finalBranch + wires * cableFinish;
+    byRoom.set(area, (byRoom.get(area) ?? 0) + routeHours);
     if (shadeRoute(r)) shadeHours += current - prior + n * finalBranch + wires * cableFinish;
     if (r.provisional) provisional += wires;
     runs += wires;
     locations += n;
-    if (routeCableType(r) === 'data') dataLocations += n;
+    if (routeCableType(r) === 'data') {
+      dataFinishes.set(area, (dataFinishes.get(area) ?? 0) + wires * cableFinish);
+    }
     const flags = [
       label[access],
       r.provisional ? 'provisional minimum' : '',
@@ -749,6 +881,7 @@ export function prewireAllowance(
     ].filter(Boolean);
     detail.push((r.room ? r.room + ' ' : '') + n + ' × ' + r.cablesPerLocation + ' (' + flags.join(', ') + ')');
   }
+  const staged = stagedWork(plan, routes, transcript);
   if (!runs)
     return {
       target: retained.hours,
@@ -759,6 +892,11 @@ export function prewireAllowance(
       runs: 0,
       provisional: 0,
       materials,
+      dataFinishes,
+      staged,
+      byRoom,
+      verifiedLargeScope: false,
+      delegated: retained.delegated,
     };
   const pathHours = round([...segments.values()].reduce((a, b) => a + b, 0));
   const branches = round(locations * finalBranch);
@@ -825,38 +963,24 @@ export function prewireAllowance(
     .filter(
       (s) => !/\?|\b(?:maybe|might|if|unless|not|won['’]t|don['’]t|by others|electrician|builder|owner)\b/i.test(s),
     );
-  const trim =
-    dataLocations &&
-    work.some((s) =>
-      /\b(?:return|come back|back to finish)\b.{0,65}\b(?:jacks?|wall plates?|plates|terminat\w*)\b/i.test(s),
-    );
-  const record =
-    work.some((s) =>
-      /\b(?:take|give|provide|get|send)\b.{0,35}\b(?:pictures?|photos?|measurements?)\b.{0,50}\b(?:close|cover|seal|measurements?|locations?|wires?|cables?)\b/i.test(
-        s,
-      ),
-    ) && work.some((s) => /\b(?:map|measurements?|dimensions?|locations and the numbers)\b/i.test(s));
-  const staged =
-    dataLocations === 1 &&
-    locations === 1 &&
-    work.some(
-      (s) =>
-        /\b(?:we|i)(?:['’]ll| will)\b.{0,24}\b(?:pull|run|fish)\b.{0,70}\b(?:return|come back)\b.{0,25}\bafter (?:the )?(?:drywall|sheetrock|painting)\b/i.test(
-          s,
-        ) &&
-        /\b(?:terminat\w*|jacks?|wall plates?)\b/i.test(s) &&
-        !/\b(?:possibly|could|optional|cancel|never|no|without|skip|defer|instead)\b/i.test(s),
-    );
-  if (trim && (record || staged)) {
-    const documentation = record ? round(locations * 0.1) : 0;
-    const finishAccess = round(dataLocations * finalBranch);
+  if (staged.returns.size) {
+    const include = (hours: Map<string, number>) => {
+      let total = 0;
+      for (const [area, amount] of hours) {
+        byRoom.set(area, round((byRoom.get(area) ?? 0) + amount));
+        total += amount;
+      }
+      return round(total);
+    };
+    const documentation = include(staged.records);
+    const finishAccess = include(staged.returns);
     target = round(target + documentation + finishAccess);
     basis +=
       ' Allow ' +
       (documentation ? documentation + ' crew h for measured location records and photos, plus ' : '') +
       finishAccess +
       ' crew h for returning to the data locations for trim. Termination and testing are included once.';
-    if (record) ask('Verify the concealed wiring record, trim visit and site access before closing the walls.');
+    if (documentation) ask('Verify the concealed wiring record, trim visit and site access before closing the walls.');
   }
   if (
     work.some((s) =>
@@ -896,5 +1020,17 @@ export function prewireAllowance(
       (runs === 1 ? '' : 's') +
       ', shared pulls, access and terminations before presentation.',
   );
-  return { target, shadeHours: round(shadeHours), basis, newRuns, cutsPossible, runs, provisional, materials };
+  // Large allowances are reviewable only for identified routes. Keep
+  // inferred endpoints, unsized work and unknown access out of this path.
+  const verifiedLargeScope = !inferred && !provisional && !retained.hours &&
+    routes.every((r) => r.status !== 'unknown' && (
+      r.status !== 'new' || (
+        r.locations && r.cablesPerLocation && r.access !== 'unknown' && r.evidence &&
+        transcript.includes(r.evidence)
+      )
+    ));
+  return {
+    target, shadeHours: round(shadeHours), basis, newRuns, cutsPossible, runs, provisional, materials,
+    dataFinishes, staged, byRoom, verifiedLargeScope, delegated: retained.delegated,
+  };
 }

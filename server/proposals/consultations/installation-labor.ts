@@ -4,7 +4,8 @@ import { videoSources } from './installation-video-sources';
 import { retainedSources } from './installation-sources';
 import { listeningLesson } from './installation-listening';
 import { spokenMeasures } from './installation-ownership';
-import { networkCamera } from './prewire';
+import { networkCamera, roomKey, routeCableType } from './prewire';
+import { routeRoom } from './prewire-locations';
 
 // These are provisional increments for work outside ordinary product setup.
 // Never infer time from the equipment value, people present, days on site,
@@ -231,21 +232,44 @@ export function burialEstimate(plan: DraftPlan, transcript: string, scope: strin
   return { route, low, high };
 }
 
-// The full prewire/trim allowance already includes measured records. On a
-// mixed installation, count only specifically documented concealed loops,
-// once per position regardless of how many cables arrive there.
-function concealedPositions(plan: DraftPlan, transcript: string, scope: string, wiringBasis: string) {
+// Earlier drafts only say that photos were included. Keep those covered.
+// New drafts also identify which data locations already paid for records.
+// A separate speaker promise must name a distinct, counted destination.
+function concealedPositions(
+  plan: DraftPlan,
+  transcript: string,
+  scope: string,
+  wiringBasis: string,
+  dataRecords: ReadonlyMap<string, number>,
+  excludedRooms: string[],
+) {
+  const mixed = dataRecords.size > 0;
   if (
     !wiringBasis ||
     !plan.prewire?.length ||
-    /\b(?:photos?|measured location records)\b/i.test(wiringBasis) ||
+    /\b(?:photos?|measured location records)\b/i.test(wiringBasis) !== mixed ||
     plan.labor.some((l) => !l.key.startsWith('task-'))
   )
-    return 0;
+    return;
+  const covered: string[] = [];
+  for (const [area, hours] of dataRecords) {
+    const data = plan.prewire.find(
+      (r) =>
+        r.status === 'new' &&
+        !r.provisional &&
+        routeCableType(r) === 'data' &&
+        roomKey(r.room) === area &&
+        r.locations &&
+        hours === r.locations / 10,
+    );
+    if (!data || !area || hours <= 0) return;
+    covered.push(roomKey(routeRoom(data)));
+  }
+  const mentions = (text: string, area: string) => (' ' + roomKey(text) + ' ').includes(' ' + area + ' ');
   const source = statements(transcript);
   const scoped = statements(scope).map((s) => s.replace(/\bfuture speaker\b/g, 'speaker'));
-  const photo = /\b(?:photograph|photos?|pictures?)\b/;
-  const measure = /\b(?:measure|measurements?|dimensions?)\b/;
+  const photo = /\b(?:photographs?|photos?|pictures?)\b/;
+  const measure = /\b(?:measure|measured|measurements?|dimensions?)\b/;
   const hidden = /\b(?:coil\w*|loop\w*|concealed|hidden)\b/;
   const clear = (s: string) => !declined.test(s) && !speculative.test(s);
   if (
@@ -257,8 +281,9 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
       );
     })
   )
-    return 0;
+    return;
   const confirmed = plan.prewire.filter((r) => {
+    const routeLabel = r.room + ' ' + r.locations + ' × ' + r.cablesPerLocation;
     if (
       r.endpoint !== 'speaker' ||
       r.status !== 'new' ||
@@ -267,18 +292,37 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
       !r.room ||
       r.access === 'blocked' ||
       r.access === 'unknown' ||
-      !wiringBasis.includes(r.room + ' ' + r.locations + ' × ' + r.cablesPerLocation)
+      !wiringBasis.includes(mixed ? '. ' + routeLabel + ' (' : routeLabel)
     )
       return false;
     const room = r.room.toLowerCase();
+    const area = roomKey(routeRoom(r));
+    if (
+      mixed &&
+      (!area ||
+        /^(?:general|whole house|project area|unassigned|unspecified)$/.test(area) ||
+        r.provisional ||
+        !r.cablesPerLocation ||
+        r.cablesPerLocation < 1 ||
+        !Number.isSafeInteger(r.cablesPerLocation) ||
+        r.locations < 1 ||
+        !Number.isSafeInteger(r.locations) ||
+        excludedRooms.some((name) => [area, roomKey(r.room)].includes(roomKey(name))) ||
+        covered.some((name) => mentions(area, name) || mentions(name, area)))
+    )
+      return false;
+    const distinct = (text: string) => mentions(text, area) && !covered.some((name) => mentions(text, name));
     if (
       [...scoped, ...source].some(
         (s) => s.includes(room) && /\b(?:supply only|by others|owner will|cancel\w*|omit|skip)\b/.test(s),
       )
     )
       return false;
+    // A bundle of three wires can still be one physical point to record.
     const counts = r.evidence.matchAll(
-      /\b(\w+) (?:speaker )?(?:spots?|positions?|locations?|loops?|lines?|wires?)\b/gi,
+      mixed
+        ? /\b(\w+) (?:speaker )?(?:spots?|positions?|locations?)\b/gi
+        : /\b(\w+) (?:speaker )?(?:spots?|positions?|locations?|loops?|lines?|wires?)\b/gi,
     );
     if (![...counts].some((m) => quantity(m[1].toLowerCase()) === r.locations)) return false;
     const [evidence, extra] = statements(r.evidence);
@@ -286,6 +330,10 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
     const promise = source.some(
       (s, i) =>
         s.includes(evidence) &&
+        (!mixed ||
+          (distinct(s) &&
+            /\bspeakers?\b/.test(s) &&
+            (!s.includes(':') || /^(?:ben|installer|protech|technician)\b/.test(s)))) &&
         clear(s) &&
         undertaking.test(s) &&
         photo.test(s) &&
@@ -303,12 +351,16 @@ function concealedPositions(plan: DraftPlan, transcript: string, scope: string, 
           measure.test(s) &&
           hidden.test(s) &&
           /\bspeaker\b/.test(s) &&
-          scoped.slice(Math.max(0, i - 2), i + 1).some((t) => t.includes(room)),
+          (mixed ? distinct(s) : scoped.slice(Math.max(0, i - 2), i + 1).some((t) => t.includes(room))),
       )
     );
   });
-  if (new Set(confirmed.map((r) => r.evidence)).size !== confirmed.length) return 0;
-  return confirmed.reduce((n, r) => n + (r.locations ?? 0), 0);
+  if (!confirmed.length || new Set(confirmed.map((r) => r.evidence)).size !== confirmed.length) return;
+  if (mixed && new Set(confirmed.map((r) => roomKey(routeRoom(r)))).size !== confirmed.length) return;
+  return {
+    count: confirmed.reduce((n, r) => n + (r.locations ?? 0), 0),
+    room: mixed && confirmed.length === 1 ? routeRoom(confirmed[0]) : undefined,
+  };
 }
 
 // For an expansion, the recorder is intentionally absent from the sale.
@@ -790,6 +842,7 @@ export function installationLabor(
   excludedRooms: string[] = [],
   ask: (question: string) => void = () => {},
   wiringBasis = '',
+  dataRecords: ReadonlyMap<string, number> = new Map(),
 ): Service[] {
   if (!transcript.trim() || !originalScope.trim() || !plan.lines.length) return [];
   // A matching device elsewhere cannot authorize a task in a room where
@@ -810,19 +863,27 @@ export function installationLabor(
   const agreed = (topic: RegExp, scoped: RegExp, spoken: RegExp) =>
     confirmed(scope, scoped, topic) && confirmed(source, spoken, topic);
   const services: Service[] = [];
-  const add = (key: string, task: string, target: number, basis: string, credit: RegExp) =>
-    services.push({ key, task, target, basis: 'Provisional ' + target + ' crew h for ' + basis + '.', credit });
+  const add = (key: string, task: string, target: number, basis: string, credit: RegExp, room?: string) =>
+    services.push({
+      key,
+      task,
+      target,
+      basis: 'Provisional ' + target + ' crew h for ' + basis + '.',
+      credit,
+      ...(room ? { room } : {}),
+    });
 
-  const records = concealedPositions(plan, transcript, originalScope, wiringBasis);
+  const records = concealedPositions(plan, transcript, originalScope, wiringBasis, dataRecords, excludedRooms);
   if (records)
     add(
       'concealed-records',
       'Measure and photograph concealed speaker wire locations',
-      records / 10,
+      records.count / 10,
       'measured photos at ' +
-        records +
+        records.count +
         ' concealed positions at 0.1 crew h each. Excludes the cable pull, testing and trim',
       /\b(?:concealed records?|location photos?|measured photos?|wire documentation)\b/i,
+      records.room,
     );
 
   const control = has(/\b(?:control4|halo (?:touch|remote)|automation controller|universal remote)\b/i);

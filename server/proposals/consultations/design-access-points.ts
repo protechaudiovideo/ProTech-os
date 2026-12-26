@@ -4,11 +4,15 @@ import { verifiedLocation } from './room-evidence';
 
 // Distinguish a direction to use a particular product from a description
 // of what the customer uses now. A placement can follow a withdrawal.
+function instruction(sentence: string) {
+  return spoken(sentence.trim())
+    .replace(/^\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+/, '')
+    .replace(/^(?:speaker \d+|[a-z][\w'-]*(?: [a-z][\w'-]*)?):\s*/, '')
+    .replace(/^(?:(?:yes|okay|ok|actually|please|so|then|now|instead|you know what)[, ]+)+/, '')
+    .replace(/[.!]+$/, '');
+}
 function orderClause(sentence: string) {
-  const target = spoken(sentence)
-    .replace(/^\s*(?:speaker \d+|[a-z][\w'-]*(?: [a-z][\w'-]*)?):\s*/, '')
-    .replace(/^(?:(?:yes|okay|ok|actually|please|so|then|now|instead)[, ]+)+/, '')
-    .replace(/^take [^,;.!?]+ off and /, '');
+  const target = instruction(sentence).replace(/^take [^,;.!?]+ off and /, '');
   const clause = target.replace(/^(?:in|for|at|on) [^,;.!?]+,\s*/, '');
   if (
     /^(?:(?:let's|let us|(?:i|we)(?:'d|'ll| will| would| want to| need to| would like to)) )?(?:add|install|quote|order|buy|supply|provide|include|put|mount|use|choose|go ahead with)\b/.test(
@@ -23,7 +27,7 @@ function orderClause(sentence: string) {
 const uncertain =
   /\?|\b(?:if|unless|example|sample|or|previous|old|own|already|(?:we|i|they|you) (?:have|use|usually|typically|normally)|avoid|instead of|declined|cancel|skip|remove|exclude|optional|don['’]t|by others|supplied by|provided by)\b/i;
 const ownerModel =
-  /\b(?:my|our|your|their|his|her|client's|owner's) (?:own |current |existing |old )?(?:araknis|an-\d{3}|\d{3}|indoor|outdoor|access point|ap)\b/;
+  /\b(?:my|our|your|their|his|her|client's|owner's) (?:own |current |existing |old )?(?:araknis|an-\d{3}|\d{3}s?|indoor|outdoor|access points?|aps?)\b/;
 const namedAP = /\b(?:w?aps?|access points?|wi[ -]?fi)\b/i;
 const digits = 'zero one two three four five six seven eight nine'.split(' ');
 const spoken = (s: string) =>
@@ -39,14 +43,17 @@ const spoken = (s: string) =>
 // A switch series, cable tag, room dimension or price cannot select a radio.
 function models(sentence: string) {
   const text = spoken(sentence);
-  return [...text.matchAll(/\b(?:an[ -](\d{3})[ -]ap[ -]([io])|(\d{3}))\b/g)].flatMap((m) => {
+  return [...text.matchAll(/\b(?:an[ -](\d{3})[ -]ap[ -]([io])|(\d{3})s?)\b/g)].flatMap((m) => {
     const before = text.slice(0, m.index);
     const after = text.slice(m.index! + m[0].length);
     if (
       !m[1] &&
-      (/^[ -]+(?:square|sq|feet|foot|ft|meters?|watts?|mbps|gbps|dollars?|ports?|switch|router)\b/.test(after) ||
+      (/^[ -]+(?:square|sq|feet|foot|ft|meters?|watts?|mbps|gbps|dollars?|ports?|switch|router)\b/.test(
+        after,
+      ) ||
         (/\b(?:switch|router|gateway)\b/.test(text) && !namedAP.test(text)) ||
         (!/\b(?:araknis(?: networks)?|indoor|outdoor|ap|access point|model|series) $/.test(before) &&
+          !(namedAP.test(before) && /\banother $/.test(before) && /^ (?:in|for|at|on) /.test(after)) &&
           !/^[, -]+(?:indoor|outdoor|series|w?aps?|wi[ -]?fi|access points?)\b/.test(after)))
     )
       return [];
@@ -59,8 +66,101 @@ function models(sentence: string) {
 }
 
 export function withoutAccessPointModels(text: string) {
-  return spoken(text).replace(/\b(?:an[ -]\d{3}[ -]ap[ -][io]|\d{3})\b/g, '');
+  return spoken(text).replace(/\b(?:an[ -]\d{3}[ -]ap[ -][io]|\d{3}s?)\b/g, '');
 }
+
+const place = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/^the /, '')
+    .replace(/\bhallway\b/g, 'hall')
+    .replace(/\bmaster bedroom\b/g, 'primary bedroom');
+
+// Require a whole-room instruction. "Leave the study TV alone" does not
+// cancel a radio there, nor does declining the upstairs hall affect the hall.
+export function roomSetAside(sentence: string, room: string) {
+  const match = /^(?:let's )?(?:leave (.+?) alone|skip (.+?))(?: for now| please)?$/.exec(
+    instruction(sentence),
+  );
+  return !!match && place(match[1] || match[2]) === place(room);
+}
+
+function countPhrase(sentence: string) {
+  return instruction(sentence)
+    .replace(/\b(two|three|four|five|six|seven|eight|nine)\b/g, (word) => String(digits.indexOf(word)))
+    .replace(/\bboth\b/g, '2');
+}
+
+function installationCount(phrase: string) {
+  const order =
+    /^(?:let's (?:just )?)?(?:do|install|include|quote|add) (?:the other |the |all |those )?([2-9])(?: together| for me)?$/;
+  const recap = /^all ([2-9]),? (?:done|installed) together$/;
+  const commitment =
+    /^(?:i|we)(?:'ll| will) (?:send|prepare|write) (?:you )?(?:a |an |the )?(?:proposal|quote|estimate) for (?:the |all )?([2-9]) installed$/;
+  return (order.exec(phrase) ?? recap.exec(phrase) ?? commitment.exec(phrase))?.[1];
+}
+
+// A proposal for several rooms can start with a recommendation and a
+// conditional extension. A counted recap followed immediately by the complete
+// list binds one indoor unit to each confirmed room. A label, inventory list,
+// or recommendation by itself is never a purchase.
+function indoorRecap(
+  citations: string[],
+  requirement: Requirement,
+  series: string,
+  positive: (s: string) => boolean,
+) {
+  const { room, quantity, cites } = requirement;
+  const phrases = citations.map(countPhrase);
+  const recap =
+    /^([2-9]) (?:of (?:those|the|these) )?(?:araknis(?: networks)? )?(\d{3})s?(?: (?:indoor )?(?:access points|aps))?$/;
+  const i = phrases.findLastIndex((s) => recap.test(s));
+  if (i < 0) return;
+  const [, count, model] = recap.exec(phrases[i])!;
+  if (
+    quantity !== 1 ||
+    series !== model ||
+    cites[i + 1] !== cites[i] + 1 ||
+    !verifiedLocation(place(room), place(citations[i + 1]))
+  )
+    return null;
+  const destinations = instruction(citations[i + 1])
+    .split(/,\s*(?:and )?|\s+and\s+/)
+    .map(place);
+  if (
+    destinations.length !== Number(count) ||
+    new Set(destinations).size !== destinations.length ||
+    !destinations.includes(place(room)) ||
+    !destinations.every((s) => /^[a-z][a-z0-9 '-]*$/.test(s) && !uncertain.test(s) && positive(s))
+  )
+    return null;
+
+  // A question asking for a quote or the installer merely naming a model
+  // is insufficient. Require a local confirmation of the same count.
+  const approvals = [-1, 2].flatMap((offset) => {
+    if (cites[i + offset] !== cites[i] + offset) return [];
+    const n = installationCount(phrases[i + offset]);
+    return n ? [n] : [];
+  });
+  if (!approvals.length || approvals.some((n) => n !== count)) return null;
+  const recommended = citations
+    .slice(0, i)
+    .some(
+      (s) =>
+        models(s).some((l) => l.side === 'i' && l.series === model) &&
+        namedAP.test(s) &&
+        positive(s) &&
+        !uncertain.test(s) &&
+        (!!orderClause(s) || /^(?:i|we)(?:'d| would) do (?:an?|one|1) /.test(instruction(s))),
+    );
+  return recommended ? citations[i] : null;
+}
+
+// A conditional choice to add the same product can be superseded by the
+// confirmed order. Conditions about access, cost or other trades still hold.
+const optionalExtension =
+  /^(?:the )?same (?:araknis )?\d{3} indoor(?: (?:access point|ap))? if (?:you|we)(?:'re doing| are doing| do| add| include| want) (?:it|that|that one|that room|this room)$/;
 
 // Use the raw transcript only for vetoes. Filtering price or contact details
 // must never turn a later cancellation into a purchase. Nothing from this
@@ -77,6 +177,7 @@ export function withdrawnAccessPoint(
   const side = outdoor ? 'outdoor' : 'indoor';
   const otherSide = outdoor ? /\bindoor\b|-ap-i\b/ : /\boutdoor\b|-ap-o\b/;
   for (const line of raw.matchAll(/[^\n.!?;]+[.!?;]?/g)) {
+    if (line.index! > decision && roomSetAside(line[0], room)) return true;
     const sentence = spoken(line[0]);
     if (!sentence.includes(side + ' one') && (!series || !sentence.includes(series))) continue;
     if (
@@ -104,7 +205,7 @@ export function withdrawnAccessPoint(
         ? clause.slice(verb.index + verb[0].length)
         : clause.slice(0, supplied!.index).replace(/^.*?:\s*/, '');
       const target =
-        /^(?:(?:the|our|a|an|my|that|own) )*((?:indoor|outdoor) one|(?:(?:indoor|outdoor|araknis) )*(?:an-)?(\d{3})(?:-ap-[io])?(?: (?:indoor|outdoor|access point|ap))*)\b(.*)$/.exec(
+        /^(?:(?:the|our|a|an|my|that|own|those|both) )*((?:indoor|outdoor) one|(?:(?:indoor|outdoor|araknis) )*(?:an-)?(\d{3})(?:-ap-[io]|s)?(?: (?:indoor|outdoor|access points?|aps?))*)\b(.*)$/.exec(
           subject.trim(),
         );
       if (!target || otherSide.test(target[1])) continue;
@@ -137,26 +238,40 @@ export function withdrawnAccessPoint(
 // is an explicit but unresolved selection and must never fall back to stock.
 export function accessPointChoice(
   citations: string[],
-  { room, quantity }: Requirement,
+  requirement: Requirement,
   outdoor: boolean,
   positive: (s: string) => boolean,
 ) {
+  const { room, quantity } = requirement;
   const labels = citations.flatMap(models);
   if (!labels.length) return;
   const { series } = labels[0];
   const sku = 'AN-' + series + '-AP-' + (outdoor ? 'O' : 'I');
-  if (!hardwareFor(sku) || labels.some((l) => l.series !== series || (l.side && l.side !== (outdoor ? 'o' : 'i'))))
+  if (
+    !hardwareFor(sku) ||
+    labels.some((l) => l.series !== series || (l.side && l.side !== (outdoor ? 'o' : 'i')))
+  )
     return null;
   const context = citations.join(' ');
+  const recap = outdoor ? undefined : indoorRecap(citations, requirement, series, positive);
   if (
     !labels.some((l) => l.exact || namedAP.test(l.sentence) || (l.side && /\baraknis\b/i.test(context))) ||
     labels.some(
-      (l) => uncertain.test(l.sentence) || ownerModel.test(spoken(l.sentence)) || !positive(l.sentence),
+      (l) =>
+        ownerModel.test(spoken(l.sentence)) ||
+        !positive(l.sentence) ||
+        (uncertain.test(l.sentence) &&
+          !(
+            recap &&
+            citations.indexOf(l.sentence) < citations.indexOf(recap) &&
+            optionalExtension.test(instruction(l.sentence))
+          )),
     ) ||
     (/\bwi[ -]?fi (?:7|seven)\b/i.test(context) && series !== '530') ||
     (/\bwi[ -]?fi (?:6|six)\b/i.test(context) && series === '530')
   )
     return null;
+  if (recap !== undefined) return recap ? { sku, quote: recap } : null;
   // A later, explicit model and location are stronger proof than the earlier
   // product description. A bare model on an existing unit is not an order.
   const model = new RegExp('\\b' + series + '\\b');

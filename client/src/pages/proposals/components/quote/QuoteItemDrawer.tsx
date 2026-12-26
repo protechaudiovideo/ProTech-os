@@ -1,3 +1,4 @@
+import { wireStock, wireTotal } from '@shared/proposals/crew-plan';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Ellipsis, Replace, Trash2 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -16,6 +17,7 @@ import './quote-item-drawer.css';
 
 interface QuoteItemDrawerProps {
   line: QuoteLine;
+  separateWiring?: boolean;
   lt?: LineTotals;
   disabled: boolean;
   showCosts: boolean;
@@ -69,6 +71,7 @@ function Rate({ label, value, fallback, onCommit }: { label: string; value: numb
 
 export function QuoteItemDrawer({
   line: l,
+  separateWiring,
   lt,
   disabled,
   showCosts,
@@ -89,6 +92,7 @@ export function QuoteItemDrawer({
   const opener = useRef<HTMLElement | null>(null);
   const libraryRates = activeItems(useWorkspace().data?.library ?? [], 'labor_rate');
   const isLabor = l.kind === 'labor';
+  const stock = wireStock(l);
   const set = (patch: Partial<QuoteLine>) => onUpdate(l.id, patch);
   const margin = showCosts && l.priceCents ? (((l.priceCents - l.costCents) * 100) / l.priceCents).toFixed(1) + '%' : '—';
   const jumpTo = useRef<string | null>(null);
@@ -316,8 +320,14 @@ export function QuoteItemDrawer({
                 </label>
                 {!isLabor && (
                   <label className="field">
-                    <span className="field-label">Install hours per unit</span>
-                    <DecimalInput small value={l.laborHours} places={3} max={LIMITS.hoursMax} suffix="hr" onCommit={(laborHours) => set({ laborHours })} />
+                    <span className="field-label">{stock ? 'Total cable hours' : 'Install hours per unit'}</span>
+                    {stock && separateWiring && !l.laborHours ? (
+                      <span className="text-small text-muted-foreground">Edit the wiring labor line</span>
+                    ) : (
+                      <DecimalInput small value={stock ? wireTotal(l) : l.laborHours} places={stock ? 2 : 3}
+                        max={LIMITS.hoursMax} suffix="hr"
+                        onCommit={(laborHours) => set(stock ? { laborHours, laborBasis: 'total' } : { laborHours })} />
+                    )}
                   </label>
                 )}
                 {!isLabor && libraryRates.length > 0 && (

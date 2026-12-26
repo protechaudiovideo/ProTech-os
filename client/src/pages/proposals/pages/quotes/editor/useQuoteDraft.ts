@@ -1,3 +1,6 @@
+import { useQuery } from '@tanstack/react-query';
+import { needsRuleReprice, repriceRuleLines } from '@shared/proposals/pricing-rules';
+import { osFetch, type RulesView } from '../../../lib/osApi';
 import { syncPlanRecommendation } from '@shared/proposals/service-plans';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { calculateQuote, validateQuoteContent, type ContentIssue, type QuoteTotals } from '@shared/proposals/calc';
@@ -33,6 +36,7 @@ export function draftFromQuote(q: Quote): Draft {
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    ...(q.crewPlan ? { crewPlan: q.crewPlan } : {}),
     crew: q.crew ?? '',
     paymentTermsKey: q.paymentTermsKey ?? '',
     expiresOn: q.expiresOn,
@@ -80,6 +84,11 @@ export function validateDraft(d: Draft): DraftValidation {
  */
 export function useQuoteDraft(quote: Quote, ws: Workspace) {
   const { run, pending } = useCommand();
+  const pricing = useQuery({
+    queryKey: ['os-rules', quote.id, quote.rev],
+    queryFn: () => osFetch<RulesView>(`/rules?quoteId=${encodeURIComponent(quote.id)}`),
+    enabled: quote.status === 'open' && quote.lines.some(l => ['pm', 'mobilization', 'invisible_labor'].includes(l.ruleKey)),
+  }).data?.rules;
   const [draft, setDraftState] = useState<Draft>(() => draftFromQuote(quote));
   const [base, setBase] = useState(() => ({ rev: quote.rev, revision: ws.revision, snap: stableStringify(draftFromQuote(quote)) }));
   const [conflict, setConflict] = useState(false);
@@ -115,13 +124,23 @@ export function useQuoteDraft(quote: Quote, ws: Workspace) {
 
   const setDraft = useCallback((updater: (d: Draft) => Draft) => {
     setDraftState((d) => {
-      const next = updater(d);
-      const { totals } = validateDraft(next);
+      let next = updater(d);
+      let { totals } = validateDraft(next);
       if (!totals) return next;
+      // Keep the draft preview on the same rules as Save. A schedule-only edit,
+      // stale protected quote or missing rule data cannot rewrite a fee.
+      if (pricing) {
+        const before = validateDraft(d).totals;
+        if (before && needsRuleReprice(next, before, totals)) {
+          next = { ...next, lines: repriceRuleLines(contentOfDraft(next), pricing).lines };
+          totals = validateDraft(next).totals;
+          if (!totals) return next;
+        }
+      }
       return { ...next, supportPlans: syncPlanRecommendation(next.supportPlans, totals.totalCents) };
     });
     setSaveError(null);
-  }, []);
+  }, [pricing]);
 
   const validation = useMemo(() => validateDraft(draft), [draft]);
 

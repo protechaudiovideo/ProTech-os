@@ -6,6 +6,7 @@ import { servicePlansForTotal, standardPlanRules, isMonitoring } from './service
 // Applying twice gives the same result: rule-made lines are rebuilt, and UniFi markup always starts with unit cost.
 import { DEFAULT_BUSINESS_RULES, type BusinessRules } from '../business-rules';
 import { CLIENT_SUPPLIED } from './catalogPricing';
+import { wireStock, wiringWork } from './crew-plan';
 import { calculateQuote, isLineIncluded, type QuoteTotals } from './calc';
 import type { ConstructionType, CrewKey, PaymentTermsKey } from './constants';
 import { addDays, compareDateOnly } from './dates';
@@ -263,7 +264,7 @@ function planLines(existing: SupportPlan[], rules: PricingRules, totalCents: num
 export const PENDING_EQUIPMENT_MESSAGE = 'Match or remove pending equipment in the proposal editor before presenting or sending.';
 
 export interface RuleIssue {
-  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'unifi_cost' | 'payment_terms' | 'pending_equipment';
+  key: 'crew' | 'labor_rate' | 'discount' | 'validity' | 'service_plan' | 'extra_parts' | 'pm' | 'mobilization' | 'unifi' | 'unifi_cost' | 'payment_terms' | 'pending_equipment' | 'wiring_coverage';
   message: string;
   /** Blocking issues stop sharing the proposal with the client. */
   blocking: boolean;
@@ -274,6 +275,10 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
   const pp = rules.proposalPricing;
   const out: RuleIssue[] = [];
   if (c.pendingProducts?.length) out.push({ key: 'pending_equipment', message: PENDING_EQUIPMENT_MESSAGE, blocking: true });
+  if (c.lines.some(l => wireStock(l) && isLineIncluded(l) && l.laborHours > 0) &&
+      c.lines.some(l => wiringWork(l) && isLineIncluded(l) && l.quantity > 0)) {
+    out.push({ key: 'wiring_coverage', message: 'Cable hours appear on both the stock and a wiring task. Check that they cover different work.', blocking: false });
+  }
   const crew = c.crew ?? '';
   if (!crew) out.push({ key: 'crew', message: 'Choose the crew (Mike and Jules, or with Alman) to set the labor rate.', blocking: false });
   else if (c.laborRateCents !== crewRate(rules, crew).cents) out.push({ key: 'labor_rate', message: `The labor rate is not the ${CREW_LABELS[crew]} rate ($${(crewRate(rules, crew).cents / 100).toFixed(2)}/hr).`, blocking: false });
@@ -315,6 +320,11 @@ export function minimumExpiry(rules: PricingRules, today: string): string {
  * (invisible labor, PM, mobilization) are re-priced the same way applyPricingRules prices them, in place (same ids).
  * Nothing is added or removed: a proposal the rules were never applied to keeps no rule lines.
  */
+export function needsRuleReprice(content: QuoteContent, before: QuoteTotals, after: QuoteTotals) {
+  return (before.equipmentCents !== after.equipmentCents || before.laborCents !== after.laborCents ||
+    before.laborHundredths !== after.laborHundredths) && content.lines.some(l => RULE_LINES.has(l.ruleKey));
+}
+
 export function repriceRuleLines(input: QuoteContent, rules: PricingRules): QuoteContent {
   const c: QuoteContent = structuredClone(input);
   const pp = rules.proposalPricing;

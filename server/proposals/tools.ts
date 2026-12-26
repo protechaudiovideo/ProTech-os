@@ -26,7 +26,12 @@ import { hasScope } from '../access/middleware';
 import { previewClientLinks } from './customers';
 import { tx } from './db';
 import { listLibrary, addLibraryProducts, MANUFACTURER_LIBRARY } from './services/library';
-import { getProduct } from './services/repo';
+import { contentOf, getProduct, getQuote } from './services/repo';
+import { calculateQuote } from '@shared/proposals/calc';
+import { crewPlanSchema, type QuoteContent } from '@shared/proposals/schemas';
+import { summarizeCrew, wiringWork, wireStock } from '@shared/proposals/crew-plan';
+import { needsRuleReprice, repriceRuleLines } from '@shared/proposals/pricing-rules';
+import { getBusinessRules } from '../rules/store';
 import { searchCatalog, findExisting } from './services/catalog';
 import { listImports, templateCsv } from './services/catalogImport';
 
@@ -52,7 +57,9 @@ for (const tool of AGENT_TOOLS) {
         }
         return result;
       } catch (error) {
-        if (error instanceof AppError && error.code === 'quote_protected') throw conflict(error.message, error.code);
+        if (error instanceof AppError && (error.code === 'quote_protected' ||
+            (tool.name === 'fieldline_edit_proposal' && error.status >= 400 && error.status < 500)))
+          throw new HttpError(error.status, error.message, error.code);
         throw error;
       }
     },
@@ -103,6 +110,47 @@ registerTool({
     catalog:SERVICE_CATALOG,
     support:servicePlansForTotal(totalCents,override).map(({tier,name,monthlyCents,annualCents,recommended})=>({tier,name,monthlyCents,annualCents,recommended})),
     monitoring:monitoringPlans().map(({tier,name,monthlyCents})=>({tier,name,monthlyCents})),
+  }),
+});
+
+registerTool({
+  ...read, name: 'proposals_labor_plan',
+  description: 'Read internal elapsed crew hours for one quote, including devices, flat wiring, other tasks, priced ' +
+    'additional work and unbilled calendar reserve. Supply a complete previewPlan to compare an Open proposal ' +
+    'without saving. Do not add loading, procurement or normal closeout twice. Imported figures are line reconstructions. ' +
+    'Only the proposal editor can commit added paid hours. No payroll, supplier costs, sends or changes.',
+  input: { quoteId: recordId.describe('Proposal ID from proposals_workspace'), previewPlan: crewPlanSchema.optional() },
+  handler: ({ quoteId, previewPlan }, { db }) => readProposal(async () => {
+    const { ctx, tenantId } = source();
+    const quote = await getQuote(ctx.db, tenantId, quoteId);
+    if (!quote) throw new HttpError(404, 'Proposal not found.');
+    const imported = quote.importedFrom === 'dtools';
+    const content = contentOf(quote);
+    const totals = calculateQuote(content);
+    const amounts = (c: QuoteContent, t = calculateQuote(c)) => ({
+      ...summarizeCrew(c, t), laborCents: t.laborCents, totalCents: t.totalCents,
+      pmCents: c.lines.filter(l => l.ruleKey === 'pm' && t.lines[l.id].included).reduce((v, l) => v + t.lines[l.id].extendedCents, 0),
+      mobilizationCents: c.lines.filter(l => l.ruleKey === 'mobilization' && t.lines[l.id].included).reduce((v, l) => v + t.lines[l.id].extendedCents, 0),
+    });
+    const saved = amounts(content, totals);
+    let preview = null;
+    if (previewPlan) {
+      if (imported || quote.status !== 'open') throw conflict('Only an open native proposal can preview labor changes.');
+      const draft = { ...content, crewPlan: previewPlan };
+      const proposed = calculateQuote(draft);
+      const next = needsRuleReprice(draft, totals, proposed)
+        ? amounts(repriceRuleLines(draft, await getBusinessRules(db))) : amounts(draft, proposed);
+      preview = { ...next, changeCents: next.totalCents - totals.totalCents };
+    }
+    return {
+      quoteId, revision: quote.rev, status: quote.status, imported, rateCents: content.laborRateCents,
+      plan: content.crewPlan ?? null, saved, preview,
+      wiring: content.lines.filter(l => wireStock(l) || wiringWork(l)).map(l => ({
+        id: l.id, included: totals.lines[l.id].included, kind: wiringWork(l) ? 'task' : 'stock',
+        hours: totals.lines[l.id].laborHundredths / 100, quantity: l.quantity,
+        basis: wiringWork(l) || l.laborBasis === 'total' ? 'total' : 'legacy',
+      })),
+    };
   }),
 });
 

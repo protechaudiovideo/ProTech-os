@@ -370,7 +370,13 @@ function reportSummary(report: EstimateReport) {
   const c = report.completeness;
   const w = c?.wiring;
   const terms = report.commercial;
+  const crew = report.crew;
   return {
+    ...(crew ? { crew: {
+      deviceHours: numeric(crew.deviceHours), wiringHours: numeric(crew.wiringHours), otherHours: numeric(crew.otherHours),
+      quotedHours: numeric(crew.quotedHours), extraHours: numeric(crew.extraHours), reserveHours: numeric(crew.reserveHours),
+      scheduledHours: numeric(crew.scheduledHours), laborShare: numeric(crew.laborShare),
+    } } : {}),
     commercial: terms ? {
       construction: terms.construction === 'existing' || terms.construction === 'new_construction' ? terms.construction : null,
       scheduleBps: Array.isArray(terms.scheduleBps) ? terms.scheduleBps.map(numeric) : null,
@@ -415,7 +421,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read changed calculators, stored review counts, sell totals, labor, wiring, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

@@ -17,6 +17,7 @@ import { closeoutView } from './closeout';
 import { invoiceViews, listInvoices } from './invoices';
 import { invoiceLedger } from './settlement';
 import { jobLabor } from './labor';
+import { jobCrewTime } from './crew-time';
 import { checkMilestone, loadMilestone, milestoneViews } from './milestones';
 import { listPayments, paymentDetail } from './payments';
 import { qboStatus } from './qbo';
@@ -132,11 +133,22 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_job_labor',
   permitted: agent.labor,
-  description: 'Compare budgeted hours with closed Timeclock entries for a job. Open entries are counted separately. No staff breakdown, wages or billing amounts.',
+  description: 'Compare the budget with summed person-hours across all linked closed Timeclock entries after recorded breaks. Open entries are counted separately. Use money_job_crew_time for elapsed on-site hours. No staff breakdown, wages or billing amounts.',
   input: { jobId: id },
   async handler({ jobId }, { db }) {
     await jobOr404(db, jobId);
     return { jobId, ...agent.hours(await jobLabor(db, jobId)) };
+  },
+});
+
+registerTool({
+  ...jobRead, name: 'money_job_crew_time',
+  permitted: agent.labor,
+  description: 'Gross elapsed on-site hours on a linked job by Eastern day. Merge overlapping shifts and compare all valid records with clock-only coverage. One, two and threePlus count hours by concurrent crew size. Excludes service, travel and open shifts. Break timing and original scope are unverified. No names, rates or budget decisions.',
+  input: { jobId: id },
+  async handler({ jobId }, { db }) {
+    await jobOr404(db, jobId);
+    return { jobId, ...await jobCrewTime(db, jobId) };
   },
 });
 

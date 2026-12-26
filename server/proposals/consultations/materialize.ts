@@ -1,3 +1,4 @@
+import { isBulkWire } from '@shared/proposals/bulk-wire';
 // A draft becomes a proposal (CNS-050..CNS-053): the customer's Proposals client (the CRM customer, never a second
 // record; wave 3H FLD-110), an opportunity, and an Open proposal (a new version on redraft) saved through Fieldline's
 // own commands, then ProTech's pricing rules applied (crew labor rate, PM 4%, mobilization 13%, UniFi markup, one
@@ -38,6 +39,7 @@ export function linesFromPlan(plan: DraftPlan, saveRequest?: string): QuoteLine[
     out.push({
       id: lineId(), productId: l.source === 'pricelist' ? l.productId : null, name: clip(l.name || 'Item', 180), sku: clip(l.sku ?? '', 80), quantity: l.quantity,
       ...(l.clientSupplied === true && { clientSupplied: true }),
+      ...(isBulkWire(l) && !l.laborHoursPerUnit && { laborBasis: 'total' as const }),
       costCents: Math.max(0, Math.round(l.costCents)), priceCents: Math.max(0, Math.round(l.priceCents)), laborHours: l.laborHoursPerUnit,
       location: clip(l.room, 100), system: clip(l.system, 100), phase: '', category: clip(l.category, 100), taxable: l.taxable, kind: 'equipment',
       description: clip(l.note, 3000), optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null,
@@ -91,6 +93,9 @@ export function consultationQuotePatch(plan: DraftPlan, previous?: PriorTerms, s
       terms: previous?.terms || 'The deposit is due on acceptance. Equipment is ordered once the deposit clears. The remaining payments follow the schedule below.',
     } : {}),
     ...draftOffers(plan.monitoringOffer, previous),
+    ...(!previous && plan.schedulingReserveHours ? {
+      crewPlan: { access: 0, integration: 0, returnVisit: 0, instruction: 0, reserve: plan.schedulingReserveHours },
+    } : {}),
     title: clip(plan.title || 'Consultation', 180),
     summary: clip(plan.summary, 3000),
     lines: linesFromPlan(plan, saveRequest),

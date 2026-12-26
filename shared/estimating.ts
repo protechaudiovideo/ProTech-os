@@ -88,6 +88,9 @@ export interface EstimateReport {
   calculators?: Record<string,string>;
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
+  scheduleBasis?: string;
+  /** Internal elapsed crew hours. The customer receives only the normal labor summary. */
+  crew?: ReturnType<typeof import('./proposals/crew-plan').summarizeCrew>;
   version?: number;
   /** Internal snapshot of the guidance selected at draft time, separate from scope evidence. */
   standards?: { edition: string; preferences?: string[]; applications: { topic: string; rule: string }[] };

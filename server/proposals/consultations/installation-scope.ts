@@ -343,9 +343,9 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   if (record)
     add(
       heading,
-      'Before the walls close, we’ll photograph the concealed wiring and record measurements so the cable ends can be found later.',
+      'Before the walls close, we’ll photograph the concealed wiring at the agreed locations and record measurements so the cable ends can be found later.',
     );
-  if (returns) add(heading, 'We’ll return for trim to finish and test the data connections.');
+  if (returns) add(heading, 'We’ll return for trim to finish and test the agreed data connections.');
   for (const r of pulls) {
     if (!['data', 'display'].includes(r.endpoint) || routeCableType(r) !== 'data') continue;
     const room = location(wiringDestination(r.room));
@@ -2027,6 +2027,14 @@ export function installationScope(
     )
   ) {
     add('Testing and Handover', 'We’ll check the installation with you and walk through the finished work.');
+  }
+  if (service('extended-practice') && !wiringOnly &&
+    !plan.labor.some(l => l.key.endsWith('-training') && l.hours)) {
+    const music = /\b(?:group(?:ing)?|link)\b[^.\n]{1,95}\b(?:separate volumes?|split|ungroup)\b/i.test(transcript) &&
+      jobs.some(w => ['speaker', 'amp', 'bar'].includes(w.role));
+    add('Testing and Handover', music
+      ? 'You’ll practice grouping rooms, adjusting each room’s volume and separating them again.'
+      : 'We’ll set aside time after setup for you to practice using the system with us.');
   }
   if (!sections.size) return;
   const provisional =

@@ -8,7 +8,7 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
-import { accessPointChoice, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { accessPointChoice, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
 import { bulkWire } from './prewire';
@@ -902,6 +902,15 @@ export function compileDesign(
     // A spare drop can still exist where the device was declined. Knowing
     // it's there doesn't authorize its use, termination or testing. Keep a
     // separate explicit wiring order and any approved device in that room.
+    if (
+      status === 'reuse' &&
+      !global &&
+      endpoint === 'data' &&
+      rows.some((d) => same(d.room, r.room) && accessPointRole(d.role) && ['exclude', 'optional'].includes(d.state)) &&
+      !selected.some((d) => same(d.room, r.room)) &&
+      sentences.some((s) => roomSetAside(s, r.room))
+    )
+      continue;
     if (status === 'reuse' && !global && endpoint !== 'data') {
       const devices = rows.filter(
         (item) =>

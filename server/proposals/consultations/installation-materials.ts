@@ -152,11 +152,129 @@ function selectWire(kind: Kind, spec: string, outdoor: boolean) {
   return speakerStock[gauge ?? '14/2'];
 }
 
+const packageName = /\b(?:box(?:es)?|rolls?|spools?|reels?)\b/i;
+const packageAction = /\b(?:include|add|quote|order|supply|provide|bring|furnish|deliver|ship|put)\b/i;
+const accessory =
+  /\b(?:patch|jacks?|keystones?|connectors?|plates?|clips?|ties|plugs?|brackets?|junction|back[ -]?box)\b/i;
+const packCandidate = (s: string) => packageName.test(s) && packageAction.test(s) && !accessory.test(s);
+const speakerLabel = /^(?:\[[\d:.]+\]\s*)?([\p{L}\d'’-]+(?: [\p{L}\d'’-]+)?)\s*:\s*/u;
+const voice = (line: string) => speakerLabel.exec(line.trimStart())?.[1].toLowerCase();
+const sentences = /\r?\n|(?<=[.!?])\s+/;
+
+// A stock purchase can stand alone, including when another trade pulls it.
+// This is only a reason to look up the catalog. It never authorizes a sale.
+export function hasCablePackRequest(transcript: string) {
+  return transcript
+    .split(sentences)
+    .some((s) => packCandidate(s) && Object.values(topics).some((topic) => topic.test(normalized(s))));
+}
+
+function acceptedPackQuestion(raw: string, quote: string) {
+  const start = raw.indexOf(quote);
+  if (start < 0 || start !== raw.lastIndexOf(quote)) return false;
+  // Check adjacency on the original recording, including any redacted turns.
+  // Allow one explanation about leftovers, never another question.
+  const tail = raw.slice(start + quote.length, start + quote.length + 450).trimStart();
+  const [first, second] = tail.split(sentences, 2);
+  const response =
+    /\b(?:leftover|remaining|excess|unused|surplus)\b/i.test(first) && !first.includes('?') ? second : first;
+  if (!response || !cleanTranscript(response).length) return false;
+  const requester = voice(raw.slice(raw.lastIndexOf('\n', start) + 1, start));
+  const responder = voice(response);
+  if (
+    (requester && requester === responder) ||
+    /^(?:installer|pro[ -]?tech|technician)$/.test(requester ?? '') ||
+    /^(?:customer|owner|homeowner|client|builder|electrician)$/.test(responder ?? '')
+  )
+    return false;
+  return /^(?:yes|sure|absolutely|correct|agreed|you got it|go ahead|let['’]s do that|we can do that)(?:,? (?:please|we can|do that|go ahead|we can do that))?[.!]?$/i.test(
+    response.replace(speakerLabel, '').trim(),
+  );
+}
+
+// undefined = no independent purchase. null = a request was made but cannot
+// be priced safely. In the second case even a provisional box must be held.
+function packOrder(raw: string, source: string[], kind: Kind, capacity: number) {
+  let order: { quote: string; count: number; spec: string } | undefined;
+  const candidate = (s: string) => packCandidate(s) && topics[kind].test(normalized(s));
+  const requests = source.filter(candidate);
+  // Missing or redacted requests cannot justify a specific quantity or a
+  // fallback purchase. Preserve the original proof for every quoted order.
+  if (raw.split(sentences).filter(candidate).length !== requests.length) return null;
+  for (const sentence of requests) {
+    const quote = sentence.replace(speakerLabel, '');
+    const spec = normalized(quote);
+    const words = spokenMeasures(spec)
+      .replace(/\b(\d) hundred\b/g, (_, n) => n + '00')
+      .replace(/\bthousand\b/g, '1000')
+      .replace(/^(?:(?:please|just|also|and|then|yes|okay|let's|i want you to|we want you to)[, ]+)+/, '');
+    const request =
+      /^(?:(can|could|would|will) you (?:please )?)?(?:include|add|quote|order|supply|provide|bring|furnish|deliver|ship|put) (?:us |me )?(a|\d{1,3}) (?:full )?(?:\d{3,4}[ -]?(?:foot|ft|feet)[ -])?(?:box(?:es)?|spools?|rolls?|reels?)\b/.exec(
+        words,
+      );
+    if (
+      !request ||
+      (/\bput\b/.test(words) && !/\bon (?:the |my |our )?(?:quote|order|estimate|proposal)\b/.test(words)) ||
+      decline.test(words.replace(/\b(?:electrician|contractor|builder) (?:will )?(?:pull|run|install)\w*\b/g, '')) ||
+      customerStock.test(words) ||
+      /\b(?:if|maybe|or|optional|per|unless|instead|plus|later|might|another|approximately|around|about|extra|more|additional)\b/.test(
+        words,
+      ) ||
+      ((request[1] || words.includes('?')) && (!request[1] || !acceptedPackQuestion(raw, quote)))
+    )
+      return null;
+    const count = request[2] === 'a' ? 1 : Number(request[2]);
+    const lengths = [...words.matchAll(/\b(\d+)[ -]?(?:ft\b|feet\b|foot\b|['′])/g)];
+    if (
+      !count ||
+      (order && order.count !== count) ||
+      (order && selectWire(kind, spec, false) !== selectWire(kind, order.spec, false)) ||
+      lengths.some((m) => Number(m[1]) !== capacity) ||
+      /\b(?:met(?:er|re)s?|yards?|partial|half)\b/.test(words) ||
+      (words.match(/\b(?:box(?:es)?|rolls?|spools?|reels?)\b/g) ?? []).length > 1 ||
+      Object.values(topics).filter((topic) => topic.test(spec)).length > 1
+    )
+      return null;
+    order = { quote, count, spec };
+  }
+  if (!order) return;
+  if (
+    /\b(?:cancel|scratch|forget|skip|remove) (?:that|those|it|them)\b|\b(?:make (?:that|it)|change (?:that|it) to)\b.{0,35}\b(?:boxes|rolls|spools|reels)\b/i.test(
+      raw.slice(raw.lastIndexOf(order.quote) + order.quote.length),
+    )
+  )
+    return null;
+  // Cancellations and ownership in private clauses still veto a purchase.
+  const withheld = raw.split(/[.!?;\n]/).some((s) => {
+    if (accessory.test(s)) return false;
+    const clause = normalized(s);
+    if (Object.entries(topics).some(([family, re]) => family !== kind && re.test(clause)) && !topics[kind].test(clause))
+      return false;
+    return (
+      (packageName.test(s) || topics[kind].test(clause) || /\b(?:wire|cable|stock|order|materials)\b/i.test(s)) &&
+      (cancelled.test(s) ||
+        customerStock.test(s) ||
+        /\b(?:never mind|scratch|forget|no (?:more )?(?:boxes|rolls|wire|cable)|i (?:can|will) (?:supply|provide|buy)|(?:we|i) (?:have|own) (?:the |our |my )?(?:wire|cable|stock|boxes))\b/i.test(
+          s,
+        ))
+    );
+  });
+  return withheld ? null : order;
+}
+
+function matchesPack(spec: string, kind: Kind, sku: string) {
+  const grade = kind === 'data' ? /\bcat6a?\b/ : /\b\d{2}\/\d\b/;
+  if (!grade.test(spec) || sku !== selectWire(kind, spec, false)) return false;
+  const colors = spec.match(/\b(?:red|green|gray|grey|orange|purple|yellow|brown|pink|blue|black|white)\b/g) ?? [];
+  const color = sku.endsWith('-BLK') ? 'black' : sku.endsWith('-BLU') ? 'blue' : 'white';
+  return colors.every((c) => c === color);
+}
+
 // A box size, number of outlets, trench length or longest path isn't a takeoff.
 // Accept a single explicit aggregate or a stated minimum number of stock units.
-function stockUnits(sentences: string[], capacity: number) {
+function stockUnits(sentences: string[], capacity: number, purchase?: number) {
   const totals = new Set<number>();
-  const packs = new Set<number>();
+  const packs = new Set<number>(purchase ? [purchase] : []);
   let minimum = 1;
   for (const s of sentences) {
     if (decline.test(s) || tentative.test(s) || /\b(?:each|per|apiece|longest|trench|between|or|up to)\b/.test(s))
@@ -182,8 +300,8 @@ function stockUnits(sentences: string[], capacity: number) {
   if (totals.size > 1 || packs.size > 1) return;
   const footage = [...totals][0];
   const stated = [...packs][0];
-  const units = footage ? Math.ceil(footage / capacity) : (stated ?? minimum);
-  if (footage === 0 || units < minimum || (stated && stated !== units)) return;
+  const units = purchase ?? (footage ? Math.ceil(footage / capacity) : (stated ?? minimum));
+  if (footage === 0 || units < minimum || (stated && stated !== units) || footage > units * capacity) return;
   return { units, footage, packs: stated, minimum: !footage && !stated };
 }
 
@@ -326,10 +444,10 @@ export function addInstallationMaterials(
         /\b(?:add(?:ing)?|install|put|fit) (?:an? |one )?(?:new|additional|another|second)\b/i.test(e.quote) &&
         !tentative.test(e.quote),
     );
-  const noInstallation =
-    work.supply ||
+  const suppliedMaterials =
     suppliedEquipmentOnly(transcript) ||
     /\b(?:client|builder|electrician) (?:will )?(?:provide|suppl)\w* all (?:the )?materials\b/i.test(transcript);
+  const noInstallation = work.supply || suppliedMaterials;
   const exception =
     noInstallation ||
     (takeover && !expansion) ||
@@ -341,7 +459,7 @@ export function addInstallationMaterials(
   }
   if (noInstallation) {
     for (const l of withSku(...materialSkus)) if (/^[DM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
-    return;
+    if (!hasCablePackRequest(transcript)) return;
   }
   if (!source.length) return;
 
@@ -487,6 +605,9 @@ export function addInstallationMaterials(
   );
   let dataSku: string | undefined;
   for (const kind of ['data', 'speaker', 'alarm'] as const) {
+    const capacity = kind === 'data' ? 1000 : 500;
+    const purchase = packOrder(transcript, source, kind, capacity);
+    if (noInstallation && purchase === undefined) continue;
     const routes = group(kind);
     const runs =
       kind === 'data' ? networkRuns : (kind === 'speaker' ? speakers : routes).reduce((n, r) => n + quantity(r), 0);
@@ -496,16 +617,21 @@ export function addInstallationMaterials(
         (!/\b(?:patch cord|patch cable|keystone|jack)s?\b/.test(s) ||
           /\b(?:pull|run|route|drops?|lines?|wiring)\b/.test(s)),
     );
-    const spec = material.filter((s) => !decline.test(s)).join(' ');
+    const spec = [purchase?.spec, ...material.filter((s) => !decline.test(s))].filter(Boolean).join(' ');
     const stock = plan.lines.filter((l) => sameFamily(l, kind));
     const provisional = stock.find((l) => /^D\d+$/.test(l.key) && equal(l.sku, dataStock[0]));
+    const dropGenerated = () => {
+      for (const line of stock)
+        if (/^[LDM]\d+$/.test(line.key) && line.priceCents > 0 && !line.clientSupplied) remove(line);
+    };
     const excluded =
+      suppliedMaterials ||
       allWireSupplied ||
-      (kind === 'data' && dataBlocked) ||
-      (!runs && plan.prewire?.some((r) => stockKind(r) === kind && supplied(r))) ||
+      (kind === 'data' && dataBlocked && (!purchase || delegated.some((r) => r.state !== 'others'))) ||
+      (!purchase && !runs && plan.prewire?.some((r) => stockKind(r) === kind && supplied(r))) ||
       globalVetoes.some((s) => wireVeto(s, kind));
     if (excluded) {
-      for (const line of stock) if (/^[LDM]\d+$/.test(line.key) && line.priceCents > 0) remove(line);
+      dropGenerated();
       if (runs)
         review(
           'Confirm responsibility for ' +
@@ -514,7 +640,12 @@ export function addInstallationMaterials(
         );
       continue;
     }
-    if (!runs) continue;
+    if (purchase === null) {
+      dropGenerated();
+      review('Confirm the ' + kind + ' cable order, quantity and supplier before charging for whole boxes.');
+      continue;
+    }
+    if (!runs && !purchase) continue;
     if (!spec && !routes.some((r) => /\b(?:cables?|wiring|wire|pre[ -]?wire|drops?|lines?)\b/i.test(r.evidence))) {
       if (provisional) remove(provisional);
       review('Verify the scope and cable type for ' + kind + ' runs before selecting stock.');
@@ -526,7 +657,7 @@ export function addInstallationMaterials(
       ),
     );
     const sku = selectWire(kind, spec, outside);
-    const units = stockUnits(material, kind === 'data' ? 1000 : 500);
+    const units = stockUnits(material, capacity, purchase?.count);
     const customData =
       kind === 'data' &&
       requirements.some(
@@ -542,8 +673,10 @@ export function addInstallationMaterials(
       const conflict =
         !total || !units || (units.footage && units.footage !== total) || (units.packs && units.packs * 1000 < total);
       if (conflict || !units?.packs) {
-        for (const line of stock)
-          if (/^[LDM]\d+$/.test(line.key) && equal(line.sku, sku) && line.priceCents > 0) remove(line);
+        if (purchase) dropGenerated();
+        else
+          for (const line of stock)
+            if (/^[LDM]\d+$/.test(line.key) && equal(line.sku, sku) && line.priceCents > 0) remove(line);
         const lengths = runs + ' × ' + cut + ' ft including service loops';
         review(
           conflict
@@ -563,15 +696,38 @@ export function addInstallationMaterials(
       !sku ||
       !units ||
       customData ||
+      (purchase && !matchesPack(purchase.spec, kind, sku)) ||
       /\b(?:(?:bill|charge)(?:ed|d)? (?:by (?:the )?foot|per foot)|cut footage only|time (?:and|&) materials)\b/i.test(
         transcript,
       )
     ) {
-      if (provisional) remove(provisional);
-      review('Confirm ' + kind + ' cable type, rating and billing unit for ' + runs + ' runs before pricing.');
+      if (purchase) dropGenerated();
+      else if (provisional) remove(provisional);
+      review(
+        'Confirm ' +
+          kind +
+          ' cable type, rating and billing unit' +
+          (runs ? ' for ' + runs + ' runs' : '') +
+          ' before pricing.',
+      );
       continue;
     }
     if (kind === 'data') dataSku = sku;
+    const system = kind === 'data' ? 'Network Prewire' : kind === 'speaker' ? 'Audio Prewire' : 'Alarm Prewire';
+    if (purchase) {
+      // Replace the reader and design compiler's provisional quantities
+      // together, tracing the one sale back to the spoken stock order.
+      const existing = stock.find((l) => equal(l.sku, sku) && !l.clientSupplied && !/^D\d+$/.test(l.key));
+      dropGenerated();
+      if (stock.some((l) => plan.lines.includes(l) || (l !== provisional && !equal(l.sku, sku)))) {
+        review('Reconcile the requested ' + kind + ' cable with existing stock before quoting.');
+        continue;
+      }
+      add(sku, purchase.count, existing?.room || baseRoom, existing?.system || system, purchase.quote);
+      const purchased = withSku(sku)[0];
+      if (purchased) purchased.laborHoursPerUnit = 0;
+      continue;
+    }
     if (provisional && stock.length === 1 && !equal(provisional.sku, sku)) remove(provisional);
     const current = stock.filter((l) => plan.lines.includes(l));
     const order = source.find(
@@ -590,13 +746,7 @@ export function addInstallationMaterials(
           (s) => topics[kind].test(normalized(s)) && !decline.test(s) && !tentative.test(s) && ordered.test(s),
         ) ||
         routes[0].evidence;
-      add(
-        sku,
-        units.units,
-        baseRoom,
-        kind === 'data' ? 'Network Prewire' : kind === 'speaker' ? 'Audio Prewire' : 'Alarm Prewire',
-        quote,
-      );
+      add(sku, units.units, baseRoom, system, quote);
     } else if (
       current.length === 1 &&
       equal(current[0].sku, sku) &&
@@ -636,6 +786,7 @@ export function addInstallationMaterials(
     );
   }
 
+  if (noInstallation) return;
   // A patch field must be requested. A powered switch, an existing panel or
   // an Araknis installation alone doesn't establish new passive hardware.
   const agreement = source.find(

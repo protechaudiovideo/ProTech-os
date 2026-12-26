@@ -1,3 +1,4 @@
+import { catalogLabor } from '@shared/proposals/crew-plan';
 import { z } from 'zod';
 import { withLibraryDefaults } from './proposalLibrary';
 import type { WorkspaceCommand } from '@shared/proposals/commands';
@@ -297,7 +298,7 @@ export async function linesFromCatalog(env: WriteEnv, items: DraftItemInput[], p
       quantity: it.quantity,
       costCents: p.costCents,
       priceCents,
-      laborHours: p.laborHours,
+      ...catalogLabor(p, p.laborHours),
       location: it.location.slice(0, LIMITS.group),
       system: it.system.slice(0, LIMITS.group),
       phase: '',

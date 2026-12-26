@@ -1,6 +1,7 @@
 // Read the existing sealed detail, never a fresh D-Tools response. There is deliberately
 // no implied job total. Quotes overlap, projects can include changes, and some changes
 // have an unsigned labor subtotal even when a line was removed.
+import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { conflict } from '../lib/http';
@@ -124,11 +125,55 @@ function reconcile(raw: Detail, kind: Kind, reported: number | null) {
   };
 }
 
-// Diagnostics for changes with both removals and additions. A labor-type
-// header can represent just one side of a replacement. Surface only numeric
-// evidence and controlled classifications, never free text, rates or prices.
-// Unit duration and the labor breakdown describe the same work.
-function workEvidence(raw: Detail) {
+// These tokens allow matching identical identifiers inside a known job.
+// A match alone does not establish that a change was accepted or priced.
+function linkRef(domain: 'line' | 'catalog', value: unknown) {
+  if (!(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(value) || integer(value))) return null;
+  if (String(value) === '0') return null;
+  return createHash('sha256').update(domain + '\0' + String(value)).digest('hex').slice(0, 24);
+}
+
+// An additions-only header can establish the unit of visible line times
+// without proving that an untimed product was intended to take zero time.
+// Keep this separate from the strict, source-reconciled signed delta.
+function visibleChange(raw: Detail, header: number | null) {
+  if (!Array.isArray(raw.items) || !raw.items.length || raw.items.length > 500 || header == null) return null;
+  let plus = 0, minus = 0, unratedLines = 0;
+  const ids = new Set<string>();
+  for (const row of raw.items) {
+    if (!object(row) || row.isOptional || row.alternateSetId != null ||
+        row.isIgnorePackageItemLaborItems || raw.isIgnoreItemLaborItems ||
+        !integer(row.quantity) || !row.quantity) return null;
+    if (row.id != null) {
+      if (ids.has(String(row.id))) return null;
+      ids.add(String(row.id));
+    }
+    const direction = words(row.changeType);
+    if ((direction !== 'removed' && direction !== 'added') || (direction === 'added' && row.quantity < 0)) return null;
+    const unit = lineTime(row);
+    if (unit === null || (row.unitLaborTime == null && !(Array.isArray(row.laborItems) && row.laborItems.length))) {
+      if (row.unitLaborTime != null || row.laborItems != null && (!Array.isArray(row.laborItems) || row.laborItems.length)) return null;
+      unratedLines++;
+      continue;
+    }
+    if (!integer(unit) || (direction === 'added' && unit < 0) || row.isLengthBased && unit !== 0) return null;
+    if (direction === 'removed') minus += Math.abs(row.quantity * unit);
+    else plus += row.quantity * unit;
+    if (!integer(minus) || !integer(plus)) return null;
+  }
+  if (!plus && !minus) return { headerBasis: 'noVisibleTime', unratedLines, addedSeconds: null, removedSeconds: null, netSeconds: null };
+  const proposals = [1, 60].flatMap(factor => {
+    if (!integer(plus * factor) || !integer(minus * factor)) return [];
+    const addedSeconds = plus * factor, removedSeconds = minus * factor;
+    const netSeconds = addedSeconds - removedSeconds;
+    if (!header || (header !== netSeconds && header !== addedSeconds)) return [];
+    return [{ headerBasis: header === netSeconds ? 'signed' : 'additionsOnly', unratedLines, addedSeconds, removedSeconds, netSeconds }];
+  });
+  return proposals.length === 1 ? proposals[0] : null;
+}
+
+// Only controlled evidence. Neither rates nor free text leave the archive.
+function workEvidence(raw: Detail, kind: Kind, header: number | null) {
   if (!Array.isArray(raw.items)) return null;
   const ignored = new Set(raw.items.filter(i => object(i) && i.isIgnorePackageItemLaborItems === true).map(i => i.id));
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -140,6 +185,7 @@ function workEvidence(raw: Detail) {
   };
   return {
     truncated: raw.items.length > 500,
+    ...(kind === 'changeOrder' && { visibleChange: visibleChange(raw, header) }),
     lines: raw.items.slice(0, 500).map((item: unknown) => {
       if (!object(item)) return null;
       const type = words(item.type), change = words(item.changeType);
@@ -147,6 +193,7 @@ function workEvidence(raw: Detail) {
       const durations = parts?.map(row => object(row) ? n(row.time) : null);
       const role = group(item.laborTypeId ?? parts?.[0]?.laborTypeId);
       return {
+        lineRef: linkRef('line', item.id), catalogRef: linkRef('catalog', item.catalogId),
         change: change === 'added' || change === 'removed' || change === 'modified' ? change : change ? 'other' : null,
         type: ['labor', 'product', 'package', 'allowance', 'accessory', 'custom'].includes(type) ? type : 'other',
         role: parts?.some(row => object(row) && group(row.laborTypeId) !== role) ? 'mixed' : role,
@@ -185,7 +232,7 @@ function project(row: RecordRow, kind: Kind, includeWork: boolean) {
     laborTypeCount: Array.isArray(raw.laborTypes) ? raw.laborTypes.length : null,
     reportedSeconds, reportedHours: reportedSeconds == null ? null : reportedSeconds / 3600,
     byTypeSeconds: source?.groups ?? null, ...items,
-    ...(includeWork && { work: workEvidence(raw) }),
+    ...(includeWork && { work: workEvidence(raw, kind, reportedSeconds) }),
     acceptedDeltaSeconds: kind === 'changeOrder' && accepted && !reviewed && row.parent_id && matched ? reportedSeconds : null,
   };
 }
@@ -197,7 +244,9 @@ registerTool({
     'Filter by exact source or parent ID. Repeat runId across pages. Reported labor type seconds are source evidence ' +
     'only. Do not add overlapping versions, project totals or pending changes. Only acceptedDeltaSeconds gives a ' +
     'matched signed change. Null means unknown or held. Optional includeWork shows quantity, change direction and ' +
-    'unitTime with partTime as a cross-check, in raw units. Never add these two measures. No refresh or payroll.',
+    'unitTime with partTime as a cross-check, in raw units. Never add these two measures. ' +
+    'Match lineRef or catalogRef only inside a verified job. work.visibleChange is provisional visible time, ' +
+    'not a signed budget. Check headerBasis, unratedLines and acceptance. No refresh or payroll.',
   async handler({ kind, runId, sourceId, parentId, offset = 0, includeWork, limit: requested = 25 }, { db }) {
     const limit = includeWork ? Math.min(requested, 5) : requested;
     // Limit the sealed data transfer to this page. Count and read in one statement so

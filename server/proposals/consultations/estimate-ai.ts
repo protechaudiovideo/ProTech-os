@@ -1,7 +1,7 @@
 import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
-import { addInstallationMaterials, materialSkus } from './installation-materials';
+import { addInstallationMaterials, hasCablePackRequest, materialSkus } from './installation-materials';
 import {
   addClientInstallations,
   clientInstallations,
@@ -872,7 +872,7 @@ async function verifyEstimate(
   }
   const alternatives = [...options];
   const designed = (!!draft.requirements?.length || plan.lines.some(audioSpeaker) || !!installations.length ||
-    (!!draft.requirements && !!routes.length)) && !correction;
+    (!!draft.requirements && !!routes.length) || hasCablePackRequest(opts.transcript)) && !correction;
   if (designed) {
     // Separate exact lookup from the specialty shortlist. Rank and spelling
     // cannot displace a standard part. Re-read eligibility and current pricing.

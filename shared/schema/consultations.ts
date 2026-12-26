@@ -53,6 +53,8 @@ export interface DraftPlan {
   /** Server-verified LAN connections for optional wired equipment. Never copied into the quote. */
   wiredEquipment?: { lineKey: string; sku: string; room: string; routeDigest?: string }[];
   estimateTaxBps?:number;
+  /** Calendar-only site window. Never contributes to billing or payroll. */
+  schedulingReserveHours?: number;
   title: string;
   summary: string;
   scope: string;

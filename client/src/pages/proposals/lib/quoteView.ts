@@ -1,3 +1,4 @@
+import { catalogLabor } from '@shared/proposals/crew-plan';
 /**
  * Pure helpers for the quote editor: grouping, filtering, selection, reordering
  * and percentage parsing. No React, no DOM — unit-tested in tests/quote-ui.test.ts.
@@ -227,7 +228,7 @@ export function lineFromProduct(p: Product, location: string): QuoteLine {
     imageUrl: p.imageUrl,
     priceCents: productLinePrice(p) ?? p.priceCents,
     costCents: p.costCents,
-    laborHours: p.laborHours,
+    ...catalogLabor(p, p.laborHours),
     taxable: p.taxable,
     category: p.category,
     location,

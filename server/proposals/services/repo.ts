@@ -236,6 +236,7 @@ export function contentOf(q: Quote | QuoteContent): QuoteContent {
     presentation: q.presentation,
     supportPlans: q.supportPlans,
     coverImageUrl: q.coverImageUrl,
+    ...(q.crewPlan ? { crewPlan: q.crewPlan } : {}),
     crew: q.crew ?? '',
     paymentTermsKey: q.paymentTermsKey ?? '',
   };
