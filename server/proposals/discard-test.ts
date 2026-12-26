@@ -20,7 +20,7 @@ registerTool({
     hasScope(p, 'proposals', 'manage') &&
     hasScope(p, 'crm', 'view'),
   description:
-    'Admin only. Preview removal of a duplicate internal test opportunity generated solely by one consultation. Provide every quote ID and revision oldest first, and the separate D-Tools quote to keep for this customer. Only pass confirmDelete:true after explicit owner authorization to permanently delete the listed drafts. Automatically computed network snapshots are discarded with drafts. Applied plans are protected. Preserves recording, CRM, D-Tools, activity and usage receipts. Never sends.',
+    'Admin only. Preview removal of a duplicate internal test opportunity generated solely by one consultation. Provide every quote ID and revision oldest first, and the separate D-Tools quote to keep for this customer. Only pass confirmDelete:true after explicit owner authorization to permanently delete the listed drafts. Automatically computed network snapshots are discarded with drafts. Only untouched system-generated bench checks may be discarded. Applied plans and test activity are protected. Preserves recording, CRM, D-Tools, activity and usage receipts. Never sends.',
   input: {
     opportunityId: id,
     consultationId: z.string().uuid(),
@@ -77,6 +77,16 @@ registerTool({
         throw conflict('The full open version chain and revision numbers must match.');
       const protection = await lockProtection(tx, ids[0]!);
       if (protection.status !== 'internal') throw conflict(protection.reasons.join(' '));
+      // A manual check has no finding ID. Never remove it, any recorded
+      // outcome or any evidence of sourcing, assignment changes or testing.
+      const tasks = (
+        await tx.execute(sql`select id, (nullif(trim(finding_id),'') is null
+          or outcome is not null or resolution_basis is not null or history <> '[]'::jsonb
+          or orders <> '[]'::jsonb or units <> '[]'::jsonb) as protected
+        from core.engineering_tests where quote_id in (${list}) for update`)
+      ).rows;
+      if (tasks.some((t) => t.protected))
+        throw conflict('A manual bench task or recorded test activity must be preserved.');
       const holds = (
         await tx.execute(sql`select
        (select count(distinct quote_id) from proposals.consultation_runs where consultation_id=${c} and kind='draft' and quote_id in (${list})) as drafts,
@@ -91,15 +101,14 @@ registerTool({
        or exists(select from core.client_documents where kind='proposal' and ref_id in (${list}))
        or exists(select from core.proposal_conversations where quote_id in (${list}))
        or exists(select from core.engineering_material_links where quote_id in (${list})) as blocked,
-       exists(select from core.engineering_tests where quote_id in (${list})) as bench,
        exists(select from core.network_plans where quote_id in (${list}) and (applied or stale)) as planned,
        (select count(*) from core.network_plans where quote_id in (${list})) as snapshots`)
       ).rows[0];
-      if (holds?.bench) throw conflict('Engineering bench tasks are linked to the drafts.');
       if (holds?.planned) throw conflict('An applied or stale network plan must be preserved.');
       if (!holds || holds.blocked || Number(holds.drafts) !== ids.length)
         throw conflict('Linked work or missing consultation provenance prevents deletion.');
       const summary = {
+        automaticBenchChecks: tasks.length,
         automaticNetworkSnapshots: Number(holds.snapshots),
         opportunityId: op,
         consultationId: c,
@@ -114,6 +123,16 @@ registerTool({
       );
       await tx.execute(sql`update core.inbox_items set status='expired',updated_at=now(),remind_at=null
       where dedupe_key=${'consultation:' + c} and source='proposals' and created_by_kind='system' and status='open'`);
+      if (tasks.length) {
+        const taskIds = sql.join(
+          tasks.map((t) => sql`${t.id}`),
+          sql`,`,
+        );
+        const dropped = await tx.execute(
+          sql`delete from core.engineering_tests where id in (${taskIds}) and quote_id in (${list}) returning id`,
+        );
+        if (dropped.rows.length !== tasks.length) throw conflict('Test tasks changed during cleanup.');
+      }
       const deleted = await tx.execute(
         sql`delete from proposals.quotes where opportunity_id=${op} and id in (${list}) returning id`,
       );
