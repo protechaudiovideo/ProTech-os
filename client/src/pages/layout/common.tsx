@@ -1,13 +1,11 @@
 // Shared pieces of the Layout list screens: the section navigation, a plan row, the job picker and "New plan".
-import { Button } from '@/components/ui/button';
+import { JobPicker as SharedJobPicker } from '@/components/ds/job-picker';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DraftingCompass, Search, Shapes } from 'lucide-react';
+import { DraftingCompass, Shapes } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 import { ListRow } from '@/components/ds';
-import { Input } from '@/components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { get, post } from '@/lib/api';
 import { API, plural, shortDate, type LayoutJob, type PlanSummary, type PlanView } from './api';
@@ -50,34 +48,15 @@ export function useNewPlan() {
 /** Pick a job (search by name, number or customer). */
 export function JobPicker({ open, onOpenChange, onPick, busy }: { open: boolean; onOpenChange: (o: boolean) => void; onPick: (job: LayoutJob) => void; busy?: boolean }) {
   const [q, setQ] = useState('');
-  const { data: jobs = [], isLoading } = useQuery<LayoutJob[]>({
+  const results = useQuery<LayoutJob[]>({
     queryKey: ['layout-jobs', q], queryFn: () => get<LayoutJob[]>(`${API}/jobs?q=${encodeURIComponent(q.trim())}`), enabled: open,
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>New plan: pick the job</DialogTitle>
-          <DialogDescription>A design plan always belongs to a job. Its address goes on the title block.</DialogDescription>
-        </DialogHeader>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, number or customer" leadingIconInset data-testid="input-job-search" aria-label="Search jobs" />
-        </div>
-        <div className="max-h-80 overflow-y-auto rounded-xl border border-line" data-glass-off="">
-          {isLoading ? <p className="p-4 text-small text-ink-muted">Loading…</p>
-            : !jobs.length ? <p className="p-4 text-small text-ink-muted">No jobs match.</p>
-              : jobs.map((j) => (
-                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{j.name}</span>
-                    <span className="block truncate text-small text-ink-muted">{[j.number, j.customerName, j.address].filter(Boolean).join(' · ')}</span>
-                  </span>
-                  {j.status !== 'active' && <span className="shrink-0 text-label text-ink-muted">{j.status}</span>}
-                </Button>
-              ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <SharedJobPicker
+      title="New plan: pick the job"
+      description="A design plan always belongs to a job. Its address goes on the title block."
+      open={open} onOpenChange={onOpenChange} busy={busy} onPick={onPick}
+      value={q} onValueChange={setQ} results={results}
+    />
   );
 }

@@ -192,11 +192,11 @@ export default function LogsPage() {
               Filters · {[dateFrom && format(dateFrom, "'From' MMM d"), dateTo && format(dateTo, "'to' MMM d"),
                 selectedUser !== "all" && users?.find(u => u.id === selectedUser)?.name].filter(Boolean).join(" · ") || "All activity"}
             </summary>
-            <div className="flex flex-wrap gap-3 pb-3 max-sm:[&>button]:w-full">
+            <div className="grid max-w-3xl grid-cols-1 gap-3 pb-3 sm:grid-cols-4">
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[180px] justify-start" data-testid="button-date-from">
-                  <CalendarIcon className="w-4 h-4 mr-2" />
+                <Button variant="outline" className="justify-start" data-testid="button-date-from">
+                  <CalendarIcon aria-hidden />
                   {dateFrom ? format(dateFrom, "MMM d, yyyy") : "From date"}
                 </Button>
               </PopoverTrigger>
@@ -212,8 +212,8 @@ export default function LogsPage() {
 
             <Popover>
               <PopoverTrigger asChild>
-                <Button variant="outline" className="w-[180px] justify-start" data-testid="button-date-to">
-                  <CalendarIcon className="w-4 h-4 mr-2" />
+                <Button variant="outline" className="justify-start" data-testid="button-date-to">
+                  <CalendarIcon aria-hidden />
                   {dateTo ? format(dateTo, "MMM d, yyyy") : "To date"}
                 </Button>
               </PopoverTrigger>
@@ -229,7 +229,7 @@ export default function LogsPage() {
 
             {isAdmin && users && (
               <Select value={selectedUser} onValueChange={setSelectedUser}>
-                <SelectTrigger className="w-[180px]" aria-label="Filter by user" data-testid="select-user-filter">
+                <SelectTrigger aria-label="Filter by user" data-testid="select-user-filter">
                   <SelectValue placeholder="All users" />
                 </SelectTrigger>
                 <SelectContent>

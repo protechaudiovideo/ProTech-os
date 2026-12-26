@@ -30,6 +30,7 @@ import {
   GripVertical,
   Copy,
   Truck,
+  RefreshCw,
   FolderInput,
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
@@ -41,7 +42,7 @@ import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import { cn } from "@/pages/inventory-app/lib/utils";
 import { ReservationDetails } from "./reserved-item-row";
-import { toneClasses } from "@/components/ds";
+import { StatusBadge, type StatusTone, toneClasses } from "@/components/ds";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
 import type { ReservationFields } from "@shared/inventory/reserved-items";
 
@@ -51,19 +52,17 @@ type StockCommitment = {
 };
 
 // Quiet design-system tones (docs/design-system/component-Badge.md): green good, amber low, red empty, blue ordered.
-const statusColors: Record<ConsumableStatus, string> = {
-  filled: toneClasses.ok,
-  good: toneClasses.ok,
-  mid: toneClasses.neutral,
-  low: toneClasses.warn,
-  empty: toneClasses.danger,
-  ordered: toneClasses.info,
+const statusTones: Record<ConsumableStatus, StatusTone> = {
+  filled: "ok",
+  good: "ok",
+  mid: "neutral",
+  low: "warn",
+  empty: "danger",
+  ordered: "info",
 };
 
 const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "low", "empty"];
 
-// Keep a full tap target around the smaller quantity and wire-length chips.
-const valueButtonClass = "inline-flex items-center justify-center rounded-md max-md:h-10 max-md:min-w-10 enabled:cursor-pointer";
 const valueChipClass = "inline-flex items-center justify-center h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground whitespace-nowrap max-md:h-[26px] max-md:px-1 max-md:text-[13px]";
 // Align the glyphs with the right-hand status chip without moving their touch targets.
 const stepIconClass = "max-md:translate-x-1.5";
@@ -267,14 +266,18 @@ export const ItemRow = memo(function ItemRow({
     setEditingLength(false);
   };
 
-  const handleStatusCycle = () => {
-    if (!item.consumableStatus) return;
-    const currentIdx = statusOrder.indexOf(item.consumableStatus);
-    const nextIdx = (currentIdx + 1) % statusOrder.length;
-    updateMutation.mutate({ consumableStatus: statusOrder[nextIdx] });
-  };
-
   const isUpdating = updateMutation.isPending;
+  const stock = item.category === "consumable" && item.sundryTrackingMode !== "quantity" ? item.consumableStatus : null;
+  const nextStock = stock && statusOrder[(statusOrder.indexOf(stock) + 1) % statusOrder.length];
+  const stockBadge = stock && (
+    <StatusBadge tone={statusTones[stock]} dot={false} className="capitalize"
+      testId={canEdit ? undefined : `button-status-${item.id}`}>
+      {isUpdating ? <Loader2 aria-hidden className="size-3 animate-spin" />
+        : stock === "ordered" ? <Truck aria-hidden className="size-3" />
+        : canEdit ? <RefreshCw aria-hidden className="size-3" /> : null}
+      {stock}
+    </StatusBadge>
+  );
   const committed = !item.isReserved && (item.promisedQuantity ?? 0) > 0;
   const promises = item.promisedTo ?? [];
 
@@ -356,13 +359,11 @@ export const ItemRow = memo(function ItemRow({
               <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
             )}
             {selectable ? (
-              <Button surface="item" type="button" aria-pressed={selected} className="min-h-10 max-md:min-h-10!">{name}</Button>
+              <Button surface="item" size="lg" type="button" aria-pressed={selected}>{name}</Button>
             ) : canEdit ? (
               <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger asChild>
-                  <Button surface="item"
-                    type="button"
-                    className="min-h-8 rounded hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10!"
+                  <Button surface="item" size="sm" type="button"
                     aria-label={`Actions for ${item.name}${item.variantLabel ? " · " + item.variantLabel : ""}`}
                     data-testid={`button-item-menu-${item.id}`}
                     // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
@@ -411,7 +412,7 @@ export const ItemRow = memo(function ItemRow({
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <Button surface="item" type="button" className="min-h-10 max-md:min-h-10!" aria-expanded={onLocate ? undefined : nameExpanded}
+              <Button surface="item" size="lg" type="button" aria-expanded={onLocate ? undefined : nameExpanded}
                 aria-label={onLocate ? 'Show ' + item.name + ' in folder' : undefined}
                 onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</Button>
             )}
@@ -452,11 +453,11 @@ export const ItemRow = memo(function ItemRow({
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
-                <Button surface="cell" type="button"
+                <Button surface="cell" size="step" type="button"
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
-                  className={cn(valueButtonClass, canEdit && "max-md:justify-end")}
+                  className={canEdit ? "max-md:justify-end" : undefined}
                   data-testid={`text-qty-${item.id}`}
                 >
                   <span className={cn(valueChipClass, "min-w-9 max-md:min-w-7")}>
@@ -500,7 +501,7 @@ export const ItemRow = memo(function ItemRow({
                 <span className="text-xs text-muted-foreground">ft</span>
               </div>
             ) : (
-              <Button surface="cell" type="button"
+              <Button surface="cell" size="step" type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   if (canEdit) {
@@ -509,7 +510,6 @@ export const ItemRow = memo(function ItemRow({
                   }
                 }}
                 disabled={!canEdit}
-                className={valueButtonClass}
                 aria-label={isUpdating ? `Length in feet for ${item.name}` : undefined}
                 aria-busy={isUpdating}
                 data-testid={`text-length-${item.id}`}
@@ -522,24 +522,22 @@ export const ItemRow = memo(function ItemRow({
           )}
 
 
-          {item.category === "consumable" && item.sundryTrackingMode !== "quantity" && (
-            <Badge
-              variant="secondary"
-              onClick={(e) => { e.stopPropagation(); canEdit && handleStatusCycle(); }}
-              className={cn(
-                "capitalize flex-shrink-0 cursor-default border-0 max-md:mr-2",
-                statusColors[item.consumableStatus as ConsumableStatus],
-                canEdit && "cursor-pointer"
-              )}
-              data-testid={`button-status-${item.id}`}
-            >
-              {isUpdating ? (
-                <Loader2 className="w-3 h-3 animate-spin mr-1" />
-              ) : item.consumableStatus === "ordered" ? (
-                <Truck className="w-3 h-3 mr-1" />
-              ) : null}
-              {item.consumableStatus}
-            </Badge>
+          {stockBadge && (
+            <span className="inline-flex shrink-0 max-md:mr-2">
+              {canEdit && nextStock ? (
+                <Button surface="status" type="button"
+                  disabled={isUpdating} aria-busy={isUpdating}
+                  aria-label={`${item.name}: ${stock}. Change stock to ${nextStock}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    updateMutation.mutate({ consumableStatus: nextStock });
+                  }}
+                  data-testid={`button-status-${item.id}`}
+                >
+                  {stockBadge}
+                </Button>
+              ) : stockBadge}
+            </span>
           )}
 
           {item.projectStatus && !hideProjectStatus && !item.isReserved && (

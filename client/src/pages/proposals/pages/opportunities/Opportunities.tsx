@@ -334,12 +334,12 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
                     <span className="opp-name">{o.clientName}</span>
                   </KitButton>
                 </td>
-                <td className="small">
+                <td className="text-small max-md:leading-4">
                   {o.jobName && <span className="opp-job">{o.jobName}</span>}
                   <VisitSummary opportunity={o} />
                 </td>
                 <td data-phone="end"><StageBadge stage={o.stage} /></td>
-                <td className="small" data-phone="end2">
+                <td className="text-small max-md:text-xs max-md:leading-4 [overflow-wrap:anywhere]" data-phone="end2">
                   {o.versions.length ? <span>{o.versions.length} version{o.versions.length === 1 ? '' : 's'}</span>
                     : <span className="muted max-md:hidden">None</span>}
                   {project && <> · <Link to={`/projects/${project.id}`}>{project.number}</Link></>}

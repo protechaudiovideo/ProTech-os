@@ -9,6 +9,7 @@ const caption = 'inline-flex h-control-row min-w-0 flex-col items-center justify
 const photo = 'kit-photo-target relative overflow-hidden';
 const iconPicker = 'flex shrink-0 items-center justify-center rounded-md transition-shadow enabled:hover:ring-2 enabled:hover:ring-primary/50 [&>svg]:size-icon';
 const surfaces = {
+  back: 'inline-grid size-6.5 place-items-center border-0 bg-transparent p-0 text-brand touch-manipulation focus-visible:rounded-md focus-visible:outline-2! focus-visible:outline-current!',
   row,
   // A printed proposal defines its own typography, color and geometry. Keep the
   // keyboard cue visible on both the dark cover and the white document.
@@ -55,7 +56,20 @@ const surfaces = {
 } as const;
 
 export type ActionSurface = keyof typeof surfaces;
-export function actionSurfaceClass(surface: ActionSurface) {
+// Intrinsic rows stay unsized unless the caller requests a specific compact or touch layout.
+function rowSize(surface: ActionSurface, size?: string | null) {
+  if (surface === 'line' && size === 'tile') return ' focus-visible:rounded-surface';
+  if (surface === 'item') {
+    if (size === 'sm') return ' min-h-control-compact max-md:min-h-control-prominent! rounded hover:text-primary hover:underline';
+    if (size === 'lg') return ' min-h-control-prominent max-md:min-h-control-prominent!';
+  }
+  if (surface === 'cell' && size === 'step') {
+    return ' inline-flex items-center justify-center rounded-md max-md:h-control-prominent max-md:min-w-control-prominent';
+  }
+  return '';
+}
+
+export function actionSurfaceClass(surface: ActionSurface, size?: string | null) {
   // Inside clipped cards the focus cue must stay within the target.
-  return 'enabled:cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand forced-colors:focus-visible:outline-auto ' + surfaces[surface];
+  return 'enabled:cursor-pointer disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand forced-colors:focus-visible:outline-auto ' + surfaces[surface] + rowSize(surface, size);
 }

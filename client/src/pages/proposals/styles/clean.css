@@ -186,21 +186,6 @@
   }
 }
 
-@media (max-width: 767px) {
-  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] {
-    display: grid;
-    grid-template-columns: .85fr 1.2fr .95fr;
-  }
-  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab {
-    white-space: normal;
-    padding: 3px;
-    line-height: 17px;
-    text-align: center;
-    min-height: 40px;
-  }
-  .fl-root.fl-in-shell .tabs[aria-label="Catalog sections"] .tab svg { display: none; }
-}
-
 .fl-root.fl-in-shell .quote-controls .dir-versions {
   min-height: 36px;
   cursor: pointer;

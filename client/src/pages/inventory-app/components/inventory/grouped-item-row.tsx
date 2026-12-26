@@ -248,7 +248,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
     <div>
       <div
         className={cn(
-          "flex items-center gap-2 w-full px-3 max-md:pl-1 max-md:pr-0 min-h-[40px] rounded-lg transition-colors",
+          "flex items-center gap-2 w-full px-3 max-md:pl-1 max-md:pr-0 min-h-control-prominent rounded-lg transition-colors",
           "hover:bg-muted/50",
           isDropTarget && "bg-primary/10 ring-1 ring-primary",
           isDragTarget && "bg-primary/20 border-primary/50"
@@ -298,10 +298,10 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             />
           </div>
         </div>
-        <Button surface="item" type="button"
+        <Button surface="item" size="lg" type="button"
           aria-expanded={expanded}
           onClick={onToggle}
-          className="flex min-h-10 items-center gap-2 max-md:gap-1 flex-1 text-left min-w-0"
+          className="flex items-center gap-2 max-md:gap-1"
           data-testid={`button-group-${groupName.replace(/\s+/g, '-').toLowerCase()}`}
         >
           {expanded ? (
@@ -327,7 +327,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="step" iconOnly="always"
+                size="step" iconOnly="always" disabled={!canEdit}
                 onClick={(e) => e.stopPropagation()}
                 aria-label={`More actions for ${groupName}`}
                   data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}

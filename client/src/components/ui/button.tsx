@@ -99,7 +99,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     if (surface) {
       return (
         <Comp ref={ref} tabIndex={tabIndex} data-action-surface={surface}
-          className={cn(actionSurfaceClass(surface), className)} {...props}>
+          className={cn(actionSurfaceClass(surface, size), className)} {...props}>
           {children}
         </Comp>
       );

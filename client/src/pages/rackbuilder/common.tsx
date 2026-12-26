@@ -4,8 +4,9 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Lock, Search, Server, Cpu } from 'lucide-react';
+import { ChevronRight, Lock, Server, Cpu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { JobPicker as SharedJobPicker } from '@/components/ds/job-picker';
 import { StatusBadge } from '@/components/ds';
 import { FieldStack } from '@/components/ui/field-stack';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
@@ -74,36 +75,15 @@ export function JobPicker({ open, onOpenChange, title, description, onPick, busy
   open: boolean; onOpenChange: (o: boolean) => void; title: string; description?: string; onPick: (job: Job) => void; busy?: boolean;
 }) {
   const [q, setQ] = useState('');
-  const { data: jobs = [], isLoading } = useQuery<Job[]>({
+  const results = useQuery<Job[]>({
     queryKey: ['rb-jobs', q], queryFn: () => get<Job[]>(`${API}/jobs?q=${encodeURIComponent(q.trim())}`), enabled: open,
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, number or customer" leadingIconInset data-testid="input-job-search" aria-label="Search jobs" />
-        </div>
-        <div className="max-h-80 overflow-y-auto rounded-xl border border-line">
-          {isLoading ? <p className="p-4 text-sm text-muted-foreground">Loading…</p>
-            : !jobs.length ? <p className="p-4 text-sm text-muted-foreground">No jobs match.</p>
-              : jobs.map((j) => (
-                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
-                 >
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words text-[14px] font-medium leading-[19px]">{j.name}</p>
-                    <p className="truncate text-xs text-ink-muted">{[j.number, j.customerName, j.address].filter(Boolean).join(' · ')}</p>
-                  </div>
-                  {j.status !== 'active' && <span className="shrink-0 text-xs text-muted-foreground">{j.status}</span>}
-                </Button>
-              ))}
-        </div>
-      </DialogContent>
-    </Dialog>
+    <SharedJobPicker
+      title={title} description={description}
+      open={open} onOpenChange={onOpenChange} busy={busy} onPick={onPick}
+      value={q} onValueChange={setQ} results={results}
+    />
   );
 }
 

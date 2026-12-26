@@ -180,7 +180,7 @@ test('INV-010/026: steppers and tap-to-type save after a pause, each save audite
   expect((await api(page, 'GET', `/items/${item!.id}`)).body.quantity).toBe(7);
 });
 
-test('INV-027: tapping a sundry’s status badge cycles it to the next status', async ({ page }, info) => {
+test('INV-027: a sundry’s stock status cycles by click and keyboard', async ({ page }, info) => {
   test.skip(info.project.name !== 'desktop', 'One run is enough.');
   await login(page, 'tech@e2e.test');
   const { folder, items: [tape], url } = await folderWith(page, 'Status test', [{ name: `Status Tape ${RUN}`, category: 'consumable', consumableStatus: 'good' }]);
@@ -192,6 +192,16 @@ test('INV-027: tapping a sundry’s status badge cycles it to the next status', 
   await saved;
   await expect(badge).toHaveText('mid');
   expect((await api(page, 'GET', `/items/${tape!.id}`)).body.consumableStatus).toBe('mid');
+
+  // Reach the stock control in the row's natural tab order, without forcing focus onto it.
+  await page.getByTestId(`button-item-menu-${tape!.id}`).focus();
+  await page.keyboard.press('Tab');
+  await expect(badge).toBeFocused();
+  await expect(badge).toHaveRole('button');
+  await expect(badge).toHaveAccessibleName(/mid.*change stock to low/i);
+  await page.keyboard.press('Space');
+  await expect(badge).toHaveText('low');
+  expect((await api(page, 'GET', `/items/${tape!.id}`)).body.consumableStatus).toBe('low');
 });
 
 test('INV-021/041: A–Z or manual order per folder, remembered after a reload, and the search box filters the folder’s items', async ({ page }, info) => {

@@ -81,11 +81,14 @@
 .fl-root .lib-photo {
   aspect-ratio: 1;
   grid-template: minmax(0,1fr) / minmax(0,1fr);
-  background: #fff;
   display: grid;
   place-items: center;
+}
+/* The kit provides the complete missing-image placeholder, including its border. */
+.fl-root .lib-photo:has(> img) {
+  background: #fff;
   border-bottom: 1px solid var(--fl-line);
-  padding: 12px;
+  padding: var(--fl-space-3);
 }
 .fl-root .lib-photo img {
   width: 100%;
@@ -229,20 +232,19 @@
   }
 }
 
-/* Keep both action pairs on one line on narrow phones, without hiding their labels or busy state. */
+/* Keep import and export on one line without hiding their labels or busy state. */
 @media (max-width: 355px) {
   .fl-root .cat-head-btn:not([aria-busy]) svg {
     display: none;
   }
-  .fl-root .lib-actions button {
-    padding-inline: 6px;
-  }
 }
 
 @media (max-width: 767px) {
+  .fl-root .tabs[aria-label="Catalog sections"] { display: flex; }
   .fl-root .lib-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .fl-root .lib-card { display: grid; grid-template-columns: 74px minmax(0, 1fr); padding: 10px; gap: 6px 12px; }
-  .fl-root .lib-photo { width: 74px; height: 74px; padding: 4px; border-radius: 10px; overflow: hidden; }
+  .fl-root .lib-photo { width: 100%; align-self: start; border-radius: var(--fl-radius-m); overflow: hidden; }
+  .fl-root .lib-photo:has(> img) { padding: var(--spacing); }
   .fl-root .lib-photo img { min-height: 0; }
   .fl-root .lib-body { padding: 0; gap: 3px; overflow-wrap: anywhere; }
   .fl-root .lib-foot { grid-column: 1 / -1; padding: 0; }

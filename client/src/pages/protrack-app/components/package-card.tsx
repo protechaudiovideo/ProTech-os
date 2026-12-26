@@ -689,7 +689,8 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
               </p>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          {/* File pickers and portaled photo dialogs dispatch clicks of their own. */}
+          <div className="flex shrink-0 items-center gap-2" onClick={event => event.stopPropagation()}>
             {camera}
             {onDelete && (
               <Button size="icon" variant="ghost" tone="destructive" className="hidden border border-border sm:inline-flex"

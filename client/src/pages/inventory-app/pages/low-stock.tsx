@@ -206,20 +206,32 @@ export default function LowStockPage() {
               { key: "low", label: "Low", count: lowCount, icon: Package, tone: "text-warn" },
               ...(wireLowCount > 0 ? [{ key: "wire", label: "Wire", count: wireLowCount, icon: Cable, tone: "text-brand-ink" }] : []),
               { key: "total", label: "Total", count: lowStockItems.length, icon: TrendingDown, tone: "text-muted-foreground" },
-            ].map(({ key, label, count, icon: StatIcon, tone }) => (
-              <div key={key} className="relative px-2 py-2 sm:px-3 lg:px-4 lg:py-3" data-testid={`card-summary-${key}`}>
-                <p className="text-lg font-semibold tabular-nums leading-tight lg:text-2xl">{count}</p>
-                <p className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <StatIcon className={cn("hidden size-3.5 min-[375px]:block", tone)} />
-                  {label}
-                  {key === "critical" && emptyCount > 0 && (
-                    <Button surface="cell" type="button" className="absolute inset-0 rounded-xl text-right pr-1 text-danger hover:bg-danger/5"
-                      aria-label="Critical stock by location" aria-expanded={showCritical} aria-controls="critical-locations"
-                      onClick={() => setShowCritical(v => !v)}><span aria-hidden>{showCritical ? '−' : '+'}</span></Button>
-                  )}
-                </p>
-              </div>
-            ))}
+            ].map(({ key, label, count, icon: StatIcon, tone }) => {
+              const expandable = key === "critical" && emptyCount > 0;
+              const summary = (
+                <span className="block px-2 py-2 sm:px-3 lg:px-4 lg:py-3">
+                  <span className="flex items-center justify-between text-lg font-semibold tabular-nums leading-tight lg:text-2xl">
+                    {count}
+                    {expandable && <ChevronRight aria-hidden className={cn("size-icon text-ink-muted motion-safe:transition-transform", showCritical && "rotate-90")} />}
+                  </span>
+                  <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <StatIcon aria-hidden className={cn("hidden size-3.5 min-[375px]:block", tone)} />
+                    {label}
+                  </span>
+                </span>
+              );
+              return (
+                <div key={key} data-testid={`card-summary-${key}`}>
+                  {expandable ? (
+                    <Button surface="line" size="tile" type="button"
+                      aria-label={`Critical stock by location: ${count}`} aria-expanded={showCritical} aria-controls="critical-locations"
+                      onClick={() => setShowCritical(v => !v)}>
+                      {summary}
+                    </Button>
+                  ) : summary}
+                </div>
+              );
+            })}
           </div>
 
           <div id="critical-locations" hidden={!showCritical || !emptyCount} className="divide-y rounded-xl border bg-card">

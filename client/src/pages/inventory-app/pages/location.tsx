@@ -1041,17 +1041,17 @@ export default function LocationPage() {
         placeholder="Search this folder"
         value={folderSearch}
         onChange={(e) => setFolderSearch(e.target.value)}
-        leadingIconInset trailingIconInset
+        leadingIconInset trailingIconInset={!!folderSearch}
         data-testid="input-folder-search"
       />
       {folderSearch && (
-        <Button type="button" variant="ghost" size="icon"
+        <Button type="button" variant="ghost" size={phone ? "lg" : "sm"} iconOnly="always" inset="flush"
           onClick={(event) => {
             setFolderSearch("");
             // The clear button disappears. Return keyboard users to the field without opening a touch keyboard.
             if (event.detail === 0) folderSearchRef.current?.focus({ preventScroll: true });
           }}
-          aria-label="Clear folder search" tone="muted" className="absolute inset-y-0 right-0 h-full w-10"
+          aria-label="Clear folder search" tone="muted" className="absolute right-0 top-1/2 -translate-y-1/2"
           data-testid="button-clear-folder-search">
           <X aria-hidden />
         </Button>
@@ -1079,8 +1079,8 @@ export default function LocationPage() {
   parts.push({ name: (folderId ? currentFolder : location)?.name ?? "Loading…" });
 
   const addFolder = canEdit && location && !folderId && (
-    <Button size="sm" variant={phone ? "ghost" : "default"} aria-label="Add Folder"
-      className="max-md:size-10 max-md:shrink-0 max-md:p-0 max-md:text-primary"
+    <Button type="button" size={phone ? "lg" : "sm"} variant={phone ? "ghost" : "default"} aria-label="Add Folder"
+      iconOnly={phone ? "always" : undefined} inset={phone ? "flush" : undefined} tone={phone ? "brand" : undefined}
       onClick={() => setAddFolderOpen(true)} data-testid="button-add-folder">
       <FolderPlus className="size-4 md:mr-1.5" />
       {!phone && "Add Folder"}

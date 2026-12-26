@@ -118,6 +118,9 @@ The Projects materials row uses Input and Textarea with `variant="inline-editor"
 
 ## Lists and selection
 
+- For a field that searches as you type, pair the combobox with `SuggestionMenu` and `SuggestionOption`. Keep focus in the field, connect the active option by ID and use `navigateSuggestions` for arrow keys and Enter. Check that the last result stays fully visible when the menu opens above the field on a short phone. Keep pricing, permissions and result ordering in the caller.
+- For project selection in the drawing and rack editors use `JobPicker` in `components/ds`. Pass the authorized query and the original job to the existing action. Preserve empty, loading, retry and busy states.
+- Use `Button` with the `back` surface through `AppBackButton`. In inventory rows, `item` with `sm` or `lg` and `cell` with `step` preserve the existing layout. Leave ordinary inline cells at their natural size.
 - Preview the searchable room filter and short note at [/design#ds-kit](/design#ds-kit). Try each with Escape, Enter, Tab and a pointer. Menu callers control the dialog from the surrounding page so closing the menu does not unmount the form.
 - Use `DisclosureButton` when a heading expands a section. Keep a separate enable switch outside the heading button. The chevron follows the expanded state and stays beside wrapped text. Give each repeated switch a name containing the item and the channel.
 - On a missing module route use `ModuleNotFound`. Supply the app name and test its return link in the actual shell, where legacy navigation rules can hide duplicate links.

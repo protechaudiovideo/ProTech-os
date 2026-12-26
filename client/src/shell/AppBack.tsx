@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { ChevronLeft } from 'lucide-react';
 import { useLocation, useSearch } from 'wouter';
 import { appRoot, backTarget } from './back-routes';
@@ -59,8 +60,8 @@ export function AppBackButton({ compact = false }: { compact?: boolean }) {
   const search = useSearch();
   const clients = path === '/purchasing' && new URLSearchParams(search).has('client');
   return go ? (
-    <button type="button" data-no-edge-swipe="" data-tap="inline" aria-label={clients ? 'Go back to all clients' : 'Go back'} data-app-back={compact ? 'toolbar' : 'title'} onClick={go}>
+    <Button surface="back" type="button" data-no-edge-swipe="" data-tap="inline" aria-label={clients ? 'Go back to all clients' : 'Go back'} data-app-back={compact ? 'toolbar' : 'title'} onClick={go}>
       <ChevronLeft size={20} strokeWidth={2.5} aria-hidden />
-    </button>
+    </Button>
   ) : null;
 }

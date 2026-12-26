@@ -412,7 +412,7 @@ export function TestBadge({ children = 'TEST' }: { children?: ReactNode }) {
 export function ProductThumb({ src, alt, size = 'm' }: { src?: string; alt: string; size?: 'm' | 'l' }) {
   const [failed, setFailed] = useState(false);
   return (
-    <div className={`thumb ${size === 'l' ? 'thumb-l' : ''}`} title={!src || failed ? 'No photo on file' : undefined}>
+    <div data-product-thumb="" className={`thumb ${size === 'l' ? 'thumb-l' : ''}`} title={!src || failed ? 'No photo on file' : undefined}>
       {src && !failed ? (
         <img src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       ) : (
