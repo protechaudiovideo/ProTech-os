@@ -529,9 +529,11 @@ it('delivers a signed sales consultation into the worker, reuses the contact, an
   const [old] = await db.select().from(consultations);
   expect(old.status).toBe('draft_ready');
   const notes = 'The two Den speakers use existing cable.';
+  await user.post(path + '/' + id + '/redraft').send({ notes }).expect(400);
+  expect(fetch).toHaveBeenCalledTimes(1);
   const response = await user
     .post(path + '/' + id + '/redraft')
-    .send({ notes })
+    .send({ notes, confirmLive: true })
     .expect(200);
   expect(response.body.status, response.body.statusReason).toBe('draft_ready');
   const [revised] = await db.select().from(consultations);
@@ -589,7 +591,7 @@ it('allows a proposal editor to request one private draft through the tool and r
   await createUser({ email: 'draft@example.com', role: 'admin' });
   const user = await loggedIn('draft@example.com');
   const base = '/api/agent/tools/consultations_';
-  const data = { title: 'Den', transcript: transcript + ' Existing cables stay.' };
+  const data = { confirmLive: true, title: 'Den', transcript: transcript + ' Existing cables stay.' };
   const first = await user
     .post(base + 'draft')
     .send(data)
@@ -689,4 +691,50 @@ it('builds the consultation from cited functions even when the specialty shortli
   expect(r.hours).toBeGreaterThan(3.25);
   expect(r.questions.join(' ')).not.toContain('Confirm the scope and select');
   expect(r.completeness.status).toBe('incomplete');
+});
+
+it('isolates consultation sandbox retries, never materializes sales records and requires explicit live drafting', async () => {
+  const admin = await createUser({ email: 'sandbox-admin@example.com', role: 'admin' });
+  const editor = await createUser({ email: 'sandbox-editor@example.com', role: 'project_manager' });
+  const session = await loggedIn(admin.email);
+  const mint = async (userId: string) =>
+    (await session.post('/api/admin/tokens').send({
+      userId, name: 'Sandbox test', scopes: ['proposals:write'],
+    }).expect(201)).body.token;
+  const token = await mint(admin.id);
+  const editorToken = await mint(editor.id);
+  const call = (name: string, args: object, auth = token) =>
+    request(app).post('/api/agent/tools/' + name).set('Authorization', 'Bearer ' + auth).send(args);
+  const [recording] = await db.insert(consultations).values({
+    source: 'paste', title: 'Private sandbox test', status: 'needs_person',
+    transcript, operatorNotes: 'Excluded from sandbox evidence.',
+  }).returning();
+  const args = { consultationId: recording!.id, requestId: randomUUID() };
+  const name = 'proposals_sandbox_estimate';
+  const fetch = fake();
+  vi.stubGlobal('fetch', fetch);
+  await call('consultations_draft', { id: recording!.id, revise: true }).expect(400);
+  await call(name, args, editorToken).expect(403);
+  await call(name, { ...args, confirmPaid: true, customerId: randomUUID() }).expect(400);
+  const ready = (await call(name, args).expect(200)).body.result;
+  expect(ready).toMatchObject({ status: 'ready', hasSummary: false, paidRunStarted: false });
+  const lookup = { sandboxId: ready.sandboxId };
+  await call('proposals_sandbox_result', lookup, editorToken).expect(403);
+  expect((await call('proposals_sandbox_result', lookup).expect(200)).body.result.run).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  for (let i = 0; i < 2; i++) {
+    const run = (await call(name, { ...args, confirmPaid: true }).expect(200)).body.result;
+    expect(run).toEqual({ ...lookup, status: 'completed' });
+  }
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0]?.[1]?.body).not.toContain('Excluded from sandbox evidence');
+  const result = (await call('proposals_sandbox_result', lookup).expect(200)).body.result;
+  expect(result.run.report).toMatchObject({
+    customer: null, benchmark: null, engineering: { searches: 0 }, items: [{ sku: 'SPK1', evidence: '' }],
+  });
+  expect((await call('proposals_blind_result', { digest: ready.sandboxId }).expect(200)).body.result.run).toBeNull();
+  expect((await call('proposals_list_estimates', {}).expect(200)).body.result.items).toEqual([]);
+  expect(await db.select().from(consultations)).toEqual([recording]);
+  expect((await db.execute(sql`select id from proposals.quotes union all select id from proposals.opportunities
+    union all select id from proposals.transcripts`)).rows).toEqual([]);
 });

@@ -13,6 +13,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { customers } from '@shared/schema';
+import { NOTES_ONLY } from '@shared/consultations';
 import { consultations } from '@shared/schema/consultations';
 import type { Db } from '../../db';
 import { currentPrincipal, requireAdmin, requireModule } from '../../access/middleware';
@@ -128,7 +129,9 @@ export function consultationRoutes(db: Db) {
   // Retry: carry on from where it stopped (a saved transcript or draft is reused).
   r.post('/:id/retry', wrap(async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    await detailOrThrow(db, id);
+    const row = await detailOrThrow(db, id);
+    if (row.statusReason === NOTES_ONLY && !row.draft && (row.transcript?.trim() || row.segments.length))
+      throw badRequest('Use the estimator sandbox to test this recording or explicitly create a live draft.');
     if (!(await requeue(db, id))) throw conflict('The consultation is being worked on right now. Try again in a minute.', 'busy');
     await audit(db, req, { module: 'proposals', action: 'consultation.retry', entity: 'consultation', entityId: id });
     await processConsultation(db, id);
@@ -140,7 +143,7 @@ export function consultationRoutes(db: Db) {
     const pilot = !anthropicEnabled();
     if (pilot && !(await salesKey(db))) throw badRequest('Automatic drafting is disabled.', 'provider_disabled');
     const id = uuidParam.parse(req.params.id);
-    const { notes } = parseBody(z.object({ notes: z.string().nullable().optional() }), req);
+    const { notes } = parseBody(z.strictObject({ confirmLive: z.literal(true), notes: z.string().nullable().optional() }), req);
     const row = await detailOrThrow(db, id);
     if (pilot && !eligibleRecording(row)) throw badRequest('Use a sales consultation or a manually entered transcript.');
     if (!row.transcript?.trim() && !row.segments.length) throw badRequest('There is no transcript to draft from yet.');

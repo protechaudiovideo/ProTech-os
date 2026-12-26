@@ -57,12 +57,15 @@ const calibrationAdmin: NonNullable<ToolDef['permitted']> = p =>
 async function runBlindEstimate(
   db: Db,
   req: Request,
-  inputs: { transcript: string; recorderSummary: string | null; requestId: string },
+  inputs: { transcript: string; recorderSummary: string | null; requestId: string; sandboxId?: string },
 ) {
   const { transcript, recorderSummary, requestId } = inputs;
   const privateInput = recorderSummary === null ? transcript : 'plaud-preview-v1:' + JSON.stringify([transcript, recorderSummary]);
   const digest = createHash('sha256').update(privateInput).digest('hex');
-  const key = 'blind:' + digest;
+  // Colon-delimited keys cannot resolve as Studio/native IDs. Keep the blind:
+  // prefix for the shared paid-run lock and cost accounting, but do not expose
+  // sandbox snapshots through historical blind or live estimate lookups.
+  const key = inputs.sandboxId ? 'blind:sandbox:' + inputs.sandboxId : 'blind:' + digest;
   await rateLimit(db, 'estimate:' + currentPrincipal(req).userId, 6, 60000);
   const apiKey = await salesKey(db);
   if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
@@ -73,7 +76,7 @@ async function runBlindEstimate(
       try {
         await audit(db, req, {
           module: 'proposals',
-          action: 'estimating.blind',
+          action: inputs.sandboxId ? 'estimating.sandbox' : 'estimating.blind',
           entity: 'estimate',
           entityId: claim,
           after: { digest },
@@ -114,6 +117,54 @@ registerTool({
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
     return { run: await latestEstimate(db, 'studio', 'blind:' + digest, true) };
   },
+});
+
+// A test has no transition into the live drafting worker. Only the saved
+// recording is read. No CRM identity, prior scope or operator edits are copied.
+registerTool({
+  name: 'proposals_sandbox_estimate',
+  module: 'proposals',
+  access: 'write',
+  strictInput: true,
+  permitted: calibrationAdmin,
+  description: 'Use this for estimator tests and replays instead of consultations_draft. Admin and Proposals manage required. By default checks readiness only, free. With express paid approval and confirmPaid:true, runs the saved transcript and optional recorder summary through blind estimation. No customer, live opportunity, quote, version, Inbox item, order, send or catalog edits. Only an isolated test report, usage and audit are stored. Poll proposals_sandbox_result with sandboxId.',
+  input: {
+    consultationId: z.string().uuid(),
+    requestId: z.string().uuid().describe('Reuse on retries. A new UUID starts a separate test if paid approval is confirmed.'),
+    confirmPaid: z.literal(true).optional(),
+  },
+  handler: async ({ consultationId, requestId, confirmPaid }, { db, req, principal }) => {
+    const sandboxId = createHash('sha256').update(JSON.stringify([principal.userId, consultationId, requestId])).digest('hex');
+    const existing = await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true);
+    if (existing) return { sandboxId, status: existing.status };
+    const recording = await getConsultationRow(db, consultationId);
+    const transcript = recording?.transcript?.trim() || transcriptFromSegments(recording?.segments ?? []);
+    if (transcript.length < 30) throw badRequest('Choose a saved consultation with a complete transcript.');
+    const recorderSummary = recording?.summary?.trim() || null;
+    if (!confirmPaid) {
+      return {
+        sandboxId,
+        status: (await salesKey(db)) ? 'ready' : 'provider_disabled',
+        hasSummary: Boolean(recorderSummary),
+        paidRunStarted: false,
+      };
+    }
+    const { run } = await runBlindEstimate(db, req, { transcript, recorderSummary, requestId, sandboxId });
+    return { sandboxId, status: run?.status ?? null };
+  },
+});
+
+registerTool({
+  name: 'proposals_sandbox_result',
+  module: 'proposals',
+  access: 'read',
+  strictInput: true,
+  permitted: calibrationAdmin,
+  description: 'Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  input: { sandboxId: fingerprint },
+  handler: async ({ sandboxId }, { db }) => ({
+    run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),
+  }),
 });
 
 registerTool({

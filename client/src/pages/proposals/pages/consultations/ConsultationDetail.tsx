@@ -141,7 +141,7 @@ export default function ConsultationDetail() {
           onClose={() => setRedrafting(false)}
           initialNotes={c.operatorNotes ?? ''}
           questions={c.openQuestionList.slice(0,5)}
-          onSubmit={async (notes) => { if (await act('redraft', '/redraft', {notes})) setRedrafting(false); }}
+          onSubmit={async (notes) => { if (await act('redraft', '/redraft', {notes, confirmLive: true})) setRedrafting(false); }}
         />
       )}
     </div>
