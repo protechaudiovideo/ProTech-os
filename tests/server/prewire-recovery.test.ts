@@ -281,3 +281,96 @@ it('holds missing labor on installation equipment, without inflating equipment t
   expect(plan.lines[0].priceCents).toBe(25000);
   expect(plan.openQuestions.join(' ')).toContain('Confirm labor coverage');
 });
+
+function inspectedPair(type: 'display' | 'speaker') {
+  const text =
+    type === 'display'
+      ? [
+          'The installer put them in last week.',
+          'Two 15-foot in-wall HDMI cables.',
+          'One goes from the TV to the receiver and one from the TV to the player.',
+          'We will test them both before we connect everything.',
+        ]
+      : [
+          'I found the ends.',
+          'Two separate runs of sixteen gauge.',
+          'Those two patio speakers connect here, one on each channel.',
+          'We will check these wires end to end.',
+          "We're using what's here.",
+          "If one is bad, we'll discuss the cost before we replace a wire.",
+        ];
+  const row: Parameters<typeof verifyPrewire>[0][number] = {
+    room: type === 'display' ? 'Den' : 'Covered Patio',
+    endpoint: type,
+    status: 'reuse',
+    locations: type === 'display' ? 1 : 2,
+    cablesPerLocation: type === 'display' ? 2 : 1,
+    path: '',
+    access: 'finished',
+    transition: false,
+    cuts: false,
+    evidence: text[1],
+    cites: text.map((_, i) => i + 1),
+  };
+  return { text, row };
+}
+
+it('keeps inspected display and speaker pairs for testing without pricing new wire or terminations', () => {
+  const video = inspectedPair('display');
+  const audio = inspectedPair('speaker');
+  const { plan, prewire, summary } = assess(
+    [...video.text, ...audio.text],
+    [video.row, { ...audio.row, cites: audio.row.cites!.map((n) => n + video.text.length) }],
+  );
+  expect(prewire).toMatchObject([
+    { status: 'reuse', locations: 1, cablesPerLocation: 2, access: 'unknown' },
+    { status: 'reuse', locations: 2, cablesPerLocation: 1, access: 'unknown' },
+  ]);
+  expect(summary.wiring).toMatchObject({ runs: 0, unresolved: 0, crewHours: 0, bulkCable: false });
+  expect(plan.openQuestions).toEqual([]);
+  expect(plan.labor).toEqual([]);
+});
+
+it.each(['speaker', 'display'] as const)('requires independent evidence for the inspected %s pair', (type) => {
+  const { text, row } = inspectedPair(type);
+  for (const change of [
+    { cites: row.cites!.slice(1) },
+    { access: 'blocked' as const },
+    { path: 'shared' },
+    { cuts: true },
+    { cites: [1, 2, 3] },
+    { cites: [...row.cites!, 99] },
+    { locations: 3 },
+    { cablesPerLocation: 3 },
+    { status: 'unknown' as const },
+  ]) {
+    const { summary } = assess(text, [{ ...row, ...change }]);
+    expect(summary.wiring).toMatchObject({ runs: 0, unresolved: 1, crewHours: 0 });
+  }
+});
+
+it('does not transfer a test of another device or a speculative test to inventoried cables', () => {
+  const { text, row } = inspectedPair('display');
+  for (const change of ['We will test both remotes.', 'We might test them both.', 'Can we test them both?']) {
+    expect(assess([...text.slice(0, 3), change], [row]).summary.wiring.unresolved).toBe(1);
+  }
+});
+
+it.each([
+  ['display', 'Actually the HDMI conduit is blocked.'],
+  ['display', 'Do not reuse the HDMI cables in the den.'],
+  ['speaker', 'Replace both speaker wires on the patio.'],
+  ['speaker', 'We are not sure where the speaker cables go.'],
+  ['speaker', 'Pull two new speaker wires to the patio.'],
+] as const)('keeps a late uncited change to the %s pair on hold when the client says %s', (type, reversal) => {
+  const { text, row } = inspectedPair(type);
+  const { summary } = assess([...text, ...Array<string>(30).fill('Okay.'), reversal], [row]);
+  expect(summary.wiring).toMatchObject({ runs: 0, unresolved: 1, crewHours: 0 });
+});
+
+it('keeps a separate explicit pull in another room', () => {
+  const { text, row } = inspectedPair('speaker');
+  const { prewire, summary } = assess([...text, 'Pull two new speaker wires to the kitchen.'], [row]);
+  expect(prewire.map((r) => r.status)).toEqual(['reuse', 'new']);
+  expect(summary.wiring.runs).toBe(2);
+});

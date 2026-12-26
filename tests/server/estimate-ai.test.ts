@@ -1,3 +1,4 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
@@ -31,6 +32,68 @@ function fixture(output: unknown = draft, first = [equipment], second = first) {
 }
 
 describe('ProTech Estimating', () => {
+  const speaker = (id: string, model: string) => ({
+    ...equipment, id, model, sku: 'ST-' + id, name: 'Studio ' + model, category: 'Speakers > Portable',
+  });
+  async function shortlisted(text: string, rows: typeof equipment[]) {
+    const options = fixture({ ...draft, items: [] }, rows);
+    options.transcript = text;
+    const { plan } = await estimateAI(options);
+    expect(plan.lines).toEqual([]);
+    const { products } = JSON.parse(JSON.parse(String(options.fetch.mock.calls[0][1]?.body)).input);
+    return products.map((p: { id: string }) => p.id) as string[];
+  }
+
+  it('retains distinct spoken models among competing mounts without adding purchases or bypassing availability', async () => {
+    const mounts = Array.from({ length: 180 }, (_, n) => ({
+      ...speaker('mount-' + n, 'Nova 200 | Black'), name: 'Studio full motion speaker mount for Nova 200',
+    }));
+    const nova = speaker('nova', 'Nova 200 | Black');
+    const rows = [
+      ...mounts, nova, speaker('alto', 'Alto-350 (White)'), speaker('wave', 'Wave Max - Black'),
+      { ...nova, id: 'retired', discontinued: true }, { ...nova, id: 'inactive', active: false },
+      { ...nova, id: 'owned', supplier: 'Client supplied' },
+      { ...nova, id: 'unpriced', priceCents: 0 }, { ...nova, id: 'sample', pricingStatus: 'sample' },
+    ];
+    const ids = await shortlisted('Discuss full motion Studio speaker mounts. We own the Nova two hundred. ' +
+      'Compare the Alto 350 and Wave Max. No new purchases.', rows);
+    expect(ids).toHaveLength(160);
+    expect(ids.slice(0, 3).sort()).toEqual(['alto', 'nova', 'wave']);
+    expect(ids).not.toContain('retired');
+    expect(ids).not.toContain('inactive');
+    expect(ids).not.toContain('owned');
+    expect(ids).not.toContain('unpriced');
+    expect(ids).not.toContain('sample');
+  });
+
+  it.each([
+    ['Compare the white Studio Nova 200 with a black mount.', 'white'],
+    ['Check the Nova-200 in black and the white bracket.', 'black'],
+  ])('prioritizes a finish attached to the spoken model — %s', async (text, first) => {
+    const ids = await shortlisted(text, [speaker('black', 'Nova 200 | Black'), speaker('white', 'Nova 200 | White')]);
+    expect(ids[0]).toBe(first);
+  });
+
+  it('searches for a late separated model despite the transcript token limit', async () => {
+    const options = fixture({ ...draft, items: [] }, [speaker('alto', 'Alto-350 | White')]);
+    options.transcript = Array.from({ length: 210 }, (_, n) => 'word' + n).join(' ') + '. Try Alto three hundred and fifty.';
+    await estimateAI(options);
+    const statement = vi.mocked(options.db.execute).mock.calls[0][0];
+    if (typeof statement === 'string') throw new Error('Expected a parameterized catalog query.');
+    const { params } = new PgDialect().sqlToQuery(statement.getSQL());
+    expect(params).toEqual(expect.arrayContaining(['%alto 350%', '%alto-350%', '%alto350%']));
+  });
+
+  it.each(['camera 100', 'Era 1000', 'Era 100X', 'Era. 100 feet away', 'Era speakers under 100',
+    'Era one hundred and twenty five', 'portable speaker'])(
+    'does not treat partial or disconnected words as a named model — %s', async (other) => {
+      const ids = await shortlisted('Discuss the Studio ' + other + ' and the Alto 350.', [
+        speaker('a', 'Era 100 | Black'), speaker('b', 'Portable Speaker - Black'), speaker('z', 'Alto 350 | White'),
+      ]);
+      expect(ids[0]).toBe('z');
+    },
+  );
+
   it('keeps verified products with a real barcode or public measurements, omitting numeric vendor identifiers', async () => {
     const sku = '887276999203';
     expect(catalogUpc(sku)).toBe(true);

@@ -204,6 +204,10 @@ export function estimateLabor(
 
   const covered = new Set<DraftLine>();
   const manual = new Set(plan.labor);
+  // A manual or catalog service may already cover this task. A separate
+  // installation elsewhere in the home is not credit toward a room visit.
+  const sameArea = (room: string | undefined, actual: string) =>
+    !room || !actual.trim() || actual.trim().toLowerCase() === room.trim().toLowerCase();
   const add = (
     key: string,
     task: string,
@@ -211,12 +215,17 @@ export function estimateLabor(
     parts: DraftLine[],
     pattern: RegExp,
     basis: string,
-    { newRuns, provisionalRuns, included = 0 }: { newRuns?: number; provisionalRuns?: number; included?: number } = {},
+    { newRuns, provisionalRuns, included = 0, room = '' }: {
+      newRuns?: number;
+      provisionalRuns?: number;
+      included?: number;
+      room?: string;
+    } = {},
   ) => {
     if (!target) return;
     let credit = allowance(parts) + included;
     for (const l of manual)
-      if (pattern.test(l.description)) {
+      if (sameArea(room, l.room) && pattern.test(l.description)) {
         credit += l.hours;
         manual.delete(l);
       }
@@ -235,7 +244,7 @@ export function estimateLabor(
       ...(newRuns !== undefined ? { newRuns } : {}),
       ...(provisionalRuns ? { provisionalRuns } : {}),
     });
-    if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room: '', note: '' });
+    if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room, note: '' });
   };
 
   const active = { ...plan, lines };
@@ -249,7 +258,7 @@ export function estimateLabor(
   // A lump-sum row can describe more than one task. Never spend its credit
   // twice or allocate it arbitrarily and then bill the remaining task in full.
   const ambiguous = plan.labor.some((l) => {
-    const count = services.filter((s) => s.credit.test(l.description)).length;
+    const count = services.filter((s) => sameArea(s.room, l.room) && s.credit.test(l.description)).length;
     return count > 1 || (count > 0 && wiring.target > 0 && wireTask.test(l.description));
   });
   plan.assumptions = active.assumptions;
@@ -330,10 +339,12 @@ export function estimateLabor(
     const parts = lines.filter(
       (l) =>
         !covered.has(l) &&
-        /\b(?:service|labor|programming|training)\b/i.test(l.category + ' ' + l.name) &&
+        sameArea(service.room, l.room) &&
+        (/\b(?:service|labor|programming|training)\b/i.test(l.category + ' ' + l.name) ||
+          (service.key === 'display-reconnect' && l.clientSupplied === true && !!l.room.trim())) &&
         service.credit.test(l.name),
     );
-    add(service.key, service.task, service.target, parts, service.credit, service.basis);
+    add(service.key, service.task, service.target, parts, service.credit, service.basis, { room: service.room });
   }
 
   const racks = lines.filter(

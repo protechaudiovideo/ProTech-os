@@ -316,6 +316,128 @@ describe('agreed service work separate from catalog installation', () => {
     estimateLabor(p, history, 'Move the bookshelf downstairs.', 'Move the bookshelf downstairs.');
     expect(keys(p)).toEqual([]);
   });
+
+  const relocate =
+    'Move the existing 50-inch TV from the library to the home office on its feet. Connect your Fire TV Stick.';
+  const agreement =
+    'Installer: We will move your fifty-inch TV to the home office on its feet. We will connect your Fire Stick and test the apps.';
+  const replacement = () => quote(line('New 65-inch TV'), line('TV wall mount'));
+
+  it('keeps the agreed move and streamer setup provisional without selling or mounting another TV', () => {
+    const p = replacement();
+    const before = structuredClone(p.lines);
+    const tasks = estimateLabor(p, history, agreement, relocate);
+    expect(tasks[0]).toMatchObject({ hours: 1.33, credit: 0, basis: expect.stringContaining('Provisional') });
+    expect(p.labor).toMatchObject([
+      {
+        key: 'task-display-reconnect',
+        room: 'Home Office',
+        description: 'Move the existing 50-inch TV on its feet and set up the existing Fire TV Stick',
+      },
+    ]);
+    expect(p.finished).toBe(false);
+    expect(p.openQuestions.join(' ')).toContain('Verify access, supplied models');
+    expect(estimateLabor(p, history, agreement, relocate)).toEqual(tasks);
+    expect(p.lines).toEqual(before);
+  });
+
+  it('resolves a walkthrough reference only for an accepted move to that room with matching size and setup', () => {
+    const spoken = [
+      'Owner: Let me show you the home office.',
+      'Installer: Is this for the fifty?',
+      'Owner: Yes. Please move it in and set it up here.',
+      'Installer: Absolutely. This is a larger desk than the one in the study. We will leave the feet on it.',
+      'Owner: Here is my Fire Stick.',
+      'Installer: We will plug your stick in and check the sound.',
+      'Installer: We will move your fifty in there and get your stick going.',
+    ].join('\n');
+    const tasks = (text: string) => installationLabor(replacement(), text, relocate);
+    expect(tasks(spoken)).toMatchObject([{ key: 'display-reconnect', room: 'Home Office', target: 1.33 }]);
+    for (const change of [
+      spoken.replace('home office', 'bedroom'),
+      spoken.replace('Is this', 'Let me show you the bedroom. Is this'),
+      spoken.replace('the fifty', 'the sixty five'),
+      spoken.replace('Absolutely', 'Perhaps'),
+      spoken.replace('Installer: Absolutely', 'Owner: Absolutely'),
+      spoken.replace('my Fire Stick', 'my controller'),
+      spoken.replace('your fifty', 'your sixty five'),
+    ])
+      expect(tasks(change)).toEqual([]);
+  });
+
+  it('declines moves by others, reversals, deferrals, and mismatched destinations or evidence', () => {
+    for (const text of [
+      agreement.replace('Installer:', 'Homeowner:'),
+      agreement.replace('will move', 'could move'),
+      agreement.replace('home office', 'guest bedroom'),
+      agreement.replace('fifty-inch TV', 'fifty-inch speaker'),
+      agreement.replace('your fifty', 'your sixty'),
+      agreement.replace('on its feet', 'on a mount'),
+      agreement.replace('and test', 'in the kitchen and test'),
+      agreement + ' Owner: We will move it.',
+      agreement + ' The homeowner will carry the TV.',
+      agreement + ' Cancel the move.',
+      agreement + ' Defer the office TV until next phase.',
+      agreement + ' Leave the TV where it is.',
+      agreement + ' No Fire Stick setup.',
+      agreement + ' Do not move it.',
+      agreement + ' Hold off.',
+      agreement + ' Actually, move it to the guest bedroom.',
+      agreement + ' I will move it.',
+      agreement + ' Skip that.',
+    ])
+      expect(installationLabor(replacement(), text, relocate), text).toEqual([]);
+    expect(installationLabor(replacement(), agreement, relocate, ['Home Office'])).toEqual([]);
+    expect(
+      installationLabor(
+        replacement(),
+        agreement,
+        relocate.replace('your Fire TV Stick', 'your Fire TV Stick in the kitchen'),
+      ),
+    ).toEqual([]);
+    expect(installationLabor(replacement(), agreement, relocate + ' The owner will move it.')).toEqual([]);
+    expect(installationLabor(replacement(), agreement, relocate.replace('existing', 'new'))).toEqual([]);
+  });
+
+  it('credits existing room labor and supplied products once without borrowing from the replacement installation', () => {
+    const p = replacement();
+    p.labor.push({ key: 'manual', description: 'Existing TV move', hours: 0.25, room: 'Home Office', note: '' });
+    p.lines.push(line('TV setup service', 1, 'Family Room'));
+    p.lines.push({ ...line('Fire TV Stick', 0.5, 'Home Office'), clientSupplied: true, priceCents: 0, costCents: 0 });
+    expect(estimateLabor(p, history, agreement, relocate)[0]).toMatchObject({ hours: 0.58, credit: 0.75 });
+    p.lines.push(line('TV setup service', 0.58, 'Home Office'));
+    expect(estimateLabor(p, history, agreement, relocate)[0]).toMatchObject({ hours: 0, credit: 1.33 });
+    expect(keys(p)).toEqual(['manual']);
+  });
+
+  it('holds setup time for unsupported sizes and incomplete player evidence', () => {
+    const holds: string[] = [];
+    const check = (spoken: string, scope: string) =>
+      installationLabor(replacement(), spoken, scope, [], (q) => holds.push(q));
+    expect(check(agreement.replace('fifty', 'eighty'), relocate.replace('50', '80'))).toEqual([]);
+    expect(check(agreement.split('. ')[0], relocate)).toEqual([]);
+    expect(holds).toHaveLength(2);
+    expect(holds[0]).toContain('Confirm labor for the existing TV move');
+  });
+
+  it('does not add a player, credit a different size, or overlap a new sale in the destination', () => {
+    const p = replacement();
+    const spoken = 'We will carry your 60-inch TV to the study on its feet and reconnect it.';
+    const scope = 'Carry your 60-inch TV to the study on its feet and reconnect it.';
+    expect(installationLabor(p, spoken, scope)).toMatchObject([
+      {
+        room: 'Study',
+        target: 0.83,
+        task: 'Move the existing 60-inch TV on its feet and reconnect it',
+      },
+    ]);
+    const tv = line('60-inch TV', 1, 'Study');
+    expect(installationLabor(quote(...p.lines, tv), spoken, scope)).toEqual([]);
+    const supplied: DraftLine = { ...tv, priceCents: 0, costCents: 0, clientSupplied: true };
+    expect(installationLabor(quote(...p.lines, { ...supplied, name: '65-inch TV' }), spoken, scope)).toEqual([]);
+    expect(estimateLabor(quote(...p.lines, supplied), history, spoken, scope)[0]).toMatchObject({ hours: 0, credit: 1 });
+  });
+
   it('never pairs a streamer, soundbar bracket or a display and mount in different rooms', () => {
     const p = quote(
       line('Apple TV 4K', 0.25),

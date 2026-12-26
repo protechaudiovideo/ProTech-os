@@ -100,12 +100,41 @@ const phonetics = (s: string) =>
     .replace(/[aeiouy]/g, '')
     .replace(/(.)\1+/g, '$1');
 
+// Keep whole model boundaries. Compacting an entire conversation would
+// match the tail of an unrelated word, or join different sentences.
+const modelWords = (s: string) => s.toLowerCase()
+  .replace(/([a-z])[ -]+(?=\d)/g, '$1')
+  .replace(/[^a-z0-9+]+/g, ' ').trim();
+const finishSuffix = /(?:\s*[|,(-]\s*|\s+)(black|white|silver|graphite|walnut|oak)\)?$/i;
+
+function modelPriority(model: string, brand: string, speech: string) {
+  const finish = finishSuffix.exec(model)?.[1].toLowerCase();
+  const base = modelWords(model.replace(finishSuffix, ''));
+  if (base.length < 3 || !/[a-z]/.test(base) || !speech.includes(' ' + base + ' ')) return 0;
+  // A named series can also be alphabetic. Require a brand and a multi-word
+  // name before giving it the same protection as an explicit model number.
+  if (!/\d/.test(base) && (!finish || !base.includes(' ') || !brand || !speech.includes(' ' + brand + ' ') ||
+    /\b(?:speakers?|cameras?|televisions?|access points?|amplifiers?|soundbars?)$/.test(base))) return 0;
+  if (finish && (speech.includes(' ' + finish + ' ' + base + ' ') ||
+    speech.includes(' ' + finish + ' ' + brand + ' ' + base + ' ') ||
+    speech.includes(' ' + base + ' in ' + finish + ' ') ||
+    speech.includes(' ' + base + ' ' + finish + ' '))) return 2;
+  return 1;
+}
+
 async function shortlist(db: Db, transcript: string[], rulesText: string, suggestions: string[] = []) {
   const hints = new Set(suggestions.map(compact));
   const spoken = transcript.join(' ').toLowerCase();
   const preferred = preferences(rulesText);
   const names = compact(spoken);
   const normalized = compact(spokenMeasures(spoken));
+  const measures = spokenMeasures(transcript.join('\n')).replace(/\b([1-9]) hundred(?: (?:and )?(\d{1,2}))?\b/g,
+    (_, hundreds, rest) => String(100 * Number(hundreds) + Number(rest ?? 0)));
+  const speech = measures.split('\n').map(s => ' ' + modelWords(s) + ' ').join('\n');
+  // Retain separated model numbers even when both words fall outside the
+  // frequency-based token budget. Catalog search preserves punctuation.
+  const pairs = [...new Set(measures.match(/\b[a-z]{2,16}[ -]?\d{2,5}[a-z]?\b/g) ?? [])].slice(-30);
+  const modelTerms = pairs.flatMap(pair => [' ', '-', ''].map(separator => pair.replace(/[ -]?(?=\d)/, separator)));
   // A model named once near the end of a long walkthrough used to lose its
   // search slot to repeated conversational words. Reserve the product terms.
   const identifiers = [...new Set(spoken.match(/\b(?=[a-z0-9-]*[a-z])(?=[a-z0-9-]*\d)[a-z0-9-]{2,32}\b/g) ?? [])].slice(-60);
@@ -118,6 +147,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   const categories = families.filter(([pattern]) => pattern.test(spoken)).flatMap(([, terms]) => terms);
   const search = [
     ...terms,
+    ...modelTerms,
     ...categories,
     ...suggestions.map((s) => s.toLowerCase()),
     ...Array.from(preferred.values(), (p) => p?.sku.toLowerCase() || ''),
@@ -152,11 +182,11 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
         /\b(?:televisions?|oled|qled|smart tv)\b/,
         /\b(?:loud)?speakers?\b/,
       ].findIndex((pattern, i) => pattern.test(name) && primary[i]);
-      const endpoint =
-        core >= 0 &&
-        !/\b(?:mounts?|mounting|brackets?|covers?|adapters?|wires?|cables?|stands?|injectors?|apple tv)\b/.test(
-          p.name.toLowerCase().split(' with ')[0],
-        );
+      const accessory = /\b(?:mounts?|mounting|brackets?|covers?|adapters?|wires?|cables?|stands?|injectors?|apple tv)\b/.test(
+        p.name.toLowerCase().split(' with ')[0],
+      );
+      const endpoint = core >= 0 && !accessory;
+      const priority = accessory ? 0 : modelPriority(p.model, brand.toLowerCase(), speech);
       const family = endpoint
         ? 'endpoint' + core
         : categories.find((c) => name.includes(c)) || p.category || p.manufacturer;
@@ -183,8 +213,8 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
       if (endpoint) score += 32;
       else if (categories.includes(family)) score += 8;
       for (const token of terms) if (name.includes(token)) score += /\d/.test(token) ? 5 : 1;
-      if (!score) return [];
-      return [{ p, family, score, preferredFor }];
+      if (!score && !priority) return [];
+      return [{ p, family, score, preferredFor, priority }];
     })
     .sort((a, b) => b.score - a.score || a.p.id.localeCompare(b.p.id));
   // Keep breadth across systems. A large category with many variants should not displace accessories.
@@ -194,7 +224,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
       groups.set(candidate.family, n + 1);
       return { ...candidate, rank: candidate.score / (1 + n / 8) };
     })
-    .sort((a, b) => b.rank - a.rank)
+    .sort((a, b) => b.priority - a.priority || b.rank - a.rank)
     .slice(0, 160);
   return candidates.map(({ p, preferredFor }) => ({
     ...identity(p),
@@ -521,16 +551,56 @@ export function sourcingEvidence(s: string) {
     !/\b(?:existing|already|no|not|reuse|reusing|optional|later|future|instead|examples?|declined|previous|discussed|considering|might|could|would you|what if)\b/i.test(s);
 }
 
+// A polite question is not a purchase. A separate, immediate decision for
+// a named room can justify looking up a model stated in the same exchange.
+// Use the model sentence as evidence. A correction still has to establish
+// a sale independently, including the agreed finish, count and location.
+function confirmedModelLookup(transcript: string[], question: string, query: string, room: string) {
+  const index = transcript.indexOf(question);
+  if (index < 1 || restricted.test(room) || !room.trim()) return;
+  const clean = (s: string) => s.replace(/^[^:]{1,32}:\s*/, '').replace(/’/g, "'").trim();
+  const ask = clean(question);
+  if (!/\bcould you (?:please )?(?:bring|get|order|add|supply) (?:us |me )?one\b/i.test(ask) ||
+      !sourcingEvidence(ask.replace(/\bcould you\b/i, '')) || /\b(?:only if|maybe|another|instead|my|mine|used|second-hand)\b/i.test(ask)) return;
+  const yes = clean(transcript[index + 1] ?? '');
+  const where = /^(?:yes,? )?(?:let's do that|go ahead with that|please do that) (?:for|in) (?:the )?([\w -]+)[.!]?$/i.exec(yes);
+  if (!where || compact(where[1]) !== compact(room) || restricted.test(yes)) return;
+  const tokens = query.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const model = /\b([a-z]{2,}[\s-]?\d{2,}[a-z]?)\b/i.exec(query)?.[1];
+  if (tokens.length < 3 || !model || /^(?:cat|inch|ft|hdmi|port|speaker|version|model)[ -]?\d/i.test(model)) return;
+  const window = transcript.slice(Math.max(0, index - 12), index + 1);
+  const source = window.findLastIndex(s =>
+    (s.match(/\b[a-z]{2,}[ -]?\d{2,}[a-z]?\b/gi) ?? []).some(term => compact(term) === compact(model)) &&
+    sourcingEvidence(s) && !s.includes('?'));
+  if (source < 0) return;
+  const exchange = window.slice(source);
+  const spoken = new Set(exchange.join(' ').toLowerCase().match(/[a-z0-9]+/g) ?? []);
+  if (!tokens.every(t => spoken.has(t)) || exchange.some(s =>
+      restricted.test(s) || rejected.test(s) || optionalWork.test(s) || suppliedWork.test(s) ||
+      /\b(?:owned|already|reuse|spare|gift|later|future|previous|instead|maybe|example)\b/i.test(s))) return;
+  const reversal = /\b(?:skip|cancel|remove|omit|drop|forget|hold off|scratch|no|don't|do not|without|instead|already have|supply my own|keep my|wait on)\b/i;
+  if (transcript.slice(index + 2).some(s => reversal.test(clean(s)) &&
+      (compact(s).includes(compact(room)) || compact(s).includes(compact(model)) ||
+       /\b(?:skip|forget|drop|scratch|cancel|hold off on|wait on) (?:it|that|that one|the speaker)\b/i.test(s)))) return;
+  return window[source];
+}
+
 // A lookup is unpriced. Only exact, safe speech can supply room and count evidence.
 function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searches']>, transcript: string[]) {
   const unique = new Map<string, PendingProduct>();
   for (const search of searches) {
-    const { query, room, quantity, evidence } = typeof search === 'string'
+    const { query, room, quantity, evidence: excerpt } = typeof search === 'string'
       ? { query: search, room: null, quantity: null, evidence: null } : search;
     if (restricted.test(query) || !excerpts(query).length) continue;
-    const sentences = evidence && evidence.length >= 4 && !restricted.test(evidence)
-      ? transcript.filter(s => s.includes(evidence)) : [];
-    if (sentences.some(s => !sourcingEvidence(s))) continue;
+    let evidence = excerpt;
+    const sentences = excerpt && excerpt.length >= 4 && !restricted.test(excerpt)
+      ? transcript.filter(s => s.includes(excerpt)) : [];
+    if (sentences.some(s => !sourcingEvidence(s))) {
+      if (sentences.length !== 1 || quantity !== 1 || !room) continue;
+      const source = confirmedModelLookup(transcript, sentences[0], query, room);
+      if (!source) continue;
+      evidence = source;
+    }
     const item: PendingProduct = { name: query, query, status: 'needs_match' };
     if (evidence && sentences.length) {
       item.evidence = evidence;

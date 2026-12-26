@@ -49,6 +49,26 @@ function fixture() {
   return { plan, report };
 }
 
+it('groups a matching move and model check with the credited hours without dropping another room', () => {
+  const { plan, report } = fixture();
+  const description = 'Move the existing 55-inch TV on its feet and set up the existing Fire TV Stick';
+  plan.labor = [{ key: 'task-display-reconnect', description, room: 'Office', hours: 1.33, note: '' }];
+  const check = 'Design review · Verify access, supplied models and provisional setup time in Office before approval.';
+  const request = 'What are the model numbers of the existing 55-inch TV and Fire TV Stick for the Office?';
+  const items = [check, request];
+  const cues = ownerConfirmations(plan, report, items);
+  expect(cues).toEqual(expect.arrayContaining([expect.stringContaining(request + ' Check access and the 1.33 hours')]));
+  expect(cues.join(' ')).not.toContain('provisional setup time');
+  expect(items).toEqual([check, request]);
+  for (const other of [
+    request.replace('Office', 'Loft'),
+    request.replace('55-inch', '58-inch'),
+    request.replace('Fire TV Stick', 'Roku'),
+  ]) {
+    expect(ownerConfirmations(plan, report, [check, other]).join(' ')).toContain('provisional setup time in Office');
+  }
+});
+
 it('leaves a clear review alone and does not reopen known construction terms', () => {
   const { plan, report } = fixture();
   expect(ownerConfirmations(plan, report, [])).toEqual([]);

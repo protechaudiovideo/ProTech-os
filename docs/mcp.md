@@ -367,7 +367,7 @@ an unsupported installation or a pending technical check.
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 20
+  `clientInstallations`. Keep sale quantities in `items`. A version 21
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
 - A supplied display or player without an exact catalog match may have a
@@ -379,6 +379,11 @@ an unsupported installation or a pending technical check.
   count. Check a short interconnect against same-room requests in other units
   before sourcing anything else. A short factory cable does not imply a new
   wall run. Review microphone bands, mixer inputs and handover time on site.
+- Check `report.laborTasks` and `routes` for a move onto furniture or reused
+  AV cables. A credited setup can add less than the full allowance. Verify
+  access and the supplied model before approval. Separate a named model and
+  its finish from accessories. A confirmed lookup can request another reading
+  and never authorizes a purchase by itself.
 - Read `consultations_get` for the short list of owner confirmations. Check
   `technicalReview`, completeness, unpriced products and route details on
   the estimate before presenting. A shorter summary never clears a hold.
