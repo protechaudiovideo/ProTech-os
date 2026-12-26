@@ -352,7 +352,9 @@ For an authorized paid test of a saved recording use `proposals_sandbox_estimate
 Record the estimator revision in `report.version` and compare both a new reading
 and the same structured answers on the revised estimator. Inspect room, quantity
 and ownership in `proposal.lines` as well as `report.laborTasks`. Check total cable
-runs separately from data runs, which can be just one part of that total. Keep
+runs separately from data runs, which can be just one part of that total. For a
+projector with a video extender, check that only the explicitly networked
+connection uses a switch port, including when the route names the endpoint. Keep
 another trade's private system separate from the client’s network. Use `review`
 for decisions and `report.completeness`, `report.questions` and `report.engineering`
 for the checks behind them. Rehearsal status alone cannot clear a missing price,
@@ -367,7 +369,7 @@ an unsupported installation or a pending technical check.
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 21
+  `clientInstallations`. Keep sale quantities in `items`. A version 22
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
 - A supplied display or player without an exact catalog match may have a
@@ -384,6 +386,12 @@ an unsupported installation or a pending technical check.
   access and the supplied model before approval. Separate a named model and
   its finish from accessories. A confirmed lookup can request another reading
   and never authorizes a purchase by itself.
+- Compare access point model and placement by room. Check add-ons against
+  existing routers and cabling. A retained backup disk and an order for a
+  recorder drive can coexist. Check supplemental detectors against the alarm
+  scope and leave final placement under review. Compare cable counts against
+  named endpoints, including multiple positions in one room. Check live tests
+  and training time separately from ordinary device setup.
 - Read `consultations_get` for the short list of owner confirmations. Check
   `technicalReview`, completeness, unpriced products and route details on
   the estimate before presenting. A shorter summary never clears a hold.

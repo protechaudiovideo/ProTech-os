@@ -1,5 +1,7 @@
 import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
+import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
+import { matchesRouteRoom } from './prewire-locations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'>;
 type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
@@ -369,7 +371,18 @@ function provisionNetwork(
       )
     )
       return false;
-    return noPull(c.sentence);
+    // Skipping workstation outlets does not relinquish the AP or camera
+    // wiring. A blanket instruction or a named device still applies.
+    const deviceScope =
+      apMention.test(c.sentence) ||
+      cameraMention.test(c.sentence) ||
+      /\b(?:all (?:the )?(?:wiring|cables?|drops?|runs?)|anywhere|entire|whole)\b/i.test(c.sentence)
+        ? c.sentence
+        : c.sentence
+            .split(/,|\band\b/i)
+            .filter((s) => !workstationWithdrawal(s).length)
+            .join(' ');
+    return noPull(deviceScope);
   });
   // A customer may confirm existing drops while walking the site, without
   // saying "reuse". Scope that confirmation to the named device family.
@@ -432,7 +445,12 @@ function provisionNetwork(
     // An unnamed line cannot be reconciled to separately named ownership or route evidence.
     if (!d.key && known.some((r) => !!r.room)) continue;
     const route = partial.find((r) => compatible(r, d.endpoint) && d.key && roomKey(r.room) === d.key);
-    if (route && noPull(route.evidence)) {
+    // A disputed, terminated AP lead needs inspection. Don't price a
+    // replacement just because its ownership or usability is unresolved.
+    const inspected = partial.some(
+      (r) => r.status === 'unknown' && r.endpoint === d.endpoint && roomKey(r.room) === d.key && terminatedDrop(r),
+    );
+    if (inspected || (route && noPull(route.evidence))) {
       excluded.add(d);
       continue;
     }
@@ -525,14 +543,20 @@ function audioRoutes(plan: DraftPlan, routes: Route[], text: string, ask: (q: st
   const exclusions = clauses
     .filter(
       (s) =>
-        /\b(?:speaker|audio)\b/i.test(s) &&
-        /\b(?:wires?|wiring|cables?|pulls?)\b/i.test(s) &&
-        (/\b(?:existing|reuse|no|skip|omit|defer|optional|not now|by others|don't|don’t|do not)\b/i.test(s) ||
-          (!s.trim().endsWith('?') && /\b(?:already|electrician|builder)\b/i.test(s))),
+        /\b(?:speakers?|audio)\b/i.test(s) &&
+        /\b(?:wires?|wiring|cables?|cabling|pulls?|runs?|lines?)\b/i.test(s) &&
+        (/\b(?:existing|reuse|no|skip|omit|cancel|remove|exclude|hold off|decline|defer(?:red)?|optional|not (?:now|yet)|by others|don['’]t|do not)\b/i.test(
+          s,
+        ) ||
+          (!s.trim().endsWith('?') &&
+            (/\b(?:already|electrician|builder|contractor)\b/i.test(s) ||
+              (/\blater\b/i.test(s) && !/\b(?:now|today)\b/i.test(s))))),
     )
     .map((s) => [...rooms.keys()].filter((name) => (' ' + roomKey(s) + ' ').includes(' ' + roomKey(name) + ' ')));
   for (const [room, n] of rooms) {
-    const local = routes.filter((r) => r.endpoint === 'speaker' && roomKey(r.room) === roomKey(room));
+    const local = routes.filter(
+      (r) => r.endpoint === 'speaker' && (roomKey(r.room) === roomKey(room) || matchesRouteRoom(r, room)),
+    );
     if (
       !local.length ||
       local.some((r) => r.status !== 'unknown') ||

@@ -7,7 +7,8 @@ import { dataDrops } from '../../engineering/network-map';
 import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
-import { sizeRetention, retentionSkus } from './retention';
+import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
+import { accessPointChoice, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
 import { bulkWire } from './prewire';
@@ -56,6 +57,7 @@ const anchors = {
     /\b(?:custom panel|blank panel|branded panel|(?:rack|wattbox|cable bars|patch panel)\b.{0,65}\bour panel)\b/i,
 };
 type Role = keyof typeof anchors;
+const accessPointRole = (role: Role) => role === 'ap' || role === 'outdoorAP';
 export const requirements = z
   .array(
     z.strictObject({
@@ -221,8 +223,10 @@ function affirmative(text: string, role: Role) {
       : role === 'contact'
         ? text.split(/,\s*skip (?:the )?fixed\b/i)[0]
         : text;
+  return anchors[role].test(clause) && positiveClause(clause);
+}
+function positiveClause(clause: string) {
   return (
-    anchors[role].test(clause) &&
     !withheld.test(clause) &&
     !/\b(?:no|never|without|existing|won['’]t|wouldn['’]t|not|maybe|may|might|could|possibly|eventually|someday|future|pending|if needed|if requested|later|undecided|omit|decline\w*|hold off|leave out)\b/i.test(
       clause,
@@ -488,10 +492,14 @@ export function compileDesign(
         ask('Verify data plates, jack counts and finishes in ' + r.room + ' against the materials allowance.');
       return [];
     }
+    const radio = r.state === 'include' && accessPointRole(r.role);
+    const outdoor = r.role === 'outdoorAP' || outside.test(r.room);
+    const choice = radio ? accessPointChoice(citations, r, outdoor, positiveClause) : undefined;
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
     if (
+      choice === undefined &&
       !citations.some((c) => anchors[r.role].test(c)) &&
       ['smoke', 'motion', 'ap', 'outdoorAP', 'camera', 'shadeWire'].includes(r.role)
     ) {
@@ -513,51 +521,9 @@ export function compileDesign(
       }
     }
     const asserted = citations.filter((c) => affirmative(c, r.role));
-    // On a service call the model label, the decision to replace it and the
-    // room often come in separate turns. A model label alone is inventory.
-    if (
-      r.role === 'ap' &&
-      r.state === 'include' &&
-      !asserted.length &&
-      r.quantity === 1 &&
-      !outside.test(r.room) &&
-      !r.model
-    ) {
-      const model = citations.find(
-        (s) =>
-          /\b(?:araknis (?:five[ -]twenty|520)[, -]+indoor|AN-520-AP-I)\b/i.test(s) &&
-          !withheld.test(s) &&
-          !/\?|\b(?:not|no|maybe|if|other|sample)\b/i.test(s),
-      );
-      const placement = citations.find((s) => {
-        const target = /\b(?:one|a|1) replacement (?:in|for) (?:the )?([^,.!?]+)/i.exec(s);
-        return (
-          target &&
-          same(target[1].trim(), r.room) &&
-          !withheld.test(s) &&
-          !/\?|\b(?:no|not|future|later|if|might|could|maybe|instead|avoid)\b/i.test(s)
-        );
-      });
-      const ordered = citations.some((s) =>
-        /(?:^|:\s*)(?:please )?(?:put the new one up|install (?:the |a )?new one|replace (?:that one|it))[.!]?$/i.test(
-          s.trim(),
-        ),
-      );
-      if (
-        model &&
-        placement &&
-        ordered &&
-        !citations.some((s) =>
-          /\b(?:cancel|scratch that|no replacement|no new|do not replace|don['’]t replace|not replacing|never mind|owner supplied|by others)\b/i.test(
-            s,
-          ),
-        ) &&
-        !citations.some((s) => /\b(?:outdoor|wi[ -]?fi (?:seven|7)|unifi|AN-5(?!20)|530)\b/i.test(s))
-      ) {
-        asserted.push(placement);
-      }
-    }
+    if (choice) asserted.push(choice.quote);
     const quote =
+      choice?.quote ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
       citations.find((c) => anchors[r.role].test(c));
@@ -572,7 +538,9 @@ export function compileDesign(
     if (
       r.state === 'include' &&
       !['dataWire', 'shadeWire'].includes(r.role) &&
-      (limits.prewire(r.room) || limits.declined(r.room, r.role))
+      (limits.prewire(r.room) ||
+        limits.declined(r.room, r.role) ||
+        (radio && withdrawnAccessPoint(transcript, r.room, outdoor, choice?.sku, quote)))
     )
       return [{ ...r, quote, text, state: 'exclude' as const }];
     if (r.role === 'shadeWire' && ['include', 'unknown'].includes(r.state)) {
@@ -617,6 +585,8 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (choice === null || (choice && r.model && !same(choice.sku, r.model)))
+        return held('Verify the access point model, rating and placement in ' + r.room + ' before pricing.');
       if (singular.has(r.role) && (r.quantity ?? 1) > 1)
         return held('Design multiple ' + r.role + ' units separately before pricing.');
       if (
@@ -648,6 +618,7 @@ export function compileDesign(
         return held('Count ' + r.role + ' in ' + r.room + ' before pricing.');
       if (r.model && !normalize(text).includes(normalize(r.model)))
         return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
+      if (choice) r = { ...r, model: choice.sku };
       if (r.role === 'ceilingSpeaker') {
         const cited = [
           ...new Set(asserted.flatMap((s) => [...s.matchAll(/\b(D8[57])s?\b/gi)].map((m) => m[1].toUpperCase()))),
@@ -659,7 +630,7 @@ export function compileDesign(
       if ((r.quantity ?? 1) > 1) {
         const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
         const n = r.quantity!;
-        const counts = text
+        const counts = (choice ? withoutAccessPointModels(text) : text)
           .replace(
             /\b(?:cat(?:egory)?|wi[ -]?fi|floor|level|model|generation|version|series|class|room|phase|zone|input|channel|port)[ -]?(?:\d+|five|six|seven|eight)\b/gi,
             '',
@@ -669,6 +640,7 @@ export function compileDesign(
             '',
           );
         const explicit = new RegExp('\\b(?:' + n + '|' + (words[n] ?? n) + ')\\b', 'i').test(counts);
+        if (choice && !explicit) return held('Verify the number of access points in ' + r.room + '.');
         const enumerated = (text.match(new RegExp(anchors[r.role].source, 'ig')) ?? []).length >= n;
         if (!explicit && !enumerated && n > 1) {
           if (citations.length < n || n > 12 || /\b(?:only one|just one)\b/i.test(text))
@@ -715,7 +687,14 @@ export function compileDesign(
         }),
     );
   const blocked = (role: Role, room?: string) =>
-    rows.some((r) => r.role === role && r.state !== 'include' && applies(r, room) && !separateVideoSwitch(r, room));
+    rows.some(
+      (r) =>
+        r.role === role &&
+        r.state !== 'include' &&
+        applies(r, room) &&
+        !separateVideoSwitch(r, room) &&
+        !separateBackupDrive(r, rows, room, sentences),
+    );
   const platform = (roles: Role[], pattern: RegExp) =>
     rows.some(
       (r) => roles.includes(r.role) && ['existing', 'include', 'unknown'].includes(r.state) && pattern.test(r.text),
@@ -726,8 +705,52 @@ export function compileDesign(
   // A wired detector that stays in place and a separately requested,
   // monitored detector may occupy the same room. Neither replaces the other.
   const supplemental = (r: (typeof rows)[number]) => {
-    if (r.role !== 'smoke' || !r.quantity || !verifiedLocation(r.room,r.text) ||
-      !/\b(?:monitored|supplemental|alarm panel|talks? to (?:our|the) alarm)\b/i.test(r.text)) return false;
+    if (r.role !== 'smoke' || !r.quantity || !verifiedLocation(r.room, r.text)) return false;
+    if (!/\b(?:monitored|supplemental|alarm panel|talks? to (?:our|the) alarm)\b/i.test(r.text)) {
+      // A direct continuation may establish the panel link only. Keep the
+      // request, placement, count and distinction on the original citations.
+      const request =
+        /^(?:[\w .'-]{1,30}:\s*)?(?:(?:can|would) you )?(?:please )?(?:show|quote|include|add|install) (?:me |us )?(?:(?:those|these) two|(?:that|this|the second) one|(?:(?:one|an?|the|new|additional|second|combination|smoke) ){0,4}detector)\b/i;
+      if (r.quantity !== 1 || !r.cites.some((n) => request.test(sentences[n - 1]))) return false;
+      const panelFollowup = (n: number) => {
+        const device = sentences[n - 1];
+        const next = sentences[n] ?? '';
+        if (
+          device !== r.quote ||
+          !affirmative(device, 'smoke') ||
+          !/\bdetector\b/i.test(device) ||
+          /\?|\b(?:if|example|motion|contact|leak|flood|camera|doorbell|i have|own\w*|already|bought|purchased)\b/i.test(
+            device,
+          ) ||
+          !/^(?:it|(?:that|this) (?:one|detector)) (?:talks|reports|connects) to (?:our|the) alarm panel[.!]?$/i.test(
+            next,
+          )
+        )
+          return false;
+        // Redacted sentences must not create adjacency.
+        const at = transcript.indexOf(device);
+        if (
+          at < 0 ||
+          at !== transcript.lastIndexOf(device) ||
+          !transcript
+            .slice(at + device.length)
+            .trimStart()
+            .startsWith(next)
+        )
+          return false;
+        const context = [sentences[n - 2], r.text, sentences[n + 1], sentences[Math.max(...r.cites)]].join(' ');
+        return (
+          !withheld.test(context) &&
+          !/\b(?:(?:other|another|previous|different|second) (?:property|site|home|house|job)|neighbor)\b/i.test(
+            context,
+          ) &&
+          !/\b(?:suppl(?:y|ies|ied|ying)|provided by|only if|unless|maybe|later|not|declin\w*|cancel|omit|hold off|leave out|never mind|scratch that)\b/i.test(
+            context,
+          )
+        );
+      };
+      if (!r.cites.some(panelFollowup)) return false;
+    }
     const other = rows.filter(t => t.role===r.role && t.state!=='include' && applies(t,r.room));
     if (!other.length || !other.every(t => same(r.room,t.room) && t.state === 'existing' &&
         /\b(?:interconnected|wired together|electrician|hard[ -]?wired)\b/i.test(t.text))) return false;
@@ -862,18 +885,31 @@ export function compileDesign(
     const global = /^(?:whole home|all|site|project|whole house)$/i.test(r.room);
     if (r.state === 'unknown') continue;
     // A declined TV jack or office drop does not remove AP or camera cabling.
+    const omitted = r.state === 'exclude' || r.state === 'optional';
+    const wireText = omitted ? r.quote : r.text;
     const localEndpoint = /\b(?:tvs?|televisions?|displays?|office|computers?|desk|workstations?|shades?|window\w*)\b/i;
     if (
-      localEndpoint.test(r.room + ' ' + r.text) &&
-      !/\b(?:access points?|cameras?|w?aps?|all wiring|all drops|entire (?:home|house))\b/i.test(r.text)
+      localEndpoint.test(r.room + ' ' + wireText) &&
+      !/\b(?:access points?|cameras?|w?aps?|all wiring|all drops|entire (?:home|house))\b/i.test(wireText)
     )
       continue;
-    const endpoint = /\b(?:access points?|w?aps?)\b/i.test(r.text)
+    const endpoint = /\b(?:access points?|w?aps?)\b/i.test(wireText)
       ? 'ap'
-      : /\b(?:camera\w*|doorbells?)\b/i.test(r.text)
+      : /\b(?:camera\w*|doorbells?)\b/i.test(wireText)
         ? 'camera'
         : 'data';
-    const status = r.state === 'others' ? 'others' : 'reuse';
+    const status = r.state === 'others' ? 'others' : omitted ? 'unknown' : 'reuse';
+    // A spare drop can still exist where the device was declined. Knowing
+    // it's there doesn't authorize its use, termination or testing. Keep a
+    // separate explicit wiring order and any approved device in that room.
+    if (status === 'reuse' && !global && endpoint !== 'data') {
+      const devices = rows.filter(
+        (item) =>
+          same(item.room, r.room) &&
+          (endpoint === 'ap' ? accessPointRole(item.role) : ['camera', 'doorbell'].includes(item.role)),
+      );
+      if (devices.length && devices.every((d) => d.state === 'exclude' || d.state === 'optional')) continue;
+    }
     // The route reader can recognize the destination but leave the trade
     // pending. Reconcile only one compatible route with explicit reuse proof.
     if (
@@ -906,9 +942,11 @@ export function compileDesign(
     );
     if (conflict.length) {
       for (const a of conflict) a.status = status;
-      ask('Resolve conflicting new and existing wiring instructions for ' + r.room + '.');
+      ask('Resolve conflicting wiring instructions for ' + r.room + '.');
       continue;
     }
+    // Declining a pull is not evidence of a reusable cable.
+    if (omitted) continue;
     if (!affected.some((a) => a.status === status && (global || same(a.room, r.room))))
       affected.push({
         room: r.room,
@@ -975,6 +1013,18 @@ export function compileDesign(
     const { role, text, quote, room } = r;
     if (role === 'network' || role === 'dataWire' || role === 'shadeWire') continue;
 
+    if (
+      accessPointRole(role) &&
+      selected.some(
+        (other) =>
+          accessPointRole(other.role) &&
+          same(other.room, room) &&
+          (!same(other.model, r.model) || other.quantity !== r.quantity || role !== other.role),
+      )
+    ) {
+      ask('Resolve conflicting access point selections in ' + room + '.');
+      continue;
+    }
     const id = role + '|' + key(room);
     if (roomRoles.has(id) || (singular.has(role) && slots.has(role))) {
       ask('Reconcile duplicate ' + role + ' requirements in ' + room + '.');
@@ -1080,6 +1130,10 @@ export function compileDesign(
       (alarmRoles.includes(role) && alarmConflict) ||
       (role === 'camera' && notStandard.camera.test(text)) ||
       (incompatibleVideo && ['camera', 'doorbell', 'recorder'].includes(role));
+    if (conflict && (!r.model || accessPointRole(role))) {
+      ask('Verify the requested ' + role + ' family in ' + room + '. No standard substitution.');
+      continue;
+    }
     if (r.model) {
       const model = roles.includes(role) ? hardwareFor(r.model) : undefined;
       const exact = catalog.filter(
@@ -1098,9 +1152,6 @@ export function compileDesign(
         continue;
       }
       sku = exact[0].sku;
-    } else if (conflict) {
-      ask('Verify the requested ' + role + ' family in ' + room + '. No standard substitution.');
-      continue;
     }
     if (['rack', 'switch', 'power', 'junction', 'drive', 'faceplate', 'customPanel'].includes(role)) continue;
     if (
@@ -1227,17 +1278,14 @@ export function compileDesign(
   if (
     host &&
     !heldElsewhere('drive', host.room) &&
+    !storageVeto(transcript) &&
     !plan.lines.some(
       (l) =>
         (!find('drive') || same(l.room, host.room)) && /HDD|hard drive|surveillance drive/i.test(l.sku + ' ' + l.name),
     )
   ) {
     const requested = find('drive');
-    const sizes: Record<string, number> = { eight: 8, ten: 10, sixteen: 16, 'twenty four': 24 };
-    const capacity = (requested?.model || requested?.text || '')
-      .replace(/twenty-four/gi, 'twenty four')
-      .replace(/\b(eight|ten|sixteen|twenty four)(?=\s*terabytes?\b)/gi, (m) => String(sizes[m.toLowerCase()]))
-      .match(/\b(\d+)\s*(?:tb|terabytes?)\b/i);
+    const [capacity] = driveCapacities(requested?.model || requested?.text || '');
     const references = sentences.filter(
       (s) =>
         /\b(?:record\w*|retention|footage|storage|video|camera\w*|nvr|hard drive|days? of motion)\b/i.test(s) &&
@@ -1254,7 +1302,7 @@ export function compileDesign(
       ask('Design the requested array or multiple recorders for two months of usable retention.');
     } else {
       const sized = sizeRetention(plan.lines, [...candidates.values()].flat(), {
-        requestedTB: capacity ? Number(capacity[1]) : undefined,
+        requestedTB: capacity,
         motionPercent: continuous ? 100 : undefined,
         days,
       });

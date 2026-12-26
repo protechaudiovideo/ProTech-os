@@ -2,7 +2,7 @@ import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './prewire';
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
-import { wiringDestination, wiringHandover } from './installation-wiring-copy';
+import { wiringDetails, wiringDestination, wiringHandover } from './installation-wiring-copy';
 
 type Route = ReturnType<typeof plannedRoutes>[number];
 type Task = { task?: string; newRuns?: number; provisionalRuns?: number; basis?: string };
@@ -203,6 +203,7 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   const heading = 'Wiring and Connections';
   const reuse = routes.filter((r) => r.status === 'reuse');
   const byOthers = routes.filter((r) => r.status === 'others');
+  const details = wiringDetails(transcript);
   const points = (routes: Route[]) => places(unique(routes.map((r) => location(r.room))));
   if (reuse.length) {
     const finish = tasks.some((t) => /terminat|existing cable/i.test(t.task ?? '') && !t.newRuns);
@@ -239,6 +240,8 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
     const trades = unique(
       byOthers.map((r) => {
         const [room, detail] = r.room.split(/\s+[-–—]\s+/);
+        if (r.endpoint === 'other' && details.fiberHandoff(r.evidence))
+          return 'the internet service connection at ' + places([location(room)]);
         return detail
           ? location(detail).toLowerCase() +
               (/^whole (?:home|house)$/i.test(room) ? ' throughout the home' : ' at ' + places([location(room)]))
@@ -259,7 +262,15 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   const types = new Map<string, Map<string, number>>();
   for (const r of pulls) {
     const cable = routeCableType(r);
-    const room = location(wiringDestination(r.room));
+    const destination = location(wiringDestination(r.room));
+    const room =
+      r.endpoint === 'data' &&
+      runs(r) === 1 &&
+      !/printer/i.test(destination) &&
+      destination !== 'Project Area' &&
+      details.printerOutlet(r.evidence)
+        ? destination + ' Printer'
+        : destination;
     const future = /\b(?:future|prewire only|for later|later phase)\b/i.test(r.evidence ?? '');
     const planned = (...roles: Role[]) =>
       !future &&
@@ -312,7 +323,7 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   add(
     heading,
     hasNotice
-      ? labeling
+      ? 'We’ll install the listed cables. ' + labeling
       : notice + counted(budget, 'cable run') + (open ? ' before the walls close. ' : '. ') + labeling,
   );
   if (total < budget)
@@ -324,6 +335,27 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
       'Before the walls close, we’ll photograph the concealed wiring and record measurements so the cable ends can be found later.',
     );
   if (returns) add(heading, 'We’ll return for trim to finish and test the data connections.');
+  for (const r of pulls) {
+    if (!['data', 'display'].includes(r.endpoint) || routeCableType(r) !== 'data') continue;
+    const room = location(wiringDestination(r.room));
+    if (room === 'Project Area' || jobs.some((w) => w.room === room && ['tv', 'projector', 'ap'].includes(w.role)))
+      continue;
+    if (
+      pulls.some(
+        (other) => other !== r && routeCableType(other) === 'data' && location(wiringDestination(other.room)) === room,
+      )
+    )
+      continue;
+    if (details.disconnectedRuns(room, runs(r)))
+      add(
+        heading,
+        'After testing, we’ll leave ' +
+          places([room]) +
+          ' ' +
+          (runs(r) === 1 ? 'line' : 'lines') +
+          ' disconnected from the switch.',
+      );
+  }
   if (
     !record &&
     pulls.some((r) => routeCableType(r) === 'speaker') &&
@@ -493,7 +525,7 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
       'We’ll position ' +
         equipment(select('sub'), 'subwoofer') +
         (pendingAudio
-          ? '. The sound check depends on approval and installation of the amplifier.'
+          ? '. We can test the sound once the separate landscape amplifier is approved and installed.'
           : ' and check the bass balance at the listening position.'),
     );
   if (has('amp', 'port')) {
@@ -516,7 +548,9 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
       );
     if (has('port'))
       write(
-        (pendingAudio ? 'Once the amplifier is approved and installed, we can connect ' : 'For music, we’ll connect ') +
+        (pendingAudio
+          ? 'Once the separate landscape amplifier is approved and installed, we can connect '
+          : 'For music, we’ll connect ') +
           equipment(select('port'), 'Sonos Port') +
           ' to the audio input' +
           feeds('port') +
@@ -715,7 +749,7 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
     if (pendingAudio)
       add(
         heading,
-        'The landscape speakers need compatible amplification. The amplifier and its setup are still under review and are outside this total. We’ll confirm the design and price with you before proceeding.' +
+        'The landscape speakers need a separate amplifier. That amplifier and its setup are outside this total. We’ll confirm the design and price with you before proceeding.' +
           (service('audio-walk')
             ? ' The listening session assumes that approval. If you defer the amplifier, we’ll revisit the time allowed for that session.'
             : ''),
@@ -766,8 +800,12 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
         '. After checking power and connections, we’ll test reception where you use your devices.',
     );
     if (service('cutover'))
-      add(heading, 'We’ll switch off the old wireless signal once the new access points are ready.');
-    if (service('radio-tuning')) add(heading, 'We’ll adjust the new and existing access points to work together.');
+      add(heading, 'We’ll switch off the old wireless signal once the new network is ready.');
+    if (service('radio-tuning')) {
+      const count = sum(aps.filter((w) => !w.owned));
+      const target = count === 1 ? 'the new access point' : count ? 'the new access points' : 'your access points';
+      add(heading, 'We’ll tune ' + target + ' to work with your existing equipment and check for overlap.');
+    }
     if (service('roaming')) add(heading, 'We’ll check the connection as you move between rooms.');
     topic(
       select('router', 'switch').length ? 'Networking' : 'Wi-Fi',
@@ -1157,6 +1195,21 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
       )
     )
       add('Camera Views', 'We’ll keep the card reader and computer screen out of the picture.');
+    else if (
+      agreed(
+        /\bkeep (?:your |the |our )?card reader out of (?:the )?(?:shot|view|picture|frame)\b/,
+        /\b(?:include|show|record|film|point at)\b.{0,40}\bcard reader\b/,
+      )
+    ) {
+      add('Camera Views', 'We’ll keep the card reader out of the picture.');
+      if (
+        agreed(
+          /\bkeep (?:it|the cameras?|the view) away from (?:the |our )?desks?\b/,
+          /\b(?:include|show|record|film|point at|cover)\b.{0,40}\bdesks?\b/,
+        )
+      )
+        add('Camera Views', 'We’ll check the camera angles with you to see whether we can keep the desks out of view.');
+    }
     if (
       accepted(
         /\b(?:we'll|we will)\b.{0,70}\b(?:check|make sure|adjust|test)\b.{0,60}\bglare\b/,
@@ -1221,6 +1274,47 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
     }
   }
   if (has('ap')) {
+    const wireless = select('ap');
+    const outdoor = wireless.filter((w) => /\boutdoor\b/i.test(w.line.name) || /^AN-\d+-AP-O$/i.test(w.line.sku));
+    if (
+      sum(outdoor) === 1 &&
+      accepted(
+        /\b(?:drip loop|down and back up)\b.{0,68}\b(?:weather seal|seal the connection)\b/,
+        /\b(?:skip|no|without|leave out|don't|cannot|can't)\b.{0,34}\b(?:loop|slack|seal)\b/,
+      )
+    )
+      add(
+        'Wi-Fi Coverage',
+        'At the outdoor access point, we’ll loop the cable below the connection so water drains away and fit the weather seal.',
+      );
+    if (
+      service('roaming') &&
+      service('radio-tuning') &&
+      /\b(?:video|work|company) (?:call|laptop)|\blaptop\b.{0,50}\bcall\b/i.test(transcript) &&
+      accepted(
+        /\bwe(?:'ll| will) walk (?:that|the|this) (?:path|route)\b.{0,60}\b(?:see|check|test)\b/,
+        /\b(?:skip|no|don't|do not|without|cannot|can't|cancel)\b.{0,44}\b(?:walk|test|laptop|video call|meeting)\b/,
+      )
+    )
+      add(
+        'Wi-Fi Coverage',
+        'We’ll try a call on your laptop and check how it switches between access points. The laptop decides when to switch.',
+      );
+    if (
+      service('radio-tuning') &&
+      accepted(
+        /\b(?:update|mark|correct)\b.{0,30}\blabels\b.{0,45}\b(?:drawing|sheet|binder)\b/,
+        /\b(?:skip|no|leave|without|don't|do not)\b.{0,20}\b(?:labels|drawing|sheet|binder)\b/,
+      )
+    )
+      add('Wiring and Connections', 'We’ll check the cable labels against your wiring record and update it.');
+    if (
+      agreed(
+        /\b(?:i'll|we'll|i will|we will)\b.{0,56}\b(?:show|teach) you (?:which|what)\b.{0,26}\b(?:status |indicator )?light\b.{0,60}\b(?:offline|connection|online)\b/,
+        /\b(?:skip|no|without|don't|do not|cancel|decline|forget)\b.{0,24}\b(?:lesson|training|indicator|status|light|show|that)\b/,
+      )
+    )
+      add('Testing and Handover', 'We’ll show you where to check the connection status if a device goes offline.');
     if (
       service('cutover') &&
       accepted(

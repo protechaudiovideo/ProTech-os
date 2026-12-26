@@ -223,6 +223,56 @@ describe('agreed service work separate from catalog installation', () => {
     expect(installationLabor(p, spoken + ' Skip the menu changes and problem disc.', scope)).toEqual([]);
   });
 
+  it('recognizes the same remote work with the demonstration audience at the end', () => {
+    const spoken = 'Clean up the menu. I’ll leave the disc out so you can play it. We’ll go through it with you.';
+    const scope = 'Remove an obsolete cable choice and keep just the two players in Watch. ' +
+      'Play the disc that sometimes drops the picture. Demonstrate room selection and source changes with both owners.';
+    const read = (source: string, copy: string) => installationLabor(quote(remote()), source, copy).map(t => t.key);
+    expect(read(spoken, scope)).toEqual(['controls', 'playback', 'control-training']);
+    expect(read(spoken, 'Remove the old player. Play a disc. Demonstrate the remote.')).toEqual([]);
+    expect(read(spoken + ' Skip menu changes, problem disc and training.', scope)).toEqual([]);
+    expect(read('We can pair the remote.', scope)).toEqual([]);
+  });
+
+  it('prices a live Wi-Fi walk once across different descriptions without treating an ordinary check as a walk', () => {
+    const source = 'We will walk it with a stream running.';
+    const p = quote(line('Wireless access point'));
+    for (const prose of [
+      'Walk between the rooms with a movie running to check roaming.',
+      'Test roaming, including the upper floor with the door shut.',
+    ]) {
+      expect(installationLabor(p, source, prose)).toMatchObject([{ key: 'roaming', target: 0.5 }]);
+      expect(installationLabor(p, source + ' Skip the roaming test.', prose)).toEqual([]);
+      expect(installationLabor(p, 'A stronger signal would help.', prose)).toEqual([]);
+    }
+    expect(installationLabor(p, source, 'Check the door and turn on Wi-Fi.')).toEqual([]);
+  });
+
+  it('distinguishes an agreed overlap check and a live device walk from turning on new radios', () => {
+    const p = quote(line('Indoor access point'), line('Outdoor access point'));
+    const walk = 'Your laptop decides when to switch. We will walk the route to test it.';
+    const tune = 'We’ll check the existing coverage and make sure the radios are not competing.';
+    const prose = 'Tune the new radios to work alongside the existing access point. Test a video call with the door closed.';
+    const tasks = (s: string, text = prose) => installationLabor(p, s, text).map(t => t.key);
+    expect(tasks(walk)).toEqual(['roaming']);
+    expect(tasks(walk + ' ' + tune)).toEqual(['roaming', 'radio-tuning']);
+    expect(tasks(tune)).toEqual(['radio-tuning']);
+    expect(tasks(walk + ' ' + tune, 'Tune the new radios. Connect the laptop.')).toEqual([]);
+    expect(tasks(walk + ' ' + tune + ' Skip the video call test and radio tuning.')).toEqual([]);
+    expect(tasks('We might check the old coverage and see whether the radios are competing.')).toEqual([]);
+    expect(tasks('We’ll check the labels and install the new units.')).toEqual([]);
+  });
+
+  it('retains named channel and power work only when the earlier radios are still in service', () => {
+    const p = quote(line('Wireless access point'));
+    const s = 'The new access point will come up the same way as the others. Check the transmit power and channels.';
+    const copy = 'Check channels and transmit levels across the upstairs, garage and kitchen access points.';
+    expect(installationLabor(p, s, copy)).toMatchObject([{ key: 'radio-tuning', target: 1 }]);
+    expect(installationLabor(p, 'Check transmit power and channels on our replacement radios.', copy)).toEqual([]);
+    expect(installationLabor(p, s, copy + ' Adjust new access points only.')).toEqual([]);
+    expect(installationLabor(p, s + ' No channel tuning.', copy)).toEqual([]);
+  });
+
   it('requires acoustic setup at the listening area and a separate recorded measurement or tuning commitment', () => {
     const p = quote(line('Subwoofer'));
     const source = 'We will listen and take measurements, then adjust the bass.';
@@ -339,6 +389,30 @@ describe('agreed service work separate from catalog installation', () => {
     expect(p.openQuestions.join(' ')).toContain('Verify access, supplied models');
     expect(estimateLabor(p, history, agreement, relocate)).toEqual(tasks);
     expect(p.lines).toEqual(before);
+  });
+
+  it('keeps setup attached across details about the same TV and stops at a different job or room', () => {
+    const [move, hookup] = relocate.split('. ');
+    const work = (detail: string, setup = hookup, spoken = agreement) =>
+      installationLabor(replacement(), spoken, [move + '.', detail, setup].join(' '));
+    for (const detail of [
+      'Use its internal speakers.',
+      'Check the TV input. Test its built-in audio.',
+      'Plug it into the existing outlet. Check the picture on the TV.',
+    ]) expect(work(detail)).toMatchObject([{ key: 'display-reconnect', room: 'Home Office', target: 1.33 }]);
+    for (const detail of [
+      'Use the kitchen TV speakers.',
+      'In the study, test the picture.',
+      'Configure the router.',
+      'Leave the TV where it is.',
+      'The customer will handle it.',
+    ]) expect(work(detail)).toEqual([]);
+    expect(work('Use its internal speakers.', '')).toEqual([]);
+    expect(work('Use its internal speakers.', 'Keep your Fire Stick where it is.')).toEqual([]);
+    expect(work('Use its internal speakers.', 'Maybe connect your Fire Stick.')).toEqual([]);
+    expect(work('Use its internal speakers.', hookup, agreement + ' Skip the Fire Stick.')).toEqual([]);
+    expect(work('Use its internal speakers.', hookup, agreement + ' No, cancel the TV move.')).toEqual([]);
+    expect(work('Use its internal speakers.', hookup, agreement.split('. ')[0])).toEqual([]);
   });
 
   it('resolves a walkthrough reference only for an accepted move to that room with matching size and setup', () => {
