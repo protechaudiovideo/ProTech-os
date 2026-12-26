@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode,
 import { createPortal } from "react-dom";
 import { ChevronRight, Folder, MoreHorizontal } from "lucide-react";
 import { Link } from "wouter";
+import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type Part = { name: string; href?: string };
@@ -130,8 +131,10 @@ export function InventoryPath({ parts, leading, trailing, currentTestId }: {
       </>}
       {parents.length > 1 && <>
         <DropdownMenu>
-          <DropdownMenuTrigger className="grid size-10 shrink-0 place-items-center rounded-full text-primary" aria-label="Parent folders">
-            <MoreHorizontal className="size-4" />
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="lg" iconOnly="always" inset="flush" tone="brand" aria-label="Parent folders">
+              <MoreHorizontal aria-hidden />
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="max-w-[80vw]">
             {parents.slice(1).map((part, index) => part.href ? (

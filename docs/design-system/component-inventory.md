@@ -23,15 +23,15 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | Family | JSX sites |
 | --- | ---: |
 | adapter-field | 154 |
-| button | 13 |
+| button | 10 |
 | combobox | 7 |
 | dialog | 3 |
 | editor-material-name | 1 |
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 990 |
-| listbox | 6 |
+| kit-field | 988 |
+| listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
 | local-Checkbox | 1 |
@@ -151,7 +151,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/kgear/calculator.tsx](../../client/src/pages/kgear/calculator.tsx) | kit-field 5 |
 | [pages/layout/HomePage.tsx](../../client/src/pages/layout/HomePage.tsx) | kit-field 1 |
 | [pages/layout/IconsPage.tsx](../../client/src/pages/layout/IconsPage.tsx) | kit-field 1 |
-| [pages/layout/common.tsx](../../client/src/pages/layout/common.tsx) | kit-field 1 |
 | [pages/layout/editor/AutoGenerate.tsx](../../client/src/pages/layout/editor/AutoGenerate.tsx) | kit-field 4 |
 | [pages/layout/editor/DraftSelection.tsx](../../client/src/pages/layout/editor/DraftSelection.tsx) | kit-field 1 |
 | [pages/layout/editor/Editor.tsx](../../client/src/pages/layout/editor/Editor.tsx) | kit-field 1, native 1 |
@@ -227,7 +226,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/proposals/components/payments/PaymentFlow.tsx](../../client/src/pages/proposals/components/payments/PaymentFlow.tsx) | adapter-field 3 |
 | [pages/proposals/components/proposal/ProposalDocument.tsx](../../client/src/pages/proposals/components/proposal/ProposalDocument.tsx) | kit-field 1, summary 1 |
 | [pages/proposals/components/protech/CustomerProposalDialog.tsx](../../client/src/pages/proposals/components/protech/CustomerProposalDialog.tsx) | adapter-field 4, listbox 1 |
-| [pages/proposals/components/quote/CatalogBar.tsx](../../client/src/pages/proposals/components/quote/CatalogBar.tsx) | adapter-field 1, combobox 1, listbox 1 |
+| [pages/proposals/components/quote/CatalogBar.tsx](../../client/src/pages/proposals/components/quote/CatalogBar.tsx) | adapter-field 1, combobox 1 |
 | [pages/proposals/components/quote/LineEditor.tsx](../../client/src/pages/proposals/components/quote/LineEditor.tsx) | adapter-field 1, kit-field 2 |
 | [pages/proposals/components/quote/ProductPicker.tsx](../../client/src/pages/proposals/components/quote/ProductPicker.tsx) | adapter-field 5 |
 | [pages/proposals/components/quote/QuoteItemDrawer.tsx](../../client/src/pages/proposals/components/quote/QuoteItemDrawer.tsx) | adapter-field 4, summary 1 |
@@ -292,7 +291,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/rackbuilder/HomePage.tsx](../../client/src/pages/rackbuilder/HomePage.tsx) | kit-field 1 |
 | [pages/rackbuilder/RackPanelArt.tsx](../../client/src/pages/rackbuilder/RackPanelArt.tsx) | local-Switch 1 |
 | [pages/rackbuilder/Wiring.tsx](../../client/src/pages/rackbuilder/Wiring.tsx) | button 2, kit-field 3, summary 1 |
-| [pages/rackbuilder/common.tsx](../../client/src/pages/rackbuilder/common.tsx) | kit-field 4 |
+| [pages/rackbuilder/common.tsx](../../client/src/pages/rackbuilder/common.tsx) | kit-field 3 |
 | [pages/service/CaseWork.tsx](../../client/src/pages/service/CaseWork.tsx) | kit-field 4, native 1 |
 | [pages/service/CheckIns.tsx](../../client/src/pages/service/CheckIns.tsx) | kit-field 2, native 1 |
 | [pages/service/Contracts.tsx](../../client/src/pages/service/Contracts.tsx) | kit-field 16, local-Field 1, summary 3 |
@@ -335,7 +334,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/pages/settings.tsx](../../client/src/pages/timeclock-app/pages/settings.tsx) | kit-field 4 |
 | [pages/today-decisions.tsx](../../client/src/pages/today-decisions.tsx) | kit-field 5, native 1 |
 | [pages/today.tsx](../../client/src/pages/today.tsx) | summary 1 |
-| [shell/AppBack.tsx](../../client/src/shell/AppBack.tsx) | button 1 |
 | [shell/AppsPanel.tsx](../../client/src/shell/AppsPanel.tsx) | dialog 1 |
 | [shell/DrawerCrmSearch.tsx](../../client/src/shell/DrawerCrmSearch.tsx) | dialog 1, kit-field 1 |
-| [shell/SidebarTools.tsx](../../client/src/shell/SidebarTools.tsx) | button 2, combobox 1, kit-field 1, listbox 1, local-SearchField 1 |
+| [shell/SidebarTools.tsx](../../client/src/shell/SidebarTools.tsx) | combobox 1, kit-field 1, local-SearchField 1 |

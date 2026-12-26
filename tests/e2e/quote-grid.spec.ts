@@ -160,7 +160,33 @@ test('quote workspace filters and edits real lines by room without changing proj
   await page.getByRole('option', { name: 'System', exact: true }).click();
   await expect(page.locator('.le-group-label')).toHaveText(['Audio & Video', 'Network']);
   await noSidewaysScroll(page);
-  await page.getByRole('combobox', { name: 'Find a product to add' }).fill(sku);
+  const quickAdd = page.getByRole('combobox', { name: 'Find a product to add' });
+  // A short viewport used to leave the active result under the fixed Save bar.
+  const originalViewport = page.viewportSize()!;
+  const catalog = await call(page, 'GET', '/api/proposals/catalog?q=' + sku + '&offset=0&limit=6');
+  const sample = catalog.body.products.find((item: { sku: string }) => item.sku === sku);
+  expect(sample).toBeDefined();
+  await page.route('**/api/proposals/catalog?q=wrap-check&**', (route) => route.fulfill({
+    json: { products: Array.from({ length: 6 }, (_, i) => ({
+      ...sample, id: 'wrap-' + i, name: 'Wall mounted soundbar with wireless speakers ' + i,
+    })) },
+  }), { times: 1 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await quickAdd.fill('wrap-check');
+  const matches = page.getByRole('listbox', { name: 'Matching products' });
+  const choices = matches.getByRole('option');
+  await expect(choices).toHaveCount(6);
+  await quickAdd.press('ArrowUp');
+  await expect(choices.last()).toHaveAttribute('aria-selected', 'true');
+  await expect(choices.last()).toBeInViewport({ ratio: 0.98 });
+  await expect(quickAdd).toBeFocused();
+  await quickAdd.press('ArrowDown');
+  await expect(choices.first()).toBeInViewport({ ratio: 0.98 });
+  await quickAdd.press('Escape');
+  await expect(matches).toBeHidden();
+  await expect(quickAdd).toHaveValue('');
+  await page.setViewportSize(originalViewport);
+  await quickAdd.fill(sku);
   await page.getByRole('option', { name: /Theater Soundbar/ }).click();
   await expect(page.getByLabel('Quantity for Theater Soundbar')).toHaveValue('1');
   await noSidewaysScroll(page);

@@ -178,7 +178,7 @@
 
 :root [data-clear-control] :is(.text-xs,.text-sm,.text-base):not([role=status], [data-slot=badge]),
 :root [data-clear-control] > span:only-child:not(.sr-only),
-:root :is(button.btn, a.btn, button[role=tab]:not(.board-pick-chip), .seg > button, .tb-btn, button.nav-pill) {
+:root :is(button.btn, a.btn, button[role=tab]:not(.board-pick-chip), .tb-btn) {
   font-size:var(--control-text) !important;
 }
 :root .pilot-dock :is([data-design-search] input, [data-clear-control]) {

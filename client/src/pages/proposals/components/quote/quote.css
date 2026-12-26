@@ -204,22 +204,6 @@
   gap: var(--control-gap);
   min-width: 0;
 }
-.fl-root .le-results {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  z-index: 10;
-}
-.fl-root .le-result-note {
-  padding: 9px 12px;
-  color: var(--quiet);
-  overflow-wrap: anywhere;
-}
-.fl-root .le-results button span:first-of-type {
-  flex: 1;
-  overflow-wrap: anywhere;
-}
 .fl-root .le-selbar {
   margin: 6px 0;
   font-size: 12px;

@@ -400,29 +400,12 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
     transition-timing-function: var(--pt-ease-out);
   }
 }
-.surface-glass { background: hsl(var(--card) / .72); backdrop-filter: saturate(1.8) blur(20px); -webkit-backdrop-filter: saturate(1.8) blur(20px); }
 .topbar-shadow { box-shadow: 0 0.5px 0 var(--hairline), 0 1px 12px -6px hsl(240 10% 10% / .12); }
 .btn-primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
 .btn-primary:hover { filter: brightness(1.07); }
 .btn-primary:active { filter: brightness(.94); }
-.btn-plain { background: hsl(var(--card)); box-shadow: 0 0 0 0.5px var(--hairline), 0 0.5px 1.5px hsl(240 10% 10% / .1); }
-.btn-plain:hover { background: hsl(var(--muted)); }
-.nav-pill-active, .seg-on { background: hsl(var(--card)); color: hsl(var(--foreground)); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 3px hsl(240 10% 10% / .12); }
-.dark .nav-pill-active, .dark .seg-on { background: hsl(240 3% 30%); }
-.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: hsl(var(--muted)); box-shadow: inset 0 0 0 0.5px var(--hairline); }
-.seg > button { border-radius: 7px; }
-.page-eyebrow { font-size: 12px; font-weight: 600; color: hsl(var(--primary)); letter-spacing: 0; }
-.page-title { font-size: 28px; line-height: 1.15; font-weight: 700; letter-spacing: -0.022em; }
-.page-sub { font-size: 14px; color: hsl(var(--muted-foreground)); }
-.field-search { background: hsl(var(--muted)) !important; border-color: transparent !important; border-radius: 9px !important; }
-.field-search:focus { background: hsl(var(--card)) !important; box-shadow: 0 0 0 3px hsl(var(--ring) / .3); }
-.list-surface { border-radius: 12px; background: hsl(var(--card)); box-shadow: 0 0 0 0.5px var(--hairline), 0 1px 2px hsl(240 10% 10% / .05), 0 4px 16px -8px hsl(240 10% 10% / .1); border-color: transparent !important; }
 .empty-state { border-radius: 14px; border: 1px dashed hsl(var(--border)); background: hsl(var(--card) / .6); }
 .empty-state svg:first-child { box-sizing: content-box; padding: 12px; border-radius: 12px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }
-.panel-in-left { animation: panel-in-l var(--pt-results-enter) var(--pt-ease-out); }
-.panel-in-right { animation: panel-in-r var(--pt-results-enter) var(--pt-ease-out); }
-@keyframes panel-in-l { from { opacity: 0; transform: translateX(-6px); } }
-@keyframes panel-in-r { from { opacity: 0; transform: translateX(6px); } }
 .fade-up { animation: fade-up var(--pt-results-enter) var(--pt-ease-out) backwards; }
 @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
 /* skeleton placeholders only; never used on status indicators */
@@ -430,7 +413,6 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 @media (pointer: coarse) {
   .tb-btn { min-width: 34px; min-height: 34px; }
-  .seg > button, .nav-pill { min-height: 36px; }
 }
 /* ---- phone layer ---- */
 html, body { overflow-x: clip; }
@@ -438,10 +420,6 @@ html, body { overflow-x: clip; }
 html { background: hsl(var(--background)); }
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
-.mobile-sheet { position: absolute; top: 0; bottom: 0; z-index: 45; width: min(380px, 90vw); display: flex; flex-direction: column; min-height: 0; background: hsl(var(--sidebar)); box-shadow: var(--shadow-lg); padding-bottom: env(safe-area-inset-bottom); }
-.mobile-sheet-left { left: 0; padding-left: env(safe-area-inset-left); animation: panel-in-l var(--pt-results-enter) var(--pt-ease-out); }
-.mobile-sheet-right { right: 0; padding-right: env(safe-area-inset-right); animation: panel-in-r var(--pt-results-enter) var(--pt-ease-out); }
-.mobile-sheet > aside { width: 100%; flex: 1 1 auto; border: 0; }
 @media (max-width: 767px) {
   input:not([type="checkbox"], [type="radio"], [data-sign-field], .kit-field, .kit-filter-control), select, textarea:not(.kit-field) { font-size: 16px !important; }
   .app-main table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -454,10 +432,6 @@ html { background: hsl(var(--background)); }
     padding-block: calc(var(--control-top) + 1rem) calc(env(safe-area-inset-bottom) + 1rem);
   }
   [role="dialog"][data-covers-bar].inset-0.items-center > .overflow-y-auto { max-height: min(90dvh, 100%); }
-  .page-title { font-size: 23px; }
-}
-@media (pointer: coarse) {
-  .mobile-sheet button, .mobile-sheet [role="button"] { min-height: 36px; }
 }
 /* ---- phone pass (docs/features/design-system.md UI-030..UI-039) ----
    Everything below only applies on touch screens (pointer: coarse) or below md (768px), so desktop with a mouse

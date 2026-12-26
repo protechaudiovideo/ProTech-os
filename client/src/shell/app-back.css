@@ -1,15 +1,3 @@
-[data-app-back] {
-  display: inline-grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  background: transparent;
-  color: hsl(var(--brand));
-  border: 0;
-  padding: 0;
-  touch-action: manipulation;
-}
-[data-app-back]:focus-visible { outline: 2px solid currentColor; border-radius: 6px; }
 [data-app-back="title"] {
   flex: none;
   margin: 3px 6px 0 0;

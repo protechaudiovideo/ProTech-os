@@ -1,4 +1,4 @@
-import { Button as KitButton } from '@/components/ui/button';
+import { SuggestionMenu, SuggestionLabel, SuggestionOption, navigateSuggestions } from '@/components/ui/suggestion-menu';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
@@ -8,8 +8,6 @@ import type { Product } from '@shared/proposals/schemas';
 import { apiFetch } from '../../lib/api';
 import { canAddProduct, productLinePrice } from '../../lib/quoteView';
 import { Button, Input, ProductThumb } from '../ui';
-import { menuSurfaceClass } from '@/components/ui/kit-styles';
-import { cn } from '@/lib/utils';
 
 /** Quick-add uses the same eligibility and price rules as the full picker. */
 export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void }) {
@@ -33,6 +31,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
   const results = loading ? [] : (query.data?.products ?? []);
   const add = (p: Product) => {
     if (isPricePerQuote(p) || !canAddProduct(p)) {
+      setFocused(false);
       onBrowse();
       return;
     }
@@ -40,13 +39,9 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
     setValue('');
     setIndex(0);
   };
-  return (
-    <div
-      className="le-catalog"
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
-      }}
-    >
+  const activeId = open && results[index] ? id + index : undefined;
+  const field = (
+    <div className="le-catalog">
       <span aria-hidden className="pointer-events-none absolute left-3 z-10 text-ink-muted">
         {open && loading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
       </span>
@@ -57,7 +52,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
         aria-controls={open ? id : undefined}
         aria-expanded={open}
         aria-autocomplete="list"
-        aria-activedescendant={open && results[index] ? id + index : undefined}
+        aria-activedescendant={activeId}
         value={value}
         disabled={disabled}
         placeholder="Find a product"
@@ -69,59 +64,35 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
           setFocused(true);
         }}
         onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
           if (e.key === 'Escape') {
             setValue('');
             return;
           }
-          if (!open || !results.length) return;
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            setIndex((i) => (i + (e.key === 'ArrowUp' ? -1 : 1) + results.length) % results.length);
-          } else if (e.key === 'Enter' && results[index]) {
-            e.preventDefault();
-            add(results[index]);
-          }
+          if (e.key === 'Tab') setFocused(false);
+          if (open) navigateSuggestions(e, index, results.length, setIndex, i => add(results[i]));
         }}
       />
-      <Button size="s" inset="compact" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={onBrowse} disabled={disabled}>
+      <Button size="s" inset="compact" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={() => { setFocused(false); onBrowse(); }} disabled={disabled}>
         Catalog
       </Button>
-      {open && (
-        <div id={id} role="listbox" aria-label="Matching products" className={cn(menuSurfaceClass, 'le-results p-1')}>
-          <div className="le-result-note">
-            {loading
-              ? 'Searching…'
-              : query.isError
-                ? 'Catalog unavailable. Try again.'
-                : !results.length
-                  ? 'No matches in the catalog'
-                  : room
-                    ? 'Add to ' + room
-                    : 'Add to quote'}
-          </div>
-          {results.map((p, i) => (
-            <KitButton surface="result"
-              type="button"
-              key={p.id}
-              id={id + i}
-              role="option"
-              className="justify-between"
-              data-highlighted={index === i ? '' : undefined}
-              aria-selected={index === i}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setIndex(i)}
-              onClick={() => add(p)}
-            >
-              <ProductThumb src={p.imageUrl} alt="" />
-              <span>
-                {p.name}
-                <small className="block text-ink-muted">{p.sku}</small>
-              </span>
-              <span>{!isPricePerQuote(p) && canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Review price'}</span>
-            </KitButton>
-          ))}
-        </div>
-      )}
     </div>
+  );
+  return (
+    <SuggestionMenu anchor={field} open={open} onDismiss={() => setFocused(false)}
+      id={id} label="Matching products" activeId={activeId}>
+      <SuggestionLabel>
+        {loading ? 'Searching…' : query.isError ? 'Catalog unavailable. Try again.'
+          : !results.length ? 'No matches in the catalog' : room ? 'Add to ' + room : 'Add to quote'}
+      </SuggestionLabel>
+      {results.map((p, i) => (
+        <SuggestionOption key={p.id} id={id + i} active={index === i}
+          onMouseMove={() => { if (i !== index) setIndex(i); }} onClick={() => add(p)}
+          leading={<ProductThumb src={p.imageUrl} alt="" />} detail={p.sku}
+          trailing={!isPricePerQuote(p) && canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Review price'}>
+          {p.name}
+        </SuggestionOption>
+      ))}
+    </SuggestionMenu>
   );
 }

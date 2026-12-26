@@ -167,9 +167,21 @@ export default function Catalog() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'products', label: <><PackageSearch size={15} aria-hidden /> Products</> },
-          { id: 'library', label: <><BookOpen size={15} aria-hidden /> Manufacturer library</> },
-          { id: 'history', label: <><History size={15} aria-hidden /> Import history</> },
+          { id: 'products', label: <><PackageSearch className="max-md:hidden" aria-hidden /> Products</> },
+          {
+            id: 'library',
+            label: <>
+              <BookOpen className="max-md:hidden" aria-hidden />
+              <span><span className="max-md:sr-only">Manufacturer </span><span className="max-md:capitalize">library</span></span>
+            </>,
+          },
+          {
+            id: 'history',
+            label: <>
+              <History className="max-md:hidden" aria-hidden />
+              <span><span className="max-md:sr-only">Import </span><span className="max-md:capitalize">history</span></span>
+            </>,
+          },
         ]}
       />
 
@@ -331,11 +343,11 @@ function LibraryPanel() {
         <span className="small muted">
           {selected.size} selected · {available.length} not yet in your catalog
         </span>
-        <div className="row lib-actions">
-          <Button size="s" variant="ghost" disabled={!available.length} onClick={() => setSelected(new Set(available.map((e) => e.id)))}>
-            Select all available
+        <div className="row">
+          <Button size="s" variant="ghost" inset="compact" disabled={!available.length} onClick={() => setSelected(new Set(available.map((e) => e.id)))}>
+            <span>Select all<span className="max-sm:sr-only"> available</span></span>
           </Button>
-          <Button variant="primary" icon={<Plus aria-hidden />} disabled={!selected.size} pending={pending} onClick={add}>
+          <Button size="s" variant="primary" icon={<Plus aria-hidden />} disabled={!selected.size} pending={pending} onClick={add}>
             Add {selected.size || ''} to catalog
           </Button>
         </div>

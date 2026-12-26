@@ -37,6 +37,16 @@ test('a package photo opens across the whole thumbnail and requires confirmation
   await expect(page.getByTestId('button-camera-capture-gallery')).toHaveAccessibleName(cameraName);
   await expect(page.getByTestId('button-gallery-upload-gallery')).toHaveAccessibleName(galleryName);
   if (!isMobile) await expect(page.getByTestId('button-delete-package-gallery')).toHaveAccessibleName('Package actions for Ceiling speaker');
+  // Cancel both pickers without attaching anything. Neither action should open the package behind it.
+  for (const source of ['camera', 'gallery']) {
+    if (source === 'gallery') await page.getByTestId('button-gallery-upload-gallery').click();
+    const [picker] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.getByTestId(source === 'camera' ? 'button-camera-capture-gallery' : 'button-choose-camera-roll').click(),
+    ]);
+    await picker.setFiles([]);
+    await expect(page.getByTestId('text-detail-name')).toHaveCount(0);
+  }
   await page.getByTestId('text-package-name-gallery').click();
   await expect(page.getByTestId('button-camera-capture')).toHaveAccessibleName(cameraName);
   await expect(page.getByTestId('button-gallery-upload')).toHaveAccessibleName(galleryName);

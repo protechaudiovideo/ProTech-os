@@ -258,20 +258,20 @@
 }
 
 /* ---------- Thumbnails ---------- */
-.fl-root .thumb {
+:is(.fl-root .thumb, [data-clear-menu] [data-product-thumb]) {
   grid-template: minmax(0,1fr) / minmax(0,1fr);
   width: 44px;
   height: 44px;
   border-radius: 8px;
-  background: var(--fl-surface-sunk);
-  border: 1px solid var(--fl-line);
+  background: var(--fl-surface-sunk, hsl(var(--surface-sunk)));
+  border: 1px solid var(--fl-line, hsl(var(--line)));
   display: grid;
   place-items: center;
   overflow: hidden;
   flex: none;
-  color: var(--fl-ink-4);
+  color: var(--fl-ink-4, hsl(var(--ink-muted)));
 }
-.fl-root .thumb img {
+:is(.fl-root .thumb, [data-clear-menu] [data-product-thumb]) img {
   padding: 3px;
   min-height: 0;
   min-width: 0;

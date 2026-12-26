@@ -28,8 +28,6 @@
     ["css @media (max-width: 580px) .np :where(.np-node, .np-pick, .np-issue, .np-group > button)","min-height=40px"]
   ],
   "index.css": [
-    ["css .dark .nav-pill-active, .dark .seg-on","background=hsl(240 3% 30%)"],
-    ["css .seg > button","border-radius=7px"],
     ["css :root[data-iphone-app]:not(.dark) body::before","background=linear-gradient(to bottom, rgb(15 18 22 / .76), rgb(15 18 22 / .62) 55%, transparent)","height=var(--top-row-start)"],
     ["css @layer components @media (max-width: 767px) table[data-phone-cards] td a[href]","min-height=36px"],
     ["css @layer utilities .hover-elevate-2:hover:not(.no-default-hover-elevate)::after, .active-elevate-2:active:not(.no-default-active-elevate)::after","background-color=var(--elevate-2)"],
@@ -49,8 +47,6 @@
     ["css @media (max-width: 767px) table[data-phone-cards][data-phone-cards] td[data-label]:not(:empty)::before","color=hsl(var(--muted-foreground))"],
     ["css @media (max-width: 767px) table[data-phone-cards][data-phone-cards] td[data-phone=\"meta\"]","color=hsl(var(--muted-foreground))","font-size=13px"],
     ["css @media (max-width: 767px) table[data-phone-cards][data-phone-cards]","min-width=0","width=100%"],
-    ["css @media (pointer: coarse) .mobile-sheet button, .mobile-sheet [role=\"button\"]","min-height=36px"],
-    ["css @media (pointer: coarse) .seg > button, .nav-pill","min-height=36px"],
     ["css @media (pointer: coarse) :where(button, [role=\"button\"], [role=\"tab\"], [role=\"menuitem\"], [role=\"menuitemradio\"], [role=\"menuitemcheckbox\"], [role=\"option\"], summary, select, a[href]):not([role=\"checkbox\"], [role=\"switch\"], [role=\"radio\"], [role=\"slider\"], [data-tap=\"inline\"], [data-tap-native] *)","min-height=34px"],
     ["css @media (pointer: coarse) :where(button, [role=\"button\"], [role=\"tab\"], a[href]):is([class*=\"size-\"], [class^=\"w-\"], [class*=\" w-\"]):not([role=\"checkbox\"], [role=\"switch\"], [role=\"radio\"], [role=\"slider\"], [data-tap=\"inline\"], [data-tap-native] *)","min-width=34px"],
     ["css @media (pointer: coarse) :where(button, [role=\"button\"], a[href]):is(:has(> svg:only-child), :has(> svg:first-child + .sr-only:last-child)):not([role=\"checkbox\"], [role=\"switch\"], [role=\"radio\"], [data-tap=\"inline\"], [data-tap-native] *)","min-width=34px"],
@@ -136,18 +132,9 @@
   "pages/inventory-app/components/inventory/add-item-modal.tsx": [
     ["AddItemModal Button appearance #34c76a62675b","bg-muted/50","px-2","py-1.5","rounded-md","text-muted-foreground","text-xs"]
   ],
-  "pages/inventory-app/components/inventory/group-disclosure.tsx": [
-    ["ToggleAllGroups Button appearance #41ba29974f48","min-h-10","text-primary"]
-  ],
-  "pages/inventory-app/components/inventory/grouped-item-row.tsx": [
-    ["GroupedItemRow Button appearance #84331bd5b2fa","min-h-10"]
-  ],
   "pages/inventory-app/components/inventory/icon-picker.tsx": [
     ["IconColors Button appearance #0a115cb7be29","background-color=color || \"hsl(var(--muted))\"","border","border-color=color || \"hsl(var(--border))\"","h-auto","p-0","w-6","w-8"],
     ["IconPicker Button appearance #48344423c041","h-auto","outline-offset=-2","p-0","w-8"]
-  ],
-  "pages/inventory-app/components/inventory/inventory-path.tsx": [
-    ["InventoryPath DropdownMenuTrigger appearance #075cb7779d6d","rounded-full","size-10","text-primary"]
   ],
   "pages/inventory-app/components/inventory/item-card.tsx": [
     ["ItemCard Badge appearance #d58561e3799b","border-blue-500","border-green-500","border-orange-500","border-purple-500","dark:text-blue-400","dark:text-green-400","dark:text-orange-400","dark:text-purple-400","text-blue-600","text-green-600","text-orange-600","text-purple-600"],
@@ -160,33 +147,16 @@
     ["ItemCard Input appearance #8aed9775537e","font-semibold","text-lg"]
   ],
   "pages/inventory-app/components/inventory/item-row.tsx": [
-    ["ItemRow Badge appearance #99862eda3e79","border-0"],
     ["ItemRow Badge appearance #d58561e3799b","bg-blue-500/10","bg-orange-500/10","bg-purple-500/10","border-0","dark:text-blue-300","dark:text-orange-300","dark:text-purple-300","text-blue-700","text-orange-700","text-purple-700"],
-    ["ItemRow Button appearance #44e0bfe08df5","focus-visible:ring-2","focus-visible:ring-inset","focus-visible:ring-primary","hover:text-primary","max-md:min-h-10!","min-h-8","rounded"],
-    ["ItemRow Button appearance #7e63f9a230b6","max-md:h-10","rounded-md"],
-    ["ItemRow Button appearance #b40d70c5151e","max-md:min-h-10!","min-h-10"],
-    ["ItemRow Button appearance #f812b92cfaff","max-md:h-10","rounded-md"],
-    ["ItemRow Button appearance","max-md:min-h-10!","min-h-10"],
     ["ItemRow Input appearance #21b3960f3be3","max-md:px-1"]
   ],
-  "pages/inventory-app/components/inventory/section-divider.tsx": [
-    ["SectionDivider Button appearance #1b0107c36308","h-7","min-h-0","p-0","w-7"],
-    ["SectionDivider Button appearance #bfc356479059","h-7","min-h-0","p-0","w-7"]
-  ],
   "pages/inventory-app/pages/location.tsx": [
-    ["LocationPage Button appearance #c3f9290096da","aria-pressed:text-primary","min-h-11","py-2","text-sm"],
-    ["LocationPage Button appearance #d4ea694dce79","h-full","w-10"],
-    ["LocationPage Button appearance #fc46014cb174","max-md:p-0","max-md:size-10","max-md:text-primary"]
-  ],
-  "pages/inventory-app/pages/logs.tsx": [
-    ["LogsPage Button appearance #adcf87ed6d52","w-[180px]"],
-    ["LogsPage Button appearance #d7bd37b71f8f","w-[180px]"]
+    ["LocationPage Button appearance #c3f9290096da","aria-pressed:text-primary","min-h-11","py-2","text-sm"]
   ],
   "pages/inventory-app/pages/low-stock-location.tsx": [
     ["LowStockLocationPage DropdownMenuItem appearance #a542fc23e4d6","min-h-11"]
   ],
   "pages/inventory-app/pages/low-stock.tsx": [
-    ["LowStockPage Button appearance #cfd7fb3d16c3","hover:bg-danger/5","pr-1","rounded-xl","text-danger"],
     ["LowStockPage Card appearance #113083535c1e","border-danger/30"],
     ["LowStockPage Card appearance #cd9af13064a0","border-amber-500/30"]
   ],
@@ -426,10 +396,6 @@
     ["css @container proposal (max-width: 640px) .pdoc.pdoc .pdoc-schedule tr","border-bottom=1px solid var(--rule)","padding=10px 0"],
     ["css @media print .pdoc.pdoc .pdoc-rich, .pdoc.pdoc .pdoc-table","font-size=10pt"]
   ],
-  "pages/proposals/components/quote/CatalogBar.tsx": [
-    ["CatalogBar raw role=listbox #a56145270ce6"],
-    ["CatalogBar role=listbox appearance #a56145270ce6","p-1"]
-  ],
   "pages/proposals/components/quote/inputs.tsx": [
     ["local DecimalInput"],
     ["local MoneyInput"],
@@ -470,8 +436,7 @@
     ["css @media (min-width: 768px) @container qbo-preview (max-width: 660px) .fl-root .qbo-preview :is(th, td)","padding-inline=6px"]
   ],
   "pages/proposals/pages/catalog/catalog.css": [
-    ["css .fl-root .error-list .mono","color=var(--fl-danger-ink)","font-weight=700"],
-    ["css @media (max-width: 355px) .fl-root .lib-actions button","padding-inline=6px"]
+    ["css .fl-root .error-list .mono","color=var(--fl-danger-ink)","font-weight=700"]
   ],
   "pages/proposals/pages/consultations/consultations.css": [
     ["css .fl-root .consultation-mode","width=100%"]
@@ -494,15 +459,7 @@
   ],
   "pages/proposals/pages/opportunities/opportunities.css": [
     ["css .fl-root .opp-versions a:is(:hover, :focus-visible), .fl-root .opp-versions .num","color=hsl(var(--brand-ink))"],
-    ["css .fl-root .opp-visit .input, .fl-root .opp-visit button","min-height=44px"],
-    ["css .fl-root .opp-visit .input","min-width=0","width=100%"],
-    ["css @container (max-width: 839px) .fl-root .opp-card-main > span","max-width=100%"],
-    ["css @container (max-width: 839px) .fl-root .opp-card-main","min-height=44px","padding=0"],
-    ["css @container (max-width: 839px) .fl-root .opp-move .select","height=100%"],
-    ["css @container (min-width: 840px) and (max-width: 1010px) .fl-root .opp-move .select","max-width=100%","min-width=0"],
-    ["css @media (max-width: 767px) .fl-root .opp-table .opp-job","color=var(--fl-ink-3)"],
-    ["css @media (max-width: 767px) .fl-root .opp-table td[data-phone=\"end2\"]","font-size=12px"],
-    ["css @media (max-width: 767px) .fl-root.fl-in-shell .opp-table[data-phone-cards][data-phone-cards] > tbody > tr","line-height=17px"]
+    ["css @container (max-width: 839px) .fl-root .opp-move .select","height=100%"]
   ],
   "pages/proposals/pages/projects/projects.css": [
     ["css .fl-root .co-row","background=var(--fl-surface)","border-radius=var(--fl-radius-s)","border=1px solid var(--fl-line)","font-size=var(--fl-text-s)","padding=10px 12px","width=100%"],
@@ -527,7 +484,6 @@
     ["css .fl-root.fl-in-shell .card.table-wrap:has(> table[data-phone-cards]), .fl-root.fl-in-shell .board-col","border-radius=var(--radius)","box-shadow=none"],
     ["css @media (max-width: 767px) .fl-root.fl-in-shell .dir-sort","max-width=54%"],
     ["css @media (max-width: 767px) .fl-root.fl-in-shell .dir-table .dir-client, .fl-root.fl-in-shell .opp-table .opp-job","color=var(--fl-ink-3)","font-size=12px","line-height=16px"],
-    ["css @media (max-width: 767px) .fl-root.fl-in-shell .tabs[aria-label=\"Catalog sections\"] .tab","line-height=17px","min-height=40px","padding=3px"],
     ["css @media (max-width: 767px) .fl-root.fl-in-shell table[data-phone-cards] .fl-badge","background=none","padding=0"],
     ["css @media (max-width: 767px) .fl-root.fl-in-shell table[data-phone-cards] .rowlink .muted","font-weight=500"],
     ["css @media (max-width: 767px) .fl-root.fl-in-shell table[data-phone-cards] td .money","font-size=14px","font-weight=600"],
@@ -903,7 +859,6 @@
     ["TodayCardView Button appearance #ed7cdfd851dd","border-line","border-t","rounded-none"]
   ],
   "shell/AppBack.tsx": [
-    ["AppBackButton raw button #d467f3d523a9"],
     ["local AppBackButton"]
   ],
   "shell/AppDirectory.tsx": [
@@ -920,13 +875,6 @@
     ["DrawerCrmSearch raw dialog #fc9ddf7447c2"]
   ],
   "shell/SidebarTools.tsx": [
-    ["SearchField Input appearance #66e0124d1f47","h-11","md:h-9","md:pr-8","md:text-sm","pl-8","pr-14","pr-2","text-base"],
-    ["SearchField button appearance #e5b283572e56","bg-accent","min-h-11","px-3","py-1.5","ring-1","ring-brand","ring-inset","text-accent-foreground","text-sm"],
-    ["SearchField button appearance #e7be97766071","h-11","md:size-10","md:text-lg","rounded-full","text-sm","w-14"],
-    ["SearchField raw button #e5b283572e56"],
-    ["SearchField raw button #e7be97766071"],
-    ["SearchField raw role=listbox #3c60184459c5"],
-    ["SearchField role=listbox appearance #3c60184459c5","bg-popover","border","max-h-[70dvh]","max-height='clamp(5rem, var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)'","rounded-xl","shadow-md","text-popover-foreground"],
     ["local SearchField"]
   ],
   "shell/navigation.css": [

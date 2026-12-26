@@ -136,6 +136,11 @@ export function SectionDivider({
     }
   };
 
+  const sectionLabel = (
+    <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide [overflow-wrap:anywhere]" data-testid={`text-section-name-${section.id}`}>
+      {section.name}
+    </span>
+  );
   const sectionNameSlug = section.name.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-]/g, "");
 
   return (
@@ -187,20 +192,18 @@ export function SectionDivider({
         <div className="flex-1 flex items-center gap-3 min-w-0">
           
           {isEditing ? (
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <Input
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 onKeyDown={handleKeyDown}
-                density="compact" className="w-48"
+                density="compact" className="min-w-0 max-w-48 flex-1"
                 autoFocus
                 aria-label="Section name"
                 data-testid={`input-section-name-${section.id}`}
               />
               <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 w-7 min-h-0 p-0"
+                type="button" size="sm" variant="ghost" iconOnly="always" inset="flush"
                 onClick={handleSave}
                 disabled={updateMutation.isPending}
                 aria-label="Save section name"
@@ -209,9 +212,7 @@ export function SectionDivider({
                 <Check className="w-4 h-4" />
               </Button>
               <Button
-                size="sm"
-                variant="ghost"
-                className="h-7 w-7 min-h-0 p-0"
+                type="button" size="sm" variant="ghost" iconOnly="always" inset="flush"
                 onClick={handleCancel}
                 aria-label="Cancel renaming section"
                 data-testid={`button-cancel-section-${section.id}`}
@@ -219,22 +220,12 @@ export function SectionDivider({
                 <X className="w-4 h-4" />
               </Button>
             </div>
-          ) : (
-            <span
-              className={cn(
-                "text-xs font-medium text-muted-foreground uppercase tracking-wide break-words",
-                canEdit && "cursor-pointer hover:text-foreground"
-              )}
-              onClick={() => {
-                if (canEdit) {
-                  setIsEditing(true);
-                }
-              }}
-              data-testid={`text-section-name-${section.id}`}
-            >
-              {section.name}
-            </span>
-          )}
+          ) : canEdit ? (
+            <Button surface="line" type="button" aria-label={`Rename section ${section.name}`}
+              onClick={() => setIsEditing(true)}>
+              {sectionLabel}
+            </Button>
+          ) : sectionLabel}
         </div>
 
         <motion.div

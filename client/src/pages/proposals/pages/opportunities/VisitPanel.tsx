@@ -133,7 +133,7 @@ function VisitForm({ visit, url, onSaved }: { visit: Visit; url: string; onSaved
     </Field>
     {choice === 'site' && <Field label="Project site">{p =>
       <Select {...p} value={value} onChange={e => setValue(e.target.value)}>
-        <option value="">Choose the installation address</option>
+        <option value="">Choose an address</option>
         {visit.sites.filter(s => s.id !== visit.propertyId).map(s => <option key={s.id} value={s.id}>{s.address}</option>)}
       </Select>}
     </Field>}

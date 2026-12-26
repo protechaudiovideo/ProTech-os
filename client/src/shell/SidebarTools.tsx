@@ -1,9 +1,11 @@
 import { SearchSurface } from '@/components/ui/design-surface';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { Search } from 'lucide-react';
+import { SuggestionMenu, SuggestionLabel, SuggestionOption, navigateSuggestions } from '@/components/ui/suggestion-menu';
+import { Button } from '@/components/ui/button';
+import { Search, X } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
 import { cn } from '@/lib/utils';
@@ -85,20 +87,14 @@ function SearchField() {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [, navigate] = useLocation();
-  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 200);
     return () => clearTimeout(t);
   }, [q]);
-  const { data, isFetching } = useQuery<{ groups: SearchGroup[] }>({
+  const { data, isFetching, isError } = useQuery<{ groups: SearchGroup[] }>({
     queryKey: [`/api/search?q=${encodeURIComponent(debounced)}`],
     enabled: debounced.length >= 2,
   });
-  useEffect(() => {
-    const close = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, []);
   const showResults = open && q.trim().length >= 2;
   const groups = showResults && debounced === q.trim() ? data?.groups ?? [] : [];
   const flat = groups.flatMap((g) => g.items.map((i) => ({ ...i, type: g.type })));
@@ -122,84 +118,60 @@ function SearchField() {
       return;
     }
     if (e.key === 'Tab') setOpen(false);
-    if (!flat.length) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); setActive((a) => (a + 1) % flat.length); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + flat.length) % flat.length); }
-    else if (e.key === 'Enter' && hit) { e.preventDefault(); go(hit.url); }
+    navigateSuggestions(e, active, flat.length, setActive, index => go(flat[index].url));
   };
   const activeId = hit ? `search-hit-${hit.type}-${hit.id}` : undefined;
-  useEffect(() => {
-    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest' });
-  }, [activeId]);
   let index = -1;
-  return (
-    <div ref={box} className="min-w-0 flex-1 md:relative">
+  const field = (
+    <div className="min-w-0 flex-1">
       <SearchSurface sidebar>
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-icon -translate-y-1/2 text-ink-muted" />
         <Input
-          id="global-search-input"
-          type="search"
-          value={q}
-          onChange={(e) => { setQ(e.target.value); setOpen(true); }}
+          id="global-search-input" type="search" value={q}
+          onChange={e => { setQ(e.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
           onKeyDown={onKeyDown}
-          placeholder={isMobile ? 'Search' : 'Search ProTech OS'}
-          className={cn('peer h-11 pl-8 pr-2 text-base md:pr-8 [&::-webkit-search-cancel-button]:hidden md:h-9 md:text-sm', isMobile && q && 'pr-14')}
-          aria-label="Search ProTech OS"
-          aria-keyshortcuts="/"
-          role="combobox"
-          aria-expanded={showResults}
-          aria-controls={showResults ? 'global-search-results' : undefined}
-          aria-activedescendant={activeId}
-          data-testid="input-search"
+          placeholder="Search ProTech OS" leadingIconInset trailingIconInset
+          className="peer [&::-webkit-search-cancel-button]:hidden"
+          aria-label="Search ProTech OS" aria-keyshortcuts="/" role="combobox" aria-autocomplete="list"
+          aria-expanded={showResults} aria-controls={showResults ? 'global-search-results' : undefined}
+          aria-activedescendant={activeId} data-testid="input-search"
         />
-        {q && <button type="button" aria-label="Clear search" className="absolute right-0 top-1/2 z-10 flex h-11 w-14 -translate-y-1/2 items-center justify-center rounded-full text-sm md:size-10 md:text-lg"
-          onClick={() => { setQ(''); setActive(0); focusSearch(); }}>{isMobile ? 'Clear' : '×'}</button>}
-        {!q && <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>}
+        {q ? (
+          <Button type="button" variant="ghost" size="icon" aria-label="Clear search"
+            className="absolute right-0 top-1/2 z-10 -translate-y-1/2"
+            onClick={() => { setQ(''); setActive(0); focusSearch(); }}>
+            <X aria-hidden />
+          </Button>
+        ) : (
+          <kbd aria-hidden className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 text-xs text-ink-muted md:[@media(pointer:fine)]:block peer-focus:invisible">/</kbd>
+        )}
       </SearchSurface>
-      <span role="status" className="sr-only">{showResults && !searching ? flat.length + ' search results' : ''}</span>
-      {showResults && (
-        <div
-          id="global-search-results"
-          role="listbox"
-          className={cn('absolute z-30 overflow-y-auto overscroll-contain rounded-xl border bg-popover text-popover-foreground shadow-md',
-            isMobile ? 'inset-x-3 bottom-[calc(100%+0.375rem)]' : 'inset-x-0 top-[calc(100%+0.375rem)] max-h-[70dvh]')}
-          data-testid="search-results"
-          style={isMobile ? { maxHeight: 'clamp(5rem, var(--vv-height, 100dvh) - var(--control-top) - env(safe-area-inset-bottom) - 9rem, 70dvh)' } : undefined}
-        >
-          <div className="contents">
-          {groups.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">{searching ? 'Searching…' : 'No matches. Try a client, project or file name.'}</p>
-          ) : (
-            groups.map((g) => (
-              <div key={g.type} role="group" aria-label={g.label} data-testid={`search-group-${g.type}`}>
-                <p className="border-t px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground first:border-t-0">{g.label}</p>
-                {g.items.map((r) => {
-                  index += 1;
-                  const i = index;
-                  return (
-                    <button
-                      key={`${g.type}-${r.id}`}
-                      id={`search-hit-${g.type}-${r.id}`}
-                      role="option"
-                      tabIndex={-1}
-                      aria-selected={i === active}
-                      className={cn('flex min-h-11 w-full flex-col items-start justify-center px-3 py-1.5 text-left text-sm [overflow-wrap:anywhere]', i === active ? 'bg-accent text-accent-foreground ring-1 ring-inset ring-brand' : 'hover-elevate')}
-                      onMouseMove={() => { if (i !== active) setActive(i); }}
-                      onClick={() => go(r.url)}
-                      data-testid={`search-result-${g.type}-${r.id}`}
-                    >
-                      <span className="font-medium">{r.title}</span>
-                      {r.subtitle && <span className="text-xs text-muted-foreground">{r.subtitle}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            ))
-          )}
-          </div>
-        </div>
-      )}
+      <span role="status" className="sr-only">{showResults && !searching ? (isError ? 'Search unavailable' : flat.length + ' search results') : ''}</span>
     </div>
+  );
+  return (
+    <SuggestionMenu anchor={field} open={showResults} onDismiss={() => setOpen(false)}
+      id="global-search-results" label="Search results" activeId={activeId} testId="search-results">
+      {!groups.length ? (
+        <SuggestionLabel>{searching ? 'Searching…' : isError ? 'Search unavailable. Try again.' : 'No matches. Try a client, project or file name.'}</SuggestionLabel>
+      ) : groups.map(g => (
+        <div key={g.type} role="group" aria-label={g.label} data-testid={`search-group-${g.type}`}>
+          <SuggestionLabel>{g.label}</SuggestionLabel>
+          {g.items.map(r => {
+            const i = ++index;
+            return (
+              <SuggestionOption
+                key={`${g.type}-${r.id}`} id={`search-hit-${g.type}-${r.id}`}
+                active={i === active} detail={r.subtitle} onClick={() => go(r.url)}
+                onMouseMove={() => { if (i !== active) setActive(i); }}
+                data-testid={`search-result-${g.type}-${r.id}`}>
+                {r.title}
+              </SuggestionOption>
+            );
+          })}
+        </div>
+      ))}
+    </SuggestionMenu>
   );
 }
