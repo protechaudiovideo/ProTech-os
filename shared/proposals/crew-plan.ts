@@ -1,7 +1,21 @@
 import { isBulkWire } from './bulk-wire';
 import type { QuoteTotals } from './calc';
-import { hoursToHundredths, laborHundredths, mulDivRound } from './money';
+import { deviceDefaults } from './device-labor';
+import { hoursToHundredths, laborHundredths, mulDivRound, QTY_PLACES } from './money';
 import type { CrewPlan, QuoteContent, QuoteLine } from './schemas';
+
+export const PROGRAMMING_RATE_CENTS = 15_000;
+
+// A device count may have up to four decimal places. Keep all counted
+// minutes exact until rounding a rate group or displaying total hours.
+// Keep the half-minute used by catalog bridges even at fractional quantity.
+export const UNITS_PER_MINUTE = 2 * 10 ** QTY_PLACES;
+export const UNITS_PER_HOUR = 60 * UNITS_PER_MINUTE;
+export const UNITS_PER_HUNDREDTH = UNITS_PER_HOUR / 100;
+
+export function deviceHours(labor: NonNullable<QuoteLine['deviceLabor']>) {
+  return mulDivRound((labor.installMinutes + labor.programmingMinutes) * 2, 100, 120) / 100;
+}
 
 export function extraCrewHundredths(plan?: CrewPlan): number {
   if (!plan) return 0;
@@ -29,8 +43,16 @@ export function stockEdit(next: QuoteLine, prior?: QuoteLine): QuoteLine {
   return { ...next, laborHours, laborBasis: 'total' };
 }
 
-export function catalogLabor(product: Parameters<typeof isBulkWire>[0], unitHours: number) {
-  return isBulkWire(product) ? { laborBasis: 'total' as const, laborHours: 0 } : { laborHours: unitHours };
+export function catalogLabor(
+  product: Parameters<typeof isBulkWire>[0] & { id?: string; manufacturer?: string },
+  unitHours: number,
+) {
+  if (isBulkWire(product)) return { laborBasis: 'total' as const, laborHours: 0 };
+  const deviceLabor = deviceDefaults({
+    id: product.id, name: product.name, manufacturer: product.manufacturer, model: product.model ?? '',
+    sku: product.sku ?? '', category: product.category ?? '',
+  }, unitHours);
+  return deviceLabor ? { laborHours: deviceHours(deviceLabor), deviceLabor } : { laborHours: unitHours };
 }
 
 export function wiringWork(line: QuoteLine): boolean {
@@ -61,20 +83,30 @@ export function summarizeCrew(draft: QuoteContent, totals: QuoteTotals) {
   for (const line of draft.lines) {
     const amount = totals.lines[line.id];
     if (!amount?.included) continue;
+    if (amount.installMinutes != null && amount.programmingMinutes != null) {
+      // The calculator already scaled and validated the source quantity.
+      const install = Math.round(amount.installMinutes * UNITS_PER_MINUTE);
+      const programming = Math.round(amount.programmingMinutes * UNITS_PER_MINUTE);
+      devices += install + programming;
+      grouped += install + (draft.laborRateCents === PROGRAMMING_RATE_CENTS ? programming : 0);
+      continue;
+    }
     if (wireStock(line) || wiringWork(line)) wiring += amount.laborHundredths;
-    else if (line.kind === 'equipment') devices += amount.laborHundredths;
+    else if (line.kind === 'equipment') devices += amount.laborHundredths * UNITS_PER_HUNDREDTH;
     if (line.kind !== 'labor' && (line.laborRateCents ?? draft.laborRateCents) === draft.laborRateCents)
-      grouped += amount.laborHundredths;
+      grouped += amount.laborHundredths * UNITS_PER_HUNDREDTH;
   }
+  const deviceHundredths = mulDivRound(devices, 1, UNITS_PER_HUNDREDTH);
   const extra = extraCrewHundredths(draft.crewPlan);
   const reserve = hoursToHundredths(draft.crewPlan?.reserve ?? 0);
   const equipment = totals.equipmentCents - totals.allowanceCents;
-  const other = totals.laborHundredths - devices - wiring - extra;
+  const other = totals.laborHundredths - deviceHundredths - wiring - extra;
   return {
-    deviceHours: devices / 100, wiringHours: wiring / 100, otherHours: other / 100,
+    deviceHours: deviceHundredths / 100, wiringHours: wiring / 100, otherHours: other / 100,
     extraHours: extra / 100, reserveHours: reserve / 100, quotedHours: totals.hours,
     scheduledHours: (totals.laborHundredths + reserve) / 100,
-    extraCents: mulDivRound(grouped + extra, draft.laborRateCents, 100) - mulDivRound(grouped, draft.laborRateCents, 100),
+    extraCents: mulDivRound(grouped + extra * UNITS_PER_HUNDREDTH, draft.laborRateCents, UNITS_PER_HOUR) -
+      mulDivRound(grouped, draft.laborRateCents, UNITS_PER_HOUR),
     laborShare: equipment > 0 ? totals.laborCents / (equipment + totals.laborCents) : null,
     wholeHome: wholeHomeWork([draft.title, draft.summary, draft.scope].join('\n')),
   };

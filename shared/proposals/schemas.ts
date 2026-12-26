@@ -227,6 +227,13 @@ export const quoteLineSchema = z.object({
   costCents: centsSchema.default(0),
   priceCents: centsSchema.default(0),
   laborHours: laborHoursSchema.default(0),
+  /** Frozen per-unit labor. Older quotes stay on their original hourly calculation. */
+  deviceLabor: z.strictObject({
+    installMinutes: z.number().min(0).max(6000).multipleOf(0.5),
+    programmingMinutes: z.int().min(0).max(6000),
+    /** User-set minutes already cover all connected endpoints. */
+    fixed: z.boolean().optional(),
+  }).optional(),
   /** A single crew duration for a stock line, independent of the amount purchased. */
   laborBasis: z.literal('total').optional(),
   location: text(LIMITS.group).default(''),

@@ -48,6 +48,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('split visits');
       expect(tool.description).toContain('optional and selected');
       expect(tool.description).toContain('report.timeChecks');
+      expect(tool.description).toContain('report.laborMinutes');
     }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)
@@ -86,6 +87,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   expect(start.request.text.format.schema.required).toContain('laborEvidence');
   const baseline = (await call({...input,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
   expect(baseline.report.hours).toBe(3.3); // One hour on devices plus two provisional feeds.
+  expect(baseline.report.laborMinutes).toEqual({installation:198,programming:0,hubs:0,programmingRateCents:15000});
+  expect(baseline.proposal.lines[0].deviceLabor).toEqual({installMinutes:30,programmingMinutes:0});
   const labor = { ...input, transcript:transcript+'\nSpeaker 1: We will allocate five crew hours total for the installation.' };
   const cite = {kind:'total', cite:3};
   for (const bad of [{...cite, hours:7},{...cite,cite:0},{...cite,kind:'rate'}])

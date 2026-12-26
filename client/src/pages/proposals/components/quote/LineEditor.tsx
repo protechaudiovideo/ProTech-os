@@ -186,8 +186,8 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
         taxBps: 0,
         laborTaxBps: 0,
         adjustments: [],
-      }).subtotalCents,
-    [rates.laborRateCents, rates.laborCostCents],
+      }, lines).subtotalCents,
+    [lines, rates.laborRateCents, rates.laborCostCents],
   );
   const allGroups = useMemo(() => groupLines(lines, view.groupBy, totals), [lines, view.groupBy, totals]);
   const filtered = useMemo(() => filterLines(lines, view), [lines, view]);
@@ -217,6 +217,8 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   const itemSequence = item && manual ? (sequence.get(item.id) ?? []) : [];
 
   const atLimit = Object.keys(totals?.lines ?? lines).length >= LIMITS.quoteLines;
+  const standaloneHours = lines.reduce((sum, l) =>
+    sum + (l.kind === 'labor' && totals?.lines[l.id]?.included ? totals.lines[l.id].laborHundredths : 0), 0);
   const browse = useMemo(() => facetKeys.map((by) => ({ by, groups: groupLines(lines, by, totals) })), [lines, totals]);
   const activeGroup = allGroups.find((g) => g.key === view.groupKey);
   const chooseGroup = (groupBy: Group, groupKey: string | null, nested = view.nested) => {
@@ -643,17 +645,11 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                 Labor Summary <span>Entire proposal</span>
               </h3>
               {(['attachedLaborCents', 'standaloneLaborCents'] as const).map((k) => {
-                const hundredths = lines.reduce(
-                  (n, l) =>
-                    n +
-                    ((k === 'standaloneLaborCents') === (l.kind === 'labor') && totals.lines[l.id]?.included
-                      ? totals.lines[l.id].laborHundredths
-                      : 0),
-                  0,
-                );
+                // Reuse the full total so minute-level allowances are rounded once across devices.
+                const hundredths = k === 'standaloneLaborCents' ? standaloneHours : totals.laborHundredths - standaloneHours;
                 return hundredths || totals[k] ? (
                   <div key={k}>
-                    <span>{k === 'attachedLaborCents' ? 'Installation' : 'Standalone labor'}</span>
+                    <span>{k === 'attachedLaborCents' ? 'Equipment labor' : 'Standalone labor'}</span>
                     <span>{formatHundredthsHours(hundredths)}</span>
                     <span>{formatCents(totals[k])}</span>
                   </div>

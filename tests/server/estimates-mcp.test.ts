@@ -77,6 +77,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
     audioUrl: secret, quoteId: 'new-quote', openQuestions: [secret] }).returning();
   await db.insert(consultationRuns).values({ consultationId: c!.id, kind: 'draft', quoteId: 'old-quote' });
   const report = {
+    laborMinutes: { installation: 90, programming: 60, hubs: 10, programmingRateCents: 15000, privateText:secret },
     standards: { edition: index.edition, applications: [{ topic: index.topics[1], rule: secret }, { topic: secret }] },
     version: 1, customer: secret, items: [{ evidence: secret }], questions: [secret], totalCents: 123456,
     timeChecks: [{kind:'total',status:'matches',crewSize:3,statedHours:10,personHours:30,privateText:secret},{status:'review',statedHours:secret},{status:'context'}, {status:secret}],
@@ -113,6 +114,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   await db.execute(sql`update proposals.estimate_runs set report=${JSON.stringify({ ...report, hours:2, timeChecks:[mixed] })}::jsonb
     where tenant_id='protech' and source_id='tr1' and status='completed'`);
   const amended = await safe(result, {kind:'studio', sourceId:'tr1'});
+  expect(amended.run.report.laborMinutes).toEqual({installation:90,programming:60,hubs:10,programmingRateCents:15000});
   expect(amended.run.report.timeChecks.staffing).toEqual([{people:null,elapsedHours:2,personHours:3.5,
     blocks:[{people:2,elapsedHours:1.5},{people:1,elapsedHours:.5}]}]);
   await db.execute(sql`update proposals.estimate_runs set report=${JSON.stringify({ ...report, hours:2, timeChecks:[],

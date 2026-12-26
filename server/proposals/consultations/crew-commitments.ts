@@ -71,7 +71,7 @@ function instructions(source: string) {
         && (crew || /\b(?:total|all[- ]in|altogether|start to finish)\b/.test(s))
         && (quotation.test(turn.text) || /\b(?:will be|i'm putting|we'll do|we're doing|i've allowed)\b/.test(s))) {
         candidates.push({ type: 'project', units, index });
-      } else if (action.test(s) && extra.test(s) && practice.test(context) &&
+      } else if (action.test(s) && extra.test(s) && practice.test(context) && !/\b(?:re)?program(?:ming)?\b/.test(s) &&
         (practice.test(s) || /\b(?:on top of|beyond|in addition to) (?:the )?(?:normal|standard|regular|usual) (?:installation|install|check|setup)\b/.test(s)) &&
         !/\b(?:travel|troubleshooting|driving|labor minimum|pulling|loading|unloading|procurement|clean(?:ing)? up|project management|mobilization)\b/.test(s)
         && (agreedLesson(turns, index, units) || turns.slice(Math.max(0, index - 2), index + 3).some((t) =>
@@ -152,7 +152,7 @@ export function crewSchedule(plan: DraftPlan, source: string) {
 
 /** An agreed total is inclusive. A separate lesson credits any existing
  * instruction. Neither overwrites product times or adds percentage padding. */
-export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string, allowCatalogSwap = false): VisitResult | undefined {
+export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string, allowCatalogSwap = false, hubMinutes = 0): VisitResult | undefined {
   if (plan.openQuestions.includes(changedWire)) return;
   const { claims, conflict, revoked } = instructions(source);
   if (revoked) return;
@@ -239,7 +239,9 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   const inclusive = target.type === 'project';
   const key = inclusive ? 'task-crew-total' : 'task-extended-practice';
   if (plan.labor.some(l => l.key === key)) return;
-  const existing = plan.lines.reduce((s, l) => s + laborHundredths(l.quantity, l.laborHoursPerUnit), 0) +
+  const existing = Math.round(hubMinutes * 100 / 60 + plan.lines.reduce((s, l) => s + (l.deviceLabor
+    ? (l.deviceLabor.installMinutes + l.deviceLabor.programmingMinutes) * l.quantity * 100 / 60
+    : laborHundredths(l.quantity, l.laborHoursPerUnit)), 0)) +
     plan.labor.reduce((s, l) => s + hoursToHundredths(l.hours), 0);
   const taught = plan.labor.filter(l => bench.test(l.description));
   const lessonLines = plan.lines.filter(l => bench.test(l.name) && /\b(?:training|labor|service|programming)\b/i.test(l.category));

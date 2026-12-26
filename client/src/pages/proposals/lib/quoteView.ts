@@ -313,6 +313,7 @@ export function bpsToPercentInput(bps: number): string {
 
 /** Parses a decimal quantity/hours string with at most `places` decimals. */
 export function parseDecimal(input: string, places: number): number | null {
+  if (places === 0) return /^\d+$/.test(input.trim()) && Number.isSafeInteger(Number(input)) ? Number(input) : null;
   const s = input.trim().replace(/,/g, '');
   if (!new RegExp(`^\\d+(\\.\\d{1,${places}})?$`).test(s) && !new RegExp(`^\\.\\d{1,${places}}$`).test(s)) return null;
   const n = Number(s);

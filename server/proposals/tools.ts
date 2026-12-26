@@ -2,6 +2,7 @@
 // proposals_<name>; read tools need proposals:read, write tools proposals:write, and the token's user needs
 // Proposals view or edit. The tools themselves are Fieldline's, unchanged, with their own boundaries
 // (no presenting, approving, sending, charging or price changes).
+import { deviceDefaults } from '@shared/proposals/device-labor';
 import { z, type ZodObject, type ZodRawShape } from 'zod';
 import { AppError } from './http/errors';
 import { conflict, HttpError } from '../lib/http';
@@ -284,14 +285,14 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_catalog_product',
-  description: 'Inspect one catalog product by ID including unpriced items, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  description: 'Inspect one catalog product by ID including unpriced items, deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
   input: { productId: recordId },
   handler: ({ productId }) => readProposal(async () => {
     const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);
     if (!p) throw new HttpError(404, 'Product not found.');
     const { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt } = p;
     const assetId = /^\/api\/assets\/([A-Za-z0-9_-]{1,100})$/.exec(p.imageUrl)?.[1] ?? null;
-    return { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt, assetId };
+    return { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, deviceLabor: deviceDefaults(p,laborHours), pricingStatus, priceCents, updatedAt, assetId };
   }),
 });
 

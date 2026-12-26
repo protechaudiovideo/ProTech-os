@@ -1,6 +1,7 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
 import {buildsRack} from './installation-rack';
+import { deviceDefaults, unpricedDeviceMinutes } from '@shared/proposals/device-labor';
 import {
   bulkWire,
   networkCable as cable,
@@ -43,7 +44,8 @@ function deviceLabor(
   let target = 0;
   for (const line of parts) {
     const catalog = allowance([line]);
-    const minimum = laborHundredths(line.quantity, floor(line)) / 100;
+    // Once a specific model is timed the family estimate is a fallback only.
+    const minimum = line.deviceLabor && catalog > 0 ? catalog : laborHundredths(line.quantity, floor(line)) / 100;
     const remaining = Math.max(0, round(minimum - catalog));
     const key = roomKey(line.room);
     byRoom.set(key, (byRoom.get(key) ?? 0) + remaining);
@@ -80,8 +82,17 @@ export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
   // Clear it for delivery-only items without altering old reviewed drafts.
   const excluded = plan.lines.some((l) => l.laborHoursPerUnit === 0.01)
     ? installationWork(plan, transcript).excluded : undefined;
-  for (const line of plan.lines)
+  for (const line of plan.lines) {
     if (bulkWire(line) || excluded?.has(line)) line.laborHoursPerUnit = 0;
+    else if (!line.laborHoursPerUnit) {
+      const provisional = unpricedDeviceMinutes(line);
+      if (provisional) line.laborHoursPerUnit = round((provisional[0] + provisional[1]) / 60);
+    }
+    if (line.laborHoursPerUnit > 0.01) {
+      const split = deviceDefaults(line, line.laborHoursPerUnit);
+      if (split) line.deviceLabor = split;
+    }
+  }
 }
 
 const terminations = /\b(?:keystone|jack|termination|patch panel|connector)s?\b/i;
@@ -685,7 +696,7 @@ export function estimateLabor(
           included(a.name, a.room));
     }
     return (
-      /\b(?:speaker|soundbar|subwoofer|amplifier|receiver|display|television|tv|projector|doorbell|camera|thermostat|touchscreen|lock|controller|sensor|keypad|dimmer)s?\b/i.test(
+      /\b(?:speaker|soundbar|subwoofer|amplifier|receiver|display|television|tv|projector|doorbell|camera|thermostat|touchscreen|lock|controller|processor|multiviewer|ipad|sensor|keypad|dimmer)s?\b/i.test(
         l.name,
       ) &&
       !/\b(?:remote|control module|kit|grille|stand|trim|battery pack|replacement|preconstruction|ring|parts|screw|hardware|power supply)s?\b/i.test(

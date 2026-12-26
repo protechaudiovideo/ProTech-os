@@ -1,4 +1,5 @@
 import { isBulkWire } from '@shared/proposals/bulk-wire';
+import { deviceHours, PROGRAMMING_RATE_CENTS } from '@shared/proposals/crew-plan';
 // A draft becomes a proposal (CNS-050..CNS-053): the customer's Proposals client (the CRM customer, never a second
 // record; wave 3H FLD-110), an opportunity, and an Open proposal (a new version on redraft) saved through Fieldline's
 // own commands, then ProTech's pricing rules applied (crew labor rate, PM 4%, mobilization 13%, UniFi markup, one
@@ -41,6 +42,7 @@ export function linesFromPlan(plan: DraftPlan, saveRequest?: string): QuoteLine[
       ...(l.clientSupplied === true && { clientSupplied: true }),
       ...(isBulkWire(l) && !l.laborHoursPerUnit && { laborBasis: 'total' as const }),
       costCents: Math.max(0, Math.round(l.costCents)), priceCents: Math.max(0, Math.round(l.priceCents)), laborHours: l.laborHoursPerUnit,
+      ...(l.deviceLabor && deviceHours(l.deviceLabor) === l.laborHoursPerUnit && { deviceLabor: { ...l.deviceLabor } }),
       location: clip(l.room, 100), system: clip(l.system, 100), phase: '', category: clip(l.category, 100), taxable: l.taxable, kind: 'equipment',
       description: clip(l.note, 3000), optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null,
       imageUrl: l.imageUrl && isSafeImageUrl(l.imageUrl) ? l.imageUrl : '', manufacturer: clip(l.manufacturer, 180), model: clip(l.model, 80), ruleKey: '',
@@ -56,9 +58,9 @@ export function linesFromPlan(plan: DraftPlan, saveRequest?: string): QuoteLine[
     : undefined;
   for (const w of extra ? [...plan.labor,extra] : plan.labor) {
     out.push({
-      id: lineId(), productId: null, name: clip(w.description, 180), sku: '', quantity: w.hours, costCents: w.key.startsWith('task-') ? QUOTE_DEFAULTS.laborCostCents : 0, priceCents: 0, laborHours: 0,
+      id: lineId(), productId: null, name: clip(w.description, 180), sku: '', quantity: w.hours, costCents: w.key.startsWith('task-') ? QUOTE_DEFAULTS.laborCostCents : 0, priceCents: 'programming' in w && w.programming ? PROGRAMMING_RATE_CENTS : 0, laborHours: 0,
       location: clip(w.room, 100), system: 'Labor', phase: '', category: 'Labor', taxable: false, kind: 'labor', description: clip(w.note, 3000),
-      optional: w === extra, selected: w !== extra, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '',
+      optional: w === extra, selected: w !== extra, optionGroup: '', laborType: 'programming' in w && w.programming ? 'Programming' : '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '',
       ruleKey: '', msrpCents: null,
     });
   }
