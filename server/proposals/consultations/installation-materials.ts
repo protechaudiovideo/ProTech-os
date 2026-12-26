@@ -178,7 +178,7 @@ function packCandidate(s: string) {
 // The wire must be what is in the box. A request for boxes of screws
 // for a Cat6 run is not a purchase of that many rolls of Cat6.
 function containsWire(kind: Kind, suffix: string) {
-  const contents = suffix.trimStart().replace(/^of /, '');
+  const contents = suffix.trimStart().replace(/^of\s+/, '').replace(/^the\s+/, '');
   const material = topics[kind].exec(contents);
   if (!material) return false;
   const qualifiers = contents.slice(0, material.index);
@@ -190,6 +190,77 @@ function containsWire(kind: Kind, suffix: string) {
 const speakerLabel = /^(?:\[[\d:.]+\]\s*)?([\p{L}\d'’-]+(?: [\p{L}\d'’-]+)?)\s*:\s*/u;
 const voice = (line: string) => speakerLabel.exec(line.trimStart())?.[1].toLowerCase();
 const sentences = /\r?\n|(?<=[.!?])\s+/;
+const possessedPack =
+  /\b(?:i|we)(?:'ve)? (?:already )?(?:own|bought|purchased|have|got|put|stored|brought) (?:the |our |my )?(?:\d+|a|some|enough) (?:full )?(?:boxes|box|rolls?|reels?|spools?) of\b/;
+
+// "I put four boxes in the closet" and "from the supply house" are
+// possession, not instructions to put stock on the quote. Never take a
+// customer's offer by itself as proof that we agreed to use their wire.
+function ownerDataStock(transcript: string) {
+  if (!packageName.test(transcript)) return;
+  const turns = transcript
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const installer = /^(?:ben|installer|technician|pro[ -]?tech)$/;
+  let accepted = false;
+  for (const [index, turn] of turns.entries()) {
+    if (!packageName.test(turn)) continue;
+    const words = spokenMeasures(normalized(turn));
+    const claim = words.split(sentences).find((s) => {
+      const pack = possessedPack.exec(s);
+      return pack && !accessory.test(s) && containsWire('data', s.slice(pack.index + pack[0].length));
+    });
+    if (!claim) continue;
+    const answer = turns[index + 1] ?? '';
+    const from = voice(turn);
+    const to = voice(answer);
+    if (
+      !from ||
+      !to ||
+      !installer.test(to) ||
+      installer.test(from) ||
+      /^(?:builder|electrician|contractor)$/.test(from) ||
+      tentative.test(claim) ||
+      unsafe.test(turn + ' ' + answer) ||
+      /\b(?:0|quote|order|estimate|proposal|only|unless|not|instead|somewhere|last (?:job|house))\b/.test(claim)
+    )
+      return 'uncertain';
+    const reply = spokenMeasures(normalized(answer));
+    const agreed = reply.split(sentences).some(
+      (s) =>
+        !tentative.test(s) &&
+        (/\b(?:we|i)(?:'ll| will) use (?:yours|your (?:wire|cable))[.!]?$/.test(s) ||
+          (/\b(?:can you use|use (?:it|that|these|those|them))\b/.test(words) &&
+            /\byour (?:wire|cable)(?:'s| is) (?:fine|good|enough)[.!]?$/.test(s))),
+    );
+    if (!agreed || /\b(?:but|unless|if|maybe|might|not|can't|won't|don't|instead|assuming|as long as|need more)\b/.test(reply))
+      return 'uncertain';
+    accepted = true;
+  }
+  if (!accepted) return;
+  // Use raw clauses so a change of mind still invalidates the agreement
+  // when a private aside or a price prevents that clause from being quoted.
+  for (const s of normalized(transcript).replace(/[’‘]/g, "'").split(sentences)) {
+    if (
+      /\b(?:scratch that|never mind|forget that|use ours instead|actually use (?:ours|yours)|(?:don't|do not|can't|won't) use (?:it|those|mine|ours|yours))\b/.test(s)
+    )
+      return 'uncertain';
+    if ((topics.speaker.test(s) || topics.alarm.test(s)) && !topics.data.test(s)) continue;
+    if (!packageName.test(s) && !topics.data.test(s) && !/\b(?:wire|cable|stock)\b/.test(s)) continue;
+    if (accessory.test(s) && !packageName.test(s)) continue;
+    if (
+      /\b(?:order|additional|extra|more|instead|short|wrong|damaged|not enough|can't|won't|don't|do not|cancel|replace|supply(?! house)|provide|furnish|buy|deliver|ship|sell|charge|bill)\b/.test(s) ||
+      (packageName.test(s) && /\b(?:add|quote|include|bring|need)\b/.test(s))
+    )
+      return 'uncertain';
+  }
+  return 'confirmed';
+}
+
+export function ownerSuppliedDataCable(transcript: string): boolean {
+  return ownerDataStock(transcript) === 'confirmed';
+}
 
 // A stock purchase can stand alone, including when another trade pulls it.
 // This is only a reason to look up the catalog. It never authorizes a sale.
@@ -499,7 +570,12 @@ export function addInstallationMaterials(
   // the same sentence as a cancellation cannot erase that cancellation.
   const vetoes = transcript
     .split(/[.!?;\n]|\bbut\b/i)
-    .filter((s) => cancelled.test(s) || customerStock.test(s))
+    .filter(
+      (s) =>
+        cancelled.test(s) ||
+        customerStock.test(s) ||
+        ((jackTopic.test(s) || cordTopic.test(s)) && packageName.test(s) && possessedPack.test(spokenMeasures(s))),
+    )
     .map(normalized);
   const named = (s: string, room: string) =>
     !!room && (' ' + s.replace(/\W+/g, ' ') + ' ').includes(' ' + room.toLowerCase().replace(/\W+/g, ' ') + ' ');
@@ -635,6 +711,34 @@ export function addInstallationMaterials(
         )) ||
         /\b(?:all (?:the )?|no new |skip (?:the )?|do not (?:run|pull) )(?:wires?|cabling|wiring|cables?)\s*$/.test(s)),
   );
+  // The design pass runs before materials. Retire only its exact placeholders
+  // for settled stock. Keep the physical rating and reach checks on the job.
+  const settledDataStock = (purchased?: DraftLine) => {
+    const measure = 'Design review · Measure ' + networkRuns + ' data runs and service loops.';
+    const oldTakeoff = measure + ' Verify cable rating and stock quantity before quoting.';
+    const existingPacks = new Set(
+      delegated
+        .filter(
+          (r) =>
+            r.state === 'existing' &&
+            r.anchor &&
+            verified(r.anchor) &&
+            packageName.test(r.anchor) &&
+            topics.data.test(normalized(r.anchor)) &&
+            !accessory.test(r.anchor),
+        )
+        .map(
+          (r) => 'Verify existing or separately supplied dataWire in ' + r.room + ' and any contracted installation labor.',
+        ),
+    );
+    plan.openQuestions = plan.openQuestions.flatMap((q) => {
+      if (purchased && q === 'Design review · Verify application of ' + purchased.name + ' before adding it.') return [];
+      if (!purchased && networkRuns && existingPacks.has(q)) return [];
+      if (networkRuns && q === oldTakeoff)
+        return [measure + ' Check the rating and usable length of the ' + (purchased ? 'ordered' : 'customer’s') + ' cable.'];
+      return [q];
+    });
+  };
   let dataSku: string | undefined;
   for (const kind of ['data', 'speaker', 'alarm'] as const) {
     const capacity = kind === 'data' ? 1000 : 500;
@@ -656,6 +760,14 @@ export function addInstallationMaterials(
       for (const line of stock)
         if (/^[LDM]\d+$/.test(line.key) && line.priceCents > 0 && !line.clientSupplied) remove(line);
     };
+    const ownership = kind === 'data' && ownerDataStock(transcript);
+    if (ownership) {
+      dropGenerated();
+      if (ownership === 'uncertain' || purchase || stock.some((l) => plan.lines.includes(l) && l.priceCents > 0))
+        review('Confirm the data cable order, quantity and supplier before charging for whole boxes.');
+      else settledDataStock();
+      continue;
+    }
     const excluded =
       suppliedMaterials ||
       allWireSupplied ||
@@ -757,7 +869,10 @@ export function addInstallationMaterials(
       }
       add(sku, purchase.count, existing?.room || baseRoom, existing?.system || system, purchase.quote);
       const purchased = withSku(sku)[0];
-      if (purchased) purchased.laborHoursPerUnit = 0;
+      if (purchased) {
+        purchased.laborHoursPerUnit = 0;
+        if (kind === 'data') settledDataStock(purchased);
+      }
       continue;
     }
     if (provisional && stock.length === 1 && !equal(provisional.sku, sku)) remove(provisional);

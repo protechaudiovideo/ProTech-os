@@ -44,6 +44,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('camera alerts');
       expect(tool.description).toContain('streaming player from its holder');
       expect(tool.description).toContain('retained video inputs');
+      expect(tool.description).toContain('split visits');
+      expect(tool.description).toContain('optional and selected');
     }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)

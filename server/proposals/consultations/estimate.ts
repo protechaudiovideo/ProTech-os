@@ -31,6 +31,8 @@ import { compareHistory } from './history';
 import { reviseEstimate } from './estimate-revision';
 import { laborMix } from './labor-mix';
 import { estimateCompleteness } from './estimate-completeness';
+import { sourceOutletParts } from './installation-outlets';
+import { ownerSuppliedDataCable } from './installation-materials';
 import { applyCrewCommitments, crewSchedule } from './crew-commitments';
 import { summarizeCrew } from '@shared/proposals/crew-plan';
 import { estimateLabor, prepareCatalogLabor } from './estimate-labor';
@@ -111,7 +113,7 @@ export async function estimate(
     evidence,
     engineering,
     revisions,
-    gaps,
+    gaps: draftGaps,
     options: alternatives,
   } = await reviseEstimate(options, id, deadline, first);
   prepareCatalogLabor(plan, transcript);
@@ -126,7 +128,18 @@ export async function estimate(
         transcript,
       });
   const laborTasks = estimateLabor(plan, history, transcript, first.originalScope);
-  applyCrewCommitments(plan, laborTasks, transcript);
+  const visit=applyCrewCommitments(plan,laborTasks,transcript);
+  sourceOutletParts(plan,transcript,laborTasks);
+  // Only a fully corroborated, labor-only installation resolves the generic
+  // equipment mismatch. Leave the original technical findings available.
+  const gaps=draftGaps.filter(g=>!(
+    (visit?.retained==='surround' && g.question.startsWith('Reconcile displays. The draft describes this work without matching equipment.')) ||
+    (visit?.retained==='network' && g.question.startsWith('Reconcile access points. The draft describes this work without matching equipment.'))));
+  const suppliedWire=!plan.lines.length && !plan.pendingProducts?.length &&
+    plan.prewire?.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new' || r.status==='reuse')) &&
+    !!plan.prewire?.some(r=>r.status==='new') && laborTasks.some(t=>t.newRuns && !t.provisionalRuns && t.hours>0) &&
+    ownerSuppliedDataCable(transcript);
+  const suppliedJob=!!visit?.retained || !!suppliedWire;
   const reserve = crewSchedule(plan, transcript);
   if (reserve) plan.schedulingReserveHours = reserve.hours;
   else delete plan.schedulingReserveHours;
@@ -135,7 +148,8 @@ export async function estimate(
   const laborContext = { title: plan.title, summary: plan.summary, scope: plan.scope, lines: plan.lines };
   // Never use unverified model prose to promise missing equipment. The
   // customer scope follows the corrected assemblies and priced work.
-  if (plan.lines.length || plan.prewire?.length || laborTasks.length)
+  if(visit?.scope)Object.assign(plan,visit.scope);
+  else if (plan.lines.length || plan.prewire?.length || laborTasks.length)
     installationScope(plan, transcript, laborTasks, evidence, [first.originalSummary, first.originalScope].join('\n'));
   // Calendar matches alone cannot trigger a public lookup. Require one
   // exact CRM service address. Never load a customer during blind replay.
@@ -212,7 +226,11 @@ export async function estimate(
     checks,
     engineering,
     gaps,
-    options: alternatives,
+    suppliedJob,
+    options: plan.laborOption
+      ? [...(alternatives??[]).filter(s=>!s.toLowerCase().includes(plan.laborOption!.room.toLowerCase())),
+        plan.laborOption.room+' · Optional access point setup · '+plan.laborOption.hours+' crew h. Excluded from the base.']
+      :alternatives,
     hours: totals.hours,
   });
   const report: EstimateReport = {
@@ -293,7 +311,7 @@ export async function estimate(
   ];
   // Keep any listing link in the private estimator report only.
   report.technicalReview = allReview;
-  plan.openQuestions = ownerConfirmations(plan, report, allReview);
+  plan.openQuestions = ownerConfirmations(plan, report, allReview,suppliedJob);
   report.confirmations = [...plan.openQuestions];
   if (survey.note) report.checks.push([survey.note, survey.source].filter(Boolean).join(' '));
   plan.finished = !allReview.length && !plan.pendingProducts?.length && completeness.status !== 'incomplete';

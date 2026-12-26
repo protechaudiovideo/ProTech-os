@@ -3,6 +3,10 @@ import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './pre
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
+import {buildsRack} from './installation-rack';
+import {feedHandoff} from './installation-ready-feed';
+import { zoneScope } from './installation-zone-order';
+import { ownerSuppliedDataCable } from './installation-materials';
 import { verifiedOwnedPlayerVisit } from './owned-setup';
 import { fieldCommitments, finishingByOthers, routeDetails } from './installation-visit-scope';
 import { cameraAlertScope } from './installation-camera-alerts';
@@ -124,7 +128,7 @@ function role(l: DraftLine) {
     return 'switch';
   if (/\b(?:UPS|battery backup)\b/i.test(name)) return 'backup';
   if (/\b(?:surge protector|power conditioner|wattbox|power strip|power distribution)\b/i.test(name)) return 'power';
-  if (/\brack\b/i.test(name)) return 'rack';
+  if (buildsRack(l)) return 'rack';
   if (/^QC-PROWLTOUCH$/i.test(sku) || /alarm keypad/i.test(name)) return 'keypad';
   if (/^QC-PROA7/i.test(sku) || /\balarm (?:panel|kit|hub)\b/i.test(name)) return 'panel';
   if (/^QC-PROLTE/i.test(sku) || /\b(?:cellular|LTE) (?:module|communicator)\b/i.test(name)) return 'cell';
@@ -211,7 +215,11 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   }
   const total = count(pulls);
   const heading = 'Wiring and Connections';
-  const reuse = routes.filter((r) => r.status === 'reuse');
+  const suppliedWire=budget>0 && budget===total && !plan.lines.length && !plan.pendingProducts?.length &&
+    routes.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new'||r.status==='reuse')) && ownerSuppliedDataCable(transcript);
+  if(suppliedWire)add(heading,'We’ll use the cable you have on site for the new runs.');
+  const reuse = routes.filter((r) => r.status === 'reuse' && !(suppliedWire && r.endpoint==='data' &&
+    /\b(?:boxes|cartons|rolls|spools|reels)\b/i.test(r.evidence??'') && !/\b(?:connected|testing|live cable|terminated|in service|tested)\b/i.test(r.evidence??'')));
   const byOthers = routes.filter((r) => r.status === 'others');
   const details = wiringDetails(transcript);
   const points = (routes: Route[]) => places(unique(routes.map((r) => location(r.room))));
@@ -1755,10 +1763,12 @@ export function installationScope(
     const room = location(visit.room);
     const signIn = /\bsign[- ]in (?:with you|together)\b/i.test(transcript) &&
       !/\b(?:skip|avoid|without|don't|do not|no)\b.{0,34}\bsign[- ]in\b/i.test(transcript);
+    const holder = /\b(?:i|we) (?:already )?have (?:that |a |the )?(?:little )?holder behind (?:the )?(?:screen|display|TV)\b/i.test(transcript) &&
+      /\b(?:existing|current) holder stays\b/i.test(transcript) && !/\b(?:new|replace|remove|change|order|buy|move)\b[^.!?]{0,26}\bholder\b/i.test(transcript);
     plan.title = 'Apple TV Setup';
     plan.summary = 'We’ll connect your Apple TV 4K to the existing display and check playback with you.';
     plan.scope = room+'\n\nWe’ll connect your Apple TV 4K using your HDMI and network cables. '+
-      'We’ll check the wired connection, '+(signIn ? 'sign in together, ' : '')+
+      (holder?'We’ll use your existing holder behind the display. ':'')+'We’ll check the wired connection, '+(signIn ? 'sign in together, ' : '')+
       'and test playback on the existing display. No new equipment is included.';
     return;
   }
@@ -1993,7 +2003,11 @@ export function installationScope(
   if (move && !work.supply && !work.wiringOnly)
     goals.push('get your existing TV working in ' + places([location(move.room)]));
   handoverDetails(jobs, add, service, transcript, pendingAudio, setup);
-  fieldCommitments(jobs,service,add,transcript);
+  const confirmedVisit=plan.labor.find(l=>l.key==='task-crew-total');
+  const visitTime=confirmedVisit && paid.find(t=>t.task===confirmedVisit.description);
+  fieldCommitments(jobs,service,add,transcript,(visitTime?.hours??0)+(visitTime?.credit??0));
+  feedHandoff(jobs,plan.prewire??[],transcript,add);
+  zoneScope(plan,transcript,add);
   const wiringOnly =
     (budget || delegatedOnly) && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
   if (wiringOnly) {

@@ -1,3 +1,4 @@
+import {readyExistingFeed} from './installation-ready-feed';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
 import type { Catalog as OriginCatalog } from '../../origin/engine';
 import { z } from 'zod';
@@ -8,7 +9,8 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
-import { accessPointChoice, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { accessPointChoice, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { namesProTurret, proTurretFor, proTurretModel, type ProTurret } from './design-camera-family';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
 import { bulkWire } from './prewire';
@@ -417,8 +419,10 @@ export function compileDesign(
     evidence.push({ lineKey, quote: proof.slice(0, 400) });
   };
 
+  const replacements = replacementOrder(input, sentences, transcript);
   const recovered = recoverOmissions(sentences, input, plan);
   const rows = [...input, ...recovered].flatMap((raw) => {
+    if (replacements.alternatives.has(raw)) return [];
     let r = raw;
     if (sensitive.test(r.room) || sensitive.test(r.model)) {
       ask('Confirm an invalid location or model for ' + r.role + '.');
@@ -494,7 +498,9 @@ export function compileDesign(
     }
     const radio = r.state === 'include' && accessPointRole(r.role);
     const outdoor = r.role === 'outdoorAP' || outside.test(r.room);
-    const choice = radio ? accessPointChoice(citations, r, outdoor, positiveClause) : undefined;
+    const choice = radio
+      ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, positiveClause)
+      : undefined;
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
@@ -616,7 +622,8 @@ export function compileDesign(
         return held('Resolve conditional or excluded ' + r.role + ' in ' + r.room + '.');
       if (!r.quantity && !singular.has(r.role) && r.role !== 'dataWire')
         return held('Count ' + r.role + ' in ' + r.room + ' before pricing.');
-      if (r.model && !normalize(text).includes(normalize(r.model)))
+      if (r.model && !normalize(text).includes(normalize(r.model)) &&
+          !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text)))
         return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
       if (choice) r = { ...r, model: choice.sku };
       if (r.role === 'ceilingSpeaker') {
@@ -841,6 +848,18 @@ export function compileDesign(
     }
     return secondary ? 'Primary Bedroom' : 'Garage Entry';
   };
+  // A reader can place the lower-priced model in items even if the
+  // transcript names a Pro Turret. Rebuild that family only from verified
+  // requirements. Without them, leave a sourcing check, not a sale.
+  if (sentences.some(namesProTurret)) {
+    const omitted = !find('camera');
+    plan.lines = plan.lines.filter((l) => {
+      if (!/^UVC-G6-(?:Pro-Turret|Turret-W)$|^UACC-Camera-JB-[BW]$/i.test(l.sku) || l.clientSupplied) return true;
+      if (omitted) ask('Confirm the G6 Pro Turret purchase, finish and mounting locations. No standard substitution.');
+      return false;
+    });
+    plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
+  }
   // Machine suggestions must never displace an assembly component. An explicit
   // nonstandard product stays on its own catalog/evidence path.
   if (input.length) {
@@ -919,6 +938,16 @@ export function compileDesign(
       );
       if (devices.length && devices.every((d) => d.state === 'exclude' || d.state === 'optional')) continue;
     }
+    if (status==='reuse' && !global && r.quantity===1) {
+      const local=affected.filter(a=>same(a.room,r.room));
+      const candidate=local[0];
+      if (local.length===1 && (endpoint==='data' || endpoint===candidate.endpoint) &&
+          readyExistingFeed(candidate,r.quote,sentences)){
+        candidate.status='reuse';
+        candidate.locations=candidate.cablesPerLocation=1;
+        continue;
+      }
+    }
     // The route reader can recognize the destination but leave the trade
     // pending. Reconcile only one compatible route with explicit reuse proof.
     if (
@@ -975,6 +1004,7 @@ export function compileDesign(
     ['camera', 'recorder'],
     /\b(?:ring cameras?|blink|arlo|reolink|hikvision|luma|nest cam|wyze|eufy)\b/i,
   );
+  const proCameras = new Map<string, ProTurret>();
   const roomRoles = new Set<string>();
   const slots = new Set<Role>();
   const roles: Role[] = ['network', 'ap', 'outdoorAP', 'router', 'switch'];
@@ -1134,16 +1164,23 @@ export function compileDesign(
       if (role === 'ap' || role === 'outdoorAP')
         sku = role === 'outdoorAP' || outside.test(room) ? 'U7-Outdoor' : 'U7-PRO';
     }
+    const turret = role === 'camera' ? proTurretFor(r, sentences, selected) : undefined;
+    if (turret === null || (turret && incompatibleVideo)) {
+      const family = namesProTurret(text) ? 'G6 Pro Turret' : 'camera';
+      ask('Confirm the requested ' + family + ' model, location and finish in ' + room + '. No standard substitution.');
+      continue;
+    }
+    if (turret) sku = turret.sku;
     const conflict =
       (['ap', 'outdoorAP', 'router', 'switch'].includes(role) && unsafeNetwork) ||
       (alarmRoles.includes(role) && alarmConflict) ||
-      (role === 'camera' && notStandard.camera.test(text)) ||
+      (role === 'camera' && !turret && notStandard.camera.test(text)) ||
       (incompatibleVideo && ['camera', 'doorbell', 'recorder'].includes(role));
     if (conflict && (!r.model || accessPointRole(role))) {
       ask('Verify the requested ' + role + ' family in ' + room + '. No standard substitution.');
       continue;
     }
-    if (r.model) {
+    if (r.model && !turret) {
       const model = roles.includes(role) ? hardwareFor(r.model) : undefined;
       const exact = catalog.filter(
         (p) => same(p.sku, r.model) || same(p.model, r.model) || (model && hardwareFor(p.sku) === model),
@@ -1182,7 +1219,17 @@ export function compileDesign(
           : ['router', 'recorder'].includes(role) && rack
             ? rackRoom
             : room;
-    add(sku, r.quantity ?? 1, location, system, quote);
+    add(sku, r.quantity ?? 1, location, system, turret?.quote ?? quote);
+    if (turret) {
+      const camera = plan.lines.find(l => same(l.sku, turret.sku) && same(l.room, room));
+      if (camera) {
+        proCameras.set(camera.key, turret);
+        if (turret.finish) {
+          camera.note = 'Proposed finish • ' + turret.finish + '. Confirm availability before ordering.';
+          ask('Confirm the exact G6 Pro Turret finishes with the supplier. The catalog lists the camera without a finish.');
+        }
+      }
+    }
   }
 
   const audio = matchAudio(plan.lines, catalog, origin, transcript);
@@ -1255,9 +1302,16 @@ export function compileDesign(
   for (const cam of cameras) {
     if (blocked('junction', cam.room)) continue;
     const mount = selected.find((r) => r.role === 'junction' && same(r.room, cam.room));
+    const spec = proCameras.get(cam.key);
+    if (spec?.holdBox) {
+      ask('Verify whether a full-size junction box is needed in ' + cam.room + ' before pricing the mounting hardware.');
+      continue;
+    }
+    const box = spec?.box ?? mapping.junction[0];
     if (
-      mount &&
-      ((mount.model && !same(mount.model, mapping.junction[0])) || (mount.quantity && mount.quantity !== cam.quantity))
+      (spec?.finish === 'black' && !spec.box) ||
+      (mount &&
+        ((mount.model && !same(mount.model, box)) || (mount.quantity && mount.quantity !== cam.quantity)))
     ) {
       ask('Match the requested camera boxes to the camera count and finish in ' + cam.room + '.');
       continue;
@@ -1271,7 +1325,7 @@ export function compileDesign(
       ask('Confirm mount coverage and compatibility for ' + cam.room + '.');
       continue;
     }
-    add(mapping.junction[0], cam.quantity, cam.room, 'Surveillance', proofOf(cam));
+    add(box, cam.quantity, cam.room, 'Surveillance', spec?.boxQuote ?? proofOf(cam));
     ask('Verify junction box compatibility, mounting surfaces and finish at each new camera.');
   }
   if (

@@ -9,6 +9,7 @@ export const noSelectedEquipment =
 type Inputs = Pick<EstimateReport, 'laborTasks' | 'checks' | 'engineering' | 'hours'> & {
   gaps: Array<{ key: string; critical: boolean; question: string }>;
   options?: string[];
+  suppliedJob?: boolean;
 };
 
 // Review only. This function sees neither the accepted scope nor actuals and
@@ -26,7 +27,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const unpriced = plan.openQuestions.some((q) => q.startsWith('Reconcile unpriced wiring'));
   const unresolved = holds.length || (unpriced || cable?.provisionalRuns || (bulkCable && !routes.length) ? 1 : 0);
   const blockers: string[] = [];
-  const ownedVisit = verifiedOwnedPlayerVisit(plan, input.hours);
+  const ownedVisit = verifiedOwnedPlayerVisit(plan, input.hours) || !!input.suppliedJob;
   if (!plan.lines.length && !ownedVisit)
     blockers.push(
       input.hours

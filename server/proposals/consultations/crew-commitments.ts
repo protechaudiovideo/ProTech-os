@@ -3,12 +3,11 @@ import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths, laborHundredths } from '@shared/proposals/money';
 
 import { ownedPlayerVisit } from './owned-setup';
+import { elapsedParts, oneDuration } from './crew-duration';
+import { addVisit, type VisitResult } from './crew-visits';
 
 type Tasks = NonNullable<EstimateReport['laborTasks']>;
 type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number };
-const small = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
-const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
-const duration = /\b(\d+(?:\.\d{1,2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](?:one|two|three|four|five|six|seven|eight|nine))?)( and a half)?( extra| additional)?( crew)?[- ](hours?|hrs?|minutes?|mins?)\b/g;
 const pastOrUncertain = /\?|\b(?:if|maybe|past|might|guess|about|approximately|up to|probably|possibly|roughly|around|could|perhaps|optional|tentative|assuming|would|previous\w*|last|paid|ticket|already spent|took|billed|invoice[ds]?|yesterday|example|elsewhere|historic\w*|had been|was|were|instead of|used to|ago|before today|not|never|don’t|don't|skip|cancel\w*|no more|declin\w*)\b/;
 const notElapsed = /\b(?:per|each|person[- ]?hours?|man[- ]?hours?|labor[- ]?hours? per|workers?'? time|tech(?:nician)?[- ]?hours?|billing minimum|total across|combined (?:staff|tech\w*|payroll)|overtime|timecards?|payroll|appointment|availability|window|drive time|driving|travel|breaks?|time and materials|t\s*&\s*m|procurement|ordering|project management|mobilization|close[- ]?out|trash|load[- ]?(?:in|out)|(?:un)?loading|clean(?:ing)?[- ]?up|sales call|monthly|annual(?:ly)?|monitoring|service plan|calendar|warranty|non[- ]?billable|at no charge|no charge|no cost|for free)\b/;
 const partial = /\b(?:(?:only|just) (?:for|the|to|on)|(?:job|project|installation|install) (?:of|in|for|on) (?!this (?:proposal|estimate|quote)|the (?:proposal|estimate|quote)|total\b)|plus|except|exclud\w*|without|separate from|to be added|apiece|a piece|another (?:job|project)|from (?:a|the) (?:past|other|last|prior))\b/;
@@ -22,15 +21,6 @@ const action = /\b(?:put|include|add|allow|budget|quot(?:e|ing)|plan|block|set a
 const cancel = /\b(?:skip|cancel\w*|withdraw\w*|scrap|scratch|ignore|disregard|drop|no need for|do not|don't|forget|leave out|omit|hold off|defer\w*|remove|without|declin\w*|not doing|no extra|never mind|no longer|changed my mind)\b/;
 const bench = /\b(?:lesson|practic\w*|training|coaching|instruction|guided (?:practice|session)|hands[- ]on)\b/i;
 
-function hundredths(found: RegExpMatchArray) {
-  const [a, b] = found[1].split(/[ -]/);
-  const n = tens.indexOf(a);
-  const value = /^\d/.test(a) ? Number(a) : n >= 0 ? (n + 2) * 10 + (b ? small.indexOf(b) : 0)
-    : b ? NaN : small.indexOf(a);
-  if (value <= 0 || !Number.isFinite(value)) return 0;
-  return Math.round((value + (found[2] ? 0.5 : 0)) * 100 / (found[5].startsWith('m') ? 60 : 1));
-}
-
 // A schedule, crew count, previous bill and client guess are not pricing
 // evidence. Only use an identifiable estimator's direct instruction. Keep
 // the original speaker even across a multi-sentence turn. No recorder prose.
@@ -41,24 +31,6 @@ function spokenTurns(source: string) {
     return { seller: !!m, text: t.slice(m?.[0].length || 0).trim() };
   });
   return turns;
-}
-
-// Recognize elapsed hours followed by a minute remainder. An alternative,
-// a range, two unrelated tasks or a per-person limit is never an addition.
-function oneDuration(text: string) {
-  const matches = [...text.matchAll(duration)];
-  if (matches.length === 1) {
-    const match = matches[0];
-    return { units: hundredths(match), crew: !!match[4] };
-  }
-  if (matches.length !== 2) return;
-  const [a,b] = matches;
-  if (!a[5].startsWith('h') || !b[5].startsWith('m') || a[1].includes('.') || a[2] || a[3] || b[2] || b[3]) return;
-  const separator = text.slice(a.index! + a[0].length, b.index);
-  if (!/^(?:\s+and\s+|,\s*(?:and\s+)?|\s+)$/.test(separator)) return;
-  const h = hundredths(a), minutes = hundredths(b);
-  if (!h || !minutes || minutes >= 100) return;
-  return { units: h + minutes, crew: !!a[4] || !!b[4] };
 }
 
 const sentences = (v: string) => v.split(/(?:\.(?!\d)|[!;])\s+|(?<=\?)\s+/);
@@ -92,6 +64,11 @@ function instructions(source: string) {
       if (wiring.test(s) && !project.test(s) && !partial.test(s) && !extra.test(s) && (crew || /\b(?:total|all[- ]in|altogether)\b/.test(s)) &&
         quotation.test(turn.text) && !/\b(?:pull(?:ing)? only|plus|except|excluding|before termination|excavat\w*|burial|materials?|boxes?|reels?)\b/.test(s)) {
         candidates.push({ type: 'wire', units, index });
+      } else if (/\b(?:i'm|we're|i am|we are) (?:figuring|allowing|budgeting) \b/.test(s) &&
+        /\bstart to finish for (?:the|our) (?:crew|team)\b/.test(s) && !extra.test(s) && !partial.test(s) &&
+        /\b(?:that|this|it) (?:covers|includes)\b.{0,98}\b(?:install|mount|adopt|test|connect|configure)\w*\b/.test(turn.text) &&
+        !/\b(?:another job|other project|last visit|average|example|separately|hypothetical|your crew)\b/.test(turn.text)) {
+        candidates.push({ type: 'project', units,index });
       } else if ((project.test(s) || wholeVisit(s)) && !wiring.test(s) && !extra.test(s) && !partial.test(s)
         && (crew || /\b(?:total|all[- ]in|altogether|start to finish)\b/.test(s))
         && (quotation.test(turn.text) || /\b(?:will be|i'm putting|we'll do|we're doing|i've allowed)\b/.test(s))) {
@@ -146,8 +123,8 @@ export function crewSchedule(plan: DraftPlan, source: string) {
         !/\b(?:on the calendar|scheduling only|unbilled|non[- ]?billable|at no charge|off the quote)\b/.test(s) ||
         !/\b(?:extra|buffer|reserve|additional|contingency)\b/.test(s) ||
         /\b(?:per|each|total|appointment|whole job|whole project|combined)\b/.test(s)) continue;
-      const found = [...s.matchAll(duration)];
-      if (found.length === 1) holds.push(hundredths(found[0]));
+      const found = elapsedParts(s);
+      if (found.length === 1) holds.push(found[0].units);
     }
   }
   if (holds.length) {
@@ -160,13 +137,14 @@ export function crewSchedule(plan: DraftPlan, source: string) {
 
 /** An agreed total is inclusive. A separate lesson credits any existing
  * instruction. Neither overwrites product times or adds percentage padding. */
-export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string) {
+export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string): VisitResult | undefined {
   const claims = instructions(source);
-  if (!claims.length) return;
-  const hold = (s: string) => {
+  if (!claims.length) return addVisit(plan,tasks,source,spokenTurns(source));
+  const hold = (s: string): undefined => {
     const message = 'Confirm crew size and duration for ' + s;
     if (!plan.openQuestions.includes(message)) plan.openQuestions.push(message);
     plan.finished = false;
+    return undefined;
   };
   const target = claims[0];
   if (claims.some(c => c.type !== target.type || c.units !== target.units))
@@ -191,6 +169,8 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
     const covered = hoursToHundredths(allowance.hours) + hoursToHundredths(allowance.credit);
     if (target.units < covered) return hold('the wiring estimate. The routes already include ' + covered / 100 + ' hours.');
     if (target.units === covered) return;
+    if (allowance.basis.includes('Installer schedule for separate pulls'))
+      return hold('the stated wiring total against the itemized pulls. The itemized allowance was kept.');
     if (target.units > 4000) hold('the larger agreed cable allowance before presenting.');
     line.hours = allowance.hours = (target.units - hoursToHundredths(allowance.credit)) / 100;
     allowance.basis += ' The installer allowed ' + target.units / 100 + ' crew hours in all for wiring, including the ' +

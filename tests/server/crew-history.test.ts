@@ -44,9 +44,10 @@ async function seed(i: number, addWire: boolean | 'flat' = false) {
   await db.execute(sql`insert into proposals.quotes(id,tenant_id,opportunity_id,number,version,status,expires_on,content,rev,created_at,updated_at)
     values (${reference},'protech',${reference},${'Q-'+i},1,'accepted','',${content},1,${stamp},${stamp})`);
   await db.execute(sql`insert into timeclock.projects(id,name,core_project_id) values(${reference},'Private Job',${job})`);
+  // Use distinct crews. Same time on different jobs for the same user is a conflict.
   await db.execute(sql`insert into timeclock.time_entries(user_id,project_id,location_type,clock_in_time,clock_out_time,break_minutes)
-    values ('a',${reference},'on-site','2024-02-01 08:00','2024-02-01 11:00',0),
-           ('b',${reference},'on-site','2024-02-01 09:00','2024-02-01 10:00',0)`);
+    values (${'a'+i},${reference},'on-site','2024-02-01 08:00','2024-02-01 11:00',0),
+           (${'b'+i},${reference},'on-site','2024-02-01 09:00','2024-02-01 10:00',0)`);
 }
 
 const compare = (plan = draft()) => compareHistory(db, plan, { before: new Date('2025-01-01') });
@@ -107,7 +108,7 @@ describe('elapsed crew comparisons', () => {
     ['an unfinished break', sql`update timeclock.time_entries set break_start_time='2024-02-01 09:45' where project_id='source-2'`],
     ['a visit before project creation', sql`update core.projects set dtools_created_at='2024-02-05' where id=${id(2)}`],
     ['a visit after completion', sql`update core.projects set completed_at='2024-01-31' where id=${id(2)}`],
-    ['a service visit', sql`update timeclock.time_entries set location_type='service-call' where project_id='source-2' and user_id='b'`],
+    ['a service visit', sql`update timeclock.time_entries set location_type='service-call' where project_id='source-2' and user_id='b2'`],
     ['a pending change', sql`insert into core.change_orders(job_id,seq,status,ready_at) values (${id(2)},1,'ready','2024-01-31')`],
     ['an imported change', sql`insert into proposals.dt_history(kind,source_id,parent_id,published,payload)
        values ('change','ref','source-2',true,'Private payload')`],
@@ -119,6 +120,47 @@ describe('elapsed crew comparisons', () => {
     expect(report.crewVariance).toBeUndefined();
     expect(report.notes.join(' ')).toContain('Crew comparison excludes');
     expect(JSON.stringify(report)).not.toMatch(/Private|scopeUncertain/);
+  });
+
+  it.each(['drive','warehouse','remote','consultation','service-call','on-site'])(
+    'withholds only the job whose crew member is also recorded at %s', async (activity) => {
+      await seed(3);
+      const plan = draft();
+      const before = await compare(plan);
+      expect(before.crewVariance?.samples).toBe(3);
+      await db.execute(sql`insert into timeclock.time_entries(user_id,project_id,location_type,clock_in_time,clock_out_time)
+        values ('a2',${activity === 'on-site' ? 'unassigned' : null},${activity},'2024-02-01 10:59','2024-02-01 11:30')`);
+      const after = await compare(plan);
+      expect(after.crewVariance).toEqual({ samples:2, medianRatio:1.5, lowRatio:1.5, highRatio:1.5 });
+      expect(after.matches).toEqual(before.matches);
+      expect(after.adjustments).toEqual(before.adjustments);
+      expect(plan.lines[0].laborHoursPerUnit).toBe(0.5);
+      expect(JSON.stringify(after)).not.toMatch(/unassigned|private|conflicted|scopeUncertain/i);
+    },
+  );
+
+  it('withholds both linked jobs when the same person is clocked at two sites', async () => {
+    await seed(3);
+    await db.execute(sql`update timeclock.time_entries set user_id='a1' where user_id='a2'`);
+    const result = await compare();
+    expect(result.matches).toHaveLength(3);
+    expect(result.crewVariance).toBeUndefined();
+    expect(result.matches.every(m => m.elapsedCrewHours === 3)).toBe(true);
+  });
+
+  it('ignores another shift closing at or after the cutoff, then catches it once it closes', async () => {
+    const asOf = (before:string) => compareHistory(db, draft(), { before:new Date(before) });
+    await db.execute(sql`insert into timeclock.time_entries(user_id,project_id,location_type,clock_in_time,clock_out_time)
+      values ('a1',null,'drive','2024-02-01 11:00','2024-02-01 12:00'),
+             ('b1',null,'drive','2024-02-01 09:00','2024-02-01 09:00'),
+             ('b1',null,'drive','2024-02-01 09:00',null)`);
+    expect((await compare()).crewVariance?.samples).toBe(2);
+    await db.execute(sql`update core.projects set completed_at='2024-02-01T12:00:00Z'`);
+    await db.execute(sql`insert into timeclock.time_entries(user_id,project_id,location_type,clock_in_time,clock_out_time)
+      values ('a2',null,'drive','2024-02-01 10:00','2024-02-01 13:00')`);
+    expect((await asOf('2024-02-01T12:30:00Z')).crewVariance?.samples).toBe(2);
+    expect((await asOf('2024-02-01T13:00:00Z')).crewVariance?.samples).toBe(2);
+    expect((await asOf('2024-02-01T13:00:01Z')).crewVariance).toBeUndefined();
   });
 
   it('does not assume a presented scope change was free work or count it as accepted', async () => {

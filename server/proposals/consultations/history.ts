@@ -10,6 +10,7 @@ import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
 import { quoteContentSchema } from '@shared/proposals/schemas';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import type { Db } from '../../db';
+import { overlappingWork } from '../../money/crew-time';
 import { PROTECH_TENANT } from '../services/tenants';
 
 export type HistoryReport = EstimateHistory;
@@ -207,7 +208,8 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
   const rows = await db.execute<{ id: string } & Attendance>(sql`
     with jobs(id,job,project) as (values ${sql.join(keys, sql`,`)}),
     shifts as (
-      select j.id, e.clock_in_time as started, e.clock_out_time as ended, coalesce(e.break_minutes,0) as minutes
+      select j.id, e.clock_in_time as started, e.clock_out_time as ended, coalesce(e.break_minutes,0) as minutes,
+        exists(${overlappingWork(sql`j.job`, cutoff)}) as conflicted
       from jobs j join timeclock.projects p on p.core_project_id=j.job
       join timeclock.time_entries e on e.project_id=p.id
       where e.location_type='on-site' and e.clock_out_time < (${cutoff}::timestamptz at time zone 'UTC')
@@ -215,11 +217,11 @@ async function operations(db: Db, matches: Candidates, cutoff: string) {
         and e.clock_out_time>e.clock_in_time+coalesce(e.break_minutes,0)*interval '1 minute'
     ), attendance as (
       select id, round(sum(extract(epoch from (ended-started))/3600 - minutes/60.0),2)::float8 as person,
-        range_agg(tsrange(started, ended, '[)')) as onsite
+        range_agg(tsrange(started, ended, '[)')) as onsite, bool_or(conflicted) as conflicted
       from shifts group by id
     )
     select j.id, a.person as "actualHours",
-      exists(select 1 from core.projects p where p.id=j.job and (
+      coalesce(a.conflicted,false) or exists(select 1 from core.projects p where p.id=j.job and (
         exists(select 1 from timeclock.projects tp join timeclock.time_entries te on te.project_id=tp.id
           where tp.core_project_id=j.job and te.clock_in_time<(${cutoff}::timestamptz at time zone 'UTC')
           and (te.location_type='service-call' or (te.location_type='on-site' and (
@@ -334,7 +336,7 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
   });
   const clean = report.matches.filter(m => !actuals.get(m.quoteId)?.scopeUncertain);
   if (clean.length < report.matches.length)
-    report.notes.push('Crew comparison excludes jobs with possible changes, service visits, uncertain break times or irregular attendance.');
+    report.notes.push('Crew comparison excludes jobs with possible changes, service visits, uncertain break times, conflicting clocks or irregular attendance.');
   const variance = crewVariance(clean);
   if (variance) report.crewVariance = variance;
   applyEvidence(plan, lines, target, matches, report);

@@ -144,7 +144,7 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_job_crew_time',
   permitted: agent.labor,
-  description: 'Gross elapsed on-site hours on a linked job by Eastern day. Merge overlapping shifts and compare all valid records with clock-only coverage. One, two and threePlus count hours by concurrent crew size. Excludes service, travel and open shifts. Break timing and original scope are unverified. No names, rates or budget decisions.',
+  description: 'Gross elapsed on-site hours on a linked job by Eastern day. Merge overlapping shifts and compare all valid records with clock-only coverage. One, two and threePlus count hours by concurrent crew size. Excludes service, travel and open shifts from coverage. Check onSite.auditEditedEntries independently of clock source. Conflicts show affected on-site entries and person-hours overlapping other work or drives, merged per person. Break timing and original scope are unverified. No names, rates or budget decisions.',
   input: { jobId: id },
   async handler({ jobId }, { db }) {
     await jobOr404(db, jobId);

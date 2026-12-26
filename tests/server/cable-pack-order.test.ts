@@ -5,6 +5,7 @@ import {
   addInstallationMaterials,
   hasCablePackRequest,
   materialSkus,
+  ownerSuppliedDataCable,
 } from '../../server/proposals/consultations/installation-materials';
 
 const defaultCable = 'NST-CAT6-1000-BLU';
@@ -95,6 +96,7 @@ describe('a confirmed wire stock purchase is independent of the pull', () => {
 
   it.each([
     'Order two boxes of nails for the Cat6 run.',
+    'Order two boxes of the nails for the Cat6 run.',
     'Bring four boxes of screws and pull Cat6 in the office.',
     'Provide three boxes for Cat6 drops.',
     'Include six boxes for the speaker wire in the wall.',
@@ -109,6 +111,46 @@ describe('a confirmed wire stock purchase is independent of the pull', () => {
     ['We need four boxes of blue riser Cat6.', 4],
   ] as const)('ties the stock minimum to the contents of the package (%#)', (text, quantity) => {
     expect(apply(text, [route()]).plan.lines).toMatchObject([{ sku: defaultCable, quantity }]);
+  });
+
+  it.each(['new', 'others'] as const)('keeps the exact agreed stock when the pull status is %s', (status) => {
+    const words = agreed.replace('six boxes of blue', 'four boxes of the blue');
+    const pulls = [route(status, 4)];
+    const { plan, proof } = apply(words, pulls);
+    expect(plan.lines).toMatchObject([{ sku: defaultCable, quantity: 4, laborHoursPerUnit: 0 }]);
+    expect(proof[0]?.quote).toBe(question.replace('six boxes of blue', 'four boxes of the blue'));
+    expect(plan.prewire).toEqual(pulls);
+    expect(plan.labor).toEqual([]);
+  });
+
+  it('keeps the stock order when a single station changes the number of runs', () => {
+    const pulls = [4, 3, 2, 1].map((count, index) => ({ ...route('new', count), room: 'Station ' + index }));
+    const order = 'Quote two full thousand-foot boxes of blue Cat six for the floor.';
+    const { plan } = apply(order + ' One line at the last station. That will not change our order for wire.', pulls);
+    expect(plan.lines).toMatchObject([{ sku: defaultCable, quantity: 2, laborHoursPerUnit: 0 }]);
+    expect(plan.prewire).toEqual(pulls);
+    expect(plan.labor).toEqual([]);
+  });
+
+  it('retires only confirmed catalog and stock reminders after a successful purchase', () => {
+    const catalogCheck = 'Design review · Verify application of ' + defaultCable + ' before adding it.';
+    const rating = 'Design review · Measure 3 data runs and service loops.';
+    const takeoff = rating + ' Verify cable rating and stock quantity before quoting.';
+    const other = 'Design review · Verify application of the wall panel before adding it.';
+    for (const inventory of [[], stock]) {
+      const { plan, update } = apply(agreed, [route()], [], [], inventory);
+      plan.openQuestions.push(catalogCheck, takeoff, other);
+      update();
+      expect(plan.openQuestions).toContain(other);
+      if (inventory.length) {
+        expect(plan.openQuestions).not.toContain(catalogCheck);
+        expect(plan.openQuestions).not.toContain(takeoff);
+        expect(plan.openQuestions.join(' ')).toContain('rating and usable length of the ordered cable');
+      } else {
+        expect(plan.openQuestions).toContain(catalogCheck);
+        expect(plan.openQuestions).toContain(takeoff);
+      }
+    }
   });
 
   it.each([1, 3, 6, 11])(
@@ -203,6 +245,7 @@ describe('a confirmed wire stock purchase is independent of the pull', () => {
     'Could I bring six boxes of Cat 6? Sure.',
     'Please order 4 or 5 boxes of Cat6.',
     'Include three boxes of green Cat6.',
+    'Include three boxes of the green Cat6.',
     'Include 4 boxes of Cat5e.',
     'Include 2 boxes of Cat6, 500 ft each.',
     'Include 2 boxes of Cat6. Use 2500 ft of Cat6 total.',
@@ -232,5 +275,95 @@ describe('a confirmed wire stock purchase is independent of the pull', () => {
     }
     expect(apply('Include a box of Cat 6 jacks.').plan.lines.some((l) => l.sku === defaultCable)).toBe(false);
     expect(hasCablePackRequest('Quote two boxes of Cat6 jacks.')).toBe(false);
+  });
+});
+
+describe('customer cable for our installation', () => {
+  const offer = '[00:02:12] Client: I put four boxes of Cat6 in the closet. Can you use it?';
+  const yes = "[00:02:25] Installer: That's enough. We'll use yours.";
+  const agreedSupply = offer + '\n' + yes;
+  it.each([
+    agreedSupply,
+    "Owner: We have three rolls of Cat 6 from the supply house. Use those.\nTechnician: Your wire's fine.",
+    "Morgan: We bought four boxes of blue Cat six.\nBen: We'll use your cable.",
+  ])('keeps the pulls and removes the generated sale after clear agreement (%#)', (text) => {
+    expect(ownerSuppliedDataCable(text)).toBe(true);
+    const pulls = [route('new', 4)];
+    const { plan, update, proof } = apply(text, pulls, [product(defaultCable, 'D1'), product(defaultCable, 'L2')]);
+    update();
+    expect(plan.prewire).toEqual(pulls);
+    expect(plan.lines).toEqual([]);
+    expect(proof).toEqual([]);
+    expect(plan.openQuestions.join(' ')).not.toMatch(/cable order|responsibility for data cable|stock quantity/);
+  });
+
+  it('only retires the existing stock reminder, keeping other cable and equipment checks', () => {
+    const req: Requirement = {
+      role: 'dataWire',
+      state: 'existing',
+      room: 'Closet',
+      quantity: null,
+      anchor: 'boxes of Cat6',
+      model: '',
+      cites: [2],
+    };
+    const { plan, update } = apply(agreedSupply, [route()], [], [req]);
+    const stockCheck = 'Verify existing or separately supplied dataWire in Closet and any contracted installation labor.';
+    const outletCheck = stockCheck.replace('Closet', 'Home Office');
+    const deviceCheck = stockCheck.replace('dataWire', 'switch');
+    const measure = 'Design review · Measure 3 data runs and service loops.';
+    plan.openQuestions.push(
+      stockCheck,
+      outletCheck,
+      deviceCheck,
+      measure + ' Verify cable rating and stock quantity before quoting.',
+    );
+    update();
+    expect(plan.openQuestions).toEqual([
+      outletCheck,
+      deviceCheck,
+      measure + ' Check the rating and usable length of the customer’s cable.',
+    ]);
+  });
+
+  it('preserves a separately approved purchase for a different kind of wire', () => {
+    const text = agreedSupply + '\nInclude two full 500-foot rolls of white 14/2 speaker wire.';
+    expect(ownerSuppliedDataCable(text)).toBe(true);
+    const { plan } = apply(text, [route()]);
+    expect(plan.lines).toMatchObject([{ sku: 'SP-142-500-WHT', quantity: 2, laborHoursPerUnit: 0 }]);
+  });
+
+  it.each([
+    offer,
+    offer + '\nClient: Yes.',
+    offer + '\nInstaller: We might use yours.',
+    offer + "\nInstaller: We'll use yours if the rating is right.",
+    offer + "\nInstaller: We'll use yours for the office only.",
+    offer + "\nInstaller: We'll use yours. We might need more.",
+    offer.replace('four', 'zero') + '\n' + yes,
+    offer + '\nOwner: Another question.\n' + yes,
+    agreedSupply + '\nClient: Order two more boxes.',
+    agreedSupply + '\nClient: Supply a box of Cat6 instead.',
+    agreedSupply + '\nInstaller: Actually we can’t use yours.',
+    agreedSupply + '\nClient: Scratch that.',
+    agreedSupply + '\nClient: The cable is damaged.',
+    agreedSupply + '\nPrivate: Bring two more boxes for $380.',
+  ])('keeps a hold when the agreement is absent, conditional or changed (%#)', (text) => {
+    expect(ownerSuppliedDataCable(text)).toBe(false);
+    const { plan } = apply(text, [route()], [product(defaultCable, 'D1')]);
+    expect(plan.lines).toEqual([]);
+    expect(plan.openQuestions.join(' ')).toContain('data cable order');
+  });
+
+  it('protects hand-entered stock, and does not infer bulk cable from owner jacks or patch cords', () => {
+    const manual = product(defaultCable, 'manual');
+    const { plan } = apply(agreedSupply, [route()], [manual]);
+    expect(plan.lines).toEqual([manual]);
+    expect(plan.openQuestions.join(' ')).toContain('data cable order');
+    for (const part of ['jacks', 'patch cords']) {
+      const text = agreedSupply.replace('Cat6', 'Cat6 ' + part) + '\n' + agreed;
+      expect(ownerSuppliedDataCable(text)).toBe(false);
+      expect(apply(text, [route()]).plan.lines).toMatchObject([{ sku: defaultCable, quantity: 6 }]);
+    }
   });
 });

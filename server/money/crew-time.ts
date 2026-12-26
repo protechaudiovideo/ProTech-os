@@ -1,6 +1,6 @@
 // Gross on-site presence, separate from payroll hours and billed hours. Clock times
 // are UTC in timestamp-without-time-zone columns. Never group by display name.
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { getPayrollDateKey, payrollDateRange } from '@shared/timeclock/payroll-period';
 import type { Db } from '../db';
 
@@ -9,7 +9,8 @@ interface Shift {
   linked: number; archived: number;
   place: string | null; worker: number | null;
   start: number; end: number | null; minutes: number | null; activeBreak: boolean;
-  source: Source; outside: boolean;
+  source: Source; outside: boolean; auditEdited: boolean;
+  conflicts: [number, number][] | null;
 }
 type Edge = { time: number; person: number; change: 1 | -1; clock: boolean };
 const hour = 3_600_000;
@@ -54,14 +55,36 @@ function summary(t: Duration) {
   };
 }
 
+// The outer entry e is an on-site shift. An alias of this same job is
+// already merged by elapsed(). Other work, including an unlinked drive, is
+// evidence of conflicting attendance. Never guess which clock was correct.
+// Historical estimates may see only entries closed before their cutoff.
+export function overlappingWork(job: SQL, cutoff?: string) {
+  return sql`
+    select greatest(e.clock_in_time, x.clock_in_time) as started,
+      least(e.clock_out_time, x.clock_out_time) as ended
+    from timeclock.time_entries x
+    left join timeclock.projects xp on xp.id=x.project_id
+    where e.location_type='on-site' and x.user_id=e.user_id and x.id<>e.id
+      and (x.location_type<>'on-site' or xp.core_project_id is distinct from ${job})
+      and x.clock_in_time<e.clock_out_time and x.clock_out_time>e.clock_in_time
+      and x.break_start_time is null and coalesce(x.break_minutes,0)>=0
+      and x.clock_out_time>=x.clock_in_time+interval '30 seconds'
+      and x.clock_out_time<=x.clock_in_time+interval '24 hours'
+      and x.clock_out_time>x.clock_in_time+coalesce(x.break_minutes,0)*interval '1 minute'
+      ${cutoff ? sql`and x.clock_out_time<(${cutoff}::timestamptz at time zone 'UTC')` : sql``}`;
+}
+
 function measure(shifts: Shift[]) {
   const onSite = {
     valid: 0, open: 0, invalid: 0, outsideDates: 0, over16Hours: 0, completedBreakMinutes: 0,
-    missingBreakMinutes: 0, sources: { clock: 0, manual: 0, admin_edit: 0, unknown: 0 },
+    missingBreakMinutes: 0, auditEditedEntries: 0, sources: { clock: 0, manual: 0, admin_edit: 0, unknown: 0 },
   };
   const excludedLocations = { serviceCalls: 0, consultations: 0, other: 0 };
   const days = new Map<string, Edge[]>();
   const outsideDates = new Set<string>();
+  const conflicts: Edge[] = [];
+  let affected = 0;
   let gross = 0;
   for (const s of shifts) {
     if (!s.place) continue;
@@ -82,6 +105,14 @@ function measure(shifts: Shift[]) {
     }
     onSite.valid++;
     onSite.sources[s.source]++;
+    if (s.auditEdited) onSite.auditEditedEntries++;
+    if (s.conflicts?.length) {
+      affected++;
+      for (const [start, end] of s.conflicts) {
+        conflicts.push({ time: start, person: s.worker, change: 1, clock: false },
+          { time: end, person: s.worker, change: -1, clock: false });
+      }
+    }
     if (s.outside) onSite.outsideDates++;
     if (duration > 16 * hour) onSite.over16Hours++;
     if (s.minutes == null) onSite.missingBreakMinutes++;
@@ -115,10 +146,12 @@ function measure(shifts: Shift[]) {
     onSite, excludedLocations,
     coverage: onSite.valid ? summary(all) : null, clockOnly: onSite.sources.clock ? summary(device) : null,
     sameWorkerOverlapHours: asHours(gross - all.person), daily,
+    conflicts: { entries: affected, personHours: elapsed(conflicts.sort((a, b) => a.time - b.time), empty()).personHours },
     limits: [
       'Only explicit job links. Unassigned shifts cannot be attributed. Check dates, phases and extra work before comparing.',
       'Gross hours include breaks without timestamps. Crew size is concurrent coverage. Totals round after merging.',
-      'Clock only excludes manual and known admin-edited shifts. Edit history may be incomplete. Invalid includes shifts over 24 hours.',
+      'Conflicts count affected site entries and simultaneous work once per person. Check entries even if hours round to zero. Gross coverage stays unchanged.',
+      'Audit edits may include clock entries. Clock only excludes manual and known admin-edited shifts. Edit history may be incomplete. Invalid includes shifts over 24 hours.',
     ],
   };
 }
@@ -145,6 +178,9 @@ export async function jobCrewTime(db: Db, jobId: string) {
       (extract(epoch from e.clock_in_time)*1000)::float8 as start,
       (extract(epoch from e.clock_out_time)*1000)::float8 as "end",
       e.break_minutes as minutes,e.break_start_time is not null as "activeBreak",
+      a.entry is not null as "auditEdited",
+      (select json_agg(json_build_array(extract(epoch from started)*1000, extract(epoch from ended)*1000))
+       from (${overlappingWork(sql`j.id`)}) spans) as conflicts,
       case when a.role='admin' then 'admin_edit' when e.is_manual then 'manual'
            when e.is_manual is false then 'clock' else 'unknown' end as source,
       e.clock_in_time::date < (coalesce(j.dtools_created_at,j.created_at) at time zone 'UTC')::date

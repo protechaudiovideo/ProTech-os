@@ -183,3 +183,111 @@ describe('clear no-quote decisions', () => {
     'Story: No proposal at all.',
   ])('does not treat %s as a whole-quote cancellation', (s) => expect(quoteWithdrawalReason(s)).toBeNull());
 });
+
+describe('walked replacement groups', () => {
+  const script = [
+    'Client: The reading room, the landing up top and the lounge have one each.',
+    'Installer: That one downstairs is an Araknis 320.',
+    'Installer: The 820?',
+    "I wouldn't use that here.",
+    'Client: Have you supply them.',
+    'Client: All three that we walked.',
+    'Installer: Three white 320s from us.',
+    'We’ll allow our usual labor per access point.',
+    'That includes replacing them and testing with you.',
+    'Client: Sounds good.',
+  ];
+  const order = ['Reading room', 'Upper landing', 'Lounge'].map((room) =>
+    radio(room, [1, 2, 5, 6, 7, 8], { anchor: 'Three white 320s from us' }),
+  );
+  const declined = radio('Upper landing', [1, 3, 4, 7, 8], { anchor: 'The 820?', state: 'exclude' });
+  const retained = radio('Downstairs', [2, 8], { state: 'existing' });
+  const inputs = [...order, declined, retained];
+
+  it('carries the exact repeated family to each agreed indoor replacement once', () => {
+    const result = draft(script, inputs);
+    expect(result.lines).toEqual(order.map((r) => [r.room, 'AN-320-AP-I', 1]));
+    expect(result.hours).toEqual(1.5);
+    expect(result.evidence.map((p) => p.quote)).toEqual(order.map(() => script[6]));
+    expect(draft(script, inputs, stock.slice(1)).lines).toEqual([]);
+    expect(draft(script, inputs, [...stock, stock[0]]).lines).toEqual([]);
+  });
+
+  it('prices the selected series even when no alternative was discussed', () => {
+    expect(draft(script, order).hours).toBe(1.5);
+    const recent = script.map((s) => s.replaceAll('320', '520'));
+    const selections = order.map((r) => ({ ...r, anchor: 'Three white 520s from us' }));
+    expect(draft(recent, selections).lines).toEqual(order.map((r) => [r.room, 'AN-520-AP-I', 1]));
+  });
+
+  it.each([
+    [0, 'Client: The lounge and landing up top have one each.'],
+    [1, 'Installer: That one downstairs is an Araknis 520.'],
+    [1, 'Installer: That one downstairs is an Araknis 320 switch.'],
+    [1, "Installer: That's an old outdoor Araknis 320."],
+    [1, 'Client: Those are my Araknis 320s.'],
+    [2, 'Installer: The 320?'],
+    [3, 'Yes, go with that instead.'],
+    [4, 'Client: I will supply them.'],
+    [4, 'Client: Have you supply them if I get funding.'],
+    [4, 'Client: Have you supply them?'],
+    [4, 'Client: Have you bring the screens.'],
+    [5, 'Client: All three except the lounge.'],
+    [5, 'Client: All three if we can.'],
+    [5, 'Client: All three cameras as discussed.'],
+    [5, 'Client: All three are still working.'],
+    [4, 'Client: Have you supply them with the phones.'],
+    [7, 'This could be conditional.'],
+    [5, 'Client: All two now.'],
+    [6, 'Client: Three white 320s from us.'],
+    [6, 'Installer: Four white 320s from us.'],
+    [7, 'A proposal only.'],
+    [8, 'You can keep all three.'],
+    [9, 'Client: I have to think about it.'],
+    [9, 'Installer: Sounds good.'],
+  ] as [number, string][])('requires corroboration at turn %i for %s', (index, value) => {
+    const changed = script.slice();
+    changed[index] = value;
+    expect(draft(changed, inputs).lines).toEqual([]);
+  });
+
+  it.each([
+    'Client: I ordered all three replacements.',
+    'Client: Scratch that.',
+    'Client: The electrician will provide those instead.',
+    'Client: Use the 820s instead.',
+    'Client: Private price note, drop the landing.',
+    'Client: Leave the lounge alone.',
+    'Client: Change it to labor only.',
+    'Client: Take the largest one off the quote.',
+    'Installer: We have to wait for the other supplier.',
+    'Client: I will have my own people do this.',
+    'Client: Do not buy them.',
+    'Client: No new access points.',
+    'Client: Reduce it to two.',
+    'Client: No, the 520s.',
+    'Client: Those replacements are mine already.',
+    'Client: We own the replacement units.',
+    'Client: We will hold off on one of those.',
+    'Client: I will order my own access points.',
+  ])('stops the entire group when the final count or supplier is in doubt after %s', (later) => {
+    expect(draft([...script, later], inputs).lines).toEqual([]);
+  });
+
+  it('requires one distinct indoor unit per cited destination and a narrow alternative rejection', () => {
+    for (const patch of [
+      { room: 'Reading room' },
+      { room: 'Unverified hall' },
+      { room: 'Lounge deck' },
+      { quantity: 2 },
+      { quantity: null },
+      { model: 'AN-520-AP-I' },
+      { cites: [1, 2, 6, 7, 8] },
+    ])
+      expect(draft(script, [{ ...order[2], ...patch }, ...inputs.filter((r) => r !== order[2])]).lines).toEqual([]);
+    for (const state of ['unknown', 'others', 'existing', 'optional'] as const)
+      expect(draft(script, [...order, { ...declined, state }]).lines).toEqual([]);
+    expect(draft(script, [...order, { ...declined, anchor: 'The 320?' }]).lines).toEqual([]);
+    expect(draft(script, [...order, { ...declined, cites: [1, 3, 8] }]).lines).toEqual([]);
+  });
+});

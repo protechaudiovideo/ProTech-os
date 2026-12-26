@@ -336,3 +336,183 @@ export function accessPointChoice(
   );
   return placement ? { sku, quote: placement } : null;
 }
+
+// A replacement walk can identify the family on the one AP that stays.
+// A final counted order then names only the series and the supplying party.
+// Verify the group before attaching that decision to any single room.
+const replacement =
+  /^([2-9]) (?:(?:new|white|indoor|replacement|araknis) )*(\d{3})s?(?: (?:indoor )?(?:aps?|access points?))? from (?:us|pro ?tech)$/;
+const technician = /^(?:ben(?:jamin)?(?: longjohn)?|pro ?tech(?: av)?|installer|estimator|integrator|technician|tech):/;
+const buyer = /^(?:home ?owner|client|customer|owner|manager):/;
+function apRoom(text: string) {
+  return place(text)
+    .replace(/\blanding (?:up top|at the top)\b/g, 'upper landing')
+    .replace(/\b(?:little )?hall (?:back )?(?:to|outside) (?:the )?([a-z]+(?: bedroom)?)\b/g, '$1 hall');
+}
+
+export function replacementOrder(input: Requirement[], sentences: string[], transcript: string) {
+  const choices = new Map<Requirement, { sku: string; quote: string } | null>();
+  const alternatives = new Set<Requirement>();
+  const result = { choices, alternatives };
+  const active = input.filter((r) => r.role === 'ap' && r.state === 'include');
+  if (!active.length) return result;
+  if (!sentences.some((s) => /\bfrom (?:us|pro ?tech)\b/i.test(s))) return result;
+  const phrases = sentences.map(countPhrase);
+  const orders = phrases.flatMap((s, i) => (replacement.test(s) ? [i] : []));
+  if (!orders.length) return result;
+  const at = orders[0];
+  const included = active.filter((r) => orders.some((index) => r.cites.includes(index + 1)));
+  if (!included.length) return result;
+  // A partial, contradictory or imprecise recap cannot fall back to a
+  // generic platform choice, even on a row where the model is unnamed.
+  for (const r of included) choices.set(r, null);
+  const [, n, series] = replacement.exec(phrases[at])!;
+  const sku = 'AN-' + series + '-AP-I';
+  if (
+    orders.length !== 1 ||
+    included.length !== Number(n) ||
+    !hardwareFor(sku) ||
+    new Set(included.map((r) => apRoom(r.room))).size !== included.length
+  )
+    return result;
+  const voice = sentences.map(spoken);
+  const speaker = (j: number) =>
+    voice
+      .slice(Math.max(0, j - 6), j + 1)
+      .reverse()
+      .find((s) => /^[a-z '-]{1,34}:/.test(s)) ?? '';
+  const seriesLabel = new RegExp('\\baraknis(?: networks)? ' + series + 's?\\b');
+  const each = new RegExp('^(?:(?:include|do|replace) )?all ' + n + '\\b');
+  const tentative =
+    /\?|\b(?:if|unless|old|prior|used to|only|declin\w*|previous\w*|might|maybe|not|except|cancel\w*|hold|skip|don't|wait|optional|instead|or|provided by|example|exclude|other house)\b/;
+  const differentOrder =
+    /\b(?:cameras?|orders?|phones?|speakers?|switch(?:es)?|screens?|tvs?|cables?|routers?|computers?|displays?|bids?|quotes?|alternatives?|choices?|work(?:ing)?|stay(?:ing)?|fine|okay|broken|come with|bundled|remain)\b/;
+  const confirmed = phrases.findLastIndex(
+    (s, i) =>
+      i < at && at - i <= 10 && buyer.test(speaker(i)) && each.test(s) && !tentative.test(s) && !differentOrder.test(s),
+  );
+  const supplier =
+    /^(?:(?:i'll|we'll) have |have |i want |we want |i'd like |we'd like )?(?:you|pro ?tech) (?:to )?(?:supply|provide|order|bring) (?:them|those|these|the (?:new |replacement )?(?:units?|access points?|aps?))\b/;
+  const consent = included.every((r) =>
+    r.cites.some(
+      (j) =>
+        j >= 1 &&
+        j - 1 <= confirmed &&
+        confirmed - (j - 1) <= 24 &&
+        buyer.test(speaker(j - 1)) &&
+        supplier.test(phrases[j - 1]) &&
+        !tentative.test(phrases[j - 1]) &&
+        !differentOrder.test(phrases[j - 1]),
+    ),
+  );
+  const ap = phrases.findIndex(
+    (s, i) =>
+      i >= at &&
+      i <= at + 2 &&
+      technician.test(speaker(i)) &&
+      /\b(?:access points?|aps?)\b/.test(s) &&
+      !tentative.test(s),
+  );
+  const agreed = voice.findIndex((s, i) => i > at && i <= at + 6 && buyer.test(s));
+  if (
+    !consent ||
+    confirmed < 0 ||
+    ap < at ||
+    agreed <= ap ||
+    !technician.test(speaker(at)) ||
+    !/^(?:great|perfect|yes|go ahead|sounds good|that's right|approved|absolutely|please do)[.!]?$/.test(
+      voice[agreed].split(/:\s*/)[1],
+    ) ||
+    phrases
+      .slice(at, agreed)
+      .some((s) =>
+        /\b(?:conditional|possible|instead|excluded?|unconfirmed|in case|maybe|pending|if|undecided|tentative|except|unless|supply only|not included|assumption|might)\b/.test(
+          s,
+        ),
+      ) ||
+    !phrases
+      .slice(at, agreed)
+      .some((s) => /\b(?:replac\w*|swap\w*|taking (?:them|those|these) down|remov\w*)\b/.test(s) && !tentative.test(s))
+  )
+    return result;
+  const quote = sentences[at];
+  const where = transcript.indexOf(quote);
+  if (where < 0 || where !== transcript.lastIndexOf(quote)) return result;
+  // Consult unfiltered sentences for vetoes only. Prices, filtered notes and
+  // identifying data never become proposal evidence.
+  const raw = spoken(transcript);
+  const later = spoken(transcript.slice(where + quote.length));
+  const provided =
+    /\b(?:i|we|they)(?:(?:'ll|'ve| have| will| already| still| can| just| are going to| did)){0,3} (?:buy|provide|supply|order|ordered|bought|purchased|have|own) (?:all |the |those |my |our |new |replacement |other |white |indoor )*(?:them|these|those|aps?|access points?|own|\d{3}s?|araknis|all|two|three|four|five|six|seven|eight|nine)\b/;
+  if (
+    /\b(?:owner|customer|client|they|i|we) (?:already )?(?:have|own)(?: the)?(?: new| replacement)? (?:ones|units|aps|access points)\b/.test(
+      raw,
+    ) ||
+    [...later.matchAll(/\b(\d{3})s?\b/g)].some((m) => m[1] !== series) ||
+    /\b(?:owner|homeowner|customer|client|builder|electrician)[ -](?:(?:has|will|is) )?(?:suppl\w*|provid\w*|purchas\w*|buy\w*)\b/.test(
+      raw,
+    ) ||
+    raw.split(/\r?\n/).some((t) => buyer.test(t.replace(/^\s*\[?[\d:.]+\]?\s*/, '')) && provided.test(t)) ||
+    /\b(?:reschedule|not anymore|stop|hesitate|leave .{0,45} (?:off|out|alone|as is)|we'll supply|on our own|scratch that|bought|own|ordered|order elsewhere|labor[ -]only|no (?:new|more)|do not|wouldn't|can't|reduce|drop|tentative|switch to|reuse the|abandon|not doing)\b/.test(
+      later,
+    ) ||
+    /\b(?:labor only|customer[- ]provided|owner[- ]provided|by others)\b/.test(raw) ||
+    /\b(?:cancel\w*|withdraw\w*|forget|hold off|leave out|except|omit|remove|scratch|skip|don't|no longer|not now|later|defer\w*|optional|willing|instead|change|cheaper|hold on|unless|only|supplied by|provided by|already have|provide|buy|labor only|not (?:yet|all)|on hold|maybe|wait|one less|take [^\n.!?]{1,55} off|mine|ours|(?:i|we)(?:'ll| will| can) (?:install|mount|replace)|not included|pending|think about it|supply only|by another|somebody else|until next|do it (?:myself|ourselves))\b/.test(
+      later,
+    )
+  )
+    return result;
+  const references = (r: Requirement) => r.cites.map((j) => j - 1).filter((i) => i >= 0 && i < sentences.length);
+  for (const r of included) {
+    const refs = references(r);
+    const locations = refs.filter(
+      (i) => i < confirmed && !tentative.test(phrases[i]) && verifiedLocation(apRoom(r.room), apRoom(sentences[i])),
+    );
+    if (
+      r.quantity !== 1 ||
+      (r.model && r.model.toUpperCase() !== sku) ||
+      /\b(?:outdoor\w*|outside|exterior|deck|porch|patio|yard|pool|garden|terrace|driveway|garage exterior)\b/i.test(
+        r.room,
+      ) ||
+      !refs.includes(confirmed) ||
+      !refs.includes(ap) ||
+      !locations.length ||
+      !refs.some(
+        (i) =>
+          i <= at &&
+          technician.test(speaker(i)) &&
+          seriesLabel.test(phrases[i]) &&
+          !tentative.test(phrases[i]) &&
+          !/\b(?:switch|router|gateway|outdoor)\b/.test(phrases[i]),
+      ) ||
+      refs.some((i) => models(sentences[i]).some((m) => m.series !== series || m.side === 'o'))
+    )
+      return result;
+  }
+  // Only discard a declined *different* series when the dealer explicitly
+  // rejected that alternative and the owner confirmed the final group later.
+  const overlaps = input.filter(
+    (r) => r.role === 'ap' && r.state !== 'include' && included.some((a) => apRoom(a.room) === apRoom(r.room)),
+  );
+  for (const r of overlaps) {
+    const candidate = /^the (?:araknis )?(\d{3})\?$/.exec(spoken(r.anchor ?? ''));
+    if (
+      r.state !== 'exclude' ||
+      !candidate ||
+      candidate[1] === series ||
+      !references(r).some(
+        (i) =>
+          i + 1 < confirmed &&
+          technician.test(speaker(i)) &&
+          instruction(sentences[i]) === spoken(r.anchor!) &&
+          r.cites.includes(i + 2) &&
+          technician.test(speaker(i + 1)) &&
+          /^i wouldn't (?:do|recommend|use) (?:it|that)\b/.test(phrases[i + 1]),
+      )
+    )
+      return result;
+  }
+  for (const r of overlaps) alternatives.add(r);
+  for (const r of included) choices.set(r, { sku, quote });
+  return result;
+}

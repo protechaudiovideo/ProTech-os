@@ -48,11 +48,17 @@ export function linesFromPlan(plan: DraftPlan, saveRequest?: string): QuoteLine[
       msrpCents: l.msrpCents,
     });
   }
-  for (const w of plan.labor) {
+  const separate = plan.laborOption;
+  const extra = separate && plan.labor.length === 1 && !plan.lines.length &&
+    plan.labor[0].key === 'task-owned-network' && !plan.pendingProducts?.length && separate.hours>0 && separate.hours<=4 &&
+    plan.prewire?.some(r=>r.room===separate.room && r.endpoint==='ap' && r.status==='reuse')
+    ? {key:'task-separate-ap',description:'Set up an additional client-supplied access point',room:separate.room,hours:separate.hours,note:''}
+    : undefined;
+  for (const w of extra ? [...plan.labor,extra] : plan.labor) {
     out.push({
       id: lineId(), productId: null, name: clip(w.description, 180), sku: '', quantity: w.hours, costCents: w.key.startsWith('task-') ? QUOTE_DEFAULTS.laborCostCents : 0, priceCents: 0, laborHours: 0,
       location: clip(w.room, 100), system: 'Labor', phase: '', category: 'Labor', taxable: false, kind: 'labor', description: clip(w.note, 3000),
-      optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '',
+      optional: w === extra, selected: w !== extra, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '',
       ruleKey: '', msrpCents: null,
     });
   }
