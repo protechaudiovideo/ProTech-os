@@ -42,6 +42,8 @@ export interface EstimatePass {
   specialtyRecovery?: boolean;
   /** Private evidence only. Must be corroborated before it can affect labor. */
   originalScope?: string;
+  /** Only for selecting a verified setup check. Never use as customer text. */
+  originalSummary?: string;
 }
 export interface EstimateOptions {
   origin?: Awaited<ReturnType<typeof loadOrigin>>;
@@ -939,5 +941,6 @@ async function verifyEstimate(
   }
   const specialtyRecovery = designed && !excluded;
   return { plan, evidence, searches, options: alternatives, designed, specialtyRecovery,
+    originalSummary: prior?.originalSummary ?? draft.summary,
     originalScope: prior?.originalScope ?? draft.scope };
 }

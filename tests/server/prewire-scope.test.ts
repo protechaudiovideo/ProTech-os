@@ -18,6 +18,40 @@ function draft(): DraftPlan {
 
 const retrofit = { newRuns: true, cutsPossible: true };
 
+it('distinguishes routing an inspected local interconnect from offering a new pull', () => {
+  const plan = draft();
+  const lead = {
+    room: 'Listening area',
+    status: 'reuse' as const,
+    locations: 1,
+    cablesPerLocation: 1,
+    endpoint: 'other' as const,
+    path: '',
+    access: 'finished' as const,
+    cuts: false,
+    transition: false,
+    evidence: 'Reuse the inspected stereo lead.',
+  };
+  const work = 'Connect the deck with your existing stereo RCA cable. Route the cable behind the console.';
+  const check = (text: string, routes: DraftPlan['prewire'] = [lead]) => {
+    const messages: string[] = [];
+    plan.prewire = routes;
+    plan.scope = text;
+    reconcileWiringScope(plan, undefined, false, (q) => messages.push(q));
+    return messages;
+  };
+  expect(check(work)).toEqual([]);
+  expect(plan.scope).toBe(work);
+  expect(check(work, [])).toHaveLength(1);
+  expect(check(work, [{ ...lead, status: 'unknown' }])).toHaveLength(1);
+  expect(check(work, [{ ...lead, cuts: true }])).toHaveLength(1);
+  expect(check(work, [lead, lead])).toHaveLength(1);
+  expect(check(work.replace('existing', 'new'))).toHaveLength(1);
+  expect(check(work.replace('behind the console', 'through the wall'))).toHaveLength(1);
+  expect(check(work + ' Pull a data cable into the closet.')).toHaveLength(1);
+  expect(plan.scope).toBe(work);
+});
+
 it('preserves the benefit of wireless presentation without overlooking a separate unpriced pull', () => {
   const plan = draft();
   const benefit = 'Present wirelessly without running a laptop cable across the room.';
