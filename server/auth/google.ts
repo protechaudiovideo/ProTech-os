@@ -15,7 +15,7 @@ import { and, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import { oauthStates, users } from '@shared/schema';
 import type { Db } from '../db';
 import { env, isProduction } from '../env';
-import { HttpError, notFound, parseBody } from '../lib/http';
+import { badRequest, HttpError, notFound, parseBody, unauthorized } from '../lib/http';
 import { acceptLink, canSignIn, findLink } from './invite-acceptance';
 import { randomToken, sha256 } from '../lib/crypto';
 import { audit } from '../core/audit';
@@ -27,6 +27,13 @@ const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const ISSUERS = ['accounts.google.com', 'https://accounts.google.com'];
 const STATE_MINUTES = 10;
+// Only the system sign-in sheet returns here. Google still uses our registered HTTPS callback.
+// The device keeps its own verifier separate from the server's Google PKCE verifier.
+const IOS_RETURN = 'com.protechaudiovideo.os.owner.d7164a21://google/complete';
+const iosToken = z.string().regex(/^[a-zA-Z0-9_-]{43}$/);
+const iosProof = z.object({ code: iosToken, verifier: iosToken }).strict();
+const challengeFor = (secret: string) => createHash('sha256').update(secret).digest('base64url');
+const identityProof = (sub: string, email: string) => sha256(JSON.stringify([sub, email.toLowerCase()]));
 const stateCookie = (value: string) => stringifySetCookie({
   name: 'pt_google_state', value, maxAge: value ? STATE_MINUTES * 60 : 0,
   path: '/api/auth/google/callback', httpOnly: true, secure: isProduction(), sameSite: 'lax',
@@ -77,8 +84,9 @@ export function googleRedirectUri(req: Request): string {
 export function googleRoutes(db: Db) {
   const r = Router();
 
-  async function start(req: Request, invite?: { id: string; userId: string }) {
-    const state = randomToken();
+  async function start(req: Request, invite?: { id: string; userId: string }, challenge?: string) {
+    // The stored hash binds the app challenge to the exact request and the browser cookie.
+    const state = challenge ? `ios.${challenge}.${randomToken()}` : randomToken();
     const codeVerifier = randomToken(48);
     const nonce = randomToken();
     const uri = googleRedirectUri(req);
@@ -95,16 +103,19 @@ export function googleRoutes(db: Db) {
       scope: 'openid email profile',
       state,
       nonce,
-      code_challenge: createHash('sha256').update(codeVerifier).digest('base64url'),
+      code_challenge: challengeFor(codeVerifier),
       code_challenge_method: 'S256',
       prompt: 'select_account',
     });
     return { url: `${AUTH_URL}?${params}`, state };
   }
 
+  // @mcp skip Interactive Google authorization requires the user's browser state cookie.
   r.get('/start', async (req, res) => {
+    const parsed = iosToken.optional().safeParse(req.query.ios_challenge);
+    if (!parsed.success) throw badRequest('Invalid app sign-in challenge.');
     if (!googleConfigured()) return void res.redirect(302, '/login?error=google_failed');
-    const { state, url } = await start(req);
+    const { state, url } = await start(req, undefined, parsed.data);
     res.append('Set-Cookie', stateCookie(sha256(state)));
     res.set('Cache-Control', 'no-store').redirect(302, url);
   });
@@ -121,9 +132,12 @@ export function googleRoutes(db: Db) {
     res.set('Cache-Control', 'no-store').json({ url });
   });
 
+  // @mcp skip Google returns the interactive user's provider code and browser state here.
   r.get('/callback', async (req, res) => {
-    const fail = (reason: Failure) => res.redirect(302, `/login?error=${reason}`);
     const { code, state, error } = req.query;
+    const appChallenge = typeof state === 'string' && /^ios\.([A-Za-z0-9_-]{43})\.[A-Za-z0-9_-]{43}$/.exec(state)?.[1];
+    res.set('Cache-Control', 'no-store');
+    const fail = (reason: Failure) => res.redirect(302, `${appChallenge ? IOS_RETURN : '/login'}?error=${reason}`);
     if ((state && typeof state !== 'string') || (code && typeof code !== 'string') || (error && typeof error !== 'string')) {
       return fail('google_failed');
     }
@@ -132,7 +146,7 @@ export function googleRoutes(db: Db) {
       const calendar = await takeCalendarState(db, state);
       if (calendar) return void res.redirect(302, await finishCalendarConnect(db, req, calendar, { code, error }));
     }
-    if (error || !code || !state) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
+    if (!state || (!appChallenge && (error || !code))) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
     if (!googleConfigured()) return fail('google_failed');
 
     // Single use: the state row is deleted as it is read.
@@ -145,6 +159,7 @@ export function googleRoutes(db: Db) {
       return fail(saved.inviteLinkId ? 'google_invite' : 'google_expired');
     }
     res.append('Set-Cookie', stateCookie(''));
+    if (error || !code) return fail(error === 'access_denied' ? 'google_cancelled' : 'google_failed');
     if (saved.inviteLinkId && !saved.userId) return fail('google_invite');
 
     let claims: GoogleClaims;
@@ -172,6 +187,7 @@ export function googleRoutes(db: Db) {
 
     const email = claims.email.toLowerCase();
     let userId: string;
+    let accountEmail = email;
     if (saved.inviteLinkId) {
       // Never fall back to another existing account on an invite callback.
       try {
@@ -193,6 +209,19 @@ export function googleRoutes(db: Db) {
         return fail('google_no_account');
       }
       userId = user.id;
+      accountEmail = user.email;
+    }
+
+    if (appChallenge) {
+      // No session in Safari, no Google token or reusable session in the return URL.
+      // Reuse the short-lived state store, with a separate purpose for atomic redemption.
+      const handoff = randomToken();
+      await db.insert(oauthStates).values({
+        stateHash: sha256(handoff), purpose: 'ios_complete', userId,
+        codeVerifier: appChallenge, nonce: identityProof(claims.sub, accountEmail),
+        redirectUri: IOS_RETURN, expiresAt: new Date(Date.now() + 90_000),
+      });
+      return res.redirect(302, `${IOS_RETURN}?code=${handoff}`);
     }
 
     // Recheck the account under lock after linking or accepting an invitation.
@@ -210,6 +239,29 @@ export function googleRoutes(db: Db) {
     });
     if (!signedIn) return fail('google_no_account');
     res.redirect(302, '/');
+  });
+
+  // @mcp skip Only the initiating iPhone can redeem its interactive login. Agents must never receive a user session.
+  r.post('/ios/finish', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const { code, verifier } = parseBody(iosProof, req);
+    const signedIn = await db.transaction(async tx => {
+      const [proof] = await tx.delete(oauthStates).where(and(
+        eq(oauthStates.purpose, 'ios_complete'), eq(oauthStates.stateHash, sha256(code)),
+        eq(oauthStates.codeVerifier, challengeFor(verifier)), gt(oauthStates.expiresAt, new Date()),
+      )).returning();
+      if (!proof?.userId || !googleConfigured()) return false;
+      const [user] = await tx.select().from(users).where(eq(users.id, proof.userId)).for('update');
+      if (!user || !canSignIn(user, 'google') || !user.googleSub ||
+          identityProof(user.googleSub, user.email) !== proof.nonce) return false;
+      if (req.sessionId) await destroySession(tx, res, req.sessionId);
+      await cancelChallenge(tx, req, res);
+      await tx.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+      await createVerifiedSession(tx, req, res, user.id, { googleVerifiedAt: proof.createdAt });
+      return true;
+    });
+    if (!signedIn) throw unauthorized('Sign in with Google again.');
+    res.status(204).end();
   });
 
   return r;
