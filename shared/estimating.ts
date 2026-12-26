@@ -26,6 +26,7 @@ export interface EstimateHistory {
   notes: string[];
 }
 export interface EstimateItem {
+  clientSupplied?: true;
   name: string;
   sku: string;
   room: string;
@@ -70,6 +71,17 @@ export interface PendingProduct {
 }
 
 export interface EstimateReport {
+  /** Complete internal checklist and the shorter decisions for the consultation inbox. */
+  technicalReview?: string[];
+  confirmations?: string[];
+  /** Suggested terms for a fresh draft. A saved revision may retain negotiated terms. */
+  commercial?: {
+    construction: 'existing' | 'new_construction' | null;
+    scheduleBps: number[];
+    support: Array<{ tier: string; recommended: boolean; annualCents: number }>;
+    monitoringOffer: 'intrusion' | 'intrusion_fire' | 'none';
+    monitoringMonthlyCents: number;
+  };
   pendingProducts?: PendingProduct[];
   /** Counts of the separate inputs supplied to the scope model after privacy filtering. */
   sourceCounts?: { transcriptExcerpts: number; recorderSummaryExcerpts: number };

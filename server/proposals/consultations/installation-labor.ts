@@ -1,0 +1,776 @@
+import type { DraftPlan } from '@shared/schema/consultations';
+
+// These are provisional increments for work outside ordinary product setup.
+// Never infer time from the equipment value, people present, days on site,
+// recurring offers, or the word "installation" in generated proposal copy.
+type Service = { key: string; task: string; target: number; basis: string; credit: RegExp };
+
+function statements(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\[(?:\d+:)*\d+\]\s*/g, '')
+    .split(/[.!;\n]|(?<=\?)\s+|\s+but\s+|,\s+(?=(?:(?:you|we|i|they) )?(?:don't|won't|do not|no |make sure if))/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+const declined =
+  /\b(?:no (?!problem|worries)|not|never|skip|cancel\w*|remove from|leave out|omit|declin\w*|don't|won't|do not|defer\w*|reject\w*|forget|exclude\w*|by (?:others|the (?:builder|electrician|owner|client))|(?:owner|customer|electrician|builder|client|homeowner|someone else) (?:will|to|handles?|is handling)|myself|ourselves|instead of|without|on hold|separate (?:quote|estimate))\b/;
+const speculative =
+  /\?|\b(?:if|maybe|may|might|could|example|hypothetical|possibly|optional|later|eventually|someday|future|previously|(?:previous|former|old|last) (?:home|house)|last (?:time|year|job)|used to|already (?:done|did|completed)|thinking about|discuss(?:ed|ing)?)\b/;
+
+// Require a scoped action AND independent spoken evidence. A later, explicit
+// cancellation or reassignment wins, even if the extraction retained the task.
+// Source text is never copied into a billable line or its description.
+function confirmed(
+  sentences: string[],
+  action: RegExp,
+  topic: RegExp,
+  accepted?: (s: string, index: number) => boolean,
+) {
+  let lastAction = -1;
+  for (const [index, sentence] of sentences.entries()) {
+    if (declined.test(sentence) || /\b(?:later|optional|future|on hold|next phase)\b/.test(sentence)) {
+      if (
+        topic.test(sentence) ||
+        action.test(sentence) ||
+        (index === lastAction + 1 && /\b(?:omit|cancel|skip|forget|defer|don't do) (?:that|it|this)\b/.test(sentence))
+      )
+        lastAction = -1;
+    } else if (!speculative.test(sentence) && (action.test(sentence) || accepted?.(sentence, index)))
+      lastAction = index;
+  }
+  return lastAction >= 0;
+}
+
+const bury = /\b(?:bury(?:ing)?|buried|(?<!direct[ -])burial|trench\w*|excavat\w*|backfill\w*)\b/;
+const restore =
+  /\b(?:restor\w*|backfill\w*|clean\w*(?: [a-z]+){0,3} up|cleanup|(?:put\w*|replac\w*)\b.{0,30}\b(?:dirt|soil|mulch|sod))\b/;
+const hours = /\bhours?\b/;
+const otherParty = /\b(?:client|owner|homeowner|customer|landscaper|builder|contractor|electrician|gardener|digger)\b/;
+const fieldWork = (s: string) =>
+  bury.test(s) || restore.test(s) || (/\bdig(?:ging)?\b/.test(s) && !/\b(?:mark|flag|locate)\w*\b/.test(s));
+const undertaking = /\b(?:(?:we|i)(?:'ll| will)|protech will)\b/;
+const perPerson =
+  /\b(?:man|person|tech(?:nician)?s?|labor|worker|each|per|apiece|extra|additional|another|plus|on top of|more than|at least|up to|add(?:ing)?)\b/;
+const numbers = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+const quantity = (value: string) => (/^\d+$/.test(value) ? Number(value) : numbers.indexOf(value));
+
+// This is one combined field estimate, not a trench rate. An isolated
+// duration, a cable's burial rating, or an estimate from a different speaker
+// cannot price site work. The ordinary route allowance is credited separately.
+export function burialEstimate(plan: DraftPlan, transcript: string, scope: string) {
+  if (
+    !plan.prewire?.length ||
+    plan.labor.some((l) => !l.key.startsWith('task-')) ||
+    !plan.lines.some((l) => /\bdirect[ -]burial\b/i.test(l.name) && /\b(?:wire|cable)\b/i.test(l.name)) ||
+    plan.lines.some((l) => /\b(?:trenching|excavation|restoration|burial labor)\b/i.test(l.name))
+  )
+    return;
+  let speaker = '';
+  const turns = statements(transcript).map((s) => {
+    const who = /^([a-z][\w '-]{0,35}):\s*/.exec(s);
+    if (who) speaker = who[1];
+    return { speaker, s: s.slice(who?.[0].length ?? 0) };
+  });
+  const timed = turns.filter((t) => bury.test(t.s) && hours.test(t.s));
+  if (timed.length !== 1) return;
+  const quote = timed[0];
+  const quotedAt = turns.indexOf(quote);
+  if (
+    turns
+      .slice(Math.max(0, quotedAt - 2), quotedAt + 1)
+      .some((t) =>
+        /\b(?:tech(?:nician)?s?|(?:person|labor|man)[ -]hours?|per (?:worker|person)|crew of|timecards?)\b/.test(t.s),
+      )
+  )
+    return;
+  if (
+    quote.s.includes(':') ||
+    quote.s.match(/\bhours?\b/g)?.length !== 1 ||
+    speculative.test(quote.s) ||
+    declined.test(quote.s) ||
+    perPerson.test(quote.s) ||
+    !/\b(?:run|running|pull(?:ing|ed)?|rout(?:e|ing|ed))\b/.test(quote.s) ||
+    !restore.test(quote.s) ||
+    /\b(?:mount|install|program|equipment|travel|mobilization|project|setup)\b/.test(quote.s)
+  )
+    return;
+  const range =
+    /\b(?:allow|budget|estimate|plan for) (?:a good |about |roughly )?(\w+)(?: (?:to|or) |[–-])(\w+) (crew[ -]|elapsed )?hours?\b/.exec(
+      quote.s,
+    );
+  if (!range || (!range[3] && !quote.speaker) || otherParty.test(quote.speaker)) return;
+  const low = quantity(range[1]),
+    high = quantity(range[2]);
+  if (low < 1 || high <= low || high > 40) return;
+  const commitment = turns.some(
+    (t) =>
+      t !== quote &&
+      t.speaker === quote.speaker &&
+      !declined.test(t.s) &&
+      !speculative.test(t.s) &&
+      undertaking.test(t.s) &&
+      bury.test(t.s) &&
+      restore.test(t.s),
+  );
+  if (!commitment) return;
+
+  // Match a single named destination, including abbreviated compound room
+  // names. A second room on its path makes the credit ambiguous.
+  const words = new Set(quote.s.match(/[a-z]{4,}/g));
+  const anchors = (room: string) =>
+    (room.toLowerCase().match(/[a-z]{4,}/g) ?? []).filter(
+      (w) => !/^(?:room|area|wire|wiring|speaker|cables?|runs?|shared|other|crew|hours?)$/.test(w) && words.has(w),
+    );
+  const routes = plan.prewire.filter((r) => anchors(r.room).length);
+  if (routes.length !== 1) return;
+  const route = routes[0];
+  if (
+    route.status !== 'new' ||
+    route.endpoint !== 'speaker' ||
+    !route.locations ||
+    !route.cablesPerLocation ||
+    route.access === 'unknown' ||
+    route.access === 'blocked' ||
+    !route.evidence ||
+    !transcript.includes(route.evidence) ||
+    (!route.path.trim() && /\b(?:together|shared (?:path|route))\b/i.test(route.evidence)) ||
+    (route.path &&
+      plan.prewire.some((r) => r !== route && r.path.trim().toLowerCase() === route.path.trim().toLowerCase()))
+  )
+    return;
+  const count = /\b(\w+) (?:speaker )?(?:lines?|runs?|cables?|wires?)\b/i.exec(route.evidence);
+  if (!count || quantity(count[1].toLowerCase()) !== route.locations * route.cablesPerLocation) return;
+
+  // Marking utilities remains a site check. A handoff of the excavation or
+  // restoration, unresolved responsibility, or cancellation is a hard hold.
+  const scoped = statements(scope);
+  const names = anchors(route.room);
+  const named = (s: string) => names.some((name) => s.match(/[a-z]+/g)?.includes(name));
+  const scopedBurial = scoped.findIndex(
+    (s, i) =>
+      bury.test(s) &&
+      !speculative.test(s) &&
+      (named(s) || (i > 0 && named(scoped[i - 1]) && /\b(?:them|these|those|it)\b/.test(s))),
+  );
+  if (
+    scopedBurial < 0 ||
+    !scoped.slice(scopedBurial, scopedBurial + 3).some((s) => restore.test(s) && !speculative.test(s))
+  )
+    return;
+  const conflict = (s: string) =>
+    fieldWork(s) &&
+    (declined.test(s) ||
+      otherParty.test(s) ||
+      /\b(?:others|by someone else|optional|later|pending approval|on hold)\b/.test(s));
+  if (
+    scoped.some(conflict) ||
+    turns.some((t) => conflict(t.s)) ||
+    // A different speaker volunteering to dig changes the installer scope,
+    // even when their name is the only speaker label in the recording.
+    turns.some(
+      (t) =>
+        t.speaker !== quote.speaker &&
+        fieldWork(t.s) &&
+        (otherParty.test(t.speaker) || undertaking.test(t.s) || /\b(?:i|we) (?:can|plan to|intend to)\b/.test(t.s)),
+    ) ||
+    turns.some(
+      (t, i) =>
+        (i > quotedAt || named(t.s)) &&
+        /\b(?:skip|hold|change|cancel|instead|forget|don't|won't|defer\w*|later|optional|ourselves|omit|next year|postpone\w*)\b/.test(
+          t.s,
+        ),
+    ) ||
+    turns
+      .slice(quotedAt + 1)
+      .some((t) => hours.test(t.s) || /\b(?:per (?:person|worker|tech(?:nician)?)|each worker)\b/.test(t.s))
+  )
+    return;
+  return { route, low, high };
+}
+
+// The full prewire/trim allowance already includes measured records. On a
+// mixed installation, count only specifically documented concealed loops,
+// once per position regardless of how many cables arrive there.
+function concealedPositions(plan: DraftPlan, transcript: string, scope: string, wiringBasis: string) {
+  if (
+    !wiringBasis ||
+    !plan.prewire?.length ||
+    /\b(?:photos?|measured location records)\b/i.test(wiringBasis) ||
+    plan.labor.some((l) => !l.key.startsWith('task-'))
+  )
+    return 0;
+  const source = statements(transcript);
+  const scoped = statements(scope).map((s) => s.replace(/\bfuture speaker\b/g, 'speaker'));
+  const photo = /\b(?:photograph|photos?|pictures?)\b/;
+  const measure = /\b(?:measure|measurements?|dimensions?)\b/;
+  const hidden = /\b(?:coil\w*|loop\w*|concealed|hidden)\b/;
+  const clear = (s: string) => !declined.test(s) && !speculative.test(s);
+  if (
+    [...scoped, ...source].some((s) => {
+      const record = /\b(?:photograph\w*|photos?|pictures?|location records?|measurements?)\b/.exec(s);
+      if (!record) return false;
+      return (
+        declined.test(s.slice(0, record.index)) || /\b(?:later|instead|by others|not needed|postpone\w*)\b/.test(s)
+      );
+    })
+  )
+    return 0;
+  const confirmed = plan.prewire.filter((r) => {
+    if (
+      r.endpoint !== 'speaker' ||
+      r.status !== 'new' ||
+      !r.evidence ||
+      !r.locations ||
+      !r.room ||
+      r.access === 'blocked' ||
+      r.access === 'unknown' ||
+      !wiringBasis.includes(r.room + ' ' + r.locations + ' × ' + r.cablesPerLocation)
+    )
+      return false;
+    const room = r.room.toLowerCase();
+    if (
+      [...scoped, ...source].some(
+        (s) => s.includes(room) && /\b(?:supply only|by others|owner will|cancel\w*|omit|skip)\b/.test(s),
+      )
+    )
+      return false;
+    const counts = r.evidence.matchAll(
+      /\b(\w+) (?:speaker )?(?:spots?|positions?|locations?|loops?|lines?|wires?)\b/gi,
+    );
+    if (![...counts].some((m) => quantity(m[1].toLowerCase()) === r.locations)) return false;
+    const evidence = r.evidence.toLowerCase().replace(/[’‘]/g, "'");
+    const promise = source.some(
+      (s, i) =>
+        s.includes(evidence) &&
+        clear(s) &&
+        undertaking.test(s) &&
+        photo.test(s) &&
+        measure.test(s) &&
+        hidden.test(s) &&
+        !(s.includes(':') && otherParty.test(s.split(':', 1)[0])) &&
+        !/\b(?:cancel|omit|skip|hold|don't do|forget) (?:that|it|this)\b/.test(source[i + 1] ?? ''),
+    );
+    return (
+      promise &&
+      scoped.some(
+        (s, i) =>
+          clear(s) &&
+          photo.test(s) &&
+          measure.test(s) &&
+          hidden.test(s) &&
+          /\bspeaker\b/.test(s) &&
+          scoped.slice(Math.max(0, i - 2), i + 1).some((t) => t.includes(room)),
+      )
+    );
+  });
+  if (new Set(confirmed.map((r) => r.evidence)).size !== confirmed.length) return 0;
+  return confirmed.reduce((n, r) => n + (r.locations ?? 0), 0);
+}
+
+export function installationLabor(
+  plan: DraftPlan,
+  transcript: string,
+  originalScope: string,
+  excludedRooms: string[] = [],
+  ask: (question: string) => void = () => {},
+  wiringBasis = '',
+): Service[] {
+  if (!transcript.trim() || !originalScope.trim() || !plan.lines.length) return [];
+  // A matching device elsewhere cannot authorize a task in a room where
+  // every installation line was withheld. Retain explicit cancellations.
+  const words = (s: string) =>
+    ' ' +
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim() +
+    ' ';
+  const held = excludedRooms.filter(Boolean).map(words);
+  const relevant = (s: string) => !held.length || declined.test(s) || !held.some((room) => words(s).includes(room));
+  const scope = statements(originalScope).filter(relevant);
+  const source = statements(transcript).filter(relevant);
+  const hardware = plan.lines.filter((l) => l.quantity > 0 && !/\b(?:labor|service|training)\b/i.test(l.category));
+  const has = (re: RegExp) => hardware.some((l) => re.test(l.name + ' ' + l.sku));
+  const agreed = (topic: RegExp, scoped: RegExp, spoken: RegExp) =>
+    confirmed(scope, scoped, topic) && confirmed(source, spoken, topic);
+  const services: Service[] = [];
+  const add = (key: string, task: string, target: number, basis: string, credit: RegExp) =>
+    services.push({ key, task, target, basis: 'Provisional ' + target + ' crew h for ' + basis + '.', credit });
+
+  const records = concealedPositions(plan, transcript, originalScope, wiringBasis);
+  if (records)
+    add(
+      'concealed-records',
+      'Measure and photograph concealed speaker wire locations',
+      records / 10,
+      'measured photos at ' +
+        records +
+        ' concealed positions at 0.1 crew h each. Excludes the cable pull, testing and trim',
+      /\b(?:concealed records?|location photos?|measured photos?|wire documentation)\b/i,
+    );
+
+  const control = has(/\b(?:control4|halo (?:touch|remote)|automation controller|universal remote)\b/i);
+  const takeover = /\b(?:take ?over|dealer (?:change|release|transfer)|transfer (?:the )?(?:site|project))\b/;
+  if (
+    control &&
+    agreed(
+      takeover,
+      /\b(?:confirm|obtain|arrange|complete|verify|take over)\b.{0,60}\b(?:dealer (?:release|transfer|change)|transfer|existing (?:system|project))\b/,
+      /\b(?:want|need|please|we'll|going to|include|arrange|complete)\b.{0,50}\b(?:take over (?:the |our |this )?(?:system|project)|dealer change|dealer transfer)\b/,
+    )
+  ) {
+    const network = agreed(
+      /\b(?:ovrc|site transfer)\b/,
+      /\btransfer\b.{0,40}\b(?:ovrc|management site)\b/,
+      /\btransfer (?:the )?(?:site|ovrc)\b/,
+    );
+    add(
+      'transfer',
+      'Existing control system handoff',
+      network ? 1.5 : 1,
+      'authorized project transfer and access verification' +
+        (network ? ' plus the network management handoff' : '') +
+        '. Stop if access fails. Recovery and resets are excluded',
+      /\b(?:take ?over|dealer|project transfer|system handoff)\b/i,
+    );
+  }
+  if (
+    control &&
+    agreed(
+      /\b(?:back ?up|project copy|(?:fresh|working|current) copy)\b/,
+      /\b(?:back up|(?:make|save|take) (?:a |the )?(?:fresh |working |current )?copy (?:of|from))\b.{0,55}\b(?:project|configuration|controller|settings|core)\b/,
+      /\b(?:back up (?:the |our |your |this )?(?:current |working |existing )?(?:project|configuration|controller|settings)|back up before (?:we |making )|take a copy of .{0,45}(?:change|project))\b/,
+    )
+  )
+    add(
+      'backup',
+      'Preserve the existing control project',
+      0.5,
+      'a verified working copy before editing the existing project',
+      /\b(?:back ?up|project copy)\b/i,
+    );
+
+  if (
+    control &&
+    !has(/\b(?:equipment rack|floor rack|wall rack|rolling rack)\b/i) &&
+    agreed(
+      /\b(?:rack|connection (?:map|record))\b/,
+      /\b(?:trace|map|document)\b.{0,70}\b(?:rack|equipment and connections)\b/,
+      /\b(?:(?:trace|map|document)\b.{0,55}\b(?:existing rack|rack connections)|(?:updated copy|record) of .{0,55}(?:what goes where|rack connections))\b/,
+    )
+  )
+    add(
+      'rack-map',
+      'Trace and document the existing rack',
+      1.5,
+      'identifying active equipment connections and preparing a rack map. Excludes cable finishes and new rack assembly',
+      /\b(?:rack (?:tracing|map|documentation)|trace|connection map)\b/i,
+    );
+
+  const remote = control && has(/\b(?:remote|halo)\b/i);
+  // Controller and amplifier setup already carry catalog time. A separate
+  // system test or staged turnover has no established extra hourly allowance.
+  const projector = hardware.some(
+    (l) => /\bprojector\b/i.test(l.name) && !/\b(?:mount|bracket|driver|adapter|cable)\b/i.test(l.name),
+  );
+  const multiroom = has(/\b(?:amp multi|multizone amplifier)\b/i);
+  if (
+    remote &&
+    projector &&
+    has(/\b(?:surround receiver|avr)\b/i) &&
+    agreed(
+      /\b(?:projector control|remote programming|source switching|integration)\b/,
+      /\bprogram\b.{0,100}\b(?:playback|startup|source selection)\b/,
+      /\bprojector\b.{0,50}\breceiver\b.{0,50}\b(?:input|source)\b/,
+    )
+  ) {
+    ask(
+      'Verify that controller and receiver setup covers testing projector startup, input selection, playback and shutdown from the remote. Estimate only any uncovered work.',
+    );
+  }
+  if (
+    control &&
+    has(/\btouchscreen\b/i) &&
+    multiroom &&
+    scope.some((s) => !declined.test(s) && /\b(?:stations?|shortcuts?|favorites?)\b/.test(s)) &&
+    source.some((s) => !declined.test(s) && /\bstations?\b.{0,65}\b(?:favorites?|icons?|shortcuts?)\b/.test(s))
+  ) {
+    ask(
+      'Check station availability and confirm that touchscreen and amplifier setup covers music shortcuts, independent volume and grouped playback. Hold extra programming until verified.',
+    );
+  }
+  if (
+    remote &&
+    agreed(
+      /\b(?:programming|source changes?|remote changes?|rename|watch menu|menu changes?)\b/,
+      /\b(?:rename|remove|change|simplify|clean up)\b.{0,80}\b(?:selections?|sources?|inputs?|menu|activit(?:y|ies)|room name|watch (?:to|list))\b/,
+      /\b(?:rename|reprogram|clean up (?:the |your )?(?:screen|menu)|remove (?:the |an )?(?:old |obsolete )?(?:source|activity))\b/,
+    )
+  )
+    add(
+      'controls',
+      'Revise existing remote activities and source choices',
+      1,
+      'editing existing room and source programming beyond remote pairing',
+      /\b(?:reprogram\w*|control programming|source changes?|remote programming)\b/i,
+    );
+  if (
+    remote &&
+    agreed(
+      /\b(?:timing|cold start|troubleshoot\w*|diagnos\w*)\b/,
+      /\b(?:adjust|troubleshoot|correct|diagnose|check)\b.{0,60}\b(?:input timing|startup timing|power sequence|power delay)\b/,
+      /\b(?:how long .{0,70}(?:turn on|inputs)|test .{0,40}off for a while|(?:correct|adjust|diagnose|fix) .{0,40}(?:timing|power delay))\b/,
+    )
+  )
+    add(
+      'timing',
+      'Troubleshoot startup and source switching',
+      1,
+      'reproducing startup failures and adjusting the existing power and input sequence',
+      /\b(?:timing|startup|power sequence|cold start)\b/i,
+    );
+  if (
+    remote &&
+    agreed(
+      /\b(?:playback|retest|dropouts?|diagnos\w*|problem disc|picture loss)\b/,
+      /\b(?:test|retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|problem disc|intermittent (?:picture|video|sound))\b/,
+      /\b(?:retest|reproduce|troubleshoot|diagnose)\b.{0,55}\b(?:dropouts?|picture loss|disc)|\bdisc\b.{0,80}\b(?:you can play|try it|test it)\b/,
+    )
+  )
+    add(
+      'playback',
+      'Reproduce and retest intermittent playback',
+      0.75,
+      'a fault-specific playback trial on existing equipment beyond normal hookup. Further repairs are excluded',
+      /\b(?:dropouts?|intermittent|playback diagnostics?)\b/i,
+    );
+
+  if (
+    has(/\b(?:sonos port|music streamer|audio matrix|zone amplifier)\b/i) &&
+    agreed(
+      /\b(?:splitters?|split feed|rerouting|audio routing)\b/,
+      /\b(?:remove|disconnect|replace)\b.{0,45}\b(?:splitters?|split feed)\b/,
+      /\b(?:(?:remove|disconnect|replace) .{0,30}(?:splitters?|split feed)|take .{0,25}splitters? out)\b/,
+    ) &&
+    agreed(
+      /\b(?:amplifier|amp inputs?)\b/,
+      /\b(?:verify|check|configure)\b.{0,55}\b(?:amplifier|amp) inputs?\b/,
+      /\b(?:verify|check|set|change)\b.{0,45}\b(?:inputs?|channels?)\b/,
+    )
+  )
+    add(
+      'audio-routing',
+      'Separate existing amplifier feeds and verify zone routing',
+      1.25,
+      'removing a split feed, checking retained amplifier inputs and verifying independent playback beyond streamer setup',
+      /\b(?:splitters?|amp(?:lifier)? (?:routing|inputs?)|zone routing)\b/i,
+    );
+
+  const network = has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|router|gateway|dream machine|unifi u[67])\b/i);
+  if (
+    network &&
+    multiroom &&
+    projector &&
+    confirmed(
+      source,
+      /\b(?:save|leave|do|finish) (?:the )?(?:theater|cinema|movie room) (?:for )?last\b/,
+      /\b(?:early setup|separate visit|staged installation|theater last)\b/,
+    ) &&
+    source.some(
+      (s) => !declined.test(s) && /\b(?:want|love|need)\b.{0,45}\bnetwork\b.{0,60}\b(?:working|ready|first)\b/.test(s),
+    )
+  ) {
+    ask(
+      'Confirm the early network and audio handover date and later theater setup. Count only extra testing or return work outside the installation and mobilization allowances.',
+    );
+  }
+  if (
+    network &&
+    agreed(
+      /\b(?:radio|wireless|changeover|cutover|wi-?fi)\b/,
+      /\b(?:disabl\w*|turn\w* off|switch\w* off)\b.{0,50}\b(?:radio|wireless|wi-?fi)\b/,
+      /\b(?:turn off|switch off|disable)\b.{0,40}\b(?:wireless part|existing wi-?fi|router|radio)\b/,
+    )
+  )
+    add(
+      'cutover',
+      'Change over the existing wireless network',
+      0.5,
+      'retiring the router radio and checking reconnection on the existing network',
+      /\b(?:cutover|changeover|router radio)\b/i,
+    );
+  const liveWalk =
+    /\b(?:roaming|coverage (?:walk|test)|live (?:call|test)|walk test|(?:walking|moving) between rooms)\b/;
+  if (
+    network &&
+    (agreed(
+      liveWalk,
+      /\b(?:check|test|verify)\b.{0,110}\b(?:roaming (?:across|under|between|while)|(?:walking|moving) between rooms|during a call|coverage\b.{0,55}\bwith the door (?:closed|shut))\b/,
+      /\b(?:walk it|walk between rooms|make a call|try a call|test roaming|test a call)\b/,
+    ) ||
+      (has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|unifi u[67])\b/i) &&
+        agreed(
+          liveWalk,
+          /\b(?:check|test|verify) roaming (?:through|across|between)\b|\bwalk\b.{0,60}\bcheck coverage\b.{0,45}\badjust\b.{0,40}\baccess points\b/,
+          /\bwe(?:'ll| will) walk around\b.{0,65}\b(?:dial (?:those|them) in|adjust the access points)\b.{0,65}\b(?:move around|roam)\b/,
+        )))
+  )
+    add(
+      'roaming',
+      'Verify roaming under actual use',
+      0.5,
+      'a live room-to-room or closed-door connection test beyond basic access point checks',
+      /\b(?:roaming|coverage walk|live (?:call|test)|walk test)\b/i,
+    );
+  if (
+    network &&
+    scope.some(
+      (s) =>
+        !declined.test(s) &&
+        !speculative.test(s) &&
+        /\b(?:retain(?:ed)?|keep|existing)\b.{0,90}\baccess points?\b|\baccess points\b.{0,48}\b(?:retained|existing)\b.{0,48}\b(?:units?|aps?)\b/.test(
+          s,
+        ),
+    ) &&
+    agreed(
+      /\b(?:channels?|transmit (?:power|levels?))\b/,
+      /\b(?:review|check|adjust|tune|optimize)\b.{0,45}\bchannels?\b.{0,45}\b(?:levels?|power)\b/,
+      /\b(?:look at|check|adjust|tune)\b.{0,80}\b(?:broadcasting|transmit power|signal)\b.{0,65}\bchannels?\b/,
+    )
+  )
+    add(
+      'radio-tuning',
+      'Balance existing and new access points',
+      1,
+      'reviewing channels and power levels on retained equipment alongside the new equipment',
+      /\b(?:radio tuning|channel (?:plan|tuning)|transmit power)\b/i,
+    );
+
+  const alarm = has(/\b(?:alarm panel|security panel|proa7\w*|proseries .{0,45}panel)\b/i);
+  const power = /\b(?:panel power|power (?:lead|wire|cable)|power to (?:the |that )?panel)\b/i;
+  // A short route pending a physical access check is provisional. Pending
+  // client approval, delegation or a second routing line remains unpriced.
+  const leadScope = scope.map((s, i) => {
+    const previous = scope[i - 1] ?? '';
+    if (declined.test(previous) || speculative.test(previous)) return s;
+    const pathCheck = /\b(?:check|verify|confirm)\b.{0,90}\b(?:path|wall cavity|route)\b/.test(previous);
+    const panel = /\b(?:alarm panel|security panel|pro ?a7|proseries)\b/.test(previous);
+    // Resolve a pronoun only against the immediately preceding alarm device.
+    // "If suitable" must refer to a physical path check, never owner consent.
+    if (panel) s = s.replace(/\bits (?:short )?power (lead|wire|cable)\b/, 'the panel power $1');
+    if (pathCheck && !/\b(?:approval|permission|consent)\b/.test(previous)) s = s.replace(/^if suitable,\s*/, '');
+    return s.replace(/^if (?:the )?(?:path|wall cavity|route) is (?:clear|usable|open|accessible),\s*/, '');
+  });
+  if (
+    alarm &&
+    ![...scope, ...source].some(
+      (s) => power.test(s) && /\b(?:mains|line voltage|120 ?v|240 ?v|electrical circuit)\b/.test(s),
+    ) &&
+    !plan.prewire?.some((r) => r.status !== 'unknown' && power.test(r.evidence)) &&
+    confirmed(
+      leadScope,
+      /\b(?:run|pull|route|fish)\w*\b.{0,65}\b(?:alarm |panel )power (?:wire|lead|cable)\b/,
+      power,
+    ) &&
+    confirmed(source, /\b(?:run|pull|get|route|fish|conceal)\b.{0,45}\bpower (?:wire|lead|cable)\b/, power)
+  )
+    add(
+      'panel-lead',
+      'Route the low-voltage alarm panel lead',
+      0.5,
+      'one short concealed lead, subject to clear access and verified existing power. Excludes electrical work and monitoring activation',
+      power,
+    );
+
+  if (
+    control &&
+    has(/\b(?:shade|blind)s?\b/i) &&
+    agreed(
+      /\b(?:shade controls?|scenes?|group buttons?|buttons?\b.{0,48}\bshades?)\b/,
+      /\b(?:group buttons?|shade scenes?|custom shade controls?|(?:program|create|add)\b.{0,80}\bbutton\b.{0,35}\b(?:lowers?|raises?|opens?|closes?) (?:both|all) shades)\b/,
+      /\b(?:program|set up|add|create)\b.{0,55}\b(?:group buttons?|shade scenes?)\b|\bpress one\b.{0,55}\b(?:puts|moves|raises) both\b/,
+    )
+  )
+    add(
+      'shade-scenes',
+      'Program grouped shade controls',
+      0.75,
+      'custom group actions and cross-checks beyond bridge and motor setup',
+      /\b(?:shade (?:controls?|programming|scenes?)|group buttons?)\b/i,
+    );
+
+  const display = hardware.some(
+    (l) =>
+      /\b(?:tv|television|display)\b/i.test(l.name) &&
+      !/\b(?:mount|bracket|apple tv|speaker|remote|adapter|player|cable|panel)\b/i.test(l.name),
+  );
+  if (
+    display &&
+    scope.some(
+      (s) =>
+        /\b(?:your|existing|old|current|owned|retained|reused|client.supplied|owner.supplied)\b/.test(s) &&
+        /\b(?:tv|television|display|screen|\d+[ -]inch)\b/.test(s) &&
+        /\b(?:upstairs|downstairs|another floor|between floors)\b/.test(s),
+    ) &&
+    agreed(
+      /\b(?:move|moving|relocat\w*|carry|upstairs|downstairs)\b/,
+      /\b(?:move|carry|relocat\w*|protect)\b.{0,60}\b(?:upstairs|downstairs|another floor|between floors)\b/,
+      /\b(?:moving|move|carry|protect\w*|relocate)\b.{0,55}\b(?:tv|screen|display|television|feet off|protecting it)\b.{0,50}\b(?:upstairs|downstairs|another floor|between floors)\b/,
+    )
+  )
+    add(
+      'relocation',
+      'Protect and move an existing display between floors',
+      0.5,
+      'inter-floor handling beyond mounting and setup',
+      /\b(?:move|relocat\w*|moving|carrying)\b/i,
+    );
+  if (
+    display &&
+    /\b(?:computer|pc)\b/i.test(originalScope) &&
+    agreed(
+      /\b(?:switching|projector|computer setup)\b/,
+      /\b(?:return|restor\w*|switch)\b.{0,55}\b(?:projector|desktop speakers?|desk speakers?)\b/,
+      /\b(?:make sure|check|test|switch|restore)\b.{0,65}\b(?:back up on the projector|back to (?:the )?projector|projector and (?:desk|local) speakers?)\b/,
+    )
+  )
+    add(
+      'source-switching',
+      'Configure and test computer display and sound switching',
+      1,
+      'switching a retained computer between playback modes and restoring the original outputs. Cable routing excluded',
+      /\b(?:computer|pc|display switching|audio switching)\b/i,
+    );
+
+  if (
+    has(/\b(?:surround receiver|avr|subwoofer|theater speaker)\b/i) &&
+    agreed(
+      /\b(?:acoustic\w*|calibrat\w*|tun(?:e|ing)|sound measurements?)\b/,
+      /^(?=.{0,180}\b(?:seats?|seating|listening (?:positions?|area)|(?:front|first|back) row)\b).{0,130}\b(?:measure|calibrate|tune)\b.{0,70}\b(?:sound|audio|speakers?|subwoofers?|bass|(?:speaker|channel) (?:levels?|timing)|levels? (?:and|&) timing)\b/,
+      /\b(?:listen|tune|calibrate)\b.{0,50}\b(?:measurements?|seating|seats?|listening positions?)\b|\b(?:measure|calibrate|tune)\b.{0,45}\b(?:sound|audio|subwoofers?|bass|speaker levels?)\b/,
+    )
+  )
+    add(
+      'room-tuning',
+      'Measure and tune playback at the seats',
+      2,
+      'in-room measurements, adjustments and verification across the listening area beyond receiver setup',
+      /\b(?:acoustic\w*|calibrat\w*|room tuning)\b/i,
+    );
+
+  if (
+    network &&
+    agreed(
+      /\b(?:payment (?:network|traffic)|segmentation)\b/,
+      /\b(?:set up|configure|separate|isolate)\b.{0,95}\bpayment (?:traffic|network)\b/,
+      /\b(?:keep|put|isolate|separate)\b.{0,55}\bpayments?\b.{0,25}\b(?:separate|isolated|network)\b/,
+    )
+  )
+    add(
+      'segmentation',
+      'Separate payment network traffic',
+      1,
+      'a dedicated payment segment beyond ordinary staff and guest setup',
+      /\b(?:payment (?:network|traffic)|segmentation|vlans?)\b/i,
+    );
+  if (
+    network &&
+    agreed(
+      /\b(?:registers?|point of sale|pos)\b/,
+      /\b(?:check|test|verify)\b.{0,75}\b(?:registers?|point of sale|pos terminals?)\b/,
+      /\b(?:check|test|verify)\b.{0,40}\b(?:registers?|point of sale|pos terminals?)\b/,
+    )
+  )
+    add(
+      'pos',
+      'Test point-of-sale connectivity with staff',
+      0.75,
+      'an attended transition and connectivity test beyond network setup',
+      /\b(?:registers?|point of sale|pos)\b/i,
+    );
+
+  // An explanation of what a recorder can do is not training. An explicit
+  // request followed by a commitment may span several short speaker turns.
+  const exportTopic = /\b(?:clip export|training|saving clips?|export\w* (?:clips?|footage))\b/;
+  const clipHelp =
+    /\b(?:show|teach|train|demonstrate)\b.{0,85}\b(?:sav(?:e|ing)|export(?:ing)?|download(?:ing)?|tak(?:e|ing))\b.{0,35}\b(?:clip|footage|video)s?\b/;
+  const agreedDemo = (s: string, i: number) => {
+    if (!/\bwe(?: will|'ll) (?:walk you through (?:it|that)|do that (?:with you|on (?:both |your )*phones))\b/.test(s))
+      return false;
+    const recent = source.slice(Math.max(0, i - 6), i);
+    return (
+      recent.some((t) => /\b(?:save|export|download|take)\b.{0,55}\b(?:clips?|footage|video|off there)\b/.test(t)) &&
+      recent.some(
+        (t) => /\b(?:can|will|could) (?:you (?:show|teach)|i (?:take|save|export))\b/.test(t) && t.endsWith('?'),
+      ) &&
+      !recent.some((t) => declined.test(t) && exportTopic.test(t))
+    );
+  };
+  if (
+    has(/\b(?:nvr|network video recorder|unvr)\b/i) &&
+    confirmed(scope, clipHelp, exportTopic) &&
+    confirmed(source, clipHelp, exportTopic, agreedDemo)
+  )
+    add(
+      'camera-training',
+      'Practice finding and exporting footage',
+      0.5,
+      'guided clip retrieval and export beyond recorder setup and playback checks',
+      /\b(?:clip export|camera training|video training)\b/i,
+    );
+
+  if (
+    has(/\b(?:landscape speaker|outdoor speaker|outdoor audio|hardscape subwoofer)s?\b/i) &&
+    agreed(
+      /\b(?:grouping|walkthrough|sync\w*)\b/,
+      /\b(?:walk through|demonstrate|verify|show you how to)\b.{0,80}\bgroup(?:ing| rooms)\b.{0,65}\bvolume\b/,
+      /\b(?:music|audio|speakers?)\b.{0,60}\bsync\w*\b.{0,40}\bwalk\b/,
+    )
+  )
+    add(
+      'audio-walk',
+      'Walk the listening areas and check grouped playback',
+      0.5,
+      'an attended outdoor playback and synchronization test across zones',
+      /\b(?:audio walk|outdoor tuning|zone sync\w*)\b/i,
+    );
+
+  const practice =
+    /\b(?:training|practice|walkthrough|(?:show|guide) (?:us|staff|both)|teach\w*|demonstrat\w* (?:arming|disarming))\b/i;
+  const practiceScope =
+    /\b(?:(?:show|teach|train|guide) (?:both (?:home)?owners|staff|both of you)\b.{0,70}\b(?:arm(?:ing)?|disarm(?:ing)?|codes?)|(?:check|demonstrate|practice|explain)\b.{0,75}\b(?:stay and away|arming|disarming)\b.{0,65}\bwith (?:both (?:home)?owners|staff|you))\b/;
+  if (
+    alarm &&
+    agreed(
+      practice,
+      practiceScope,
+      /\b(?:have both of you do it|show you how to add (?:somebody|a user)|teach (?:both|staff)|practice (?:arming|disarming)|with you\b.{0,50}\bstay\b.{0,100}\barm away)\b/,
+    )
+  )
+    add(
+      'alarm-training',
+      'Practice alarm operation with users',
+      0.5,
+      'supervised user practice beyond panel programming and functional checks. Monitoring is separate',
+      practice,
+    );
+  if (
+    control &&
+    agreed(
+      practice,
+      /\b(?:walk|guide|take) (?:both owners|both of you|staff) through\b/,
+      /\b(?:go through it with you|go through it on your phones|(?:walk|guide) (?:you both|both owners) through)\b/,
+    )
+  )
+    add(
+      'control-training',
+      'Guide users through the integrated controls',
+      0.75,
+      'hands-on operation across systems beyond the standard closeout',
+      /\b(?:training|practice|walkthrough|user instruction)\b/i,
+    );
+
+  return services;
+}

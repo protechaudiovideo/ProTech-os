@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
+import { catalogUpc } from '../../server/proposals/consultations/openai-draft';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
 
@@ -30,6 +31,43 @@ function fixture(output: unknown = draft, first = [equipment], second = first) {
 }
 
 describe('ProTech Estimating', () => {
+  it('keeps verified products with a real barcode or public measurements, omitting numeric vendor identifiers', async () => {
+    const sku = '887276999203';
+    expect(catalogUpc(sku)).toBe(true);
+    expect(catalogUpc('887276999204')).toBe(false);
+    const projector = { ...equipment, name:'Laser projector 3,300 lumens', sku, model:'PX-300', category:'Projectors' };
+    const ups = {...equipment, name:'Rack UPS 1.44 kVA', id:'p2', model:'UPS-15', sku:'U-15', category:'Power'};
+    const privateInfo = {...ups, id:'p3', name:'Rack UPS 1.44 kVA Call 2223334545'};
+    const citation = 'Provide a laser projector and a rack UPS in the Studio.';
+    const options = fixture({ ...draft, items:[{...item,quantity:1,room:'Studio',system:'Video',citations:[citation]}]},
+      [projector,ups,privateInfo]);
+    options.transcript = citation;
+    const result = await estimateAI(options);
+    expect(result.plan.lines[0]?.sku).toBe(sku);
+    const body = String(options.fetch.mock.calls[0][1]?.body);
+    expect(body).not.toMatch(/887276999203|2223334545|PrivateVendor|38099|19040/);
+    const {products} = JSON.parse(JSON.parse(body).input);
+    expect(products).toEqual(expect.arrayContaining([expect.objectContaining({id:'p1',sku:'',model:'PX-300'}),
+      expect.objectContaining({id:'p2',name:ups.name})]));
+    expect(products).toHaveLength(2);
+  });
+
+  it.each([
+    ['Actually omit that television.',0],
+    ['Never mind.',0],
+    ['Please cancel it.',0],
+    ['Omit the TV in the garage.',1],
+    ['Omit the TV mount.',1],
+    ['Skip the speaker.',1],
+  ])('checks a direct uncited reversal without removing a different device or room — %s', async (later,expected) => {
+    const tv={...equipment, name:'LG 65-inch C6 television', manufacturer:'LG', sku:'OLED65C6PUA', model:'OLED65C6PUA',category:'TVs'};
+    const citation='Please supply the LG C6 television in the den.';
+    const options=fixture({...draft,items:[{...item,quantity:1,room:'Den',system:'Video',citations:[citation]}]},[tv]);
+    options.transcript=citation+'\n'+later;
+    const result=await estimateAI(options);
+    expect(result.plan.lines).toHaveLength(expected);
+    if (!expected) expect(result.plan.finished).toBe(false);
+  });
   it('connects split references with approved preferences and uses current local pricing', async () => {
     const options = fixture(draft, [equipment], [{ ...equipment, priceCents: 42000 }]);
     const { plan, evidence } = await estimateAI(options);
@@ -97,7 +135,7 @@ describe('ProTech Estimating', () => {
     const products = [touch, turret, tv];
     const empty = await estimateAI(fixture({ ...draft, items: [] }));
     const options = fixture({ ...draft, items: products.map((p, index) => ({
-      ...item, productId: p.id, quantity: 1, citations: [citations[index]],
+      ...item, productId: p.id, quantity: 1, room: 'Living room', citations: [citations[index]],
     })) }, products);
     options.transcript = citations.join(' ');
     const { plan } = await estimateAI(options, {

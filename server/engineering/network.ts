@@ -244,7 +244,7 @@ registerTool({
   strictInput: true,
   permitted: (p) => atLeast(p.access.proposals ?? 'none', 'edit') && hasScope(p, 'proposals', 'edit'),
   description:
-    'Read proposalId or simulate a private plan. Supply nodes with id, sku and optional parent ID, port on parent, uplink on child, feed, injector, cableMbps, trafficMbps, destination and requiredMbps. compareId compares switches. Optional power previews rack W, VA, amps and UPS minutes. Enter measuredWatts OR otherWatts plus poeEfficiency (%) with powerFactor (0.01–1). No input lists hardware and US UPS profiles. Local computation only. Requires proposals:write. Never changes quotes or orders.',
+    'Read proposalId or simulate a private plan. Consultation maps include confirmed LAN circuits. Check provisional rack port reservations and unknown device power separately in the design review before approval. Supply nodes with id, sku and optional parent ID, port on parent, uplink on child, feed, injector, cableMbps, trafficMbps, destination and requiredMbps. compareId compares switches. Optional power previews rack W, VA, amps and UPS minutes. Enter measuredWatts OR otherWatts plus poeEfficiency (%) with powerFactor (0.01–1). No input lists hardware and US UPS profiles. Local computation only. Requires proposals:write. Never changes quotes or orders.',
   input: {
     proposalId: key.optional(),
     plan: scenario.optional(),

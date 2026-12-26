@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { DraftPlan } from '@shared/schema/consultations';
+import type { DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { isLineIncluded } from '@shared/proposals/calc';
@@ -97,8 +97,31 @@ export async function latestMap(db: Db, id: string, rev?: number) {
   ).rows[0];
 }
 
-export function rebaseMap(base: NetworkPlan, previous?: Snapshot) {
+const wiredPrefix = 'drop-wired-';
+const generatedWire = (n: NetworkNode) => !n.lineId && n.sku === 'LAN' && /^drop-wired-[0-9a-f]{24}$/.test(n.id);
+const wiredId = (room: string, sku: string, name: string) =>
+  wiredPrefix + digest([room.slice(0, 100), sku.slice(0, 80), name.slice(0, 180)]).slice(0, 24);
+
+// Optional Ethernet clients are not permanent network products. Remove their
+// initial patch suggestion when a quote edit moves or replaces that equipment.
+function currentWires(nodes: NetworkNode[], lines: QuoteLine[]) {
+  return nodes.filter(n => {
+    if (!generatedWire(n)) return true;
+    const matches = lines.filter(l => l.kind === 'equipment' && isLineIncluded(l) &&
+      n.id === wiredId(l.location, l.sku, l.name));
+    return matches.length === 1 && matches[0].quantity === 1 && !networkCoverage(matches[0]);
+  });
+}
+
+export function rebaseMap(base: NetworkPlan, previous?: Snapshot, lines?: QuoteLine[]) {
   if (!previous) return { plan: base, stale: false, applied: false };
+  if (lines && previous.plan.nodes.some(generatedWire)) {
+    const nodes = currentWires(previous.plan.nodes, lines);
+    if (nodes.length !== previous.plan.nodes.length) {
+      const preserve = previous.applied || previous.stale;
+      previous = { ...previous, basis: '', plan: preserve ? previous.plan : { ...previous.plan, nodes } };
+    }
+  }
   if (previous.basis === digest(base)) return { plan: previous.plan, stale: previous.stale, applied: previous.applied };
   const prev = new Map(previous.plan.nodes.map((n) => [n.id, n]));
   const nodes = base.nodes.map((n) => {
@@ -126,8 +149,8 @@ export async function snapshotNetwork(
   if (!base.nodes.length && !previous && !initialDrops.getStore()?.length) return;
   const drops = initialDrops.getStore();
   const { plan, stale, applied } = drops
-    ? { plan: connectNetwork([...base.nodes, ...drops]), stale: false, applied: false }
-    : rebaseMap(base, previous);
+    ? { plan: connectNetwork([...base.nodes, ...currentWires(drops, lines)]), stale: false, applied: false }
+    : rebaseMap(base, previous, lines);
   const result = calculateNetwork(plan);
   await db.execute(sql`insert into core.network_plans (quote_id,revision,basis,plan,result,stale,applied)
     values (${quoteId},${revision},${digest(base)},${JSON.stringify(plan)}::jsonb,${JSON.stringify(result)}::jsonb,${stale},${applied})
@@ -161,16 +184,27 @@ export function networkTasks(snapshot?: Snapshot) {
 // Only the authenticated consultation writer can supply these initial drops.
 // They never enter client-visible descriptions or the public quote schema.
 export const initialDrops = new AsyncLocalStorage<NetworkNode[]>();
+// JSONB may reorder keys. Bind wire evidence to the fields, not their serialization order.
+export const routeDigest = (p: PrewireRoute) =>
+  digest([p.room, p.endpoint, p.status, p.locations, p.cablesPerLocation, p.path, p.evidence]);
 export function dataDrops(plan: DraftPlan) {
   const drops: NetworkNode[] = [];
+  const seen = new Set<string>();
   for (const p of plan.prewire ?? []) {
     if (p.status !== 'new' || p.endpoint !== 'data') continue;
+    const id = routeDigest(p);
+    if (seen.has(id)) continue;
+    seen.add(id);
     const place = p.room + ' ' + p.evidence;
     if (/\b(?:camera|doorbell|access point|ap)s?\b/i.test(place) && !/\b(?:extra|additional|spare)\b/i.test(place))
       continue;
+    if (/\b(?:hdmi|hdbaset|video extender)\b/i.test(p.evidence) &&
+      !/\b(?:ethernet|lan|network|data jack)\b/i.test(p.evidence)) continue;
+    if (/\btouch[ -]?screen\b/i.test(place) && !/\b(?:extra|additional|spare)\b/i.test(place) &&
+      plan.lines.some(l => l.room === p.room && /^C4-T[45]IW/i.test(l.sku) && l.quantity > 0 && networkCoverage(l))) continue;
     const dark =
-      /\b(?:dark|unused|spare|future|pre[ -]?wire only|unpatched)\b/i.test(place) ||
-      !/\b(?:active|live|jacks?|connect(?:ed)?|wall outlets?|desks?|televisions?|tv|computers?|office|workstations?)\b/i.test(
+      /\b(?:dark|unused|spare|future|pre[ -]?wire only|unpatched|leave (?:it |them )?disconnected|(?:don['’]t|do not|never) (?:connect|patch))\b/i.test(place) ||
+      !/\b(?:active|live|jacks?|connect(?:ed)?|wall outlets?|desks?|televisions?|tv|computers?|office|workstations?|registers?|point of sale|printers?)\b/i.test(
         place,
       );
     for (let i = 0; i < (p.locations ?? 0) * (p.cablesPerLocation ?? 1) && drops.length < maxNodes; i++)
@@ -181,6 +215,17 @@ export function dataDrops(plan: DraftPlan) {
         label: (dark ? 'Dark prewire ' : 'Data jack ') + (i + 1),
         dark,
       });
+  }
+  // Preserve only confirmed connections, never the sizing allowance for
+  // unconfirmed rack clients. Invalidate stale draft evidence on edits.
+  const routes = new Set((plan.prewire ?? []).filter(p => p.endpoint === 'display' && p.status === 'new').map(routeDigest));
+  const linked = new Set<string>();
+  for (const wire of plan.wiredEquipment ?? []) {
+    if (wire.routeDigest && !routes.has(wire.routeDigest)) continue;
+    const line = plan.lines.find(l => l.key === wire.lineKey && l.sku === wire.sku && l.room === wire.room);
+    if (!line || line.quantity !== 1 || networkCoverage(line) || linked.has(line.key) || drops.length >= maxNodes) continue;
+    linked.add(line.key);
+    drops.push({ id: wiredId(line.room, line.sku, line.name), sku: 'LAN', room: line.room, label: line.name.slice(0, 240) });
   }
   return drops;
 }

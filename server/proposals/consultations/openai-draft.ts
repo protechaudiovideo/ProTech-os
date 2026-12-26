@@ -71,6 +71,20 @@ type Row = {
 };
 export const identity = ({ id, name, manufacturer, sku, model, category }: Row) => ({ id, name, manufacturer, sku, model, category });
 
+/** A catalog UPC has its own field and check digit. Never apply this exception
+ * to speech, notes, product descriptions or an arbitrary string of digits.
+ * Send the separate public model identifier instead of this number. */
+export function catalogUpc(sku: string) {
+  return /^\d{12}$/.test(sku) &&
+    [...sku].reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
+}
+
+function specText(value: string) {
+  // A decimal measurement is not a price. Leave the original data unchanged.
+  return value.replace(/\b(\d{1,3}),(\d{3})(?=\s*(?:ft|feet|foot|lumens?|lm|watts?|w)\b)/ig, '$1$2')
+    .replace(/\b\d{1,3}\.\d{2,3}(?=\s*(?:kva|m|mm|cm|ft|inch(?:es)?|ghz|mhz)\b)/ig, 'measurement');
+}
+
 // Only the reviewed Proposals catalog is eligible. Linked core products must also be active.
 export async function catalog(db: Db, terms: string[], selected = false, estimating = false, exactSku = false) {
   if (!terms.length) return new Map<string, Row>();
@@ -90,6 +104,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
     !Object.entries(identity(p)).some(([field, value]) => {
       if (!estimating) return sensitive.test(value);
+      if (field === 'sku' && catalogUpc(value) && /[a-z]/i.test(p.model) && p.manufacturer.trim()) return false;
       // Numeric merchant alias for USW-Pro-XG-24. Allow it only in the local exact-SKU
       // calculation. Search results and all other identity fields retain the privacy filter.
       if (exactSku && !selected && field === 'sku' && value === '46324290879637' &&
@@ -99,7 +114,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
       // as usual and keep all transcript and model-facing filters unchanged.
       const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive')
         .replace(/\b(\d+),(\d{3})(?=\s*(?:w|watts?)\b)/ig, '$1$2') : value;
-      return sensitive.test(text.replace(/\b(\d+),(\d{3})(?=\s*(?:ft|feet|foot)\b)/ig, '$1$2'));
+      return sensitive.test(['model','name','sku'].includes(field) ? specText(text) : text);
     })).map(p => [p.id, p]));
 }
 

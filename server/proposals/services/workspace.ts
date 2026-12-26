@@ -218,6 +218,7 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
     case 'template.save': {
       const q = await requireQuote(env, cmd.quoteId);
       if (q.pendingProducts?.length) throw conflict('Resolve pending equipment before saving a reusable template.', 'pending_equipment');
+      if (q.lines.some(l => l.clientSupplied)) throw conflict('Remove client-supplied equipment before saving a reusable template.', 'client_supplied');
       const { content } = validateContentOrThrow(contentOf(q));
       const json = JSON.stringify(structuredClone(content));
       if (cmd.templateId) {

@@ -19,11 +19,12 @@ import { registerJob } from '../../platform/jobs';
 import { postInboxItem } from '../../inbox/store';
 import { customerView, guessCustomer } from './customer';
 import { DrafterError, mapClaudeError, runDrafter, sdkClaude, type DrafterClaude, type DrafterLimits } from './drafter';
-import { materializeDraft } from './materialize';
+import { materializeDraft, MaterializeError } from './materialize';
 import { draftEffort, draftModel, resolveKey } from './settings';
 import { TranscriptionError, transcribeWithDeepgram, type FetchLike } from './transcribe';
 
 import { estimate } from './estimate';
+import { quoteWithdrawalReason } from './quote-withdrawal';
 import { claimEstimate, finishEstimate } from './estimate-store';
 import { consultationVisit, corroborates, matchVisit } from './estimate-match';
 import { os } from '../os/context';
@@ -32,6 +33,8 @@ export const LEASE_MS = 6 * 60_000;
 /** How long one consultation may be worked on in one go (a Vercel function lives 300 seconds). */
 export const WORK_BUDGET_MS = 270_000;
 export const MAX_AUTO_ATTEMPTS = 3;
+const transcriptText = (c: Pick<Consultation, 'transcript' | 'segments'>) =>
+  c.transcript?.trim() || c.segments.map(s => s.text).join('\n');
 const REQUESTED = 'Preparing the requested estimate.';
 const QUEUED = ['received', 'transcribing', 'drafting'] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -146,7 +149,10 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
   };
   try {
     // 1. Transcript.
-    if (!c.draft && !c.transcript?.trim() && !c.segments.length) {
+    const transcribing = !c.draft && !c.transcript?.trim() && !c.segments.length;
+    if (transcribing) {
+      const withdrawn = quoteWithdrawalReason('', c.operatorNotes);
+      if (withdrawn) return await needsPerson(withdrawn);
       if (!c.audioUrl && !c.audioFileKey) return await needsPerson('No transcript or recording yet. Paste the transcript or upload the recording.');
       const key = await resolveKey(db, 'deepgram');
       if (!key) return await needsPerson('There is a recording but no transcript, and no Deepgram key is set (Admin → Integrations → Plaud recorder). Paste the transcript or add the key, then Retry.');
@@ -162,11 +168,6 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
         const t = await transcribeWithDeepgram(deps.fetch, key, source, Math.min(240_000, deadline - Date.now() - 20_000));
         await finishRun(db, run.id, { status: 'ok', startedAt: run.startedAt });
         c = await update(db, c.id, owner, { transcript: t.transcript, segments: t.segments, durationSeconds: c.durationSeconds ?? t.durationSeconds });
-        if ((anthropicEnabled() || (eligibleRecording(c) && (requested || c.source === 'plaud' || c.source === 'zapier') && await salesKey(db))) && deadline - Date.now() < 150_000) {
-          // Not enough time left to draft well: the next run drafts (this does not count as a failed try).
-          await release(db, c.id, owner, { status: 'received', statusReason: requested ? REQUESTED : 'Transcribed; drafting next.', attempts: Math.max(0, c.attempts - 1) });
-          return { status: 'received', reason: 'Transcribed; drafting next.' };
-        }
       } catch (e) {
         await finishRun(db, run.id, { status: 'failed', error: plainError(e), startedAt: run.startedAt });
         if (e instanceof TranscriptionError) return await fail(e.message, e.retryable);
@@ -174,10 +175,23 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
       }
     }
 
+    // A manual retry or a saved draft must not bypass a withdrawn request.
+    // Leave any existing draft, customer, opportunity and quote untouched.
+    const transcript = transcriptText(c);
+    const withdrawn = quoteWithdrawalReason(transcript, c.operatorNotes);
+    if (withdrawn) return await needsPerson(withdrawn);
+
+    if (transcribing && deadline - Date.now() < 150_000 &&
+        (anthropicEnabled() || (eligibleRecording(c) && (requested || c.source === 'plaud' || c.source === 'zapier') && await salesKey(db)))) {
+      // The next run drafts from the saved transcript. This is not a failed try.
+      await release(db, c.id, owner, { status: 'received', statusReason: requested ? REQUESTED : 'Transcribed; drafting next.', attempts: Math.max(0, c.attempts - 1) });
+      return { status: 'received', reason: 'Transcribed; drafting next.' };
+    }
+
     // Only a proposal editor can restart an explicitly notes-only visit.
     // Preserve the transcript and avoid paid design, client creation and a duplicate quote.
     if (!requested && !c.draft && (c.source === 'plaud' || c.source === 'zapier') &&
-        selectStandards(c.transcript?.trim() || c.segments.map(s => s.text).join('\n')).hold) {
+        selectStandards(transcript).hold) {
       return await needsPerson('The recording suggests notes or design only. Confirm the visit purpose before requesting a proposal.');
     }
 
@@ -202,7 +216,6 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
           await os();
           claim=await claimEstimate(db,'native',c.id,run.id);
           if(!claim)throw new OpenAIDraftError('An estimate is already running.');
-          const transcript=c.transcript?.trim() || c.segments.map(s=>s.text).join('\n');
           // Staff clarifications are project evidence, never identity evidence, a pricing
           // rule or a modification to the saved Plaud transcript.
           const scope = c.operatorNotes?.trim()
@@ -291,6 +304,7 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
     return { status: 'draft_ready', reason };
   } catch (e) {
     if (e instanceof LeaseLost) return { status: c.status, reason: 'Another worker took over.' };
+    if (e instanceof MaterializeError) return needsPerson(e.message);
     console.error('Consultation processing failed', c.id, plainError(e));
     return fail(`Something went wrong: ${plainError(e)}`, true);
   }
@@ -336,10 +350,19 @@ registerJob({
 export async function requeue(db: Db, id: string, opts: { redraft?: boolean; requested?: boolean; notes?: string | null } = {}) {
   const patch: Partial<typeof consultations.$inferInsert> = { status: 'received', statusReason: null, attempts: 0, updatedAt: new Date() };
   if (opts.requested) patch.statusReason = REQUESTED;
-  if (opts.redraft) patch.draft = null;
   if (opts.notes !== undefined) patch.operatorNotes = opts.notes?.trim() ? opts.notes.trim() : null;
-  const [row] = await db.update(consultations).set(patch).where(and(eq(consultations.id, id), or(isNull(consultations.leaseUntil), lt(consultations.leaseUntil, new Date()))!)).returning();
-  return row ?? null;
+  const available = and(eq(consultations.id, id), or(isNull(consultations.leaseUntil), lt(consultations.leaseUntil, new Date())));
+  return db.transaction(async tx => {
+    if (opts.redraft) {
+      // Check the same evidence the worker will see before discarding a prior draft.
+      const [before] = await tx.select().from(consultations).where(available).for('update');
+      if (!before) return null;
+      const notes = opts.notes === undefined ? before.operatorNotes : patch.operatorNotes;
+      if (!quoteWithdrawalReason(transcriptText(before), notes)) patch.draft = null;
+    }
+    const [row] = await tx.update(consultations).set(patch).where(available).returning();
+    return row ?? null;
+  });
 }
 
 /**

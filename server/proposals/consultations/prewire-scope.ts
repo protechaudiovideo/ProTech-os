@@ -114,11 +114,27 @@ export function reconcileWiringScope(
     .filter((s) => !s.startsWith(limitPrefix))
     .join('\n')
     .trim();
-  const promised = (s: string) => pullPromise.test(s) && !retained.test(s);
+  // Future equipment can still carry a current promise to prewire for it.
+  const promised = (s: string) => {
+    const work = s
+      .replace(/\bfor (?:a |the |your )?future\b/gi, 'for')
+      .replace(/\bin[ -]wall hdmi\b/gi, 'cable')
+      .replace(/\b(?:speaker|alarm|network|data) wires?\b/gi, 'wiring');
+    return pullPromise.test(work) && !retained.test(work);
+  };
   // A real allowance still cannot support a larger explicit count in the generated copy.
   const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
-  const spokenRuns =
-    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) (?:new |dedicated |network |data |ethernet |cat ?[56]a? )*(?:cables?|drops?|runs?|home ?runs?)\b/gi;
+  const amount = '(\\d+|' + words.slice(1).join('|') + ')';
+  const spokenRuns = new RegExp(
+    '\\b' +
+      amount +
+      ' (?:new |dedicated |speaker |alarm |network |data |ethernet )*(?:cables?|wires?|drops?|runs?|home ?runs?)\\b' +
+      '(?: (?:to |for |at )?(?:each|every) (?:of )?(?:the )?' +
+      amount +
+      '\\b)?',
+    'gi',
+  );
+  const count = (s: string) => Number(s) || words.indexOf(s.toLowerCase());
   const strip = (s: string, maximum: number) =>
     s
       .split(/(?<=[.!?])(?=\s)|(?=\n)/)
@@ -128,7 +144,7 @@ export function reconcileWiringScope(
           maximum &&
           !Array.from(
             sentence.replace(/\bcat(?:egory)?\s*[- ]?(?:six|6|5)a?\b/gi, 'ethernet').matchAll(spokenRuns),
-          ).some((m) => (Number(m[1]) || words.indexOf(m[1].toLowerCase())) > maximum)
+          ).some((m) => count(m[1]) * (m[2] ? count(m[2]) : 1) > maximum)
         )
           return true;
         ask(unpriced);

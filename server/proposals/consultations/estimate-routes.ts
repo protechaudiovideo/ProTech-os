@@ -13,7 +13,10 @@ import { getBusinessRule } from '../../rules/store';
 import { designSkus } from './design';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
+import { sql } from 'drizzle-orm';
+import { PROTECH_TENANT } from '../services/tenants';
 import { atLeast } from '@shared/modules';
+import { PLAN_TIERS } from '@shared/service';
 import type { EstimateReport } from '@shared/estimating';
 import { consultationForQuote, getConsultationRow } from './views';
 import { transcriptFromSegments } from './intake';
@@ -27,6 +30,7 @@ import { getTranscriptRow } from '../services/transcripts';
 import { guessCustomer } from './customer';
 import { salesKey } from './settings';
 import { estimate, attachComparison } from './estimate';
+import { quoteWithdrawalReason } from './quote-withdrawal';
 import { designStandards } from './standards-library';
 import { listEstimates, latestEstimate, claimEstimate, finishEstimate } from './estimate-store';
 import { consultationVisit, corroborates, matchVisit, recordingTime } from './estimate-match';
@@ -55,6 +59,20 @@ const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 const calibrationAdmin: NonNullable<ToolDef['permitted']> = p =>
   p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage');
 
+// A retry of an existing request can still read the saved result. Never
+// advance a withdrawn recording to a new claim, even for a calculator update.
+async function priorWithdrawnRun(db: Db, transcript: string, key: string, requestId: string, admin: boolean) {
+  const reason = quoteWithdrawalReason(transcript);
+  if (!reason) return null;
+  const [previous] = (await db.execute(sql`select id from proposals.estimate_runs
+    where tenant_id=${PROTECH_TENANT} and kind='studio' and source_id=${key} and request_id=${requestId}::uuid`)).rows;
+  if (previous) {
+    const run = await latestEstimate(db, 'studio', key, admin);
+    if (run?.id === previous.id) return run;
+  }
+  throw badRequest(reason, 'quote_withdrawn');
+}
+
 async function runBlindEstimate(
   db: Db,
   req: Request,
@@ -67,6 +85,8 @@ async function runBlindEstimate(
   // prefix for the shared paid-run lock and cost accounting, but do not expose
   // sandbox snapshots through historical blind or live estimate lookups.
   const key = inputs.sandboxId ? 'blind:sandbox:' + inputs.sandboxId : 'blind:' + digest;
+  const previous = await priorWithdrawnRun(db, transcript, key, requestId, true);
+  if (previous) return { digest, run: previous };
   await rateLimit(db, 'estimate:' + currentPrincipal(req).userId, 6, 60000);
   const apiKey = await salesKey(db);
   if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
@@ -128,7 +148,7 @@ registerTool({
   access: 'write',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Use this for estimator tests and replays instead of consultations_draft. Admin and Proposals manage required. By default checks readiness only, free. With express paid approval and confirmPaid:true, runs the saved transcript and optional recorder summary through blind estimation. No customer, live opportunity, quote, version, Inbox item, order, send or catalog edits. Only an isolated test report, usage and audit are stored. Poll proposals_sandbox_result with sandboxId.',
+  description: 'Use this for estimator tests and replays instead of consultations_draft. Admin and Proposals manage required. By default checks readiness only, free. An explicitly withdrawn quote returns status withdrawn without a paid run. With express paid approval and confirmPaid:true, runs the saved transcript and optional recorder summary through blind estimation. No customer, live opportunity, quote, version, Inbox item, order, send or catalog edits. Only an isolated test report, usage and audit are stored. Poll proposals_sandbox_result with sandboxId.',
   input: {
     consultationId: z.string().uuid(),
     requestId: z.string().uuid().describe('Reuse on retries. A new UUID starts a separate test if paid approval is confirmed.'),
@@ -142,6 +162,8 @@ registerTool({
     const transcript = recording?.transcript?.trim() || transcriptFromSegments(recording?.segments ?? []);
     if (transcript.length < 30) throw badRequest('Choose a saved consultation with a complete transcript.');
     const recorderSummary = recording?.summary?.trim() || null;
+    const reason = quoteWithdrawalReason(transcript);
+    if (reason) return { sandboxId, status: 'withdrawn', reason, paidRunStarted: false };
     if (!confirmPaid) {
       return {
         sandboxId,
@@ -174,7 +196,7 @@ registerTool({
   access: 'write',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Start a paid private estimate preview only with explicit approval. Uses the saved full transcript and PLAUD summary from a consultation. Requires an administrator with Proposals management access. Does not create a proposal, alter the consultation or contact the client. Returns a digest to poll with proposals_blind_result.',
+  description: 'Start a paid private estimate preview only with explicit approval. Uses the saved full transcript and PLAUD summary from a consultation. Requires an administrator with Proposals management access. Does not create a proposal, alter the consultation or contact the client. Explicitly withdrawn quotes are blocked before a paid run. Otherwise returns a digest to poll with proposals_blind_result.',
   input: {
     consultationId: z.string().uuid(),
     requestId: z.string().uuid().describe('Reuse the same UUID when retrying this request.'),
@@ -286,7 +308,16 @@ const count = (v: unknown) => Array.isArray(v) ? v.length : null;
 function reportSummary(report: EstimateReport) {
   const c = report.completeness;
   const w = c?.wiring;
+  const terms = report.commercial;
   return {
+    commercial: terms ? {
+      construction: terms.construction === 'existing' || terms.construction === 'new_construction' ? terms.construction : null,
+      scheduleBps: Array.isArray(terms.scheduleBps) ? terms.scheduleBps.map(numeric) : null,
+      support: Array.isArray(terms.support) ? terms.support.filter(p => PLAN_TIERS.some(t => t.key === p?.tier))
+        .map(p => ({ tier: p.tier, annualCents: numeric(p.annualCents), recommended: p.recommended === true })) : null,
+      monitoringOffer: ['intrusion','intrusion_fire','none'].includes(terms.monitoringOffer) ? terms.monitoringOffer : null,
+      monitoringMonthlyCents: numeric(terms.monitoringMonthlyCents),
+    } : null,
     sourceCounts: report.sourceCounts ? {
       transcriptExcerpts: numeric(report.sourceCounts.transcriptExcerpts),
       recorderSummaryExcerpts: numeric(report.sourceCounts.recorderSummaryExcerpts),
@@ -306,6 +337,7 @@ function reportSummary(report: EstimateReport) {
     equipmentCents: numeric(report.equipmentCents), laborCents: numeric(report.laborCents),
     feesCents: numeric(report.feesCents), taxCents: numeric(report.taxCents), taxPercent: numeric(report.taxPercent),
     itemCount: count(report.items), openQuestions: count(report.questions), engineeringFindings: count(report.engineering?.findings),
+    ownerConfirmations: count(report.confirmations), fullReviewCount: count(report.technicalReview),
     criticalGaps: Array.isArray(report.gaps) ? report.gaps.filter(g => g?.critical === true).length : null,
     completeness: c ? {
       status: c.status === 'incomplete' || c.status === 'review' ? c.status : null,
@@ -322,7 +354,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read changed calculator names and the latest stored design review counts, sell totals, labor hours, wiring and provisional run counts, design standards topics, catalog correction activity and prior totals. For native, use the consultation id. For studio, use the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read changed calculators, stored review counts, sell totals, labor, wiring, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);
@@ -395,6 +427,11 @@ export function estimateRoutes(r: Router, db: Db) {
       const recording = await getTranscriptRow(ctx, tenantId, id);
       if (!['plaud-export', 'plaud-mcp'].includes(recording.source_kind))
         throw badRequest('Choose an imported PLAUD transcript.');
+      const previous = await priorWithdrawnRun(db, recording.transcript, id, b.requestId, user.isAdmin);
+      if (previous) {
+        res.json({ run: previous });
+        return;
+      }
       const apiKey = await salesKey(db);
       if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
       const claim = await claimEstimate(db, 'studio', id, b.requestId);

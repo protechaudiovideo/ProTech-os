@@ -162,8 +162,9 @@ export async function handOffProject(
       }
       // Client-supplied hardware is still needed for installation and rack
       // planning, but it must never become a shortage. A zero price alone
-      // cannot establish ownership. Require an explicit catalog designation.
-      const ids = [...new Set(equipment.flatMap(l => l.productId && !l.priceCents && !l.costCents ? [l.productId] : []))];
+      // cannot establish ownership. Keep line-specific ownership out of the
+      // catalog set so another unit of the same model can still be ordered.
+      const ids = [...new Set(equipment.flatMap(l => l.productId && !l.clientSupplied && !l.priceCents && !l.costCents ? [l.productId] : []))];
       const clientItems = new Set(ids.length ? (await t.execute<{ id: string }>(sql`
         select id from proposals.products where tenant_id = ${tenantId} and supplier = ${CLIENT_SUPPLIED}
         and id in (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
@@ -182,7 +183,7 @@ export async function handOffProject(
         brand: l.manufacturer || null,
         category: l.category || null,
         modelPartSku: l.sku || l.model || null,
-        ...(l.productId && clientItems.has(l.productId) && !l.priceCents && !l.costCents
+        ...(l.productId && (l.clientSupplied === true || clientItems.has(l.productId)) && l.priceCents === 0 && l.costCents === 0
           ? { whoSuppliesItem: 'Client', lastUpdatedStatus1: 'Client Supplied', inBinReady: 'N/A' } : {}),
         costPerUnit: (l.costCents / 100).toFixed(2),
         comments: `From proposal ${label}`,

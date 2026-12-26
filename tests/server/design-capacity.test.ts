@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { splitQuoteAssumptions } from '@shared/proposals/proposal-text';
 import { rackCapacity, switchCapacity } from '../../server/proposals/consultations/design-capacity';
 
 const item = (sku: string, quantity = 1) => ({ sku, quantity });
@@ -57,6 +58,42 @@ describe('copper and PoE sizing', () => {
     const unknown = switchCapacity([item('UVC-unlisted'), item('UVC-G6-Entry')]);
     expect(unknown).toMatchObject({ sku: null, ports: 3, poePorts: 2, poeWatts: 16 });
     expect(unknown.issues).toEqual(['Missing PoE specification for UVC-UNLISTED.']);
+  });
+  it('reserves a powered in-wall panel without inventing a rating or certifying the requested switch', () => {
+    const lines = [
+      item('AN-520-AP-I', 4), item('AN-520-AP-O'), item('C4-T5IW8-WH'), item('C4-T5IW8-BACKBOX'),
+      item('C4-CORE3'), item('WB-800-IPVM-12'),
+    ];
+    const options = { requested: twentyFour, catalog: [item(twentyFour)], extraDrops: 6, rackLinks: 3 };
+    const demand = switchCapacity(lines, options);
+    expect(demand).toMatchObject({
+      sku: null, reviewSku: twentyFour, ports: 18, poePorts: 6, poeWatts: 76.4, budgetWatts: 91.68,
+      issues: ['Missing PoE specification for C4-T5IW8-WH.'],
+    });
+    expect(demand.summary).toContain('18/24 ports (6 PoE, 5 LAN, 6 extra drops, 1 uplink)');
+    const note = '• Network · Bring your login to the walkthrough.';
+    expect(splitQuoteAssumptions('• ' + demand.summary + '\n' + note)).toEqual({
+      engineering: ['• ' + demand.summary], customer: note,
+    });
+    const over = switchCapacity(lines, { ...options, extraDrops: 7 });
+    expect(over.reviewSku).toBeUndefined();
+    expect(over.issues.join(' ')).toContain('allows 18');
+    expect(switchCapacity(lines, { ...options, requested: '24 ports' }).reviewSku).toBeUndefined();
+    expect(switchCapacity(lines, { ...options, catalog: [] }).reviewSku).toBeUndefined();
+    expect(switchCapacity([item('UVC-unlisted')], options).reviewSku).toBeUndefined();
+    expect(switchCapacity([...lines, item('UVC-unlisted')], { ...options, extraDrops: 6 }).reviewSku).toBeUndefined();
+  });
+  it('counts management LANs once and requires both to move before the 24-port commercial plan fits', () => {
+    const options = {
+      requested: 'USW-PRO-MAX-24-POE (400W)', brand: 'UniFi' as const, extraDrops: 5, wattBox: true,
+    };
+    const lines = [item('UDM-Pro'), item('UNVR'), item('U7-PRO', 3), item('UVC-G6-Turret-W', 7), item('UVC-G6-Entry')];
+    const managed = [...lines, item('UPS 2U'), item('WB-800-IPVM-6')];
+    expect(switchCapacity(managed, options)).toMatchObject({
+      sku: null, ports: 20, poePorts: 11, poeWatts: 166.5, budgetWatts: 199.8,
+    });
+    expect(switchCapacity(lines, options)).toMatchObject({ sku: null, ports: 19 });
+    expect(switchCapacity(lines, { ...options, wattBox: false })).toMatchObject({ ports: 18, issues: [] });
   });
 });
 

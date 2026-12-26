@@ -46,6 +46,17 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     values('testap','protech','Araknis Indoor Access Point','Araknis','AN-520-AP-I','an520api','verified','araknis access point indoor',12345,47500,0.5,'2026','2026')`);
   const external = vi.fn(async () => { throw new Error('No external work'); });
   vi.stubGlobal('fetch', external);
+  const withdrawn = {
+    ...input, transcript: transcript + '\nOwner: Cancel the whole quote request. I still like the indoor units.',
+    recorderSummary: 'The owner wants the quote after all. Please prepare the quote.',
+  };
+  for (const attempt of [withdrawn, { ...withdrawn, readings:[JSON.stringify(reading)] }]) {
+    expect((await call(attempt).expect(200)).body.result).toEqual({
+      synthetic:true, status:'withdrawn', reason:expect.stringMatching(/withdrawn/i), paidRunStarted:false, saved:false,
+    });
+  }
+  const resumed = { ...withdrawn, transcript:withdrawn.transcript + '\nOwner: Please reinstate the quote.' };
+  expect((await call(resumed).expect(200)).body.result.status).toBe('reading_required');
   const start = (await call(input).expect(200)).body.result;
   expect(start).toMatchObject({ status:'reading_required', pass:1, paidRunStarted:false, saved:false });
   const prompt = JSON.parse(start.request.input);

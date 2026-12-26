@@ -3,22 +3,25 @@ import type { PrewireRoute } from '@shared/schema/consultations';
 
 // Every key is required by the Responses API, including unknown counts.
 const count = z.number().int().min(1).max(999).nullable();
-export const prewireRoutes = z
-  .array(
-    z.strictObject({
-      room: z.string().trim().min(1).max(100),
-      endpoint: z.enum(['ap', 'camera', 'display', 'touchscreen', 'speaker', 'data', 'other']),
-      status: z.enum(['new', 'reuse', 'others', 'unknown']),
-      locations: count,
-      cablesPerLocation: count,
-      path: z.string().trim().max(80),
-      access: z.enum(['open', 'attic', 'basement', 'finished', 'blocked', 'unknown']),
-      transition: z.boolean(),
-      cuts: z.boolean(),
-      evidence: z.string().trim().min(1).max(400),
-    }),
-  )
-  .max(60);
+const routeSchema = z.strictObject({
+  room: z.string().trim().min(1).max(100),
+  endpoint: z.enum(['ap', 'camera', 'display', 'touchscreen', 'speaker', 'data', 'other']),
+  status: z.enum(['new', 'reuse', 'others', 'unknown']),
+  locations: count,
+  cablesPerLocation: count,
+  path: z.string().trim().max(80),
+  access: z.enum(['open', 'attic', 'basement', 'finished', 'blocked', 'unknown']),
+  transition: z.boolean(),
+  cuts: z.boolean(),
+  evidence: z.string().trim().min(1).max(400),
+});
+const cites = z.array(z.int().min(1)).max(12);
+export const providerPrewireRoutes = z.array(routeSchema.extend({ cites })).max(60);
+// Prior readings have a single excerpt. Sentence numbers are verification
+// inputs only and never become quantities or part of the saved proposal.
+export const prewireRoutes = z.array(routeSchema.extend({ cites: cites.optional() })).max(60);
+type Reading = PrewireRoute & { cites?: number[] };
+type WireRequirement = { role: string; room: string; state: string; quantity: number | null; cites: number[] };
 
 const numbers = [
   'zero',
@@ -37,12 +40,16 @@ const numbers = [
 ];
 const cable =
   /(?:cat(?:egory)?\s*[- ]?(?:[5-8][ea]?|six)|ethernet|data|network|speaker|coax|hdmi|low.voltage|structured)/.source;
+const gauge = /(?:(?:12|14|16|18|20|22)[/-][24]|(?:twelve|fourteen|sixteen|eighteen|twenty(?: two)?) (?:two|four))/
+  .source;
 const cables =
   '(?:' +
   cable +
-  '\\s+){0,2}(?:drops?|runs?|wires?|cables?|lines?|cat(?:egory)?\\s*[- ]?(?:[5-8][ea]?|six)|ethernet|coax|hdmi)';
+  '\\s+){0,2}(?:drops?|(?:home ?)?runs?|wires?|cables?|lines?|cat(?:egory)?\\s*[- ]?(?:[5-8][ea]?|six(?:es)?)|ethernet|coax|hdmi|' +
+  gauge +
+  ')';
 const endpoints =
-  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?|jacks?|ports?|endpoints?)/
+  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?|jacks?|ports?|endpoints?|desks?|registers?|workstations?|consoles?|plates?|spots?|openings?)/
     .source;
 
 // A count must describe a device or cable, never a floor number, product model or length.
@@ -64,7 +71,7 @@ function supported(n: number, quote: string, kind: 'locations' | 'single' | 'eac
 }
 
 const access: Record<PrewireRoute['access'], RegExp> = {
-  open: /\b(?:open (?:studs|walls|framing)|new (?:build|construction)|before drywall|pre[ -]?drywall)\b/i,
+  open: /\b(?:open (?:studs|walls|framing)|new (?:build|construction)|before (?:the )?(?:drywall|insulation)|pre[ -]?drywall|while (?:it['’]s|the walls are|the framing is) open)\b/i,
   attic: /\battic\b/i,
   basement: /\b(?:basement|crawl ?space)\b/i,
   finished: /\b(?:finished|retrofit|existing (?:house|home)|plaster|drywall)\b/i,
@@ -82,16 +89,20 @@ const newWork =
   /\b(?:pull(?:ing)?|run(?:ning)?|fish(?:ing)?|rout(?:e|ing)|pre[ -]?wir\w*|install|add)\b|\bnew (?:\w+ ){0,3}(?:drops?|cables?|wires?|wiring|runs?)\b/i;
 const uncertainWork =
   /\?|\b(?:may|would|should|can we|can you|not going to|not to|if needed|probably|possibly|eventually|instead of|potentially|not now|in the future|unsure|might|already|there (?:is|was|are|were))\b/i;
-const shared = /\b(?:together|bundled?|share[ds]?|sharing|same (?:route|path|pull|chase|conduit|riser))\b/i;
+const shared =
+  /\b(?:together|bundled?|share[ds]?|sharing|same (?:route|path|pull|chase|conduit|riser)|pull (?:both|them) at once)\b/i;
+const commonDestination =
+  /\b(?:to|at|on|behind|into) (?:a |that |the |this )?(?:same|single|one) (?:wall |network |data )?(?:plate|box|outlet|spot|location|destination|position)\b/i;
+const pairedPull = /\b(?:pull|run|fish) (?:both|(?:those|these|the) (?:two|2))\b/i;
 const question = 'Confirm wiring routes, new cable counts and access conditions against the consultation.';
 
 const quantity = '(\\d{1,3}|' + numbers.slice(1).join('|') + '|a|an|single)';
 const cableCount = new RegExp(
-  '(?<!cat )(?<!category )\\b' + quantity + '\\s+(?:new |extra |dedicated )*(' + cables + ')\\b',
+  '(?<!cat )(?<!category )(?<!\\d[/-])\\b' + quantity + '\\s+(?:new |extra |dedicated |separate )*(' + cables + ')\\b',
   'gi',
 );
 const destination = new RegExp(
-  '\\b(?:to|for|at) (?:the|one|a|an) (?:new |ceiling |in.wall )?(' + endpoints + ')\\b',
+  '\\b(?:to|for|at|behind|out of) (?:the|this|that|one|a|an) (?:same |new |ceiling |in.wall )?(' + endpoints + ')\\b',
   'i',
 );
 const eachCount = new RegExp(
@@ -114,6 +125,7 @@ function fillCounts(route: PrewireRoute, text: string) {
     return;
   const total = countValue(raw);
   const each = eachCount.exec(text);
+  if (each && /^0/.test(each[1])) return;
   const dest = destination.exec(text)?.[1];
   if (each && supported(total, text, 'each')) {
     route.locations ??= countValue(each[1]);
@@ -127,31 +139,614 @@ function fillCounts(route: PrewireRoute, text: string) {
   }
 }
 
+// A quote may cross sentence boundaries. Require an exact contiguous match,
+// including punctuation. Keep the surrounding clause for negation and trade
+// checks. Supplemental citations are context, never a replacement for a quote.
+function locate(quote: string, transcript: string[], cites: number[]) {
+  const indices = cites.length ? [...new Set([...cites.map((n) => n - 1), ...transcript.keys()])] : transcript.keys();
+  for (const index of indices) {
+    let source = transcript[index];
+    if (!source || !source.includes(quote.split(' ')[0])) continue;
+    for (let end = index; end < transcript.length; end++) {
+      const i = source.indexOf(quote);
+      if (
+        i >= 0 &&
+        i < transcript[index].length &&
+        !/[a-z0-9]/i.test(source[i - 1] ?? '') &&
+        !/[a-z0-9]/i.test(source[i + quote.length] ?? '')
+      )
+        return { index, end, source };
+      if (end + 1 === transcript.length || source.length > transcript[index].length + quote.length) break;
+      source += ' ' + transcript[end + 1];
+    }
+  }
+}
+
+const speech = (s: string) =>
+  /^(?:builder|contractor|electrician|owner|client|customer|homeowner):/i.test(s)
+    ? s
+    : s.replace(/^[A-Z][\p{L}'’-]{1,24}:\s+/u, '');
+const familiar =
+  /\b(?:we|you|they)(?:['’]ve| have)? (?:already )?(?:got|have) (?:that |one |a |the |network |data )*(?:jacks?|cables?|cat ?(?:six|6)|ethernet|hdmi)\b|\b(?:wire|cable|drop)s?(?:['’]s| is| are)? (?:all |already )?(?:there|in place)\b|\b(?:use|using) (?:your (?:wire|cable|cord)|those|these|both|them)\b/i;
+const existingRoute = /\b(?:reuse|reusing|existing|present|already|pre[ -]?wired|keep)\b/i;
+const pastJob =
+  /\b(?:had|previous(?:ly)?|used to|last (?:job|project|house|home|building)|old (?:house|home|building)|prior (?:job|project|house|home|building))\b/i;
+const delegatedRoute =
+  /\b(?:by others|through (?:the |our )?(?:blind|shade|lighting|alarm|cable) (?:company|contractor)|they(?:['’]re| are) (?:wiring|running|pulling)|have them (?:bring|run|pull) their (?:own )?(?:service|line|wire)|their (?:service|line)['’]s coming)\b/i;
+const withdrawal =
+  /\b(?:cancel|skip|omit|drop|forget|exclude|defer|remove|no (?:more |new )?|don['’]t (?:run|pull|wire)|do not (?:run|pull|wire))\s*(?:the |any |all |these |those |that |this |new |more |additional |data |network |speaker |camera |ap |access point |cat ?(?:6|six) )*(?:wire|wiring|cable|cabling|pull|drop|run)s?\b/i;
+const affirmative =
+  /\b(?:let['’]s (?:do|put|run|pull|add|make)|go ahead (?:and |with )?(?:just )?(?:run|pull|wire|add)|(?:yes|yeah|okay|great)[, ]+(?:do|add|put|run|pull)|(?:we|i)(?:['’]ll| will|['’]m going to|['’]re going to) (?:put|run|pull|get|do|leave|go)|i['’]d like one|do that|just the (?:ceiling|wall) spot)\b/i;
+const deferred =
+  /\b(?:later|next (?:month|year|phase|season)|phase (?:two|2)|defer(?:red)?|another time|not (?:now|yet|this time)|hold off|put off)\b/i;
+const networkWords =
+  /\b(?:cat(?:egory)?[ -]?(?:six(?:es)?|[5-8][ae]?)|ethernet|network (?:wire|jack|plug|cable)|data (?:jack|drop)|hard ?line|wi-?fi wire)\b/i;
+const destinations =
+  /\b(?:desks?|registers?|computers?|printers?|workstations?|panels?|tvs?|consoles?|screens?|projectors?|plates?|openings?|cameras?|beams?|landing|door(?:bells?)?|access points?|wi-?fi|processor|closet|shelf|ceiling|wall)\b/i;
+const sameRoom = (a: string, b: string) => a.toLowerCase().replace(/\W/g, '') === b.toLowerCase().replace(/\W/g, '');
+const roomWords = (s: string) =>
+  s
+    .toLowerCase()
+    .match(/[a-z0-9]+/g)
+    ?.filter((w) => w.length > 2 && !/^(?:room|the|door|wall|floor|level|ceiling)$/.test(w)) ?? [];
+const overlaps = (a: string, b: string) => roomWords(a).some((word) => roomWords(b).includes(word));
+const allowedFuture = (s: string) =>
+  s.replace(
+    /\bfor (?:a |an |the |our |your )?future (?=(?:use|speakers?|access points?|wi-?fi|music|audio|cameras?|doorbells?|video|network|security|alarm|shades?|tvs?|displays?|surrounds?|devices?|equipment)\b)/gi,
+    'for ',
+  );
+const reject = (s: string) =>
+  unsafeContext(s) ||
+  pastJob.test(s) ||
+  deferred.test(s) ||
+  excluded.test(allowedFuture(s)) ||
+  byOthers.test(s) ||
+  delegatedRoute.test(s) ||
+  /\b(?:cancel|decline|never|avoid|not now|separately|different routes|not together|no longer|quote separately|instead of|if needed|unless|not yet)\b/i.test(
+    s,
+  );
+
+// A counted route split into room rows needs a different named member for
+// each row. "One wire each" by itself never authorizes repeated charges.
+function listedRoute(source: string, room: string) {
+  const list = source.match(
+    /\b(?:one|1) (?:wire|cable|drop|run) (?:each|per (?:door|location|room))[:, ]+([^.!?]+)/i,
+  )?.[1];
+  if (!list) return;
+  const items = list
+    .split(/,\s*(?:and )?| and /i)
+    .map((v) => v.trim())
+    .filter(Boolean);
+  if (items.length < 2 || !items.every((v) => destinations.test(v) || /\b(?:room|office|hall|bedroom)\b/i.test(v)))
+    return;
+  const matches = items.filter((item) => overlaps(item, room));
+  if (matches.length !== 1) return;
+  return { key: list.toLowerCase() + '/' + matches[0].toLowerCase(), count: items.length };
+}
+
+// A per-location split may be supported by an agreed schedule elsewhere.
+// Validate its arithmetic against an independent spoken total. A request for
+// equipment alone, a length, and the number of boxes are never such a total.
+function groupedRoutes(rows: Reading[], transcript: string[]) {
+  const verified = new Map<Reading, string>();
+  for (const family of ['data', 'speaker'] as const) {
+    const group = rows.filter(
+      (r) =>
+        r.status === 'new' &&
+        r.endpoint === family &&
+        r.locations &&
+        r.cablesPerLocation === 1 &&
+        (family === 'speaker' || /\b(?:register|computer|printer|workstation|desk|jack)s?\b/i.test(r.evidence)),
+    );
+    if (!group.length || new Set(group.map((r) => r.room.toLowerCase())).size !== group.length) continue;
+    const total = group.reduce((n, r) => n + r.locations!, 0);
+    const word = (n: number) => (n < numbers.length ? '(?:' + numbers[n] + '|' + n + ')' : String(n));
+    const amount = word(total);
+    const positive = (s: string) => !reject(s) && !uncertainWork.test(s) && !withdrawal.test(s);
+    const tally = new RegExp(
+      '\\b' +
+        amount +
+        (family === 'speaker'
+          ? ' (?:separate |individual |home )+(?:runs?|wires?|lines?|cables?)\\b'
+          : ' (?:new )?(?:data|network) drops?\\b'),
+      'i',
+    );
+    const index = transcript.findLastIndex((s) => tally.test(s) && positive(s));
+    if (index < 0) continue;
+    const source = group.map((r) => locate(r.evidence, transcript, r.cites ?? []));
+    if (
+      source.some(
+        (v, i) =>
+          !v ||
+          group[i].cites?.some((n) => !transcript[n - 1]) ||
+          (group[i].cites?.length && !group[i].cites?.some((n) => n > v.index && n <= v.end + 1)) ||
+          withdrawal.test(v.source) ||
+          byOthers.test(v.source) ||
+          /\b(?:not|don't|don’t|defer|skip|reuse|later|instead|already|might|maybe|optional|cancel|exclude|omit|previously|existing)\b/i.test(
+            v.source,
+          ),
+      )
+    )
+      continue;
+    const supports = (r: Reading, evidence = r.evidence) => {
+      const n = r.locations!;
+      if (family === 'speaker')
+        return new RegExp(
+          '\\b(?:other ' +
+            word(n) +
+            '|' +
+            word(n) +
+            ' (?:up |down )?(?:here|there|spots?|lines?|speakers?|cables?|runs?))\\b',
+          'i',
+        ).test(evidence);
+      if (n === 1) return /\b(?:a|one|1) (?:data |network )?jack\b/i.test(r.evidence);
+      return (
+        r.evidence.match(/\bone (?:at|for|to)\b/gi)?.length === n ||
+        (new RegExp('\\b' + word(n) + '\\b', 'i').test(r.evidence) && /\bone (?:at|for|to) each\b/i.test(r.evidence))
+      );
+    };
+    const members = new Map<Reading, string>();
+    if (family === 'data') {
+      const accept = new RegExp('\\b(?:do|run|pull|add) (?:all |those |these |the )*' + amount + '\\b', 'i');
+      const agreed = transcript.findLastIndex((s) => accept.test(s) && positive(s));
+      if (
+        agreed < 0 ||
+        !group.every((r) => supports(r)) ||
+        source.some((v) => v!.index > agreed || agreed - v!.index > 30) ||
+        !transcript.some(
+          (s) =>
+            /\b(?:running|pulling|run|pull) new (?:cat ?(?:six|6)|data|ethernet|network) (?:\w+ ){0,2}to (?:everything|all|each|every)\b/i.test(
+              s,
+            ) && positive(s),
+        )
+      )
+        continue;
+    } else {
+      const context = transcript.slice(Math.max(0, index - 4), index + 36);
+      const perDevice = new RegExp('\\b(?:wire|line|cable|' + gauge + ') to each speaker\\b', 'i');
+      const buried =
+        /\bdirect burial\b/i.test(transcript[index]) &&
+        transcript.some((s) => /\b(?:we|i)['’]ll\b.*\b(?:bury|buried|trench)\b/i.test(s) && positive(s)) &&
+        transcript.some((s) => /\bdirect burial speaker (?:wire|cable)\b/i.test(s) && positive(s));
+      if (
+        !buried &&
+        (!context.some((s) => perDevice.test(s) && positive(s)) ||
+          !context.some(
+            (s) =>
+              /\b(?:we['’]ll (?:test|label)|let['’]s .*?(?:just|only)) (?:the |those )?wires\b/i.test(s) && positive(s),
+          ))
+      )
+        continue;
+      // A single "to each speaker" instruction can anchor multiple rooms.
+      // Its citations must independently identify distinct allocations in
+      // the same schedule. A common count cannot be spent more than once.
+      const distribution = (r: Reading) => {
+        if (supports(r)) return r.evidence;
+        const matches = (r.cites ?? []).filter((i) => {
+          const s = transcript[i - 1];
+          return (
+            s &&
+            Math.abs(i - 1 - index) <= 36 &&
+            !group.some((other) => other !== r && other.cites?.includes(i)) &&
+            (!spokenRoom(s) || overlaps(r.room, spokenRoom(s))) &&
+            !reject(s) &&
+            !withdrawal.test(s) &&
+            supports(r, s)
+          );
+        });
+        if (matches.length === 1) return transcript[matches[0] - 1];
+      };
+      for (const row of group) {
+        const member = distribution(row);
+        if (member) members.set(row, member);
+      }
+      if (new Set(members.values()).size !== members.size) continue;
+      // One remainder is safe only with an explicit whole-project total
+      // and a single other branch in the same recap. If that recap is
+      // supplemental evidence, also verify the named endpoint count.
+      const remaining = group.filter((r) => !members.has(r));
+      if (
+        remaining.length &&
+        !(
+          buried &&
+          remaining.length === 1 &&
+          group.length > 1 &&
+          /\b(?:whole|entire|all|total)\b/i.test(transcript[index]) &&
+          transcript.slice(index + 1, index + 4).some((s, offset) => {
+            const row = remaining[0];
+            if (
+              !/\b(?:plus|other|rest|remaining)\b/i.test(s) ||
+              !positive(s) ||
+              (!overlaps(s, row.room) &&
+                !/\b(?:inside|outside|indoors?|outdoors?|speakers?|runs?|wires?|lines?|cables?)\b/i.test(s))
+            )
+              return false;
+            if (s.includes(row.evidence)) return true;
+            return (
+              row.cites?.includes(index + 1) &&
+              row.cites.includes(index + offset + 2) &&
+              overlaps(row.room, row.evidence) &&
+              /\b(?:speakers?|audio|amps?|amplifiers?|loudspeakers?)\b/i.test(row.evidence) &&
+              ((row.locations === 2 && /\b(?:a )?pair of\b/i.test(row.evidence)) ||
+                supported(row.locations!, row.evidence, 'locations'))
+            );
+          })
+        )
+      )
+        continue;
+      if (!buried && source.some((s) => Math.abs(s!.index - index) > 36)) continue;
+    }
+    for (const r of group) verified.set(r, members.get(r) ?? '');
+  }
+  return verified;
+}
+
+type Source = NonNullable<ReturnType<typeof locate>>;
+
+// The reader supplies a hypothesis and verbatim grounding. Recover a route
+// across turns only when the physical wire, the count, and a decision to do
+// that work are independently supported. Preserve uncertain work as a hold.
+function walkthrough(
+  input: Reading,
+  source: Source,
+  transcript: string[],
+  proof: string[],
+  requirement: WireRequirement | undefined,
+  group: boolean,
+  list: ReturnType<typeof listedRoute>,
+) {
+  const { index, end } = source;
+  const q = source.source;
+  const near = transcript.slice(Math.max(0, index - 3), end + 4);
+  const cited = proof.join(' ');
+  const one = { locations: 1, cablesPerLocation: 1 };
+  const approved = (s: string) =>
+    (affirmative.test(s) || commitment.test(speech(s))) && !reject(s) && !uncertainWork.test(s);
+  if (input.status === 'others') {
+    if (
+      byOthers.test(q) ||
+      delegatedRoute.test(q) ||
+      (proof.some((s) => byOthers.test(s) || delegatedRoute.test(s)) &&
+        /\b(?:they|their|them|electrician|contractor|builder|provider|company)\b/i.test(q))
+    )
+      return { status: 'others' as const };
+    return;
+  }
+  if (input.status === 'reuse') {
+    const use = (s: string) =>
+      !/\?|\b(?:unless|if|maybe|might|unsure|cannot|can['’]t|no existing|not prewired)\b/i.test(s) &&
+      (existingRoute.test(s) || familiar.test(s));
+    const moved = /\b(?:move|bring|shift|reposition) (?:the |that )?(?:other )?one\b/i.test(q);
+    if (use(q) || (moved && [...near, ...proof].some((s) => use(s) && wiring.test(s)))) {
+      const retained = unresolvedRoute();
+      fillCounts(retained, q.replace(/\bexisting\s+/gi, ''));
+      if (retained.locations && retained.cablesPerLocation)
+        return {
+          status: 'reuse' as const,
+          locations: retained.locations,
+          cablesPerLocation: retained.cablesPerLocation,
+        };
+      const single =
+        moved || /\b(?:one|a|the|that|your|got) (?:network |data )?(?:jack|wire|cord|cat ?(?:6|six)|hdmi)\b/i.test(q);
+      return { status: 'reuse' as const, ...(single ? one : {}) };
+    }
+    return;
+  }
+  if (input.status !== 'new') return;
+  if (group) return { status: 'new' as const, locations: input.locations!, cablesPerLocation: 1, provisional: true };
+  const priced = (locations = 1, cablesPerLocation = 1) => ({
+    status: 'new' as const,
+    locations,
+    cablesPerLocation,
+    provisional: true,
+  });
+  // The waived item may be a wireless accessory made unnecessary by the
+  // cable. Limit this to a trailing purpose clause about that accessory.
+  const first = transcript[index].replace(
+    /, so (?:you|we) (?:do not|don['’]t) (?:need|have to (?:buy|use|worry about)) (?:any |a |the )?wireless (?:kits?|adapters?|receivers?|transmitters?)(?: or anything)?[.!]?$/i,
+    '',
+  );
+  if (
+    reject(first) ||
+    withdrawal.test(q) ||
+    byOthers.test(q) ||
+    /\b(?:existing|old|already|reuse|by others|not together|separate pulls?|different (?:paths?|routes?))\b/i.test(
+      first,
+    )
+  )
+    return;
+  if (list && !uncertainWork.test(first)) {
+    const chosen = new RegExp(
+      '\\b(?:just |do |want |wire |all )(?:those |these |the )?(?:' + list.count + '|' + numbers[list.count] + ')\\b',
+      'i',
+    );
+    if (approved(first) || [...near, ...proof].some((s) => chosen.test(s) && !reject(s) && !uncertainWork.test(s)))
+      return priced();
+  }
+  // An exact single-path proposal accepted on another turn. Require an
+  // installation action or directional wire language, not a stock quantity.
+  const explicit = [...proof, ...near].filter(
+    (s) => approved(s) && (!spokenRoom(s) || overlaps(s, input.room) || overlaps(spokenRoom(s), first)),
+  );
+  const approvedWire = explicit.some((s) => wiring.test(s) || /\b(?:run|pull) (?:those|them|it)\b/i.test(s));
+  const accepted = explicit.length > 0;
+  const data = requirement?.role === 'dataWire' && requirement.state === 'include';
+  const system =
+    data && /\b(?:we['’]re|we are|we['’]ll be) doing all (?:of )?the (?:low voltage|wiring|cabling)\b/i.test(cited);
+  const paired =
+    data && proof.some((s) => /\b(?:both|two) together\b/i.test(s) && overlaps(s, input.room) && !reject(s));
+  const active = approved(first) || accepted || system || paired;
+  // A shared trunk alone does not prove a single destination. Accept a
+  // split instruction when the count, destination, path and current pull
+  // are all on record. Counts of loose jacks or spare ports never qualify.
+  if (
+    data &&
+    requirement.quantity === 2 &&
+    (input.endpoint === 'data' || input.endpoint === 'display') &&
+    proof.some(
+      (s) => overlaps(input.room, s) && /\b(?:wir(?:e|ed|ing)|cables?|drops?|lines?|jacks?)\b/i.test(s) && !reject(s),
+    ) &&
+    proof.some(
+      (s) => commonDestination.test(s) && /\b(?:both|two|2)\b/i.test(s) && !reject(s) && !uncertainWork.test(s),
+    ) &&
+    proof.some((s) => explicit.includes(s) && pairedPull.test(s)) &&
+    proof.some((s) => {
+      const amounts = [...s.matchAll(cableCount)];
+      return (
+        amounts.length === 1 &&
+        countValue(amounts[0][1]) === 2 &&
+        shared.test(s) &&
+        networkWords.test(s) &&
+        !nonPull.test(s) &&
+        !reject(s) &&
+        !uncertainty.test(s)
+      );
+    }) &&
+    !/\b(?:not together|separate pulls?|different (?:paths?|routes?|locations?|spots?)|one at a time)\b/i.test(cited)
+  )
+    return priced(1, 2);
+  if (approved(first) && !wiring.test(first)) {
+    // The quoted answer can be the decisive turn. Require the nearby,
+    // independently cited proposal itself to specify the wire and geometry.
+    const offers = transcript
+      .slice(Math.max(0, index - 3), index)
+      .filter(
+        (s) =>
+          proof.includes(s) &&
+          wiring.test(s) &&
+          !reject(s) &&
+          !nonPull.test(s) &&
+          /\b(?:run|pull|pre[ -]?wire|fish)\b/i.test(s) &&
+          (overlaps(input.room, s) ||
+            (input.endpoint !== 'data' && input.endpoint !== 'other' && endpoint(s) === input.endpoint)),
+      );
+    if (offers.length === 1) {
+      const count = unresolvedRoute();
+      fillCounts(count, offers[0]);
+      if (count.locations && count.cablesPerLocation) return priced(count.locations, count.cablesPerLocation);
+    }
+  }
+  if (
+    input.endpoint === 'ap' &&
+    system &&
+    requirement.quantity === 1 &&
+    proof.some((s) => /\b(?:wire|cable|drop) (?:directly )?to each (?:access point|ap)\b/i.test(s) && !reject(s)) &&
+    proof.some((s) => overlaps(s, input.room) && !reject(s))
+  )
+    return priced();
+  if (
+    data &&
+    paired &&
+    requirement.quantity === 2 &&
+    /\b(?:two|2) (?:cat ?(?:six|6) |network |data )?cables?\b/i.test(first) &&
+    /\bsame (?:plate|wall|box|outlet|jack)\b/i.test(first)
+  )
+    return priced(1, 2);
+  if (
+    data &&
+    system &&
+    requirement.quantity === 2 &&
+    /\bcouple of cat ?(?:sixes|6s)\b/i.test(first) &&
+    first.match(/\bone to\b/gi)?.length === 2
+  )
+    return priced(1, 2);
+  if (input.endpoint === 'speaker' && approved(first) && /\b(?:a|one) speaker (?:line|wire|cable)\b/i.test(first)) {
+    const each = eachCount.exec(first);
+    if (each && !/\b(?:or|about|maybe|over|at least)\b/i.test(first)) return priced(countValue(each[1]));
+  }
+  if (
+    data &&
+    system &&
+    requirement.quantity &&
+    /\b(?:leave|cover|blank)\b/i.test(first) &&
+    /\b(?:cat ?(?:6|six)|network|data) runs? for the (?:tv|display)\b/i.test(first) &&
+    !/\bcable box\b/i.test(first) &&
+    supported(requirement.quantity, first, 'single')
+  )
+    return priced(1, requirement.quantity);
+  const amounts = [...first.matchAll(cableCount)];
+  if (
+    amounts.length === 1 &&
+    !nonPull.test(first) &&
+    !uncertainty.test(allowedFuture(first)) &&
+    (active ||
+      (data &&
+        /\b(?:same (?:plate|path)|come out of|to the (?:tv|desk|plate)|(?:up|down) the chase)\b/i.test(first) &&
+        shared.test(cited)))
+  ) {
+    const r = unresolvedRoute();
+    fillCounts(r, first);
+    if (r.locations && r.cablesPerLocation && !/\b(?:boxes?|reels?|spools?|patch|ft|feet)\b/i.test(first))
+      return priced(r.locations, r.cablesPerLocation);
+    if (
+      data &&
+      requirement.quantity === countValue(amounts[0][1]) &&
+      /\b(?:across|to|up|down|behind|above|through|into|for)\b/i.test(first) &&
+      !/\b(?:each|per|every)\b/i.test(first)
+    )
+      return priced(1, requirement.quantity);
+  }
+  if (
+    data &&
+    active &&
+    requirement.quantity === 2 &&
+    /\b(?:double (?:outlet|jack|plate)|two \w+ (?:at|on|in) the same (?:plate|wall))s?\b/i.test(cited) &&
+    /\b(?:pair|double|two)\b/i.test(q) &&
+    !/\b(?:120 ?v|line voltage|power outlets?)\b/i.test(q)
+  )
+    return priced(1, 2);
+  if (
+    data &&
+    system &&
+    requirement.quantity === 2 &&
+    /\bone (?:data|network) jack at each\b/i.test(q) &&
+    /\b(?:two|both|opposite (?:walls|sides))\b/i.test(cited)
+  )
+    return priced(2, 1);
+  if (
+    data &&
+    requirement.quantity === 1 &&
+    /\b(?:hard ?line|data jack)\b/i.test(first) &&
+    proof.some((s) => /\bi['’]d like one\b/i.test(s))
+  )
+    return priced();
+  if (data && requirement.quantity === 1 && networkWords.test(cited)) {
+    // "A further one" is one more cable, not a total or a model number.
+    if (
+      /\b(?:run|pull) (?:a |one )?(?:second|third|fourth|another|extra) one to\b/i.test(q) &&
+      proof.some(
+        (s) => /\bone (?:at|to|for) (?:the |my |this |your )?\w+/i.test(s) && overlaps(s, input.room) && !reject(s),
+      )
+    )
+      return priced();
+    if (
+      approvedWire &&
+      (/\b(?:one|the|a|that) (?:wi-?fi |network )?(?:wire|cable)\b/i.test(first) || overlaps(first, input.room))
+    )
+      return priced();
+    if (
+      active &&
+      /\b(?:one|a|an) (?:more |extra |additional )?(?:jack|cat ?(?:six|6)|ethernet|data cable)\b/i.test(first)
+    )
+      return priced();
+  }
+  if (
+    input.endpoint === 'ap' &&
+    data &&
+    active &&
+    requirement.quantity === 1 &&
+    proof.some(
+      (s) =>
+        /\b(?:a|one) (?:network )?wire\b/i.test(s) && overlaps(s, input.room) && !reject(s) && !uncertainWork.test(s),
+    ) &&
+    /\b(?:access point|wi-?fi|wire)\b/i.test(q)
+  )
+    return priced();
+  if (
+    input.endpoint === 'ap' &&
+    data &&
+    requirement.quantity === 1 &&
+    /\b(?:wi-?fi|access point)\b/i.test(cited) &&
+    /\b(?:wire|cable)\b/i.test(cited) &&
+    (/\bone\b/i.test(q) ||
+      (overlaps(input.room, q) &&
+        transcript
+          .slice(Math.max(0, index - 6), end + 4)
+          .some(
+            (s) =>
+              proof.includes(s) &&
+              /\b(?:get|give|put|add) (?:you |us )?one\b/i.test(s) &&
+              !reject(s) &&
+              !uncertainWork.test(s),
+          ))) &&
+    proof.some((s) => overlaps(s, input.room) && /\b(?:ceiling|wall|beam|chase)\b/i.test(s)) &&
+    (system || /\b(?:altogether|in total|all together)\b/i.test(cited))
+  )
+    return priced();
+  if (
+    input.endpoint === 'camera' &&
+    /\bone (?:network )?wire (?:for |to )?each\b/i.test(cited) &&
+    proof.some(
+      (s) => /\b(?:for sure|one at|let['’]s do (?:the|that) wire)\b/i.test(s) && overlaps(s, input.room) && !reject(s),
+    ) &&
+    (/\b(?:wire|beam|path|jack|run)\b/i.test(q) ||
+      (overlaps(input.room, q) &&
+        proof.includes(transcript[end + 1]) &&
+        /^(?:the )?(?:wire|cable|drop) for (?:it|that|this|those)\b/i.test(speech(transcript[end + 1])) &&
+        !reject(transcript[end + 1]) &&
+        !uncertainWork.test(transcript[end + 1])))
+  )
+    return priced();
+  // A cable requested now can serve equipment deliberately deferred to a
+  // later phase. It must still be distinguished from an optional pull.
+  if (
+    approved(first) &&
+    /\b(?:do|put|run|pull) (?:the|that|one|a) (?:wi-?fi |network )?(?:wire|cable)\b/i.test(first) &&
+    !/\b(?:all|each|every|both|per|more than)\b/i.test(first)
+  )
+    return priced();
+  const next = transcript.slice(end + 1, end + 9);
+  if (
+    input.endpoint === 'other' &&
+    /\b(?:separate|dedicated) (?:line|cable|run) to each\b/i.test(first) &&
+    /\breceiver\b/i.test(first) &&
+    [...proof, ...next].some(approved) &&
+    [...proof, ...next].some((s) => /\b(?:two|both) (?:those |the )?(?:subs|subwoofers)\b/i.test(s) && !reject(s))
+  )
+    return priced(2, 1);
+  if (
+    input.endpoint === 'display' &&
+    /\b(?:a|one|1) (?:[\w -]+ (?:foot|ft) )?in[ -]wall hdmi\b/i.test(first) &&
+    !uncertainWork.test(first) &&
+    [...proof, ...next].some(approved) &&
+    [...proof, ...next].some((s) => /\b(?:through|hole|wall|brush plate)\b/i.test(s))
+  )
+    return priced();
+  if (
+    input.endpoint === 'speaker' &&
+    new RegExp('\\b(?:run|pull) (?:a|one) (?:' + gauge + '|speaker (?:wire|line))\\b', 'i').test(first) &&
+    /\b(?:here|there)\b.+\band one (?:to |over )?(?:there|here)\b/i.test(first) &&
+    [...proof, ...next].some((s) => approved(s) && /\b(?:pull|run|wire)\b/i.test(s))
+  )
+    return priced(2, 1);
+}
+
 export function verifyPrewire(
-  routes: PrewireRoute[],
+  routes: Reading[],
   transcript: string[],
   restricted: RegExp,
   questions: Set<string>,
+  requirements: WireRequirement[] = [],
 ): PrewireRoute[] {
   const result: PrewireRoute[] = [];
   const cancelled = cancellations(transcript);
   const seen = new Set<string>();
+  const named = new Map<PrewireRoute, string>();
+  const safe = transcript.map((s) => (restricted.test(s) ? '' : s));
+  const accepted = groupedRoutes(routes, safe);
   let unsupported = false;
   for (const input of routes) {
-    const r = { ...input };
+    const { cites = [], ...r } = input;
     const q = r.evidence;
-    const sourceIndex = transcript.findIndex((s) => {
-      const i = s.indexOf(q);
-      return i >= 0 && !/[a-z0-9]/i.test(s[i - 1] || '') && !/[a-z0-9]/i.test(s[i + q.length] || '');
-    });
-    const source = transcript[sourceIndex];
-    if (!source || q.length < 4 || [q, r.room, r.path].some((s) => restricted.test(s))) {
+    const match = locate(q, transcript, cites);
+    if (!match || q.length < 4 || [q, r.room, r.path].some((s) => restricted.test(s))) {
       questions.add(question);
       unsupported = true;
       continue;
     }
+    const { index: sourceIndex, source } = match;
+    const relevant = requirements.filter(
+      (v) =>
+        v.role === 'dataWire' && sameRoom(r.room, v.room) && v.cites.some((n) => n > sourceIndex && n <= match.end + 1),
+    );
+    const requirement = relevant.length === 1 ? relevant[0] : undefined;
+    const ids = cites.length ? cites : (requirement?.cites ?? []);
+    const valid =
+      ids.every((n) => !!safe[n - 1]) && (!ids.length || ids.some((n) => n > sourceIndex && n <= match.end + 1));
+    const proof = valid ? [...new Set(ids)].sort((a, b) => a - b).map((n) => safe[n - 1]) : [];
+    const list = listedRoute(source, r.room);
     // A favorable snippet cannot override a negation elsewhere in its own clause.
-    const clause = source.split(/[,;]|\b(?:but|and then|and)\b/i).find((s) => s.includes(q)) ?? source;
+    const clause = allowedFuture(source.split(/[,;]|\b(?:but|and then|and)\b/i).find((s) => s.includes(q)) ?? source);
     let countsFrom = q;
     if (r.status === 'new') {
       if (byOthers.test(clause) || excluded.test(clause)) {
@@ -171,11 +766,14 @@ export function verifyPrewire(
       }
       if (
         !wiring.test(q) ||
+        delegatedRoute.test(source) ||
+        deferred.test(clause) ||
+        pastJob.test(clause) ||
         !newWork.test(q) ||
         uncertainWork.test(clause) ||
         unsafeContext(source) ||
         conditionalLead(transcript, sourceIndex) ||
-        cancelled(sourceIndex) ||
+        cancelled(sourceIndex, r.room) ||
         nonPull.test(countsFrom) ||
         /\b(?:a|the|that|new) (?:cable|cat ?six) box\b/i.test(source)
       )
@@ -212,20 +810,65 @@ export function verifyPrewire(
         if (!input.cablesPerLocation || input.cablesPerLocation === recovered.cablesPerLocation)
           r.cablesPerLocation = recovered.cablesPerLocation;
         else r.cablesPerLocation = null;
+        if (!r.locations || !r.cablesPerLocation) r.status = 'unknown';
       }
     }
+    if (r.status === 'new' && /\b(?:one|1) (?:wire|cable|drop|run) each[:,]\s/i.test(q)) r.status = 'unknown';
+    if (
+      valid &&
+      !restricted.test(source) &&
+      !conditionalLead(transcript, sourceIndex) &&
+      (input.status !== 'new' || !cancelled(sourceIndex, r.room)) &&
+      (r.status === 'unknown' || !r.locations || !r.cablesPerLocation)
+    ) {
+      const verified = walkthrough(input, match, safe, proof, requirement, accepted.has(input), list);
+      if (
+        verified &&
+        (!('locations' in verified) ||
+          ((!input.locations || input.locations === verified.locations) &&
+            (!input.cablesPerLocation || input.cablesPerLocation === verified.cablesPerLocation)))
+      ) {
+        Object.assign(r, verified);
+        if (list && r.status === 'new') named.set(r, list.key);
+        const member = accepted.get(input);
+        if (member && r.status === 'new') named.set(r, member);
+        if (
+          r.status === 'new' &&
+          requirement?.state === 'include' &&
+          ((r.endpoint === 'display' && !networkWords.test(q)) || r.endpoint === 'other') &&
+          !/\b(?:hdmi|coax|alarm|contact)\b/i.test(q) &&
+          (proof.some((s) => networkWords.test(s)) || /\bdouble outlets?\b/i.test(proof.join(' ')))
+        )
+          r.endpoint = 'data';
+      }
+    }
+    if (!valid) questions.add(question);
     if (
       r.status === 'new' &&
       (r.cablesPerLocation ?? 0) > 1 &&
       /\b(?:separate pulls?|one (?:cable )?at a time|not together|different (?:paths?|routes?))\b/i.test(q)
     )
       r.status = 'unknown';
+    const context = [q, ...proof];
+    const pathConfirmed =
+      shared.test(q) ||
+      proof.some((s) => shared.test(s) && !reject(s) && /\b(?:path|pull|pulling|chase|conduit|route|riser)\b/i.test(s));
     if (
       r.path &&
-      (!shared.test(q) || /\b(?:not|never|cannot|can't|can't pull|do not pull) (?:pull )?(?:them )?together\b/i.test(q))
+      (!pathConfirmed ||
+        context.some((s) =>
+          /\b(?:not|never|cannot|can['’]t|do not) (?:pull )?(?:them )?together\b|\b(?:different|separate) (?:paths?|pulls?|routes?)\b/i.test(
+            s,
+          ),
+        ))
     )
       r.path = '';
-    if (!access[r.access].test(q) || (['attic', 'basement'].includes(r.access) && access.blocked.test(q)))
+    if (
+      !context.some(
+        (s) => access[r.access].test(s) && !/\?|\b(?:if|unless|maybe|sometimes|possibly|at our old)\b/i.test(s),
+      ) ||
+      (['attic', 'basement'].includes(r.access) && context.some((s) => access.blocked.test(s)))
+    )
       r.access = 'unknown';
     if (
       r.transition &&
@@ -254,7 +897,12 @@ export function verifyPrewire(
     if (
       seen.has(key) ||
       (r.status === 'new' &&
-        result.some((v) => v.status === 'new' && (v.evidence.includes(q) || q.includes(v.evidence))))
+        result.some(
+          (v) =>
+            v.status === 'new' &&
+            (v.evidence.includes(q) || q.includes(v.evidence)) &&
+            !(named.has(v) && named.has(r) && named.get(v) !== named.get(r)),
+        ))
     ) {
       questions.add(question);
       unsupported ||= !result.some(
@@ -268,7 +916,19 @@ export function verifyPrewire(
     seen.add(key);
     result.push(r);
   }
-  return unsupported ? [...result, unresolvedRoute()] : result;
+  const unique = result.filter(
+    (r) =>
+      r.status !== 'unknown' ||
+      !result.some(
+        (other) =>
+          other.status !== 'unknown' &&
+          sameRoom(other.room, r.room) &&
+          other.endpoint === r.endpoint &&
+          other.evidence === r.evidence &&
+          (other.status !== 'new' || (other.locations && other.cablesPerLocation)),
+      ),
+  );
+  return unsupported && !unique.some((r) => r.status === 'unknown') ? [...unique, unresolvedRoute()] : unique;
 }
 
 function unresolvedRoute(): PrewireRoute {
@@ -304,14 +964,56 @@ function unsafeContext(s: string) {
   );
 }
 function cancellations(transcript: string[]) {
-  const last = transcript.findLastIndex((s) =>
+  const spoken = transcript.map(speech);
+  const last = spoken.findLastIndex((s) =>
     /^(?:actually[, ]+|instead[, ]+)?(?:no (?:more |new )?|(?:cancel|skip|omit) (?:all |the )?)(?:wiring|cabling|drops|cables|pulls|runs)(?: at all| after all)?[.!]?$/i.test(
       s.trim(),
     ),
   );
-  return (index: number) =>
+  // A specific late reversal can follow a lengthy discussion in other rooms.
+  // Only carry it back to the same named work, not every earlier drop.
+  const changes = spoken.flatMap((text, at) => {
+    if (
+      uncertainWork.test(text) ||
+      !wiring.test(text) ||
+      !(
+        withdrawal.test(text) ||
+        byOthers.test(text) ||
+        deferred.test(text) ||
+        /\b(?:cancel|omit|skip|defer|reuse|drop the)\b/i.test(text)
+      )
+    )
+      return [];
+    return [{ text, at, room: spokenRoom(text), kind: endpoint(text) }];
+  });
+  return (index: number, room = '') =>
     index < last ||
-    transcript.slice(index + 1, index + 3).some((s) => {
+    changes.some((change) => {
+      if (change.at <= index) return false;
+      const location = room || spokenRoom(spoken[index]);
+      if (!location || !(change.room ? sameRoom(location, change.room) : overlaps(location, change.text))) return false;
+      const kind = endpoint(spoken[index]);
+      return change.kind === kind || change.kind === 'other' || kind === 'other';
+    }) ||
+    spoken.slice(index + 1, index + 3).some((s) => {
+      const destination = spokenRoom(s);
+      const original = spokenRoom(spoken[index]) || room;
+      if (destination && original && !sameRoom(destination, original) && wiring.test(s)) return false;
+      // Declining a device, a finish or a cut does not undo an explicit
+      // pull. A bare "no" or an objection to the wire still stops pricing.
+      if (
+        /^no (?:more |new |extra )?(?:cutouts?|access cuts?|holes?|speakers?|grilles?|amplifiers?|equipment|cameras?|devices?|hardware|mounts?)\b/i.test(
+          s,
+        ) &&
+        !/\b(?:wires?|wiring|cabling|cables?|drops?|runs?|pulls?)\b/i.test(s)
+      )
+        return false;
+      if (
+        /\b(?:those|them|that|these|it)\b/i.test(s) &&
+        (/\b(?:hold off|not now|not yet|put off|forget about|skip|cancel|don['’]t do)\b/i.test(s) ||
+          (deferred.test(s) && /\b(?:pull|run|wire|do) (?:those|them|that|these|it)\b/i.test(s)))
+      )
+        return true;
       if (byOthers.test(s) && /\b(?:instead|those|that|these|cancel|take over)\b/i.test(s)) return true;
       return (
         /^(?:actually[, ]+|instead[, ]+)?(?:not sure|never mind|scratch that|no[, .!]|make (?:that|it) |change (?:it|that) |cancel |forget |skip )/i.test(
@@ -351,9 +1053,12 @@ function conditionalLead(transcript: string[], index: number) {
       /\b(?:electrician|contractor|builder|owner|client|if|maybe|might|would|could|don't|not|won't)\b/i.test(before))
   );
 }
-function confirmedRoute(text: string) {
+function confirmedRoute(original: string) {
+  const text = allowedFuture(speech(original));
   if (
     !commitment.test(text) ||
+    pastJob.test(text) ||
+    deferred.test(text) ||
     uncertainty.test(text) ||
     nonPull.test(text) ||
     excluded.test(text) ||
@@ -370,7 +1075,8 @@ function confirmedRoute(text: string) {
   if (!devices && !directWire.test(text)) return;
   const r = unresolvedRoute();
   r.status = 'new';
-  r.evidence = text;
+  r.evidence = original;
+  r.room = spokenRoom(text);
   r.endpoint = endpoint(text);
   r.access =
     (['blocked', 'open', 'finished', 'attic', 'basement'] as const).find((a) => access[a].test(text)) ?? 'unknown';
@@ -404,7 +1110,7 @@ function confirmedRoute(text: string) {
 function instructionAt(transcript: string[], index: number) {
   const first = transcript[index];
   const second = transcript[index + 1] ?? '';
-  if (!second || /[?!]$/.test(first) || !commitment.test(first)) return first;
+  if (!second || /[?!]$/.test(first) || !commitment.test(speech(first))) return first;
   if (
     (/\b(?:run|pull|fish|pre[ -]?wire)(?: for)?[,.]?$/i.test(first) &&
       /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an)\b/i.test(second)) ||
@@ -415,33 +1121,61 @@ function instructionAt(transcript: string[], index: number) {
   }
   return first;
 }
+// Use a bounded, physical destination only. Avoid turning a free-form
+// transcript fragment into a room name or charging the same recap twice.
+function spokenRoom(text: string) {
+  const name = text.match(
+    /\b(?:to|for|in|into|at)\s+(?:the |our |your |my )?((?:(?:front|rear|back|main|upstairs|downstairs|upper|lower|east|west|north|south|guest|primary|home|family|living|great|dining|media|utility|conference|training|break) )?(?:hall(?:way)?|office|room|study|library|kitchen|bedroom|garage|workshop|porch|patio|deck|loft|den|closet|counter|desk|studio|sunroom|lobby|landing|entry|foyer|TV|display))\b/i,
+  )?.[1];
+  return name?.replace(/\b[a-z]/g, (c) => c.toUpperCase()) ?? '';
+}
+
 export function completeRoutes(routes: PrewireRoute[], transcript: string[], questions: Set<string>) {
   const result = routes.slice();
   const cancelled = cancellations(transcript);
   // A second count for the same endpoint may be a correction. Hold
   // conflicting counts, deduplicate repeated instructions and avoid charging
   // a generic cable reference twice when a specific destination is known.
-  const candidates = new Map<PrewireRoute['endpoint'], PrewireRoute | null>();
-  const alreadyPriced = routes.some((r) => r.status === 'new' && r.locations && r.cablesPerLocation);
+  const candidates = new Map<string, PrewireRoute | null>();
+  const priced = routes.filter((r) => r.status === 'new' && r.locations && r.cablesPerLocation);
   let uncovered = false;
   for (let i = 0; i < transcript.length; i++) {
     const text = instructionAt(transcript, i);
-    const matching = routes.filter((r) => r.evidence && (text.includes(r.evidence) || r.evidence.includes(text)));
+    const excerpt = text === transcript[i] ? text : transcript[i] + ' ' + transcript[i + 1];
+    if (!text || excerpt.length > 400) continue;
+    const matching = routes.filter((r) => r.evidence && (excerpt.includes(r.evidence) || r.evidence.includes(excerpt)));
+    if (matching.some((r) => r.status !== 'new' || (r.locations && r.cablesPerLocation))) continue;
+    const phrase = allowedFuture(speech(text));
+    // A later promise to finish the same two runs is not another route.
+    // Only suppress an unnumbered reference to one recent, priced pair.
     if (
-      matching.some(
-        (r) =>
-          r.status === 'others' || r.status === 'reuse' || (r.status === 'new' && r.locations && r.cablesPerLocation),
-      )
+      priced.length === 1 &&
+      priced[0].locations === 1 &&
+      priced[0].cablesPerLocation === 2 &&
+      priced[0].evidence &&
+      pairedPull.test(phrase) &&
+      !spokenRoom(phrase) &&
+      /\b(?:test|terminate|label) both (?:runs?|ends?|cables?)\b/i.test(phrase) &&
+      !/\b(?:extra|more|other|additional|another|instead|different|also|separate|new)\b/i.test(phrase) &&
+      ![...phrase.matchAll(cableCount)].length &&
+      transcript.slice(Math.max(0, i - 12), i).some((s) => s.includes(priced[0].evidence))
     )
       continue;
-    if (!wiring.test(text) || excluded.test(text) || byOthers.test(text) || /^pre[ -]?wir\w* only\b/i.test(text))
+    if (
+      !wiring.test(phrase) ||
+      excluded.test(phrase) ||
+      byOthers.test(phrase) ||
+      delegatedRoute.test(phrase) ||
+      /^pre[ -]?wir\w* only\b/i.test(phrase)
+    )
       continue;
-    if (conditionalLead(transcript, i) || (commitment.test(text) && cancelled(i))) {
-      if (commitment.test(text)) uncovered = true;
+    if (conditionalLead(transcript, i) || (commitment.test(phrase) && cancelled(i, matching[0]?.room))) {
+      if (commitment.test(phrase)) uncovered = true;
       continue;
     }
     const candidate = confirmedRoute(text);
     if (candidate) {
+      candidate.evidence = excerpt;
       const previous = matching.find((r) => r.status === 'new' || r.status === 'unknown');
       if (previous) {
         if (
@@ -451,21 +1185,51 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
           continue;
         candidate.room = previous.room;
       }
-      if (alreadyPriced) {
+      const place = candidate.room.toLowerCase();
+      // A provider row does not settle an explicit contradictory recap.
+      // Hold both until the destination and final count are reconciled.
+      const conflict = priced.find(
+        (r) =>
+          place &&
+          sameRoom(r.room, place) &&
+          endpoint(r.evidence) === candidate.endpoint &&
+          sameRoom(spokenRoom(r.evidence), place) &&
+          (r.locations !== candidate.locations || r.cablesPerLocation !== candidate.cablesPerLocation),
+      );
+      if (conflict) {
+        const idx = result.indexOf(conflict);
+        if (idx >= 0) result[idx] = { ...conflict, status: 'unknown', locations: null, cablesPerLocation: null };
+        questions.add(question);
+        continue;
+      }
+      // Only supplement an already-priced route with a distinct, directly
+      // stated destination. A general total may already include this work.
+      if (
+        priced.some(
+          (r) =>
+            !place ||
+            !r.room ||
+            sameRoom(r.room, place) ||
+            overlaps(r.room, place) ||
+            (!spokenRoom(r.evidence) && !overlaps(r.room, r.evidence)),
+        )
+      ) {
         uncovered = true;
         continue;
       }
-      const existing = candidates.get(candidate.endpoint);
-      if (existing === undefined) candidates.set(candidate.endpoint, candidate);
+      const key = candidate.endpoint + ':' + place;
+      const existing = candidates.get(key);
+      if (existing === undefined) candidates.set(key, candidate);
       else if (existing && existing.evidence.toLowerCase() !== text.toLowerCase()) {
         uncovered = true;
         if (existing.locations !== candidate.locations || existing.cablesPerLocation !== candidate.cablesPerLocation)
-          candidates.set(candidate.endpoint, null);
+          candidates.set(key, null);
       }
       continue;
     }
     if (
       !matching.length &&
+      !/\b(?:you can|one can|could|would|typically|for example|like,? take|take .* out of)\b/i.test(text) &&
       !uncertainWork.test(text) &&
       !unsafeContext(text) &&
       !nonPull.test(text) &&
@@ -476,11 +1240,17 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
     )
       uncovered = true;
   }
-  const specific = [...candidates.keys()].some((key) => key !== 'data' && key !== 'other');
+  const specific = [...candidates.values()].some((v) => v && v.endpoint !== 'data' && v.endpoint !== 'other');
   for (const c of candidates.values()) {
     if (!c) continue;
     const dedicatedShade = c.endpoint === 'other' && /\b(?:shades?|curtains?|blinds?|drapes?)\b/i.test(c.evidence);
-    if ((c.endpoint === 'other' && !dedicatedShade && candidates.size > 1) || (c.endpoint === 'data' && specific)) {
+    const named = [...candidates.values()].some((v) => v?.room && v.endpoint === c.endpoint);
+    if (
+      !c.room &&
+      (named ||
+        (c.endpoint === 'other' && !dedicatedShade && candidates.size > 1) ||
+        (c.endpoint === 'data' && specific))
+    ) {
       uncovered = true;
       continue;
     }

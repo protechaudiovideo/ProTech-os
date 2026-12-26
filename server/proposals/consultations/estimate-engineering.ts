@@ -22,6 +22,7 @@ function context(id: string, plan: DraftPlan): EngineeringContext {
     version: 1,
     lines: plan.lines.map((l) => ({
       id: l.key,
+      clientSupplied: l.clientSupplied,
       productId: l.productId,
       name: l.name,
       manufacturer: l.manufacturer,

@@ -102,9 +102,10 @@ export async function consultationDetail(db: Db, c: Consultation): Promise<Consu
     openQuestionList: c.openQuestions,
     operatorNotes: c.operatorNotes,
     draft: d ? {
+      monitoringOffer: d.monitoringOffer,
       pendingProducts: d.pendingProducts,
       title: d.title, summary: d.summary, scope: d.scope, assumptions: d.assumptions, rooms: d.rooms,
-      lines: d.lines.map((l) => ({ key: l.key, name: l.name, manufacturer: l.manufacturer, model: l.model, quantity: l.quantity, room: l.room, system: l.system, note: l.note, unitPriceCents: l.priceCents, laborHoursPerUnit: l.laborHoursPerUnit })),
+      lines: d.lines.map((l) => ({ key: l.key, clientSupplied: l.clientSupplied, name: l.name, manufacturer: l.manufacturer, model: l.model, quantity: l.quantity, room: l.room, system: l.system, note: l.note, unitPriceCents: l.priceCents, laborHoursPerUnit: l.laborHoursPerUnit })),
       labor: d.labor,
       equipmentCents: Math.round(d.lines.reduce((t, l) => t + l.quantity * l.priceCents, 0)),
       laborHours: Math.round((d.lines.reduce((t, l) => t + l.quantity * l.laborHoursPerUnit, 0) + d.labor.reduce((t, l) => t + l.hours, 0)) * 100) / 100,
