@@ -460,7 +460,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
   return (
     <div data-phone-tools="" className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
       <PlacementBar />
-      <div role="group" aria-label="Plan tools" className={cn('grid w-full gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sheet', readOnly ? 'max-w-48 grid-cols-3' : 'max-w-sm grid-cols-6')} data-testid="phone-toolbar">
+      <div role="group" aria-label="Plan tools" className={cn('grid w-full gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sheet', readOnly ? 'max-w-48 grid-cols-3' : 'max-w-sm grid-cols-6')} data-tool-captions="" data-testid="phone-toolbar">
         <button type="button" className={btn} onClick={onFloors} data-testid="button-phone-floors"><PanelLeft className="size-5" />Floors</button>
         {!readOnly && <button type="button" className={btn} onClick={onAdd} data-testid="button-phone-add"><Plus className="size-5" />Add</button>}
         {!readOnly && (

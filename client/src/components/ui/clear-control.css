@@ -14,9 +14,10 @@
   --control-face: hsl(var(--foreground) / .07);
   --control-shine: inset 0 1px 1px rgb(255 255 255 / .18), inset 0 0 0 1px hsl(var(--foreground) / .12);
 }
+/* Icon captions share their toolbar typography even when they open a menu. */
 :root :is([data-clear-control], [data-design-search] input, input[type=search],
     select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [role=combobox], [role^=menuitem], [role=option],
-    button[aria-haspopup=menu]:not(.pilot-trigger), [data-clear-menu] [role^=menuitem] > span) {
+    button[aria-haspopup=menu]:not(.pilot-trigger, [data-tool-captions] > button), [data-clear-menu] [role^=menuitem] > span) {
   font-family:var(--app-font-sans) !important;
   font-size:var(--control-text) !important;
   line-height:var(--control-leading);
