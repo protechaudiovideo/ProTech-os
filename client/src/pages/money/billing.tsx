@@ -1,6 +1,7 @@
 // Invoices and payments on a job or a customer (docs/features/payments.md PAY-060, PAY-061): the invoices ProTech OS
 // issued with their balance and pay link, the payments, totals, and the office's actions (new invoice, record a
 // payment by hand, send, copy the pay link). Only admins and Account Balances users get here (the server checks).
+import { ChoiceField } from '@/components/ui/choice-field';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { useState } from 'react';
 import type { JobHistoryReview } from '@shared/job-invoice-history';
@@ -18,7 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { post, put } from '@/lib/api';
 import { INVOICE_KIND_LABELS, INVOICE_STATUS_LABELS, MANUAL_METHODS, PAYMENT_METHOD_LABELS, type InvoiceKindValue, type InvoiceStatus, type ReceiptEmailEvidence } from '@shared/payments';
-import { Chip, nativeSelect, shortDay, todayYmd, useAct, usd } from './common';
+import { Chip, shortDay, todayYmd, useAct, usd } from './common';
 
 export interface InvoiceRow {
   followUpHold: import('@shared/money').FollowUpHold | null;
@@ -167,9 +168,9 @@ export function NewInvoiceDialog({ jobId, customerId, scheduled, onClose, histor
         <DialogHeader><DialogTitle>New invoice</DialogTitle><DialogDescription>Numbered by ProTech OS, with a pay link for the client. It goes to Ben before it is emailed.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <FieldStack><Label htmlFor="ni-kind">Kind</Label>
-            <select id="ni-kind" className={nativeSelect} value={kind} onChange={(e) => setKind(e.target.value as InvoiceKindValue)} data-testid="select-new-invoice-kind">
+            <ChoiceField id="ni-kind" className="w-full" value={kind} onChange={(e) => setKind(e.target.value as InvoiceKindValue)} data-testid="select-new-invoice-kind">
               {(['service', 'change_order', 'progress', 'deposit', 'final', 'other'] as const).filter(k => !(jobId && k === 'change_order') && (!scheduled || !['deposit', 'progress', 'final'].includes(k))).map((k) => <option key={k} value={k}>{INVOICE_KIND_LABELS[k]}</option>)}
-            </select>
+            </ChoiceField>
           </FieldStack>
           {jobId && <p className="text-sm text-muted-foreground">Bill changes from the signed change order.{scheduled && ' Use the job’s schedule for deposit, progress and final invoices.'}</p>}
           <FieldStack><Label htmlFor="ni-label">What it is for</Label><Input id="ni-label" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. Service call, Friday Dec 18" data-testid="input-new-invoice-label" /></FieldStack>
@@ -207,9 +208,9 @@ export function RecordPaymentDialog({ invoice, onClose }: { invoice: Pick<Invoic
           <div className="grid grid-cols-2 gap-3">
             <FieldStack><Label htmlFor="rp-amount">Amount ($)</Label><Input id="rp-amount" type="number" inputMode="decimal" min={0} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="input-payment-amount" /></FieldStack>
             <FieldStack><Label htmlFor="rp-method">Method</Label>
-              <select id="rp-method" className={nativeSelect} value={method} onChange={(e) => setMethod(e.target.value as typeof method)} data-testid="select-payment-method">
+              <ChoiceField id="rp-method" className="w-full" value={method} onChange={(e) => setMethod(e.target.value as typeof method)} data-testid="select-payment-method">
                 {MANUAL_METHODS.map((m) => <option key={m} value={m}>{PAYMENT_METHOD_LABELS[m]}</option>)}
-              </select>
+              </ChoiceField>
             </FieldStack>
           </div>
           <div className="grid grid-cols-2 gap-3">

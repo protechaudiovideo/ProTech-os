@@ -257,7 +257,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
                     {answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
                   </p>
                   {item.options.map((o, i) => (
-                    <Button key={o} size="sm" variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="h-auto min-h-10 whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                    <Button key={o} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="h-auto whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
                       {o}
                     </Button>
                   ))}

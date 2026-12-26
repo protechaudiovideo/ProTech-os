@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ServiceClockEntry, ServiceReturn, TimeMatch } from '@shared/service-guide';
@@ -14,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Label } from '@/components/ui/label';
 import { post } from '@/lib/api';
-import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
+import { Chip, longDay, todayYmd, useAct } from '../money/common';
 import { serviceForm, type ServicePermissions } from './common';
 
 export function TimeReview({
@@ -297,9 +298,9 @@ function ReturnDialog({
           {stage === 'start' && (
             <FieldStack>
               <Label htmlFor="return-unit">Installed unit</Label>
-              <select
+              <ChoiceField
                 id="return-unit"
-                className={nativeSelect}
+                className="w-full"
                 value={selected}
                 onChange={(e) => setSelected(e.target.value)}
               >
@@ -309,7 +310,7 @@ function ReturnDialog({
                     {[e.name, e.location, e.serial].filter(Boolean).join(' · ')}
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
               {error ? (
                 <p>Could not load the register.</p>
               ) : available?.length === 0 ? (
@@ -320,9 +321,9 @@ function ReturnDialog({
           {stage === 'credit' && (
             <FieldStack>
               <Label htmlFor="return-credit">Credit status</Label>
-              <select
+              <ChoiceField
                 id="return-credit"
-                className={nativeSelect}
+                className="w-full"
                 value={credit}
                 onChange={(e) => setCredit(e.target.value)}
               >
@@ -330,7 +331,7 @@ function ReturnDialog({
                 <option value="pending">Credit pending</option>
                 <option value="received">Credit received</option>
                 <option value="not_required">No credit required</option>
-              </select>
+              </ChoiceField>
             </FieldStack>
           )}
           {stage !== 'start' && stage !== 'credit' && (

@@ -35,7 +35,7 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
       <Button 
         variant="ghost" 
         size="icon" 
-        className="h-9 w-9 shrink-0 text-brand"
+        tone="brand"
         aria-label="Previous week"
         onClick={onPreviousWeek}
         data-testid="button-prev-week"
@@ -48,7 +48,7 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
           <Button 
             variant="outline" 
             size="sm"
-            className="min-w-0 flex-1 justify-center gap-1.5 sm:min-w-[200px] [&_svg]:size-3.5"
+            className="min-w-0 flex-1 justify-center gap-1.5 sm:min-w-[200px]"
             data-testid="button-date-picker"
           >
             <CalendarIcon />
@@ -86,7 +86,7 @@ export function WeekNavigation({ currentDate, onPreviousWeek, onNextWeek, onToda
       <Button 
         variant="ghost" 
         size="icon" 
-        className="h-9 w-9 shrink-0 text-brand"
+        tone="brand"
         aria-label="Next week"
         onClick={onNextWeek}
         data-testid="button-next-week"

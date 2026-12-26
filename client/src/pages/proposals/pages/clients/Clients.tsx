@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { DirectoryTools } from '../../components/DirectoryTools';
 import { justCallHref } from '@/lib/justcall';
 import { Mail, MapPin, Phone, Users } from 'lucide-react';
@@ -101,7 +102,7 @@ export default function Clients() {
       ) : (
         <AlphabetIndex names={sort === 'name' ? list.map(c => c.name) : []}>
         <div className="card table-wrap">
-          <table className="table client-directory" data-phone-cards>
+          <Table layout="directory" phoneCards className="client-directory">
             <thead>
               <tr>
                 <th>Client</th>
@@ -164,7 +165,7 @@ export default function Clients() {
                 );
               })}
             </tbody>
-          </table>
+          </Table>
         </div>
         </AlphabetIndex>
       )}

@@ -1,4 +1,5 @@
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { ChoiceField } from '@/components/ui/choice-field';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { PageTools } from '@/shell/PageTools';
 // The Photos app (docs/features/photos.md). Two sections (ModuleTabs, the phone's floating bar):
 //  - Projects (/photos): every project with photos, like CompanyCam (PHO-100), and one project at /photos/<key>
@@ -52,7 +53,6 @@ function PhotosHeader({ description }: { description: string }) {
 type Filters = { order: string; q: string; jobId: string; customerId: string; tag: string; takenById: string; from: string; to: string; deleted: boolean };
 const EMPTY: Filters = { order: '', q: '', jobId: '', customerId: '', tag: '', takenById: '', from: '', to: '', deleted: false };
 
-const field = nativeSelectClass + ' w-full';
 
 function AllPhotos() {
   const access = usePhotoAccess();
@@ -75,34 +75,34 @@ function AllPhotos() {
         <PageTools action={access.take && <TakePhotosDialogButton small />} search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" className="pl-9" aria-label="Search captions" data-testid="input-photo-search" />
+            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" leadingIconInset aria-label="Search captions" data-testid="input-photo-search" />
           </div>
         } filters={
-          <Button variant="outline" size="sm" className="h-9 shrink-0 sm:hidden" onClick={() => setMore((m) => !m)} aria-expanded={more} data-testid="button-photo-filters">
+          <Button variant="outline" className="shrink-0 sm:hidden" onClick={() => setMore((m) => !m)} aria-expanded={more} data-testid="button-photo-filters">
             <SlidersHorizontal /> Filters{active ? <span className="rounded-full bg-brand px-1.5 text-[11px] text-white">{active}</span> : null}
           </Button>
         } />
         <div className={cn('grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4', more ? 'grid' : 'hidden sm:grid')}>
-          <select value={f.order} onChange={set('order')} className={field} aria-label="Date taken" data-testid="select-photo-order">
+          <ChoiceField value={f.order} onChange={set('order')} className="w-full" aria-label="Date taken" data-testid="select-photo-order">
             <option value="">Newest first</option>
             <option value="oldest">Oldest first</option>
-          </select>
-          <select value={f.jobId} onChange={set('jobId')} className={field} aria-label="Job" data-testid="select-photo-job">
+          </ChoiceField>
+          <ChoiceField value={f.jobId} onChange={set('jobId')} className="w-full" aria-label="Job" data-testid="select-photo-job">
             <option value="">All jobs</option>
             {facets?.jobs.map((j) => <option key={j.id} value={j.id}>{j.name}{j.customerName ? ` · ${j.customerName}` : ''} ({j.count})</option>)}
-          </select>
-          <select value={f.customerId} onChange={set('customerId')} className={field} aria-label="Client" data-testid="select-photo-customer">
+          </ChoiceField>
+          <ChoiceField value={f.customerId} onChange={set('customerId')} className="w-full" aria-label="Client" data-testid="select-photo-customer">
             <option value="">All clients</option>
             {facets?.customers.map((c) => <option key={c.id} value={c.id}>{c.name} ({c.count})</option>)}
-          </select>
-          <select value={f.tag} onChange={set('tag')} className={field} aria-label="Tag" data-testid="select-photo-tag">
+          </ChoiceField>
+          <ChoiceField value={f.tag} onChange={set('tag')} className="w-full" aria-label="Tag" data-testid="select-photo-tag">
             <option value="">All tags</option>
             {facets?.tags.map((t) => <option key={t.tag} value={t.tag}>{t.tag} ({t.count})</option>)}
-          </select>
-          <select value={f.takenById} onChange={set('takenById')} className={field} aria-label="Taken by" data-testid="select-photo-person">
+          </ChoiceField>
+          <ChoiceField value={f.takenById} onChange={set('takenById')} className="w-full" aria-label="Taken by" data-testid="select-photo-person">
             <option value="">Anyone</option>
             {facets?.people.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.count})</option>)}
-          </select>
+          </ChoiceField>
           <fieldset className="col-span-2 grid min-w-0 grid-cols-2 gap-2">
             <legend className="mb-1 text-xs font-medium text-ink-muted">Dates</legend>
             <label className={fieldLabelClass}>

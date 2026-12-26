@@ -1,3 +1,4 @@
+import { Input as KitInput } from '@/components/ui/input';
 import './catalog-components.css';
 import { ImagePlus, Link2, Trash2 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
@@ -86,7 +87,7 @@ export function ImageUpload({
         <ProductThumb src={value} alt={alt} size="l" />
         <div className="stack grow" style={{ gap: 8 }}>
           <div className="row">
-            <input ref={fileRef} id={`${id}-file`} type="file" accept={ACCEPT} className="sr-only" disabled={disabled || pending} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+            <KitInput ref={fileRef} id={`${id}-file`} type="file" accept={ACCEPT} variant="file-trigger" disabled={disabled || pending} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
             <Button size="s" icon={<ImagePlus aria-hidden />} pending={pending} disabled={disabled} onClick={() => fileRef.current?.click()}>
               {value ? 'Replace photo' : 'Upload photo'}
             </Button>

@@ -24,10 +24,6 @@
   font-size: 13px;
   font-weight: 500;
 }
-.fl-root .check input {
-  width: 16px;
-  height: 16px;
-}
 
 /* ---------- Cards: the kit's Card (white, hairline, the one card shadow, 16px corners, 20px inside, 16px titles) ---------- */
 .fl-root .card {

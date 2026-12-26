@@ -1,8 +1,8 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, ShieldCheck } from 'lucide-react';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -50,13 +50,13 @@ export function TemporaryAccess({ jobId }: { jobId:string }) {
   return <section className="space-y-2 border-t border-line pt-3">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck className="size-4" /> Temporary access</h3>
-      <Button variant="outline" className="min-h-11" onClick={() => setOpen(true)}>Create private form</Button>
+      <Button variant="outline" onClick={() => setOpen(true)}>Create private form</Button>
     </div>
     <p className="text-[13px] text-muted-foreground">The client can enter temporary access once. Confirm the recipient and share the link privately.</p>
     {query.error && <p role="alert" className="text-sm text-destructive">Could not check existing forms. <Button type="button" variant="link" size="inline" className="underline" onClick={() => void query.refetch()}>Try again</Button></p>}
     {query.data?.forms.map(form => <div className="flex flex-wrap items-center justify-between gap-2 border-t py-1 text-sm" key={form.id}>
       <div><p>{kinds[form.kind]} · {form.status}</p><p className="text-[13px] text-muted-foreground">Expires {when(form.expiresAt)}</p></div>
-      {['waiting','received','invalid'].includes(form.status) && <Button variant="ghost" className="min-h-11" onClick={() => setRevoking(form)}>Revoke</Button>}
+      {['waiting','received','invalid'].includes(form.status) && <Button variant="ghost" onClick={() => setRevoking(form)}>Revoke</Button>}
     </div>)}
     {(open || revoking) && <Dialog open onOpenChange={v => !v && close()}>
       <DialogContent onInteractOutside={e => e.preventDefault()}>
@@ -72,13 +72,13 @@ export function TemporaryAccess({ jobId }: { jobId:string }) {
           <p className="text-sm">Expires {when(link.expiresAt)}</p>
         </> : <>
           <Label htmlFor="temporary-kind">Access needed</Label>
-          <select className={nativeSelectClass + ' w-full'} id="temporary-kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>
+          <ChoiceField className="w-full" id="temporary-kind" value={kind} onChange={e=>setKind(e.target.value as Kind)}>
             {Object.entries(kinds).map(([id,label])=><option key={id} value={id}>{label}</option>)}
-          </select>
+          </ChoiceField>
           <Label htmlFor="temporary-expiry">Expire after</Label>
-          <select className={nativeSelectClass + ' w-full'} id="temporary-expiry" value={hours} onChange={e=>setHours(Number(e.target.value))}>
+          <ChoiceField className="w-full" id="temporary-expiry" value={hours} onChange={e=>setHours(Number(e.target.value))}>
             {[4,24,72].map(n => <option key={n} value={n}>{n} hours</option>)}
-          </select>
+          </ChoiceField>
         </>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <DialogFooter>
@@ -132,7 +132,7 @@ export function PrivateJobAccess() {
           <Input id="temporary-user" name="username" maxLength={300} autoComplete="off" required /></FieldStack>
         <FieldStack><Label htmlFor="temporary-secret">Temporary password</Label>
           <Input id="temporary-secret" name="password" type="password" maxLength={500} autoComplete="new-password" required /></FieldStack>
-        <Button type="submit" className="min-h-11 w-full" disabled={busy}>{busy ? 'Submitting…' : 'Share with the project team'}</Button>
+        <Button type="submit" className="w-full" disabled={busy}>{busy ? 'Submitting…' : 'Share with the project team'}</Button>
       </form> : !error && <p>Checking the form…</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
   </main>;

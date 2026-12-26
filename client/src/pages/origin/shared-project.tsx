@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { useState, useEffect } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 import { PowerGauge } from "./components/power-gauge";
@@ -182,7 +183,7 @@ export default function SharedProject({ token }: { token: string }) {
 
                   <PowerGauge percent={rackAmp.powerUtilizationPercent} />
 
-                  <table className="w-full">
+                  <Table layout="embedded" density="inherit">
                     <thead>
                       <tr style={{ borderBottom: "1px solid hsl(var(--foreground)/0.06)" }}>
                         <th className="text-left text-[11px] font-normal text-[hsl(var(--muted-foreground)/0.9)] py-1.5 px-0">Ch</th>
@@ -249,7 +250,7 @@ export default function SharedProject({ token }: { token: string }) {
                         );
                       })}
                     </tbody>
-                  </table>
+                  </Table>
                 </div>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -137,7 +138,7 @@ function CallDecisions({ rows }: { rows: OperationsReview['callFit'] }) {
           <p className="text-small text-ink-muted">
             Compare the suggestion saved at the time with the bookings and passes you recorded in Calls to make.
           </p>
-          <table className="mt-2 w-full text-left text-small tabular-nums">
+          <Table layout="embedded" density="compact" className="mt-2 text-left tabular-nums">
             <thead>
               <tr>
                 <th scope="col" className="py-2 font-medium">Suggested fit</th>
@@ -154,7 +155,7 @@ function CallDecisions({ rows }: { rows: OperationsReview['callFit'] }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </>
       )}
     </details>
@@ -182,7 +183,7 @@ export function ReviewOperations() {
       }}
     >
       <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="min-h-11" data-testid="review-operations">
+        <Button variant="outline" data-testid="review-operations">
           Owner review
         </Button>
       </DialogTrigger>
@@ -232,8 +233,6 @@ export function ReviewOperations() {
                   })}
                 </h3>
                 <Button
-                  size="sm"
-                  className="min-h-11"
                   variant="outline"
                   onClick={() => setPeriod(period === 'current' ? 'previous' : 'current')}
                 >

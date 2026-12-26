@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from "react";
 import { Camera, ExternalLink, ImagePlus, Images, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -140,7 +141,7 @@ export function DailyNotes({ projectId, photoJobId, text, comments, canEdit, onP
               {canUpload && !file && ["Take photo", "Photo library"].map((label, i) => (
                 <label key={label} title={label} className="relative grid size-10 cursor-pointer place-items-center rounded-lg border focus-within:ring-2">
                   {i === 0 ? <Camera className="size-4" /> : <ImagePlus className="size-4" />}
-                  <input className="absolute inset-0 w-full cursor-pointer opacity-0" type="file" accept="image/jpeg,image/png,image/webp" capture={i === 0 ? "environment" : undefined} aria-label={label} onChange={e => {
+                  <Input variant="picker-overlay" type="file" accept="image/jpeg,image/png,image/webp" capture={i === 0 ? "environment" : undefined} aria-label={label} onChange={e => {
                     const selected = e.target.files?.[0];
                     e.target.value = "";
                     if (!selected) return;

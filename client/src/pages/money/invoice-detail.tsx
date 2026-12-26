@@ -96,7 +96,7 @@ function InvoiceDetail({ id }: { id: string }) {
                       submitLabel="Void invoice" minLength={3} destructive
                       onConfirm={reason => void act(() => post(`/api/money/invoices/${i.id}/void`, { reason: reason.trim() }), 'Invoice voided')}
                     >
-                      <Button size="sm" variant="ghost" className="text-destructive" data-testid="button-void-invoice">Void</Button>
+                      <Button size="sm" variant="ghost" tone="destructive" data-testid="button-void-invoice">Void</Button>
                     </TextActionDialog>
                   )}
                 </details>

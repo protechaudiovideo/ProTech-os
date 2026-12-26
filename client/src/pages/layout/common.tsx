@@ -1,4 +1,5 @@
 // Shared pieces of the Layout list screens: the section navigation, a plan row, the job picker and "New plan".
+import { Button } from '@/components/ui/button';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,14 +68,14 @@ export function JobPicker({ open, onOpenChange, onPick, busy }: { open: boolean;
           {isLoading ? <p className="p-4 text-small text-ink-muted">Loading…</p>
             : !jobs.length ? <p className="p-4 text-small text-ink-muted">No jobs match.</p>
               : jobs.map((j) => (
-                <button key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
-                  className="flex min-h-11 w-full items-start gap-2 border-b border-line px-3 py-2.5 text-left last:border-b-0 hover:bg-surface-sunk/60 disabled:opacity-50">
+                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
+                  className="min-h-11 py-2.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{j.name}</span>
                     <span className="block truncate text-small text-ink-muted">{[j.number, j.customerName, j.address].filter(Boolean).join(' · ')}</span>
                   </span>
                   {j.status !== 'active' && <span className="shrink-0 text-label text-ink-muted">{j.status}</span>}
-                </button>
+                </Button>
               ))}
         </div>
       </DialogContent>

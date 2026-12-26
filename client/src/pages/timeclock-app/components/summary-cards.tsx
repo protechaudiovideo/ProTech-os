@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState } from "react";
 import { Clock, Building2, Laptop, HardHat, Wrench, Car, Users } from "lucide-react";
 import { formatHours } from "@/pages/timeclock-app/lib/utils";
@@ -122,9 +123,9 @@ export function SummaryCards({ entries, driveTimeAllowance = 45 }: SummaryCardsP
           );
         })}
       </div>
-      {recorded.length < kinds.length && <button className="min-h-10 w-full border-t text-sm font-medium text-brand" aria-expanded={all} onClick={() => setAll(v => !v)}>
+      {recorded.length < kinds.length && <Button variant="link" size="inline" type="button" className="min-h-10 w-full border-t" aria-expanded={all} onClick={() => setAll(v => !v)}>
         {all ? 'Hide empty categories' : 'Show all time categories'}
-      </button>}
+      </Button>}
     </div>
   );
 }

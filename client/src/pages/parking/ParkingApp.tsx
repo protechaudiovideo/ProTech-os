@@ -1,4 +1,5 @@
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { ChoiceField } from '@/components/ui/choice-field';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 // Parking tickets (Ben, Dec 13; docs/features/parking-tickets.md): the list (your own, or everyone's for people who
@@ -66,15 +67,15 @@ function ListPage() {
         search={a.manage && (
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tickets" className="pl-9" aria-label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tickets" leadingIconInset aria-label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
           </div>
         )}
         action={a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" aria-label="New parking ticket" data-testid="button-new-ticket"><Camera /> <span>New</span></Link></Button>}
       />
       <div className="mb-3 flex flex-wrap items-start gap-2">
-        <select aria-label="Ticket status" className={cn(nativeSelectClass, 'min-w-0 flex-1 lg:hidden')} value={status} onChange={e => setStatus(e.target.value)}>
+        <ChoiceField aria-label="Ticket status" className="flex-1 lg:hidden" value={status} onChange={e => setStatus(e.target.value)}>
           {FILTERS.map(f => <option key={f.key} value={f.key}>{f.label}{status === f.key && data ? ' (' + data.tickets.length + ')' : ''}</option>)}
-        </select>
+        </ChoiceField>
         <FilterBar className="hidden min-w-0 flex-1 lg:flex">
           <Segmented
             aria-label="Show"
@@ -175,7 +176,7 @@ function SettingsPage() {
                 <label className={cn(fieldLabelClass, 'flex-1 text-sm')}>Up to (dollars)
                   <Input inputMode="decimal" value={limit} onChange={(e) => setLimit(e.target.value)} disabled={!data.canEditLimit} data-testid="input-autopay-limit" />
                 </label>
-                {data.canEditLimit && <Button type="submit" className="h-9" disabled={save.isPending || !(limitCents >= 100)} data-testid="button-save-limit">Save</Button>}
+                {data.canEditLimit && <Button type="submit" disabled={save.isPending || !(limitCents >= 100)} data-testid="button-save-limit">Save</Button>}
               </form>
             )}
             {!data.canEditLimit && <p className="text-xs text-muted-foreground">Only Ben (an admin) changes this.</p>}
@@ -193,7 +194,7 @@ function SettingsPage() {
               {data.vehicles.map((v) => (
                 <li key={v} className="flex min-h-10 items-center justify-between gap-2 px-4">
                   <span className="truncate">{v}</span>
-                  {data.canEditVehicles && <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${v}`} onClick={() => save.mutate({ vehicles: data.vehicles.filter((x) => x !== v) })}><X /></Button>}
+                  {data.canEditVehicles && <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Remove ${v}`} onClick={() => save.mutate({ vehicles: data.vehicles.filter((x) => x !== v) })}><X /></Button>}
                 </li>
               ))}
               {!data.vehicles.length && <li className="px-4 py-2 text-muted-foreground">No vehicles yet.</li>}
@@ -201,7 +202,7 @@ function SettingsPage() {
             {data.canEditVehicles && (
               <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (vehicle.trim()) { save.mutate({ vehicles: [...data.vehicles, vehicle.trim()] }); setVehicle(''); } }}>
                 <Input value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="Van 3 (Ford Transit)" className="flex-1" aria-label="New vehicle" data-testid="input-new-vehicle" />
-                <Button type="submit" variant="outline" className="h-9" disabled={!vehicle.trim() || save.isPending} data-testid="button-add-vehicle"><Plus /> Add</Button>
+                <Button type="submit" variant="outline" disabled={!vehicle.trim() || save.isPending} data-testid="button-add-vehicle"><Plus /> Add</Button>
               </form>
             )}
           </Pad>

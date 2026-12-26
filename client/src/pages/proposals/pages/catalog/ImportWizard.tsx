@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { Input as KitInput } from '@/components/ui/input';
 import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, FileSpreadsheet, Upload } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -282,7 +284,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
               <strong>Choose a price sheet</strong>
               <div className="small muted">.csv, .tsv or .xlsx · 10 MB maximum · First worksheet only. Review and confirm before importing.</div>
             </div>
-            <input ref={fileRef} type="file" className="sr-only" id="pricesheet-file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
+            <KitInput ref={fileRef} type="file" variant="file-trigger" id="pricesheet-file" accept=".csv,.tsv,.txt,.xlsx,text/csv,text/tab-separated-values,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
             <Button variant="primary" icon={<Upload aria-hidden />} pending={parsePending} onClick={() => fileRef.current?.click()}>
               Select file
             </Button>
@@ -387,7 +389,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                 <span className="xs muted">First {Math.min(8, prepared.rows.length)} of {prepared.rows.length.toLocaleString()}</span>
               </div>
               <div className="table-wrap">
-                <table className="table">
+                <Table layout="directory">
                   <thead>
                     <tr>
                       <th>Row</th>
@@ -414,7 +416,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             </div>
           )}

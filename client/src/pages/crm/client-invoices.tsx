@@ -93,7 +93,7 @@ function InvoiceList({ invoices, copies }: { invoices: ReturnType<typeof describ
         </div>
       ))}
       {matches.length > firstPage && (
-        <Button type="button" variant="ghost" size="sm" className="w-full text-brand" aria-expanded={expanded}
+        <Button type="button" variant="ghost" size="sm" tone="brand" className="w-full" aria-expanded={expanded}
           onClick={() => setExpanded(value => !value)}>
           {expanded ? 'Show fewer invoices' : `Show all ${matches.length} invoices`}
         </Button>

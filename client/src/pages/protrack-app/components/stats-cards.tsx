@@ -1,3 +1,5 @@
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import type { PackageStatus } from "@shared/schema/protrack";
 
 interface StatsCardsProps {
@@ -36,38 +38,36 @@ export function StatsCards({
     <div className="grid grid-cols-5 gap-1 sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Package counts">
       {stats.map((stat) => {
         const isActive = activeFilter === stat.filterValue;
-        const isClickable = !!onFilterChange;
-
-        return (
-          <div
-            key={stat.key}
-            className={`flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center text-xs leading-tight [overflow-wrap:anywhere] max-[350px]:text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-primary sm:min-h-8 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5 sm:text-[13px] ${
-              isActive
-                ? "bg-brand-soft text-brand-ink"
-                : "bg-surface-sunk text-ink-muted"
-            } ${isClickable ? "cursor-pointer hover:text-ink" : ""}`}
-            role={isClickable ? "button" : undefined}
-            aria-pressed={isClickable ? isActive : undefined}
-            tabIndex={isClickable ? 0 : undefined}
-            onClick={() => {
-              if (onFilterChange) {
-                onFilterChange(stat.filterValue);
-              }
-            }}
-            onKeyDown={(e) => {
-              if (onFilterChange && (e.key === 'Enter' || e.key === ' ')) {
-                e.preventDefault();
-                onFilterChange(stat.filterValue);
-              }
-            }}
-            data-testid={`stat-card-${stat.filterValue}`}
-          >
+        const className = cn(
+          "flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-center [overflow-wrap:anywhere] transition-colors",
+          "sm:min-h-8 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-2.5",
+          isActive ? "bg-brand-soft text-brand-ink" : "bg-surface-sunk text-ink-muted",
+          onFilterChange && "hover:text-ink",
+        );
+        const testId = `stat-card-${stat.filterValue}`;
+        const content = (
+          <>
             {stat.filterValue !== "all" && <span aria-hidden className={`hidden size-1.5 shrink-0 rounded-full sm:inline-block ${stat.dot}`} />}
             <span className={`text-sm font-semibold tabular-nums sm:text-[13px] ${isActive ? "text-brand-ink" : "text-ink"}`} data-testid={`stat-${stat.key}`}>
               {stat.value}
             </span>
-            <span>{stat.label}</span>
-          </div>
+            <span className="text-xs leading-tight max-[350px]:text-[11px] sm:text-[13px]">{stat.label}</span>
+          </>
+        );
+        return onFilterChange ? (
+          <Button
+            key={stat.key}
+            surface="cell"
+            type="button"
+            className={className}
+            aria-pressed={isActive}
+            onClick={() => onFilterChange(stat.filterValue)}
+            data-testid={testId}
+          >
+            {content}
+          </Button>
+        ) : (
+          <div key={stat.key} className={className} data-testid={testId}>{content}</div>
         );
       })}
     </div>

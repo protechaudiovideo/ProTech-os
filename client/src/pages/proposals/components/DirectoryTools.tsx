@@ -23,7 +23,7 @@ export function DirectorySearch({ label, value, setValue, placeholder = label, i
         aria-label={label}
         placeholder={placeholder}
         value={value}
-        className="peer min-w-0 pl-9 @max-[224px]:placeholder:opacity-0!"
+        leadingIconInset className="peer min-w-0 @max-[224px]:placeholder:opacity-0!"
         onChange={e => { setValue(e.target.value); if (!inline) scrollPageTop(); }}
       />
       <span aria-hidden className="pointer-events-none absolute left-9 hidden text-sm text-ink-muted @max-[224px]:peer-placeholder-shown:block">Search</span>

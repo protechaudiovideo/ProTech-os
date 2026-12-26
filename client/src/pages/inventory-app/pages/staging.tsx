@@ -1,5 +1,6 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { groupedRows } from '@/components/ui/collection-styles';
-import { formSelect } from '@/pages/clean-kit';
 import { SerialField } from './serial-field';
 import { StagingBoard } from './staging-board';
 import { useState, type FormEvent } from 'react';
@@ -186,8 +187,8 @@ export default function StagingPage() {
         <>
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor="staging-project">Materials list</Label>
-            <select
-              className={formSelect + ' min-w-0'}
+            <ChoiceField
+              className="w-full"
               id="staging-project"
               value={projectId}
               onChange={(e) => {
@@ -201,7 +202,7 @@ export default function StagingPage() {
                   {p.name} · {shortDate(p.date)}
                 </option>
               ))}
-            </select>
+            </ChoiceField>
           </div>
               {!data.canEdit && (
                 <p className="text-muted-foreground">
@@ -220,7 +221,7 @@ export default function StagingPage() {
                   <PageTools search={
                     <div className="relative flex w-full min-w-0 items-center">
                       <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-                      <Input type="search" value={filter} id="staging-filter" className="pl-9"
+                      <Input type="search" value={filter} id="staging-filter" leadingIconInset
                         aria-label="Find a room or item" placeholder="Find a room or item"
                         onChange={(e) => setFilter(e.target.value)} />
                     </div>
@@ -567,14 +568,14 @@ function EditDialog({
               {!!visits.length && (
                 <label className="grid min-w-0 gap-1.5">
                   Visit
-                  <select name="visit" value={visit} className={formSelect + ' min-w-0'} onChange={(e) => setVisit(e.target.value)}>
+                  <ChoiceField name="visit" value={visit} className="w-full" onChange={(e) => setVisit(e.target.value)}>
                     <option value="">Use the project date</option>
                     {visits.map((v) => (
                       <option key={v.visitId} value={v.visitId}>
                         {shortDate(v.visitDate)} · {v.room} · {phaseLabel(v.phase)}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
               )}
               {!selectedVisit && (
@@ -585,13 +586,13 @@ function EditDialog({
                   </label>
                   <label className="grid min-w-0 gap-1.5">
                     Phase
-                    <select name="phase" className={formSelect + ' min-w-0'} defaultValue={room?.phase ?? 'install'}>
+                    <ChoiceField name="phase" className="w-full" defaultValue={room?.phase ?? 'install'}>
                       {phases.map((p) => (
                         <option key={p} value={p}>
                           {phaseLabel(p)}
                         </option>
                       ))}
-                    </select>
+                    </ChoiceField>
                   </label>
                 </div>
               )}
@@ -600,20 +601,20 @@ function EditDialog({
           {['reserve', 'restock'].includes(action) && (
             <label className="grid min-w-0 gap-1.5">
               Stock location
-              <select name="inventoryId" className={formSelect + ' min-w-0'} required>
+              <ChoiceField name="inventoryId" className="w-full" required>
                 {stocks.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.location} · {s.folder} · {s.available} free
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
               {!stocks.length && <span>No matching stock row. Create the matching item in Inventory first.</span>}
             </label>
           )}
           {['pickup', 'receive'].includes(action) && (!!item.orders.length || !!permitted.length) && (
             <label className="grid gap-1.5">
               Source
-              <select className={formSelect + ' min-w-0'} name="source" required={!!item.orders.length}>
+              <ChoiceField className="w-full" name="source" required={!!item.orders.length}>
                 <option value="">{item.orders.length ? 'Choose a delivery' : 'External delivery'}</option>
                 {item.orders
                   .filter((o) => o.pending > 0)
@@ -627,7 +628,7 @@ function EditDialog({
                     Replacement for {l.serial ?? l.reference ?? l.state}
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
             </label>
           )}
           {['reserve', 'pickup', 'receive', 'plan', 'split'].includes(action) && (
@@ -652,7 +653,7 @@ function EditDialog({
           {action === 'plan' && (
             <>
               <label className="flex min-h-10 items-center gap-2">
-                <input name="benchRequired" type="checkbox" defaultChecked={room?.benchRequired} />
+                <Checkbox name="benchRequired" defaultChecked={room?.benchRequired} />
                 Bench test required before staging
               </label>
               <details open={!!room?.courier}>
@@ -668,7 +669,7 @@ function EditDialog({
                     />
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" checked={courier} onChange={(e) => setCourier(e.target.checked)} />
+                    <Checkbox checked={courier} onChange={(e) => setCourier(e.target.checked)} />
                     Confirmed courier to site
                   </label>
                   {courier && (
@@ -732,18 +733,18 @@ function EditDialog({
             !lot?.serial && <SerialField />}
           {['pickup', 'receive', 'inspect'].includes(action) && (
             <label className="flex min-h-10 items-center gap-2">
-              <input name="keepBox" type="checkbox" defaultChecked={lot?.keepBox ?? true} />
+              <Checkbox name="keepBox" defaultChecked={lot?.keepBox ?? true} />
               Keep packaging for returns
             </label>
           )}
           {action === 'bench' && (
             <label>
               Test result
-              <select className={formSelect + ' min-w-0'} name="result" required defaultValue="">
+              <ChoiceField className="w-full" name="result" required defaultValue="">
                 <option value="">Choose a result</option>
                 <option value="passed">Passed</option>
                 <option value="failed">Failed</option>
-              </select>
+              </ChoiceField>
             </label>
           )}
           {proofs && (

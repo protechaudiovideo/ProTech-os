@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useState, useEffect, useRef } from "react";
 import { Input } from "@/components/ui/input";
 import { AlertCircle, Loader2, MapPin } from "lucide-react";
@@ -196,7 +197,7 @@ export function AddressAutocomplete({
           <Loader2 className="absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground animate-spin" />
         )}
       </div>
-      
+
       {showSuggestions && (
         <div
           ref={suggestionsRef}
@@ -223,7 +224,7 @@ export function AddressAutocomplete({
             </div>
           )}
           {suggestions.map((suggestion, index) => (
-            <button
+            <Button surface="choice-row"
               key={suggestion.placeId || `${suggestion.formattedAddress}-${index}`}
               type="button"
               role="option"
@@ -232,7 +233,7 @@ export function AddressAutocomplete({
               tabIndex={-1}
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => handleSuggestionClick(suggestion)}
-              className="w-full p-3 text-left hover-elevate flex items-start gap-2 border-b last:border-b-0 aria-selected:bg-brand-soft aria-selected:text-brand-ink"
+              className="p-3 hover-elevate aria-selected:bg-brand-soft aria-selected:text-brand-ink"
               data-testid={`suggestion-address-${index}`}
             >
               <MapPin className="h-4 w-4 text-muted-foreground shrink-0 mt-0.5" />
@@ -242,7 +243,7 @@ export function AddressAutocomplete({
                   <div className="text-xs text-muted-foreground truncate">{suggestion.displayName}</div>
                 )}
               </div>
-            </button>
+            </Button>
           ))}
         </div>
       )}

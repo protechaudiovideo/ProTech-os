@@ -98,7 +98,7 @@ function ApprovalToggleCard() {
       <CardContent>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-medium">Require approval for time changes</p>
+            <p className="text-sm font-medium" id="require-approval-label">Require approval for time changes</p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {requireApproval
                 ? "Technicians must wait for admin approval before clock-in/clock-out changes take effect"
@@ -109,7 +109,7 @@ function ApprovalToggleCard() {
             checked={requireApproval}
             onCheckedChange={(checked) => mutation.mutate(checked)}
             disabled={mutation.isPending}
-            data-testid="switch-require-approval"
+            aria-labelledby="require-approval-label" data-testid="switch-require-approval"
           />
         </div>
       </CardContent>
@@ -144,10 +144,10 @@ function RequireProjectCard() {
       <CardContent>
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-medium">Require a project for on-site, service call and consultation</p>
+            <p className="text-sm font-medium" id="require-project-label">Require a project for on-site, service call and consultation</p>
             <p className="text-xs text-muted-foreground mt-0.5">{requireProject ? "Clock-in asks for the job" : "The job is optional"}</p>
           </div>
-          <Switch checked={requireProject} onCheckedChange={(checked) => mutation.mutate(checked)} disabled={mutation.isPending} data-testid="switch-require-project" />
+          <Switch checked={requireProject} onCheckedChange={(checked) => mutation.mutate(checked)} disabled={mutation.isPending} aria-labelledby="require-project-label" data-testid="switch-require-project" />
         </div>
       </CardContent>
     </Card>

@@ -1,5 +1,6 @@
 // One permission-aware directory for the left rail, the drawer and the bookmarked Apps page.
 // Desktop keeps compact labels and tooltips. The drawer uses the same sections, links and active state with hints.
+import { Button } from '@/components/ui/button';
 import './navigation.css';
 import { Link, useLocation } from 'wouter';
 import { SidebarMenuButton, useSidebar } from '@/components/ui/sidebar';
@@ -86,9 +87,9 @@ function DirectorySection({ title, testId, storageKey, children, rail }: {
     <section className="os-directory-section" data-testid={testId}>
       {title && !rail && (
         <h2>
-          <button
+          <Button surface="row"
             type="button"
-            className="os-section-button flex w-full items-center gap-2 text-ink-muted"
+            className="os-section-button text-ink-muted"
             aria-expanded={expanded}
             aria-controls={listId}
             onClick={toggle}
@@ -96,7 +97,7 @@ function DirectorySection({ title, testId, storageKey, children, rail }: {
             {title}
             <span aria-hidden className="os-rule h-px flex-1" />
             <ChevronRight aria-hidden className={cn('size-3.5 motion-safe:transition-transform', expanded && 'rotate-90')} />
-          </button>
+          </Button>
         </h2>
       )}
       <ul data-glass-off="" id={listId} hidden={!expanded}>{children}</ul>

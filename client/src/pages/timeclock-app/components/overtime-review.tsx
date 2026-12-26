@@ -69,7 +69,7 @@ function EmployeeHours({ employee }: { employee: Employee }) {
           <p className="font-medium">{employee.name}</p>
           <p className="text-xs text-muted-foreground">{formatDuration(employee.regularMinutes)} regular</p>
         </div>
-        <Button type="button" size="sm" variant="secondary" className="min-h-10 shrink-0 tabular-nums"
+        <Button type="button" variant="secondary" className="shrink-0 tabular-nums"
           onClick={copyHours} aria-label={`Copy ${hours} overtime hours for ${employee.name}`}>
           {copy === "copied" ? <Check /> : <Copy />}
           <span aria-live="polite">{copy === "copied" ? "Copied " : ""}{hours} OT</span>
@@ -104,7 +104,7 @@ function GrokbotCommand({ command }: { command: string }) {
 
   return (
     <section className="min-w-0 space-y-2">
-      <Button type="button" className="min-h-11 w-full whitespace-normal" onClick={copyCommand}>
+      <Button type="button" className="w-full whitespace-normal" onClick={copyCommand}>
         {copy === "copied" ? <Check /> : <Copy />}
         <span aria-live="polite">{copy === "copied" ? "Command copied" : "Copy Grokbot command"}</span>
       </Button>
@@ -203,7 +203,7 @@ function PeriodReview({ start }: { start: string }) {
                   onCheckedChange={checked => setConfirmedVersion(checked === true ? data.version : null)} />
                 I reviewed the overtime for this closed pay period.
               </label>
-              <Button type="button" className="min-h-11 w-full whitespace-normal" onClick={() => approval.mutate(data.version)}
+              <Button type="button" className="w-full whitespace-normal" onClick={() => approval.mutate(data.version)}
                 disabled={confirmedVersion !== data.version || approval.isPending}>
                 {approval.isPending ? "Saving…"
                   : mode === "copy" ? "Approve and prepare command"

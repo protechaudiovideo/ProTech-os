@@ -33,12 +33,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { 
-  Search, 
-  MoreHorizontal, 
-  FileDown, 
-  Copy, 
-  Archive, 
+import {
+  Search,
+  MoreHorizontal,
+  FileDown,
+  Copy,
+  Archive,
   Trash2,
   Package,
   HelpCircle,
@@ -468,7 +468,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
 
   const bulkUpdateMutation = useMutation({
     mutationFn: async ({ itemIds, updates }: { itemIds: string[]; updates: Partial<Item> }) => {
-      await Promise.all(itemIds.map(itemId => 
+      await Promise.all(itemIds.map(itemId =>
         apiRequest("PATCH", `/api/items/${itemId}`, updates)
       ));
       return itemIds.length;
@@ -556,7 +556,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     );
     if (!matchesSearch) return false;
     if (statusFilter && statusVal !== statusFilter.toLocaleLowerCase()) return false;
-    
+
     if (activeFilter === "not-ready") {
       return item.inBinReady !== "Yes" && item.inBinReady !== "N/A" && item.installed !== "Yes";
     }
@@ -623,7 +623,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   });
 
   const systemOrder = ["Network", "Audio & Video", "Security", "Lighting", "Returns", "Sundries", "Uncategorized"];
-  
+
   // For backwards compatibility, create flat groupedItems for legacy code
   const groupedItems = filteredItems.reduce((acc, item) => {
     const system = item.system || "Uncategorized";
@@ -640,7 +640,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     if (bIndex === -1) return -1;
     return aIndex - bIndex;
   });
-  
+
   // Create flat list of all groups for expand/collapse: "location|system" format
   const allGroupKeys: string[] = [];
   sortedLocations.forEach(location => {
@@ -875,8 +875,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 </h2>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 min-h-0 shrink-0 text-muted-foreground"
+                  size="sm"
+                  iconOnly="always" tone="muted"
                   onClick={() => {
                     setNameText(project.name);
                     setEditingName(true);
@@ -925,9 +925,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           >
             <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
               <CollapsibleTrigger asChild>
-                <button
+                <Button surface="detail-row"
                   type="button"
-                  className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left md:min-h-11 md:gap-3 md:px-4 md:items-start md:py-2.5 hover:bg-muted/40 active:bg-muted/60"
+                  className="md:items-start md:py-2.5"
                   data-testid="button-toggle-scope"
                 >
                   <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -940,7 +940,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                     )}
                   </span>
                   {scopeOpen ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
-                </button>
+                </Button>
               </CollapsibleTrigger>
               {phone ? (
                 <Dialog open={scopeOpen} onOpenChange={setScopeOpen}>
@@ -949,7 +949,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                       <DialogTitle>Scope of Work</DialogTitle>
                       <DialogDescription className="break-words">{project.name}</DialogDescription>
                       {!editingScope && (
-                        <Button variant="outline" className="min-h-11! self-start" onClick={editScope}>
+                        <Button variant="outline" size="row" className="self-start" onClick={editScope}>
                           <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
                         </Button>
                       )}
@@ -992,14 +992,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         )}
         <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
           {stats.map((stat) => (
-            <button
+            <Button surface="statistic"
               key={stat.label}
               type="button"
               aria-pressed={activeFilter === stat.filter}
               onClick={() => handleFilterClick(stat.filter)}
-              className={`flex flex-col items-center px-1 py-1.5 md:items-start md:px-3 md:py-2 text-left transition-colors first:rounded-l-xl last:rounded-r-xl ${
-                activeFilter === stat.filter 
-                  ? "bg-primary/10" 
+              className={`flex flex-col items-center md:items-start md:px-3 md:py-2 text-left first:rounded-l-xl last:rounded-r-xl ${
+                activeFilter === stat.filter
+                  ? "bg-primary/10"
                   : "hover:bg-muted/50"
               }`}
               data-testid={`button-filter-${stat.filter}`}
@@ -1011,7 +1011,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <stat.icon className={`h-3 w-3 shrink-0 max-[385px]:hidden ${stat.color}`} />
                 {stat.label}
               </span>
-            </button>
+            </Button>
           ))}
         </div>
         <div className="space-y-4">
@@ -1021,8 +1021,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
-                  className="relative h-8 w-8 min-h-0 text-muted-foreground"
+                  size="sm"
+                  iconOnly="always" tone="muted" className="relative"
                   title="Filter item view"
                   aria-label="Filter item view"
                   data-testid="button-item-view-filter"
@@ -1065,7 +1065,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-8 text-muted-foreground"
+                tone="muted"
                 onClick={() => syncPackagesMutation.mutate()}
                 disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
                 title={
@@ -1092,8 +1092,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             {itemView === "system" && (
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-8 w-8 min-h-0 text-muted-foreground"
+                size="sm"
+                iconOnly="always" tone="muted"
                 onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
                 aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
               >
@@ -1104,8 +1104,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             {itemView === "system" && (
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-8 w-8 min-h-0 text-primary"
+                size="sm"
+                iconOnly="always" className="text-primary"
                 onClick={() => setIsCreatingItem(true)}
                 aria-label="Add item" data-testid="button-add-item"
               >
@@ -1115,7 +1115,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             )}
             <DropdownMenu onOpenChange={setProjectMenuOpen}>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-8 w-8 min-h-0 text-muted-foreground" aria-label="More actions" data-testid="button-project-menu">
+                <Button variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label="More actions" data-testid="button-project-menu">
                   <MoreHorizontal className="h-4 w-4" />
                   <span className="md:hidden">More</span>
                 </Button>
@@ -1152,8 +1152,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  onClick={() => duplicateProjectMutation.mutate()} 
+                <DropdownMenuItem
+                  onClick={() => duplicateProjectMutation.mutate()}
                   disabled={duplicateProjectMutation.isPending}
                   data-testid="menu-duplicate"
                 >
@@ -1165,8 +1165,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   Archive Project
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem 
-                  className="text-destructive" 
+                <DropdownMenuItem
+                  tone="destructive"
                   data-testid="menu-delete"
                   onClick={() => {
                     if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
@@ -1194,8 +1194,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Package className="h-4 w-4 text-muted-foreground mb-2" />
                 <h3 className="text-sm font-semibold mb-1">No items found</h3>
                 <p className="text-sm text-muted-foreground mb-3">
-                  {searchQuery 
-                    ? "Try adjusting your search" 
+                  {searchQuery
+                    ? "Try adjusting your search"
                     : "Add materials to start tracking this project"}
                 </p>
                 {!searchQuery && itemView === "system" && (
@@ -1222,10 +1222,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   if (bIndex === -1) return -1;
                   return aIndex - bIndex;
                 });
-                
-                const locationItemCount = systemsInLocation.reduce((sum, sys) => 
+
+                const locationItemCount = systemsInLocation.reduce((sum, sys) =>
                   sum + groupedByLocationAndSystem[location][sys].length, 0);
-                
+
                 return (
                   <div key={location} data-material-room={location} className="space-y-2">
                     {/* Location header */}
@@ -1233,12 +1233,12 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                       {isEditMode && (
                         <Checkbox
                           checked={(() => {
-                            const locationItemIds = systemsInLocation.flatMap(sys => 
+                            const locationItemIds = systemsInLocation.flatMap(sys =>
                               groupedByLocationAndSystem[location][sys].map(i => i.id));
                             return locationItemIds.length > 0 && locationItemIds.every(id => selectedItems.has(id));
                           })()}
                           onCheckedChange={() => {
-                            const locationItemIds = systemsInLocation.flatMap(sys => 
+                            const locationItemIds = systemsInLocation.flatMap(sys =>
                               groupedByLocationAndSystem[location][sys].map(i => i.id));
                             const allSelected = locationItemIds.every(id => selectedItems.has(id));
                             const newSelected = new Set(selectedItems);
@@ -1262,16 +1262,16 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                               if (e.key === "Enter") submitRename();
                               if (e.key === "Escape") setRenamingGroup(null);
                             }}
-                            className="h-9 min-w-0 flex-1 md:max-w-48"
+                            className="min-w-0 flex-1 md:max-w-48"
                             autoFocus
                             placeholder="Location name"
                             aria-label="Location name"
                             data-testid="input-rename-location"
                           />
-                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={submitRename} disabled={renameGroupMutation.isPending} aria-label="Save location name" data-testid="button-rename-location-confirm">
+                          <Button size="icon" variant="ghost" onClick={submitRename} disabled={renameGroupMutation.isPending} aria-label="Save location name" data-testid="button-rename-location-confirm">
                             <Check className="h-4 w-4" />
                           </Button>
-                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={() => setRenamingGroup(null)} aria-label="Cancel location name change" data-testid="button-rename-location-cancel">
+                          <Button size="icon" variant="ghost" onClick={() => setRenamingGroup(null)} aria-label="Cancel location name change" data-testid="button-rename-location-cancel">
                             <X className="h-4 w-4" />
                           </Button>
                         </div>
@@ -1282,9 +1282,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                           </h3>
                           {isEditMode && (
                             <Button
-                              size="sm"
+                              size="icon"
                               variant="ghost"
-                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground max-md:order-last"
+                              tone="muted" className="hover:text-foreground max-md:order-last"
                               onClick={() => startRename("location", location)}
                               aria-label={`Rename location ${location}`}
                               data-testid={`button-rename-location-${location.toLowerCase().replace(/\s+/g, '-')}`}
@@ -1298,14 +1298,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                         {locationItemCount} {locationItemCount === 1 ? "item" : "items"}
                       </span>
                     </div>
-                    
+
                     <LaborLine items={Object.values(groupedByLocationAndSystem[location]).flat()} planned={plannedLabor} />
                     {/* Systems within this location */}
                     <div className="space-y-2 pl-0 md:pl-4">
                       {systemsInLocation.map((system) => {
                         const groupKey = `${location}|${system}`;
                         const items = groupedByLocationAndSystem[location][system];
-                        
+
                         return (
                           <Collapsible
                             key={groupKey}
@@ -1315,7 +1315,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                           >
                             <Card className="overflow-visible rounded-xl border-0 shadow-none">
                               <CollapsibleTrigger asChild>
-                                <CardHeader 
+                                <CardHeader
                                   className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl bg-card transition-colors hover:bg-muted/40 max-md:py-1"
                                   data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
                                 >
@@ -1335,16 +1335,16 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                               if (e.key === "Enter") submitRename();
                                               if (e.key === "Escape") setRenamingGroup(null);
                                             }}
-                                            className="h-9 min-w-0 flex-1 md:max-w-40"
+                                            className="min-w-0 flex-1 md:max-w-40"
                                             autoFocus
                                             placeholder="System name"
                                             aria-label="System name"
                                             data-testid="input-rename-system"
                                           />
-                                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={(e) => { e.stopPropagation(); submitRename(); }} disabled={renameGroupMutation.isPending} aria-label="Save system name" data-testid="button-rename-system-confirm">
+                                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); submitRename(); }} disabled={renameGroupMutation.isPending} aria-label="Save system name" data-testid="button-rename-system-confirm">
                                             <Check className="size-4" />
                                           </Button>
-                                          <Button size="sm" variant="ghost" className="size-9 shrink-0 p-0" onClick={(e) => { e.stopPropagation(); setRenamingGroup(null); }} aria-label="Cancel system name change" data-testid="button-rename-system-cancel">
+                                          <Button size="icon" variant="ghost" onClick={(e) => { e.stopPropagation(); setRenamingGroup(null); }} aria-label="Cancel system name change" data-testid="button-rename-system-cancel">
                                             <X className="size-4" />
                                           </Button>
                                         </div>
@@ -1353,9 +1353,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                           <CardTitle className={`min-w-0 [overflow-wrap:anywhere] text-sm font-semibold ${systemTitleColor(system)}`}>{toTitleCase(system)}</CardTitle>
                                           {isEditMode && (
                                             <Button
-                                              size="sm"
+                                              size="icon"
                                               variant="ghost"
-                                              className="size-9 shrink-0 p-0 text-muted-foreground hover:text-foreground"
+                                              tone="muted" className="hover:text-foreground"
                                               onClick={(e) => { e.stopPropagation(); startRename("system", system); }}
                                               aria-label={`Rename system ${system}`}
                                               data-testid={`button-rename-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
@@ -1377,7 +1377,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                 <CardContent className="p-0 border-t border-border/60">
                                   <MaterialsTable
                                     planned={plannedLabor}
-                                    items={items} 
+                                    items={items}
                                     onItemClick={(itemId) => setSelectedItemId(itemId)}
                                     projectId={id!}
                                     isEditMode={isEditMode}
@@ -1403,15 +1403,15 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
 
       </div>
 
-      <ItemDrawer 
-        itemId={selectedItemId} 
+      <ItemDrawer
+        itemId={selectedItemId}
         projectId={id!}
         packageTrackingNumber={selectedItemId ? packageMatchMap.get(selectedItemId)?.trackingNumber : undefined}
         onClose={() => setSelectedItemId(null)}
         readOnly={false}
       />
       {isCreatingItem && (
-        <ItemDrawer 
+        <ItemDrawer
           itemId={null}
           projectId={id!}
           onClose={() => setIsCreatingItem(false)}
@@ -1430,7 +1430,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-2.5 max-[430px]:px-2"
+                  className="px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-ready-mobile"
                 >
@@ -1440,9 +1440,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" side="top" collisionPadding={16}>
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { inBinReady: "Yes" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { inBinReady: "Yes" }
                   })}
                   data-testid="menu-bulk-ready-yes-mobile"
                 >
@@ -1450,9 +1450,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   Mark Staged
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { inBinReady: "Taken" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { inBinReady: "Taken" }
                   })}
                   data-testid="menu-bulk-ready-taken-mobile"
                 >
@@ -1460,9 +1460,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   Taken
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { inBinReady: "No" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { inBinReady: "No" }
                   })}
                   data-testid="menu-bulk-ready-no-mobile"
                 >
@@ -1477,7 +1477,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-2.5 max-[430px]:px-2"
+                  className="px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-status-mobile"
                 >
@@ -1489,9 +1489,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 {statusOptions.map((opt) => (
                   <DropdownMenuItem
                     key={opt.id}
-                    onClick={() => bulkUpdateMutation.mutate({ 
-                      itemIds: Array.from(selectedItems), 
-                      updates: { lastUpdatedStatus1: opt.value } 
+                    onClick={() => bulkUpdateMutation.mutate({
+                      itemIds: Array.from(selectedItems),
+                      updates: { lastUpdatedStatus1: opt.value }
                     })}
                     data-testid={`menu-bulk-status-${opt.value}-mobile`}
                   >
@@ -1500,11 +1500,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { lastUpdatedStatus1: "" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { lastUpdatedStatus1: "" }
                   })}
-                  className="text-muted-foreground"
+                  tone="muted"
                   data-testid="menu-bulk-status-clear-mobile"
                 >
                   Clear
@@ -1517,7 +1517,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-2.5 max-[430px]:px-2"
+                  className="px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-pickup-mobile"
                 >
@@ -1529,9 +1529,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 {pickupLocationOptions.map((opt) => (
                   <DropdownMenuItem
                     key={opt.id}
-                    onClick={() => bulkUpdateMutation.mutate({ 
-                      itemIds: Array.from(selectedItems), 
-                      updates: { pickupLocation1: opt.value } 
+                    onClick={() => bulkUpdateMutation.mutate({
+                      itemIds: Array.from(selectedItems),
+                      updates: { pickupLocation1: opt.value }
                     })}
                     data-testid={`menu-bulk-pickup-${opt.value}-mobile`}
                   >
@@ -1540,11 +1540,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { pickupLocation1: "" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { pickupLocation1: "" }
                   })}
-                  className="text-muted-foreground"
+                  tone="muted"
                   data-testid="menu-bulk-pickup-clear-mobile"
                 >
                   Clear
@@ -1557,7 +1557,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <Button
                   variant="outline"
                   size="sm"
-                  className="h-8 px-2.5 max-[430px]:px-2"
+                  className="px-2.5 max-[430px]:px-2"
                   disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
                   data-testid="button-bulk-installed-mobile"
                 >
@@ -1567,9 +1567,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" side="top" collisionPadding={16}>
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { installed: "Yes" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { installed: "Yes" }
                   })}
                   data-testid="menu-bulk-installed-yes-mobile"
                 >
@@ -1577,9 +1577,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   Installed
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({ 
-                    itemIds: Array.from(selectedItems), 
-                    updates: { installed: "No" } 
+                  onClick={() => bulkUpdateMutation.mutate({
+                    itemIds: Array.from(selectedItems),
+                    updates: { installed: "No" }
                   })}
                   data-testid="menu-bulk-installed-no-mobile"
                 >
@@ -1602,7 +1602,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <Button
               variant="destructive"
               size="sm"
-              className="rounded-full"
               onClick={() => setShowDeleteDialog(true)}
               disabled={selectedItems.size === 0 || deleteItemsMutation.isPending}
               aria-label="Delete selected items"
@@ -1613,7 +1612,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <Button
               variant={bulkMenuOpen ? "default" : "outline"}
               size="sm"
-              className="rounded-full"
               aria-expanded={bulkMenuOpen}
               aria-controls="project-bulk-actions"
               onClick={() => setBulkMenuOpen(!bulkMenuOpen)}
@@ -1626,7 +1624,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <Button
               variant="outline"
               size="sm"
-              className="rounded-full"
               onClick={exitEditMode}
               data-testid="button-cancel-edit-mode"
             >
@@ -1648,7 +1645,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               onKeyDown={e => { if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur(); }}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              leadingIconInset
               data-testid={isMobile ? "input-search-items-mobile" : "input-search-items-desktop"}
             />
           </div>

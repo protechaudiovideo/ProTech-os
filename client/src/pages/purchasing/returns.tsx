@@ -6,6 +6,7 @@
 //  - ReturnDetailPage (/purchasing/returns/:id): waiting for GrokBot (time since, or why the hand-off is held), the
 //    label with Print / Open-Share, RMA, drop-off instructions, the window with days left, "Dropped off / shipped",
 //    and the tracker fields (status, refund check; amounts for admins only).
+import { ChoiceField } from '@/components/ui/choice-field';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -21,7 +22,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { NotFoundPage } from '../main';
-import { Chip, day, errorText, nativeSelect, useAct, useMeta, when } from './common';
+import { Chip, day, errorText, useAct, useMeta, when } from './common';
 import { ReturnCard, type Ret } from './more';
 import { Pad, Section } from '../clean-kit';
 
@@ -62,14 +63,14 @@ export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
           <>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="pl-9" placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
+              <Input leadingIconInset placeholder="Type the item name…" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" aria-label="Item to return" data-testid="input-return-search" />
             </div>
             {q.length >= 2 && (
               <div className="space-y-2" data-testid="list-return-results">
                 {isFetching && !data ? <p className="text-sm text-muted-foreground">Searching…</p> : data?.items.length === 0 ? (
                   <p className="text-sm text-muted-foreground" data-testid="text-no-return-results">Nothing we ordered matches “{q}”.</p>
                 ) : data?.items.map((h) => (
-                  <button
+                  <Button surface="line"
                     key={`${h.kind}-${h.id}`} type="button" disabled={!!h.openReturnId} onClick={() => setPicked(h)}
                     className={cn('block w-full rounded-lg bg-surface-sunk/50 px-3 py-2 text-left text-sm transition-colors', h.openReturnId ? 'opacity-70' : 'hover:bg-brand-soft')}
                     data-testid={`result-return-${h.kind}-${h.id}`}
@@ -82,7 +83,7 @@ export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
                       {[KIND_LABEL[h.kind], h.vendor, h.orderNumber ? `#${h.orderNumber}` : h.orderLabel, h.orderDate ? day(h.orderDate) : null, h.jobName].filter(Boolean).join(' · ')}
                     </div>
                     {h.openReturnId && <div className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">A return is already open for this</div>}
-                  </button>
+                  </Button>
                 ))}
                 <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setPicked('free')} data-testid="button-return-not-listed">Not in the list</Button>
               </div>
@@ -145,14 +146,14 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
           <Input id="rr-qty" type="number" inputMode="numeric" min={1} max={max} value={form.quantity} onChange={set('quantity')} data-testid="input-return-qty" />
         </FieldStack>
         <FieldStack><Label htmlFor="rr-reason">Why</Label>
-          <select id="rr-reason" className={nativeSelect} value={form.reasonKind} onChange={set('reasonKind')} data-testid="select-return-reason">
+          <ChoiceField id="rr-reason" value={form.reasonKind} onChange={set('reasonKind')} data-testid="select-return-reason">
             {Object.entries(REASONS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </ChoiceField>
         </FieldStack>
         <FieldStack><Label htmlFor="rr-method">How it goes back</Label>
-          <select id="rr-method" className={nativeSelect} value={form.preferredMethod} onChange={set('preferredMethod')} data-testid="select-return-method">
+          <ChoiceField id="rr-method" value={form.preferredMethod} onChange={set('preferredMethod')} data-testid="select-return-method">
             {Object.entries(PREFERRED).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </ChoiceField>
         </FieldStack>
       </div>
       <FieldStack><Label htmlFor="rr-note">{form.reasonKind === 'other' ? 'What is wrong' : 'Note (optional)'}</Label>
@@ -162,7 +163,7 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
         <Button asChild size="sm" variant="outline">
           <label className="cursor-pointer focus-within:outline-2 focus-within:outline-brand focus-within:outline-offset-2" data-testid="button-return-photo">
             <Camera /> Add a photo
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => void addPhoto(e.target.files?.[0])} />
+            <Input type="file" accept="image/*" capture="environment" variant="file-trigger" onChange={(e) => void addPhoto(e.target.files?.[0])} />
           </label>
         </Button>
         {photos.map((p) => <Chip key={p.id}>{p.filename}</Chip>)}
@@ -372,9 +373,9 @@ function ShippedDialog({ id, carrier, tracking, onClose }: { id: string; carrier
         <div className="grid gap-3">
           <FieldStack><Label htmlFor="ret-track">Tracking number (if there is one)</Label><Input id="ret-track" value={t} onChange={(e) => setT(e.target.value)} data-testid="input-return-tracking" /></FieldStack>
           <FieldStack><Label htmlFor="ret-carrier">Carrier</Label>
-            <select id="ret-carrier" className={nativeSelect} value={c} onChange={(e) => setC(e.target.value)}>
+            <ChoiceField id="ret-carrier" value={c} onChange={(e) => setC(e.target.value)}>
               <option value="">Work it out from the number</option><option value="ups">UPS</option><option value="fedex">FedEx</option><option value="usps">USPS</option><option value="amazon">Amazon</option>
-            </select>
+            </ChoiceField>
           </FieldStack>
           <p className="text-xs text-muted-foreground">With a tracking number it shows on Package Track → Returns (not in the receiving list), and the return moves to “Waiting for refund” when the carrier delivers it to the vendor.</p>
           {err && <p className="text-sm text-red-600">{err}</p>}

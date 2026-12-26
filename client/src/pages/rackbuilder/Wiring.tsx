@@ -1,7 +1,8 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeftRight, Cable, Pencil } from 'lucide-react';
 import { Input } from '@/components/ui/input';
-import { darkControlClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { darkControlClass } from '@/components/ui/kit-styles';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -157,11 +158,11 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
                 value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
             </FieldStack>
             <div className="flex items-center justify-end gap-2">
-              {socket.autoLabel != null && <Button type="button" variant="ghost" size="sm" className="mr-auto min-h-10 px-1 text-brand"
+              {socket.autoLabel != null && <Button type="button" variant="ghost" tone="brand" className="mr-auto px-1"
                 disabled={busy} onClick={() => void save(null)}>Reset label</Button>}
-              <Button type="button" variant="ghost" size="sm" className="min-h-10 px-2" disabled={busy}
+              <Button type="button" variant="ghost" inset="compact" disabled={busy}
                 onClick={() => { setEditing(false); setError(''); }}>Cancel</Button>
-              <Button type="submit" size="sm" className="min-h-10" disabled={busy || !draft.trim() || draft.trim() === socket.label}>
+              <Button type="submit" disabled={busy || !draft.trim() || draft.trim() === socket.label}>
                 {busy ? 'Saving…' : 'Save'}
               </Button>
             </div>
@@ -172,12 +173,12 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
               <span className="mr-auto font-semibold text-zinc-300">
                 {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
               </span>
-              {onUpdate && !selecting && <Button type="button" variant="ghost" size="sm" disabled={busy} data-testid="edit-wiring-label"
-                aria-label={'Edit label for ' + name} className="min-h-10 px-1 text-brand"
+              {onUpdate && !selecting && <Button type="button" variant="ghost" disabled={busy} data-testid="edit-wiring-label"
+                aria-label={'Edit label for ' + name} tone="brand" className="px-1"
                 onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
                 <Pencil />Edit
               </Button>}
-              {canMove && <Button type="button" variant="ghost" size="sm" disabled={busy} className="min-h-10 px-1 text-brand"
+              {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" className="px-1"
                 aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
                 <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
               </Button>}
@@ -187,12 +188,12 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
         )}
         {error && <p role="alert" className="px-2 py-1 text-sm text-red-300">{error}</p>}
         {selecting && <div className="flex gap-2 p-1">
-          <select className={cn(nativeSelectClass, "flex-1 text-white")} disabled={busy} aria-label="Move to" value={destination}
+          <ChoiceField className="flex-1 text-white" disabled={busy} aria-label="Move to" value={destination}
             onChange={e => setDestination(Number(e.target.value))}>
             <option value="0">Move or swap with…</option>
             {panel.sockets.map(s => s.number !== socket.number && !s.reserved &&
               <option key={s.number} value={s.number} disabled={!swapWiring(plan, { ...swap, to: s.number })}>{s.number} · {s.label}</option>)}
-          </select>
+          </ChoiceField>
           <Button size="sm" disabled={busy || !swapWiring(plan, swap)} onClick={async () => {
             try {
               await onUpdate?.({ swap });
@@ -206,13 +207,13 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
       {panel.cameraOnly && <p className="mt-2 text-xs text-muted-foreground">Recorder camera ports only. Verify camera compatibility.</p>}
       <div className="mt-2 divide-y divide-border">
         {panel.sockets.map(s => (
-          <button type="button" key={s.number} data-testid={'connection-' + s.number}
+          <Button surface="row" type="button" key={s.number} data-testid={'connection-' + s.number}
             disabled={editing || busy} onClick={() => choose(s.number)} aria-pressed={s.number === number}
             className={cn('flex min-h-12 w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm', s.number === number && 'bg-primary/10')}>
             <span className="w-16 shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">{socketName(panel, s)}</span>
             <span className={cn('min-w-0 flex-1 break-words font-medium', !s.sourceKey && !s.reserved && 'text-muted-foreground')}>{s.label}</span>
             {s.watts != null && <span className="shrink-0 text-xs text-muted-foreground">{s.estimate && power ? 'W?' : (s.estimate ? '≈ ' : '') + s.watts + ' W'}</span>}
-          </button>))}
+          </Button>))}
       </div>
     </div>
   );
@@ -227,13 +228,13 @@ export function Wiring({ plan, initialDeviceId, onUpdate, busy }: Props) {
     <div data-testid="wiring" className="min-w-0 space-y-3">
       {plan.panels.length > 1 ? (
         <label className="relative block">
-          <select disabled={editing || busy} value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
-            className={cn(nativeSelectClass, "w-full truncate")}>
+          <ChoiceField disabled={editing || busy} value={panel.deviceId} onChange={e => setDeviceId(e.target.value)} aria-label="Wiring device"
+            className="w-full truncate">
             {(['network','power'] as const).map(kind => plan.panels.some(p => p.kind === kind) &&
               <optgroup key={kind} label={kind === 'power' ? 'Power' : 'Network'}>
                 {plan.panels.filter(p => p.kind === kind).map(p => <option key={p.deviceId} value={p.deviceId}>{p.name}</option>)}
               </optgroup>)}
-          </select>
+          </ChoiceField>
         </label>
       ) : panel ? <h3 className="text-base font-medium">{panel.name}</h3> : (
         <div className="space-y-2 py-5 text-center text-sm text-muted-foreground">

@@ -83,7 +83,7 @@ export function RolesPage() {
                         <span className="font-normal text-ink-muted">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</span>
                       </div>
                       {!r.isBuiltIn && (
-                        <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
+                        <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
                       )}
                     </div>
                   </TableHead>

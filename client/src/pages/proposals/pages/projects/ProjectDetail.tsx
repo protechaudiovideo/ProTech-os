@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { Button as KitButton } from '@/components/ui/button';
 import { JobLink } from '@/components/job-link';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
@@ -104,7 +106,7 @@ export default function ProjectDetail() {
               <span className="xs muted">Original accepted obligations</span>
             </div>
             <div className="table-wrap">
-              <table className="table">
+              <Table layout="directory">
                 <tbody>
                   {project.paymentSchedule.map((m) => (
                     <tr key={m.id}>
@@ -119,7 +121,7 @@ export default function ProjectDetail() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             <div className="card-body" style={{ paddingTop: 0 }}>
               <MilestonePayPanel projectId={project.id} />
@@ -267,7 +269,7 @@ function Bom({ project }: { project: Project }) {
         <EmptyState title="No included lines" />
       ) : (
         <div className="table-wrap">
-          <table className="table" data-phone-cards>
+          <Table layout="directory" phoneCards>
             <thead>
               <tr>
                 <th>Item</th>
@@ -297,7 +299,7 @@ function Bom({ project }: { project: Project }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
     </section>
@@ -343,7 +345,7 @@ function ChangeOrderRow({ co, project, onOpen }: { co: ChangeOrder; project: Pro
   const tone = co.appliedAt ? 'success' : co.status === 'accepted' ? 'primary' : co.status === 'presented' ? 'info' : co.status === 'declined' ? 'danger' : 'neutral';
   return (
     <li>
-      <button type="button" className="co-row" onClick={onOpen}>
+      <KitButton surface="row" type="button" className="co-row" onClick={onOpen}>
         <span className="grow" style={{ minWidth: 0 }}>
           <span style={{ fontWeight: 700 }}>{co.number}</span> <span className="truncate">{co.title}</span>
           <span className="xs muted" style={{ display: 'block' }}>
@@ -357,7 +359,7 @@ function ChangeOrderRow({ co, project, onOpen }: { co: ChangeOrder; project: Pro
           {co.deltaCents >= 0 ? '+' : '−'}
           {formatCents(Math.abs(co.deltaCents))}
         </span>
-      </button>
+      </KitButton>
     </li>
   );
 }

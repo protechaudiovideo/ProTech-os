@@ -77,7 +77,7 @@ export function Section({ id, note, children }: { id: SectionId; note?: ReactNod
     <section className="mt-8 first:mt-0" aria-labelledby={`ds-${id}`} data-testid={`design-section-${id}`}>
       <div className="flex items-center justify-between gap-2">
         <h2 id={`ds-${id}`} tabIndex={-1} className="scroll-mt-4 text-title text-ink">{title}</h2>
-        {id !== 'styles' && <Button asChild variant="ghost" size="icon" className="size-8 shrink-0">
+        {id !== 'styles' && <Button asChild variant="ghost" size="sm" iconOnly="always">
           <a href="#ds-catalog" aria-label="Back to component catalog"><ArrowUp /></a>
         </Button>}
       </div>
@@ -160,6 +160,7 @@ export function StylePreview() {
 
 const cardOptions = [
   { value: 'standard', label: 'Standard', use: 'Group related details with a subtle edge.' },
+  { value: 'compact', label: 'Compact', use: 'Keep client details together in dense records.' },
   { value: 'inset', label: 'Inset', use: 'Separate supporting information inside another surface.' },
   { value: 'quiet', label: 'Quiet', use: 'Remove the edge when the surrounding layout already groups the content.' },
 ] as const;
@@ -168,14 +169,14 @@ export function CardPreview() {
   const [variant, setVariant] = useState<typeof cardOptions[number]['value']>('standard');
   const active = cardOptions.find(option => option.value === variant)!;
   return (
-    <Section id="cards" note="Compare the same details in three card styles. Open the activity row to check its spacing.">
+    <Section id="cards" note="Compare the same details in four card styles. Open the activity row to check its spacing.">
       <div className="grid items-start gap-3 md:grid-cols-[1fr_2fr]">
         <div>
           <SectionPicker label="Card style" value={variant} options={cardOptions} onValueChange={setVariant} testId="design-section-picker" />
           <p className="mt-1.5 text-small text-ink-muted" aria-live="polite">{active.use}</p>
         </div>
-        <Card variant={variant} data-testid="design-card-example">
-          <CardContent className="p-3">
+        <Card variant={variant === 'compact' ? 'standard' : variant} density={variant === 'compact' ? 'compact' : 'standard'} data-testid="design-card-example">
+          <CardContent className={variant === 'compact' ? 'pt-3' : 'p-3'}>
             <div className="flex flex-wrap items-center gap-2 md:justify-between">
               <h3 className="text-heading">Dining room audio</h3>
               <span className="text-sm font-semibold tabular-nums">$1,640.00</span>

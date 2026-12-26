@@ -5,9 +5,10 @@ import { motionStyle } from '@/components/ds/motion';
 import * as SelectPrimitive from '@radix-ui/react-select';
 import { cn } from '@/lib/utils';
 import { useDialogTabIndex } from './button';
-import { Check, ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
-import { fieldClass, menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { fieldClass, menuChoiceClass, menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { MenuSelectionMark } from './menu-selection-mark';
 import './menu-surface.css';
 
 const Select = SelectPrimitive.Root;
@@ -140,17 +141,16 @@ const SelectItem = React.forwardRef<
     ref={ref}
     className={cn(
       menuItemClass,
-      'w-full pl-8',
+      menuChoiceClass,
+      'w-full',
       className,
     )}
     {...props}
   >
-    <span className="absolute left-2.5 flex size-4 items-center justify-center">
-      <SelectPrimitive.ItemIndicator>
-        <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
-      </SelectPrimitive.ItemIndicator>
-    </span>
     <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
+    <SelectPrimitive.ItemIndicator asChild>
+      <MenuSelectionMark />
+    </SelectPrimitive.ItemIndicator>
   </SelectPrimitive.Item>
 ));
 SelectItem.displayName = SelectPrimitive.Item.displayName;

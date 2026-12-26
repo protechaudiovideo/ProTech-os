@@ -68,19 +68,19 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
         </div>
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-1 sm:gap-2 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:mt-0">
-        {c.bookingReview ? null : c.phone ? <Button asChild variant="secondary" size="sm" className="h-11">
+        {c.bookingReview ? null : c.phone ? <Button asChild variant="secondary" size="row">
           <a href={justCallHref(c.phone)} aria-label={`Call ${item.title} at ${formatPhone(c.phone)}`}><Phone />Call</a>
         </Button> : <span className="text-small text-ink-muted">No phone</span>}
-        {!c.bookingReview && c.allowedOutcomes.length > 0 && <Button variant="outline" size="sm" className="h-11"
+        {!c.bookingReview && c.allowedOutcomes.length > 0 && <Button variant="outline" size="row"
           onClick={() => open({ item, mode: 'outcome' })} aria-label={`Record outcome for ${item.title}`}>Outcome</Button>}
-        <Button size="sm" variant="ghost" className="h-11 max-w-full gap-0.5 px-1 text-brand"
+        <Button size="row" variant="ghost" tone="brand" className="max-w-full gap-0.5 px-1"
           aria-label={`Open request for ${item.title}`} onClick={() => open({ item, mode: 'request' })}>
           {c.bookingReview ? 'Review booking' : c.sources.length ? 'Details' : 'Request'} <ChevronRight />
         </Button>
       </div>
       {!!c.sources.length && <div className="flex min-w-0 flex-wrap gap-x-3">
         {c.sources.slice(0, 3).map(s => <SourceLink source={s} key={s.href} />)}
-        {c.sources.length > 3 && <Button size="sm" variant="ghost" className="h-11 text-brand" onClick={() => open({ item, mode: 'request' })}>All {c.sources.length} messages</Button>}
+        {c.sources.length > 3 && <Button size="row" variant="ghost" tone="brand" onClick={() => open({ item, mode: 'request' })}>All {c.sources.length} messages</Button>}
       </div>}
     </li>
   );
@@ -259,7 +259,7 @@ export function CallsToMake({ card, date }: { card: TodayCard; date: string }) {
         <h2 className="text-[15px] font-semibold">
           Calls to make {!failed && <span className="ml-1 text-small tabular-nums text-ink-muted" data-testid="text-today-count-calls-to-make">{count}</span>}
         </h2>
-        <Button asChild size="sm" variant="ghost" className="h-11 px-1 text-brand"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
+        <Button asChild size="row" variant="ghost" tone="brand" className="px-1"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
       </div>
       <IntakeStatus />
       {items.some(i => i.call.sourcesUnavailable) && <p className="pb-2 text-small text-danger" role="alert">
@@ -270,16 +270,16 @@ export function CallsToMake({ card, date }: { card: TodayCard; date: string }) {
         {last.result.opportunityId && <Link className="ml-1 inline-flex h-11 items-center text-brand" href={`/proposals/opportunities?focus=${last.result.opportunityId}`}>Open opportunity <ChevronRight className="size-4" /></Link>}
       </div>}
       {failed ? <p role="alert" className="text-sm text-danger">Calls could not load.
-        <Button variant="ghost" className="h-11 text-brand" onClick={() => offset ? void page.refetch() : void queryClient.invalidateQueries({ queryKey: ['/api/today'] })}>Retry</Button>
+        <Button variant="ghost" size="row" tone="brand" onClick={() => offset ? void page.refetch() : void queryClient.invalidateQueries({ queryKey: ['/api/today'] })}>Retry</Button>
       </p> : !data ? <p role="status" className="text-small text-ink-muted">Loading calls…</p> : items.length ? (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
           {items.map(item => <CallRow key={item.id} item={item} today={date} open={setSelection} />)}
         </ul>
       ) : <p className="text-small text-ink-muted" data-testid="text-today-empty-calls-to-make">{offset ? 'No more calls on this page.' : card.empty}</p>}
       {(offset > 0 || (count ?? 0) > items.length) && <div className="mt-1 flex flex-wrap items-center justify-between gap-x-2">
-        <Button variant="ghost" size="sm" className="h-11 text-brand" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 4))}>Previous</Button>
+        <Button variant="ghost" size="row" tone="brand" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 4))}>Previous</Button>
         {!!items.length && <span className="text-small text-ink-muted">{offset + 1}–{offset + items.length} of {count}</span>}
-        <Button variant="ghost" size="sm" className="h-11 text-brand" disabled={!items.length || offset + items.length >= (count ?? 0)} onClick={() => setOffset(offset + 4)}>Next</Button>
+        <Button variant="ghost" size="row" tone="brand" disabled={!items.length || offset + items.length >= (count ?? 0)} onClick={() => setOffset(offset + 4)}>Next</Button>
       </div>}
       {selection && <CallDialog selection={selection} today={date} close={() => setSelection(null)} saved={saved} />}
     </section>

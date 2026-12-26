@@ -416,13 +416,13 @@ export default function Manuals() {
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
-            <input
+            <Input
               ref={fileInputRef}
               type="file"
               accept=".pdf"
               multiple
               onChange={handleFilesSelected}
-              className="hidden"
+              hidden
               data-testid="input-manual-file"
             />
             <Button
@@ -471,14 +471,14 @@ export default function Manuals() {
                   <Badge key={i} variant="secondary" className="gap-1 pr-1">
                     <FileText className="h-3 w-3 text-red-500" />
                     <span className="max-w-[200px] truncate text-xs">{file.name}</span>
-                    <button
+                    <Button surface="remove"
                       type="button" aria-label={`Remove ${file.name} from upload`}
                       onClick={() => removeSelectedFile(i)}
                       className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5"
                       data-testid={`button-remove-file-${i}`}
                     >
                       <X className="h-3 w-3" />
-                    </button>
+                    </Button>
                   </Badge>
                 ))}
               </div>
@@ -533,7 +533,7 @@ export default function Manuals() {
               placeholder="Search…"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9"
+              leadingIconInset
               data-testid="input-search-manuals"
             />
           </div>
@@ -546,7 +546,6 @@ export default function Manuals() {
           <Button
             variant="outline"
             size="icon"
-            className="h-9 w-9 shrink-0"
             asChild
             data-testid="button-download-zip"
           >
@@ -614,7 +613,7 @@ export default function Manuals() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setAiMatchResults(null)}
-                className="h-6 px-2 text-xs"
+                inset="compact"
               >
                 Dismiss
               </Button>
@@ -840,26 +839,26 @@ function ManualRow({
           if (e.key === "Enter") onSubmitRename();
           if (e.key === "Escape") onCancelEditing();
         }}
-        className="h-8 text-sm"
+        density="compact" className="text-sm"
         aria-label="Manual name"
         data-testid={`input-rename-manual-${manual.id}`}
       />
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0 text-ok" aria-label="Save manual name" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>
+      <Button variant="ghost" size="sm" iconOnly="always" className="text-ok" aria-label="Save manual name" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>
         {renamePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
       </Button>
-      <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Cancel rename" onClick={onCancelEditing} data-testid={`button-cancel-rename-${manual.id}`}>
+      <Button variant="ghost" size="sm" iconOnly="always" aria-label="Cancel rename" onClick={onCancelEditing} data-testid={`button-cancel-rename-${manual.id}`}>
         <X className="h-4 w-4" />
       </Button>
     </div>
   ) : isEditMode ? (
-    <button type="button" data-tap="inline" className={cn(nameClass, "text-left hover:text-brand")} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
+    <Button surface="cell" type="button" data-tap="inline" className={cn(nameClass, "text-left hover:text-brand")} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}
-    </button>
+    </Button>
   ) : missing ? (
-    <button type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved}
+    <Button surface="cell" type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved}
       aria-label={`${manual.name} — why this PDF is unavailable`} data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}
-    </button>
+    </Button>
   ) : (
     <a href={href} target="_blank" rel="noopener noreferrer" data-tap="inline" className={cn(nameClass, "hover:text-brand")} data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}

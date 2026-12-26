@@ -69,7 +69,7 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
           ) : <p className="text-xs text-muted-foreground">{reasons[item.reason]}</p>}
         </div>
         {/^[a-f0-9]+$/i.test(item.messageId) && (
-          <Button asChild variant="ghost" size="sm" className="min-h-10 shrink-0 gap-1 px-1 text-brand">
+          <Button asChild variant="ghost" tone="brand" className="shrink-0 gap-1 px-1">
             <a href={`https://mail.google.com/mail/u/0/#all/${item.messageId}`} target="_blank" rel="noopener noreferrer"
               aria-label={`Open ${label} in Gmail in a new tab`}>
               Gmail <ExternalLink aria-hidden="true" />
@@ -80,9 +80,9 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
       {confirmDismiss ? (
         <div className="flex flex-wrap items-center justify-end gap-1 text-sm">
           <span className="mr-auto">Dismiss this email?</span>
-          <Button size="sm" variant="ghost" className="min-h-10" disabled={resolve.isPending}
+          <Button variant="ghost" disabled={resolve.isPending}
             onClick={() => setConfirmDismiss(false)}>Cancel</Button>
-          <Button size="sm" variant="destructive" className="min-h-10" disabled={resolve.isPending}
+          <Button variant="destructive" disabled={resolve.isPending}
             onClick={() => resolve.mutate({ dismiss: true })}>Dismiss</Button>
         </div>
       ) : (
@@ -93,10 +93,10 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
           <Input aria-label={`Tracking number for ${label}`} className="min-w-0 flex-1" placeholder="Tracking number"
             autoComplete="off" spellCheck={false} value={tracking} disabled={resolve.isPending}
             onChange={event => setTracking(event.target.value)} />
-          <Button type="submit" size="sm" variant="secondary" className="min-h-10" disabled={!tracking.trim() || resolve.isPending}>
+          <Button type="submit" variant="secondary" disabled={!tracking.trim() || resolve.isPending}>
             Link
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="min-h-10 px-2 text-muted-foreground"
+          <Button type="button" variant="ghost" inset="compact" tone="muted"
             disabled={resolve.isPending} onClick={() => setConfirmDismiss(true)}>Dismiss</Button>
         </form>
       )}
@@ -120,11 +120,11 @@ function AlertRow({ alert, onOpen }: { alert: TrackingAlert; onOpen?: (id: strin
   return (
     <li>
       {onOpen ? (
-        <button type="button" className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left active:bg-muted"
+        <Button surface="row" type="button" className="min-h-11 px-3 py-2 active:bg-muted"
           onClick={() => onOpen(alert.id)}>
           {summary}
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        </button>
+        </Button>
       ) : <div className="px-3 py-2">{summary}</div>}
     </li>
   );

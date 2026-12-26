@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, useMemo, useRef } from 'react';
 import {
   Network,
@@ -21,7 +22,7 @@ import { Segmented } from '@/components/ds/segmented';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { post } from '@/lib/api';
 import { NETWORK_HARDWARE, calculateNetwork, hardwareFor } from '@shared/network-planner';
 import { sizeRetention } from '@shared/network-retention';
@@ -297,23 +298,23 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                   <div className="np-form">
                     <label className={fieldLabelClass}>
                       Recording time
-                      <select className={nativeSelectClass} value={motion} onChange={(e) => setMotion(Number(e.target.value))}>
+                      <ChoiceField value={motion} onChange={(e) => setMotion(Number(e.target.value))}>
                         {[10, 25, 50, 75, 100].map((v) => (
                           <option key={v} value={v}>
                             {v === 100 ? 'Continuous' : v + '% motion'}
                           </option>
                         ))}
-                      </select>
+                      </ChoiceField>
                     </label>
                     <label className={fieldLabelClass}>
                       Retention
-                      <select className={nativeSelectClass} value={days} onChange={(e) => setDays(Number(e.target.value))}>
+                      <ChoiceField value={days} onChange={(e) => setDays(Number(e.target.value))}>
                         {[62, 90, 120, 180, 365].map((v) => (
                           <option key={v} value={v}>
                             {v} days
                           </option>
                         ))}
-                      </select>
+                      </ChoiceField>
                     </label>
                   </div>
                   <p>Preview only. Network traffic uses peak rates.</p>
@@ -440,7 +441,7 @@ function Add({ nodes, current, primary, add }: PlanView & { primary: boolean; ad
       <h3>Add equipment</h3>
       <label className={fieldLabelClass}>
         Model
-        <select className={nativeSelectClass} value={sku} onChange={(e) => setSku(e.target.value)}>
+        <ChoiceField value={sku} onChange={(e) => setSku(e.target.value)}>
           <option value="">Choose a model…</option>
           {(['gateway', 'switch', 'device', 'injector', 'adapter'] as const).map((kind) => (
             <optgroup
@@ -464,7 +465,7 @@ function Add({ nodes, current, primary, add }: PlanView & { primary: boolean; ad
               ))}
             </optgroup>
           ))}
-        </select>
+        </ChoiceField>
       </label>
       <label className={fieldLabelClass}>
         Room
@@ -483,14 +484,14 @@ function Add({ nodes, current, primary, add }: PlanView & { primary: boolean; ad
       {hosts.length > 0 && requiresParent && (
         <label className={fieldLabelClass}>
           Connect to
-          <select className={nativeSelectClass} value={target} onChange={(e) => setParent(e.target.value)}>
+          <ChoiceField value={target} onChange={(e) => setParent(e.target.value)}>
             <option value="">{hardware?.ports ? 'Upstream network' : 'Unassigned'}</option>
             {hosts.map((n) => (
               <option key={n.id} value={n.id}>
                 {name(n)}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
       )}
       <Button
@@ -641,7 +642,7 @@ function PortSelect({
   return (
     <label className={fieldLabelClass}>
       {label}
-      <select className={nativeSelectClass} value={value ?? ''} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
+      <ChoiceField value={value ?? ''} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
         <option value="">Automatic</option>
         {value && !ports?.some((p) => p.number === value) && <option value={value}>{value} · unavailable</option>}
         {ports?.map((p) => (
@@ -651,7 +652,7 @@ function PortSelect({
             {p.poe !== 'none' ? ' · ' + p.poe : ''}
           </option>
         ))}
-      </select>
+      </ChoiceField>
     </label>
   );
 }
@@ -738,8 +739,7 @@ function Inspector({
               <>
                 <label className={fieldLabelClass}>
                   Parent switch
-                  <select
-                    className={nativeSelectClass}
+                  <ChoiceField
                     value={n.parent ?? ''}
                     onChange={(e) => edit({ parent: e.target.value || undefined, port: undefined })}
                   >
@@ -749,7 +749,7 @@ function Inspector({
                         {name(item)}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
                 {source && (
                   <PortSelect
@@ -774,8 +774,7 @@ function Inspector({
               <>
                 <label className={fieldLabelClass}>
                   Power source
-                  <select
-                    className={nativeSelectClass}
+                  <ChoiceField
                     value={n.injector ?? ''}
                     onChange={(e) => edit({ injector: e.target.value || undefined, feed: undefined })}
                   >
@@ -785,13 +784,12 @@ function Inspector({
                         {d.name}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
                 {(remote || (!n.lineId && !hardware?.feed)) && (
                   <label className={fieldLabelClass}>
                     Power mode
-                    <select
-                      className={nativeSelectClass}
+                    <ChoiceField
                       value={n.feed ?? ''}
                       onChange={(e) => edit({ feed: (e.target.value || undefined) as PowerMode | undefined })}
                     >
@@ -799,7 +797,7 @@ function Inspector({
                       {modes.map((mode) => (
                         <option key={mode}>{mode}</option>
                       ))}
-                    </select>
+                    </ChoiceField>
                   </label>
                 )}
                 {!n.lineId && hardware?.watts == null && num('watts', 'Maximum draw (W)')}
@@ -811,8 +809,7 @@ function Inspector({
                 {num('trafficMbps', 'Simultaneous traffic (Mb/s)')}
                 <label className={fieldLabelClass}>
                   Destination
-                  <select
-                    className={nativeSelectClass}
+                  <ChoiceField
                     value={n.destination ?? ''}
                     onChange={(e) => edit({ destination: e.target.value || undefined })}
                   >
@@ -822,7 +819,7 @@ function Inspector({
                         {name(item)}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
                 {num('requiredMbps', 'Required rate (Mb/s)')}
                 {num('cableMbps', 'Cable / transceiver limit (Mb/s)')}
@@ -919,13 +916,13 @@ function Compare({
       <div className="np-tools">
         <label className={fieldLabelClass}>
           Compare equipment
-          <select className={nativeSelectClass} value={branch.id} onChange={(e) => setActive(e.target.value)}>
+          <ChoiceField value={branch.id} onChange={(e) => setActive(e.target.value)}>
             {nodes.filter(isBranch).map((n) => (
               <option key={n.id} value={n.id}>
                 {name(n)}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
         <p>
           {canUse

@@ -1,3 +1,4 @@
+import { Input as KitInput } from '@/components/ui/input';
 import { Download, Lock, Upload } from 'lucide-react';
 import { formatPhoneInput } from '@shared/phone';
 import { useEffect, useRef, useState } from 'react';
@@ -117,12 +118,11 @@ export default function Settings() {
             <Field label="Proposal accent color" hint="Hex color used only inside proposal documents" error={issue('accentColor')}>
               {(p) => (
                 <div className="row" style={{ flexWrap: 'nowrap' }}>
-                  <input
+                  <KitInput
                     type="color"
                     aria-label="Pick accent color"
                     value={/^#[0-9a-fA-F]{6}$/.test(form.accentColor) ? form.accentColor : '#11604f'}
                     onChange={(e) => setForm((f) => ({ ...f, accentColor: e.target.value }))}
-                    style={{ width: 42, height: 38, border: '1px solid var(--fl-line-strong)', borderRadius: 6, background: 'none', padding: 2 }}
                   />
                   <Input {...p} value={form.accentColor} onChange={set('accentColor')} placeholder="#11604F" />
                 </div>
@@ -139,7 +139,7 @@ export default function Settings() {
                 {form.logoUrl ? <img src={form.logoUrl} alt="Company logo preview" /> : <span className="xs muted">No logo</span>}
               </div>
               <div className="stack" style={{ gap: 6 }}>
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" id="logo-file" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
+                <KitInput ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" variant="file-trigger" id="logo-file" onChange={(e) => e.target.files?.[0] && uploadLogo(e.target.files[0])} />
                 <div className="row">
                   <Button size="s" icon={<Upload aria-hidden />} pending={uploading} onClick={() => fileRef.current?.click()}>
                     Upload PNG, JPEG or WebP

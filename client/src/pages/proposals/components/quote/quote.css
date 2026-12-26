@@ -34,11 +34,6 @@
 .fl-root .picker-item.is-blocked .picker-label {
   cursor: not-allowed;
 }
-.fl-root .picker-label input {
-  width: 18px;
-  height: 18px;
-  flex: none;
-}
 .fl-root .picker-name {
   display: block;
   font-weight: 650;

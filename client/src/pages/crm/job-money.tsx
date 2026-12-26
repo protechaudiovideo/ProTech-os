@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { OwnerGuide } from '../service/OwnerGuide';
 // Money and closeout on the job hub (docs/features/money-service.md): the Invoices tab (milestone tracker, pre-send
@@ -10,7 +11,7 @@ import { useQuery } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Circle, Copy, ExternalLink, FileText, ListChecks, Plus, Receipt, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
@@ -19,7 +20,7 @@ import { del, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { MILESTONE_STATUS_LABELS, type MilestoneStatus } from '@shared/money';
 import { PLAN_TIERS } from '@shared/service';
-import { Chip, longDay, MILESTONE_TONE, nativeSelect, shortDay, todayYmd, useAct, usd } from '../money/common';
+import { Chip, longDay, MILESTONE_TONE, shortDay, todayYmd, useAct, usd } from '../money/common';
 import { InstallationEvidence } from './installation-evidence';
 import { CollectionPanel } from '../money/collection-review';
 import { FollowUpControl } from '../money/follow-up';
@@ -63,7 +64,7 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
       {!data.schedule || setup ? (
         <ScheduleSetup jobId={jobId} view={data} onDone={() => setSetup(false)} />
       ) : (
-        <Card>
+        <Card density="compact">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
             <div>
               <div className="font-medium" data-testid="text-invoice-terms">{data.schedule.termsName}</div>
@@ -94,9 +95,9 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
     if (ok) onDone();
   };
   return (
-    <Card data-testid="card-invoice-setup">
+    <Card density="compact" data-testid="card-invoice-setup">
       <CardHeader className="pb-3">
-        <CardTitle className="text-base">Set up invoicing</CardTitle>
+        <CardTitle>Set up invoicing</CardTitle>
         {view.history && !view.sources.proposalHasSchedule && <p className="text-small text-ink-muted">
           Use the signed agreement. If neither split matches, leave the schedule unset and review any new charge manually.
         </p>}
@@ -104,11 +105,11 @@ function ScheduleSetup({ jobId, view, onDone }: { jobId: string; view: InvoicesV
       <CardContent className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <FieldStack>
           <Label htmlFor="inv-terms">Payment terms</Label>
-          <select id="inv-terms" className={nativeSelect} disabled={view.sources.proposalHasSchedule} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
+          <ChoiceField id="inv-terms" className="w-full" disabled={view.sources.proposalHasSchedule} value={terms} onChange={(e) => setTerms(e.target.value)} data-testid="select-invoice-terms">
             {view.sources.proposalHasSchedule && <option value="proposal">From the accepted proposal</option>}
             <option value="standard">Existing home or other 50/40/10</option>
             <option value="newConstruction">New construction 30/30/30/10</option>
-          </select>
+          </ChoiceField>
         </FieldStack>
         <FieldStack>
           <Label htmlFor="inv-total">Contract total</Label>
@@ -148,7 +149,7 @@ function MilestoneCard({ jobId, m, checks, approve, issued, signed, history }: {
     issued.sendState === 'sent' && 'sent',
   ].filter(Boolean).join(' · ');
   return (
-    <Card data-testid={`card-milestone-${m.seq}`}>
+    <Card density="compact" data-testid={`card-milestone-${m.seq}`}>
       <CardContent className="space-y-3 py-4 text-sm">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -343,8 +344,8 @@ export function LaborTab({ jobId }: { jobId: string }) {
   const pct = data.usedPercent ?? 0;
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3" data-testid="tab-labor">
-      <Card className="lg:col-span-2">
-        <CardHeader className="pb-3"><CardTitle className="text-base">Budget vs clocked hours</CardTitle></CardHeader>
+      <Card density="compact" className="lg:col-span-2">
+        <CardHeader className="pb-3"><CardTitle>Budget vs clocked hours</CardTitle></CardHeader>
         <CardContent className="space-y-4 text-sm">
           <div className="grid grid-cols-3 gap-3">
             <div><div className="text-xs text-muted-foreground">Budget</div><div className="text-lg font-semibold tabular-nums" data-testid="text-labor-budget">{data.budgetHours != null ? `${data.budgetHours} h` : '—'}</div>
@@ -368,8 +369,8 @@ export function LaborTab({ jobId }: { jobId: string }) {
           </div>
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader className="pb-3"><CardTitle className="text-base">Who and where</CardTitle></CardHeader>
+      <Card density="compact">
+        <CardHeader className="pb-3"><CardTitle>Who and where</CardTitle></CardHeader>
         <CardContent className="space-y-3 text-sm">
           {data.byWorker.length === 0 && <p className="text-muted-foreground">No hours yet.</p>}
           {data.byWorker.map((w) => <div key={w.name} className="flex justify-between"><span>{w.name}</span><span className="tabular-nums">{w.hours} h</span></div>)}
@@ -410,8 +411,8 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
       <div className="min-w-0 space-y-4 lg:col-span-2">
         {data.permissions.field && <InstallationEvidence key={'install-' + jobId} jobId={jobId} />}
         <JobHandover key={jobId} jobId={jobId} />
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><ListChecks className="size-4" /> Installed, line by line</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2"><ListChecks className="size-4" /> Installed, line by line</CardTitle></CardHeader>
           <CardContent className="divide-y p-0 text-sm" data-testid="list-closeout-lines">
             {data.lines.length === 0 && <p className="px-6 pb-4 text-muted-foreground">No materials list is linked to this job.</p>}
             {data.lines.map((l) => (
@@ -455,14 +456,14 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
           </CardContent>
         </Card>
         {runs && (
-          <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-base">Service and billing</CardTitle></CardHeader>
+          <Card density="compact">
+            <CardHeader className="pb-3"><CardTitle>Service and billing</CardTitle></CardHeader>
             <CardContent className="space-y-4 text-sm">
               {data.openChangeOrders.length > 0 && !step('change_orders').done && (
                 <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950/40">
                   <div className="font-medium">{data.openChangeOrders.length} change order{data.openChangeOrders.length === 1 ? '' : 's'} not sent to the client</div>
                   <a href={`/projects/${jobId}?tab=change-orders`} className="text-xs text-primary hover:underline">Open change orders</a>
-                  <div className="flex flex-wrap gap-2"><Input className="h-8 max-w-xs" aria-label="Reason for leaving change orders unsent" placeholder="Or say why that is fine" value={ack} onChange={(e) => setAck(e.target.value)} />
+                  <div className="flex flex-wrap gap-2"><Input density="compact" className="max-w-xs" aria-label="Reason for leaving change orders unsent" placeholder="Or say why that is fine" value={ack} onChange={(e) => setAck(e.target.value)} />
                     <Button size="sm" variant="outline" disabled={ack.trim().length < 3} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/change-orders/ack`, { note: ack.trim() }), 'Noted')}>Acknowledge</Button></div>
                 </div>
               )}
@@ -499,8 +500,8 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
           </Card>
         )}
       </div>
-      <Card className="h-fit">
-        <CardHeader className="pb-3"><CardTitle className="text-base">Closeout</CardTitle></CardHeader>
+      <Card density="compact" className="h-fit">
+        <CardHeader className="pb-3"><CardTitle>Closeout</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm" data-testid="list-closeout-steps">
           {data.steps.map((s) => (
             <div key={s.key} className="flex items-start gap-2" data-testid={`closeout-step-${s.key}`} data-done={s.done}>
@@ -527,12 +528,12 @@ function EnrollDialog({ jobId, onClose }: { jobId: string; onClose: () => void }
         <DialogHeader><DialogTitle>Service plan</DialogTitle><DialogDescription>Annual billing is 10% off. Nothing is charged from ProTech OS: billing stays where it is today.</DialogDescription></DialogHeader>
         <div className="grid gap-3">
           <FieldStack><Label htmlFor="plan-tier">Plan</Label>
-            <select id="plan-tier" className={nativeSelect} value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-plan-tier">
+            <ChoiceField id="plan-tier" className="w-full" value={tier} onChange={(e) => setTier(e.target.value)} data-testid="select-plan-tier">
               {PLAN_TIERS.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-            </select></FieldStack>
+            </ChoiceField></FieldStack>
           <div className="grid grid-cols-2 gap-3">
             <FieldStack><Label htmlFor="plan-period">Billing</Label>
-              <select id="plan-period" className={nativeSelect} value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></select></FieldStack>
+              <ChoiceField id="plan-period" className="w-full" value={period} onChange={(e) => setPeriod(e.target.value)}><option value="annual">Yearly (10% off)</option><option value="monthly">Monthly</option></ChoiceField></FieldStack>
             <FieldStack><Label htmlFor="plan-start">Starts</Label><Input id="plan-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} /></FieldStack>
           </div>
         </div>

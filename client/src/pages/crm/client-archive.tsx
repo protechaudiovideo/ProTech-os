@@ -107,7 +107,7 @@ function ArchivePanel({ busy, setBusy }: { busy: boolean; setBusy: (value: boole
             <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}
               data-testid="button-archive-choose"><FileUp />{preview ? 'Choose another file' : 'Choose file'}</Button>
             <span className="text-xs text-ink-muted">JSON · up to 3.5 MB</span>
-            <input ref={picker} type="file" accept=".json,application/json" disabled={busy} hidden
+            <Input ref={picker} type="file" accept=".json,application/json" disabled={busy} hidden
               data-testid="input-client-archive"
               onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) choose(file); }} />
           </div>
@@ -196,10 +196,10 @@ function Choices<T extends Waiting | Client>({ label, items, select }: { label: 
         data-testid="input-archive-search" />
       <div className="max-h-[36dvh] overflow-y-auto overscroll-contain rounded-xl border border-line divide-y divide-line" data-testid="archive-results">
         {filtered.map(row => (
-          <button key={'key' in row ? row.key : row.id} type="button" tabIndex={tabIndex} onClick={() => select(row)}
+          <Button surface="row" key={'key' in row ? row.key : row.id} type="button" tabIndex={tabIndex} onClick={() => select(row)}
             className={cn(rowLink, 'gap-2 focus-visible:bg-surface-sunk focus-visible:-outline-offset-3!')}>
             <Summary row={row} /><ChevronRight className="size-4 shrink-0 text-ink-muted" />
-          </button>
+          </Button>
         ))}
         {!filtered.length && <p className="p-3 text-sm text-ink-muted">No matches found.</p>}
       </div>

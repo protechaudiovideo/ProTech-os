@@ -647,16 +647,16 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
               {tool.kind === 'calibrate' && 'Tap both ends of a known length (a dimension line)'}
             </span>
             {tool.kind !== 'calibrate' && draft.length > 0 && (
-              <Button type="button" variant="ghost" size="icon" className="size-8 hover:bg-white/15!" aria-label="Undo last point" onClick={() => setDraft(draft.slice(0, -1))} data-testid="button-draft-undo">
+              <Button type="button" variant="ghost" size="sm" iconOnly="always" className="hover:bg-white/15!" aria-label="Undo last point" onClick={() => setDraft(draft.slice(0, -1))} data-testid="button-draft-undo">
                 <Undo2 />
               </Button>
             )}
             {tool.kind !== 'calibrate' && draft.length >= (tool.kind === 'room' ? 3 : 2) && (
-              <Button type="button" size="sm" className="h-8 px-2" onClick={finishDraft} data-testid="button-draft-finish">
+              <Button type="button" size="sm" inset="compact" onClick={finishDraft} data-testid="button-draft-finish">
                 <Check /> Finish
               </Button>
             )}
-            <Button type="button" variant="ghost" size="icon" className="size-8 hover:bg-white/15!" aria-label="Stop drawing"
+            <Button type="button" variant="ghost" size="sm" iconOnly="always" className="hover:bg-white/15!" aria-label="Stop drawing"
               onClick={() => { setDraft([]); ed.setTool({ kind: 'select' }); }} data-testid="button-draft-cancel">
               <X />
             </Button>

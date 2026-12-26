@@ -5,7 +5,7 @@ import { CheckCircle2, ChevronDown, ChevronRight, FileText, Plus } from 'lucide-
 import { phaseName, type FieldBoard, type FieldCheck, type VisitEvidence, type VisitView } from '@shared/field-visits';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PlanVisit, RecordEvidence } from './visit-dialogs';
 
 const dateLabel = (date: string) =>
@@ -117,13 +117,12 @@ function VisitDetails({
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
-              className="min-h-11"
               onClick={() => show({ type: 'plan', visit: v })}
               data-testid="visit-edit"
             >
               {v.changed ? 'Review new plan' : 'Edit visit'}
             </Button>
-            <Button variant="ghost" className="min-h-11" asChild>
+            <Button variant="ghost" asChild>
               <Link href={'/projects/' + board.jobId + '?tab=kickoff'}>Open kickoff</Link>
             </Button>
           </div>
@@ -234,8 +233,7 @@ function VisitDetails({
                       {c.canRecord && !(c.kind === 'ack' && c.passed) && (
                         <Button
                           variant={c.passed ? 'ghost' : 'outline'}
-                          size="sm"
-                          className="min-h-11 shrink-0"
+                          className="shrink-0"
                           onClick={() => show({ type: 'record', visit: v, check: c })}
                           data-testid={'visit-check-' + c.id}
                         >
@@ -278,7 +276,7 @@ function VisitDetails({
         {v.canReport && !v.changed && (
           <Button
             variant="outline"
-            className="min-h-11 whitespace-normal"
+            className="whitespace-normal"
             onClick={() => show({ type: 'move', visit: v })}
           >
             Report location change
@@ -287,7 +285,6 @@ function VisitDetails({
         {board.canPlan && !v.cancelled && (
           <Button
             variant="ghost"
-            className="min-h-11"
             data-testid="visit-cancel"
             onClick={() => show({ type: 'cancel', visit: v })}
           >
@@ -295,7 +292,7 @@ function VisitDetails({
           </Button>
         )}
         {board.canPlan && (v.approved || v.checks.some((c) => c.id === 'work' && c.passed)) && (
-          <Button variant="ghost" className="min-h-11" asChild>
+          <Button variant="ghost" asChild>
             <Link href={'/projects/' + board.jobId + '?tab=closeout'}>Review closeout</Link>
           </Button>
         )}
@@ -320,7 +317,7 @@ export function FieldVisits({ jobId, date }: { jobId: string; date?: string }) {
   const [all, setAll] = useState(false);
   if (query.isError)
     return (
-      <Card>
+      <Card density="compact">
         <CardContent className="space-y-2 pt-3 text-sm">
           <p>Visit readiness is unavailable. Verify the work before dispatch.</p>
           <Button variant="outline" onClick={() => void query.refetch()}>
@@ -341,11 +338,11 @@ export function FieldVisits({ jobId, date }: { jobId: string; date?: string }) {
     },
   };
   return (
-    <Card className="min-w-0 [overflow-wrap:anywhere]" data-testid="field-visits">
+    <Card density="compact" className="min-w-0 [overflow-wrap:anywhere]" data-testid="field-visits">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle>{date ? 'Today’s work' : 'Room visits'}</CardTitle>
         {board.canPlan && !date && (
-          <Button size="sm" className="min-h-11" data-testid="visit-add" onClick={() => show({ type: 'plan' })}>
+          <Button data-testid="visit-add" onClick={() => show({ type: 'plan' })}>
             <Plus />
             Plan visit
           </Button>
@@ -363,8 +360,8 @@ export function FieldVisits({ jobId, date }: { jobId: string; date?: string }) {
           const open = v.id === expanded;
           return (
             <li key={v.id}>
-              <button
-                className="flex min-h-11 w-full items-center gap-2 px-4 py-3 text-left hover:bg-surface-sunk"
+              <Button surface="row"
+                className="min-h-11 px-4 py-3"
                 type="button"
                 onClick={() => setExpanded(open ? null : v.id)}
                 aria-expanded={open}
@@ -395,14 +392,14 @@ export function FieldVisits({ jobId, date }: { jobId: string; date?: string }) {
                 ) : (
                   <ChevronRight className="size-4 shrink-0 text-ink-muted" />
                 )}
-              </button>
+              </Button>
               {open && <VisitDetails visit={v} board={board} show={show} />}
             </li>
           );
         })}
       </ul>
       {!date && board.visits.some((v) => v.cancelled) && (
-        <Button className="mx-2 min-h-11" variant="ghost" onClick={() => setAll(!all)}>
+        <Button className="mx-2" variant="ghost" onClick={() => setAll(!all)}>
           {all ? 'Hide cancelled visits' : 'Show cancelled visits'}
         </Button>
       )}

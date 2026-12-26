@@ -96,9 +96,9 @@ function EventTypeBadge({ type }: { type: string }) {
 
 function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number | string; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
   return (
-    <button
+    <Button surface="statistic"
       type="button"
-      className={`min-w-0 px-1 py-1.5 text-center sm:px-3 sm:py-2 sm:text-left transition-colors ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
+      className={`text-center sm:px-3 sm:py-2 sm:text-left ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
       onClick={onClick}
       aria-pressed={active}
       data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}
@@ -107,7 +107,7 @@ function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick
       <p className={`flex items-center justify-center sm:justify-start gap-1 whitespace-nowrap text-xs leading-4 ${labelColor || "text-muted-foreground"}`}>
         <Icon className={`hidden sm:block size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
       </p>
-    </button>
+    </Button>
   );
 }
 
@@ -456,7 +456,7 @@ export default function Dashboard() {
               aria-label="Search events by name or phone" placeholder="Search events"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="h-9 pl-9"
+              leadingIconInset
               data-testid="input-search-events"
             />
           </div>
@@ -586,7 +586,7 @@ export default function Dashboard() {
                       <StatusBadge status={badgeStatus(event)} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="size-10" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
+                          <Button variant="ghost" size="lg" iconOnly="always" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
                             <MoreHorizontal className="w-4 h-4" aria-hidden />
                           </Button>
                         </DropdownMenuTrigger>
@@ -619,7 +619,7 @@ export default function Dashboard() {
                             </DropdownMenuItem>
                           )}
                           {canEdit && <DropdownMenuItem
-                            className="mt-1 border-t text-destructive"
+                            tone="destructive" className="mt-1 border-t"
                             onClick={() => deleteMutation.mutate(event.id)}
                             data-testid={`menu-delete-${event.id}`}
                           >

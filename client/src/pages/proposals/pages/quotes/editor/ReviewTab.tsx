@@ -1,3 +1,4 @@
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, CheckCircle2, Eye, FileCheck2, GitCompare, Presentation, ExternalLink, Printer } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -451,14 +452,14 @@ function ApprovalDialog({
       }
     >
       <div className="stack">
-        <fieldset className="qe-fieldset">
-          <legend className="field-label">Approved copy</legend>
+        <RadioGroup name="approved-snapshot" aria-label="Approved copy" className="gap-1.5" value={selected?.id ?? ''} onValueChange={setPubId}>
+          <span className="field-label">Approved copy</span>
           {publications.length === 0 && <p className="small muted">No copies saved yet.</p>}
           {publications.map((p) => {
             const ok = p.fingerprint === currentFingerprint;
             return (
               <label key={p.id} className={`qe-radio ${ok ? '' : 'is-disabled'}`}>
-                <input type="radio" name="approved-snapshot" value={p.id} disabled={!ok} checked={selected?.id === p.id} onChange={() => setPubId(p.id)} />
+                <RadioGroupItem value={p.id} disabled={!ok} className="mt-0.5" />
                 <span>
                   <strong className="small">{formatInstant(p.createdAt)}</strong> · <span className="money small">{formatCents(p.totalCents)}</span>{' '}
                   <span className="xs muted" style={{ display: 'block' }}>
@@ -468,7 +469,7 @@ function ApprovalDialog({
               </label>
             );
           })}
-        </fieldset>
+        </RadioGroup>
         <Field label="Who approved it (as reported to you)">
           {(p) => <Input {...p} value={approver} maxLength={180} onChange={(e) => setApprover(e.target.value)} placeholder="Client's full name" />}
         </Field>

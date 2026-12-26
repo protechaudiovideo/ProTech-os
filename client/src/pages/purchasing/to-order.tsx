@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -24,8 +25,8 @@ import { useAuth } from '@/hooks/use-auth';
 import { cn } from '@/lib/utils';
 import { vendorNameIssue } from '@shared/purchasing-vendor';
 import { productCheckHold } from '@shared/product-checks';
-import { Chip, day, money, nativeSelect, PurchasingTabs, ownerSetupMessage, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
-import { pillSelect, rowLink, Section } from '../clean-kit';
+import { Chip, day, money, PurchasingTabs, ownerSetupMessage, SOURCE_LABELS, TIMING_TONE, useAct, useMeta, type JobBlock, type Order, type Request } from './common';
+import { rowLink, Section } from '../clean-kit';
 
 interface ToOrder { jobs: JobBlock[]; other: Request[] }
 const expenseLabel = 'Business expenses';
@@ -94,11 +95,11 @@ export function ToOrderPage() {
           {showExpenses && <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setSelected(null)}>{expenseLabel}</Button>}
           {(matches.length > 0 || !showExpenses) && <div className="divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
             {matches.slice(current * pageSize, (current + 1) * pageSize).map(c => (
-              <button key={c.id} type="button" onClick={() => setSelected(c.id)}
+              <Button surface="row" key={c.id} type="button" onClick={() => setSelected(c.id)}
                 className={cn(rowLink, 'min-h-12 px-4 py-3 font-medium focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary')}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{c.name}</span>
                 <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
-              </button>
+              </Button>
             ))}
             {!matches.length && <p className="p-4 text-sm text-muted-foreground">No matching clients.</p>}
           </div>}
@@ -150,8 +151,8 @@ function VendorPicker({ r, vendors }: { r: Request; vendors: string[] }) {
   }
   return (
     <>
-      <select ref={select} disabled={saving}
-        className={cn(pillSelect, 'min-w-0 sm:max-w-60 max-sm:flex-1 max-sm:h-9', !vendor && 'text-warn')}
+      <ChoiceField ref={select} disabled={saving}
+        density="compact" className={cn('min-w-0 sm:max-w-60 max-sm:flex-1 max-sm:h-9', !vendor && 'text-warn')}
         data-field-tone={vendor ? undefined : 'attention'}
         value={vendor} aria-label={`Vendor for ${r.itemName}`} data-testid={`select-vendor-${r.id}`}
         onChange={e => {
@@ -162,7 +163,7 @@ function VendorPicker({ r, vendors }: { r: Request; vendors: string[] }) {
         <option value="">Choose a vendor</option>
         {choices.map(v => <option key={v} value={v}>{v}</option>)}
         <option value="__other__">Other vendor…</option>
-      </select>
+      </ChoiceField>
       {draft && (
         <Dialog open onOpenChange={open => { if (!open && !saving) setDraft(null); }}>
           <DialogContent className="max-w-sm" onCloseAutoFocus={e => { e.preventDefault(); select.current?.focus(); }}>
@@ -252,7 +253,7 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
               <Button size="sm" variant="outline" className="max-sm:min-h-10" aria-label={'Actions for ' + r.itemName}>Actions</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => void act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove from list</DropdownMenuItem>
+              <DropdownMenuItem tone="destructive" className="min-h-10" onSelect={() => void act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove from list</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -401,7 +402,7 @@ function OtherCard({ requests }: { requests: Request[] }) {
       {meta?.canEdit && open.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-surface-sunk/40 px-4 py-2.5">
           <p role="status" className="text-small text-ink-muted">{chosen.length} of {open.length} selected</p>
-          <Button size="default" disabled={!chosen.length} onClick={() => prepare(chosen.map(r => r.id))} data-testid="button-prepare-business">
+          <Button size="default" data-tap="inline" disabled={!chosen.length} onClick={() => prepare(chosen.map(r => r.id))} data-testid="button-prepare-business">
             <ShoppingCart /> Prepare {chosen.length === 1 ? 'order' : 'orders'}
           </Button>
         </div>
@@ -430,10 +431,10 @@ function AddRequestDialog({ initialJob, onClose }: { initialJob?: string; onClos
         <div className="grid gap-3">
           <FieldStack>
             <Label htmlFor="req-job">Job</Label>
-            <select id="req-job" className={nativeSelect} value={form.projectId} onChange={set('projectId')} data-testid="select-request-job">
+            <ChoiceField id="req-job" value={form.projectId} onChange={set('projectId')} data-testid="select-request-job">
               <option value="">Not for a job (Business Expenses)</option>
               {jobs?.map((j) => <option key={j.projectId} value={j.projectId}>{j.customerName ? `${j.customerName} · ${j.jobName}` : j.jobName}</option>)}
-            </select>
+            </ChoiceField>
           </FieldStack>
           <FieldStack><Label htmlFor="req-item">Item</Label><Input id="req-item" value={form.itemName} onChange={set('itemName')} data-testid="input-request-item" /></FieldStack>
           <div className="grid grid-cols-2 gap-3">
@@ -444,10 +445,10 @@ function AddRequestDialog({ initialJob, onClose }: { initialJob?: string; onClos
             <FieldStack><Label htmlFor="req-cost">Price each ($)</Label><Input id="req-cost" type="number" min={0} step="0.01" value={form.unitCost} onChange={set('unitCost')} data-testid="input-request-cost" /></FieldStack>
             <FieldStack>
               <Label htmlFor="req-vendor">Vendor</Label>
-              <select id="req-vendor" className={nativeSelect + " w-full min-w-0"} value={form.vendor} onChange={set('vendor')} data-testid="select-request-vendor">
+              <ChoiceField id="req-vendor" className="w-full" value={form.vendor} onChange={set('vendor')} data-testid="select-request-vendor">
                 <option value="">By the routing rules</option>
                 {meta?.vendors.map((v) => <option key={v} value={v}>{v}</option>)}
-              </select>
+              </ChoiceField>
             </FieldStack>
           </div>
           <FieldStack><Label htmlFor="req-note">Note</Label><Textarea id="req-note" rows={2} value={form.note} onChange={set('note')} /></FieldStack>

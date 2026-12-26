@@ -2,6 +2,7 @@
 // blocking", schedule and crew, client messages, the Readiness tab (kickoff checklist, T-2 readiness, pull list,
 // van sundries), Change orders, Daily reports and Logins. The server decides who may do what; the page only
 // shows what the server allows (permissions come with the lifecycle answer).
+import { ChoiceField } from '@/components/ui/choice-field';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -10,11 +11,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Camera, Check, CheckCircle2, ChevronDown, Circle, Copy, Eye, EyeOff, FileText, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Badge } from '@/components/ui/badge';
 import { StatusBadge } from '@/components/ds';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -67,7 +67,6 @@ export const errorText = (err: unknown) => (err instanceof ApiError ? err.messag
 export const usd = (c: number | null | undefined) => (c == null ? '—' : `${c < 0 ? '−' : ''}$${(Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 const shortDate = (d: string | null) => (d ? new Date(d.length === 10 ? `${d}T12:00:00` : d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '—');
 const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-const selectClass = nativeSelectClass + ' w-full';
 
 export function useLifecycle(jobId: string) {
   return useQuery<LifecycleView>({ queryKey: [`/api/lifecycle/jobs/${jobId}`] });
@@ -111,7 +110,7 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
     try { await fn(); await refresh(); } catch (err) { fail(err); } finally { setBusy(false); }
   };
   return (
-    <Card className="mb-4" data-testid="card-stage-bar">
+    <Card density="compact" className="mb-4" data-testid="card-stage-bar">
       <CardContent className="space-y-2.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -119,7 +118,7 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
               <span className="text-muted-foreground">Project stage:</span>
               {view.permissions.runsJobs ? (
                 <Select value={view.projectStage ?? ''} onValueChange={(v) => act(() => put(`/api/lifecycle/jobs/${jobId}/project-stage`, { stage: v }))} disabled={busy}>
-                  <SelectTrigger className="h-9 w-48" aria-label="Project stage" data-testid="select-project-stage"><SelectValue placeholder="Pick a stage" /></SelectTrigger>
+                  <SelectTrigger className="h-9 w-48" aria-label="Project stage" data-testid="select-project-stage"><SelectValue placeholder="Pick a stage">{view.projectStage}</SelectValue></SelectTrigger>
                   <SelectContent>{PROJECT_STAGES.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}</SelectContent>
                 </Select>
               ) : (
@@ -193,9 +192,9 @@ export function ScheduleCard({ jobId, view }: { jobId: string; view: LifecycleVi
   const [editing, setEditing] = useState(false);
   const s = view.schedule;
   return (
-    <Card data-testid="card-schedule">
+    <Card density="compact" data-testid="card-schedule">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="text-base">Install</CardTitle>
+        <CardTitle>Install</CardTitle>
         {view.permissions.runsJobs && <Button size="sm" variant="outline" onClick={() => setEditing(true)} data-testid="button-edit-schedule">Edit</Button>}
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
@@ -267,9 +266,9 @@ export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: 
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="space-y-4 lg:col-span-2">
         {view.permissions.field && <FieldVisits jobId={jobId} />}
-        <Card data-testid="card-readiness">
+        <Card density="compact" data-testid="card-readiness">
           <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-            <CardTitle className="text-base">All equipment</CardTitle>
+            <CardTitle>All equipment</CardTitle>
             {r?.hasMaterialsList && <span className="text-small text-ink-muted" data-testid="text-readiness">
               {r.totals.ready} of {r.totals.lines} {r.totals.lines === 1 ? 'line' : 'lines'} here
             </span>}
@@ -288,11 +287,11 @@ export function ReadinessTab({ jobId, view, onKickoff }: { jobId: string; view: 
         {r && r.pullList.length > 0 && <PullList pull={r.pullList} />}
       </div>
       <div className="space-y-4">
-        <Card data-testid="card-kickoff">
-          <CardHeader className="pb-3"><CardTitle className="text-base">Kickoff checklist</CardTitle></CardHeader>
+        <Card density="compact" data-testid="card-kickoff">
+          <CardHeader className="pb-3"><CardTitle>Kickoff checklist</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             {view.versionedKickoff && view.permissions.canSeeKickoff && (
-              <Button variant="secondary" className="mb-1 min-h-11 w-full" onClick={onKickoff} data-testid="open-kickoff">
+              <Button variant="secondary" className="mb-1 w-full" onClick={onKickoff} data-testid="open-kickoff">
                 Open kickoff package
               </Button>
             )}
@@ -363,8 +362,8 @@ export function ReadinessLines({ lines, totals }: Pick<Readiness, 'lines' | 'tot
 
 export function PullList({ pull }: { pull: Readiness['pullList'] }) {
   return (
-    <Card data-testid="card-pull-list">
-      <CardHeader className="pb-3"><CardTitle className="text-base">Pull list</CardTitle></CardHeader>
+    <Card density="compact" data-testid="card-pull-list">
+      <CardHeader className="pb-3"><CardTitle>Pull list</CardTitle></CardHeader>
       <CardContent className="space-y-3 text-sm">
         {pull.map((g) => (
           <div key={g.from}>
@@ -384,9 +383,9 @@ export function PullList({ pull }: { pull: Readiness['pullList'] }) {
 export function SundriesCard({ jobId, sundries, canTick, canEdit, onChange, onFail }: { jobId: string; sundries: Readiness['sundries']; canTick: boolean; canEdit?: boolean; onChange: () => unknown; onFail: (e: unknown) => void }) {
   const done = sundries.filter((s) => s.checked).length;
   return (
-    <Card data-testid="card-sundries">
+    <Card density="compact" data-testid="card-sundries">
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
-        <CardTitle className="text-base">Van sundries <span className="text-sm font-normal text-muted-foreground">{done}/{sundries.length}</span></CardTitle>
+        <CardTitle>Van sundries <span className="text-sm font-normal text-muted-foreground">{done}/{sundries.length}</span></CardTitle>
         {canEdit && <Link href="/job-settings" className="text-xs text-primary hover:underline" data-testid="link-edit-sundries">Edit list</Link>}
       </CardHeader>
       <CardContent className="space-y-1.5 text-sm">
@@ -428,13 +427,13 @@ export function ChangeOrdersTab({ jobId }: { jobId: string }) {
           ? 'Quote a standard addition or price an existing draft item. Ben reviews discounts, courtesies and exceptions.'
           : 'Capture changes for the office to review and price.'}</p>
         <div className="flex flex-col gap-2 sm:flex-row">
-          {p.canFieldChange && <Button className="min-h-11" onClick={() => setQuoting({})} data-testid="button-field-change"><Plus /> New field change</Button>}
-          {(p.field || p.runsJobs) && <Button className="min-h-11" variant={p.canFieldChange ? 'outline' : 'default'} onClick={() => setAdding(true)} data-testid="button-add-change">
+          {p.canFieldChange && <Button onClick={() => setQuoting({})} data-testid="button-field-change"><Plus /> New field change</Button>}
+          {(p.field || p.runsJobs) && <Button variant={p.canFieldChange ? 'outline' : 'default'} onClick={() => setAdding(true)} data-testid="button-add-change">
             {p.canFieldChange ? 'Add to office draft' : <><Plus /> Add a change</>}
           </Button>}
         </div>
       </div>
-      {data.changeOrders.length === 0 && <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">No change orders yet.</CardContent></Card>}
+      {data.changeOrders.length === 0 && <Card density="compact"><CardContent className="py-8 text-center text-sm text-muted-foreground">No change orders yet.</CardContent></Card>}
       {data.changeOrders.map((co) => <ChangeOrderCard key={co.id} jobId={jobId} co={co} p={p} onExtend={() => setQuoting({ parent: co })}
         onConvert={source => setQuoting({ source })} onRevise={() => setQuoting({ revision: co, parent: data.changeOrders.find(r => r.id === co.field?.parentId) })} proposalUrl={proposals ? coProposals?.links.find((l) => l.changeOrderId === co.id)?.url ?? null : undefined} />)}
       {p.canFieldChange && quoting && (
@@ -481,10 +480,10 @@ function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposal
     courtesy ? 'No charge recorded' : co.clientDeclined ? 'Client declined' : co.scopeAccepted ? 'Client signed' : co.status === 'sent' ? 'Awaiting signature' : 'Fixed price';
   const lines = co.field ? co.lines.filter(line => line.kind !== 'note') : co.lines;
   return (
-    <Card data-testid={`card-change-order-${co.seq}`}>
+    <Card density="compact" data-testid={`card-change-order-${co.seq}`}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <CardTitle className="text-base">Change order {co.seq}</CardTitle>
+          <CardTitle>Change order {co.seq}</CardTitle>
           <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{co.fixedPrice ? fieldStatus : co.status === 'sent' && !co.sentAt ? 'Link ready' : CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
         </div>
         {p.money && co.totalCents != null && <div className="text-sm font-semibold tabular-nums" data-testid={`total-change-order-${co.seq}`}>{usd(co.totalCents)}{co.unpriced ? <span className="ml-1 text-xs font-normal text-amber-700"> · {co.unpriced} to price</span> : null}</div>}
@@ -520,19 +519,19 @@ function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposal
           } : undefined} />}
         <div className="flex flex-wrap gap-2 px-4 pb-4">
           {co.field && (co.status === 'declined' || co.clientDeclined) && !co.revisedById &&
-            <Button variant="outline" className="min-h-11" onClick={onRevise}>Revise field change</Button>}
+            <Button variant="outline" onClick={onRevise}>Revise field change</Button>}
           {co.revisedById && <p className="text-sm text-muted-foreground">A newer revision is on this job.</p>}
           {co.status === 'draft' && p.runsJobs && p.money && co.lines.length > 0 && (
-            <Button className="min-h-11" disabled={busy || requiresReview || !!co.unpriced} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>
+            <Button disabled={busy || requiresReview || !!co.unpriced} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/send`))} data-testid={`button-send-change-order-${co.seq}`}>Send to Ben for approval</Button>
           )}
           {co.status === 'ready' && p.approve && (
             <>
-              <Button className="min-h-11" disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/approve`))} data-testid={`button-approve-change-order-${co.seq}`}>{courtesy ? 'Approve no charge' : 'Approve'}</Button>
+              <Button disabled={busy} onClick={() => act(() => post(`/api/lifecycle/change-orders/${co.id}/approve`))} data-testid={`button-approve-change-order-${co.seq}`}>{courtesy ? 'Approve no charge' : 'Approve'}</Button>
               <TextActionDialog
                 title={`Send change order ${co.seq} back?`} label="What should change? (optional)" submitLabel="Send back"
                 onConfirm={note => void act(() => post(`/api/lifecycle/change-orders/${co.id}/decline`, { note }))}
               >
-                <Button className="min-h-11" variant="outline" disabled={busy} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
+                <Button variant="outline" disabled={busy} data-testid={`button-decline-change-order-${co.seq}`}>Send back</Button>
               </TextActionDialog>
             </>
           )}
@@ -579,9 +578,9 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, onConvert }:
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {p.canFieldChange && editable && !fixedPrice && l.kind === 'scope' && l.unitPriceCents == null &&
-          <Button variant="outline" className="min-h-11" onClick={onConvert}>Quote on site</Button>}
+          <Button variant="outline" onClick={onConvert}>Quote on site</Button>}
         {p.runsJobs && p.money && editable && l.kind !== 'note' && (
-          <Button variant="outline" className="min-h-11" onClick={() => setEditing(true)}>{l.review ? 'Edit details' : 'Record requester'}</Button>
+          <Button variant="outline" onClick={() => setEditing(true)}>{l.review ? 'Edit details' : 'Record requester'}</Button>
         )}
         {editing && <Dialog open onOpenChange={setEditing}>
           <DialogContent>
@@ -600,7 +599,7 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, onConvert }:
         {priceable && (
           <form className="flex items-center gap-1" onSubmit={async (e) => { e.preventDefault(); try { await patch(`/api/lifecycle/change-order-items/${l.id}`, { unitPriceCents: price === '' ? null : Math.round(Number(price) * 100) }); await refresh(); } catch (err) { fail(err); } }}>
             <span className="text-xs text-muted-foreground">$</span>
-            <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" className="h-8 w-24" aria-label="Price each" data-testid={`input-price-${l.id}`} />
+            <Input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" density="compact" className="w-24" aria-label="Price each" data-testid={`input-price-${l.id}`} />
             <Button size="sm" variant="outline" type="submit" data-testid={`button-save-price-${l.id}`}>Save</Button>
           </form>
         )}
@@ -683,9 +682,9 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
         <div className="space-y-3">
           <FieldStack>
             <Label htmlFor="co-kind">What kind</Label>
-            <select id="co-kind" className={selectClass} value={kind} onChange={(e) => setKind(e.target.value)} data-testid="select-co-kind">
+            <ChoiceField id="co-kind" className="w-full" value={kind} onChange={(e) => setKind(e.target.value)} data-testid="select-co-kind">
               {kinds.map((k) => <option key={k} value={k}>{CO_KIND_LABELS[k]}</option>)}
-            </select>
+            </ChoiceField>
           </FieldStack>
           <FieldStack><Label htmlFor="co-desc">What changed</Label><Input id="co-desc" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. TV on the patio wall" data-testid="input-co-description" /></FieldStack>
           {(kind === 'scope' || kind === 'equipment') && (
@@ -714,7 +713,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
           </details>}
           <FieldStack><Label htmlFor="co-note">Note</Label><Textarea id="co-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-co-note" /></FieldStack>
           <div>
-            <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} data-testid="input-co-photo" />
+            <Input ref={fileRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} data-testid="input-co-photo" />
             <Button type="button" variant="outline" onClick={() => fileRef.current?.click()} data-testid="button-co-photo"><Camera /> {photo ? 'Change photo' : 'Add a photo'}</Button>
             {photo && <span className="ml-2 text-xs text-muted-foreground">{photo.name}</span>}
           </div>
@@ -801,9 +800,9 @@ export function LoginsTab({ jobId }: { jobId: string }) {
   const [adding, setAdding] = useState(false);
   if (!data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   return (
-    <Card>
+    <Card density="compact">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <CardTitle className="text-base">Logins and Wi-Fi</CardTitle>
+        <CardTitle>Logins and Wi-Fi</CardTitle>
         {data.canEdit && <Button size="sm" onClick={() => setAdding(true)} disabled={!data.configured} data-testid="button-add-login"><Plus /> Add login</Button>}
       </CardHeader>
       <CardContent className="space-y-2">
@@ -833,9 +832,9 @@ function AddLoginDialog({ jobId, onClose }: { jobId: string; onClose: () => void
           <div className="grid grid-cols-[1fr_8rem] gap-2">
             <FieldStack><Label htmlFor="login-label">Name</Label><Input id="login-label" value={f.label} onChange={set('label')} placeholder="Wi-Fi (main)" data-testid="input-login-label" /></FieldStack>
             <FieldStack><Label htmlFor="login-kind">Kind</Label>
-              <select id="login-kind" className={selectClass} value={f.kind} onChange={set('kind')} data-testid="select-login-kind">
+              <ChoiceField id="login-kind" className="w-full" value={f.kind} onChange={set('kind')} data-testid="select-login-kind">
                 <option value="wifi">Wi-Fi</option><option value="app">App account</option><option value="device">Device</option><option value="other">Other</option>
-              </select>
+              </ChoiceField>
             </FieldStack>
           </div>
           <FieldStack><Label htmlFor="login-url">Address or app (optional)</Label><Input id="login-url" value={f.url} onChange={set('url')} /></FieldStack>

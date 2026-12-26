@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { StatusBadge } from '@/components/ds/status-badge';
@@ -12,7 +13,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formSelect } from '@/pages/clean-kit';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, post } from '@/lib/api';
 import { queryClient as appCache } from '@/lib/queryClient';
@@ -192,18 +192,18 @@ export function ProductCheckDialog({ edit, board, close, path }: {
                 <>
                   <div className={field}>
                     <Label htmlFor="check-kind">Check for</Label>
-                    <select
+                    <ChoiceField
                       id="check-kind"
                       required
                       name="kind"
                       defaultValue=""
-                      className={formSelect + ' min-w-0'}
+                      className="w-full"
                     >
                       <option value="">Choose a detail</option>
                       <option value="model">Model</option>
                       <option value="fit">Fit</option>
                       <option value="finish">Finish</option>
-                    </select>
+                    </ChoiceField>
                   </div>
                   <div className="grid min-w-0 gap-3 sm:grid-cols-2">
                     <label className={field}>

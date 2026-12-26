@@ -1,9 +1,9 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ChevronDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { usd } from './common';
 
 const labels = {
@@ -55,9 +55,8 @@ export function DToolsArchive({ initial }: { initial: 'invoice' | 'transaction' 
             unsuccessful attempts.
           </p>
           <div className="flex flex-wrap gap-2">
-            <select
+            <ChoiceField
               aria-label="Record type"
-              className={nativeSelectClass}
               value={kind}
               onChange={(e) => {
                 select(e.target.value as Kind);
@@ -72,7 +71,7 @@ export function DToolsArchive({ initial }: { initial: 'invoice' | 'transaction' 
                     {labels[k]} {data?.counts[k] != null ? '(' + data.counts[k] + ')' : ''}
                   </option>
                 ))}
-            </select>
+            </ChoiceField>
             <Input
               className="min-w-40 flex-1"
               value={search}

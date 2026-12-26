@@ -12,7 +12,7 @@ import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, CircleAlert, ClipboardList, DraftingCompass, ExternalLink, Server, Speaker, Ticket } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from './light-card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError, post } from '@/lib/api';
@@ -203,8 +203,8 @@ function Overview({ p, s, seesMoney, access, life }: { p: Project; s?: Summary; 
       <div className="space-y-5">
         {life && <ScheduleCard jobId={p.id} view={life} />}
         {life?.permissions.runsJobs && <CommsCard jobId={p.id} />}
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Attached to this job</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle>Attached to this job</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm" data-testid="list-job-links">
             {linked.length === 0 && <p className="text-muted-foreground">Nothing yet. Link a materials list, Timeclock project, proposal or design from its page.</p>}
             {linked.map((m) => (
@@ -283,9 +283,9 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
     </div>
   );
   return (
-    <Card>
+    <Card density="compact">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <CardTitle className="text-base">Equipment</CardTitle>
+        <CardTitle>Equipment</CardTitle>
         <div className="flex flex-wrap items-center gap-3">
           {data.projects.map((pr) => <Link key={pr.id} href={`/jobs/projects/${pr.id}`} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>Open in Projects</Link>)}
         </div>
@@ -333,9 +333,9 @@ function TimeTab({ id }: { id: string }) {
   if (isLoading || !data) return <p className="text-sm text-muted-foreground">Loading…</p>;
   if (!data.projects.length) return <EmptyCard text="No Timeclock project is linked to this job yet." />;
   return (
-    <Card>
+    <Card density="compact">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <CardTitle className="text-base">Time {data.everyone ? '' : '(yours)'}</CardTitle>
+        <CardTitle>Time {data.everyone ? '' : '(yours)'}</CardTitle>
         <span className="text-sm text-muted-foreground" data-testid="text-total-hours">{data.totalHours} hours</span>
       </CardHeader>
       <CardContent className="p-0">
@@ -365,7 +365,7 @@ function PackagesTab({ id }: { id: string }) {
   return (
     <div className="space-y-2">
       {data.packages.map((pk) => (
-        <Card key={pk.id} data-testid={`card-package-${pk.id}`}>
+        <Card density="compact" key={pk.id} data-testid={`card-package-${pk.id}`}>
           <CardContent className="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
             <div className="min-w-0">
               <div className="font-medium">{pk.name || pk.items.join(', ') || 'Package'}</div>
@@ -390,8 +390,8 @@ function DocumentsTab({ id }: { id: string }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       {data.sign && (
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Sign documents</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle>Sign documents</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             {data.sign.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
             {data.sign.map((d) => (
@@ -403,8 +403,8 @@ function DocumentsTab({ id }: { id: string }) {
         </Card>
       )}
       {data.intakes && (
-        <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-base">Site intakes</CardTitle></CardHeader>
+        <Card density="compact">
+          <CardHeader className="pb-3"><CardTitle>Site intakes</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
             {data.intakes.length === 0 && <p className="text-muted-foreground">No intake confirmed for this property.</p>}
             {data.intakes.map((i) => (
@@ -433,5 +433,5 @@ function DocumentsTab({ id }: { id: string }) {
 }
 
 function EmptyCard({ text }: { text: string }) {
-  return <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">{text}</CardContent></Card>;
+  return <Card density="compact"><CardContent className="py-8 text-center text-sm text-muted-foreground">{text}</CardContent></Card>;
 }

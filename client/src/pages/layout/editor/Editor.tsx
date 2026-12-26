@@ -2,6 +2,7 @@
 // zoom, layers, export), floors and rooms on the left, the plan in the middle, details and the device palette on the
 // right. Desktop docks both panels; an iPad slides them over the plan; a phone gets a compact top bar, a dedicated
 // tool bar, a card for the selection and bottom sheets for floors, devices and details.
+import { Input } from '@/components/ui/input';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
@@ -95,12 +96,12 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
     const Icon = icon;
     const active = tool.kind === t.kind;
     return (
-      <button type="button" title={title} aria-pressed={active} onClick={() => set(t)} data-testid={`tool-${t.kind}`}
-        className={cn('inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold', active ? 'bg-brand-soft text-brand-ink' : 'text-ink hover:bg-surface-sunk')}>
+      <Button surface="tool" type="button" title={title} aria-pressed={active} onClick={() => set(t)} data-testid={`tool-${t.kind}`}
+       >
         <Icon className="size-4" />
         <span className="hidden 2xl:inline">{label}</span>
         {key && <span className="hidden text-label font-normal text-ink-muted 2xl:inline">{key}</span>}
-      </button>
+      </Button>
     );
   };
 
@@ -122,12 +123,12 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           <Link href={backHref} className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-sunk" aria-label="Back to plans" data-testid="link-editor-back">
             <ChevronLeft className="size-5" />
           </Link>
-          <button type="button" className="flex min-w-0 flex-1 flex-col items-start text-left" onClick={() => setSheet('floors')} data-testid="button-phone-floor">
+          <Button surface="item" type="button" className="flex flex-col items-start" onClick={() => setSheet('floors')} data-testid="button-phone-floor">
             <span className="w-full truncate text-[15px] font-semibold leading-5 text-ink">{planName}</span>
             <span className="flex max-w-full items-center gap-1 text-small leading-4 text-ink-muted">
               <span className="truncate">{floor?.name ?? 'No floors yet'}</span><ChevronDown className="size-3 shrink-0" />
             </span>
-          </button>
+          </Button>
           <SaveBadge state={saveState} readOnly={readOnly} compact />
           <Button type="button" variant="ghost" size="icon" className="shrink-0 text-brand disabled:opacity-40 [&_svg]:size-5" aria-label="Export PDF"
             disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export">
@@ -234,7 +235,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                           <TabsTrigger value="details" className="h-11 flex-1">Details</TabsTrigger>
                         </TabsList>
                       )}
-                      <Button type="button" variant="ghost" size="icon" className="size-11 shrink-0 [&_svg]:size-5" aria-label="Close panel" onClick={close}><X /></Button>
+                      <Button type="button" variant="ghost" size="row" iconOnly="always" className="[&_svg]:size-5" aria-label="Close panel" onClick={close}><X /></Button>
                     </div>
                     {readOnly ? <div className={panelContent}><Inspector /></div> : (
                       <>
@@ -299,9 +300,9 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <IconBtn label="Fit the plan (F)" icon={Scan} onClick={fitPlan} testId="button-fit" />
         <IconBtn label="Zoom in" icon={Plus} onClick={() => zoomPlan(1.25)} />
         {layersMenu(
-          <button type="button" aria-label="Layers" className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-ink hover:bg-surface-sunk" data-testid="button-layers">
+          <Button surface="tool" type="button" aria-label="Layers" className="gap-1" data-testid="button-layers">
             <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
-          </button>,
+          </Button>,
         )}
         {!rightDocked && (
           <IconBtn label="Details and devices" icon={PanelRight} active={rightOpen} onClick={() => setRightOpen((o) => !o)} testId="button-toggle-details" />
@@ -372,8 +373,8 @@ function LayerItems() {
 
 function IconBtn({ label, icon: Icon, onClick, disabled, active, testId }: { label: string; icon: ComponentType<{ className?: string }>; onClick: () => void; disabled?: boolean; active?: boolean; testId?: string }) {
   return (
-    <Button type="button" variant="ghost" size="icon" title={label} aria-label={label} onClick={onClick} disabled={disabled} aria-pressed={active} data-testid={testId}
-      className={cn('size-8 shrink-0 text-ink disabled:opacity-35', active && 'bg-brand-soft text-brand-ink')}>
+    <Button type="button" variant="ghost" size="sm" title={label} aria-label={label} onClick={onClick} disabled={disabled} aria-pressed={active} data-testid={testId}
+      iconOnly="always" className={cn('text-ink disabled:opacity-35', active && 'bg-brand-soft text-brand-ink')}>
       <Icon />
     </Button>
   );
@@ -415,7 +416,7 @@ function EmptyPlan({ readOnly }: { readOnly: boolean }) {
         </p>
         {!readOnly && (
           <label className="mt-4 inline-flex">
-            <input type="file" accept="application/pdf,.pdf" multiple className="sr-only" data-testid="input-plan-pdf-empty"
+            <Input type="file" accept="application/pdf,.pdf" multiple variant="file-trigger" data-testid="input-plan-pdf-empty"
               onChange={(e) => { void up.onFiles(e.target.files ? Array.from(e.target.files) : null); e.target.value = ''; }} />
             <span className="btn-primary inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-4 text-[14px] font-semibold">{up.busy ? 'Uploading…' : 'Choose plan PDFs'}</span>
           </label>
@@ -456,27 +457,28 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
   const readOnly = useEditor((s) => s.readOnly);
   const canUndo = useEditor((s) => s.past.length > 0);
   const canRedo = useEditor((s) => s.future.length > 0);
-  const btn = 'inline-flex h-11 flex-col items-center justify-center gap-0.5 rounded-xl text-[12px] font-medium leading-3 text-ink active:bg-surface-sunk disabled:opacity-35';
   return (
     <div data-phone-tools="" className="flex shrink-0 flex-col items-center gap-1 bg-surface-sunk px-2 pb-2" data-glass-off="">
       <PlacementBar />
       <div role="group" aria-label="Plan tools" className={cn('grid w-full gap-0.5 rounded-2xl border border-line bg-surface p-1 shadow-sheet', readOnly ? 'max-w-48 grid-cols-3' : 'max-w-sm grid-cols-6')} data-tool-captions="" data-testid="phone-toolbar">
-        <button type="button" className={btn} onClick={onFloors} data-testid="button-phone-floors"><PanelLeft className="size-5" />Floors</button>
-        {!readOnly && <button type="button" className={btn} onClick={onAdd} data-testid="button-phone-add"><Plus className="size-5" />Add</button>}
+        <Button surface="caption" type="button" onClick={onFloors} data-testid="button-phone-floors"><PanelLeft />Floors</Button>
+        {!readOnly && <Button surface="caption" type="button" onClick={onAdd} data-testid="button-phone-add"><Plus />Add</Button>}
         {!readOnly && (
           <DropdownMenu>
-            <DropdownMenuTrigger className={cn(btn, ['room', 'cable', 'calibrate'].includes(tool.kind) && 'bg-brand-soft text-brand-ink')} data-testid="button-phone-draw">
-              <PenLine className="size-5" />Draw
+            <DropdownMenuTrigger asChild>
+              <Button type="button" surface="caption" className={cn(['room', 'cable', 'calibrate'].includes(tool.kind) && 'bg-brand-soft text-brand-ink')} data-testid="button-phone-draw"><PenLine />Draw</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="center">
               <DrawItems />
             </DropdownMenuContent>
           </DropdownMenu>
         )}
-        {!readOnly && <button type="button" className={btn} disabled={!canUndo} onClick={() => ed.undo()} data-testid="button-undo"><Undo2 className="size-5" />Undo</button>}
-        <button type="button" className={btn} onClick={fitPlan} data-testid="button-fit"><Scan className="size-5" />Fit</button>
+        {!readOnly && <Button surface="caption" type="button" disabled={!canUndo} onClick={() => ed.undo()} data-testid="button-undo"><Undo2 />Undo</Button>}
+        <Button surface="caption" type="button" onClick={fitPlan} data-testid="button-fit"><Scan />Fit</Button>
         <DropdownMenu>
-          <DropdownMenuTrigger className={btn} data-testid="button-phone-more"><MoreHorizontal className="size-5" />More</DropdownMenuTrigger>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" surface="caption" data-testid="button-phone-more"><MoreHorizontal />More</Button>
+          </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="end" className="min-w-56">
             <DropdownMenuItem onSelect={onDetails}><Info /> Plan details</DropdownMenuItem>
             {!readOnly && <DropdownMenuItem disabled={!canRedo} onSelect={() => ed.redo()}><Redo2 /> Redo</DropdownMenuItem>}
@@ -511,11 +513,11 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
   return (
     <div className="absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sheet" data-glass-off="" data-testid="card-selection">
       {def && <IconPreview def={def} size={26} />}
-      <button type="button" className="min-w-0 flex-1 text-left" onClick={onDetails}>
+      <Button surface="item" type="button" onClick={onDetails}>
         <span className="block truncate text-[15px] font-semibold leading-5">{title}</span>
         {meta && <span className="block truncate text-small text-ink-muted">{meta}</span>}
         {first && devices.length === 1 && first.note && readOnly && <span className="block truncate text-small">{first.note}</span>}
-      </button>
+      </Button>
       {!readOnly && first && (
         <>
           <Button type="button" variant="ghost" size="icon" className={act} aria-label="Rotate 90°" onClick={() => ed.updateDevices(ids, (d) => { d.rot = (d.rot + 90) % 360; })} data-testid="button-card-rotate"><RotateCw /></Button>

@@ -214,7 +214,6 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
   };
 
   if (paused) return null;
-  const icon = 'flex size-11 items-center justify-center rounded-full bg-white/10 text-white hover:bg-white/20 active:bg-white/30 disabled:opacity-40 [&_svg]:size-[22px]';
   const status = notice || (movie && !format ? 'Video recording isn’t supported here. Switch to Photo.' :
     movie && recording && almostFull ? 'Almost at the size limit' :
     movie && !recording ? (sound ? '' : 'Sound off · ') + 'Up to 5 min or 64 MB' :
@@ -223,14 +222,14 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     <div className="flex size-full min-h-0 select-none flex-col bg-black text-white"
       style={{ padding: '0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
       <header className="top-row grid grid-cols-[44px_1fr_44px] gap-3 px-4">
-        <button type="button" tabIndex={0} className={icon} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></button>
+        <Button surface="camera-tool" type="button" tabIndex={0} aria-label="Close camera" data-testid="camera-close" disabled={recording} onClick={onClose}><X /></Button>
         {recording
           ? <div role="status" aria-label="Recording video" data-testid="camera-recording" className="mx-auto flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold tabular-nums">
             <span className="size-2 rounded-full bg-white" />{clock(elapsed)} / {clock(SECONDS)}
           </div>
           : <div className="truncate text-center text-[15px] font-semibold">{label}</div>}
-        <button type="button" tabIndex={0} className={icon} disabled={busy} onClick={() => { setFront(!front); setNotice(''); }}
-          aria-label={front ? 'Use rear camera' : 'Use front camera'} data-testid="camera-switch"><SwitchCamera /></button>
+        <Button surface="camera-tool" type="button" tabIndex={0} disabled={busy} onClick={() => { setFront(!front); setNotice(''); }}
+          aria-label={front ? 'Use rear camera' : 'Use front camera'} data-testid="camera-switch"><SwitchCamera /></Button>
       </header>
 
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
@@ -260,8 +259,8 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center">
           <div>
-            {movie && <button type="button" tabIndex={0} className={icon} aria-label="Record sound" aria-pressed={sound} disabled={busy}
-              onClick={() => setSound(!sound)} data-testid="camera-sound">{sound ? <Mic /> : <MicOff />}</button>}
+            {movie && <Button surface="camera-tool" type="button" tabIndex={0} aria-label="Record sound" aria-pressed={sound} disabled={busy}
+              onClick={() => setSound(!sound)} data-testid="camera-sound">{sound ? <Mic /> : <MicOff />}</Button>}
           </div>
           <button type="button" tabIndex={0} onClick={shoot} disabled={!ready || (busy && !recording) || (movie && !format)}
             className="flex size-[76px] items-center justify-center rounded-full border-4 border-white active:scale-95 disabled:opacity-40"

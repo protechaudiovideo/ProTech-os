@@ -2,6 +2,7 @@
 // package's journey, an order's approvals, a job's history). Done steps are filled brand nodes, the current one is
 // ringed, upcoming ones are hollow with muted text. Times sit on the right, short ("Today 8:12", "Dec 10"). Long
 // histories show the last five with "Show all".
+import { Button } from '@/components/ui/button';
 import { useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
@@ -32,9 +33,9 @@ export function Timeline({ steps, limit = 5, className, testId }: TimelineProps)
   return (
     <div className={className} data-testid={testId}>
       {hidden > 0 && (
-        <button type="button" onClick={() => setAll(true)} className="mb-2 min-h-8 text-[15px] font-semibold text-brand" data-testid={testId ? `${testId}-show-all` : undefined}>
+        <Button variant="link" size="inline" type="button" onClick={() => setAll(true)} className="mb-2 min-h-control-compact" data-testid={testId ? `${testId}-show-all` : undefined}>
           Show all ({steps.length})
-        </button>
+        </Button>
       )}
       <ol className="m-0 list-none p-0">
         {shown.map((s, i) => (

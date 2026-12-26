@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { CreditCard, Landmark, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
@@ -269,7 +270,7 @@ export default function Payments() {
         ) : (
           <>
             <div className="table-wrap pay-table-wrap">
-              <table className="table pay-table">
+              <Table layout="directory" className="pay-table">
                 <thead>
                   <tr>
                     <th>Reference</th>
@@ -317,7 +318,7 @@ export default function Payments() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </div>
             <div className="pay-cards" style={{ padding: 'var(--fl-space-3)' }}>
               {sorted.map((r) => (

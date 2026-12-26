@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { apiRequest } from '../lib/queryClient';
@@ -65,7 +66,7 @@ export function GuideLinks({ manuals, refresh, allowLinks }: { manuals: Entry[];
         finally { setBusy(false); }
       }}>Link exact models</Button>}
     </div>
-    <input hidden type="file" ref={file} accept=".json" onChange={e => {
+    <Input hidden type="file" ref={file} accept=".json" onChange={e => {
       const f = e.target.files?.[0];
       if (f) void inspect(f);
       e.target.value = '';

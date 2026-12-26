@@ -38,7 +38,7 @@ export function SavedDesignActions({
         </Button>
       )}
       {confirm && (
-        <Button type="button" size="sm" variant="destructive" className="px-2"
+        <Button type="button" size="sm" variant="destructive" inset="compact"
           onClick={onDelete} data-testid={`button-confirm-delete-${key}`}>Delete</Button>
       )}
       {/* A second tap in the trash icon's position cancels instead of confirming. */}

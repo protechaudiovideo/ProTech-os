@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useCallback, useState } from "react";
 import {
   Drawer,
@@ -57,7 +58,7 @@ export function MobilePicker({
           {options.map((opt) => {
             const isSelected = value?.toLowerCase() === opt.value.toLowerCase();
             return (
-              <button
+              <Button surface="row"
                 key={opt.value}
                 type="button"
                 aria-pressed={isSelected}
@@ -79,7 +80,7 @@ export function MobilePicker({
                 {isSelected && (
                   <Check className="h-4 w-4 text-primary shrink-0" />
                 )}
-              </button>
+              </Button>
             );
           })}
         </div>

@@ -61,9 +61,9 @@ Use sentence case and normal tracking. Reserve compact 9px supporting lines for 
 | Buttons | Flat capsules, no lens. 14px medium or semibold. Compact 32px, standard 36px, prominent 40px. Icons 16px. The floating mobile action has an opaque fill and the wrapper stays clear. |
 | Photo controls | Use `Button variant="media"` for actions over images. Use `kit-photo-target` on a positioned thumbnail button to keep its two-tone keyboard outline inside the crop. |
 | Short text actions | Use `Button variant="link" size="inline"` for More, Clear, Retry and related text actions. Use `asChild` with an anchor for navigation. Use a single interactive element with a visible focus outline. |
-| Menus, select lists, popovers | One floating surface: 14px corners, a hairline edge, one soft shadow, 4px inside. Rows 14px text, 10px inset corners, standard 16px icon then the label, soft blue highlight; ticks on the left in menus, on the right in select lists. Group labels 12px grey; separators are hairlines. Shortcuts 12px grey on the right. |
-| Fields | Use Input and Textarea for text, Select for choices and FieldStack for spacing. Leave 6px from label to field and 4px to supporting copy. Native single selects and kit selects share a filled trigger. Preserve native selection and keyboard behavior. |
-| Choices | Checkbox 16px with 5px corners, grey edge until ticked, then blue. Switch: a solid track with a white thumb in both themes. Radios: grey ring, blue when chosen. Native checkboxes and radios take the shared `--action-blue` from `kit-base.css`. Preserve high contrast settings, keyboard behavior and mixed values. |
+| Menus, select lists, popovers | Use the shared flat surface with a hairline, soft shadow, 14px corners and 4px inset. Rows have 14px labels, 10px corners and a trailing selection mark. Keep counts aligned and use meaningful leading icons for destinations. Use DropdownMenuItem tone="destructive" for destructive actions. Preserve keyboard and focus behavior. |
+| Fields | Use Input and Textarea for text, ChoiceField for option-based forms, Select for value-based choices and FieldStack for spacing. Leave 6px from label to field and 4px to supporting copy. Keep a single focusable trigger and form value. |
+| Choices | Use Checkbox for independent options, Switch for immediate settings and RadioGroup for mutually exclusive options. Maintain visible focus, the white switch thumb, high contrast, mixed values, form reset and keyboard behavior. |
 | Dialogs, alerts, sheets, drawers | One pane: the surface colour, 16px corners, a hairline, 20px padding. Title **17px semibold**, left aligned; one 14px grey line under it. Close is a small round grey button (×) at the top right. |
 | Dialog buttons | Always through `DialogFooter` / `AlertDialogFooter` / `SheetFooter` / `DrawerFooter`, written Cancel first, then the action. **Phones:** stacked, full width, 40px, the confirming button last (nearest the thumb), as in the bottom sheet. **Desktop:** one row at the right, the confirming button on the right. |
 | Badges | `Badge`: 12px medium on a soft ground, 6px corners (default soft blue, secondary grey, destructive soft red, outline a hairline). Status uses `StatusBadge` and its five tones. |
@@ -73,6 +73,23 @@ Use sentence case and normal tracking. Reserve compact 9px supporting lines for 
 Screens (phone, 393×852 at 2x), before and after: `screens/kit-menu-theme-*.png` (header menu), `kit-select-customers-*.png` (a select list), `kit-dialog-customers-*.png` (a long form dialog), `kit-sheet-design-*.png` and `kit-confirm-design-*.png` (bottom sheets), `kit-buttons-design-*.png` and `kit-badges-design-*.png`. After only: `kit-controls-design-after.png` (the whole set on /design), `kit-menu-design-after.png`, `kit-select-design-after.png`, `kit-dialog-design-after.png`, `kit-alert-design-after.png` and `kit-menu-timeclock-after.png` (Time Clock's menu: the page's own icon spacing is evened out by the kit).
 
 Proposals uses the same controls: its own kit (`pages/proposals/components/ui`) renders these components, and its fields, cards and button-links take the same look from `pages/proposals/styles/kit.css`. The client-facing proposal document keeps its own look. Screens: `screens/final-proposals-*-{before,after}.png` (list, quote editor, locked editor, catalog, menu, dialog, and the proposal document, unchanged).
+
+## Shared control enforcement
+
+The examples on `/design` use the same components as the apps. Change a shared role in `client/src/components/ui` for a system-wide adjustment. Pick another supported variant to change just one placement. Confirm the result on a real consumer as well as the gallery.
+
+| Need | Shared choice |
+| --- | --- |
+| Standalone command | Use Button size and variant. Use `iconOnly="always"` or `"below-sm"` to preserve a square. Use `inset="compact"` for a close group and a named tone for muted, brand or destructive text. Use `size="row"` only for an existing 44px peer. |
+| Clickable row, statistic, thumbnail, toolbar or authored document | Use a named Button surface from `action-surface.ts`. The host owns its geometry and the button owns keyboard focus and activation. Avoid nested interactive elements. |
+| Form and search inputs | Use Input with `density="compact"` in compact rows and `leadingIconInset` for an overlaid leading icon. File triggers and picker overlays preserve native file and date behavior. Use Textarea for multiline editing. |
+| Form select or value picker | ChoiceField accepts option and optgroup children. Select accepts SelectItem children. Both use SelectContent, SelectItem and MenuSelectionMark. Test a real click or touch on an open option. A programmatic value change alone skips the menu. |
+| Actions and navigation | Use DropdownMenu and the shared trailing mark. Preserve the distinction between commands, navigation, and setting a form value. |
+| Repeated content | Use Card with compact density for CRM summaries. Use GroupSection for a section of related rows. Use Table with directory layout for lists and embedded layout inside a host scroller. Set phoneCards where rows need to reflow. Do not double-wrap a table in a scroll area. |
+
+`npm run check` runs `controls:check` across client source and stylesheets, including modules outside the main route graph. It flags direct native controls, local copies, unapproved primitive imports and appearance overrides. The kit, design-system sources and vendored glass library are implementation boundaries. Existing page-level findings in `scripts/control-debt.json` are recorded by source, scope and allowed styles. These entries are remaining review work. A removed use cannot be exchanged for a new one elsewhere. Run `npm run controls:prune` to retire obsolete entries and inspect the diff. This command cannot approve new findings. Test enforcement with `npm run controls:test`.
+
+For a genuine constraint, first try a named shared variant. Document an unavoidable exception with a narrowly scoped key and reason in `reviewed` in `scripts/check-controls.mjs`. Keep coordinate-bound drawing, fixed document geometry and custom interaction behavior intact. Regenerating the component inventory never grants an exception. Runtime class composition, CSS inheritance and dynamic states still require rendered checks. Include screenshots and the production revision with the comparison.
 
 ## Field selection and reuse
 
@@ -85,7 +102,7 @@ The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-k
 | A searchable list of options | `Command` with a label and `CommandInput` | Delegate typeahead to `Input variant="embedded"` in one shared filter shell. Keep the list scrollable, the query visible and the active option announced. |
 | A short answer inside a dialog | `TextActionDialog` | Use a visible label and an explicit submit action. A blank optional note can be confirmed. Dismissal must discard the draft without invoking the action. Use read-only mode for a copy fallback. |
 | Several lines | `Textarea` | Position the first and last lines clear of corners. Allow content to grow or scroll. Keep the shared focus treatment. |
-| A pick list | `SelectTrigger`, or `select` with `nativeSelectClass` | One chevron and one focus stop. Preserve the existing browser picker if its behavior matters. |
+| A pick list | `Select` or `ChoiceField` | One trigger, one chevron and the kit list. Test empty and disabled choices, required fields and native form reset. |
 | A read-only status | `Input variant="readout"` | Present selectable text without suggesting that someone can edit it. Do not convert an editable value to this variant. |
 | A verification code | `Input variant="code"` | Preserve the surrounding field and use a distinct character face. |
 | A filter, decorated value or search | `Input variant="embedded"` in a shared host | The host paints the outer border, fill and focus. Use `SearchSurface` for search. Avoid a second border inside the host. |
@@ -93,7 +110,7 @@ The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-k
 
 Change the definition in `components/ui/kit-styles.ts` and `components/ui/clear-control.css` for a global treatment. For one placement use a named variant. Page code may set width, layout and space for a leading icon. Keep the face, border, radius, font and focus in the kit. Adapt imported modules through the existing exports in the [component inventory](component-inventory.md).
 
-Four specialist editing sites keep native geometry. Three are the material name, quantity and pickup value in the 35px project row. The fourth positions text on a signing document. Each marker is limited to the named source and element. File, range, time, date and color pickers retain their browser behavior. The wall display uses its existing viewing-distance scale. Test these at the point of interaction.
+Three specialist text editors keep native geometry for material name and quantity in the 35px project row and for text positioned over a signing document. A fourth marker protects the shared ChoiceField pickup overlay in the materials row. Each marker is limited to the named source and element. File, range, time, date and color pickers retain their browser behavior. The wall display uses its existing viewing-distance scale. Test these at the point of interaction.
 
 ## Lists and selection
 

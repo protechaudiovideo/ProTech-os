@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -175,11 +176,11 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                           {field.value ? new Date(field.value + "T00:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "Select Date"}
                         </span>
                         <FormControl>
-                          <input
+                          <Input
                             type="date"
                             {...field}
                             max={defaultDate}
-                            className="kit-filter-control absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            variant="picker-overlay"
                             data-testid="input-request-date"
                           />
                         </FormControl>
@@ -199,10 +200,10 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                           {field.value ? (() => { const [h, m] = field.value.split(":"); const hr = parseInt(h); return `${hr === 0 ? 12 : hr > 12 ? hr - 12 : hr}:${m} ${hr >= 12 ? "PM" : "AM"}`; })() : "Select Time"}
                         </span>
                         <FormControl>
-                          <input
+                          <Input
                             type="time"
                             {...field}
-                            className="kit-filter-control absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                            variant="picker-overlay"
                             data-testid="input-request-time"
                           />
                         </FormControl>
@@ -318,14 +319,14 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
               <Button
                 type="button"
                 variant="outline"
-                className="min-w-0 flex-1 px-2"
+                inset="compact" className="min-w-0 flex-1"
                 onClick={() => onOpenChange(false)}
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
-                className="min-w-0 flex-1 px-2"
+                inset="compact" className="min-w-0 flex-1"
                 disabled={submitRequestMutation.isPending || (!remoteOnly && !selectedType) || (requiresProject && !selectedProject)}
                 data-testid="button-submit-request"
               >

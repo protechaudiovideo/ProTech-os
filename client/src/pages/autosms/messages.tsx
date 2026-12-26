@@ -82,7 +82,7 @@ export default function Messages() {
               placeholder="Search messages"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-9"
+              leadingIconInset
               data-testid="input-search-messages"
             />
           </div>

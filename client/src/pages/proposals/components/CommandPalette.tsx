@@ -118,7 +118,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             <Input
               ref={inputRef}
               type="search"
-              className="pl-9"
+              leadingIconInset
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search Proposals…"

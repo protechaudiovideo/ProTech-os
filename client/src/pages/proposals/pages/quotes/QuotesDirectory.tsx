@@ -1,3 +1,5 @@
+import { Table } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DirectoryTools } from '../../components/DirectoryTools';
 import { matchesOpportunity, opportunityRows } from '@shared/proposals/opportunities';
 import { HistoryLink } from '../ProposalHistory';
@@ -83,7 +85,7 @@ export default function QuotesDirectory() {
             </Button>
           ) : (
             <label className="row small dir-versions" style={{ gap: 6 }}>
-              <input type="checkbox" checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} data-testid="checkbox-all-versions" />
+              <Checkbox checked={allVersions} onChange={(e) => setAllVersions(e.target.checked)} data-testid="checkbox-all-versions" />
               Older versions
             </label>
           )}
@@ -106,7 +108,7 @@ export default function QuotesDirectory() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <table className="table dir-table" data-phone-cards>
+          <Table layout="directory" phoneCards className="dir-table">
             <thead>
               <tr>
                 <th>Proposal</th>
@@ -139,7 +141,7 @@ export default function QuotesDirectory() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </div>
       )}
       {creating && <NewProposalDialog onClose={() => setCreating(false)} onCustomer={() => { setCreating(false); setForCustomer(true); }} />}

@@ -187,7 +187,7 @@ export function UsersPage() {
                               if (confirm(`Create a new invitation for ${u.email}? Any previous link will stop working.`)) issueLink.mutate({ user: u, sendEmail: false });
                             }}><Link2 /> New invite link</DropdownMenuItem>
                             {u.inviteStatus === 'pending' && (
-                              <DropdownMenuItem disabled={issueLink.isPending || revoke.isPending} className="text-destructive" onSelect={() => {
+                              <DropdownMenuItem disabled={issueLink.isPending || revoke.isPending} tone="destructive" onSelect={() => {
                                 if (confirm(`Revoke the invitation for ${u.email}?`)) revoke.mutate(u);
                               }}>Revoke invitation</DropdownMenuItem>
                             )}

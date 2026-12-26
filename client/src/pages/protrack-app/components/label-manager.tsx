@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { menuItemClass } from "@/components/ui/kit-styles";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label as FormLabel } from "@/components/ui/label";
@@ -80,7 +79,7 @@ function LabelForm({ label, onSuccess, onCancel }: LabelFormProps) {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
-    
+
     if (label?.id) {
       updateMutation.mutate();
     } else {
@@ -102,7 +101,7 @@ function LabelForm({ label, onSuccess, onCancel }: LabelFormProps) {
           data-testid="input-label-name"
         />
       </FieldStack>
-      
+
       <div className="space-y-2">
         <FormLabel>Color</FormLabel>
         <LabelColors colors={PRESET_COLORS} value={color} onChange={setColor} />
@@ -162,7 +161,7 @@ export function LabelManager() {
         <DialogHeader>
           <DialogTitle>Manage Labels</DialogTitle>
         </DialogHeader>
-        
+
         {editingLabel !== null ? (
           <LabelForm
             label={editingLabel || undefined}
@@ -183,18 +182,18 @@ export function LabelManager() {
                     </PopoverTrigger>
                     <PopoverContent className="w-auto p-2" align="start">
                       <div className="flex gap-1">
-                        <Button 
-                          variant="ghost" 
-                          size="sm" 
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => setEditingLabel(label)}
                         >
                           <EditIcon className="mr-1" />
                           Edit
                         </Button>
-                        <Button 
-                          variant="ghost" 
+                        <Button
+                          variant="ghost"
                           size="sm"
-                          className="text-destructive hover:text-destructive"
+                          tone="destructive" className="hover:text-destructive"
                           onClick={() => deleteMutation.mutate(label.id)}
                         >
                           <Trash2 className="h-3 w-3 mr-1" />
@@ -210,8 +209,8 @@ export function LabelManager() {
               )}
             </div>
 
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               className="w-full"
               onClick={() => setEditingLabel({} as Label)}
               data-testid="button-create-label"
@@ -359,7 +358,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
         ) : (
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="h-6 px-2" disabled={addLabelMutation.isPending || createAndAddLabelMutation.isPending} data-testid="button-add-label">
+              <Button variant="outline" size="sm" inset="compact" disabled={addLabelMutation.isPending || createAndAddLabelMutation.isPending} data-testid="button-add-label">
                 <Plus className="h-3 w-3 mr-1" />
                 Add
               </Button>
@@ -367,10 +366,10 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
             <PopoverContent className="w-56 p-2 z-[150]" align="start">
               <div className="space-y-1">
                 {allLabels.map((label) => (
-                  <button
+                  <Button surface="result"
                     key={label.id}
                     type="button"
-                    className={`${menuItemClass} w-full hover:bg-accent`}
+
                     onClick={() => {
                       addLabelMutation.mutate({ labelId: label.id, labelName: label.name });
                       setPopoverOpen(false);
@@ -382,11 +381,11 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
                       style={{ backgroundColor: label.color }}
                     />
                     <span className="text-sm truncate">{label.name}</span>
-                  </button>
+                  </Button>
                 ))}
-                <button
+                <Button surface="result"
                   type="button"
-                  className={`${menuItemClass} w-full hover:bg-accent text-muted-foreground`}
+                  className="text-muted-foreground"
                   onClick={() => {
                     setPopoverOpen(false);
                     setShowInlineForm(true);
@@ -395,7 +394,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
                 >
                   <Plus className="h-3 w-3" />
                   <span className="text-sm">Create new label</span>
-                </button>
+                </Button>
               </div>
             </PopoverContent>
           </Popover>

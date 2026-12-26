@@ -1,8 +1,8 @@
 // The staff and client questionnaires share the same labeled controls and compact action rows.
+import { ChoiceField } from '@/components/ui/choice-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerText, EARLIER_ANSWER, isAnswered, QUESTIONS, SECTIONS, SENSITIVE_IDS, sectionCompletion, type Answer, type Answers, type Question, type Section } from '@shared/intake/logic';
@@ -235,11 +235,11 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
           {q.type === 'text' && <Input {...field} type="text" placeholder={q.placeholder} className="q-input" />}
           {q.type === 'textarea' && <Textarea {...field} placeholder={q.placeholder} className="resize-y" />}
           {q.type === 'select' && (
-            <select {...field} className={nativeSelectClass + ' q-select w-full'}>
+            <ChoiceField {...field} className="q-select w-full">
               <option value="">—</option>
               {q.options?.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               <option value="Other">Other (specify)</option>
-            </select>
+            </ChoiceField>
           )}
           {q.type === 'multi' && (
             <div className="q-multi" role="group" aria-labelledby={field.id} aria-describedby={field['aria-describedby']}>

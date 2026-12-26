@@ -124,7 +124,7 @@ export function NotificationsPage() {
                 {!delivery && <p className="mt-0.5 text-[12px] leading-4 text-ink-muted">{getModule(n.module)?.name ?? 'ProTech OS'} · {new Date(n.createdAt).toLocaleString()}</p>}
               </div>
               {n.url && (
-                <Button variant="ghost" size="sm" className="-mr-2 shrink-0 text-brand" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
+                <Button variant="ghost" size="sm" tone="brand" className="-mr-2 shrink-0" asChild onClick={() => !n.readAt && post(`/api/notifications/${n.id}/read`).then(refresh)}>
                   <Link href={n.url}>Open</Link>
                 </Button>
               )}
@@ -277,8 +277,8 @@ function PushCard() {
       {status && status !== 'not-configured' && status !== 'error' && (
         <div className="flex w-full flex-wrap items-center gap-1 border-t border-line pt-2">
           <p className="mr-auto text-xs text-ink-muted">Test your registered devices</p>
-          <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>
-          {canTrack && <Button size="sm" disabled={busy} variant="ghost" className="text-brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
+          <Button size="sm" disabled={busy} variant="ghost" tone="brand" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>
+          {canTrack && <Button size="sm" disabled={busy} variant="ghost" tone="brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
           {canTrack && <p className="w-full text-xs text-ink-muted" data-testid="text-package-delivery">
             {delivery.isError ? 'Could not check recent deliveries.' : delivery.data ? deliverySummary(delivery.data) : 'Checking recent deliveries…'}
           </p>}

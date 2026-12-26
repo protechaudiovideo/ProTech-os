@@ -294,10 +294,6 @@
   min-height: 36px;
   cursor: pointer;
 }
-.fl-root.fl-in-shell .quote-controls .dir-versions input {
-  width: 17px;
-  height: 17px;
-}
 
 /* Compact tablet directories keep all six fields available beside the sidebar. */
 @media (min-width: 768px) {

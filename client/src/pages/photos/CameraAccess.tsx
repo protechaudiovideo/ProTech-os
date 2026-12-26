@@ -9,8 +9,8 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button" variant="outline" size="icon" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions"
-          className="size-11 [&_svg]:size-[22px]">
+        <Button type="button" variant="outline" size="row" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions"
+          iconOnly="always" className="[&_svg]:size-[22px]">
           <Settings2 />
         </Button>
       </Dialog.Trigger>

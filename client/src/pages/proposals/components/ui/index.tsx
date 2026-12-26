@@ -1,6 +1,8 @@
 // Proposals' own kit, drawn by the shared kit (D-48, docs/design-system/README.md "Controls: one look in every app"):
 // Adapt proposal props to the shared OS primitives. Keep the field class hooks for currency affixes,
 // dense editor layout and section selectors. All ordinary controls take their appearance from the kit.
+import { Checkbox as KitCheckbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { AlertTriangle, CheckCircle2, ImageOff, Info, Loader2, RefreshCw, FlaskConical, Inbox } from 'lucide-react';
 import {
   Fragment,
@@ -24,7 +26,7 @@ import { Button as KitButton } from '@/components/ui/button';
 import { Input as KitInput, type InputProps } from '@/components/ui/input';
 import { Textarea as KitTextarea } from '@/components/ui/textarea';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass, paneTitleFocusClass } from '@/components/ui/kit-styles';
+import { paneTitleFocusClass } from '@/components/ui/kit-styles';
 import { Dialog as KitDialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
@@ -66,9 +68,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       variant={KIT_VARIANT[variant]}
-      size={iconOnly ? 'icon' : KIT_SIZE[size]}
-      // A small icon button is the kit's 32px square (the `sm` height).
-      className={cn(iconOnly && size === 's' && 'h-8 w-8', variant === 'link' && 'min-h-0 p-0 underline', className)}
+      size={iconOnly && size !== 's' ? 'icon' : KIT_SIZE[size]}
+      iconOnly={iconOnly ? 'always' : undefined}
+      className={cn( variant === 'link' && 'min-h-0 p-0 underline', className)}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       {...rest}
@@ -124,7 +126,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps & { sizeVariant?: '
   { className = '', sizeVariant = 'm', ...rest },
   ref,
 ) {
-  return <KitInput ref={ref} className={cn('input min-w-0', sizeVariant === 's' && 'input-s h-8 px-2.5 py-0.5', className)} {...rest} />;
+  return <KitInput ref={ref} density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('input min-w-0', sizeVariant === 's' && 'input-s px-2.5 py-0.5', className)} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className = '', ...rest }, ref) {
@@ -136,21 +138,20 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   ref,
 ) {
   return (
-    <select
+    <ChoiceField
       ref={ref}
-      data-kit-native=""
-      className={cn(nativeSelectClass, 'select input w-full', sizeVariant === 's' && 'input-s h-8', className)}
+      density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('select input w-full', sizeVariant === 's' && 'input-s', className)}
       {...rest}
     >
       {children}
-    </select>
+    </ChoiceField>
   );
 });
 
 export function Checkbox({ label, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: ReactNode }) {
   return (
     <label className="check">
-      <input type="checkbox" {...rest} />
+      <KitCheckbox {...rest} />
       <span>{label}</span>
     </label>
   );

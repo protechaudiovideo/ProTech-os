@@ -12,7 +12,7 @@ import { ArrowRight, CalendarClock, Check, MoreHorizontal, Plus } from 'lucide-r
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from './light-card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -158,10 +158,10 @@ function PipelineBoard() {
                     const next = nextStage(l.stage);
                     return (
                       <li key={l.id} data-testid={`card-lead-${l.id}`} className="space-y-1 px-3 py-2">
-                        <button className="block w-full text-left" onClick={() => setOpen(l)}>
+                        <Button surface="line" type="button" onClick={() => setOpen(l)}>
                           <span className="line-clamp-2 text-sm font-medium [overflow-wrap:anywhere] hover:underline">{l.title}</span>
                           <span className="block truncate text-xs text-ink-muted">{l.customerName ?? '—'}</span>
-                        </button>
+                        </Button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                           {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
                           {meta && <span>{meta}</span>}
@@ -177,7 +177,7 @@ function PipelineBoard() {
                           <div className="flex items-center gap-1">
                             {next ? (
                               <Button
-                                variant="secondary" size="sm" className="min-w-0 flex-1 justify-start text-[13px]"
+                                variant="secondary" size="sm" className="min-w-0 flex-1 justify-start"
                                 disabled={move.isPending}
                                 onClick={() => move.mutate({ id: l.id, stage: next })}
                                 data-testid={`button-next-stage-${l.id}`}
@@ -187,7 +187,7 @@ function PipelineBoard() {
                             ) : <span className="flex-1 text-xs text-muted-foreground">Last stage</span>}
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="size-8" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
+                                <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Move ${l.title} to another stage`} data-testid={`button-stage-menu-${l.id}`}><MoreHorizontal /></Button>
                               </DropdownMenuTrigger>
                               <DropdownMenuContent align="end">
                                 <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Move {l.title} to stage</DropdownMenuLabel>
@@ -493,12 +493,12 @@ export function FollowUpsPage() {
         <FilterSwitch label="Whose" value={scope} onChange={setScope} options={[{ value: 'mine', label: 'Mine' }, { value: 'all', label: "Everyone's" }]} />
         <FilterSwitch label="Status" value={status} onChange={setStatus} options={[{ value: 'open', label: 'To do' }, { value: 'done', label: 'Done' }]} />
       </div>
-      {!isLoading && rows.length === 0 && <Card><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-follow-ups">Nothing {status === 'open' ? 'to follow up on' : 'done yet'}.</CardContent></Card>}
+      {!isLoading && rows.length === 0 && <Card density="compact"><CardContent className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-follow-ups">Nothing {status === 'open' ? 'to follow up on' : 'done yet'}.</CardContent></Card>}
       <div className="space-y-4">
         {groups.filter((g) => g.items.length).map((g) => (
           <section key={g.label}>
             <h2 className={cn('px-1 pb-1.5 text-small font-semibold', g.label === 'Overdue' ? 'text-danger' : 'text-ink-muted')}>{g.label} <span className="font-normal text-ink-muted">({g.items.length})</span></h2>
-            <Card>
+            <Card density="compact">
               <CardContent className="divide-y p-0">
                 {g.items.map((f) => (
                   <div key={f.id} className="flex items-start gap-3 px-4 py-2.5" data-testid={`row-follow-up-${f.id}`}>

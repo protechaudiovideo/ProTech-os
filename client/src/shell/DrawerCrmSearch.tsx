@@ -35,13 +35,13 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
 
   return (
     <>
-      <button
+      <Button surface="rail-icon"
         type="button"
         id="button-crm-search"
         data-testid="button-crm-search"
         aria-label="Search CRM"
         aria-haspopup="dialog"
-        className="flex size-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-surface-sunk hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"
+        className="hover:text-ink"
         onClick={() => {
           dialog.current?.showModal();
           // Focus synchronously in the tap gesture so iOS brings up the keyboard.
@@ -49,7 +49,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
         }}
       >
         <Search aria-hidden className="size-5" />
-      </button>
+      </Button>
       {createPortal(
         <dialog
           ref={dialog}

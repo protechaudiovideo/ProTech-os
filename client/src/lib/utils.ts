@@ -8,7 +8,7 @@ const twMerge = extendTailwindMerge({
   extend: {
     // A caller's h-*, min-h-* and rounded-* variants must replace kit defaults.
     theme: {
-      spacing: ['control-compact', 'control-standard', 'control-prominent', 'control-action', 'bar', 'icon', 'icon-edit', 'icon-tool'],
+      spacing: ['control-compact', 'control-standard', 'control-prominent', 'control-row', 'control-action', 'bar', 'icon', 'icon-edit', 'icon-tool'],
       radius: ['chip', 'choice', 'menu-item', 'surface', 'menu', 'pane', 'pill'],
     },
     classGroups: {

@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -10,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription } from '@/components/ui/dialog';
 import { Pad, Section, Tag, rowLink, rows } from '../clean-kit';
-import { errorText, longDay, nativeSelect, usd } from '../money/common';
+import { errorText, longDay, usd } from '../money/common';
 
 const root = '/api/service/contracts';
 const short = z.string().trim().max(300);
@@ -145,7 +147,7 @@ function TransitionDesk() {
               }}
             />
             {!!data.length && (
-              <Button className="min-h-11" variant="ghost" onClick={() => setData([])}>
+              <Button variant="ghost" onClick={() => setData([])}>
                 Clear preview
               </Button>
             )}
@@ -183,8 +185,8 @@ function TransitionDesk() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
-            <select
-              className={nativeSelect}
+            <ChoiceField
+              className="w-full"
               aria-label="Disposition"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
@@ -195,12 +197,12 @@ function TransitionDesk() {
                   {d} ({data.filter((x) => x.disposition === d).length})
                 </option>
               ))}
-            </select>
+            </ChoiceField>
           </div>
           <Section title={shown.length + ' records'} bodyClassName={rows}>
             {!shown.length && <Pad>No matching evidence.</Pad>}
             {shown.map((x) => (
-              <button
+              <Button surface="row"
                 type="button"
                 className={rowLink + ' flex-wrap'}
                 key={sourceKey(x)}
@@ -219,7 +221,7 @@ function TransitionDesk() {
                   <Tag tone={x.disposition === 'conflict' ? 'bad' : 'muted'}>{x.disposition}</Tag>
                   <span className="font-medium text-brand">Review</span>
                 </span>
-              </button>
+              </Button>
             ))}
           </Section>
         </>
@@ -399,8 +401,8 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
               ) : (
                 <label className={fieldLabelClass}>
                   Verified property
-                  <select
-                    className={nativeSelect}
+                  <ChoiceField
+                    className="w-full"
                     value={siteId}
                     onChange={(e) => setSiteId(e.target.value)}
                   >
@@ -410,7 +412,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                         {s.name} · {s.address || 'Address required'}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
               )}
               {!search && !site && !sites.error && sites.data && (
@@ -441,7 +443,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                   )}
                   {fireAgreement && (
                     <label className="flex min-h-11 items-center gap-2">
-                      <input type="checkbox" checked={fire} onChange={(e) => setFire(e.target.checked)} />
+                      <Checkbox checked={fire} onChange={(e) => setFire(e.target.checked)} />
                       The source agreement explicitly includes fire monitoring.
                     </label>
                   )}
@@ -471,13 +473,13 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                         </p>
                       ))}
                       {!preview.warnings.length && !preview.existing && (
-                        <Button className="min-h-11" disabled={!valid || busy} onClick={() => void check(true)}>
+                        <Button disabled={!valid || busy} onClick={() => void check(true)}>
                           Confirm pending record
                         </Button>
                       )}
                     </div>
                   ) : (
-                    <Button className="min-h-11" disabled={!valid || busy} onClick={() => void check(false)}>
+                    <Button disabled={!valid || busy} onClick={() => void check(false)}>
                       Preview match
                     </Button>
                   )}
@@ -650,7 +652,7 @@ function LocateProperty({ x, known, done }: { x: Entry; known: Site[]; done: () 
   }
   if (!enabled)
     return (
-      <Button className="min-h-11" variant="outline" onClick={() => setEnabled(true)}>
+      <Button variant="outline" onClick={() => setEnabled(true)}>
         Find CRM properties
       </Button>
     );
@@ -666,8 +668,8 @@ function LocateProperty({ x, known, done }: { x: Entry; known: Site[]; done: () 
     <fieldset className="min-w-0 space-y-2" disabled={busy}>
       <label className={fieldLabelClass}>
         CRM property for {customer.displayName} · {customer.number}
-        <select
-          className={nativeSelect}
+        <ChoiceField
+          className="w-full"
           value={propertyId}
           onChange={(e) => {
             setPropertyId(e.target.value);
@@ -680,7 +682,7 @@ function LocateProperty({ x, known, done }: { x: Entry; known: Site[]; done: () 
               {address(p)}
             </option>
           ))}
-        </select>
+        </ChoiceField>
       </label>
       {property && (
         <>
@@ -688,10 +690,10 @@ function LocateProperty({ x, known, done }: { x: Entry; known: Site[]; done: () 
             {address(property)} {property.isBilling && <Tag tone="warn">Billing address</Tag>}
           </p>
           <label className="flex min-h-11 items-center gap-2">
-            <input type="checkbox" checked={verified} onChange={(e) => setVerified(e.target.checked)} />I verified the
+            <Checkbox checked={verified} onChange={(e) => setVerified(e.target.checked)} />I verified the
             service address against the agreement and checked for existing sites.
           </label>
-          <Button className="min-h-11" variant="outline" disabled={!verified || busy} onClick={() => void create()}>
+          <Button variant="outline" disabled={!verified || busy} onClick={() => void create()}>
             Create site only
           </Button>
         </>

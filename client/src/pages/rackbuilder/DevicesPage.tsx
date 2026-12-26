@@ -56,7 +56,7 @@ export default function DevicesPage() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" className="min-w-0 pl-9" aria-label="Search devices" data-testid="input-device-search" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" leadingIconInset className="min-w-0" aria-label="Search devices" data-testid="input-device-search" />
           </div>
         }
         action={canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
@@ -79,7 +79,7 @@ export default function DevicesPage() {
               {shown.map((d) => (
                 <TableRow key={d.id} data-testid={`row-device-${d.id}`}>
                   <TableCell>
-                    <Button type="button" variant="ghost" size="icon" className="size-8" disabled={!canEdit} onClick={() => favorite.mutate(d)} aria-label={d.favorite ? 'Remove favorite' : 'Add favorite'} aria-pressed={d.favorite} data-testid={`button-favorite-${d.id}`}>
+                    <Button type="button" variant="ghost" size="sm" iconOnly="always" disabled={!canEdit} onClick={() => favorite.mutate(d)} aria-label={d.favorite ? 'Remove favorite' : 'Add favorite'} aria-pressed={d.favorite} data-testid={`button-favorite-${d.id}`}>
                       <Star className={cn('size-4', d.favorite ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground')} />
                     </Button>
                   </TableCell>
@@ -100,13 +100,13 @@ export default function DevicesPage() {
                     {canEdit && (
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button size="icon" variant="ghost" className="size-10" aria-label={`Actions for ${deviceName(d)}`} data-testid={`button-device-menu-${d.id}`}><MoreHorizontal /></Button>
+                          <Button size="lg" variant="ghost" iconOnly="always" aria-label={`Actions for ${deviceName(d)}`} data-testid={`button-device-menu-${d.id}`}><MoreHorizontal /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem className="min-h-10" onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><EditIcon /> Edit device</DropdownMenuItem>
                           {canManage && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem className="min-h-10 text-destructive" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>
+                            <DropdownMenuItem tone="destructive" className="min-h-10" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>
                           </>}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -319,9 +319,9 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
                   <li key={g} className="flex items-center gap-1">
                     <span className="w-5 tabular-nums text-muted-foreground">{i + 1}</span>
                     <span className="flex-1">{groupNames[g]}</span>
-                    <Button type="button" size="icon" variant="ghost" className="size-11" disabled={i === 0}
+                    <Button type="button" size="row" variant="ghost" iconOnly="always" disabled={i === 0}
                       aria-label={`Move ${groupNames[g]} up`} onClick={() => move(i, -1)}><ChevronUp /></Button>
-                    <Button type="button" size="icon" variant="ghost" className="size-11" disabled={i === rules.groupOrder.length - 1}
+                    <Button type="button" size="row" variant="ghost" iconOnly="always" disabled={i === rules.groupOrder.length - 1}
                       aria-label={`Move ${groupNames[g]} down`} onClick={() => move(i, 1)}><ChevronDown /></Button>
                   </li>
                 ))}

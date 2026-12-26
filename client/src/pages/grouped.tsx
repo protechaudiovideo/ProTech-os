@@ -1,40 +1,14 @@
 import { Segmented } from '@/components/ds/segmented';
-import { listSurface, rowDividers } from '@/components/ui/collection-styles';
-// Grouped sections (iOS Settings style) for Today, My day, Inbox, Notifications and the Customers screens: a small
-// muted header above one plain surface with hairlines between rows, instead of a boxed card that carries its own
-// big heading. Same look as the design system's ListGroup, for content that is not a list of ListRows.
+import { GroupSection, type GroupSectionProps } from '@/components/ds/list';
 import { Search } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import type { ChangeEventHandler, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export function Group({
-  title, aside, children, className, bodyClassName, testId, divided = true, as: Tag = 'section',
-}: {
-  title?: ReactNode;
-  /** At the right of the header: a count, a short status or a small ghost action. */
-  aside?: ReactNode;
-  children: ReactNode;
-  className?: string;
-  bodyClassName?: string;
-  testId?: string;
-  /** Hairlines between the direct children (default on). */
-  divided?: boolean;
-  as?: 'section' | 'div';
-}) {
-  return (
-    <Tag className={cn('min-w-0', className)} data-testid={testId}>
-      {(title || aside) && (
-        <div className="flex min-h-7 items-end justify-between gap-3 px-1 pb-1.5">
-          {title && <h2 className="min-w-0 text-small font-semibold text-ink-muted">{title}</h2>}
-          {aside && <div className="flex shrink-0 items-center gap-2 text-small text-ink-muted">{aside}</div>}
-        </div>
-      )}
-      <div data-glass-off="" className={cn(listSurface, divided && rowDividers, bodyClassName)}>
-        {children}
-      </div>
-    </Tag>
-  );
+/** Grouped detail rows default to hairlines and may have a muted trailing label. */
+export function Group({ aside, divided = true, ...props }: Omit<GroupSectionProps, 'action' | 'bodyAs'> & { aside?: ReactNode }) {
+  const action = aside && <div className="flex min-w-0 flex-wrap items-center gap-2 text-small text-ink-muted">{aside}</div>;
+  return <GroupSection {...props} action={action} divided={divided} />;
 }
 
 /** A label on the left and its value on the right (wraps under it when long), as in iOS Settings. */
@@ -85,7 +59,7 @@ export function DirectorySearch({ label, hint, value, onChange, testId, classNam
   return (
     <div className={cn('relative flex min-w-0 flex-1 items-center', className)}>
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" value={value} onChange={onChange} className="pl-9"
+      <Input type="search" value={value} onChange={onChange} leadingIconInset
         placeholder={label} aria-label={label} title={hint} data-testid={testId} />
     </div>
   );

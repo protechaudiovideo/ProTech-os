@@ -21,7 +21,7 @@ const styleAdapters = new Set(['nativeSelect', 'formSelect', 'pillSelect', 'pill
 // must never approve a page's private text box, even if its count is unchanged.
 const materialEditor = 'pages/projects-app/components/materials-table.tsx';
 const supportedEditors = new Map([
-  ['material-pickup', [materialEditor, 'select']],
+  ['material-pickup', [materialEditor, 'ChoiceField']],
   ['material-name', [materialEditor, 'textarea']],
   ['material-quantity', [materialEditor, 'input']],
   ['pdf-text', ['pages/sign/sign.tsx', 'input']],
@@ -223,7 +223,7 @@ export function inspectControls(source) {
         fields.set(item.name.text, 'kit-field');
         commandFields.add(item.name.text);
       }
-      if (['Input', 'Textarea', 'SelectTrigger'].includes(name) && /\/(input|textarea|select)$/.test(path)) {
+      if (['Input', 'Textarea', 'SelectTrigger', 'ChoiceField'].includes(name) && /\/(input|textarea|select|choice-field)$/.test(path)) {
         fields.set(item.name.text, 'kit-field');
       }
       if (['Input', 'Textarea', 'Select'].includes(name) && /\/ui(?:\/index)?$/.test(path)) {
@@ -344,7 +344,7 @@ export function inventoryFor(controls, graph) {
     if (/^components\/(ui|ds)\//.test(file)) {
       // Shared primitives define the look. Higher-level wrappers can still
       // accidentally reintroduce a raw input or override the field shape.
-      if (/^components\/ui\/(input|textarea|select)\.tsx$/.test(file)) continue;
+      if (/^components\/ui\/(input|textarea|select|choice-field)\.tsx$/.test(file)) continue;
       const nested = new Map([...sites].filter(([key]) => disallowed.test(key)));
       if (nested.size) entries.set(file, nested);
     } else entries.set(file, sites);
@@ -386,12 +386,12 @@ export function renderControls(entries) {
     '',
     '## Reading the results', '',
     '- Count reachable JSX sites. Outside the three field primitives, the shared ui and ds directories are checked for raw fields, field overrides, unnamed icons and actions that require hovering. Exclude vendored liquid-glass controls and hidden inputs. Count a field’s explicit widget role alongside the field itself.',
-    '- Informational counts include `kit-field` for imported Input, Textarea and SelectTrigger, `adapter-field` for fields imported from a local UI index, `styled-*` for native elements using a shared field class, and `native` for browser pickers, ranges, checkboxes, radio buttons and files. Test native keyboard and picker behavior separately.',
+    '- Informational counts include `kit-field` for imported Input, Textarea, ChoiceField and SelectTrigger, `adapter-field` for fields imported from a local UI index, `styled-*` for native elements using a shared field class, and `native` for browser pickers, ranges, checkboxes, radio buttons and files. Test native keyboard and picker behavior separately.',
     '- Check `field-edge` for private borders and corners, `field-fill` for backgrounds, `field-font` for typography and `field-bare` for removed edges or transparent fills. Each family counts once per field, even inside class helpers. A field may appear in several families. Use `--list-controls` to find the source lines and confirm any intentional inline editor treatment.',
-    '- Check the definitions of `nativeSelect`, `formSelect`, `pillSelect`, `pillInput` and `pillControl` once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.',
+    '- Check legacy aliases and filter controls once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.',
     '- Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.',
     '- Picker searches use CommandInput and the shared embedded Input. Keep cmdk selection logic and give Command a descriptive label. Browser text prompts must use TextActionDialog so Cancel can never submit a blank answer.',
-    '- Four native editors are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and HTML element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
+    '- Three native text editors and the shared pickup overlay are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
     '- Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.',
     '- Use Button for text-only Retry, Try again, More and Less commands. Give custom radio groups keyboard handling. The check covers literal command labels and same-file group markup. Exercise dynamic labels, composed groups and actual arrow-key behavior in the browser.',
     '- Specialist interactions such as canvas controls, inventory scanning, package actions and printed tables can require native primitives. Keep their surrounding toolbars, dialogs and labels consistent. No app gets a blanket exemption.',

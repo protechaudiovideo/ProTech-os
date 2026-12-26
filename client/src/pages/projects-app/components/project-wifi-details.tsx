@@ -48,11 +48,11 @@ function PasswordValue({ value, testId }: { value: string | null | undefined; te
       <span className="break-all font-mono text-sm" data-testid={`text-${testId}`} data-masked={shown ? "false" : "true"}>
         {shown ? value : "••••••••"}
       </span>
-      <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={() => setShown((s) => !s)} aria-label={shown ? "Hide password" : "Show password"} data-testid={`button-toggle-${testId}`}>
+      <Button type="button" variant="ghost" size="sm" inset="compact" onClick={() => setShown((s) => !s)} aria-label={shown ? "Hide password" : "Show password"} data-testid={`button-toggle-${testId}`}>
         {shown ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
         <span className="ml-1 text-xs">{shown ? "Hide" : "Show"}</span>
       </Button>
-      <Button type="button" variant="ghost" size="sm" className="h-8 px-2" onClick={copy} aria-label="Copy password" data-testid={`button-copy-${testId}`}>
+      <Button type="button" variant="ghost" size="sm" inset="compact" onClick={copy} aria-label="Copy password" data-testid={`button-copy-${testId}`}>
         <Copy className="h-3.5 w-3.5" />
         <span className="ml-1 text-xs">Copy</span>
       </Button>
@@ -135,9 +135,9 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
     <div data-testid="project-wifi-details">
       <div className="flex min-h-10 items-center justify-between gap-2 pl-3 pr-3 md:min-h-11 md:py-1 md:pl-4 md:pr-2">
         {compact ? (
-          <button
+          <Button surface="item"
             type="button"
-            className="flex min-h-10 min-w-0 flex-1 items-center gap-2 text-left text-[13px] font-medium"
+            className="flex min-h-10 items-center gap-2 text-small font-medium"
             aria-expanded={open}
             onClick={() => setExpanded(!expanded)}
             data-testid="button-toggle-wifi-details"
@@ -146,7 +146,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
             WiFi Details
             {!open && project.wifiChangeRequested && <span className="ml-auto text-xs text-brand-ink">Change requested</span>}
             {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />}
-          </button>
+          </Button>
         ) : (
           <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
             <Wifi className="h-4 w-4 text-muted-foreground" />
@@ -154,7 +154,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
           </h3>
         )}
         {open && !editing && (
-          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 px-2 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
+          <Button type="button" variant="ghost" size="sm" inset="compact" className="gap-1.5 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
             <EditIcon />
             Edit
           </Button>

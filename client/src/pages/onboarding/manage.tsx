@@ -91,9 +91,9 @@ export function ContentItemPage({ id }: { id: string }) {
     <OnbPage>
       <PageHeader title={v.title} description={`${data.item.kind} · version ${v.version} · ${v.estimatedMinutes} min`}
         actions={<>
-          {v.status === 'published' && !v.reviewedAt && <Button className="min-h-11" onClick={() => decision.mutate({ action: 'review', versionId: v.id })} disabled={decision.isPending} data-testid="button-mark-reviewed"><CheckCircle2 /> Mark reviewed</Button>}
-          {v.status === 'published' && v.reviewedAt && !v.ownerApproved && data.canApprove && <Button className="min-h-11" onClick={() => setApproving(v)} disabled={decision.isPending} data-testid="button-owner-approve">Approve training</Button>}
-          {v.status === 'published' && <Button className="min-h-11" variant="outline" onClick={() => setEditing(data)} disabled={decision.isPending} data-testid="button-edit-content">Edit text</Button>}
+          {v.status === 'published' && !v.reviewedAt && <Button onClick={() => decision.mutate({ action: 'review', versionId: v.id })} disabled={decision.isPending} data-testid="button-mark-reviewed"><CheckCircle2 /> Mark reviewed</Button>}
+          {v.status === 'published' && v.reviewedAt && !v.ownerApproved && data.canApprove && <Button onClick={() => setApproving(v)} disabled={decision.isPending} data-testid="button-owner-approve">Approve training</Button>}
+          {v.status === 'published' && <Button variant="outline" onClick={() => setEditing(data)} disabled={decision.isPending} data-testid="button-edit-content">Edit text</Button>}
         </>} />
       <div className="mb-4 flex flex-wrap items-center gap-2" aria-live="polite" data-testid="review-status">
         <StatusBadge className="max-w-full whitespace-normal" tone={v.ownerApproved ? 'ok' : 'warn'}>{trainingLabel(v)}</StatusBadge>

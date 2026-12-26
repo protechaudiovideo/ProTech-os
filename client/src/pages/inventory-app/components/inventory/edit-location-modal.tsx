@@ -145,7 +145,7 @@ export function EditLocationModal({ open, onOpenChange, location, onDelete }: Ed
                   type="button"
                   variant="ghost"
                   onClick={onDelete}
-                  className="text-destructive hover:text-destructive"
+                  tone="destructive" className="hover:text-destructive"
                   data-testid="button-delete-location"
                 >
                   <Trash2 className="w-4 h-4 mr-2" />

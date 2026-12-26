@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { PageTools } from '@/shell/PageTools';
 import { DirectorySearch } from '../../components/DirectoryTools';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
@@ -107,7 +108,7 @@ export default function Projects() {
       ) : (
         <AlphabetIndex names={list.map(p => p.title)}>
           <div className="card table-wrap project-list">
-            <table className="table project-directory" data-phone-cards>
+            <Table layout="directory" phoneCards className="project-directory">
               <thead>
                 <tr>
                   <th>Client / project</th>
@@ -172,7 +173,7 @@ export default function Projects() {
                   );
                 })}
               </tbody>
-            </table>
+            </Table>
           </div>
         </AlphabetIndex>
       )}

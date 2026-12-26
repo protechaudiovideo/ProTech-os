@@ -75,7 +75,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
     >
       {/* D-51: one row in the job's grouped summary: name under the label, call and email one tap away. */}
       <div className="flex min-h-10 items-center gap-1 pr-1.5 md:min-h-11 md:pr-2">
-        <button
+        <Button surface="item"
           type="button"
           className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-2 pl-3 md:min-h-11 md:gap-3 md:pl-4 text-left hover:bg-muted/40 active:bg-muted/60"
           onClick={() => setOpen((current) => !current)}
@@ -92,7 +92,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
               </span>
             )}
           </span>
-        </button>
+        </Button>
         {!open && project.clientPhone?.trim() && (
           <a
             href={justCallHref(project.clientPhone)}
@@ -225,7 +225,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
             })}
           </dl>
           <div className="flex flex-wrap items-center gap-3">
-            <Button type="button" variant="ghost" size="sm" className="-ml-3 gap-2 text-muted-foreground" onClick={beginEditing} data-testid="button-edit-contact-details">
+            <Button type="button" variant="ghost" size="sm" tone="muted" className="-ml-3 gap-2" onClick={beginEditing} data-testid="button-edit-contact-details">
               <EditIcon />
               Edit contact details
             </Button>

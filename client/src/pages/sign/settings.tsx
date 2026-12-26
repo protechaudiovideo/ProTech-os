@@ -115,7 +115,7 @@ export default function SettingsPage() {
                 <FieldStack>
                   <Label htmlFor="brandColor">Brand color</Label>
                   <div className="flex gap-2">
-                    <input type="color" aria-label="Pick color" value={/^#[0-9a-f]{6}$/i.test(f.brandColor ?? "") ? f.brandColor : "#1d2840"} onChange={(e) => setF({ ...f, brandColor: e.target.value })} className="h-9 w-10 cursor-pointer rounded-lg border bg-surface p-1" data-testid="input-brand-color-picker" />
+                    <Input type="color" aria-label="Pick color" value={/^#[0-9a-f]{6}$/i.test(f.brandColor ?? "") ? f.brandColor : "#1d2840"} onChange={(e) => setF({ ...f, brandColor: e.target.value })} data-testid="input-brand-color-picker" />
                     <Input id="brandColor" value={f.brandColor ?? ""} placeholder="#1d2840" onChange={(e) => setF({ ...f, brandColor: e.target.value })} className="flex-1" data-testid="input-brandColor" />
                   </div>
                 </FieldStack>

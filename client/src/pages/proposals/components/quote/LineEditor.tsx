@@ -1,3 +1,5 @@
+import { Button as KitButton } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { stockEdit, wireStock, wiringWork } from '@shared/proposals/crew-plan';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { DirectorySearch } from '../DirectoryTools';
@@ -106,12 +108,8 @@ function Indeterminate({
   label: string;
   disabled?: boolean;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === 'some';
-  }, [state]);
   return (
-    <input ref={ref} type="checkbox" className="le-check" checked={state === 'all'} onChange={onChange} aria-label={label} disabled={disabled} />
+    <Checkbox className="le-check" checked={state === 'some' ? 'indeterminate' : state === 'all'} onChange={onChange} aria-label={label} disabled={disabled} />
   );
 }
 
@@ -331,12 +329,12 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                 onClick={() => setView((v) => ({ ...v, paneOpen: false }))}
               />
             </div>
-            <button className="le-pane-item" type="button" aria-pressed={!activeGroup} onClick={() => chooseGroup(view.groupBy, null)}>
+            <KitButton surface="cell" className="le-pane-item" type="button" aria-pressed={!activeGroup} onClick={() => chooseGroup(view.groupBy, null)}>
               All Items <span>{formatCents(withLabor(lines))}</span>
-            </button>
+            </KitButton>
             {browse.map(({ by, groups }) => (
               <div key={by} className="le-facet">
-                <button
+                <KitButton surface="cell"
                   type="button"
                   className="le-facet-toggle"
                   aria-expanded={openGroups.has(by)}
@@ -346,11 +344,11 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   }}
                 >
                   {facets[by]} {openGroups.has(by) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                </button>
+                </KitButton>
                 {openGroups.has(by) &&
                   (groups.length ? (
                     groups.map((g) => (
-                      <button
+                      <KitButton surface="cell"
                         key={g.key}
                         type="button"
                         className="le-pane-item"
@@ -359,7 +357,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                       >
                         <span>{g.label}</span>
                         <span>{formatCents(withLabor(g.lines))}</span>
-                      </button>
+                      </KitButton>
                     ))
                   ) : (
                     <small className="muted">No items yet</small>
@@ -575,7 +573,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                             label={`Select all shown lines in ${g.label}`}
                           />
                         </label>
-                        <button
+                        <KitButton surface="cell"
                           type="button"
                           className="le-group-toggle"
                           aria-expanded={!isCollapsed}
@@ -586,7 +584,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                           <span className="le-group-meta">
                             {g.count} {g.count === 1 ? 'line' : 'lines'}
                           </span>
-                        </button>
+                        </KitButton>
                         <span className="le-group-total">
                           {g.hundredths > 0 && <span className="muted small">{formatHundredthsHours(g.hundredths)} · </span>}
                           <span className="money">{formatCents(withLabor(g.lines))}</span>
@@ -804,7 +802,7 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
               </button>
             )}
             <label className="le-hit">
-              <input type="checkbox" className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
+              <Checkbox className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
             </label>
             {isLabor ? (
               <div className="thumb le-labor-icon" aria-hidden>
@@ -815,9 +813,9 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
             )}
           </div>
           <div className="le-row-info">
-            <button type="button" className="le-name" aria-haspopup="dialog" aria-label={`Show all fields for ${l.name}`} onClick={onOpen}>
+            <KitButton surface="cell" type="button" className="le-name" aria-haspopup="dialog" aria-label={`Show all fields for ${l.name}`} onClick={onOpen}>
               {l.name}
-            </button>
+            </KitButton>
             <div className="le-sub">
               <span className="le-desc" title={l.description}>
                 {l.description || [l.manufacturer, l.model || l.sku].filter(Boolean).join(' ') || l.location || l.system}
@@ -883,7 +881,7 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
         <div className="le-row-actions">
           {l.optional && !disabled && (
             <label className="check le-include">
-              <input type="checkbox" checked={l.selected} onChange={(e) => set({ selected: e.target.checked })} />
+              <Checkbox checked={l.selected} onChange={(e) => set({ selected: e.target.checked })} />
               <span className="xs">Include</span>
             </label>
           )}

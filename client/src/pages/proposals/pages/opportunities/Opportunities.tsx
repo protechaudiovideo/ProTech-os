@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { ProposalListOptions } from '../../components/DToolsSync';
 import { ClientResult } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
@@ -90,7 +91,7 @@ export default function Opportunities() {
         filters={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <KitButton variant="ghost" size="sm" className="gap-1 px-1 text-ink-muted" aria-label={`Stage filter: ${stageFilters[filter]}`}>
+              <KitButton variant="ghost" size="sm" tone="muted" className="gap-1 px-1" aria-label={`Stage filter: ${stageFilters[filter]}`}>
                 {stageFilters[filter]} <ChevronDown aria-hidden />
               </KitButton>
             </DropdownMenuTrigger>
@@ -272,7 +273,7 @@ function OppCard({ o, project, onOpen, onMove }: { o: OpportunityRow; project?: 
         e.dataTransfer.effectAllowed = 'move';
       }}
     >
-      <button type="button" className="opp-card-main" onClick={() => onOpen(o.id)}>
+      <KitButton surface="item" type="button" className="opp-card-main" onClick={() => onOpen(o.id)}>
         <span className="opp-name">{o.clientName}</span>
         {o.jobName && <span className="xs muted opp-job">{o.jobName}</span>}
         <VisitSummary opportunity={o} />
@@ -290,7 +291,7 @@ function OppCard({ o, project, onOpen, onMove }: { o: OpportunityRow; project?: 
             )}
           </span>
         )}
-      </button>
+      </KitButton>
       {movable && (
         <label className="opp-move">
           <span aria-hidden className="opp-stage-label">
@@ -313,7 +314,7 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
   if (!opportunities.length) return <div className="card"><EmptyState title="No opportunities match" /></div>;
   return (
     <div className="card table-wrap">
-      <table className="table opp-table" data-phone-cards>
+      <Table layout="directory" phoneCards className="opp-table">
         <thead>
           <tr>
             <th>Client</th>
@@ -328,10 +329,10 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
             return (
               <tr key={o.id}>
                 <td>
-                  <button type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}
+                  <KitButton surface="cell" type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}
                     aria-label={[o.clientName, o.jobName].filter(Boolean).join(' · ')}>
                     <span className="opp-name">{o.clientName}</span>
-                  </button>
+                  </KitButton>
                 </td>
                 <td className="small">
                   {o.jobName && <span className="opp-job">{o.jobName}</span>}
@@ -347,7 +348,7 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
             );
           })}
         </tbody>
-      </table>
+      </Table>
     </div>
   );
 }

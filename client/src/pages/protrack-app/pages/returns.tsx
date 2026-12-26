@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { PageTools } from "@/shell/PageTools";
 import { PageHeader } from "@/components/page-chrome";
 import { useTemporaryArchive } from "../contexts/temporary-archive";
@@ -87,7 +88,7 @@ export default function ReturnsPage() {
         <PageTools search={<div className="relative flex w-full min-w-0 items-center">
           <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
           <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
-            className="pl-9" aria-label="Filter carrier tracking" placeholder="Search carrier tracking" />
+            leadingIconInset aria-label="Filter carrier tracking" placeholder="Search carrier tracking" />
         </div>} />
       )}
       {error ? <LoadError label="return packages" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? (
@@ -123,7 +124,7 @@ export default function ReturnsPage() {
                 {r && data?.canOpenReturn ? (
                   <Link href={`/returns/${r.id}`} className="block" data-testid={`link-return-package-${p.id}`}>{body}</Link>
                 ) : (
-                  <button type="button" className="block w-full" onClick={() => setOpenId(p.id)} data-testid={`button-return-package-${p.id}`}>{body}</button>
+                  <Button surface="line" type="button" onClick={() => setOpenId(p.id)} data-testid={`button-return-package-${p.id}`}>{body}</Button>
                 )}
               </li>
             );

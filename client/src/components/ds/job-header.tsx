@@ -97,16 +97,16 @@ export function JobHeader({ stage, jobNumber, title, customer, total, address, p
         </div>
       )}
       {(P || (menu && menu.length > 0)) && (
-        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_44px] gap-2">
+        <div className="mt-4 grid grid-cols-[minmax(0,1fr)_var(--spacing-control-row)] gap-2">
           {P ? (
-            <Button asChild={!!P.href} onClick={P.href ? undefined : P.onClick} disabled={P.disabled} className="min-h-11 w-full" data-testid={P.testId ?? 'button-job-primary'}>
+            <Button asChild={!!P.href} onClick={P.href ? undefined : P.onClick} disabled={P.disabled} size="row" className="w-full" data-testid={P.testId ?? 'button-job-primary'}>
               {P.href ? <Link href={P.href}>{P.icon && <P.icon />}{P.label}</Link> : <>{P.icon && <P.icon />}{P.label}</>}
             </Button>
           ) : <span />}
           {menu && menu.length > 0 && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="secondary" className="size-11 min-h-11 p-0" aria-label="More actions" data-testid="button-job-more"><MoreHorizontal className="!size-5" /></Button>
+                <Button variant="secondary" size="row" iconOnly="always" aria-label="More actions" data-testid="button-job-more"><MoreHorizontal className="!size-5" /></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-52">
                 {menu.map((m) => (

@@ -1,4 +1,4 @@
-import { formSelect } from '@/pages/clean-kit';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -85,7 +85,7 @@ export function StagingBoard({
               }}
               aria-label={inventorySearch ? 'Search inventory' : 'Search staging'}
               placeholder={inventorySearch ? 'Search inventory' : 'Search staging'}
-              className="w-full pl-9 pr-10"
+              leadingIconInset className="w-full pr-10"
             />
             {inventorySearch ? (
               <Button
@@ -240,9 +240,9 @@ export function StagingBoard({
             <DialogTitle>{dialog === 'project' ? 'Materials list' : 'Scan inventory'}</DialogTitle>
           </DialogHeader>
           {dialog === 'project' ? (
-            <select
+            <ChoiceField
               aria-label="Materials list"
-              className={formSelect + ' min-w-0'}
+              className="w-full"
               value=""
               onChange={(e) => {
                 if (e.target.value) go('/staging?projectId=' + encodeURIComponent(e.target.value));
@@ -255,7 +255,7 @@ export function StagingBoard({
                   {p.date && ' · ' + p.date}
                 </option>
               ))}
-            </select>
+            </ChoiceField>
           ) : (
             dialog === 'scan' && <StockLookup />
           )}

@@ -119,10 +119,10 @@ export function TicketPage({ id }: { id: string }) {
         {t.images.length > 0 && (
           <div className="flex gap-2 overflow-x-auto pb-1" data-testid="ticket-photos">
             {t.images.map((i, n) => (
-              <button key={i.id} type="button" onClick={event => { photoOpener.current = event.currentTarget; setPhoto(i.url); }}
-                className="kit-photo-target relative shrink-0 overflow-hidden rounded-lg ring-1 ring-line" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
+              <Button surface="thumbnail" key={i.id} type="button" onClick={event => { photoOpener.current = event.currentTarget; setPhoto(i.url); }}
+                className="shrink-0 ring-1 ring-line" aria-label={`Open photo ${n + 1}`} data-testid={`button-ticket-photo-${n}`}>
                 <img src={i.thumbUrl} alt="" className="h-32 w-24 object-cover" />
-              </button>
+              </Button>
             ))}
           </div>
         )}

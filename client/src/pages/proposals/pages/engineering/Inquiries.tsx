@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailQuestion } from 'lucide-react';
 import { useState } from 'react';
@@ -352,7 +353,7 @@ function Conversation({
                   missing.
                 </p>
                 <label className="small">
-                  <input type="checkbox" checked={watch} onChange={(e) => setWatch(e.target.checked)} /> Check my linked
+                  <Checkbox checked={watch} onChange={(e) => setWatch(e.target.checked)} /> Check my linked
                   company Gmail for this sender and subject for up to 45 days. Save matching reply excerpts here.
                 </label>
               </>

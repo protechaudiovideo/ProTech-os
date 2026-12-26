@@ -140,7 +140,7 @@ export default function Templates() {
                     <Button size="sm" variant="secondary" onClick={() => onUse(t.id)} disabled={use.isPending} data-testid={`button-use-template-${t.id}`}>
                       {use.isPending && use.variables?.id === t.id && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}Use
                     </Button>
-                    <Button size="icon" variant="ghost" className="size-8 text-ink-muted" onClick={() => setToDelete({ id: t.id, name: t.name })} data-testid={`button-delete-template-${t.id}`} aria-label="Delete template"><Trash2 /></Button>
+                    <Button size="sm" variant="ghost" iconOnly="always" tone="muted" onClick={() => setToDelete({ id: t.id, name: t.name })} data-testid={`button-delete-template-${t.id}`} aria-label="Delete template"><Trash2 /></Button>
                   </div>
                 ))}
               </div>

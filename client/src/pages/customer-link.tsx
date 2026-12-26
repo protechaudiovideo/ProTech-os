@@ -1,6 +1,7 @@
 // The page a customer opens from their private link: their proposals and signed documents. No login.
 // Plan 5.9: proposals ProTech shared show here as the fixed copy that was presented; the client accepts by signing
 // with ProTech Sign and then sees the deposit instructions (online payment only if ProTech switched it on).
+import { Button } from '@/components/ui/button';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, FileSignature, FileText } from 'lucide-react';
@@ -70,7 +71,7 @@ export function CustomerLinkPage({ token }: { token: string }) {
                 <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><FileText className="size-4" /> Your proposals</CardTitle></CardHeader>
                 <CardContent className="space-y-2 text-sm">
                   {shared.map((p) => (
-                    <button
+                    <Button surface="row"
                       key={p.id}
                       type="button"
                       tabIndex={0}
@@ -87,7 +88,7 @@ export function CustomerLinkPage({ token }: { token: string }) {
                         <Badge wrap variant={p.state === 'accepted' ? 'default' : p.state === 'open' || p.state === 'signing' ? 'secondary' : 'outline'}>{STATE_LABELS[p.state]}</Badge>
                         <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground max-[375px]:absolute max-[375px]:right-2 max-[375px]:top-1/2 max-[375px]:-translate-y-1/2" />
                       </span>
-                    </button>
+                    </Button>
                   ))}
                 </CardContent>
               </Card>

@@ -22,7 +22,7 @@ export default function IconsPage() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" aria-label="Find an icon" placeholder="Search icons" value={query} onChange={e => setQuery(e.target.value)} className="min-w-0 pl-9" />
+            <Input type="search" aria-label="Find an icon" placeholder="Search icons" value={query} onChange={e => setQuery(e.target.value)} leadingIconInset className="min-w-0" />
           </div>
         }
       />

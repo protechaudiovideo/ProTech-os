@@ -48,7 +48,7 @@ export function TokensPage() {
                 </div>
                 {t.revokedAt ? <Tag>Revoked</Tag> : (
                   <details className="shrink-0"><DisclosureSummary className="rounded-full bg-muted px-3" aria-label={'Actions for ' + t.name}>Actions</DisclosureSummary>
-                  <Button variant="outline" size="sm" className="mt-1 min-h-10 text-destructive"  aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
+                  <Button variant="outline" className="mt-1 text-destructive"  aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
                 )}
               </div>
               <div className="flex flex-wrap gap-1">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}</div>

@@ -187,7 +187,7 @@ export function ReservationsPage() {
           )}
           {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <PageTools search={<div className="relative flex w-full min-w-0 items-center">
             <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" className="pl-9"/>
+            <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" leadingIconInset/>
           </div>} />}
           <p className="text-[13px] leading-5 text-muted-foreground">
             {showPull ? "Requested in Projects. Check stock before pulling." :

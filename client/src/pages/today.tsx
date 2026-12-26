@@ -80,7 +80,7 @@ function TodayCardView({ card }: { card: TodayCard }) {
           </summary>
           <p className="pb-3 text-sm text-ink-muted" data-testid={`text-today-empty-${card.id}`}>{card.empty}</p>
         </details>
-        {card.href && <Button asChild variant="ghost" size="sm" className="min-h-11 max-w-[52%] whitespace-normal text-brand" data-testid={`link-today-${card.id}`}>
+        {card.href && <Button asChild variant="ghost" tone="brand" className="max-w-[52%] whitespace-normal" data-testid={`link-today-${card.id}`}>
           <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight /></SmartLink>
         </Button>}
       </section>
@@ -98,7 +98,7 @@ function TodayCardView({ card }: { card: TodayCard }) {
           )}
         </h2>
         {card.href && (
-          <Button asChild size="sm" variant="ghost" className="-mr-2 shrink-0 text-brand" data-testid={`link-today-${card.id}`}>
+          <Button asChild size="sm" variant="ghost" tone="brand" className="-mr-2 shrink-0" data-testid={`link-today-${card.id}`}>
             <SmartLink href={card.href}>{card.linkLabel ?? 'Open'} <ChevronRight /></SmartLink>
           </Button>
         )}
@@ -110,7 +110,7 @@ function TodayCardView({ card }: { card: TodayCard }) {
             <ul className="divide-y divide-line">{shown.map((i) => <ItemRow key={i.id} item={i} cardId={card.id} />)}</ul>
             {card.items.length > 6 && (
               <Button type="button" variant="ghost" aria-expanded={expanded}
-                className="min-h-11 w-full rounded-none border-t border-line text-brand"
+                tone="brand" className="w-full rounded-none border-t border-line"
                 onClick={() => setExpanded(value => !value)}>
                 {expanded ? 'Show fewer' : 'Show ' + (card.items.length - 6) + ' more'}
               </Button>

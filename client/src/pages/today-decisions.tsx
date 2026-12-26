@@ -67,7 +67,7 @@ function ConversationForm({ row, today, close }: { row: Conversation; today: str
         'Plan the next conversation two or three days out. Today will remind you in two days or at the one-week decision.'} Nothing is sent.
     </p>
     {save.error && <p className="text-danger" role="alert">{save.error.message}</p>}
-    <Button className="min-h-11" disabled={!action || save.isPending || (action==='booked' && (!date || date<today))}
+    <Button disabled={!action || save.isPending || (action==='booked' && (!date || date<today))}
       onClick={() => save.mutate({ quoteId:row.quoteId,revision:row.revision,version:row.version,action,date:action==='booked'?date:undefined })}>
       {save.isPending ? 'Saving…' : 'Record outcome'}
     </Button>
@@ -96,7 +96,7 @@ function StandardForm({ data, close }: { data:Quality; close:()=>void }) {
       {([['example','What does a good install look like?'],['checkFor','What do you check?'],['rework','When should the crew redo it?']] as const).map(([k,label])=>
         <div key={k} className="grid gap-2"><Label htmlFor={k}>{label}</Label><Textarea name={k} id={k} defaultValue={entry?.[k]} required minLength={3} maxLength={1200}/></div>)}
       {save.error && <p className="text-danger" role="alert">{save.error.message}</p>}
-      <Button className="min-h-11 w-full" type="submit" disabled={save.isPending}>{save.isPending?'Saving…':'Save example'}</Button>
+      <Button className="w-full" type="submit" disabled={save.isPending}>{save.isPending?'Saving…':'Save example'}</Button>
     </form>
   </>;
 }
@@ -113,13 +113,13 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
   return <section className="min-w-0" data-testid={'card-today-'+card.id}>
     <h2 className="mb-2 px-1 text-heading">{card.title} <span className="text-ink-muted">{card.count || ''}</span></h2>
     <div className="divide-y divide-line rounded-xl border border-line bg-surface">
-      {rows.map(item=><button type="button" key={item.id} onClick={()=>select(item.id)}
+      {rows.map(item=><Button surface="row" type="button" key={item.id} onClick={()=>select(item.id)}
         className={cn(rowLink, 'px-4 py-3')}>
         <span className="min-w-0 flex-1 break-words"><span className="block text-body-strong">{item.title}</span>
           <span className="block text-small text-ink-muted">{item.subtitle}</span></span>
         {'badge' in item && item.badge && <span className="text-small text-warn">{item.badge}</span>}
         <ChevronRight className="size-4 shrink-0 text-ink-muted"/>
-      </button>)}
+      </Button>)}
     </div>
     <Dialog open={!!selected} onOpenChange={open=>!open && close()}>
       <DialogContent className="max-h-[85dvh] overflow-y-auto">

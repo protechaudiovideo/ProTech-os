@@ -1,5 +1,6 @@
 // Proposals library (Ben's decisions D-01, D-02, D-03, D-17): named labor rates, payment options and
 // service plans that proposals pick from. Built with Fieldline's own components so it matches its pages.
+import { Table } from '@/components/ui/table';
 import { Archive, Plus, RotateCcw } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { useState } from 'react';
@@ -93,7 +94,7 @@ export default function ProposalLibrary() {
               </EmptyState>
             ) : (
               <div className="table-wrap">
-                <table className="table">
+                <Table layout="directory">
                   <tbody>
                     {items.map((i) => (
                       <tr key={i.id} className={i.retiredAt ? 'muted' : ''}>
@@ -116,7 +117,7 @@ export default function ProposalLibrary() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Table>
               </div>
             )}
           </section>

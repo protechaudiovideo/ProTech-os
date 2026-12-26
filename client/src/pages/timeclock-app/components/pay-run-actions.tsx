@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "wouter";
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { fieldLabelClass, nativeSelectClass } from "@/components/ui/kit-styles";
+import { fieldLabelClass } from "@/components/ui/kit-styles";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { timeclockFetch } from "../lib/queryClient";
@@ -63,7 +64,7 @@ export function Handoff({ text, approved = false }: { text: string; approved?: b
       <h3 className="font-semibold">{approved ? "Approved Grok handoff" : "Grok handoff preview"}</h3>
       <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
       {approved && <>
-        <Button variant="secondary" size="sm" className="min-h-10" data-testid="copy-pay-handoff" onClick={async () => {
+        <Button variant="secondary" data-testid="copy-pay-handoff" onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
             setCopy("done");
@@ -111,7 +112,7 @@ export function ReviewDialog({ run, today, close, approved }: {
         {profile && <div className="flex flex-wrap items-center justify-between gap-1 text-[13px]">
           <span>{money(profile.amountCents)} per {profile.unit === "biweekly" ? "two weeks" : profile.unit}
             {profile.overtimeRateCents && " · " + money(profile.overtimeRateCents) + "/h OT"}</span>
-          <Button asChild variant="link" size="inline" className="min-h-8 [&_svg]:size-3.5">
+          <Button asChild variant="link" size="inline" className="min-h-8">
             <Link href={settingsPath(run.userId)}><Settings2 /> Pay settings</Link>
           </Button>
         </div>}
@@ -220,16 +221,16 @@ export function ConfirmationDialog({ entry, today, close }: { entry: LedgerEntry
         }}>
           <fieldset className="grid min-w-0 grid-cols-2 gap-3 [&_label]:font-medium" disabled={receipt.isPending}>
             <label className={fieldLabelClass + (adjustment ? " col-span-2" : "")}>Provider
-              <select className={nativeSelectClass + " w-full"} required value={provider} onChange={e => setProvider(e.target.value)} disabled={entry.provider !== "unknown"}>
+              <ChoiceField className="w-full" required value={provider} onChange={e => setProvider(e.target.value)} disabled={entry.provider !== "unknown"}>
                 <option value="">Choose</option><option value="quickbooks">QuickBooks</option><option value="wise">Wise</option>
-              </select>
+              </ChoiceField>
             </label>
             {!adjustment && <label className={fieldLabelClass}>Result
-              <select className={nativeSelectClass + " w-full"} required value={status} onChange={e => setStatus(e.target.value)}>
+              <ChoiceField className="w-full" required value={status} onChange={e => setStatus(e.target.value)}>
                 <option value="">Choose</option><option value="paid">Paid</option>
                 {entry.status !== "submitted" && <option value="submitted">Submitted</option>}
                 {entry.status !== "failed" && <option value="failed">Failed</option>}
-              </select>
+              </ChoiceField>
             </label>}
             <label className={fieldLabelClass + " col-span-2"}>Provider reference
               <Input required minLength={2} maxLength={120} value={reference} readOnly={!!entry.reference && !adjustment && entry.status !== "failed"}

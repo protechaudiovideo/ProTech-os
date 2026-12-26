@@ -70,7 +70,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
   const [showCustomGroupInput, setShowCustomGroupInput] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  
+
   useEffect(() => {
     setEditModalOpen(open);
   }, [open, setEditModalOpen]);
@@ -132,7 +132,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
   const updateMutation = useMutation({
     mutationFn: async (data: EditItemFormData) => {
       if (!item) return;
-      
+
       const payload = {
         ...data,
         tags,
@@ -150,9 +150,9 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
         groupName: data.groupName?.trim() || null,
         variantLabel: data.variantLabel?.trim() || null,
       };
-      
+
       await apiRequest("PATCH", `/api/items/${item.id}`, payload);
-      
+
       if (photoFile) {
         const formData = new FormData();
         formData.append("image", photoFile);
@@ -228,23 +228,23 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <div className="space-y-2">
               <Label>Photo</Label>
-              <input
+              <Input
                 ref={fileInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/gif,image/webp"
-                className="hidden"
+                hidden
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) handlePhotoSelect(file);
                 }}
                 data-testid="input-edit-photo-file"
               />
-              <input
+              <Input
                 ref={cameraInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/gif,image/webp"
                 capture="environment"
-                className="hidden"
+                hidden
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   if (file) handlePhotoSelect(file);
@@ -340,15 +340,15 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     {showCustomGroupInput ? (
                       <div className="flex gap-2">
                         <FormControl>
-                          <Input 
-                            {...field} 
-                            placeholder="Enter group name" 
+                          <Input
+                            {...field}
+                            placeholder="Enter group name"
                             data-testid="input-edit-custom-group"
                           />
                         </FormControl>
-                        <Button 
-                          type="button" 
-                          variant="outline" 
+                        <Button
+                          type="button"
+                          variant="outline"
                           onClick={() => {
                             setShowCustomGroupInput(false);
                             field.onChange("");
@@ -360,7 +360,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                         </Button>
                       </div>
                     ) : (
-                      <Select 
+                      <Select
                         onValueChange={(val) => {
                           if (val === "__new__") {
                             setShowCustomGroupInput(true);
@@ -368,7 +368,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                           } else {
                             field.onChange(val === "__none__" ? "" : val);
                           }
-                        }} 
+                        }}
                         value={field.value || "__none__"}
                       >
                         <FormControl>
@@ -684,9 +684,9 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
                     {tags.map((tag) => (
                       <Badge key={tag} variant="secondary" className="gap-1">
                         {tag}
-                        <button type="button" onClick={() => handleRemoveTag(tag)} className="ml-1" aria-label={`Remove tag ${tag}`}>
+                        <Button surface="remove" type="button" onClick={() => handleRemoveTag(tag)} className="ml-1" aria-label={`Remove tag ${tag}`}>
                           <X className="w-3 h-3" />
-                        </button>
+                        </Button>
                       </Badge>
                     ))}
                   </div>

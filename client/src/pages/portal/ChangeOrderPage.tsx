@@ -158,7 +158,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
             />
             <div className="border-t pt-4">
               {!declining ? (
-                <Button variant="outline" className="h-11 w-full sm:w-auto" onClick={() => setDeclining(true)} data-testid="button-decline-co">Decline this change order</Button>
+                <Button variant="outline" size="row" className="w-full sm:w-auto" onClick={() => setDeclining(true)} data-testid="button-decline-co">Decline this change order</Button>
               ) : (
                 <div className="space-y-2">
                   <FieldStack>
@@ -166,8 +166,8 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
                     <Textarea id="decline-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={1000} rows={3} data-testid="input-decline-reason" />
                   </FieldStack>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="destructive" className="h-11" disabled={busy || !reason.trim()} onClick={() => void decline()} data-testid="button-confirm-decline">Decline</Button>
-                    <Button variant="ghost" className="h-11" onClick={() => setDeclining(false)}>Cancel</Button>
+                    <Button variant="destructive" size="row" disabled={busy || !reason.trim()} onClick={() => void decline()} data-testid="button-confirm-decline">Decline</Button>
+                    <Button variant="ghost" size="row" onClick={() => setDeclining(false)}>Cancel</Button>
                   </div>
                 </div>
               )}

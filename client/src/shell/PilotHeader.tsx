@@ -4,11 +4,12 @@ import { createContext, Fragment, useContext, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'wouter';
 import {
-  AudioLines, BookOpen, Boxes, Calculator, Check, ChevronDown, ClipboardCheck, ClipboardList,
+  AudioLines, BookOpen, Boxes, Calculator, ChevronDown, ClipboardCheck, ClipboardList,
   CreditCard, FileText, FolderKanban, LayoutDashboard, Library, Mic, PackageCheck, Plug,
   ReceiptText, Search, Settings, Target, TrendingDown, Users, Wallet, type LucideIcon,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
 import type { Me } from '@/lib/types';
 import { AppBackButton } from './AppBack';
 import './pilot.css';
@@ -76,7 +77,7 @@ function SectionMenu({ items, title }: { items: Section[]; title?: string }) {
             {divider && index > 0 && <DropdownMenuSeparator />}
             <DropdownMenuItem asChild>
               <Link href={'~' + path} aria-current={label === title ? 'page' : undefined}>
-                <Icon aria-hidden />{label}{label === title && <Check className="ml-auto" aria-hidden />}
+                <Icon aria-hidden />{label}{label === title && <MenuSelectionMark />}
               </Link>
             </DropdownMenuItem>
           </Fragment>

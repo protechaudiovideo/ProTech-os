@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
@@ -9,7 +10,7 @@ import {
   type FieldCheck,
   type VisitPhase,
 } from '@shared/field-visits';
-import { fieldLabelClass, nativeSelectClass } from '@/components/ui/kit-styles';
+import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -30,7 +31,6 @@ import { CameraButton, PendingUploads } from '../photos/components';
 
 type Props = { board: FieldBoard; close: () => void; saved: (id: string) => void };
 const visitLabelClass = fieldLabelClass + ' max-w-full';
-const selectClass = nativeSelectClass + ' w-full max-w-full';
 const lines = (text: string) =>
   text
     .split('\n')
@@ -214,7 +214,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label className={visitLabelClass}>
           Room
-          <select
+          <ChoiceField
             value={roomKey}
             disabled={!!v}
             onChange={(e) => {
@@ -222,7 +222,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
               setNeeded({});
               setPrior('');
             }}
-            className={selectClass}
+            className="w-full max-w-full"
             data-testid="visit-room"
           >
             {board.rooms.map((r) => (
@@ -230,18 +230,18 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
                 {r.room}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
         <label className={visitLabelClass}>
           Work
-          <select
+          <ChoiceField
             value={phase}
             disabled={!!v}
             onChange={(e) => {
               setPhase(e.target.value as VisitPhase);
               if (e.target.value === 'programming') setNetwork(true);
             }}
-            className={selectClass}
+            className="w-full max-w-full"
             data-testid="visit-phase"
           >
             {phases.map((p) => (
@@ -249,7 +249,7 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
                 {phaseName[p]}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
       </div>
       {!room && (
@@ -280,14 +280,14 @@ export function PlanVisit(props: Props & { existing?: VisitView }) {
       {phase === 'pre_drywall' && (
         <label className={visitLabelClass}>
           Prewire inspection
-          <select className={selectClass} value={prior} onChange={(e) => setPrior(e.target.value)}>
+          <ChoiceField className="w-full max-w-full" value={prior} onChange={(e) => setPrior(e.target.value)}>
             <option value="">Choose a prewire visit</option>
             {prewire.map((item) => (
               <option key={item.id} value={item.id}>
                 {item.visitDate} · {item.plan.goal}
               </option>
             ))}
-          </select>
+          </ChoiceField>
         </label>
       )}
       <label className={visitLabelClass}>
@@ -463,14 +463,14 @@ function Attachments({
       ) : (
         <div className="grid max-h-60 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-4">
           {media.map((photo, i) => (
-            <button
+            <Button surface="thumbnail"
               key={photo.id}
               type="button"
               aria-label={'Select ' + (photo.videoType ? 'video' : 'photo') + ' ' + (i + 1)}
               aria-pressed={selected.includes(photo.id)}
               onClick={() => change(toggle(selected, photo.id))}
               className={cn(
-                'kit-photo-target relative min-h-11 overflow-hidden rounded-lg border-2',
+                'min-h-11 border-2',
                 selected.includes(photo.id) ? 'border-brand' : 'border-transparent',
               )}
             >
@@ -479,7 +479,7 @@ function Attachments({
               {selected.includes(photo.id) && (
                 <Check className="absolute right-1 top-1 size-5 rounded bg-brand text-primary-foreground" />
               )}
-            </button>
+            </Button>
           ))}
         </div>
       )}
@@ -567,8 +567,8 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
           )}
           <label className={visitLabelClass}>
             Result
-            <select
-              className={selectClass}
+            <ChoiceField
+              className="w-full max-w-full"
               value={outcome}
               onChange={(e) => setOutcome(e.target.value)}
               data-testid="visit-outcome"
@@ -579,7 +579,7 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
               </option>
               <option value="pending">Needs follow-up</option>
               <option value="failed">Failed</option>
-            </select>
+            </ChoiceField>
           </label>
         </>
       )}
@@ -598,8 +598,8 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <label className={visitLabelClass}>
             Owner
-            <select
-              className={selectClass}
+            <ChoiceField
+              className="w-full max-w-full"
               value={owner}
               disabled={(move || check?.kind === 'pm') && !!v.manager}
               onChange={(e) => setOwner(e.target.value)}
@@ -611,7 +611,7 @@ export function RecordEvidence(props: Props & { visit: VisitView; check?: FieldC
                   {c.name}
                 </option>
               ))}
-            </select>
+            </ChoiceField>
           </label>
           <label className={visitLabelClass}>
             Due date

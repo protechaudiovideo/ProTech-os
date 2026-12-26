@@ -41,7 +41,7 @@ export default function HomePage() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans" className="min-w-0 pl-9" aria-label="Search plans" data-testid="input-plan-search" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans" leadingIconInset className="min-w-0" aria-label="Search plans" data-testid="input-plan-search" />
           </div>
         }
         action={canEdit && <Button size="sm" onClick={() => setPicking(true)} data-testid="button-new-plan"><Plus /> New plan</Button>}

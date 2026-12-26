@@ -5,8 +5,6 @@
 .pilot-trigger, .pilot-sections a { display: inline-flex; align-items: center; gap: 5px; }
 .pilot-trigger[data-state="open"] svg { transform: rotate(180deg); }
 .pilot-menu { width: min(255px, calc(100vw - 24px)); max-height: var(--radix-dropdown-menu-content-available-height); overflow-y: auto; }
-.pilot-menu [role="menuitem"] { min-height: 37px; font-size: 14px; gap: 10px; }
-.pilot-menu [aria-current="page"] { background: hsl(var(--brand) / .16); color: hsl(var(--brand)); }
 .pilot-row {
   display: flex;
   align-items: center;

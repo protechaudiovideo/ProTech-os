@@ -1,3 +1,5 @@
+import { Checkbox } from '@/components/ui/checkbox';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ClipboardCheck } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -7,7 +9,6 @@ import { get, post } from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import './bench-tests.css';
 
 const endpoint = '/api/engineering/tests';
@@ -53,10 +54,10 @@ function NewTest({ review, save, room }: { review: EngineeringReview; save: Save
         </label>
         <label>
           Due
-          <select data-kit-native="" className={nativeSelectClass} name="due">
+          <ChoiceField name="due">
             <option value="critical">Before presentation · critical</option>
             <option value="later">On receipt · before installation</option>
-          </select>
+          </ChoiceField>
         </label>
         <fieldset>
           <legend>Equipment needed</legend>
@@ -64,7 +65,7 @@ function NewTest({ review, save, room }: { review: EngineeringReview; save: Save
             .filter((l) => l.selected && (!room || (l.location.trim() || 'Whole project') === room))
             .map((l) => (
               <label key={l.id} className="bench-check">
-                <input type="checkbox" name="line" value={l.id} />
+                <Checkbox name="line" value={l.id} />
                 {l.quantity} × {name(l)}
               </label>
             ))}
@@ -142,7 +143,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
           >
             <label>
               Confirmed source
-              <select data-kit-native="" className={nativeSelectClass} name="stock">
+              <ChoiceField name="stock">
                 <option value="">Demo or loaner</option>
                 {line.stock
                   .filter((s) => s.free)
@@ -151,7 +152,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
                       {s.name}
                     </option>
                   ))}
-              </select>
+              </ChoiceField>
             </label>
             <label>
               Loaner reference or contact
@@ -300,14 +301,14 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
               {u.source === 'order' && (
                 <label>
                   Matching Inventory record
-                  <select data-kit-native="" className={nativeSelectClass} name="stock" required>
+                  <ChoiceField name="stock" required>
                     <option value="">Choose stock location</option>
                     {line.stock.map((s) => (
                       <option value={s.id} key={s.id}>
                         {s.name}
                       </option>
                     ))}
-                  </select>
+                  </ChoiceField>
                 </label>
               )}
               <Button type="submit" variant="outline">Return to stock</Button>
@@ -359,7 +360,7 @@ function Test({ task: t, view, save }: Panel) {
             <a href={'/proposals/quotes/' + encodeURIComponent(t.quoteId) + '?tab=engineering'}>Open proposal</a>
             <label>
               Assigned to
-              <select data-kit-native="" className={nativeSelectClass} value={t.assignee ?? ''} onChange={(e) => save({ action: 'assign', assignee: e.target.value })}>
+              <ChoiceField value={t.assignee ?? ''} onChange={(e) => save({ action: 'assign', assignee: e.target.value })}>
                 <option disabled value="">
                   Choose a tester
                 </option>
@@ -368,7 +369,7 @@ function Test({ task: t, view, save }: Panel) {
                     {u.name}
                   </option>
                 ))}
-              </select>
+              </ChoiceField>
             </label>
           </div>
         )}
@@ -430,7 +431,7 @@ function Test({ task: t, view, save }: Panel) {
               </label>
               <label>
                 Result
-                <select data-kit-native="" className={nativeSelectClass} name="outcome" defaultValue="" required>
+                <ChoiceField name="outcome" defaultValue="" required>
                   <option disabled value="">
                     Choose outcome
                   </option>
@@ -441,7 +442,7 @@ function Test({ task: t, view, save }: Panel) {
                         {label}
                       </option>
                     ))}
-                </select>
+                </ChoiceField>
               </label>
               <Button type="submit">Save evidence</Button>
             </form>

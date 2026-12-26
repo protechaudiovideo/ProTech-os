@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { cautions, type Observation, type ObservationsView, type Part } from '@shared/engineering-observations';
@@ -138,10 +139,10 @@ function Review({ row }: { row: Observation }) {
               onChange={e => setStandard(e.target.value)} />
           </label>
           {!!standard.trim() && <label className="row">
-            <input type="checkbox" key={standard} name="standard" required />I verified the company standard was approved in Notion.
+            <Checkbox key={standard} name="standard" required />I verified the company standard was approved in Notion.
           </label>}
           <label className="row">
-            <input type="checkbox" required />I verified this evidence applies to this equipment.
+            <Checkbox required />I verified this evidence applies to this equipment.
           </label>
           <div className="row eng-between">
             <Button type="submit" variant="primary" disabled={action.isPending}>

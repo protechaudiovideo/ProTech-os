@@ -184,7 +184,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
 
       <div className="-mx-4 -mb-2 mt-3 flex items-center justify-between gap-2 border-t border-line px-2 pt-1.5">
         {onOpenLeave ? (
-          <Button type="button" variant="ghost" size="sm" className="gap-1.5 px-2 text-brand [&_svg]:size-3.5" onClick={onOpenLeave} data-testid="button-location-leave">
+          <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" className="gap-1.5" onClick={onOpenLeave} data-testid="button-location-leave">
             <CalendarPlus />
             PTO / Sick
           </Button>
@@ -194,7 +194,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
             <Button
               variant="ghost"
               size="sm"
-              className="gap-1.5 px-2 text-brand [&_svg]:size-3.5"
+              inset="compact" tone="brand" className="gap-1.5"
               data-testid="button-time-change-menu"
               disabled={busy}
             >

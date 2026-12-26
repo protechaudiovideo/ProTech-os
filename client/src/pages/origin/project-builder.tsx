@@ -1,3 +1,4 @@
+import { Table } from '@/components/ui/table';
 import { SavedDesignActions } from "./components/saved-design-actions";
 import { groupedRows, rowMeta, rowTitle } from "@/components/ui/collection-styles";
 import { Segmented } from "@/components/ds/segmented";
@@ -10,7 +11,7 @@ import { attachDesignToJob, PendingJobField, usePresetJob } from "@/components/d
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { fieldClass, menuItemClass } from "@/components/ui/kit-styles";
+import { fieldClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
@@ -87,13 +88,13 @@ function QuasarSelect({
       <Popover open={open} onOpenChange={next => { setOpen(next); setSearch(""); }}>
         <PopoverTrigger asChild>
           <Button
-            type="button" variant="outline" size="sm"
+            type="button" variant="outline"
             disabled={disabled}
             data-testid={`select-${label.toLowerCase()}`}
             aria-label={label}
             aria-description={selected?.label}
             title={selected?.label}
-            className={cn("h-9 w-full justify-between gap-1 text-left font-normal", searchable ? "px-2.5" : "px-1.5")}
+            className={cn("w-full justify-between gap-1 text-left font-normal", searchable ? "px-2.5" : "px-1.5")}
           >
             <span className={cn("truncate", selected ? "text-foreground" : "text-muted-foreground")}>
               {selected?.label || placeholder}
@@ -144,7 +145,7 @@ function QuasarSelect({
                 placeholder={`Search ${label.toLowerCase()}...`}
                 data-testid={`input-search-${label.toLowerCase()}`}
                 aria-label={`Search ${label.toLowerCase()}`}
-                className="h-8"
+                density="compact"
                 onKeyDown={(e) => {
                   if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
                   e.preventDefault();
@@ -158,7 +159,7 @@ function QuasarSelect({
               <div className="px-3 py-2 text-sm text-muted-foreground">No results</div>
             ) : (
               filtered.map((opt) => (
-                <button
+                <Button surface="result"
                   key={opt.value}
                   type="button"
                   data-active={opt.value === value ? "true" : undefined}
@@ -167,7 +168,6 @@ function QuasarSelect({
                   aria-pressed={opt.value === value}
                   onClick={() => choose(opt)}
                   className={cn(
-                    menuItemClass, "w-full",
                     opt.value === value
                       ? "bg-accent font-medium text-accent-foreground"
                       : opt.disabled
@@ -176,7 +176,7 @@ function QuasarSelect({
                   )}
                 >
                   {opt.label}
-                </button>
+                </Button>
               ))
             )}
           </div>
@@ -327,14 +327,14 @@ function SaveConfigModal({
               <Label>Or overwrite a saved design</Label>
               <div role="group" aria-label="Saved designs" className="max-h-40 overflow-y-auto">
                 {existingConfigs.map(c => (
-                  <button
+                  <Button surface="result"
                     key={c.id}
                     type="button"
                     tabIndex={0}
                     aria-pressed={overwriteId === c.id}
                     data-state={overwriteId === c.id ? "checked" : undefined}
                     onClick={() => { setOverwriteId(c.id); setName(c.name); }}
-                    className={cn(menuItemClass, "w-full justify-between hover:bg-accent focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand")}
+                    className="justify-between"
                     data-testid={`button-overwrite-config-${c.id}`}
                   >
                     <span className="min-w-0 [overflow-wrap:anywhere]">
@@ -342,7 +342,7 @@ function SaveConfigModal({
                       {c.job && <span className="block text-xs text-muted-foreground">Job: {jobLabel(c.job)}</span>}
                     </span>
                     {overwriteId === c.id && <Check aria-hidden className="text-brand-ink" />}
-                  </button>
+                  </Button>
                 ))}
               </div>
             </div>
@@ -412,7 +412,7 @@ function LoadConfigModal({
 
                 return (
                   <li key={c.id} className="flex items-center gap-2 py-2 pl-3 pr-2">
-                    <button type="button" className="min-w-0 flex-1 text-left"
+                    <Button surface="item" type="button"
                       onClick={() => onLoad(c)} data-testid={`button-load-config-${c.id}`}>
                       <span className={cn(rowTitle, "block [overflow-wrap:anywhere]")}>{c.name}</span>
                       <span className={cn(rowMeta, "mt-0.5 flex flex-wrap items-center gap-x-2")}>
@@ -423,7 +423,7 @@ function LoadConfigModal({
                         </span>
                       </span>
                       {c.job && <span className={cn(rowMeta, "mt-0.5 block truncate")}>Job: {jobLabel(c.job)}</span>}
-                    </button>
+                    </Button>
                     <SavedDesignActions id={c.id} name={c.name} canEdit={canEdit}
                       confirming={confirmDeleteId === c.id} duplicating={isDuplicating}
                       onDuplicate={() => handleDuplicate(c.id)} onConfirmChange={setConfirmDeleteId}
@@ -780,19 +780,19 @@ export default function ProjectBuilder() {
                     placeholder="Zone Name"
                     data-testid={`input-zone-name-${zIndex}`}
                     aria-label="Zone name"
-                    className="h-8 w-48 min-w-0"
+                    density="compact" className="w-48 min-w-0"
                   />
                   <div className="flex items-center gap-1">
-                    <Button type="button" variant="ghost" size="icon" title="Duplicate zone" aria-label="Duplicate zone" onClick={() => {
+                    <Button type="button" variant="ghost" size="sm" title="Duplicate zone" aria-label="Duplicate zone" onClick={() => {
                       const zoneData = form.getValues(`zones.${zIndex}`);
                       appendZone({
                         name: `${zoneData.name} (Copy)`,
                         speakerGroups: zoneData.speakerGroups.map((sg) => ({ ...sg }))
                       });
-                    }} className="size-8 text-ink-muted" data-testid={`button-duplicate-zone-${zIndex}`}>
+                    }} iconOnly="always" tone="muted" data-testid={`button-duplicate-zone-${zIndex}`}>
                       <Copy />
                     </Button>
-                    <Button type="button" variant="ghost" size="icon" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} className="size-8 text-ink-muted hover:text-destructive">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} iconOnly="always" tone="muted" className="hover:text-destructive">
                       <Trash2 />
                     </Button>
                   </div>
@@ -859,7 +859,7 @@ export default function ProjectBuilder() {
                           showToast("Failed to generate PDF");
                         });
                       }}
-                      className="h-9 gap-1.5"
+                      className="gap-1.5"
                       aria-label="Download PDF"
                       title="Download PDF"
                       data-testid="button-download-pdf"
@@ -1052,7 +1052,7 @@ export default function ProjectBuilder() {
                       )}
 
                       {/* Reserve room for the speaker even when this panel is narrower than the viewport. */}
-                      <table className="w-full table-fixed">
+                      <Table layout="embedded" density="inherit" className="table-fixed">
                         <colgroup>
                           <col className="w-5 @min-[420px]:w-7" />
                           <col />
@@ -1158,7 +1158,7 @@ export default function ProjectBuilder() {
                             );
                           })}
                         </tbody>
-                      </table>
+                      </Table>
                     </div>
                   ))}
                 </div>
@@ -1231,7 +1231,7 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
             data-testid={`group-${zIndex}-${gIndex}`}
             className="flex min-w-0 flex-col items-start gap-3 rounded-md border bg-muted/40 p-3 sm:flex-row sm:flex-wrap sm:items-end"
           >
-            <input type="hidden" {...register(`zones.${zIndex}.speakerGroups.${gIndex}.speakerId`)} />
+            <Input type="hidden" {...register(`zones.${zIndex}.speakerGroups.${gIndex}.speakerId`)} />
 
             <Button
               type="button" variant="outline" size="icon"

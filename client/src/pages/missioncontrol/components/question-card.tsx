@@ -213,7 +213,7 @@ export function QuestionCard({
                 variant="destructive"
                 data-testid={tid(`button-retry-${id}`)}
                 onClick={() => fire(answer)}
-                className="mt-2.5 min-h-10 w-full justify-start text-left text-danger"
+                className="mt-2.5 w-full justify-start text-left text-danger"
               >
                 <RotateCw className="h-4 w-4 shrink-0" />
                 <span className="min-w-0 truncate">

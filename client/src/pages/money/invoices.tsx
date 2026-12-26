@@ -73,13 +73,13 @@ function Invoices() {
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
             <Input type="search" aria-label="Search invoices" value={search} maxLength={100}
               onChange={e => { setSearch(e.target.value); scrollPageTop(); }}
-              placeholder="Search invoices" className="min-w-0 pl-9" data-testid="input-invoice-search" />
+              placeholder="Search invoices" leadingIconInset className="min-w-0" data-testid="input-invoice-search" />
           </div>
         }
         filters={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="gap-1 px-1 text-ink-muted" data-testid="button-invoices-all">
+              <Button variant="ghost" size="sm" tone="muted" className="gap-1 px-1" data-testid="button-invoices-all">
                 {filters[status]}<ChevronDown />
               </Button>
             </DropdownMenuTrigger>
@@ -95,7 +95,7 @@ function Invoices() {
         more={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="size-8" aria-label="Invoice options"><Ellipsis /></Button>
+              <Button variant="ghost" size="sm" iconOnly="always" aria-label="Invoice options"><Ellipsis /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => jumpTo('archive')}><Archive />D-Tools history</DropdownMenuItem>
@@ -216,8 +216,8 @@ function ReminderSettings({ admin }: { admin: boolean }) {
       <Pad>
         <p className="text-xs text-muted-foreground">Deposit, service and other standard invoices use email at 7, 14 and 30 days past due when sending is enabled. Progress drafts, texts, final balances and change orders stay with the office for review.</p>
         <label className="flex items-center justify-between gap-2"><span>Email the client</span><Switch checked={draft.remindersToClient} disabled={!admin} onCheckedChange={(v) => setDraft({ ...draft, remindersToClient: v })} data-testid="switch-reminders-client" /></label>
-        <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" className="h-9" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
-        <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" className="h-9" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
+        <Field label="Send from" htmlFor="rem-from"><Input id="rem-from" disabled={!admin} value={draft.fromEmail} onChange={(e) => setDraft({ ...draft, fromEmail: e.target.value })} placeholder="billing@…" /></Field>
+        <Field label="Subject" htmlFor="rem-subject"><Input id="rem-subject" disabled={!admin} value={draft.reminderSubject} onChange={(e) => setDraft({ ...draft, reminderSubject: e.target.value })} /></Field>
         <Field label="Message" htmlFor="rem-body"><Textarea id="rem-body" rows={6} disabled={!admin} value={draft.reminderBody} onChange={(e) => setDraft({ ...draft, reminderBody: e.target.value })} /></Field>
         <p className="text-xs text-muted-foreground">Placeholders: {'{firstName} {job} {invoice} {amount} {dueDate} {days} {payLink}'}. Invoices from ProTech OS get their pay link added when the message has no {'{payLink}'}.</p>
         {admin && <Button size="sm" onClick={() => act(() => put('/api/money/settings', draft), 'Saved')} data-testid="button-save-reminders">Save</Button>}

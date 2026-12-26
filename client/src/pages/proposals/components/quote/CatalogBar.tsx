@@ -1,3 +1,4 @@
+import { Button as KitButton } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
 import { Loader2, Plus, Search } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
@@ -7,7 +8,7 @@ import type { Product } from '@shared/proposals/schemas';
 import { apiFetch } from '../../lib/api';
 import { canAddProduct, productLinePrice } from '../../lib/quoteView';
 import { Button, Input, ProductThumb } from '../ui';
-import { menuItemClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { menuSurfaceClass } from '@/components/ui/kit-styles';
 import { cn } from '@/lib/utils';
 
 /** Quick-add uses the same eligibility and price rules as the full picker. */
@@ -50,7 +51,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
         {open && loading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
       </span>
       <Input
-        className="flex-1 pl-9"
+        leadingIconInset className="flex-1"
         role="combobox"
         aria-label="Find a product to add"
         aria-controls={open ? id : undefined}
@@ -99,12 +100,12 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
                     : 'Add to quote'}
           </div>
           {results.map((p, i) => (
-            <button
+            <KitButton surface="result"
               type="button"
               key={p.id}
               id={id + i}
               role="option"
-              className={cn(menuItemClass, 'w-full justify-between')}
+              className="justify-between"
               data-highlighted={index === i ? '' : undefined}
               aria-selected={index === i}
               onMouseDown={(e) => e.preventDefault()}
@@ -117,7 +118,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
                 <small>{p.sku}</small>
               </span>
               <span>{!isPricePerQuote(p) && canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Review price'}</span>
-            </button>
+            </KitButton>
           ))}
         </div>
       )}

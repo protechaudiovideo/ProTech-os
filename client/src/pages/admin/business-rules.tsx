@@ -217,7 +217,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
         {value.map((v, i) => (
           <div key={i} className="flex flex-col gap-1 rounded-lg bg-surface-sunk/60 p-3 sm:flex-row sm:gap-2">
             <div className="min-w-0 flex-1"><Field name={`${name}-${i}`} value={v} onChange={(nv) => onChange(value.map((x, j) => (j === i ? nv : x)))} /></div>
-            <Button variant="ghost" size="sm" className="min-h-10 self-end sm:self-start" aria-label={`Remove ${label(name)} row ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Minus /> Remove</Button>
+            <Button variant="ghost" className="self-end sm:self-start" aria-label={`Remove ${label(name)} row ${i + 1}`} onClick={() => onChange(value.filter((_, j) => j !== i))}><Minus /> Remove</Button>
           </div>
         ))}
         {template && typeof template === 'object' && (

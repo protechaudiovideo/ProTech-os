@@ -1,4 +1,5 @@
 // Sign in, first-run setup, and the invite / password-reset link page.
+import { Checkbox } from '@/components/ui/checkbox';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { FieldStack } from '@/components/ui/field-stack';
@@ -356,7 +357,7 @@ function MfaForm({ challenge, onEnrolled, onExpired }: {
         {recovery && (
           <div className="space-y-1">
             <Label className="flex min-h-11 cursor-pointer items-center gap-2" htmlFor="replace-authenticator">
-              <input id="replace-authenticator" data-testid="checkbox-replace-authenticator" type="checkbox" checked={replaceAuthenticator}
+              <Checkbox id="replace-authenticator" data-testid="checkbox-replace-authenticator" checked={replaceAuthenticator}
                 onChange={e => setReplaceAuthenticator(e.target.checked)} />
               Set up a replacement authenticator
             </Label>

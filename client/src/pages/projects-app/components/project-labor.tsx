@@ -15,7 +15,7 @@ export function ProjectLabor({ items, planned, onChange }: Scope & { onChange: (
         <div className="flex rounded-xl bg-muted p-0.5">
           {['Installed', 'All required'].map((label, i) => (
             <Button key={label} size="sm" variant="ghost" aria-pressed={planned === !!i}
-              className="px-2 text-[13px] aria-pressed:bg-surface" onClick={() => onChange(!!i)}>{label}</Button>
+              inset="compact" className="aria-pressed:bg-surface" onClick={() => onChange(!!i)}>{label}</Button>
           ))}
         </div>
       </div>

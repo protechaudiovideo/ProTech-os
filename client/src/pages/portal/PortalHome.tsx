@@ -82,7 +82,7 @@ export function PortalHome({ token }: { token: string }) {
       {due > 0 && (
         <Card className="border-primary/40 bg-primary/5" data-testid="card-balance-due">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-            <button className="text-left" onClick={() => document.getElementById("portal-invoices")?.focus()}><span className="block text-sm text-brand">Balance due · View invoices</span><span className="text-2xl font-semibold tabular-nums">{usd(due)}</span></button>
+            <Button surface="cell" type="button" className="text-left" onClick={() => document.getElementById("portal-invoices")?.focus()}><span className="block text-sm text-brand">Balance due · View invoices</span><span className="text-2xl font-semibold tabular-nums">{usd(due)}</span></Button>
             <Wallet className="size-8 text-primary" />
             {proposal ? <Link className="w-full text-sm text-brand" href={'/portal/' + token + '/proposals/' + proposal.id}>Review proposal · {proposal.title}</Link>
               : change && <Link className="w-full text-sm text-brand" href={'/portal/' + token + '/change-orders/' + change.id}>Review change · {change.title}</Link>}
@@ -96,8 +96,8 @@ export function PortalHome({ token }: { token: string }) {
           <CardContent className="space-y-3 text-sm">
             <p>Everyday controls, equipment, warranty details and how to get help.</p>
             <div className="flex flex-wrap gap-2">
-              <Button asChild className="min-h-11"><a href={`${base(token)}/guide`} rel="noreferrer">Open guide</a></Button>
-              <Button asChild className="min-h-11" variant="secondary"><a href={`${base(token)}/guide.pdf`} rel="noreferrer"><Download /> Printable PDF</a></Button>
+              <Button asChild><a href={`${base(token)}/guide`} rel="noreferrer">Open guide</a></Button>
+              <Button asChild variant="secondary"><a href={`${base(token)}/guide.pdf`} rel="noreferrer"><Download /> Printable PDF</a></Button>
             </div>
           </CardContent>
         </Card>
@@ -137,7 +137,7 @@ export function PortalHome({ token }: { token: string }) {
                 <p className="text-xs text-muted-foreground">{usd(i.amountCents)}{i.dueDate && (i.state === 'open' || i.state === 'partial') ? ` · due ${day(i.dueDate)}` : ''}{i.state === 'partial' ? ` · ${usd(i.paidCents)} applied` : ''}</p>
               </div>
               {i.payUrl ? (
-                <Button className="h-11" disabled={paying === i.id} onClick={() => void pay(i.id)} data-testid={`button-pay-invoice-${i.number}`}><CreditCard /> Pay {usd(i.balanceCents)}</Button>
+                <Button size="row" disabled={paying === i.id} onClick={() => void pay(i.id)} data-testid={`button-pay-invoice-${i.number}`}><CreditCard /> Pay {usd(i.balanceCents)}</Button>
               ) : i.state === 'paid' ? <StatusBadge dot={false} tone="ok">Paid</StatusBadge>
                 : i.state === 'void' ? <StatusBadge dot={false} tone="neutral">Cancelled</StatusBadge>
                 : i.state === 'processing' ? <StatusBadge dot={false} tone="info">Processing</StatusBadge>

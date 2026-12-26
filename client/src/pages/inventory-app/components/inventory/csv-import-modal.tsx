@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { inventoryFetch } from "@/pages/inventory-app/lib/queryClient";
 import { useState, useRef } from "react";
 import {
@@ -149,12 +150,12 @@ export function CSVImportModal({
               onClick={() => fileInputRef.current?.click()}
               data-testid="dropzone-csv-import"
             >
-              <input
+              <Input
                 type="file"
                 ref={fileInputRef}
                 accept=".csv"
                 onChange={handleFileSelect}
-                className="hidden"
+                hidden
                 data-testid="input-csv-file"
               />
               

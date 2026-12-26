@@ -53,7 +53,7 @@ function WorkerSearch({ value, onChange }: { value: string; onChange: (search: s
     <SearchSurface variant="inline" className="relative">
       <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
       <Input type="search" aria-label="Search workers" placeholder="Search workers" data-testid="report-worker-search"
-        className="h-11 pl-9" value={value} onChange={event => onChange(event.target.value)} />
+        leadingIconInset className="h-11" value={value} onChange={event => onChange(event.target.value)} />
     </SearchSurface>
   );
 }
@@ -72,14 +72,14 @@ export function ReportWorkerPicker({ userId, workers, onChoose }: {
       <ul aria-label={label} className="divide-y divide-line">
         {list.map(worker => (
           <li key={worker.id}>
-            <button type="button" data-testid={`report-worker-${worker.id}`} onClick={() => onChoose(worker.id)}
-              className="flex min-h-12 w-full items-center gap-3 rounded-lg px-2 py-2 text-left text-[15px] font-medium hover:bg-muted/50 focus-visible:outline-offset-[-2px]">
+            <Button surface="picker-row" type="button" data-testid={`report-worker-${worker.id}`} onClick={() => onChoose(worker.id)}
+              className="min-h-12 text-[15px]">
               <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[13px] font-semibold uppercase text-accent-foreground">
                 {workerName(worker).trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("")}
               </span>
               <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{workerLabel(worker)}</span>
               <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -121,7 +121,7 @@ export function ReportWorkerPicker({ userId, workers, onChoose }: {
               <Star aria-hidden className="size-4" />Edit favorites
             </Link>
           </Button>
-          <Button type="button" variant="outline" data-testid="report-all-workers" className="min-h-11 px-3" onClick={() => onChoose("all")}>
+          <Button type="button" variant="outline" data-testid="report-all-workers" onClick={() => onChoose("all")}>
             <Users />All workers
           </Button>
         </div>
@@ -159,8 +159,8 @@ function FavoriteList({ userId }: { userId: string }) {
           const favorite = selected.has(worker.id);
           return (
             <li key={worker.id}>
-              <button type="button" aria-pressed={favorite} disabled={save.isPending} data-testid={`report-favorite-${worker.id}`}
-                className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-2 py-2 text-left text-sm font-medium hover:bg-muted/50 focus-visible:outline-offset-[-2px]"
+              <Button surface="picker-row" type="button" aria-pressed={favorite} disabled={save.isPending} data-testid={`report-favorite-${worker.id}`}
+                className="justify-between"
                 onClick={() => {
                   const next = new Set(selected);
                   if (favorite) next.delete(worker.id);
@@ -169,7 +169,7 @@ function FavoriteList({ userId }: { userId: string }) {
                 }}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{workerLabel(worker)}</span>
                 <Star aria-hidden className={favorite ? "size-5 shrink-0 fill-current text-brand" : "size-5 shrink-0 text-muted-foreground"} />
-              </button>
+              </Button>
             </li>
           );
         })}

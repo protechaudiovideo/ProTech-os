@@ -1,3 +1,4 @@
+import { Checkbox } from '@/components/ui/checkbox';
 import { PageHeader } from '@/components/page-chrome';
 import { useState, useEffect, useRef } from "react";
 import { isSubcontractor, workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
@@ -74,7 +75,7 @@ function ReportAddress({ entry, mobile, onOpen }: {
   const address = displayStreet(entry);
   const label = pinLabel(entry);
   return (
-    <button type="button" onClick={() => onOpen(entry.id)} aria-haspopup="dialog"
+    <Button surface="cell" type="button" onClick={() => onOpen(entry.id)} aria-haspopup="dialog"
       aria-label={`Clock-in details at ${formatTime(entry.clockInTime)} · ${label}`} title={label}
       className={cn("inline-flex shrink-0 items-center justify-center rounded-lg align-middle hover:bg-muted focus-visible:ring-2",
         mobile ? "size-11 -mr-2 -my-2" : "min-h-9 max-w-full gap-1.5 text-left text-sm hover:underline",
@@ -82,7 +83,7 @@ function ReportAddress({ entry, mobile, onOpen }: {
       data-testid={`link-address-${mobile ? "mobile-" : ""}${entry.id}`}>
       <MapPin aria-hidden className={mobile ? "size-5" : "size-4 shrink-0"} />
       {!mobile && address && <span className="[overflow-wrap:anywhere]">{address}</span>}
-    </button>
+    </Button>
   );
 }
 
@@ -274,8 +275,8 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
 
             return (
               <div key={userId} className="border rounded-md" data-testid={`tech-locations-${userId}`}>
-                <button
-                  className="w-full flex items-center justify-between p-2.5 text-left hover:bg-muted/50 transition-colors rounded-md"
+                <Button surface="row"
+                  className="justify-between p-2.5 rounded-md hover:bg-muted/50"
                   type="button"
                   aria-expanded={isExpanded}
                   onClick={() => setExpandedUser(isExpanded ? null : userId)}
@@ -297,7 +298,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
                       <ChevronRight className="h-3.5 w-3.5 text-muted-foreground rotate-90" />
                     )}
                   </div>
-                </button>
+                </Button>
 
                 {isExpanded && (
                   <div className="px-2.5 pb-2.5 space-y-1.5">
@@ -789,19 +790,19 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
   const stats = [
     { label: "Total Hours", value: formatHours(totalMinutes), subtitle: totalOvertimeMinutes > 0 ? `${formatHours(totalRegularMinutes)} regular` : undefined, icon: Clock, className: "text-primary" },
-    { 
-      label: "Overtime", 
-      value: formatHours(totalOvertimeMinutes), 
+    {
+      label: "Overtime",
+      value: formatHours(totalOvertimeMinutes),
       subtitle: totalOvertimeMinutes > 0 ? "over 40 hrs/week (1.5x)" : "none this period",
-      icon: Clock, 
-      className: totalOvertimeMinutes > 0 ? "text-orange-600 dark:text-orange-500" : "text-muted-foreground" 
+      icon: Clock,
+      className: totalOvertimeMinutes > 0 ? "text-orange-600 dark:text-orange-500" : "text-muted-foreground"
     },
-    { 
-      label: "Regular Hours", 
-      value: formatHours(totalRegularMinutes), 
+    {
+      label: "Regular Hours",
+      value: formatHours(totalRegularMinutes),
       subtitle: driveExcluded > 0 ? `${formatHours(driveExcluded)} drive excluded` : undefined,
-      icon: DollarSign, 
-      className: "text-green-600 dark:text-green-500" 
+      icon: DollarSign,
+      className: "text-green-600 dark:text-green-500"
     },
     { label: "Warehouse", value: formatHours(byType.warehouse || 0), icon: Building2, className: "text-muted-foreground" },
     { label: "Remote", value: formatHours(byType.remote || 0), icon: Laptop, className: "text-chart-2" },
@@ -844,16 +845,16 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
               onSubmit={(data) => manualEntryMutation.mutate(data)}
               isLoading={manualEntryMutation.isPending}
               triggerButton={
-                <Button variant="secondary" size="sm" className="gap-1.5 [&_svg]:size-3.5" data-testid="button-admin-add-entry">
+                <Button variant="secondary" size="sm" className="gap-1.5" data-testid="button-admin-add-entry">
                   <Plus />
                   <span className="hidden sm:inline">Add</span> Entry
                 </Button>
               }
             />}
-            <Button 
-              variant="outline" 
+            <Button
+              variant="outline"
               size="sm"
-              className="gap-1.5 [&_svg]:size-3.5"
+              className="gap-1.5"
               onClick={handleExportCSV}
               disabled={completedEntries.length === 0}
               data-testid="button-export-csv"
@@ -863,27 +864,27 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             </Button>
           </div>
         </div>
-        
+
         {currentUser.role === "admin" && <Button asChild variant="link" size="inline" className="inline"><Link href="/admin/paychecks">Review payroll in Paychecks</Link></Button>}
         <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-9 w-9 text-brand"
+            <Button
+              variant="ghost"
+              size="icon"
+              tone="brand"
               aria-label="Previous period"
               onClick={handlePreviousPeriod}
               data-testid="button-prev-period"
             >
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            
+
             <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
               <PopoverTrigger asChild>
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant="outline"
                   size="sm"
-                  className="w-full min-w-0 justify-center gap-1.5 px-2 tabular-nums [&_svg]:size-3.5"
+                  inset="compact" className="w-full min-w-0 justify-center gap-1.5 tabular-nums"
                   aria-label={'From ' + formatDate(periodStart) + ' through ' + formatDate(periodEndFriday)}
                   data-testid="button-date-picker"
                 >
@@ -905,9 +906,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 />
                 {!isCurrentPeriod && (
                   <div className="p-2 border-t">
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => {
                         handleToday();
                         setCalendarOpen(false);
@@ -921,11 +922,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 )}
               </PopoverContent>
             </Popover>
-            
-            <Button 
-              variant="ghost" 
-              size="icon" 
-              className="h-9 w-9 text-brand"
+
+            <Button
+              variant="ghost"
+              size="icon"
+              tone="brand"
               aria-label="Next period"
               onClick={handleNextPeriod}
               data-testid="button-next-period"
@@ -1016,7 +1017,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
             const Icon = stat.icon;
             return (
               <div
-                key={stat.label} 
+                key={stat.label}
                 className={`min-w-0 px-3 py-1.5 md:px-4 md:py-3 ${index % 2 === 1 ? "border-l border-line" : ""} ${index >= 2 ? "border-t border-line" : ""} lg:border-t-0 ${index > 0 ? "lg:border-l" : ""}`}
                 data-testid={`card-report-stat-${stat.label.toLowerCase().replace(/\s/g, '-')}`}
               >
@@ -1108,11 +1109,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                         const dayLabel = day.date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
                         return (
                           <div key={day.key} className="rounded-lg border border-line bg-surface overflow-hidden" data-testid={`section-day-${day.key}`}>
-                            <button
+                            <Button surface="row"
                               type="button"
                               aria-expanded={!dayCollapsed}
                               onClick={() => toggleDay(day.key)}
-                              className="w-full flex min-h-9 items-center justify-between gap-3 px-3 py-1.5 bg-surface-sunk/60 hover:bg-surface-sunk transition-colors text-left"
+                              className="min-h-9 justify-between gap-3 px-3 py-1.5 bg-surface-sunk/60 hover:bg-surface-sunk"
                               data-testid={`button-toggle-day-${day.key}`}
                             >
                               <div className="flex items-center gap-2 min-w-0">
@@ -1130,7 +1131,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                 )}
                                 <span className="font-bold tabular-nums text-sm">{formatHours(day.totalMinutes)}</span>
                               </div>
-                            </button>
+                            </Button>
 
                             {!dayCollapsed && (
                               <>
@@ -1138,7 +1139,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                 <div className="md:hidden divide-y divide-line border-t border-line">
                                   {day.entries.map((entry) => (
                                     <div key={entry.id} className="px-3 py-2" data-testid={`card-report-entry-${entry.id}`}>
-                                      <button type="button" className="flex w-full items-start justify-between gap-2 text-left rounded focus-visible:ring-2"
+                                      <Button surface="row" type="button" className="items-start justify-between rounded"
                                         onClick={() => openEditDialog(entry)} title="Edit time entry" aria-haspopup="dialog"
                                         data-testid={`button-edit-entry-mobile-${entry.id}`}>
                                         <span className="min-w-0">
@@ -1153,7 +1154,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                         <span className="font-bold text-sm tabular-nums shrink-0">
                                           {entry.clockOutTime ? formatDuration(entryDurations.get(entry.id) || 0) : "Active"}
                                         </span>
-                                      </button>
+                                      </Button>
                                       <div className="mt-1 flex min-w-0 items-center justify-between gap-2">
                                         <LocationBadge type={entry.locationType} projectName={entry.project?.name} size="sm"
                                           className="min-w-0 flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]" />
@@ -1190,11 +1191,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                       {day.entries.map((entry) => (
                                         <TableRow key={entry.id} data-testid={`row-report-entry-${entry.id}`}>
                                           <TableCell className="font-medium [overflow-wrap:anywhere]">
-                                            <button type="button" title="Edit time entry" aria-haspopup="dialog" className="text-left hover:underline focus-visible:ring-2"
+                                            <Button surface="cell" type="button" title="Edit time entry" aria-haspopup="dialog" className="text-left hover:underline focus-visible:ring-2"
                                               onClick={() => openEditDialog(entry)} data-testid={`button-edit-entry-${entry.id}`}>
                                               {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
                                             {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
-                                            </button>
+                                            </Button>
                                           </TableCell>
                                           <TableCell>
                                             <LocationBadge
@@ -1337,7 +1338,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           <DialogHeader><DialogTitle>Choose workers</DialogTitle><DialogDescription>Compare time in the same report.</DialogDescription></DialogHeader>
           <div className="overflow-y-auto divide-y divide-line">
             {activeWorkers.map(w => <label className="flex items-center min-h-11 gap-3" key={w.id}>
-              <input type="checkbox" checked={draftGroup?.includes(w.id) ?? false}
+              <Checkbox checked={draftGroup?.includes(w.id) ?? false}
                 onChange={e => setDraftGroup(e.target.checked ? [...(draftGroup ?? []), w.id] : (draftGroup ?? []).filter(id => id !== w.id))}/>
               {workerLabel(w)}
             </label>)}
@@ -1539,7 +1540,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       </Dialog>
 
       <FloatingNav activeTab="reports" isAdmin={currentUser.role === "admin"} canViewReports={currentUser.role === "project_manager"} />
-      
+
       <div className="h-28" />
     </div>
   );

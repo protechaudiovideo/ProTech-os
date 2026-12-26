@@ -63,7 +63,6 @@
 :root:has([data-shell-main]) button[data-kit-choice]:focus-visible {
   outline: 2px solid transparent;
 }
-:root:has([data-shell-main]) button[data-kit-choice][role="checkbox"]:focus-visible { border-radius: 5px; }
 :root:has([data-shell-main]) button[data-kit-choice]:is([role="radio"], [role="switch"]):focus-visible { border-radius: var(--radius-pill); }
 @media (forced-colors: active) {
   :root select:not([multiple], [size]:not([size="1"]), [data-kit-off] *) {

@@ -1,3 +1,4 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
 import { justCallHref } from '@/lib/justcall';
@@ -20,7 +21,7 @@ import { ApiError, patch, post } from '@/lib/api';
 import { guideTopicKeys,guideTopics } from '@shared/service-guide';
 import { planTier, TICKET_STATUS_LABELS, type TicketStatus } from '@shared/service';
 import { NotFoundPage } from '../main';
-import { Chip, longDay, nativeSelect, todayYmd, useAct } from '../money/common';
+import { Chip, longDay, todayYmd, useAct } from '../money/common';
 import { CustomerPicker, serviceForm, ServiceTabs, type ServicePermissions } from './common';
 import { Pad, rowLink, rows, Section } from '../clean-kit';
 
@@ -196,8 +197,8 @@ export function SiteDetailPage({ id }: { id: string }) {
               ))}
               {perm.runs && (
                 <div className="flex flex-wrap items-end gap-2 pt-1">
-                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" className="h-8 w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></FieldStack>
-                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" className="h-8 w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></FieldStack>
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" density="compact" className="w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></FieldStack>
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" density="compact" className="w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></FieldStack>
                 </div>
               )}
             </Pad>
@@ -281,22 +282,22 @@ function EquipmentDialog({siteId,item,jobs,onClose}:{siteId:string;item:Equipmen
         {field('name','Item (required)',{'data-testid':'input-equipment-name'})}{field('location','Where')}
         {field('brand','Brand')}{field('model','Model')}
         {!item && !!jobs.length && <FieldStack className="sm:col-span-2"><Label htmlFor="eq-project">Installed for project</Label>
-          <select className={nativeSelect} id="eq-project" value={f.jobId} onChange={e=>setF({...f,jobId:e.target.value})}>
+          <ChoiceField className="w-full" id="eq-project" value={f.jobId} onChange={e=>setF({...f,jobId:e.target.value})}>
             <option value="">Site only</option>{jobs.map(job=><option key={job.jobId} value={job.jobId}>{job.name}</option>)}
-          </select></FieldStack>}
+          </ChoiceField></FieldStack>}
         {field('installedOn','Installed on',{type:'date',max:todayYmd()})}{field('warrantyUntil','Warranty through',{type:'date'})}
         {field('serial','Serial',{'data-testid':'input-equipment-serial'})}{field('configurationRef','Private configuration reference')}
         <FieldStack className="sm:col-span-2"><Label htmlFor="eq-topic">Owner’s guide instructions</Label>
-          <select className={nativeSelect} id="eq-topic" value={f.guideTopic} onChange={e=>setF({...f,guideTopic:e.target.value})}>
+          <ChoiceField className="w-full" id="eq-topic" value={f.guideTopic} onChange={e=>setF({...f,guideTopic:e.target.value})}>
             <option value="">General instructions</option>{guideTopicKeys.filter(t=>t!=='general').map(t=><option key={t} value={t}>{guideTopics[t].title}</option>)}
-          </select>
+          </ChoiceField>
         </FieldStack>
         <div className="sm:col-span-2">{field('manualUrl','Public manufacturer guide for this model',{type:'url'})}</div>
         <details className="sm:col-span-2">
           <summary className="flex min-h-11 cursor-pointer items-center text-sm text-brand">Network details · staff only</summary>
           <div className="grid gap-3 sm:grid-cols-2">{field('mac','MAC')}{field('ip','IP')}</div>
         </details>
-        {item&&<Button variant="ghost" className="justify-self-start text-destructive" onClick={()=>setRemoving(true)}>Remove unit</Button>}
+        {item&&<Button variant="ghost" tone="destructive" className="justify-self-start" onClick={()=>setRemoving(true)}>Remove unit</Button>}
       </div>}
       <DialogFooter>
         <Button variant="ghost" disabled={busy} onClick={()=>removing?setRemoving(false):onClose()}>Cancel</Button>

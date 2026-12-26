@@ -4,9 +4,10 @@ import * as React from 'react';
 import { motionStyle } from '@/components/ds/motion';
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
 import { cn } from '@/lib/utils';
-import { Check, ChevronRight, Minus } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
-import { menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { menuChoiceClass, menuItemClass, menuLabelClass, menuSeparatorClass, menuSurfaceClass } from '@/components/ui/kit-styles';
+import { MenuSelectionMark } from './menu-selection-mark';
 import './menu-surface.css';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -100,13 +101,17 @@ const DropdownMenuItem = React.forwardRef<
   React.ElementRef<typeof DropdownMenuPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Item> & {
     inset?: boolean;
+    tone?: 'destructive' | 'muted';
   }
->(({ className, inset, ...props }, ref) => (
+>(({ className, inset, tone, ...props }, ref) => (
   <DropdownMenuPrimitive.Item
     ref={ref}
     className={cn(
       menuItemClass,
+      'aria-[current=page]:pe-8',
       inset && 'pl-8',
+      tone === 'destructive' && 'text-destructive focus:text-destructive data-[highlighted]:text-destructive',
+      tone === 'muted' && 'text-muted-foreground',
       className,
     )}
     {...props}
@@ -122,18 +127,16 @@ const DropdownMenuCheckboxItem = React.forwardRef<
     ref={ref}
     className={cn(
       menuItemClass,
-      'pl-8',
+      menuChoiceClass,
       className,
     )}
     checked={checked}
     {...props}
   >
-    <span className="absolute left-2.5 flex size-4 items-center justify-center">
-      <DropdownMenuPrimitive.ItemIndicator>
-        {checked === 'indeterminate' ? <Minus className="size-3.5" strokeWidth={2.4} aria-hidden /> : <Check className="size-3.5" strokeWidth={2.4} aria-hidden />}
-      </DropdownMenuPrimitive.ItemIndicator>
-    </span>
     {children}
+    <DropdownMenuPrimitive.ItemIndicator asChild>
+      <MenuSelectionMark mixed={checked === 'indeterminate'} />
+    </DropdownMenuPrimitive.ItemIndicator>
   </DropdownMenuPrimitive.CheckboxItem>
 ));
 DropdownMenuCheckboxItem.displayName =
@@ -147,17 +150,15 @@ const DropdownMenuRadioItem = React.forwardRef<
     ref={ref}
     className={cn(
       menuItemClass,
-      'pl-8',
+      menuChoiceClass,
       className,
     )}
     {...props}
   >
-    <span className="absolute left-2.5 flex size-4 items-center justify-center">
-      <DropdownMenuPrimitive.ItemIndicator>
-        <Check className="size-3.5" strokeWidth={2.4} aria-hidden />
-      </DropdownMenuPrimitive.ItemIndicator>
-    </span>
     {children}
+    <DropdownMenuPrimitive.ItemIndicator asChild>
+      <MenuSelectionMark />
+    </DropdownMenuPrimitive.ItemIndicator>
   </DropdownMenuPrimitive.RadioItem>
 ));
 DropdownMenuRadioItem.displayName = DropdownMenuPrimitive.RadioItem.displayName;

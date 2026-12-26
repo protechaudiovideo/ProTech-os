@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { Presentation, X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { CustomerDocument } from '@shared/proposals/document';
@@ -20,8 +21,8 @@ export function ScrollingPresentation({ doc, onSlides, onExit }: {
       }}>
       <ProposalDocument document={doc} toolbar={
         <div className="proposal-toolbar">
-          <button type="button" aria-label="Exit presentation" onClick={onExit}><X size={17} /> Exit</button>
-          <button type="button" aria-label="Switch to animated slides" onClick={onSlides}><Presentation size={17} /> Slides</button>
+          <Button surface="document" type="button" aria-label="Exit presentation" onClick={onExit}><X size={17} /> Exit</Button>
+          <Button surface="document" type="button" aria-label="Switch to animated slides" onClick={onSlides}><Presentation size={17} /> Slides</Button>
         </div>
       } />
     </main>

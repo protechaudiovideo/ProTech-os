@@ -1,6 +1,6 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { CHANGE_EXCEPTIONS, type ChangeReview } from '@shared/field-change';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
@@ -30,10 +30,10 @@ export function ReviewFields({ value, set, prefix, correction }: {
     </fieldset>
     <FieldStack>
       <Label htmlFor={prefix + '-exception'}>Scope and pricing</Label>
-      <select id={prefix + '-exception'} className={nativeSelectClass + ' w-full'} value={value.exception}
+      <ChoiceField id={prefix + '-exception'} className="w-full" value={value.exception}
         onChange={event => set({ ...value, exception: event.target.value as ChangeReview['exception'] })}>
         {Object.entries(CHANGE_EXCEPTIONS).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
-      </select>
+      </ChoiceField>
     </FieldStack>
   </div>;
 }

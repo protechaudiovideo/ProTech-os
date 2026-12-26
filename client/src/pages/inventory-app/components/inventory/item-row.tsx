@@ -90,11 +90,11 @@ interface ItemRowProps {
   hideProjectStatus?: boolean;
 }
 
-export const ItemRow = memo(function ItemRow({ 
-  item, 
-  selectable, 
-  selected, 
-  onSelectChange, 
+export const ItemRow = memo(function ItemRow({
+  item,
+  selectable,
+  selected,
+  onSelectChange,
   onEdit,
   onLocate,
   onDuplicate,
@@ -215,19 +215,19 @@ export const ItemRow = memo(function ItemRow({
     const baseQty = pendingQty !== null ? pendingQty : (item.quantity || 0);
     const newQty = Math.max(0, baseQty + delta);
     setPendingQty(newQty);
-    
+
     // Clear existing debounce timer
     if (qtyDebounceRef.current) {
       clearTimeout(qtyDebounceRef.current);
     }
-    
+
     // Set new debounce timer - send update after 1.5 seconds of no changes
     qtyDebounceRef.current = setTimeout(() => {
       updateMutation.mutate({ quantity: newQty });
       qtyDebounceRef.current = null;
     }, 1500);
   };
-  
+
   // Cleanup debounce timer on unmount
   useEffect(() => {
     return () => {
@@ -236,7 +236,7 @@ export const ItemRow = memo(function ItemRow({
       }
     };
   }, []);
-  
+
   // Reset pending quantity when item data updates from server
   useEffect(() => {
     if (pendingQty !== null && item.quantity === pendingQty) {
@@ -343,8 +343,8 @@ export const ItemRow = memo(function ItemRow({
             )}
             {...touchDrag.dragHandleProps}
           >
-            <GripVertical 
-              className="w-4 h-4 text-muted-foreground" 
+            <GripVertical
+              className="w-4 h-4 text-muted-foreground"
               data-testid={`drag-handle-${item.id}`}
             />
           </div>
@@ -356,13 +356,13 @@ export const ItemRow = memo(function ItemRow({
               <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
             )}
             {selectable ? (
-              <button type="button" aria-pressed={selected} className="min-h-10 max-md:min-h-10! min-w-0 flex-1 text-left">{name}</button>
+              <Button surface="item" type="button" aria-pressed={selected} className="min-h-10 max-md:min-h-10!">{name}</Button>
             ) : canEdit ? (
               <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger asChild>
-                  <button
+                  <Button surface="item"
                     type="button"
-                    className="min-h-8 min-w-0 flex-1 rounded text-left hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10!"
+                    className="min-h-8 rounded hover:text-primary hover:underline focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary max-md:min-h-10!"
                     aria-label={`Actions for ${item.name}${item.variantLabel ? " · " + item.variantLabel : ""}`}
                     data-testid={`button-item-menu-${item.id}`}
                     // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
@@ -370,7 +370,7 @@ export const ItemRow = memo(function ItemRow({
                     onClick={e => { e.stopPropagation(); setMenuOpen(true); }}
                   >
                     {name}
-                  </button>
+                  </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" data-interactive="" className="min-w-52 max-w-[min(20rem,90vw)] max-md:[&_[role=menuitem]]:min-h-11" onClick={e => e.stopPropagation()}>
                   <DropdownMenuLabel className="whitespace-normal [overflow-wrap:anywhere]">
@@ -404,16 +404,16 @@ export const ItemRow = memo(function ItemRow({
                     </DropdownMenuItem>
                   )}
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setDeleteOpen(true)} className="text-destructive" data-testid={`menu-delete-${item.id}`}>
+                  <DropdownMenuItem onClick={() => setDeleteOpen(true)} tone="destructive" data-testid={`menu-delete-${item.id}`}>
                     <Trash2 className="w-4 h-4 mr-2" />
                     Delete
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : (
-              <button type="button" className="min-h-10 max-md:min-h-10! min-w-0 flex-1 text-left" aria-expanded={onLocate ? undefined : nameExpanded}
+              <Button surface="item" type="button" className="min-h-10 max-md:min-h-10!" aria-expanded={onLocate ? undefined : nameExpanded}
                 aria-label={onLocate ? 'Show ' + item.name + ' in folder' : undefined}
-                onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</button>
+                onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</Button>
             )}
           </div>
         </div>
@@ -453,7 +453,7 @@ export const ItemRow = memo(function ItemRow({
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
-                <button
+                <Button surface="cell" type="button"
                   onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
                   disabled={!canEdit}
                   aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
@@ -463,7 +463,7 @@ export const ItemRow = memo(function ItemRow({
                   <span className={cn(valueChipClass, "min-w-9 max-md:min-w-7")}>
                     {pendingQty ?? item.quantity}
                   </span>
-                </button>
+                </Button>
               )}
 
               {canEdit && <div className="w-7 max-md:w-10">
@@ -502,9 +502,9 @@ export const ItemRow = memo(function ItemRow({
                 <span className="text-xs text-muted-foreground">ft</span>
               </div>
             ) : (
-              <button
-                onClick={(e) => { 
-                  e.stopPropagation(); 
+              <Button surface="cell" type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
                   if (canEdit) {
                     setTempLength(String(Math.round(parseFloat(String(item.wireLengthFt)) || 0)));
                     setEditingLength(true);
@@ -519,7 +519,7 @@ export const ItemRow = memo(function ItemRow({
                 <span className={valueChipClass}>
                   {isUpdating ? <Loader2 className="w-3 h-3 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
                 </span>
-              </button>
+              </Button>
             )
           )}
 

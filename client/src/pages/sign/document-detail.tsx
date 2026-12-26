@@ -113,7 +113,7 @@ function DocumentView({ doc }: { doc: Document }) {
               {!doc.portalManaged && <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>}
               {doc.status === "Completed" && <DropdownMenuItem onClick={() => run("verify")} data-testid="menu-verify"><BadgeCheck className="mr-2 h-4 w-4" />Verify integrity</DropdownMenuItem>}
               {active && <DropdownMenuSeparator />}
-              {active && <DropdownMenuItem onClick={() => setConfirm("void")} className="text-destructive" data-testid="menu-void"><Ban className="mr-2 h-4 w-4" />Void document</DropdownMenuItem>}
+              {active && <DropdownMenuItem onClick={() => setConfirm("void")} tone="destructive" data-testid="menu-void"><Ban className="mr-2 h-4 w-4" />Void document</DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>}
         </div>
@@ -140,8 +140,8 @@ function DocumentView({ doc }: { doc: Document }) {
                 </div>
                 {active && !doc.portalManaged && !done && (
                   <div className="flex gap-1 max-sm:w-full max-sm:justify-end">
-                    <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
-                    <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} className="px-2 text-brand max-sm:h-11" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>
+                    <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} inset="compact" tone="brand" className="max-sm:h-11" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
+                    <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} inset="compact" tone="brand" className="max-sm:h-11" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>
                   </div>
                 )}
               </li>

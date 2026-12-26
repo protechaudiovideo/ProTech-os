@@ -1,4 +1,5 @@
 // Shared by Purchasing and Package Track. Explicit fetchers avoid Package Track's module URL prefix.
+import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -13,7 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, patch, post } from '@/lib/api';
 import { Pad, Section, rowLink, rows } from '../clean-kit';
-import { Chip, day, errorText, money, nativeSelect, when } from './common';
+import { Chip, day, errorText, money, when } from './common';
 
 const base = '/api/purchasing/native-returns';
 const purposeNames = { refund: 'Refund', replacement: 'Replacement', repair: 'Repair', service: 'Vendor service' };
@@ -66,17 +67,17 @@ function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {
     <div className="relative">
       <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
       <Input type="search" value={value} onChange={e => setValue(e.target.value)} placeholder="Item, SKU or order number"
-        className="pl-9" aria-label="Find a purchase" data-testid="draft-search" maxLength={120} />
+        leadingIconInset aria-label="Find a purchase" data-testid="draft-search" maxLength={120} />
     </div>
     {value.trim().length >= 2 && <div className="mt-2 max-h-48 divide-y divide-line overflow-y-auto rounded-lg bg-surface-sunk/70 text-xs">
       {isFetching || q !== value.trim() ? <p className="p-3">Searching…</p> :
         error ? <p className="p-3 text-destructive">{errorText(error)}</p> :
         !data?.items.length ? <p className="p-3">No matching purchases. You can enter the item below.</p> :
-        data.items.map(line => <button key={line.id} type="button" tabIndex={tabIndex}
+        data.items.map(line => <Button surface="line" key={line.id} type="button" tabIndex={tabIndex}
           className={cn(rowLink, 'block py-2.5 text-xs [overflow-wrap:anywhere] focus-visible:-outline-offset-3!')} onClick={() => onPick(line)}>
           <strong className="block text-[13px]">{line.item}</strong>
           <span className="text-ink-muted">{[line.vendor, line.orderNumber, line.sku, line.date && day(line.date), line.qty && '×' + line.qty].filter(Boolean).join(' · ')}</span>
-        </button>)}
+        </Button>)}
     </div>}
   </div>;
 }
@@ -87,7 +88,7 @@ function ItemFields({ initial, draft }: { initial?: Match; draft?: Draft }) {
   const [vendor, setVendor] = useState(draft?.vendor ?? initial?.vendor ?? '');
   const [order, setOrder] = useState(draft?.orderNumber ?? initial?.orderNumber ?? '');
   return <>
-    <input type="hidden" name="ledgerId" value={line?.id ?? ''} />
+    <Input type="hidden" name="ledgerId" value={line?.id ?? ''} />
     {line ? <div className="flex items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2 text-[13px] text-brand-ink">
       <span>Linked purchase{line.qty ? ' · ' + line.qty + ' ordered' : ''}</span>
       <Button type="button" variant="ghost" size="sm" onClick={() => setLine(undefined)}>Unlink</Button>
@@ -96,10 +97,10 @@ function ItemFields({ initial, draft }: { initial?: Match; draft?: Draft }) {
     <div className="grid grid-cols-[5rem_minmax(0,1fr)] gap-2">
       <Field title="Quantity"><Input name="qty" defaultValue={draft?.qty ?? 1} type="number" inputMode="numeric" min={1} max={line?.qty ?? 10000} required /></Field>
       <Field title="Purpose">
-        <select className={nativeSelect + ' w-full'} name="purpose" defaultValue={draft?.purpose ?? ''} required>
+        <ChoiceField className="w-full" name="purpose" defaultValue={draft?.purpose ?? ''} required>
           <option value="" disabled>Choose purpose</option>
           {Object.entries(purposeNames).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
-        </select>
+        </ChoiceField>
       </Field>
     </div>
     <div className="grid grid-cols-2 gap-2">
@@ -166,13 +167,13 @@ export function NativeReturns({ showFinished }: { showFinished?: boolean }) {
     </>}>
     {!items.length ? <Pad className="text-ink-muted">No open requests. Start one to get a shipping label.</Pad> :
       <ul className={rows}>{items.slice(0, expand ? undefined : 5).map(d => <li key={d.id}>
-        <button className={rowLink + ' px-3'} onClick={() => setSelected(d)} data-testid={'draft-' + d.id}>
+        <Button surface="row" type="button" className={rowLink + ' px-3'} onClick={() => setSelected(d)} data-testid={'draft-' + d.id}>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{d.qty > 1 ? d.qty + ' × ' : ''}{d.item}</span>
             <span className="block truncate text-xs text-ink-muted">{[d.source === 'slack' && 'Slack', purposeNames[d.purpose], d.vendor, d.packageStatus?.replaceAll('_',' '), day(d.createdAt)].filter(Boolean).join(' · ')}</span>
           </span>
           <Chip tone={d.hasLabel ? 'good' : 'muted'}>{states[d.status]}</Chip><ChevronRight className="size-4 shrink-0 text-ink-muted" />
-        </button>
+        </Button>
       </li>)}</ul>}
     <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-line px-3 text-[13px]">
       {data.canManage && <Link href="~/purchasing/ledger" className="py-2.5 font-medium text-primary">Order ledger</Link>}
@@ -378,7 +379,7 @@ function DraftReview({ draft: d, access, close, onUpdate }: { draft: Draft; acce
           {editable && d.hasLabel && (d.tracking ? <Button className="w-full" variant="secondary" onClick={() => confirm({
             path:'/status', title:'Mark shipped', body:{status:'shipped'}, detail:'Confirm the carrier has the package. Package Track will follow tracking number ' + d.tracking + '.',
           })}>Mark shipped</Button> : <p className="text-xs text-ink-muted">Add tracking in Edit details before marking this shipped.</p>)}
-          {editable && <Button variant="ghost" size="sm" className="text-destructive" onClick={() => confirm({
+          {editable && <Button variant="ghost" size="sm" tone="destructive" onClick={() => confirm({
             title:'Cancel request', path:'/status', body:{status:'cancelled'}, detail:'This closes the request and blocks label printing. Any postage must be voided with the carrier separately.',
           })}>Cancel request</Button>}
           {open && d.status === 'shipped' && <Button variant="secondary" onClick={() => confirm({

@@ -1,10 +1,11 @@
+import { Table } from '@/components/ui/table';
+import { ChoiceField } from '@/components/ui/choice-field';
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { PageTools } from "@/shell/PageTools";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { nativeSelectClass } from "@/components/ui/kit-styles";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -26,7 +27,7 @@ function CatalogTools({ kind, search, onChange, add }: {
       <div className="relative flex min-w-0 flex-1 items-center">
         <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
         <Input type="search" value={search} onChange={e => onChange(e.target.value)}
-          aria-label={label} placeholder={label} data-testid={`input-search-${kind}s`} className="min-w-0 pl-9" />
+          aria-label={label} placeholder={label} data-testid={`input-search-${kind}s`} leadingIconInset className="min-w-0" />
       </div>
     }
     action={add && <Button size="sm" aria-label={"Add " + kind} data-testid="button-add" onClick={add}>
@@ -177,22 +178,22 @@ function AdminActions({ editing, deleting, saving, onEdit, onDelete, onConfirmDe
     <div className="flex shrink-0 items-center gap-1" onClick={e => e.stopPropagation()}>
       {deleting ? (
         <>
-          <Button type="button" variant="destructive" size="icon" className="size-8"
+          <Button type="button" variant="destructive" size="sm" iconOnly="always"
             onClick={onConfirmDelete} disabled={saving} title="Confirm delete" aria-label="Confirm delete" data-testid="button-confirm-delete">
             <Check />
           </Button>
-          <Button type="button" variant="ghost" size="icon" className="size-8 text-ink-muted"
+          <Button type="button" variant="ghost" size="sm" iconOnly="always" tone="muted"
             onClick={onCancelDelete} title="Cancel" aria-label="Cancel">
             <X />
           </Button>
         </>
       ) : editing ? (
-        <Button type="button" variant="ghost" size="icon" className="size-8 text-ink-muted hover:text-destructive"
+        <Button type="button" variant="ghost" size="sm" iconOnly="always" tone="muted" className="hover:text-destructive"
           onClick={onDelete} title="Delete" aria-label="Delete" data-testid="button-delete">
           <Trash2 />
         </Button>
       ) : (
-        <Button type="button" variant="ghost" size="icon" className="size-8 text-primary"
+        <Button type="button" variant="ghost" size="sm" iconOnly="always" className="text-primary"
           onClick={onEdit} title="Edit" aria-label="Edit" data-testid="button-edit">
           <EditIcon />
         </Button>
@@ -293,7 +294,7 @@ function SpeakersTab() {
       </FormModal>
 
       <div className="hidden md:block rounded-lg overflow-hidden" style={{ border: "1px solid hsl(var(--foreground)/0.08)" }}>
-        <table className="w-full text-[12px]" style={{ borderCollapse: "collapse" }}>
+        <Table layout="embedded" density="dense">
           <thead>
             <tr style={{ background: "hsl(var(--muted))" }}>
               <Th>Model</Th>
@@ -327,7 +328,7 @@ function SpeakersTab() {
               />
             ))}
           </tbody>
-        </table>
+        </Table>
         {filtered.length === 0 && (
           <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
             {search.trim() ? 'No matching speakers.' : 'No speakers in the catalog yet.'}
@@ -637,8 +638,8 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-medium">Hi-Z transformer taps</div>
             <div className="flex items-center gap-2">
-              <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => addTap("70V")}>+ 70V tap</Button>
-              <Button type="button" size="sm" variant="outline" className="px-2" onClick={() => addTap("100V")}>+ 100V tap</Button>
+              <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => addTap("70V")}>+ 70V tap</Button>
+              <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => addTap("100V")}>+ 100V tap</Button>
             </div>
           </div>
           {hiZTaps.length === 0 ? (
@@ -657,19 +658,18 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
                     className="w-24 min-w-0"
                   />
                   <span className="shrink-0 text-xs text-muted-foreground">W @</span>
-                  <select
+                  <ChoiceField
                     value={t.voltage}
                     onChange={e => updateTap(i, "voltage", e.target.value)}
-                    className={nativeSelectClass}
                     aria-label={`Voltage of tap ${i + 1}`}
                   >
                     <option value="70V">70V</option>
                     <option value="100V">100V</option>
-                  </select>
+                  </ChoiceField>
                   <Button
-                    type="button" size="icon" variant="ghost"
+                    type="button" size="sm" variant="ghost"
                     onClick={() => removeTap(i)}
-                    className="ml-auto size-8 shrink-0 text-destructive"
+                    iconOnly="always" tone="destructive" className="ml-auto"
                     aria-label="Remove tap"
                   >
                     <X className="w-3.5 h-3.5" />
@@ -770,7 +770,7 @@ function AmplifiersTab() {
       </FormModal>
 
       <div className="hidden md:block rounded-lg overflow-hidden" style={{ border: "1px solid hsl(var(--foreground)/0.08)" }}>
-        <table className="w-full text-[12px]" style={{ borderCollapse: "collapse" }}>
+        <Table layout="embedded" density="dense">
           <thead>
             <tr style={{ background: "hsl(var(--muted))" }}>
               <Th>Model</Th>
@@ -804,7 +804,7 @@ function AmplifiersTab() {
               />
             ))}
           </tbody>
-        </table>
+        </Table>
         {filtered.length === 0 && (
           <div className="text-center py-8 text-[13px]" style={{ color: "hsl(var(--muted-foreground)/0.85)" }}>
             {search.trim() ? 'No matching amplifiers.' : 'No amplifiers in the catalog yet.'}

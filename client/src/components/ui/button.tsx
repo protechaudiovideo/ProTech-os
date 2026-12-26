@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import { cn } from '@/lib/utils';
+import { actionSurfaceClass, type ActionSurface } from './action-surface';
 import { cva, type VariantProps } from 'class-variance-authority';
 
 const buttonVariants = cva(
@@ -29,8 +30,18 @@ const buttonVariants = cva(
         // focus and touch behavior without reserving space for a filled button.
         inline: 'min-w-0 whitespace-normal p-0 [overflow-wrap:anywhere]',
         lg: 'min-h-control-prominent px-4',
+        // Existing action rows line up with fixed row links, including on coarse pointers.
+        row: 'min-h-control-row! px-3 whitespace-normal [overflow-wrap:anywhere]',
         action: 'min-h-control-action whitespace-normal px-4 py-2 [overflow-wrap:anywhere]',
-        icon: 'h-control-standard w-control-standard',
+        icon: 'h-control-standard w-control-standard shrink-0',
+      },
+      // Tight groups keep the same height and type scale as their peers.
+      inset: { compact: 'px-2' },
+      // Label emphasis on ghost actions is independent of the button surface.
+      tone: {
+        muted: 'text-ink-muted',
+        brand: 'text-brand',
+        destructive: 'text-destructive',
       },
     },
     defaultVariants: {
@@ -39,6 +50,18 @@ const buttonVariants = cva(
     },
   },
 );
+
+// Keep either axis from collapsing when the sibling is a long name or a search field.
+// Responsive actions keep their label and the responsive rule in clear-control.css.
+const iconBox = {
+  sm: 'size-control-compact',
+  default: 'size-control-standard',
+  icon: 'size-control-standard',
+  lg: 'size-control-prominent',
+  row: 'size-control-row',
+  action: 'size-control-action',
+  inline: undefined,
+} satisfies Record<NonNullable<VariantProps<typeof buttonVariants>['size']>, string | undefined>;
 
 // WebKit can skip implicit button stops when tabbing through a modal. Keep
 // the surrounding app on the user's system defaults and preserve roving tabIndex.
@@ -54,17 +77,27 @@ export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean;
+  /** Structural controls inherit their host's geometry instead of a standalone button shape. */
+  surface?: ActionSurface;
   /** Use a square when the action shows only its icon. Labels retain their natural width. */
   iconOnly?: 'always' | 'below-sm';
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, iconOnly, asChild = false, children, ...props }, ref) => {
+  ({ className, variant, size, inset, tone, iconOnly, surface, asChild = false, children, ...props }, ref) => {
     const tabIndex = useDialogTabIndex(asChild);
     const Comp = asChild ? Slot : 'button';
+    if (surface) {
+      return (
+        <Comp ref={ref} tabIndex={tabIndex} data-action-surface={surface}
+          className={cn(actionSurfaceClass(surface), className)} {...props}>
+          {children}
+        </Comp>
+      );
+    }
     return (
       <Comp ref={ref} data-icon-layout={iconOnly ?? (size === 'icon' ? 'icon' : undefined)} tabIndex={tabIndex} data-clear-control={variant ?? 'default'}
-        className={cn(buttonVariants({ variant, size }), className)} {...props}>
+        className={cn(buttonVariants({ variant, size, inset, tone }), iconOnly === 'always' && iconBox[size ?? 'default'], className)} {...props}>
         {children}
       </Comp>
     );

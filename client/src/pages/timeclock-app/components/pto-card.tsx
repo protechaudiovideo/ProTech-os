@@ -123,7 +123,7 @@ function RequestDays({ today, balances, records, pending, onSubmit, error }: {
       {dates.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {dates.map(key => (
-            <Button type="button" size="sm" variant="secondary" className="px-2.5 [&_svg]:size-3.5"
+            <Button type="button" size="sm" variant="secondary" className="px-2.5"
               key={key} disabled={pending} aria-label={`Remove ${ptoDate(key)}`} onClick={() => setDates(dates.filter(k => k !== key))}>
               {format(parseISO(key), "EEE, MMM d")} <X className="size-3.5" />
             </Button>
@@ -140,7 +140,7 @@ function RequestDays({ today, balances, records, pending, onSubmit, error }: {
         Please talk to Ben after submitting. Your days are reserved now and paid once approved.
       </p>
       {(invalid || error) && <p role="alert" className="text-sm text-destructive">{invalid ? "Your availability changed. Check the selected dates." : error}</p>}
-      <Button type="submit" className="min-h-11" data-testid="button-submit-leave" disabled={pending || !dates.length || invalid}>
+      <Button type="submit" data-testid="button-submit-leave" disabled={pending || !dates.length || invalid}>
         {pending ? "Sending…" : dates.length ? `Request ${dayCount(dates.length * LEAVE_DAY_MINUTES)}` : "Select PTO days"}
       </Button>
     </form>
@@ -199,15 +199,15 @@ export function PtoDialog({ userId, canRequestLeave = false, isAdmin = false, op
             {canRequestLeave && (
               <div className="grid gap-2">
                 <div className="grid grid-cols-2 gap-2">
-                  <Button className="min-h-11 px-1 text-[13px]" data-testid="button-request-pto" onClick={() => changeView("pto")}>Request PTO</Button>
-                  <Button className="min-h-11 px-1 text-[13px]" variant="secondary" data-testid="button-sick-today" disabled={!canReport}
+                  <Button className="px-1" data-testid="button-request-pto" onClick={() => changeView("pto")}>Request PTO</Button>
+                  <Button className="px-1" variant="secondary" data-testid="button-sick-today" disabled={!canReport}
                     onClick={() => changeView("sick")}>Sick today</Button>
                 </div>
                 {booked ? <p className="text-xs text-ink-muted">{leaveLabel(booked.leaveType)} is {booked.status} for today.</p> :
                   !canReport && <p className="text-xs text-ink-muted">No full sick days left. Contact Ben if you’re sick today.</p>}
               </div>
             )}
-            {isAdmin && <Button variant="secondary" asChild className="min-h-11">
+            {isAdmin && <Button variant="secondary" asChild>
               <Link href="/settings?section=leave">Manage team leave in Settings</Link>
             </Button>}
             {upcoming.length > 0 && <LeaveList title="Upcoming" records={upcoming} />}
@@ -239,13 +239,13 @@ export function PtoDialog({ userId, canRequestLeave = false, isAdmin = false, op
                 </div>
                 <p className="text-sm leading-5">This goes straight to your timesheet and Ben’s Time Clock calendar. It counts as a full sick day even if you come in later.</p>
                 {request.isError && <p role="alert" className="text-sm text-destructive">{request.error.message}</p>}
-                <Button className="min-h-11" disabled={request.isPending || !canReport} data-testid="button-confirm-sick"
+                <Button disabled={request.isPending || !canReport} data-testid="button-confirm-sick"
                   onClick={() => request.mutate({ leaveType: "sick", date: today }, {
                     onSuccess: () => changeView("overview", "Sick day recorded. Your timesheet includes 8 paid hours for today."),
                   })}>{request.isPending ? "Recording…" : "Confirm sick day"}</Button>
               </>
             )}
-            <Button size="sm" variant="ghost" className="-mt-2 min-h-10" disabled={request.isPending} onClick={() => changeView("overview")}>Back to balances</Button>
+            <Button variant="ghost" className="-mt-2" disabled={request.isPending} onClick={() => changeView("overview")}>Back to balances</Button>
           </>
         )}
         {!current.isError && view !== "sick" && next.isError && <div role="alert" className="text-xs text-ink-muted">

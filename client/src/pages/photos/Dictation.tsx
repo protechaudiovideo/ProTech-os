@@ -1,3 +1,4 @@
+import { Button } from '@/components/ui/button';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Mic, Square } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -64,12 +65,12 @@ export function Dictation({ value, onChange, maxLength, onListeningChange, onSta
   const label = listening ? 'Stop dictation' : 'Start dictation';
   return (
     <>
-      <button type="button" tabIndex={0} aria-label={label} aria-pressed={listening} title={label} disabled={disabled && !listening}
+      <Button surface="media-tool" type="button" tabIndex={0} aria-label={label} aria-pressed={listening} title={label} disabled={disabled && !listening}
         data-testid="camera-microphone" onClick={toggle}
-        className={cn('inline-flex size-10 shrink-0 items-center justify-center rounded-full text-white disabled:opacity-40',
+        className={cn('text-white disabled:opacity-40',
           listening ? 'bg-red-600' : 'bg-white/10 hover:bg-white/20')}>
         {listening ? <Square className="size-4 fill-current" /> : <Mic className="size-5" />}
-      </button>
+      </Button>
       {!onStatus && message && <span role="status" className="text-xs text-white/90">{message}</span>}
     </>
   );

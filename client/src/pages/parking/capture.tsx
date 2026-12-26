@@ -1,5 +1,5 @@
+import { ChoiceField } from '@/components/ui/choice-field';
 import { FieldStack } from '@/components/ui/field-stack';
-import { nativeSelectClass } from '@/components/ui/kit-styles';
 import { Label } from '@/components/ui/label';
 // "Parking ticket" (PKT-001..PKT-004): phone first. Take a photo of the ticket (and the back if it has one), pick the
 // vehicle (the short list, or type one; the last one is remembered) and, if you like, the job you were at. The photos
@@ -18,7 +18,6 @@ import { prepareTicketPhotos, uploadTicket, UploadFailed } from './prepare';
 
 const LAST_VEHICLE = 'parking:lastVehicle';
 const OTHER = '__other__';
-const field = nativeSelectClass + ' w-full';
 
 interface PickJob { id: string; name: string; number: string | null; customerName: string | null; today: boolean }
 
@@ -76,8 +75,8 @@ export function CapturePage() {
     <div className="mx-auto max-w-xl">
       <ParkingTabs />
       <PageHeader title="Parking ticket" description="Take a photo of the ticket, then enter the details for review." />
-      <input ref={camera} type="file" accept="image/*" capture="environment" className="hidden" onChange={add} data-testid="input-ticket-camera" />
-      <input ref={library} type="file" accept="image/*" multiple className="hidden" onChange={add} data-testid="input-ticket-library" />
+      <Input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={add} data-testid="input-ticket-camera" />
+      <Input ref={library} type="file" accept="image/*" multiple hidden onChange={add} data-testid="input-ticket-library" />
       <div className="space-y-4">
         <div className="space-y-3 rounded-xl bg-surface p-4 ring-1 ring-line/70">
             {files.length > 0 && (
@@ -87,7 +86,7 @@ export function CapturePage() {
                     <img src={u} alt={i === 0 ? 'Ticket (front)' : `Ticket photo ${i + 1}`} className="aspect-[3/4] w-full object-cover" />
                     <span className="absolute left-1 top-1 rounded bg-background/80 px-1.5 text-xs">{i === 0 ? 'Front' : i === 1 ? 'Back' : `Photo ${i + 1}`}</span>
                     <Button
-                      type="button" size="icon" variant="secondary" className="absolute right-1 top-1 size-8" aria-label="Remove this photo" disabled={state.busy}
+                      type="button" size="sm" variant="secondary" iconOnly="always" className="absolute right-1 top-1" aria-label="Remove this photo" disabled={state.busy}
                       onClick={() => { clientId.current = crypto.randomUUID(); setFiles((cur) => cur.filter((_, j) => j !== i)); }} data-testid={`button-remove-photo-${i}`}
                     ><X /></Button>
                   </div>
@@ -96,12 +95,12 @@ export function CapturePage() {
             )}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {files.length < TICKET_MAX_IMAGES && (
-                <Button type="button" className="h-11" onClick={() => camera.current?.click()} disabled={state.busy} data-testid="button-ticket-camera">
+                <Button type="button" size="row" onClick={() => camera.current?.click()} disabled={state.busy} data-testid="button-ticket-camera">
                   <Camera /> {files.length ? 'Add the back' : 'Take a photo'}
                 </Button>
               )}
               {files.length < TICKET_MAX_IMAGES && (
-                <Button type="button" variant="outline" className="h-11" onClick={() => library.current?.click()} disabled={state.busy} data-testid="button-ticket-library">
+                <Button type="button" variant="outline" size="row" onClick={() => library.current?.click()} disabled={state.busy} data-testid="button-ticket-library">
                   <ImagePlus /> From library
                 </Button>
               )}
@@ -113,11 +112,11 @@ export function CapturePage() {
             <FieldStack>
               <Label htmlFor={settings?.vehicles.length ? 'ticket-vehicle-select' : 'ticket-vehicle'}>Vehicle</Label>
               {settings?.vehicles.length ? (
-                <select id="ticket-vehicle-select" value={vehicleChoice ?? ''} onChange={(e) => setVehicleChoice(e.target.value)} className={field} data-testid="select-ticket-vehicle">
+                <ChoiceField id="ticket-vehicle-select" value={vehicleChoice ?? ''} onChange={(e) => setVehicleChoice(e.target.value)} className="w-full" data-testid="select-ticket-vehicle">
                   <option value="">Choose the vehicle</option>
                   {settings.vehicles.map((v) => <option key={v} value={v}>{v}</option>)}
                   <option value={OTHER}>Another vehicle…</option>
-                </select>
+                </ChoiceField>
               ) : null}
               {(!settings?.vehicles.length || vehicleChoice === OTHER) && (
                 <Input id="ticket-vehicle" value={vehicleText} onChange={(e) => setVehicleText(e.target.value)} placeholder="Which van or car?" maxLength={80} aria-label={settings?.vehicles.length ? 'Another vehicle' : 'Vehicle'} data-testid="input-ticket-vehicle" />
@@ -125,11 +124,11 @@ export function CapturePage() {
             </FieldStack>
             <FieldStack>
               <Label htmlFor="ticket-job">Job you were at <span className="font-normal text-muted-foreground">(optional)</span></Label>
-              <select id="ticket-job" value={jobId} onChange={(e) => setJobId(e.target.value)} className={field} data-testid="select-ticket-job">
+              <ChoiceField id="ticket-job" value={jobId} onChange={(e) => setJobId(e.target.value)} className="w-full" data-testid="select-ticket-job">
                 <option value="">No job</option>
                 {jobs?.jobs.map((j) => <option key={j.id} value={j.id}>{j.today ? '★ ' : ''}{j.name}{j.customerName ? ` · ${j.customerName}` : ''}</option>)}
                 {jobId && !jobs?.jobs.some((j) => j.id === jobId) && <option value={jobId}>This job</option>}
-              </select>
+              </ChoiceField>
             </FieldStack>
         </div>
 
@@ -140,7 +139,7 @@ export function CapturePage() {
           </div>
         )}
         <p className="text-xs text-muted-foreground">Ben reviews tickets that need approval. Saving a photo does not approve a payment.</p>
-        <Button className="h-11 w-full" disabled={!files.length || state.busy} onClick={send} data-testid="button-save-ticket">
+        <Button size="row" className="w-full" disabled={!files.length || state.busy} onClick={send} data-testid="button-save-ticket">
           {state.busy ? <><Loader2 className="animate-spin" /> {state.step}</> : state.error ? <><RotateCcw /> Try again</> : 'Save and read the ticket'}
         </Button>
       </div>

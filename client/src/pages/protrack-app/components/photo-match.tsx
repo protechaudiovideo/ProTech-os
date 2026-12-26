@@ -110,7 +110,7 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
           <div className="relative shrink-0">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" aria-label="Search packages" placeholder="Search packages"
-              className="h-10 pl-9 text-base" value={search} disabled={link.isPending}
+              leadingIconInset className="h-10 text-base" value={search} disabled={link.isPending}
               onChange={event => {
                 setSearch(event.target.value);
                 setSelectedId(null);
@@ -132,8 +132,8 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
                 {choices.length ? "No matches. Try another name or number." : "No packages available."}
               </p>
             ) : results.map(({ pkg, title, info }) => (
-              <button type="button" key={pkg.id} aria-pressed={selectedId === pkg.id}
-                className="flex w-full items-center gap-3 border-b border-border px-3 py-2.5 text-left last:border-b-0 hover:bg-muted aria-pressed:bg-primary/10"
+              <Button surface="row" type="button" key={pkg.id} aria-pressed={selectedId === pkg.id}
+                className="gap-3 border-b border-border px-3 py-2.5 last:border-b-0 hover:bg-muted aria-pressed:bg-primary/10"
                 onClick={() => { setSelectedId(pkg.id); link.reset(); }} disabled={link.isPending}
                 data-testid={`photo-match-package-${pkg.id}`}>
                 <span className="min-w-0 flex-1">
@@ -145,12 +145,12 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
                 {selectedId === pkg.id
                   ? <CheckCircle2 aria-hidden className="size-5 shrink-0 text-primary" />
                   : <Circle aria-hidden className="size-5 shrink-0 text-muted-foreground/60" />}
-              </button>
+              </Button>
             ))}
           </div>
           {link.isError && <p role="alert" className="text-sm text-destructive">Couldn’t link this photo. Try again or keep it unlinked.</p>}
           <div className="flex shrink-0 items-center justify-end gap-2">
-            <Button variant="ghost" className="px-2" disabled={link.isPending} onClick={onClose} data-testid="button-keep-unlinked">
+            <Button variant="ghost" inset="compact" disabled={link.isPending} onClick={onClose} data-testid="button-keep-unlinked">
               Keep unlinked
             </Button>
             <Button disabled={!selected || isError || link.isPending} onClick={() => selected && link.mutate(selected.pkg.id)}

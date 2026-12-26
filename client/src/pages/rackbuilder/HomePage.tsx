@@ -53,7 +53,7 @@ export default function HomePage() {
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" className="min-w-0 pl-9" aria-label="Search racks" data-testid="input-rack-search" />
+            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" leadingIconInset className="min-w-0" aria-label="Search racks" data-testid="input-rack-search" />
           </div>
         }
         action={canEdit && <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button>}
@@ -74,7 +74,7 @@ export default function HomePage() {
                 <Link href={`/jobs/${job.id}`} className="text-[14px] font-semibold leading-[19px] text-ink hover:underline" data-testid={`link-job-${job.id}`}>{job.name}</Link>
                 <p className="text-xs text-ink-muted">{[job.customerName, job.number, job.address].filter(Boolean).join(' · ')}</p>
               </div>
-              <Button variant="ghost" size="sm" className="-mr-2 -mt-1 shrink-0 px-2 text-brand" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>
+              <Button variant="ghost" size="sm" inset="compact" tone="brand" className="-mr-2 -mt-1 shrink-0" onClick={() => navigate(`/jobs/${job.id}`)}>Open job</Button>
             </div>
             <div className={groupedRows}>{racks.map((r) => <RackRow key={r.id} rack={r} />)}</div>
           </section>
@@ -92,7 +92,7 @@ export default function HomePage() {
                       <p className="text-xs text-ink-muted">{[project.clientName, project.dtoolsProjectNumber, project.jobAddress].filter(Boolean).join(' · ')}</p>
                     </div>
                     {canEdit && (
-                      <Button variant="ghost" size="sm" className="-mr-2 -mt-1 shrink-0 px-2 text-brand" onClick={() => setPicking({ mode: 'link', projectId: project.id, name: project.name })} data-testid={`button-link-${project.id}`}>
+                      <Button variant="ghost" size="sm" inset="compact" tone="brand" className="-mr-2 -mt-1 shrink-0" onClick={() => setPicking({ mode: 'link', projectId: project.id, name: project.name })} data-testid={`button-link-${project.id}`}>
                         <Link2 /> Link to job
                       </Button>
                     )}

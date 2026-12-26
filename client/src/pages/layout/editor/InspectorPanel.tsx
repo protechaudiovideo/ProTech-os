@@ -27,7 +27,6 @@ const CABLE_COLORS = [
 ] as const;
 const field = 'mb-3';
 const fieldLabel = 'mb-1 block text-small text-ink-muted';
-const range = 'h-6 w-full accent-[hsl(var(--brand))]';
 
 export default function InspectorPanel({ className, palette = true, onGenerate }: { onGenerate?: () => void; className?: string; palette?: boolean }) {
   return (
@@ -109,7 +108,7 @@ export function Inspector() {
     return (
       <Section title="Legend and title block" testId="inspector-legend">
         <Label className={fieldLabel}>Size</Label>
-        <input type="range" min={0.4} max={2.5} step={0.05} className={range} value={floor.legend.scale} aria-label="Legend size"
+        <Input type="range" min={0.4} max={2.5} step={0.05} value={floor.legend.scale} aria-label="Legend size"
           onPointerDown={() => ed.snapshot()} onChange={(e) => ed.mutate((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.scale = Number(e.target.value); })} />
         <p className="mt-2 text-small text-ink-muted">Drag the legend on the plan to move it. Counts update by themselves.</p>
         <Button size="sm" variant="outline" className="mt-2" onClick={() => ed.change((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.visible = false; })} data-testid="button-hide-legend">
@@ -160,7 +159,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
       {head}
       <div className={field}>
         <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Size</span><span className="tabular-nums">{Math.round(avgSize * 100)}%</span></div>
-        <input type="range" min={0.2} max={6} step={0.05} className={range} value={avgSize} aria-label="Device size" data-testid="range-device-size"
+        <Input type="range" min={0.2} max={6} step={0.05} value={avgSize} aria-label="Device size" data-testid="range-device-size"
           onPointerDown={() => ed.snapshot()} onChange={(e) => { const v = Number(e.target.value); upd((d) => { d.size = v; }, false); }} />
         <div className="mt-1 grid grid-cols-4 gap-1">
           {[0.75, 1, 1.5, 2].map((v) => (
@@ -174,7 +173,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <div className="flex gap-1">
           <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 270) % 360; })} aria-label="Rotate left 90°" data-testid="button-rotate-left"><RotateCcw /> 90°</Button>
           <Button size="sm" variant="outline" className="flex-1" onClick={() => upd((d) => { d.rot = (d.rot + 90) % 360; })} aria-label="Rotate right 90°" data-testid="button-rotate-right"><RotateCw /> 90°</Button>
-          <Input className="h-8 w-16 px-2" type="number" inputMode="numeric" aria-label="Rotation in degrees" value={devices.length === 1 ? Math.round(first.rot) : ''} placeholder="°"
+          <Input density="compact" className="w-16 px-2" type="number" inputMode="numeric" aria-label="Rotation in degrees" value={devices.length === 1 ? Math.round(first.rot) : ''} placeholder="°"
             onChange={(e) => { const v = Number(e.target.value); if (e.target.value !== '' && !Number.isNaN(v)) upd((d) => { d.rot = ((v % 360) + 360) % 360; }); }} />
         </div>
       </div>
@@ -272,7 +271,7 @@ function PlanSettings() {
       {!readOnly && (
         <div className={field}>
           <div className="mb-1 flex justify-between text-small text-ink-muted"><span>Icon size, whole plan</span><span className="tabular-nums">{Math.round(doc.iconScale * 100)}%</span></div>
-          <input type="range" min={0.3} max={3} step={0.05} className={range} value={doc.iconScale} aria-label="Icon size for the whole plan" data-testid="range-icon-scale"
+          <Input type="range" min={0.3} max={3} step={0.05} value={doc.iconScale} aria-label="Icon size for the whole plan" data-testid="range-icon-scale"
             onPointerDown={() => ed.snapshot()} onChange={(e) => ed.mutate((p) => { p.iconScale = Number(e.target.value); })} />
         </div>
       )}
@@ -323,16 +322,16 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
         const setCategoryClosed = q ? setSearchClosed : setClosed;
         return (
           <div key={cat} className="mb-1">
-            <button type="button" className="flex min-h-8 w-full items-center gap-1 text-left text-small font-semibold text-ink-muted"
+            <Button surface="row" type="button" className="min-h-control-compact gap-1 text-small font-semibold text-ink-muted"
               aria-expanded={!isClosed} onClick={() => setCategoryClosed((prev) => ({ ...prev, [cat]: !prev[cat] }))}>
               {isClosed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />} {cat}
-            </button>
+            </Button>
             {!isClosed && (
               <div className="grid grid-cols-1 gap-0.5">
                 {items.map((d) => {
                   const active = tool.kind === 'place' && tool.type === d.type;
                   return (
-                    <button key={d.type} type="button" draggable={!!floorId && !onPicked} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
+                    <Button surface="cell" key={d.type} type="button" draggable={!!floorId && !onPicked} disabled={!floorId} data-testid={`palette-${d.type}`} aria-pressed={active}
                       onDragStart={(e) => e.dataTransfer.setData('text/x-device-type', d.type)}
                       onClick={() => { ed.setTool(active ? { kind: 'select' } : { kind: 'place', type: d.type }); if (!active) onPicked?.(); }}
                       className={cn('flex min-w-0 items-center gap-2.5 rounded-lg px-2 py-1 text-left text-[14px] disabled:opacity-40',
@@ -340,7 +339,7 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
                         active ? 'bg-brand-soft font-semibold text-brand-ink' : 'hover:bg-surface-sunk/70')}>
                       <IconPreview def={d} size={22} />
                       <span className="min-w-0 flex-1">{d.name}</span>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>

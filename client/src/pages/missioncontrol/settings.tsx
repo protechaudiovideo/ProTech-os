@@ -67,7 +67,7 @@ export default function MissionControlSettings() {
               {(d.status === 'active' || d.status === 'waiting') && (
                 <details className="shrink-0">
                   <summary className="cursor-pointer rounded-lg bg-muted px-3 py-3 text-sm font-medium" aria-label={'Screen actions for ' + d.name} data-testid="screen-actions">Actions</summary>
-                  <Button variant="outline" size="sm" className="mt-2 min-h-10 text-destructive" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
+                  <Button variant="outline" className="mt-2 text-destructive" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
                 </details>
               )}
             </li>

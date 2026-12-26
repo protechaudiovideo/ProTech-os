@@ -1,6 +1,7 @@
 // Shared bits of the Onboarding screens (docs/features/onboarding.md): the section tabs (ModuleTabs, which feed the
 // floating navigation on phones), who may do what, rows whose names wrap instead of being cut off, status badges and a
 // small, safe Markdown renderer for lesson text (React elements only: no HTML from content is ever injected).
+import { Button } from '@/components/ui/button';
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
@@ -79,7 +80,7 @@ export function Row({ title, meta, icon: Icon, tone = 'neutral', end, badge, hre
   );
   const cls = cn('flex min-h-11 w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left text-inherit no-underline', (href || onClick) && 'cursor-pointer hover:bg-surface-sunk/60 active:bg-surface-sunk');
   if (href) return <li><Link href={href} className={cls} data-testid={testId}>{body}</Link></li>;
-  if (onClick) return <li><button type="button" className={cls} onClick={onClick} data-testid={testId}>{body}</button></li>;
+  if (onClick) return <li><Button surface="row" type="button" className={cls} onClick={onClick} data-testid={testId}>{body}</Button></li>;
   return <li><div className={cls} data-testid={testId}>{body}</div></li>;
 }
 

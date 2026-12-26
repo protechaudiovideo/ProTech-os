@@ -210,7 +210,7 @@ function SiteCard({ site, refreshing, canManage, canRefresh, onRunNow, flash }: 
             </Button>
           </Link>
           {ledger ? <LedgerActions canSync={!!user?.isAdmin} canRefresh={canManage} busy={busy} /> : canManage && (
-            <Button variant="ghost" size="sm" className="px-2 text-brand" onClick={onRunNow} disabled={busy || site.paying} data-testid={`button-run-now-${site.id}`}>
+            <Button variant="ghost" size="sm" inset="compact" tone="brand" onClick={onRunNow} disabled={busy || site.paying} data-testid={`button-run-now-${site.id}`}>
               <Play />
               Run now
             </Button>

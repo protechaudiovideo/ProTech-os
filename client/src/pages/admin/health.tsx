@@ -268,7 +268,7 @@ export function IntegrationHealthPage() {
     <div className="mx-auto max-w-3xl space-y-3 pb-6" data-testid="integration-health">
       <PageHeader title="Integration Health"
         description={<span role="status">{data ? data.environment+' · '+(query.isError?'Last known status ':'Checked ')+stamp(data.checkedAt) : query.isLoading?'Checking services…':'Status unavailable'}</span>}
-        actions={<Button variant="ghost" size="icon" aria-label="Refresh health" className="size-8" disabled={query.isFetching} onClick={()=>query.refetch()}>
+        actions={<Button variant="ghost" size="sm" aria-label="Refresh health" iconOnly="always" disabled={query.isFetching} onClick={()=>query.refetch()}>
           <RefreshCw className={cn('size-4',query.isFetching&&'motion-safe:animate-spin')}/>
         </Button>}
       />
@@ -298,7 +298,7 @@ export function IntegrationHealthPage() {
           search={
             <div className="relative flex min-w-0 flex-1 items-center">
               <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-              <Input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} className="min-w-0 pl-9" value={search} onChange={e=>setSearch(e.target.value)} />
+              <Input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} leadingIconInset className="min-w-0" value={search} onChange={e=>setSearch(e.target.value)} />
             </div>
           }
         />

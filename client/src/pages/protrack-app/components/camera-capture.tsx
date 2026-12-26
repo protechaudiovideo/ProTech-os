@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { useRef, useState, useEffect } from "react";
 import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -187,23 +188,23 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
   return (
     <>
       {/* Camera input - opens camera on mobile */}
-      <input
+      <Input
         ref={fileInputRef}
         type="file"
         accept="image/*"
         capture="environment"
         onChange={handleFileChange}
-        className="hidden"
+        hidden
         data-testid="input-camera-file"
       />
       
       {/* Gallery input - opens photo picker without camera (specific types to skip iOS camera prompt) */}
-      <input
+      <Input
         ref={galleryInputRef}
         type="file"
         accept=".jpg,.jpeg,.png,.gif,.webp,.heic,.heif"
         onChange={handleFileChange}
-        className="hidden"
+        hidden
         data-testid="input-gallery-file"
       />
       
