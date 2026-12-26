@@ -48,7 +48,14 @@ function role(l: DraftLine) {
   if (/parts (?:&|and) materials/i.test(name + ' ' + sku)) return 'supplies';
   if (/\b(?:HDMI|HDBaseT)\b/i.test(name) && /\b(?:extender|transmitter|balun|HDBaseT)\b/i.test(name)) return 'extender';
   if (/\bHDMI\b/i.test(name) && /\b(?:cable|lead|cord)\b/i.test(name)) return 'hdmi';
-  if (bulkWire(l) || /^wire & cable/i.test(category)) return 'wire';
+  if (bulkWire(l)) return 'wire';
+  if (
+    /\b(?:RCA|XLR)\b/i.test(name) &&
+    /\b(?:cable|lead|cord)\b/i.test(name) &&
+    !/\b(?:adapter|extender|tester|converter)\b/i.test(name)
+  )
+    return 'audioLead';
+  if (/^wire & cable/i.test(category)) return 'wire';
   if (/\b(?:patch panel rack|vertical patch panel)\b/i.test(name)) return 'wallRack';
   if (/\bpatch panel\b/i.test(name)) return 'patch';
   if (/\b(?:jack|keystone|RJ45|patch (?:cord|cable)|wall plate|brush plate|blank cover)s?\b/i.test(name))
@@ -72,6 +79,27 @@ function role(l: DraftLine) {
     return 'accessory';
   if (/\b(?:doorbell|G[4-9] (?:Pro )?Entry)\b/i.test(name)) return 'bell';
   if (/\b(?:network video recorder|NVR|UNVR)\b/i.test(name + ' ' + sku)) return 'recorder';
+  if (
+    /\b(?:wireless presentation system|clickshare c-\d+)\b/i.test(name) &&
+    !/\b(?:buttons?|kit|remote|tray|holder|power supply)\b/i.test(name)
+  )
+    return 'presentation';
+  if (
+    /\bwireless\b/i.test(name) &&
+    /\bsystem\b/i.test(name) &&
+    !/\b(?:spare|replacement|standalone|charging|accessory|headphones?|intercom|gaming|receiver only|transmitter only|case|earpads?)\b/i.test(
+      name,
+    ) &&
+    /\b(?:microphones?|mic|shure|sennheiser)\b/i.test(name + ' ' + category)
+  ) {
+    if (/\bheadset\b/i.test(name)) return 'headsetKit';
+    if (/\bhandheld\b/i.test(name)) return 'handheldKit';
+  }
+  if (
+    /\bheadset (?:microphone|mic)\b/i.test(name) &&
+    !/\b(?:wireless system|system|kit|pack|receiver|transmitter)\b/i.test(name)
+  )
+    return 'headsetMic';
   if (/\b(?:conference|conferencing)\b/i.test(name)) return 'conference';
   if (/\b(?:golf|sports?) simulator (?:PC|computer)\b/i.test(name)) return 'simulatorPC';
   if (
@@ -556,6 +584,36 @@ function roomWork(room: string, rows: Work[], all: Work[], add: Section, service
   if (has('simulatorPC'))
     write('We’ll set up the simulator computer and check the display, controls and tracking connections with you.');
   if (has('conference')) write('We’ll set up the conference equipment and test it on a call.');
+  if (has('headsetKit', 'handheldKit')) {
+    const units = sum(select('headsetKit', 'handheldKit'));
+    write(
+      'We’ll set up ' +
+        list([
+          ...(has('headsetKit') ? [equipment(select('headsetKit'), 'wireless headset system')] : []),
+          ...(has('handheldKit') ? [equipment(select('handheldKit'), 'wireless handheld system')] : []),
+        ]) +
+        '.',
+    );
+    write(
+      units > 1
+        ? 'We’ll confirm suitable frequencies, set levels and walk the space with the microphones in use together to check for dropouts and feedback.'
+        : 'We’ll confirm a suitable frequency, set the level and check speech throughout the space.',
+    );
+  }
+  if (has('headsetMic'))
+    write(
+      'We’ll check the fit and connector of ' +
+        equipment(select('headsetMic'), 'headset microphone') +
+        ' against the transmitter before use.',
+    );
+  if (has('presentation'))
+    write(
+      'We’ll connect ' +
+        equipment(select('presentation'), 'wireless presentation system') +
+        ' to the video setup and test screen sharing from a laptop.',
+    );
+  if (has('audioLead') && !has('headsetKit', 'handheldKit', 'port'))
+    write('We’ll fit the listed audio leads and test the signal at both ends.');
   if (has('other')) write('We’ll confirm placement and check the connections on the other equipment listed here.');
 }
 
@@ -574,6 +632,10 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
   }
   const displays = select('tv');
   const bars = select('bar');
+  if (select('headsetKit', 'handheldKit').length)
+    topic('Wireless Microphones', 'make speech easier to follow throughout the room', 'adjust microphone levels');
+  if (select('presentation').length)
+    topic('Wireless Presentation', 'let presenters share from a laptop', 'switch between sources');
   if (displays.length) {
     const locations = rooms(displays);
     const swivel = select('mount').find(
@@ -883,6 +945,96 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
       'Testing and Handover',
       'Starting with everything off, we’ll try the power and volume controls on the Apple remote.',
     );
+  if (has('headsetKit', 'handheldKit')) {
+    if (
+      match(select('audioLead'), /\bXLR\b/i) &&
+      accepted(
+        /\bwe'll use (?:the |these )?(?:two |both )?(?:free |available )?xlr inputs?\b/,
+        /\b(?:no|skip|don't use|avoid) (?:the )?xlr\b/,
+      )
+    )
+      add(
+        'Microphone Setup',
+        'We’ll connect the receivers to the available mixer inputs and identify each channel so you can adjust them separately.',
+      );
+    if (
+      sum(select('headsetKit')) === 1 &&
+      has('headsetMic') &&
+      /\b(?:belt transmitter|transmitter on (?:your|the) belt|body ?pack)\b/i.test(transcript) &&
+      accepted(
+        /\b(?:one for each|one person per|one at a time|one instructor at a time|swap (?:the |our )?headsets)\b/,
+        /\b(?:simultaneous headsets|two headsets at once|no sharing|separate transmitters|skip the headsets|don't share)\b/,
+      )
+    )
+      add(
+        'Microphone Setup',
+        'We’ll check that each headset works with the same belt transmitter and show you how to change headsets between sessions.',
+      );
+    if (
+      accepted(
+        /\bkeep the (?:old |existing )?(?:wired|corded) (?:one|mic|microphone)\b.{0,60}\b(?:backup|spare|in case)\b/,
+        /\b(?:remove|discard|recycle) the (?:old |existing )?(?:wired|corded)\b/,
+      )
+    )
+      add('Testing and Handover', 'We’ll keep the wired microphone available as a backup.');
+  }
+  if (
+    has('presentation') &&
+    has('headsetKit', 'handheldKit') &&
+    accepted(
+      /\b(?:let|have) (?:her|him|the staff|them|me) (?:try|run|practice) (?:it|the system|the setup)\b/,
+      /\b(?:no practice|skip the training|no training)\b/,
+    )
+  )
+    add(
+      'Testing and Handover',
+      'Before we leave, you’ll get a chance to run through a presentation and try the microphones yourself.',
+    );
+  if (
+    has('presentation') &&
+    sum(select('presentation')) === 1 &&
+    has('hdmi') &&
+    /\b(?:overhead |existing )?camera (?:goes|stays|is) in (?:the )?(?:first|one|1)\b/i.test(transcript) &&
+    accepted(
+      /\b(?:change|replace|use)\b.{0,40}\b(?:number two|second input|input (?:2|two))\b/,
+      /\b(?:remove|disconnect|replace|skip|no)\b.{0,25}\bcamera\b|\b(?:skip|do not use|don't use) input (?:2|two)\b/,
+    )
+  ) {
+    add(
+      'Switching Sources',
+      'We’ll keep the camera on the first input and use the second for presentations. We’ll check the picture when you switch from slides to the camera and back.',
+    );
+  }
+  if (
+    has('port') &&
+    sum(select('port')) === 1 &&
+    !pendingAudio &&
+    /\bphono preamp\b/i.test(transcript) &&
+    /\breceiver\b/i.test(transcript) &&
+    select('audioLead').some(
+      (lead) => !lead.owned && lead.room === select('port')[0].room && /\bRCA\b/i.test(lead.line.name),
+    ) &&
+    accepted(
+      /\b(?:set|leave|keep)\b.{0,30}\boutput\b.{0,50}\bfixed (?:level|volume)\b/,
+      /\b(?:remove|skip|do not use|don't use|replace|without) (?:the )?(?:phono preamp|receiver|port)\b|\b(?:variable output|variable volume|don't set|instead of fixed)\b/,
+    )
+  ) {
+    add(
+      'Music Playback',
+      'We’ll check the new RCA lead, connect your phono preamp to the Sonos Port and feed the signal back to your receiver. We’ll check the input level before setting a fixed output so the receiver stays in charge of volume.',
+    );
+    if (
+      select('speaker').some((s) => s.room !== select('port')[0].room) &&
+      accepted(
+        /\b(?:play|listen)\b.{0,72}\b(?:doors open|both rooms)\b/,
+        /\b(?:one room only|no grouping|do not group|don't group)\b/,
+      )
+    )
+      add(
+        'Music Playback',
+        'We’ll play a record in both rooms to check timing, then show you how to listen separately.',
+      );
+  }
   if (has('camera')) {
     if (!has('recorder') && service('camera-training') && /\b(?:recorder|nvr|unvr)\b/i.test(transcript)) {
       add('Camera Views', 'We’ll check capacity on your existing recorder, connect the new cameras and test playback.');
@@ -1229,8 +1381,8 @@ function handoverDetails(rows: Work[], add: Section, service: Service, transcrip
   if (
     pairs.length === 1 &&
     agreed(
-      /\b(?:stereo pair|left and right channel)\b/,
-      /\b(?:no|skip|don't|do not|undo the)\s+(?:the |make a |create a )?(?:stereo )?pair\b/,
+      /\b(?:stereo pair|left and right channels?|set (?:those|them|these) up as left and right)\b/,
+      /\b(?:no|skip|don't|do not|undo the)\s+(?:the |make a |create a )?(?:stereo )?pair\b|\b(?:don't|do not) set (?:those|them|these) up as left and right\b|\bkeep (?:those|them|these) separate\b/,
     )
   )
     add(
@@ -1321,6 +1473,12 @@ export function installationScope(
   if (service('backup')) add('Existing System', 'We’ll back up the working project before editing it.');
   if (service('rack-map'))
     add('Existing System', 'We’ll trace the connections in use and leave you a map of the rack.');
+  if (choose(jobs, 'headsetKit', 'handheldKit').length) {
+    const check =
+      'Design review · Confirm the wireless microphone bands for this site, available inputs and time for setup, coverage testing and staff practice.';
+    if (!plan.openQuestions.includes(check)) plan.openQuestions.push(check);
+    plan.finished = false;
+  }
   const paid = tasks.filter((t) => !/held for/i.test(t.basis ?? ''));
   if (service('relocation'))
     add('Moving Your TV', 'We’ll disconnect and protect your existing TV before carrying it between floors.');

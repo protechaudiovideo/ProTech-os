@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftPlan } from '@shared/schema/consultations';
-import { applyPrewireScope } from '../../server/proposals/consultations/prewire-scope';
+import { applyPrewireScope, reconcileWiringScope } from '../../server/proposals/consultations/prewire-scope';
 
 function draft(): DraftPlan {
   return {
@@ -17,6 +17,23 @@ function draft(): DraftPlan {
 }
 
 const retrofit = { newRuns: true, cutsPossible: true };
+
+it('preserves the benefit of wireless presentation without overlooking a separate unpriced pull', () => {
+  const plan = draft();
+  const benefit = 'Present wirelessly without running a laptop cable across the room.';
+  plan.summary = benefit;
+  plan.scope = 'Show slides without having to pull a long presentation cable.';
+  const review = () => reconcileWiringScope(plan, undefined, false, (q) => plan.openQuestions.push(q));
+  review();
+  expect(plan.summary).toBe(benefit);
+  expect(plan.scope).toContain('Show slides');
+  expect(plan.openQuestions).toEqual([]);
+  plan.scope = 'Show slides without running a laptop cable and pull two new data cables.';
+  review();
+  expect(plan.summary).toBe(benefit);
+  expect(plan.scope).toBe('');
+  expect(plan.openQuestions).toEqual([expect.stringContaining('Reconcile unpriced wiring')]);
+});
 
 describe('prewire scope and client repairs', () => {
   it('discloses cuts and offers a separate estimate without adding labor or an internal question', () => {

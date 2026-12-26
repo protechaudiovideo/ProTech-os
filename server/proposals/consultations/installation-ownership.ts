@@ -195,6 +195,58 @@ export function contradictsPurchase(p: Product, sources: string[], room: string)
   return !!location && !fold(speech).includes(fold(room)) && !fold(room).includes(fold(location[1]));
 }
 
+// A matched stereo installation sometimes spans several turns. Only use this
+// path for one existing speaker and one independently verified sale. The
+// ownership, identified model, proposal and approval must refer to that pair.
+function ownedStereoMate(
+  p: DraftLine, sales: DraftLine[], evidence: { lineKey: string; quote: string }[], cite: number[], sentences: string[],
+) {
+  if (sales.length !== 1 || sales[0].quantity !== 1 || !sales[0].priceCents ||
+      !/\bspeakers?\b/i.test(p.category || '') || accessory.test(p.name) || /\bpair\b/i.test(p.name)) return;
+  const [model, finish, ...rest] = p.model.split('|').map(t => t.trim());
+  if (rest.length || !finish || !p.manufacturer || !/[a-z]/i.test(model) || !/\d/.test(model)) return;
+  const sale = evidence.find(e => e.lineKey === sales[0].key)?.quote;
+  if (!sale || owns.test(sale) || !/\banother\b/i.test(sale)) return;
+  const at = (n: number) => sentences[n - 1].replace(/’/g, "'");
+  const split = cite.find(n => sentences[n - 1].includes(sale) &&
+    /\b(?:put|place|use) yours\b[^.!?]{0,65}\b(?:get|add|buy|order) another one (?:just )?(?:like it|to match)\b/i.test(at(n)));
+  if (!split) return;
+  const identified = cite.find(n => {
+    if (n >= split || split - n > 3) return false;
+    const stated = /\b(?:(?:that|this|it)'s|(?:that|this|it) is) (?:an?|the) ([^.!?]+)[.!]?$/i.exec(at(n))?.[1];
+    return !!stated && [model, p.manufacturer + ' ' + model].some(m => fold(m) === fold(stated));
+  });
+  if (!identified) return;
+  const owned = cite.find(n => {
+    if (n >= identified || identified - n > 4 || accessory.test(at(n))) return false;
+    const subject = /\b(?:bought me|bought us|gave me|gave us|(?:i|we) (?:already )?(?:own|bought|have)) (?:an?|one(?: of (?:those|these|the))?) ([a-z0-9 -]{2,60}) speakers?\b/i.exec(at(n))?.[1];
+    return !!subject && boundary(subject, p.manufacturer) && boundary(subject, finish);
+  });
+  if (!owned) return;
+  const setup = cite.find(n => n > split && n - split <= 4 &&
+    /\bset (?:them|those|both) up as (?:left and right|a stereo pair)\b/i.test(at(n)));
+  if (!setup) return;
+  const approved = cite.find(n => n > setup && n - setup <= 4 &&
+    /(?:^|:\s*|\band\s+)(?:please |you can )?(?:do|install|pair|set up) both\b/i.test(at(n)) && !at(n).endsWith('?'));
+  if (!approved) return;
+  const destination = /\bboth(?: of them)? (?:in|for|into|at) (?:the )?([a-z][a-z ]*)/i.exec(at(approved))?.[1];
+  if (destination && !boundary(destination, sales[0].room)) return;
+  // An omitted turn can change the model, finish or decision. Keep all such
+  // cases for review, including a later withdrawal referring to the pair.
+  for (let n = owned; n <= sentences.length; n++) {
+    const t = at(n);
+    if (n <= approved) {
+      const colors = t.match(/\b(?:black|white|silver|graphite|walnut|oak)\b/gi) ?? [];
+      if (colors.some(c => fold(c) !== fold(finish)) || cancel.test(t) ||
+          (n !== identified && /\b[a-z]+[ -]?\d{2,}\w*\b/i.test(t) && !boundary(t, model)) ||
+          /\b(?:myself|ourselves|wish|actually|correction|nevermind|later)\b/i.test(t) ||
+          /\?|\b(?:not|no|instead|might|possibly|if|maybe|only|don't|didn't)\b/i.test(t)) return;
+    } else if (/\bleave (?:mine|ours|yours) (?:alone|untouched|in the box)\b/i.test(t) ||
+        ((cancel.test(t) || /\b(?:myself|ourselves|scratch|forget)\b/i.test(t)) && /\b(?:mine|ours|yours|speakers?|pair|both|them|those|it)\b/i.test(t))) return;
+  }
+  return sentences[owned - 1];
+}
+
 export function addClientInstallations(
   plan: DraftPlan,
   requested: Installation[],
@@ -280,12 +332,15 @@ export function addClientInstallations(
         (!s.endsWith('?') ||
           decided.slice(i + 1, i + 3).some((t) => /\b(?:yes|yeah|please|do it|go ahead|correct)\b/i.test(t))),
     );
+    const same = plan.lines.filter((l) => l.productId === p.productId && fold(l.room) === fold(item.room));
+    const approved = (own || move) && work;
+    const mate = count === 1 && !approved &&
+      ownedStereoMate(p, same.filter(l => !l.clientSupplied), evidence, cite, sentences);
     if (
       !unitsSupported ||
       !subject ||
       !matching ||
-      !(own || move) ||
-      !work ||
+      !(approved || mate) ||
       ambiguous ||
       !fold(item.room) ||
       !fold(text).includes(fold(item.room)) ||
@@ -295,7 +350,6 @@ export function addClientInstallations(
       check('Verify the exact equipment, quantity and approved work before adding time.');
       continue;
     }
-    const same = plan.lines.filter((l) => l.productId === p.productId && fold(l.room) === fold(item.room));
     if (same.some((l) => l.clientSupplied)) continue;
     if (same.length) {
       // A second, positively requested purchase may share a model with a
@@ -334,6 +388,6 @@ export function addClientInstallations(
       note: 'Client-supplied equipment. Installation and setup only.',
     });
     if (!plan.rooms.includes(item.room)) plan.rooms.push(item.room);
-    evidence.push({ lineKey: key, quote: subject });
+    evidence.push({ lineKey: key, quote: mate || subject });
   }
 }

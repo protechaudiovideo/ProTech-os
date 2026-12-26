@@ -117,6 +117,12 @@ export function reconcileWiringScope(
   // Future equipment can still carry a current promise to prewire for it.
   const promised = (s: string) => {
     const work = s
+      // "Without running a laptop cable" explains the benefit of a
+      // wireless source. Remove only that phrase, never the full sentence.
+      .replace(
+        /\bwithout (?:having to )?(?:run(?:ning)?|pull(?:ing)?|rout(?:e|ing)) (?:a |an |the |any )?(?:long |new )?(?:laptop|presentation|display|video|audio|microphone) cables?\b/gi,
+        '',
+      )
       .replace(/\bfor (?:a |the |your )?future\b/gi, 'for')
       .replace(/\bin[ -]wall hdmi\b/gi, 'cable')
       .replace(/\b(?:speaker|alarm|network|data) wires?\b/gi, 'wiring');
