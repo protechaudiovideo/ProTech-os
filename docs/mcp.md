@@ -367,9 +367,14 @@ an unsupported installation or a pending technical check.
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 18
+  `clientInstallations`. Keep sale quantities in `items`. A version 19
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
+- A supplied display or player without an exact catalog match may have a
+  provisional setup task with no product row. Compare the crew time against
+  the bracket credit and check fit. Treat pending products in a room with a
+  priced pair as a possible overlap before sourcing. Verify delegated wiring
+  and retained recorder capacity before presenting a camera expansion.
 - Read `consultations_get` for the short list of owner confirmations. Check
   `technicalReview`, completeness, unpriced products and route details on
   the estimate before presenting. A shorter summary never clears a hold.

@@ -37,6 +37,51 @@ const plan = (lines: DraftLine[] = [part('Access Point', 4, 0.5), part('Cat 6 Ca
 const history: EstimateHistory = { matches: [], notes: [], adjustments: [], eligible: 0, accessories: [] };
 
 describe('local crew-hour allowances', () => {
+  const tilt = () => ({ ...part('Premium Tilt TV Mount', 1, 1), room: 'Lounge' });
+  const owned =
+    'Lounge, hang their existing fifty-five. Family has the Apple TV 4K. I’ll hook it up and set the Apple remote for power and volume.';
+  const requested = 'Mount their 55-inch TV in the lounge. Connect the spare Apple TV 4K.';
+  it('credits the tilt mount once and allows setup of supplied equipment without assigning an unverified SKU', () => {
+    const p = plan([tilt()]);
+    const labor = estimateLabor(p, history, owned, requested);
+    expect(labor).toMatchObject([
+      { hours: 0.5, credit: 1 },
+      { hours: 0.58, credit: 0 },
+    ]);
+    expect(estimateLabor(p, history, owned, requested)).toEqual(labor);
+    expect(p.lines).toEqual([tilt()]);
+    expect(p.finished).toBe(false);
+    expect(p.openQuestions.join(' ')).toContain('Verify supplied equipment models');
+    expect(estimateLabor(p, history, owned + ' Skip the player installation.', requested)).toEqual([]);
+    expect(p.labor).toEqual([]);
+  });
+  it.each([
+    ['Keep their existing 55 in the lounge.', requested],
+    [owned.replace('Lounge', 'Office'), requested],
+    [owned.replace('hang', 'maybe hang'), requested],
+    [owned.replace('hang', 'can you hang') + '?', 'Confirm the quote.'],
+    ['I’ll hang my existing 55 in the lounge.', requested],
+    [owned + ' The electrician will handle the TV.', requested],
+    [owned + ' Do not hang the TV.', requested],
+    [owned + ' The order is supply only.', requested],
+    [owned.replace('fifty-five', '85'), requested.replace('55', '85')],
+    [owned, requested.replace('55', '50')],
+    [owned, requested.replace('lounge', 'office')],
+    [owned, 'No work.'],
+  ])('does not extrapolate from ambiguous or excluded work in %s', (spoken, scope) => {
+    expect(estimateLabor(plan([tilt()]), history, spoken, scope)).toEqual([]);
+  });
+  it('requires an affirmative setup commitment and a single unambiguous installation', () => {
+    for (const spoken of [owned.split(' I’ll')[0], owned.replace('Apple TV 4K', 'Apple TV 4K remote')])
+      expect(estimateLabor(plan([tilt()]), history, spoken, requested)).toMatchObject([{ hours: 0.5 }]);
+    const mixed = plan([tilt(), { ...part('55-inch TV', 1, 1), clientSupplied: true, room: 'Lounge' }]);
+    expect(estimateLabor(mixed, history, owned, requested)).toMatchObject([{ hours: 0, credit: 2 }]);
+    expect(estimateLabor(plan([tilt(), tilt()]), history, owned, requested)).toEqual([]);
+    const manual = plan([tilt()]);
+    manual.labor.push({ key: 'manual', description: 'Install their TV and player', hours: 1, room: '', note: '' });
+    expect(estimateLabor(manual, history, owned, requested)).toEqual([]);
+    expect(manual.labor).toHaveLength(1);
+  });
   it('prices new routes by endpoints, subtracts line allowances and is idempotent', () => {
     const p = plan();
     const task = estimateLabor(p, history, 'Retrofit in a finished home');

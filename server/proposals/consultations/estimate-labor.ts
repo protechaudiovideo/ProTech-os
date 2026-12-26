@@ -10,6 +10,7 @@ import {
   shadeCable,
 } from './prewire';
 import { burialEstimate, installationLabor } from './installation-labor';
+import { ownedSetup } from './owned-setup';
 import { applyBundledLabor, isBundledAccessory } from './standards-checks';
 import { applyPrewireScope, reconcileWiringScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
@@ -431,6 +432,30 @@ export function estimateLabor(
       /\b(?:display|mount|television|projector|tv)\b/i,
       'Preliminary 1.5 crew h per display and mount pair in the same room including setup.',
     );
+  } else if (!wiringOnly && pairs.size === 1 && !manual.size && !excluded.size) {
+    const [mount] = [...pairs.values()][0].mounts;
+    const setup = mount && ownedSetup(mount, plan.lines, transcript, originalScope);
+    if (setup) {
+      // Same display-pair floor as above. Include the mount's full credit.
+      add(
+        'owned-screen',
+        'Mount and check the existing ' + setup.size + '-inch TV',
+        1.5,
+        [mount],
+        /\b(?:display|mount|television|tv)\b/i,
+        'Preliminary 1.5 crew h for the existing TV and new tilt mount together. Verify model and fit before approval.',
+      );
+      if (setup.player)
+        add(
+          'owned-player',
+          'Connect the existing Apple TV 4K and set up the remote',
+          0.58,
+          [],
+          /\b(?:player|apple tv|remote)\b/i,
+          'Preliminary 35 minutes for the supplied player and remote, matching the catalog setup time. Verify the model and connections.',
+        );
+      ask('Design review · Verify supplied equipment models, mounting compatibility and provisional setup time before approval.');
+    }
   }
   // Catalog hours come first. Do not silently bid uncalibrated installation,
   // or add a guessed hourly minimum on every accessory in a bundle.
