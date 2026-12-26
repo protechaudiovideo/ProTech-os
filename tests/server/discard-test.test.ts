@@ -58,7 +58,11 @@ it('only discards the exact private consultation chain and keeps the imported or
       .set('Authorization', 'Bearer ' + t)
       .send({ ...payload, ...options });
   expect([403, 404]).toContain((await call(await token(['proposals:write']))).status);
+  await db.execute(sql`insert into core.network_plans(quote_id,revision,basis,plan,result,applied) values(${q.id},${q.rev},'fixture','{}','{}',true)`);
+  expect((await call(good,{confirmDelete:true})).status).toBe(409);
+  await db.execute(sql`update core.network_plans set applied=false where quote_id=${q.id}`);
   const preview = await call(good);
+  expect(preview.body.result.automaticNetworkSnapshots).toBe(1);
   expect(preview.status, preview.text).toBe(200);
   expect(preview.body.result.deleted).toBe(false);
   expect((await call(good, { confirmDelete: true, versions: versions.slice(1) })).status).toBe(409);
