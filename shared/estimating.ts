@@ -89,6 +89,17 @@ export interface EstimateReport {
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   scheduleBasis?: string;
+  /** For staff only. These are comparisons, never an instruction to charge. */
+  timeChecks?: Array<{
+    kind: 'total'|'wiring'|'unit'|'separate'|'included'|'scheduling';
+    cite?: number;
+    statedHours: number;
+    /** Only when explicitly assigned together for the entire agreed visit. */
+    crewSize?: number;
+    personHours?: number;
+    comparedHours?: number;
+    status:'matches'|'review'|'context';
+  }>;
   /** Internal elapsed crew hours. The customer receives only the normal labor summary. */
   crew?: ReturnType<typeof import('./proposals/crew-plan').summarizeCrew>;
   version?: number;

@@ -3,6 +3,7 @@ import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
 import { pullSchedule, splitPair } from './prewire-schedule';
+import { customerPulls, siteConfirmations } from './prewire-site-confirmation';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
@@ -1234,6 +1235,8 @@ export function verifyPrewire(
   const recorded = { raw: transcript, safe, requirements };
   const scheduled = pullSchedule(routes, recorded);
   const pairedVisit = routes.length === 1 && splitPair(routes[0], recorded);
+  const customer = customerPulls(transcript);
+  const site = siteConfirmations(routes, requirements, safe, transcript, customer);
   // Cancelling a previously discussed third cable does not revoke the
   // confirmed pair. Keep every other word for the usual withdrawal checks.
   const cancelled = cancellations(pairedVisit
@@ -1253,7 +1256,8 @@ export function verifyPrewire(
     const destinationRoom = routeRoom(r);
     const revoked =
       input.status === 'new' &&
-      (withdrawnCommitment(input, sourceIndex, transcript, accepted.has(input), spokenRoom) ||
+      (customer.has(sourceIndex) ||
+        withdrawnCommitment(input, sourceIndex, transcript, accepted.has(input), spokenRoom) ||
         cancelled(sourceIndex, r.room) ||
         (destinationRoom !== r.room && cancelled(sourceIndex, destinationRoom)));
     const relevant = requirements.filter(
@@ -1367,6 +1371,10 @@ export function verifyPrewire(
       r.status = input.status;
       r.locations = bundle.locations;
       r.cablesPerLocation = bundle.cablesPerLocation;
+    } else if (valid && !revoked && !conditionalLead(transcript, sourceIndex) && site.has(input)) {
+      r.status = input.status;
+      r.locations = input.locations;
+      r.cablesPerLocation = input.cablesPerLocation;
     } else if (
       valid &&
       !restricted.test(source) &&
@@ -1411,7 +1419,7 @@ export function verifyPrewire(
     )
       r.status = 'unknown';
     const context = [q, ...proof];
-    const pathConfirmed = pairedVisit ||
+    const pathConfirmed = pairedVisit || (r.status === 'new' && site.has(input) && r.cablesPerLocation === 2) ||
       shared.test(q) ||
       proof.some((s) => shared.test(s) && !reject(s) && /\b(?:path|pull|pulling|chase|conduit|route|riser)\b/i.test(s));
     if (
@@ -1456,7 +1464,7 @@ export function verifyPrewire(
       r.status === 'unknown' ||
       r.locations !== input.locations ||
       r.cablesPerLocation !== input.cablesPerLocation ||
-      (!(inspected && r.status === 'reuse') && (r.path !== input.path || r.transition !== input.transition)) ||
+      (!((inspected || site.has(input)) && r.status === 'reuse') && (r.path !== input.path || r.transition !== input.transition)) ||
       (r.access !== input.access && !retainedAccess) ||
       r.cuts !== input.cuts
     )
@@ -1795,6 +1803,7 @@ function localLeadRecap(transcript: string[], index: number) {
 export function completeRoutes(routes: PrewireRoute[], transcript: string[], questions: Set<string>) {
   const result = routes.slice();
   const cancelled = cancellations(transcript);
+  const customer = customerPulls(transcript);
   // A second count for the same endpoint may be a correction. Hold
   // conflicting counts, deduplicate repeated instructions and avoid charging
   // a generic cable reference twice when a specific destination is known.
@@ -1803,7 +1812,7 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
   let uncovered = false;
   for (let i = 0; i < transcript.length; i++) {
     const text = instructionAt(transcript, i);
-    if (openingInstruction(transcript[i])) continue;
+    if (customer.has(i) || openingInstruction(transcript[i])) continue;
     const excerpt = text === transcript[i] ? text : transcript[i] + ' ' + transcript[i + 1];
     if (!text || excerpt.length > 400) continue;
     const matching = routes.filter((r) => r.evidence && (excerpt.includes(r.evidence) || r.evidence.includes(excerpt)));

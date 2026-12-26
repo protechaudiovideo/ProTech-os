@@ -87,6 +87,32 @@ export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
 const terminations = /\b(?:keystone|jack|termination|patch panel|connector)s?\b/i;
 const passive =
   /\b(?:mount|adapter|bracket|cover|enclosure|housing|injector|license|shelf|plate|case|panel|cable|cord)s?\b/i;
+// These assemblies have been sold with installation, but the archived times
+// are too sparse to assign a rate. Match old catalog identifiers as well as
+// today's names. Only explicit work on the same assembly can cover the hold.
+const checkInstall = [
+  { product: /\bpowerg (?:wireless )?(?:magnetic )?contacts?\b/i, work: /\bcontacts?\b/i },
+  { product: /\b(?:5800rp|(?:wireless )?alarm repeaters?)\b/i, work: /\b(?:5800rp|repeaters?)\b/i },
+  { product: /\b(?:ring retrofit kit|retrofit kit with (?:five|5)[ -]piece alarm bundle)\b/i, work: /\bretrofit (?:kits?|bundles?|alarm)|(?:ring|alarm) retrofit\b/i },
+  { product: /\bgolf (?:room|simulator) kits?\b/i, work: /\bgolf (?:room|simulator) (?:kits?|enclosures?)\b/i },
+];
+const coverageSuffix = '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.';
+const deliveryOnly = /\b(?:delivery|deliver|drop[ -]?off)[ -]only\b/i;
+
+// A delivery in one room must not excuse installation elsewhere. This is
+// only used for the review prompt and cannot change any quoted hours.
+function deliveryForReview(line: DraftLine, work: RegExp, rooms: string[], source: string) {
+  if (deliveryOnly.test(line.note)) return true;
+  if (!deliveryOnly.test(source) && !supplyOnly.test(source)) return false;
+  return source.split(/[.!;\n]|\bbut\b/i).some((s) => {
+    if (/\?|\b(?:not|maybe|if|might|instead|cancel|scratch)\b/i.test(s)) return false;
+    if (!deliveryOnly.test(s) && !supplyOnly.test(s)) return false;
+    if (/^(?:delivery|deliver|drop[ -]?off)[ -]only$/i.test(s.replace(/^.*?:\s*/, '').trim())) return true;
+    if (!work.test(s)) return false;
+    const local = rooms.map(roomKey).filter((r) => r && (' ' + roomKey(s) + ' ').includes(' ' + r + ' '));
+    return !local.length || local.includes(roomKey(line.room));
+  });
+}
 const wireTask = /\b(?:wir(?:e|ing)|pre[ -]?wir\w*|cables?|cabling|drops?|terminat\w*)\b/i;
 const dataFinishOnly = (description: string) =>
   /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data|network)\b/i.test(description) &&
@@ -296,6 +322,9 @@ export function estimateLabor(
   };
   applyBundledLabor(plan);
   // Recompute only our own additions after a design changes.
+  plan.openQuestions = plan.openQuestions.filter(
+    (q) => !(q.startsWith('Confirm labor coverage for ') && q.endsWith(coverageSuffix)),
+  );
   plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
   // Legacy reviews can have one flat allowance on a single material line.
   // Never multiply that allowance by boxes or footage. Fresh drafts have
@@ -639,27 +668,38 @@ export function estimateLabor(
   }
   // Catalog hours come first. Do not silently bid uncalibrated installation,
   // or add a guessed hourly minimum on every accessory in a bundle.
-  const unpriced = lines.filter(
-    (l) =>
-      !covered.has(l) &&
-      !isBundledAccessory(l) &&
-      l.laborHoursPerUnit <= 0.01 &&
-      !bulkWire(l) &&
-      !passive.test(l.name) &&
+  const unpriced = lines.filter((l) => {
+    if (covered.has(l) || isBundledAccessory(l) || l.laborHoursPerUnit > 0.01 || bulkWire(l) || passive.test(l.name))
+      return false;
+    const check = checkInstall.find(({ product }) => [l.name, l.sku, l.model].some((s) => product.test(s)));
+    if (check) {
+      if (
+        /\b(?:parts|replacement|spare|hardware|battery|trim|screws?)\b/i.test(l.name) ||
+        deliveryForReview(l, check.work, plan.rooms, transcript.trim() || plan.scope)
+      ) return false;
+      const included = (text: string, room: string) =>
+        (!room.trim() || roomKey(room) === roomKey(l.room)) && check.work.test(text) &&
+        /\b(?:install\w*|assembl\w*|mount\w*|fit(?:ting)?|setup|set up)\b/i.test(text);
+      return !plan.labor.some((a) => a.hours > 0 && included(a.description, a.room)) &&
+        !lines.some((a) => a.laborHoursPerUnit > 0.01 && /\b(?:labor|service)\b/i.test(a.category + ' ' + a.name) &&
+          included(a.name, a.room));
+    }
+    return (
       /\b(?:speaker|soundbar|subwoofer|amplifier|receiver|display|television|tv|projector|doorbell|camera|thermostat|touchscreen|lock|controller|sensor|keypad|dimmer)s?\b/i.test(
         l.name,
       ) &&
       !/\b(?:remote|control module|kit|grille|stand|trim|battery pack|replacement|preconstruction|ring|parts|screw|hardware|power supply)s?\b/i.test(
         l.name.replace(/^ring /i, ''),
-      ),
-  );
+      )
+    );
+  });
   if (unpriced.length) {
     const names = Array.from(new Set(unpriced.map((l) => l.name))).join(', ');
     ask(
       'Confirm labor coverage for ' +
         names.slice(0, 240) +
         (names.length > 240 ? '…' : '') +
-        '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.',
+        coverageSuffix,
     );
   }
   const overlap = (manual.size || ambiguous) && result.some((t) => t.hours);

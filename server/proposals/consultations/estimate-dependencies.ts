@@ -315,7 +315,9 @@ export function holdUnsupportedPromises(plan: DraftPlan, gaps: Gap[]) {
 // Missing functions are prompts for review, not purchase authorizations.
 // Queries use product words and dimensions only. Never return raw speech.
 export function checkDependencies(
-  plan: Pick<DraftPlan, 'summary' | 'scope'> & { lines: (Part & { model?: string; manufacturer?: string })[] },
+  plan: Pick<DraftPlan, 'summary' | 'scope' | 'prewire'> & {
+    lines: (Part & { model?: string; manufacturer?: string; room?: string })[];
+  },
   transcript: string,
 ): Gap[] {
   const gaps: Gap[] = [];
@@ -323,6 +325,7 @@ export function checkDependencies(
     .filter((l) => l.quantity > 0)
     .map((l) => ({
       label: normalize([l.name, l.model, l.sku, l.manufacturer].join(' ')),
+      room: l.room?.trim().toLowerCase(),
       // "Outdoor Cam Plus with PoE Mount" is still a camera. A standalone
       // "mount for Outdoor Cam Plus" is an accessory.
       device: normalize([l.name?.split(/\s+with\s+/i)[0], l.model, l.sku].join(' ')),
@@ -416,8 +419,47 @@ export function checkDependencies(
       `Check switch capacity against ${endpoints} potential endpoints, uplinks and spare ports. Review the selected model.`,
       [],
     );
+  // A mention of the existing feed need not trigger a search for bulk
+  // cable. Require one confirmed existing feed per individual AP, the
+  // original evidence, a reuse instruction and no other wiring scope.
+  const routes = plan.prewire ?? [];
+  const apRooms = parts.filter((p) => apProduct.test(p.device) && !attachment.test(p.device)).map((p) => p.room);
+  const reused =
+    !cameras &&
+    aps > 0 &&
+    apRooms.length === aps &&
+    new Set(apRooms).size === aps &&
+    routes.length === aps &&
+    apRooms.every(
+      (room) =>
+        room &&
+        routes.some(
+          (r) =>
+            r.room.trim().toLowerCase() === room &&
+            r.endpoint === 'ap' &&
+            r.status === 'reuse' &&
+            r.locations === 1 &&
+            r.cablesPerLocation === 1 &&
+            !r.provisional &&
+            r.access !== 'blocked' &&
+            r.evidence &&
+            transcript.includes(r.evidence) &&
+            /\b(?:cables?|wires?|lines?|drops?|ethernet|cat ?6)\b/i.test(r.evidence),
+        ),
+    ) &&
+    clauses.some(
+      (s) =>
+        /\b(?:reuse|use (?:the same|these|those|both|the existing))\b.{0,16}\b(?:wires?|lines?|drops?|cables?)\b/.test(s) &&
+        !/\b(?:no|not|don't|cannot|can't|if|maybe|might|could|unless)\b/.test(s),
+    ) &&
+    !clauses.some(
+      (s) =>
+        /\b(?:pull\w*|rewir\w*|pre ?wir\w*|damag\w*|fail\w*|new|extra|another|additional|replace|run|add|need|terminat\w*)\b/.test(
+          s,
+        ) && /\b(?:cat ?[56]a?|ethernet|cabl\w*|wires?|wiring|drops?|lines?|runs?)\b/.test(s),
+    );
   if (
-    endpoints &&
+    endpoints && !reused &&
     !has(wire, /\b(?:keystone|jack|patch|connector|adapter|coupler|tester|plug)\b/) &&
     intent(wire) >= 0 &&
     intent(/\b(?:pre ?wir\w*|cabl\w*|wir(?:ing|es?)|drops?|runs?)\b/) > 0

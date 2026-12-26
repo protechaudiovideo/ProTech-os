@@ -146,7 +146,7 @@ export function pairedHours(work: Work, turns: Turn[]) {
 }
 
 export type VisitScope = { title: string; summary: string; scope: string };
-export type VisitResult = { scope?: VisitScope; retained?: 'surround' | 'network' };
+export type VisitResult = { scope?: VisitScope; retained?: 'surround' | 'network' | 'display' };
 
 /** Keep a confirmed total inclusive of labor already on the sold line or the
  * verified task. Decline to combine independent manual estimates. */

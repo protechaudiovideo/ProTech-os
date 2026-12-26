@@ -201,7 +201,12 @@ this read-only tool.
 ### Estimating corrections and project readiness
 
 Use `proposals_estimate_result` for the wiring allowance (crew hours include
-existing labor credits). A positive `provisionalRuns` is part of the run count.
+existing labor credits) and stored `timeChecks` counts. These separate matched
+figures, open time checks and other context. The optional staffing breakdown
+requires a stated team for the full visit. Two people together for five hours
+use ten person-hours. Their quoted duration is still five hours. A team count
+does not select a different proposal rate or create a schedule entry. The tool omits the original
+sentences and any quotations from them. A positive `provisionalRuns` is part of the run count.
 Missing values in older reports are unknown. Confirm site conditions before
 presenting. Blind calibrations never consult customer history or preferences.
 
@@ -416,6 +421,16 @@ Use `report.crew` for elapsed hours and scheduling reserve. An optional
 installation appears in `proposal.lines` with `optional: true`. When
 `selected: false`, it contributes no base labor, fees or payments.
 Equipment that still needs a price belongs in `report.pendingProducts`.
+
+For a stated labor allowance, provide `laborEvidence` with the numbered
+transcript sentence in `cite` and a `kind` of `total`, `wiring`, `unit`,
+`separate`, `included` or `scheduling`. Use an empty array without evidence.
+Earlier readings remain replayable. Never propose hours in this array.
+Compare private `report.timeChecks` to the included hours. A match means the
+amounts agree, without proving the actual job duration. A review flag should
+keep the estimate incomplete. Context alone cannot authorize labor. Compare
+pending equipment with the quoted lines before approving an installation.
+Verify a sealed stock order stays separate from cable used on site.
 
 Compare the resulting report, proposed lines, payment amounts and plan offers
 to a separately prepared answer sheet. This runs the deployed estimator from

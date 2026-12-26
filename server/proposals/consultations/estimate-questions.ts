@@ -85,7 +85,7 @@ function recurringWarning(q: string, supplied: Set<string>) {
 }
 
 const wiringReminder =
-  /^(?:Confirm wiring routes, new cable counts|Confirm responsibility and quantities for unresolved wiring|Confirm cable quantities, route access|Confirm provisional network wiring|Verify the \d+ new cable runs, shared pulls)/;
+  /^(?:Confirm wiring routes, new cable counts|Confirm responsibility and quantities for unresolved wiring|Confirm cable quantities, route access|Confirm provisional network wiring|Verify the \d+ new cable runs?, shared pulls)/;
 const routine =
   /^(?:Verify existing or separately supplied .* and any contracted installation labor\.$|Review the scope against the recording after filtering|Review additional crew-hour allowances|Confirm excluded cable routes in .* Verify reuse, deferrals and work by others before pricing any additional pulls\.$)/;
 const consent =
@@ -704,7 +704,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     const pull=report.laborTasks?.find(t=>t.newRuns && t.hours>0 && !t.provisionalRuns);
     const agreedCount=pull?.newRuns && pull.newRuns===completeness?.wiring?.runs &&
       !unpriced && !completeness.wiring.unresolved && !wiring.startsWith('Provisional') &&
-      plan.prewire?.every(r=>['reuse','new'].includes(r.status) && !r.provisional && r.endpoint==='data') &&
+      plan.prewire?.every(r=>['reuse','new','others'].includes(r.status) && !r.provisional && r.endpoint==='data') &&
       plan.prewire.filter(r=>r.status==='new').reduce((n,r)=>n+(r.locations??0)*(r.cablesPerLocation??0),0)===pull.newRuns &&
       (suppliedJob||/Installer schedule for separate pulls/.test(pull.basis) ||
        plan.pendingProducts?.some(p=>p.name==='Individual data jack'));

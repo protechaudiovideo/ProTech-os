@@ -346,8 +346,238 @@ const technician = /^(?:ben(?:jamin)?(?: longjohn)?|pro ?tech(?: av)?|installer|
 const buyer = /^(?:home ?owner|client|customer|owner|manager):/;
 function apRoom(text: string) {
   return place(text)
-    .replace(/\blanding (?:up top|at the top)\b/g, 'upper landing')
+    .replace(/\b(?:landing (?:up top|at the top)|top of (?:the )?stairs|upstairs landing)\b/g, 'upper landing')
     .replace(/\b(?:little )?hall (?:back )?(?:to|outside) (?:the )?([a-z]+(?: bedroom)?)\b/g, '$1 hall');
+}
+
+function disputedSource(raw: string, later: string, series: string) {
+  const provided =
+    /\b(?:i|we|they)(?:(?:'ll|'ve| have| will| already| still| can| just| are going to| did)){0,3} (?:buy|provide|supply|order|ordered|bought|purchased|have|own) (?:all |the |those |my |our |new |replacement |other |white |indoor )*(?:them|these|those|aps?|access points?|own|\d{3}s?|araknis|all|two|three|four|five|six|seven|eight|nine)\b/;
+  return (
+    /\b(?:owner|customer|client|they|i|we) (?:already )?(?:have|own)(?: the)?(?: new| replacement)? (?:ones|units|aps|access points)\b/.test(
+      raw,
+    ) ||
+    [...later.matchAll(/\b(\d{3})s?\b/g)].some((m) => m[1] !== series) ||
+    /\b(?:owner|homeowner|customer|client|builder|electrician)[ -](?:(?:has|will|is) )?(?:suppl\w*|provid\w*|purchas\w*|buy\w*)\b/.test(
+      raw,
+    ) ||
+    raw.split(/\r?\n/).some((t) => buyer.test(t.replace(/^\s*\[?[\d:.]+\]?\s*/, '')) && provided.test(t))
+  );
+}
+
+function speakerAt(voice: string[], j: number) {
+  return (
+    voice
+      .slice(Math.max(0, j - 6), j + 1)
+      .reverse()
+      .find((s) => /^[a-z '-]{1,34}:/.test(s)) ?? ''
+  );
+}
+
+// The room list, the installer's model and the client's approval often
+// occur on different turns. Tie each included row to the same order and
+// confirmation. Never allocate unnamed units to fill out the count.
+function indoorBundle(
+  input: Requirement[],
+  active: Requirement[],
+  sentences: string[],
+  transcript: string,
+  choices: Map<Requirement, { sku: string; quote: string } | null>,
+) {
+  const phrases = sentences.map(countPhrase);
+  const group = /\baraknis(?: networks)? (\d{3}) indoor (?:(?:access point|ap) (?:at|in|for|on) each\b|units?\b)/;
+  const orders = phrases.flatMap((s, i) => (group.test(s) && active.some((r) => r.cites.includes(i + 1)) ? [i] : []));
+  if (!orders.length) return;
+  for (const r of active) choices.set(r, null);
+  const at = orders[0];
+  const order = phrases[at];
+  const quote = sentences[at];
+  const series = group.exec(order)![1];
+  const sku = 'AN-' + series + '-AP-I';
+  const voice = sentences.map(spoken);
+  const installer = (i: number) => technician.test(speakerAt(voice, i));
+  const number = /\b(?:put(?: in)?|install|mount|add|supply|use|provide) (an?|one|[1-9]) (?:new )?araknis\b/.exec(order)?.[1];
+  const each = /\beach\b/.test(order);
+  if (
+    orders.length !== 1 ||
+    !installer(at) ||
+    !number ||
+    !hardwareFor(sku) ||
+    active.length < 2 ||
+    active.length > 9 ||
+    (each ? !/^(?:an?|one|1)$/.test(number) : Number(number) !== active.length) ||
+    !/^(?:(?:i|we)(?:'ll|'d| will| would| can) |let's )?(?:(?:use|reuse|keep) (?:those|these|the existing|the same) (?:lines?|cables?|wires?)(?: again)? and )?(?:put|install|mount|add|supply|use|provide)\b/.test(
+      order,
+    ) ||
+    uncertain.test(order) ||
+    /\b(?:wouldn't|never|may|might|maybe|could|not|normally|instead|option|pending|don't|only|later|consider|previously)\b/.test(
+      order,
+    ) ||
+    new Set(active.map((r) => apRoom(r.room))).size !== active.length ||
+    active.some(
+      (r) =>
+        !r.cites.includes(at + 1) ||
+        r.quantity !== 1 ||
+        (r.model && r.model.toUpperCase() !== sku) ||
+        /\b(?:outdoors?|outside|exterior|deck|porch|patio|yard|pool|garden|terrace|driveway)\b/i.test(r.room),
+    ) ||
+    input.some((r) => r.role === 'ap' && r.state !== 'include' && active.some((a) => apRoom(a.room) === apRoom(r.room)))
+  )
+    return;
+  if (
+    !each &&
+    /^(?:yes|all right|sounds good|perfect)$/.test(phrases[at + 1] ?? '') &&
+    !phrases.some(
+      (s, i) =>
+        i > at + 1 &&
+        i <= at + 7 &&
+        installer(i) &&
+        /\b(?:schedule|book|allow|put (?:me|us) down|plan on)\b/.test(s) &&
+        /\b(?:hours?|minutes?|crew|visit|install\w*)\b/.test(s) &&
+        !uncertain.test(s),
+    )
+  )
+    return;
+  const count =
+    /^(?:let's |just )?(?:give (?:me|us)|install|add|include|do|quote|go with|order|put in|use) (?:(?:those|the|these|all|just) )*([2-9]) (?:inside|indoors?|indoor (?:units|aps|access points)|(?:access points|aps) inside)$/;
+  const approvals = phrases.flatMap((s, i) => {
+    if (i <= at || i > at + 20 || !buyer.test(speakerAt(voice, i))) return [];
+    const n = count.exec(s)?.[1];
+    if (n) return [{ i, n: Number(n) }];
+    // A precise quantity in a replacement order may be accepted immediately.
+    if (!each && i === at + 1 && /^(?:yes|approved|please do|go ahead|sounds good|all right|that's right|perfect)$/.test(s))
+      return [{ i, n: Number(number) }];
+    return [];
+  });
+  const approved = approvals.at(-1)?.i;
+  if (approved == null || approvals.some((a) => a.n !== active.length) || active.some((r) => !r.cites.includes(approved + 1)))
+    return;
+
+  // "Leave that out" must be tied to an independently named, non-ordered
+  // accessory. An unbound reversal invalidates the whole grouped purchase.
+  if (
+    phrases.some(
+      (s, i) =>
+        i > at &&
+        /\b(?:leave that out|pass on that|not that one)\b/.test(s) &&
+        !input.some(
+          (r) =>
+            r.role !== 'ap' &&
+            (r.state === 'optional' || r.state === 'exclude') &&
+            r.cites.includes(i + 1) &&
+            r.cites.some(
+              (j) =>
+                j > at + 1 &&
+                j <= i &&
+                i - j <= 2 &&
+                /\b(?:patio|outdoor|outside|exterior|backup|ups|battery|rack|camera|speaker|switch)\b/i.test(
+                  sentences[j - 1] ?? '',
+                ),
+            ),
+        ),
+    )
+  )
+    return;
+
+  // Counted indoor "units" must refer to an identified inventory of APs.
+  // Reusing tested wiring does not authorize reusing (or selling) radios.
+  const start = Math.max(0, at - 8);
+  const inventory = phrases.findIndex(
+    (s, i) =>
+      i >= start &&
+      i < at &&
+      installer(i) &&
+      new RegExp('\\b' + number + ' (?:are |were )?(?:the )?(?:old |existing |current )?(?:access points|aps)\\b').test(s) &&
+      !uncertain.test(s.replace(/\bold /g, '')),
+  );
+  if (
+    !each &&
+    (inventory < 0 ||
+      active.some((r) => !r.cites.includes(inventory + 1)) ||
+      phrases.slice(inventory + 1, at).some((s) => /\b(?:switch|router|cameras?|speakers?|sensors?|detectors?)\b/.test(s)))
+  )
+    return;
+
+  const extra = /^((?:the )?same (?:araknis )?(\d{3})(?: indoor)?(?: access point| ap)?) (?:in|for|by|at|on) (.+)$/;
+  const extensions = phrases.flatMap((s, i) => {
+    const match = extra.exec(s);
+    return i > at && i < approved && match ? [{ i, series: match[2], room: apRoom(match[3]) }] : [];
+  });
+  if (extensions.some((e) => !each || e.series !== series || !installer(e.i))) return;
+  const list = phrases.findLastIndex(
+    (s, i) =>
+      i >= start &&
+      i < at &&
+      buyer.test(speakerAt(voice, i)) &&
+      /\b(?:one|1) .+(?:,| and) (?:another |one |1 )/.test(s) &&
+      !uncertain.test(s),
+  );
+  if (list < 0 || (!each && list >= inventory)) return;
+  const places = phrases[list]
+    .split(/,\s*(?:and )?|\s+and\s+/)
+    .map(
+      (s) =>
+        /^(?:(?:there's|there is|we have|i see) )?(?:one|1|another(?: one)?) (?:right )?(?:(?:at|in|on|by|over|near) )?(.+)$/.exec(
+          s,
+        )?.[1],
+    );
+  if (places.some((s) => !s)) return;
+  // A pointed-out detector is neither a billable radio nor a free slot.
+  const known = places
+    .map((s) => apRoom(s!))
+    .filter(
+      (room) =>
+        !phrases.some(
+          (s, i) =>
+            i > list &&
+            i < inventory &&
+            installer(i) &&
+            /\b(?:is|that's) (?:a |the )?(?:smoke detector|smoke alarm|sensor|speaker)\b/.test(s) &&
+            verifiedLocation(room, apRoom(s)),
+        ),
+    );
+  if (known.length < 2 || known.length + extensions.length !== active.length) return;
+  const matched = new Set<Requirement>();
+  for (const { room, i } of [...known.map((room) => ({ room, i: list })), ...extensions]) {
+    const matches = active.filter(
+      (r) =>
+        r.cites.includes(i + 1) &&
+        (apRoom(r.room) === room ||
+          (!each &&
+            /^(?:here|there)$/.test(room) &&
+            /^existing (?:ap|access point)(?: location)?(?: (?:by|at|near) (?:the )?(?:equipment|rack|switch|router))?$/.test(
+              apRoom(r.room),
+            ) &&
+            input.some((w) => w.role === 'dataWire' && w.state === 'existing' && apRoom(w.room) === apRoom(r.room)))),
+    );
+    if (matches.length !== 1 || matched.has(matches[0])) return;
+    matched.add(matches[0]);
+  }
+  // The raw source can veto the purchase even when its price or contact
+  // details were filtered out. It can never supply positive evidence.
+  const where = transcript.indexOf(quote);
+  if (where < 0 || where !== transcript.lastIndexOf(quote)) return;
+  const raw = spoken(transcript);
+  const later = spoken(transcript.slice(where + quote.length));
+  if (
+    disputedSource(raw, later, series) ||
+    raw.split(/[\n.!?]/).some((s) => models(s).some((m) => m.series !== series || m.side === 'o')) ||
+    /\b(?:leave .{0,40} (?:alone|as is|off)|stays?|staying|retained|remain|mine|ours|ourselves|myself|in place|take .{0,40} off|(?:keep|retain) (?:that|this|one|the old|the existing)|future phase|(?:we|i) (?:will|can) (?:provide|install|order)|new count|change (?:it|that)|except|not sure|never mind|might|deferr?\w*|make (?:it|that)|not included|on hold|put off|one fewer|alternative|pending approval|uncertain)\b/.test(
+      later,
+    ) ||
+    /\b(?:owner|customer|client|builder|homeowner|electrician|contractor)[ -](?:(?:has|will|is|already) )?(?:provid\w*|suppl\w*|buy\w*|purchas\w*|install\w*)\b|\b(?:provided by|supplied by|by others|labor[ -]only|bought|ordered|we own|i own|already have|i'll provide|we'll provide|we'll supply|i'll supply|i'll buy|we'll buy)\b/.test(
+      raw,
+    ) ||
+    /\b(?:keep|retain|reuse|leave|using|stay\w*)\b.{0,22}\b(?:aps?|access points?|radios?|units?|\d{3}s?)\b/.test(raw) ||
+    /\b(?:cancel\w*|forget|scratch|skip|omit|withdraw\w*|leave (?:it|them|one|those|these) (?:out|alone)|no (?:more|new)|do not|don't|not yet|not now|hold off|reduce|except|instead|only one|one less|drop|decline\w*|undecided|provided|already own|hold on|pending|buy|supply|own|maybe|wait|change the|labor only|switch to|unless)\b/.test(
+      later,
+    ) ||
+    /\b(?:unifi|ubiquiti|eero|omada|mesh|meraki|ruckus)\b/.test(raw) ||
+    (/\bwi[ -]?fi (?:7|seven)\b/.test(raw) && series !== '530') ||
+    (/\bwi[ -]?fi (?:6|six)\b/.test(raw) && series === '530')
+  )
+    return;
+  for (const r of matched) choices.set(r, { sku, quote });
 }
 
 export function replacementOrder(input: Requirement[], sentences: string[], transcript: string) {
@@ -356,6 +586,8 @@ export function replacementOrder(input: Requirement[], sentences: string[], tran
   const result = { choices, alternatives };
   const active = input.filter((r) => r.role === 'ap' && r.state === 'include');
   if (!active.length) return result;
+  indoorBundle(input, active, sentences, transcript, choices);
+  if (choices.size) return result;
   if (!sentences.some((s) => /\bfrom (?:us|pro ?tech)\b/i.test(s))) return result;
   const phrases = sentences.map(countPhrase);
   const orders = phrases.flatMap((s, i) => (replacement.test(s) ? [i] : []));
@@ -376,11 +608,7 @@ export function replacementOrder(input: Requirement[], sentences: string[], tran
   )
     return result;
   const voice = sentences.map(spoken);
-  const speaker = (j: number) =>
-    voice
-      .slice(Math.max(0, j - 6), j + 1)
-      .reverse()
-      .find((s) => /^[a-z '-]{1,34}:/.test(s)) ?? '';
+  const speaker = (j: number) => speakerAt(voice, j);
   const seriesLabel = new RegExp('\\baraknis(?: networks)? ' + series + 's?\\b');
   const each = new RegExp('^(?:(?:include|do|replace) )?all ' + n + '\\b');
   const tentative =
@@ -442,17 +670,8 @@ export function replacementOrder(input: Requirement[], sentences: string[], tran
   // identifying data never become proposal evidence.
   const raw = spoken(transcript);
   const later = spoken(transcript.slice(where + quote.length));
-  const provided =
-    /\b(?:i|we|they)(?:(?:'ll|'ve| have| will| already| still| can| just| are going to| did)){0,3} (?:buy|provide|supply|order|ordered|bought|purchased|have|own) (?:all |the |those |my |our |new |replacement |other |white |indoor )*(?:them|these|those|aps?|access points?|own|\d{3}s?|araknis|all|two|three|four|five|six|seven|eight|nine)\b/;
   if (
-    /\b(?:owner|customer|client|they|i|we) (?:already )?(?:have|own)(?: the)?(?: new| replacement)? (?:ones|units|aps|access points)\b/.test(
-      raw,
-    ) ||
-    [...later.matchAll(/\b(\d{3})s?\b/g)].some((m) => m[1] !== series) ||
-    /\b(?:owner|homeowner|customer|client|builder|electrician)[ -](?:(?:has|will|is) )?(?:suppl\w*|provid\w*|purchas\w*|buy\w*)\b/.test(
-      raw,
-    ) ||
-    raw.split(/\r?\n/).some((t) => buyer.test(t.replace(/^\s*\[?[\d:.]+\]?\s*/, '')) && provided.test(t)) ||
+    disputedSource(raw, later, series) ||
     /\b(?:reschedule|not anymore|stop|hesitate|leave .{0,45} (?:off|out|alone|as is)|we'll supply|on our own|scratch that|bought|own|ordered|order elsewhere|labor[ -]only|no (?:new|more)|do not|wouldn't|can't|reduce|drop|tentative|switch to|reuse the|abandon|not doing)\b/.test(
       later,
     ) ||

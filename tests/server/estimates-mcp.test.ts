@@ -79,6 +79,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const report = {
     standards: { edition: index.edition, applications: [{ topic: index.topics[1], rule: secret }, { topic: secret }] },
     version: 1, customer: secret, items: [{ evidence: secret }], questions: [secret], totalCents: 123456,
+    timeChecks: [{kind:'total',status:'matches',crewSize:3,statedHours:10,personHours:30,privateText:secret},{status:'review',statedHours:secret},{status:'context'}, {status:secret}],
     hours: 10, taxCents: secret, gaps: [{ critical: true, question: secret }],
     engineering: { findings: [secret], sources: [{ url: secret }] }, previous: { costCents: 900, totalCents: 110000 },
     history: { matches: [{ marginPercent: 59, purchasedCents: 6000, quoteId: secret }] },
@@ -104,7 +105,7 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   expect(await safe(result, { kind: 'studio', sourceId: 'none' })).toEqual({ run: null });
   expect(await safe(result, { kind: 'studio', sourceId: 'tr1' })).toMatchObject({ run: {
     status: 'completed', upgradeAvailable: true, report: { standards: { edition: index.edition, topics: [index.topics[1]] }, totalCents: 123456, hours: 10, taxCents: null, itemCount: 1,
-      criticalGaps: 1, previous: { totalCents: 110000 }, completeness: { blockers: 1, wiring: { unresolved: 2 } } },
+      timeChecks:{matched:1,review:1,context:1,staffing:[{people:3,elapsedHours:10,personHours:30}]}, criticalGaps: 1, previous: { totalCents: 110000 }, completeness: { blockers: 1, wiring: { unresolved: 2 } } },
   } });
   expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
 });

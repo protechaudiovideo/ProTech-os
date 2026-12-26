@@ -130,6 +130,17 @@ it('uses a provisional stock minimum for measured routes and leaves confirmed ro
   );
 });
 
+it('keeps the cut cable decision when a single verified run needs a stock check',()=>{
+ const {plan,report}=fixture();
+ report.completeness!.wiring={runs:1,provisionalRuns:0,unresolved:0,bulkCable:true,crewHours:.85};
+ report.completeness!.blockers=[];
+ report.items=[wire];
+ const checks=['Verify the 1 new cable run, shared pulls, access and terminations before presentation.',minimum('1 data')];
+ const summary=ownerConfirmations(plan,report,checks);
+ expect(summary.join(' ')).toContain('$381.66 in bulk wire');
+ expect(summary.join(' ')).not.toContain('Verify the 1 new');
+});
+
 it('does not add a roll decision for non-stock, unpriced or supplied materials', () => {
   const { plan, report } = fixture();
   const expected = 'Provisional wiring in Studio · Confirm access, cable counts, and who pulls each run.';

@@ -33,6 +33,8 @@ import { laborMix } from './labor-mix';
 import { estimateCompleteness } from './estimate-completeness';
 import { sourceOutletParts } from './installation-outlets';
 import { ownerSuppliedDataCable } from './installation-materials';
+import { reviewCrewTime } from './crew-time-review';
+import { pendingSpeakerPair } from './installation-pending-pair';
 import { applyCrewCommitments, crewSchedule } from './crew-commitments';
 import { summarizeCrew } from '@shared/proposals/crew-plan';
 import { estimateLabor, prepareCatalogLabor } from './estimate-labor';
@@ -114,6 +116,7 @@ export async function estimate(
     engineering,
     revisions,
     gaps: draftGaps,
+    laborEvidence,
     options: alternatives,
   } = await reviseEstimate(options, id, deadline, first);
   prepareCatalogLabor(plan, transcript);
@@ -127,13 +130,27 @@ export async function estimate(
         before: recordedAt,
         transcript,
       });
+  const pair = pendingSpeakerPair(plan, transcript);
+  if (pair) plan.prewire = pair.workRoutes;
   const laborTasks = estimateLabor(plan, history, transcript, first.originalScope);
-  const visit=applyCrewCommitments(plan,laborTasks,transcript);
+  if (pair) {
+    // The lookup is still pending. Preserve its original citations. This
+    // only budgets installation on existing leads, never a hardware price.
+    plan.finished = false;
+    if (!plan.labor.length && !laborTasks.some(t => t.hours || t.credit)) {
+      const { room, hours, basis } = pair;
+      const task = 'Install and connect prewired ceiling speakers';
+      plan.labor.push({ key: 'task-ceiling-pair', description: task, hours, room, note: '' });
+      laborTasks.push({ task, hours, credit: 0, basis });
+      plan.openQuestions.push('Confirm labor coverage for the ceiling speaker cutouts after matching the model and price.');
+    } else plan.openQuestions.push('Confirm labor coverage for the speaker pair against the other installation work.');
+  }
+  const visit=applyCrewCommitments(plan,laborTasks,transcript,!history.adjustments.length);
   sourceOutletParts(plan,transcript,laborTasks);
   // Only a fully corroborated, labor-only installation resolves the generic
   // equipment mismatch. Leave the original technical findings available.
   const gaps=draftGaps.filter(g=>!(
-    (visit?.retained==='surround' && g.question.startsWith('Reconcile displays. The draft describes this work without matching equipment.')) ||
+    ((visit?.retained==='surround' || visit?.retained==='display') && g.question.startsWith('Reconcile displays. The draft describes this work without matching equipment.')) ||
     (visit?.retained==='network' && g.question.startsWith('Reconcile access points. The draft describes this work without matching equipment.'))));
   const suppliedWire=!plan.lines.length && !plan.pendingProducts?.length &&
     plan.prewire?.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new' || r.status==='reuse')) &&
@@ -149,6 +166,7 @@ export async function estimate(
   // Never use unverified model prose to promise missing equipment. The
   // customer scope follows the corrected assemblies and priced work.
   if(visit?.scope)Object.assign(plan,visit.scope);
+  else if (pair) Object.assign(plan,{title: pair.title, summary: pair.summary, scope: pair.scope});
   else if (plan.lines.length || plan.prewire?.length || laborTasks.length)
     installationScope(plan, transcript, laborTasks, evidence, [first.originalSummary, first.originalScope].join('\n'));
   // Calendar matches alone cannot trigger a public lookup. Require one
@@ -221,6 +239,7 @@ export async function estimate(
     evidence: evidence.find((e) => e.lineKey === l.key)?.quote ?? '',
   }));
   const equipmentCents = totals.equipmentCents - totals.allowanceCents;
+  const timeChecks = reviewCrewTime(plan, laborTasks, transcript, totals.hours, laborEvidence);
   const completeness = estimateCompleteness(plan, {
     laborTasks,
     checks,
@@ -255,6 +274,7 @@ export async function estimate(
     } : {}),
     completeness,
     crew: summarizeCrew(content, totals),
+    ...(timeChecks.length ? {timeChecks} : {}),
     ...(reserve && { scheduleBasis: reserve.basis }),
     laborMix: laborMix(equipmentCents, totals.laborCents, laborContext, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
