@@ -1,0 +1,77 @@
+// A private, repeatable test. The caller supplies the synthetic model readings.
+// The very same prompt, verification, catalog, local engineering and pricing
+// code run in a read-only transaction. Nothing can promote this to a sales job.
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { allocatePayments } from '@shared/proposals/calc';
+import { hasScope } from '../../access/middleware';
+import { registerTool } from '../../platform/mcp';
+import { badRequest, HttpError } from '../../lib/http';
+import { estimate } from './estimate';
+import { OpenAIDraftError } from './openai-draft';
+
+const input = {
+  synthetic: z.literal(true).describe('Fictional material only. Do not include client or site identifiers.'),
+  transcript: z.string().trim().min(30).max(150_000),
+  recorderSummary: z.string().trim().min(1).max(60_000).optional(),
+  readings: z.array(z.string().min(2).max(90_000)).max(3).optional()
+    .describe('Ordered JSON strings matching the returned model schema. Omit for the first request. No prices or expected answers.'),
+};
+
+registerTool({
+  name: 'proposals_rehearse_estimate',
+  module: 'proposals',
+  access: 'read',
+  strictInput: true,
+  permitted: p => p.isAdmin && p.via !== 'device' && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
+  description: 'Rehearse a fictional walkthrough. Admin with Proposals manage only. Returns the actual estimator prompt, candidate products and schema for a blind reading. Repeat with readings to exercise local engineering, labor, scope, pricing, plans and payment schedule with no paid AI requests. A correction can request another reading. No CRM lookup, live records, notifications, catalog edits, provider enrollment, or retained test data. Use proposals_sandbox_estimate for a saved consultation.',
+  input,
+  async handler({ transcript, recorderSummary, readings = [] }, { db }) {
+    let index = 0;
+    let requested: string | undefined;
+    const missing = new Error('Awaiting a reading');
+    const parsed = readings.map(value => {
+      try { return JSON.parse(value) as unknown; }
+      catch { throw badRequest('Provide one valid JSON object per reading.'); }
+    });
+    const info = { synthetic: true, paidRunStarted: false, saved: false, taxJurisdiction: 'unconfirmed' };
+    try {
+      const { report, content, plan } = await db.transaction(tx => estimate(tx, {
+        id: randomUUID(), apiKey: '', transcript, recorderSummary, blind: true,
+        recordedAt: null, match: { customerId: null, name: null, site: '', reason: 'Synthetic rehearsal' },
+        excludeQuoteId: null, deadline: Date.now() + 150_000,
+        fetch: async () => { throw new Error('Paid requests are disabled in rehearsals.'); },
+        rehearsal: request => {
+          if (index < parsed.length) return parsed[index++];
+          requested ??= request;
+          throw missing;
+        },
+      }), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+      // Corrections are optional in normal drafting. Surface their actual
+      // prompt here even if a failed correction leaves a partial report.
+      if (requested) return { ...info, status: 'reading_required', pass: index + 1, request: JSON.parse(requested) };
+      if (index !== parsed.length) throw badRequest('Only provide requested readings for this transcript.');
+      if (report.revisions?.some(r => r.notes.some(n => n.includes('Invalid synthetic response'))))
+        throw badRequest('The correction does not match its requested schema.');
+      return {
+        ...info, status: 'review', passes: index, report,
+        review: plan.openQuestions, routes: plan.prewire ?? [],
+        proposal: {
+          schedule: allocatePayments(report.totalCents, content.paymentSchedule),
+          plans: content.supportPlans,
+          lines: content.lines.map(({ name, sku, manufacturer, model, kind, quantity, priceCents, laborHours,
+            location, system, taxable, imageUrl, ruleKey }) => ({
+            name, sku, manufacturer, model, kind, quantity, priceCents, laborHours,
+            location, system, taxable, imageUrl, ruleKey,
+          })),
+        },
+      };
+    } catch (error) {
+      if (error === missing && requested)
+        return { ...info, status: 'reading_required', pass: index + 1, request: JSON.parse(requested) };
+      if (error instanceof HttpError) throw error;
+      if (error instanceof OpenAIDraftError) throw badRequest(error.message);
+      throw badRequest('Rehearsal could not complete. Verify the synthetic material and current catalog.');
+    }
+  },
+});

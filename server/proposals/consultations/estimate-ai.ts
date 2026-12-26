@@ -41,6 +41,8 @@ export interface EstimateOptions {
   apiKey: string;
   signal: AbortSignal;
   fetch?: FetchLike;
+  /** In-memory synthetic evaluations only. No provider credentials or usage receipts. */
+  rehearsal?: (request: string) => unknown;
   onUsage: (usage: { inputTokens: number; outputTokens: number; cachedTokens: number }) => Promise<void>;
 }
 
@@ -322,6 +324,16 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
   });
   if (Buffer.byteLength(body) > 320_000)
     throw new OpenAIDraftError('The complete estimate request exceeds the single-pass budget. Review the saved sources and split the scope before estimating.');
+  if (opts.rehearsal) {
+    if (!opts.blind || opts.apiKey) throw new Error('Rehearsal must be isolated.');
+    // Exercise the actual strict provider schema, including all required arrays.
+    const result = providerOutput.safeParse(opts.rehearsal(body));
+    if (!result.success) {
+      const issue = result.error.issues[0];
+      throw new OpenAIDraftError('Invalid synthetic response at ' + issue.path.join('.') + ' (' + issue.code + ').');
+    }
+    return result.data as z.infer<typeof readOutput>;
+  }
   let response: Response;
   try {
     response = await (opts.fetch ?? globalThis.fetch)('https://api.openai.com/v1/responses', {
@@ -460,7 +472,7 @@ export async function estimateAI(
   opts: EstimateOptions,
   correction?: Correction,
 ): Promise<EstimatePass> {
-  if (!opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
+  if (!opts.rehearsal && !opts.apiKey.trim()) throw new OpenAIDraftError('Check the Sales connection before estimating.');
   if (!opts.transcript.trim()) throw new OpenAIDraftError('The consultation is empty.');
   if (opts.rulesText.length > 6000) throw new OpenAIDraftError('Review the drafting rules. They exceed the estimating limit.');
   opts.signal.throwIfAborted();

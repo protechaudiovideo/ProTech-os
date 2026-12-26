@@ -62,9 +62,12 @@ export async function estimate(
     excludeQuoteId: string | null;
     blind?: boolean;
     fetch?: FetchLike;
+    rehearsal?: EstimateOptions['rehearsal'];
   },
 ) {
   const { id, apiKey, transcript, recordedAt, match, deadline, excludeQuoteId } = params;
+  if (params.rehearsal && (!params.blind || apiKey || match.customerId || match.site || excludeQuoteId))
+    throw new Error('Rehearsal must be isolated.');
   const rulesText = await currentSalesRules(db, SALES_GUIDANCE);
   if (deadline - Date.now() < 15000)
     throw new OpenAIDraftError('Insufficient time to estimate. The transcript was saved.');
@@ -86,6 +89,7 @@ export async function estimate(
     recorderSummary: params.recorderSummary,
     rulesText,
     fetch: params.fetch,
+    rehearsal: params.rehearsal,
     signal: AbortSignal.timeout(Math.min(175000, deadline - Date.now())),
     onUsage: async (u) => {
       inputTokens += u.inputTokens;
@@ -256,7 +260,7 @@ export async function estimate(
   // Keep any listing link in the private estimator report only.
   if (survey.note) report.checks.push([survey.note, survey.source].filter(Boolean).join(' '));
   plan.finished = !plan.openQuestions.length;
-  return { plan, report, evidence, inputTokens, outputTokens, costMicros, taxBps };
+  return { plan, report, evidence, inputTokens, outputTokens, costMicros, taxBps, content };
 }
 
 // Read the reference only AFTER the proposed design, pricing and research are finalized.

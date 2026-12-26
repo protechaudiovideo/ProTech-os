@@ -2,6 +2,7 @@ import { networkCoverageReport } from '../../engineering/network-map';
 import { currentVersions } from './calculator-revisions';
 import { recheck } from './recheck';
 import './audio-tools';
+import './estimate-rehearsal';
 import type { Router, Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { sizeRetention, retentionSkus } from './retention';
