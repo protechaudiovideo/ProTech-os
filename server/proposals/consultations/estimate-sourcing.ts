@@ -190,9 +190,11 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
   const cutoff = Math.min(deadline - 12000, Date.now() + 40000);
   for (const { item, request } of requests) {
     const matches = (p: Identity) => exact(p, item, request);
-    const covered = draft.plan.lines.find(l => matches(l) && item.room && compact(l.room) === compact(item.room));
+    const covered = draft.plan.lines.find(l => !l.clientSupplied && matches(l) && item.room &&
+      compact(l.room) === compact(item.room));
     if (covered && item.quantity === covered.quantity && request?.sku !== '') continue;
-    const key = compact(item.room || '') + ':' + (request ? partKey(request.manufacturer, request.sku) : compact(item.query));
+    const key = [compact(item.room || ''), item.quantity, request ?
+      partKey(request.manufacturer, request.sku) : compact(item.query)].join(':');
     if (seen.has(key)) continue;
     seen.add(key);
     remaining.push(item);
@@ -202,7 +204,8 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
       if (local.length !== 1 || request?.sku === '') continue;
       const p = local[0];
       Object.assign(item, { productId: p.id, name: p.name.slice(0, 200), manufacturer: p.manufacturer.slice(0, 100), sku: p.sku.slice(0, 100) });
-      if (!isStandardEstimatePart(p.sku) && !draft.plan.lines.some(matches) && item.quantity && item.evidence &&
+      if (!isStandardEstimatePart(p.sku) && !draft.plan.lines.some(l => matches(l) &&
+          compact(l.room) === compact(item.room || '')) && item.quantity && item.evidence &&
           item.room && item.evidence.toLowerCase().includes(item.room.toLowerCase())) {
         items.push({ productId: p.id, room: item.room, system: p.category || 'Equipment', quantity: item.quantity,
           basis: 'requested', citations: [item.evidence], reason: '' });
@@ -225,7 +228,8 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
     draft.evidence = verified.evidence;
   }
   const unresolved = remaining.filter(item => !items.some(i => i.productId === item.productId && i.room === item.room &&
-    draft.plan.lines.some(l => l.productId === i.productId && compact(l.room) === compact(i.room))));
+    i.quantity === item.quantity && draft.plan.lines.some(l => !l.clientSupplied && l.quantity === i.quantity &&
+      l.productId === i.productId && compact(l.room) === compact(i.room))));
   draft.plan.pendingProducts = unresolved.length ? unresolved : undefined;
   draft.searches = unresolved.map(item => item.query);
   if (added.length) notes.push('Recovered exact matches at verified catalog prices.');

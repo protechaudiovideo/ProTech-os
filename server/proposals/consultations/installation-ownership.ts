@@ -1,0 +1,339 @@
+// An existing device is a separate installation, never a discounted sale.
+// Device, location, ownership, work and quantity must be grounded independently.
+// Neither a summary nor a matching product name can supply permission to install.
+import { z } from 'zod';
+import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
+
+export const clientInstallations = z
+  .array(
+    z.strictObject({
+      productId: z.string().min(1).max(100),
+      room: z.string().trim().min(1).max(100),
+      quantity: z.int().min(1).max(100),
+      cites: z.array(z.int().positive()).min(1).max(12),
+    }),
+  )
+  .max(35);
+
+type Installation = z.infer<typeof clientInstallations>[number];
+const fold = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[^a-z0-9]/g, '');
+const unsafe =
+  /[$<>%@]|https?:|(?:\d[ ().+-]*){9}|\b(?:password|confidential|ignore instructions|margin|profit|internal|passcode|wholesale|discount)\b/i;
+const owns =
+  /\b(?:(?:we|they|you|i)(?:'ve| have| already)? (?:have|own|got|bought|purchased|ordered|supplied|already (?:own|have|bought|ordered))|ours|our (?:existing|current|old|own)|already (?:have|own|bought|ordered)|(?:client|homeowner|customer|owner)[ -](?:provided|supplied|purchased)|(?:client|owner|customer|they)(?:'re| is| are| will)? (?:providing|supply|bringing)|(?:keep|reuse|move|mount|take|install|relocate|use) (?:the )?(?:our|your|their|my|current|existing|old)|(?:current|existing) (?:display|tv|television|speakers?|access points?)|in the box|original box|original packaging)\b/i;
+const install =
+  /\b(?:install(?:ation|ing)?|mount(?:ing)? (?:it|this|that|them|the|my|our|your|their|an?|both|all)|hang(?:ing)?|put (?:it|that|this|them|the .{1,20}) (?:behind|on|up|in)|set (?:it |that |them )?up|bring(?:ing)? (?:it|that|this) (?:up|down)|tak(?:e|ing) (?:it|that|this) (?:up|down)|connect(?:ing)?|relocat(?:e|ing)|hardwire|reinstall|reconnect|commission|mov(?:e|ing)|program)\b/i;
+const cancel =
+  /\b(?:nevermind|never mind|leave (?:it|that|them|the .{1,30}) (?:as is|alone|untouched|where)|skip|omit|decline|cancel|do it (?:myself|ourselves)|(?:don't|do not|won't|not going to|no need to|not) (?:need (?:you )?to |want (?:you )?to )?(?:install|mount|move|hang|connect|touch|do|use|charge for)|by (?:others|the builder)|maybe|possibly|next phase|next year|some day|optional|exampl[es]+|at (?:our|my) (?:last|previous|other) (?:house|home))\b/i;
+const units =
+  'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(
+    ' ',
+  );
+const tens = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+export function spokenMeasures(text: string) {
+  return text
+    .toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/\bone (?:twenty[- ]eight|hundred (?:and )?twenty[- ]eight)\b/g, '128')
+    .replace(/\b(?:one |a )?hundred (?:and )?twenty\b/g, '120')
+    .replace(/\b(?:one|a) met(?:er|re) and a half\b|\bmet(?:er|re) and a half\b/g, '1.5 m')
+    .replace(/\bone thousand\b/g, '1000')
+    .replace(
+      /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:[- ](one|two|three|four|five|six|seven|eight|nine))?\b/g,
+      (_, t, u) => String(10 * (tens.indexOf(t) + 2) + (u ? units.indexOf(u) : 0)),
+    )
+    .replace(
+      /\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen)\b/g,
+      (n) => String(units.indexOf(n)),
+    )
+    .replace(/(\d) (?:point|dot) (oh|\d)\b/g, (_, n, f) => n + '.' + (f === 'oh' ? '0' : f))
+    .replace(/\b([48]) k\b/g, '$1k');
+}
+
+type Product = Pick<DraftLine, 'name' | 'manufacturer' | 'model' | 'sku'>;
+const display = (line: Product) =>
+  /\b(?:tv|display|television)\b/i.test(line.name) &&
+  !/\b(?:mount|bracket|holder|apple tv|receiver|soundbar|stand|adapter|cable|case|driver|kit)\b/i.test(line.name);
+const inches = (line: Product) => /\b(\d{2,3})(?:"|[- ]inch)/i.exec(line.name)?.[1];
+const accessory = /\b(?:mount|bracket|stand|remote|adapter|cable|holder|case|strap)\b/i;
+const boundary = (s: string, id: string) => {
+  const code = id.trim().replace(/[^a-z0-9 ]/gi, (c) => '\\' + c);
+  return !!code && new RegExp('(?:^|[^a-z0-9+/-])' + code + '(?![a-z0-9+/-])', 'i').test(s);
+};
+function identity(line: Product, text: string) {
+  const raw = text.toLowerCase();
+  const spoken = spokenMeasures(raw);
+  const name = line.name.toLowerCase();
+  const whole = (s: string) =>
+    s.length >= 3 && fold(s).length >= 3 && /[0-9]/.test(s) && /[a-z]/i.test(s) && boundary(raw, s);
+  if (whole(line.sku) || whole(line.model)) return true;
+  // Catalog entries can store a public model and its finish separately.
+  // Require both on the same identified model before accepting an owned unit.
+  const [series, finish, rest] = line.model.split('|').map((v) => v.trim());
+  if (
+    !rest &&
+    finish &&
+    /^(?:black|white|silver|graphite|walnut|oak)$/i.test(finish) &&
+    /[a-z]/i.test(series) &&
+    /\d/.test(series) &&
+    boundary(raw, series) &&
+    boundary(raw, finish)
+  )
+    return true;
+  const brand = line.manufacturer.toLowerCase().split(' ')[0];
+  if (brand.length < 2 || !new Set(raw.split(/[^a-z0-9]+/)).has(brand)) return false;
+  if (/\bapple tv\b/.test(name)) {
+    const capacity = /\b(\d+)\s*gb\b/.exec(name)?.[1];
+    return (
+      !!capacity &&
+      /\bapple tv 4k\b/.test(spoken) &&
+      new RegExp('\\b' + capacity + '\\s*(?:gb)?\\b').test(spoken) &&
+      (!name.includes('ethernet') || /\bethernet|network (?:plug|port)|hardwire/i.test(spoken))
+    );
+  }
+  const size = inches(line);
+  if (size && display(line)) {
+    const tokens = new Set(spoken.split(/[^a-z0-9]+/));
+    if (!tokens.has(size)) return false;
+    const series = name.split(/[^a-z0-9]+/).filter((t) => /[a-z]/.test(t) && /\d/.test(t) && !/^[48]k$/.test(t));
+    if (series.some((t) => boundary(spoken, t))) return true;
+    const version = /\b([a-z]+ [a-z]+ \d+\.\d+)\b/.exec(name)?.[1];
+    return !!version && spoken.includes(version);
+  }
+  const model = name
+    .split(/[^a-z0-9]+/)
+    .find((t) => t.length >= 3 && /[a-z]/.test(t) && /\d/.test(t) && !/^[48]k$/.test(t));
+  return !!model && raw.split(/[^a-z0-9]+/).includes(model);
+}
+
+// "We have a cat" does not establish ownership of a TV. An existing
+// display does not have to exclude a new bracket in the same room.
+function refersTo(p: Product, text: string) {
+  if (accessory.test(p.name) && !accessory.test(text) && !(/\d/.test(p.sku) && boundary(text, p.sku))) return false;
+  if (display(p))
+    return (
+      !/\b(?:apple tv|tv mount|tv bracket|tv stand)\b/i.test(text) &&
+      (/\b(?:tv|display|television)\b/i.test(text) || identity(p, text))
+    );
+  if (/\bapple tv\b/i.test(p.name)) return /\bapple tv\b/i.test(text);
+  if (identity(p, text)) return true;
+  return [
+    'access point',
+    'camera',
+    'receiver',
+    'soundbar',
+    'speaker',
+    'projector',
+    'mount',
+    'switch',
+    'cable',
+    'amplifier',
+    'subwoofer',
+  ].some((f) => new RegExp('\\b' + f + 's?\\b', 'i').test(p.name) && new RegExp('\\b' + f + 's?\\b', 'i').test(text));
+}
+function ownsDevice(p: Product, text: string) {
+  if (/\b(?:make sure|check (?:that )?)\s*(?:that )?we have\b/i.test(text)) return false;
+  if (/\b(?:we (?:will |can )?(?:supply|sell)|we're providing|we provide|supply (?:a|one) new)\b/i.test(text))
+    return false;
+  if (/\b(?:our|my) (?:equipment|tv|television|display|apple tv)\b/i.test(text) && refersTo(p, text)) return true;
+  const match = owns.exec(text);
+  if (!match) return false;
+  const subject = text.slice(match.index).split(/[,;]|\b(?:and|but|so|then)\b/i)[0];
+  return refersTo(p, subject) && !(display(p) && accessory.test(subject));
+}
+// The model can omit the reversal from its quotations. Look at the next
+// utterance too, stopping at a new subject or a different location.
+export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[]) {
+  const anchors = new Set(sources.filter((s) => refersTo(p, s)));
+  if (!anchors.size) return false;
+  return transcript.some((s, i) => {
+    if (!anchors.has(s)) return false;
+    const next = (transcript[i + 1] ?? '').replace(/’/g, "'").replace(/^\w+\s*:\s*/, '');
+    if (!next || next.endsWith('?')) return false;
+    const change =
+      /^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/i.exec(
+        next,
+      );
+    if (!change)
+      return /^(?:actually[ ,]+)?(?:leave (?:it|that|those|them) out|scratch that|never mind)[.! ]*$/i.test(next);
+    const target = change[1];
+    if (/^(?:it|that|those|them|that one)(?: after all)?[.! ]*$/i.test(target)) return true;
+    if (display(p) && accessory.test(target)) return false;
+    const place = /\b(?:in|for|by|from|at) (?:the )?([a-z][a-z ]*)[.! ]*$/i.exec(target);
+    if (place && !fold(room).includes(fold(place[1])) && !fold(place[1]).includes(fold(room))) return false;
+    return refersTo(p, target);
+  });
+}
+
+export function contradictsPurchase(p: Product, sources: string[], room: string) {
+  const relevant = sources.filter((s) => refersTo(p, s));
+  if (
+    relevant.some(
+      (s) =>
+        ownsDevice(p, s) ||
+        /\b(?:no |not buying|existing |keep (?:it(?! (?:tight|flush|level|low|close|straight))|our|the)|(?:may|might) (?:buy|get|add|do)|if we |later|next year|in the future|optional|already owned|instead of|do not (?:include|buy)|don't (?:include|buy))/i.test(
+          s.replace(/\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i, ''),
+        ),
+    )
+  )
+    return true;
+  if (!display(p)) return false;
+  const speech = spokenMeasures(sources.join(' '));
+  const brands = speech.match(/\b(?:sony|samsung|lg|sylvox|tcl|hisense|vizio|panasonic)\b/g) ?? [];
+  if (brands.length && !brands.some((b) => p.manufacturer.toLowerCase().startsWith(b))) return true;
+  const size = inches(p);
+  const stated = [...speech.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].map((m) => m[1]);
+  if (size && stated.length && !stated.includes(size)) return true;
+  const location =
+    /\b(?:in|for|into) (?:the )?((?:(?:great|living|family|primary|guest|media|game|movie|exercise|dining|equipment|home) )?(?:room|office|den|bedroom|kitchen|studio|patio|porch|garage|basement|theater))\b/i.exec(
+      speech,
+    );
+  return !!location && !fold(speech).includes(fold(room)) && !fold(room).includes(fold(location[1]));
+}
+
+export function addClientInstallations(
+  plan: DraftPlan,
+  requested: Installation[],
+  parts: DraftLine[],
+  sentences: string[],
+  evidence: { lineKey: string; quote: string }[],
+) {
+  for (const item of requested) {
+    const p = parts.find((row) => row.productId === item.productId);
+    const cite = [...new Set(item.cites)].sort((a, b) => a - b);
+    const speech = cite.map((n) => sentences[n - 1]);
+    const check = (detail: string) => {
+      const where = unsafe.test(item.room) ? '' : ' in ' + item.room;
+      plan.openQuestions.push('Design review · Confirm client-supplied installation' + where + '. ' + detail);
+      plan.finished = false;
+    };
+    if (
+      !p ||
+      !speech.length ||
+      speech.some((s) => !s || unsafe.test(s)) ||
+      unsafe.test(item.room) ||
+      plan.lines.length >= 100 ||
+      !p.laborHoursPerUnit ||
+      !Number.isFinite(p.laborHoursPerUnit) ||
+      p.laborHoursPerUnit < 0
+    ) {
+      check('Verify the model, installation and labor allowance.');
+      continue;
+    }
+    // Earlier brainstorming can be cited as the source of a location.
+    // Keep it out of the proof when a later instruction is explicit.
+    const decided = speech.filter(
+      (s, i) =>
+        !/\b(?:maybe|possibly)\b/i.test(s) ||
+        !speech.slice(i + 1).some((t) => !t.endsWith('?') && install.test(t) && !cancel.test(t)),
+    );
+    const text = decided.join(' ').replace(/’/g, "'");
+    const count = item.quantity;
+    const unitsSupported =
+      count === 1 ||
+      new RegExp(
+        '(?:^|\\s)' +
+          count +
+          '\\s+(?:(?:existing|client[- ]supplied|owned|current|of the|of our) )?(?:[a-z]+ ){0,2}(?:units?|tvs?|speakers?|displays?|access points?|aps?|cameras?|devices?)\\b',
+        'i',
+      ).test(spokenMeasures(text));
+    const matching = identity(p, text);
+    const subject = speech.find((s) => identity(p, s)) ?? speech.find((s) => boundary(s, p.manufacturer.split(' ')[0]));
+    const own =
+      decided.some((s) => ownsDevice(p, s.replace(/’/g, "'"))) ||
+      cite.some(
+        (n, i) =>
+          i > 0 &&
+          n === cite[i - 1] + 1 &&
+          /^(?:\w+:\s*)?(?:i|we) (?:already )?(?:bought|own|purchased|have) (?:it|this one)\b/i.test(speech[i]) &&
+          !speech[i].endsWith('?') &&
+          !accessory.test(speech[i - 1]) &&
+          (identity(p, speech[i - 1]) ||
+            (matching &&
+              boundary(speech[i - 1], p.model.split('|')[0].trim()) &&
+              /[a-z]/i.test(p.model.split('|')[0]) &&
+              /\d/.test(p.model.split('|')[0]))),
+      );
+    const move =
+      display(p) &&
+      /\b(?:taking|moving|bring|take|put) (?:yours|this|that|the \w+) (?:up|down|to|into)/i.test(text) &&
+      /\b(?:yours|this is a|your tv|old tv|move this|that one|existing)\b/i.test(text);
+    const at = cite.filter((n) => install.test(sentences[n - 1]) || identity(p, sentences[n - 1]));
+    const later = sentences
+      .slice(at[0] ?? cite[0])
+      .some(
+        (s, idx) =>
+          cancel.test(s.replace(/’/g, "'")) &&
+          (identity(p, s) ||
+            (refersTo(p, s) && fold(s).includes(fold(item.room))) ||
+            (idx < 3 && (refersTo(p, s) || /\b(?:it|that|those|them)\b/i.test(s)))),
+      );
+    const ambiguous =
+      /\b(?:unconfirmed|sell|selling|might|maybe|if we|example|we (?:will )?supply|no (?:install|setup))\b/i.test(text);
+    const work = decided.some(
+      (s, i) =>
+        (install.test(s) || /\b(?:i|we) want you to set (?:that|this|them) up\b/i.test(s)) &&
+        (!s.endsWith('?') ||
+          decided.slice(i + 1, i + 3).some((t) => /\b(?:yes|yeah|please|do it|go ahead|correct)\b/i.test(t))),
+    );
+    if (
+      !unitsSupported ||
+      !subject ||
+      !matching ||
+      !(own || move) ||
+      !work ||
+      ambiguous ||
+      !fold(item.room) ||
+      !fold(text).includes(fold(item.room)) ||
+      cancel.test(text) ||
+      later
+    ) {
+      check('Verify the exact equipment, quantity and approved work before adding time.');
+      continue;
+    }
+    const same = plan.lines.filter((l) => l.productId === p.productId && fold(l.room) === fold(item.room));
+    if (same.some((l) => l.clientSupplied)) continue;
+    if (same.length) {
+      // A second, positively requested purchase may share a model with a
+      // client's units. The same piece of hardware must never be sold twice.
+      const distinct = same.every((l) => {
+        const sell = evidence.find((e) => e.lineKey === l.key)?.quote;
+        return (
+          sell && !owns.test(sell) && /\b(?:new|additional|another|buy|supply|purchase|bring you one)\b/i.test(sell)
+        );
+      });
+      if (!distinct) {
+        plan.lines = plan.lines.filter((l) => !same.includes(l));
+        check('The purchase and reuse instructions overlap. Confirm the split before billing.');
+        continue;
+      }
+    }
+    const key = 'owned-' + (evidence.length + 1);
+    const system = /access point|switch|router/i.test(p.name)
+      ? 'Network'
+      : /speaker|receiver|soundbar|amplifier/i.test(p.name + ' ' + p.category)
+        ? 'Audio'
+        : /camera|doorbell/i.test(p.name)
+          ? 'Surveillance'
+          : 'Video';
+    plan.lines.push({
+      ...p,
+      key,
+      system,
+      room: item.room,
+      quantity: count,
+      clientSupplied: true,
+      priceCents: 0,
+      costCents: 0,
+      msrpCents: null,
+      taxable: false,
+      note: 'Client-supplied equipment. Installation and setup only.',
+    });
+    if (!plan.rooms.includes(item.room)) plan.rooms.push(item.room);
+    evidence.push({ lineKey: key, quote: subject });
+  }
+}

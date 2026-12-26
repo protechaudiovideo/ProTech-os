@@ -56,8 +56,14 @@ function weight(description: string, rating: boolean) {
 // Presentation checks compare hypothetical option pairs with these same
 // rules. Only an unambiguous measurement can establish an incompatibility.
 export function displayEquipment<T extends Model>(lines: T[]) {
-  const displays = lines.filter(l => tv.test(label(l)) && !mount.test(label(l)));
-  const mounts = lines.filter(l => mount.test(label(l)) && (tv.test(label(l)) ||
+  // An Apple TV is a source. A rack display and a bracket attached to
+  // the television are not a display/mount pair. Keep the real TV and
+  // load-bearing mount in the fit check even when sold with accessories.
+  const parts = lines.filter(l => !/\b(?:apple tv|fire tv stick|roku (?:stick|player)|rack display|wattbox|soundbar|sonos (?:beam|arc)|speaker mount|projector mount|camera mount)\b/i.test(l.name) ||
+    /\b(?:wall mount with soundbar|tv with (?:a )?soundbar|oled|qled)\b/i.test(l.name));
+  const displays = parts.filter(l => tv.test(label(l)) && !mount.test(label(l)) &&
+    !/\b(?:cables?|remotes?|adapters?|drivers?|holders?|power kits?|splitters?)\b/i.test(l.name));
+  const mounts = parts.filter(l => mount.test(label(l)) && (tv.test(label(l)) ||
     (displays.length > 0 && !/speaker|camera|soundbar|projector|rack|ceiling light/i.test(label(l)))));
   return { displays, mounts };
 }

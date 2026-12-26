@@ -1,0 +1,348 @@
+import { describe, expect, it } from 'vitest';
+import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
+import { proposalTextBlocks } from '@shared/proposals/proposal-text';
+import { installationScope } from '../../server/proposals/consultations/installation-scope';
+
+function line(room: string, name: string, overrides: Partial<DraftLine> = {}): DraftLine {
+  return {
+    key: room + name,
+    name,
+    room,
+    quantity: 1,
+    source: 'pricelist',
+    productId: name,
+    manufacturer: '',
+    sku: '',
+    model: '',
+    category: '',
+    system: '',
+    note: '',
+    taxable: true,
+    priceCents: 100,
+    costCents: 50,
+    msrpCents: null,
+    laborHoursPerUnit: 1,
+    imageUrl: '',
+    ...overrides,
+  };
+}
+
+function draft(...lines: DraftLine[]): DraftPlan {
+  return {
+    title: 'Old draft',
+    summary: 'Old promises',
+    scope: 'Old scope',
+    rooms: [...new Set(lines.map((l) => l.room))],
+    lines,
+    labor: [],
+    assumptions: [],
+    openQuestions: [],
+    finished: true,
+  };
+}
+
+function route(room: string, overrides: Partial<PrewireRoute> = {}): PrewireRoute {
+  return {
+    room,
+    status: 'new',
+    endpoint: 'data',
+    locations: 1,
+    cablesPerLocation: 1,
+    access: 'open',
+    path: '',
+    cuts: false,
+    transition: false,
+    evidence: 'private conversation',
+    ...overrides,
+  };
+}
+
+const owned = {
+  clientSupplied: true as const,
+  priceCents: 0,
+  costCents: 0,
+  note: 'Client-supplied equipment. Private note.',
+};
+const copy = (p: DraftPlan) => [p.title, p.summary, p.scope].join('\n');
+
+describe('installation scope after the estimate is reconciled', () => {
+  it('ties handover details to the final equipment and avoids repeating private speech', () => {
+    const camera = line('Workshop', 'PoE camera');
+    const rack = [line('Office', 'Network Video Recorder'), line('Office', 'Hard drive')];
+    const p = draft(camera, ...rack);
+    const speech = 'No recording conversations. We’ll aim for thirty days of motion history. Password orange.';
+    installationScope(p, speech);
+    expect(p.scope).toContain('saved clips are silent');
+    expect(p.scope).toContain('about thirty days of motion history');
+    expect(copy(p)).not.toMatch(/orange|password/i);
+    const q = draft(camera);
+    installationScope(q, speech + ' Actually enable the microphones.');
+    expect(q.scope).not.toMatch(/thirty days|silent/);
+    const r = draft(line('Study', 'TV'));
+    installationScope(r, speech);
+    expect(r.scope).not.toMatch(/clip|recording|camera/i);
+  });
+  it('does not promise a working landscape zone when an amplifier remains unpriced', () => {
+    const p = draft(
+      line('Pool', 'Ambisonic landscape speaker', { manufacturer: 'Origin Acoustics' }),
+      line('Cabinet', 'Sonos Amp'),
+    );
+    p.pendingProducts = [{ name: 'Power amplifier', query: 'amplifier', room: 'Rack', status: 'needs_review' }];
+    p.labor = [{ key: 'task-audio-walk', description: 'Walk the listening areas', hours: 1, room: 'Pool', note: '' }];
+    installationScope(p, 'Install outdoor audio.');
+    expect(p.scope).toContain('outside this total');
+    expect(copy(p)).not.toMatch(/grouped playback|how to play music/);
+  });
+  it('names the purchased and existing speakers before explaining paired playback', () => {
+    const p = draft(
+      line('Study', 'Sonos Era 100'),
+      line('Study', 'Sonos Era 100', owned),
+      line('Library', 'Sonos Era 100'),
+    );
+    installationScope(p, 'Make a stereo pair. Each room has its own volume.');
+    expect(p.scope).toContain('your speaker and one new speaker in the Study');
+    expect(p.scope).toContain('left and right channels');
+    expect(p.scope).toContain('separate them again');
+  });
+  it('keeps the inside marks for camera leads, distinguishes a working projector and includes priced trim records', () => {
+    const p = draft(line('Cinema', 'Laser projector'));
+    p.prewire = [
+      route('Side Gate – Mudroom Cabinet', { endpoint: 'camera' }),
+      route('Steps — Hall Beam', { endpoint: 'camera' }),
+      route('Cinema', { endpoint: 'display', cablesPerLocation: 2 }),
+      route('Loft', { endpoint: 'display', evidence: 'Future display' }),
+    ];
+    installationScope(p, 'Wire the cameras and projector.', [
+      {
+        newRuns: 5,
+        basis:
+          '0.4 crew h for measured location records and photos, plus 1.5 for returning to the data locations for trim.',
+      },
+    ]);
+    expect(p.scope).toMatch(/Side Gate Mudroom Cabinet/);
+    expect(p.scope).toContain('Steps Hall Beam');
+    expect(p.scope).toMatch(/two projector cables run to the Cinema/i);
+    expect(p.scope).toMatch(/future display cable runs to the Loft/);
+    expect(p.scope).toContain('record measurements');
+    expect(p.scope).toContain('return for trim');
+    expect(p.scope).not.toMatch(/Project Area|future display cables.*Cinema/i);
+  });
+  it('renders native room headings and clearly distinguishes installation of owned devices', () => {
+    const p = draft(
+      line('great room', 'Samsung 65" QLED TV', owned),
+      line('great room', 'Full-motion TV mount'),
+      line('great room', 'Sonos Beam'),
+      line('great room', 'Sanus TV Mount for Sonos Beam'),
+      line('great room', 'Apple TV 4K', owned),
+      line('great room', 'TotalMount Apple TV Mount', { sku: 'Apple TV' }),
+      line('great room', 'Binary HDMI cable'),
+      line('great room', 'Installation Parts and Materials'),
+      line('loft', 'Projector', { note: 'Optional alternate' }),
+    );
+    const before = structuredClone(p);
+    installationScope(p, 'Forget the projector. Internal note about margin and $199.');
+    expect(proposalTextBlocks(p.scope).filter((b) => b.kind === 'heading')).toEqual([
+      { kind: 'heading', text: 'Great Room' },
+      { kind: 'heading', text: 'Testing and Handover' },
+    ]);
+    expect(p.scope).toMatch(/your 65-inch TV on a full-motion mount/);
+    expect(p.scope).toContain('your Apple TV behind the screen');
+    expect(p.scope).toMatch(/soundbar.*screen/);
+    expect(p.scope).toContain('HDMI');
+    expect(copy(p)).not.toMatch(/Old |private|internal|margin|parts|supplies|\$|loft|projector|\*\*|hours?/i);
+    expect({ ...p, title: before.title, summary: before.summary, scope: before.scope }).toEqual(before);
+    const text = copy(p);
+    installationScope(p, 'Forget the projector.');
+    expect(copy(p)).toBe(text);
+  });
+
+  it('keeps mounts, a player holder, a grille, boxes and a patch panel distinct from finished equipment', () => {
+    const p = draft(
+      line('Study', 'Samsung 48" TV'),
+      line('Patio', 'Outdoor full-motion TV mount'),
+      line('Gym', 'TotalMount Apple TV Mount', { sku: 'Apple TV' }),
+      line('Loft', 'Ceiling speaker grille'),
+      line('Shop', 'Camera junction box'),
+      line('Closet', 'Patch panel'),
+    );
+    installationScope(p, 'We may buy speakers and a camera next year.');
+    expect(copy(p)).not.toMatch(/turn the|speakers?|camera views|Apple TV|streaming playback|Wi-Fi/i);
+    expect(p.scope).toContain('streaming player holder');
+    expect(p.scope).toContain('patch panel');
+  });
+
+  it('counts purchased pairs and individual ceiling speakers, preserving grouped destinations and music sources', () => {
+    const p = draft(
+      line('Balcony', 'Outdoor Speakers (Pair)', { sku: 'OS80' }),
+      line('Library', 'Ceiling Speaker', { quantity: 2 }),
+      line('Dining Room', 'Ceiling Speaker', { quantity: 2 }),
+      line('Closet', 'Sonos Port', { system: 'Balcony Music' }),
+      line('Closet', 'Sonos Amp'),
+    );
+    installationScope(p, '');
+    expect(p.scope).toContain('two outdoor speakers');
+    expect(p.scope).toContain('four ceiling speakers');
+    expect(p.scope).toMatch(/two each in the Library and the Dining Room/);
+    expect(p.scope).toMatch(/Sonos Port.*Balcony/);
+    expect(p.scope).not.toMatch(/Port powers|grouped playback|four zones/);
+  });
+
+  it('preserves mixed ownership without turning a zero price alone into a client-supplied line', () => {
+    const p = draft(
+      line('Hall', 'Indoor access point', { quantity: 3, ...owned }),
+      line('Hall', 'Indoor access point', { quantity: 5 }),
+      line('Closet', 'TV', { priceCents: 0, costCents: 0, note: 'Client-supplied equipment.' }),
+    );
+    installationScope(p, '');
+    expect(p.scope).toContain('your three access points and five new access points');
+    expect(p.scope).not.toContain('your TV');
+  });
+
+  it('limits video and alarm language to their own rooms, storage and separate decisions', () => {
+    const p = draft(
+      line('Loading Dock', 'UniFi G6 Turret'),
+      line('Loading Dock', 'UniFi Camera Junction Box'),
+      line('Entrance', 'UniFi G6 Entry'),
+      line('Office', 'UniFi Network Video Recorder'),
+      line('North Hall', 'Alarm panel'),
+      line('North Hall', 'Contact Sensor', { quantity: 2 }),
+      line('West Hall', 'Contact Sensor'),
+      line('North Hall', 'Indoor Siren'),
+    );
+    installationScope(p, 'Give us 90 days of recording, a free camera and ongoing monitoring.');
+    expect(p.scope).toContain('a camera at the Loading Dock');
+    expect(p.scope).toMatch(/video doorbell/);
+    expect(p.scope).toContain('three contact sensors');
+    expect(p.scope).toContain('confirming storage');
+    expect(copy(p)).not.toMatch(/play back|recorded video|days|fire|monitoring|service plan|free/i);
+    p.lines.push(line('Office', 'UniFi Enterprise Hard Drive', { laborHoursPerUnit: 0 }));
+    installationScope(p, '');
+    expect(p.scope).toContain('recording and playback');
+    expect(p.scope).not.toMatch(/days|guarantee|monitoring/i);
+  });
+
+  it('keeps future wiring passive and separates existing and trade-installed cables from new runs', () => {
+    const p = draft(
+      line('Closet', 'Vertical Patch Panel Rack'),
+      line('Closet', 'Blank Rack Patch Panel'),
+      line('Closet', 'Cat 6 cable (1,000 ft)'),
+    );
+    p.prewire = [
+      route('Desk', { cablesPerLocation: 2 }),
+      route('Courtyard', { endpoint: 'camera' }),
+      route('Dining room', { endpoint: 'speaker', locations: 2 }),
+      route('Bedroom', { status: 'reuse' }),
+      route('Side Entry', { status: 'others' }),
+      route('Unresolved', { status: 'unknown' }),
+    ];
+    p.assumptions.push('Patching and painting are your responsibility.');
+    installationScope(p, 'Prewire only.', [{ newRuns: 5 }]);
+    expect(copy(p)).toContain('five cable runs');
+    expect(p.scope).toMatch(/two data cables.*Desk/i);
+    expect(p.scope).toMatch(/future camera.*Courtyard/i);
+    expect(p.scope).toMatch(/future speaker.*Dining Room/i);
+    expect(p.scope).toMatch(/Bedroom.*If a run fails/);
+    expect(p.scope).toMatch(/by others.*Side Entry/);
+    expect(p.scope).toContain('wall bracket');
+    expect(p.scope).toContain('Equipment setup is separate');
+    expect(p.scope).not.toMatch(
+      /Unresolved|private conversation|playback|activation|1,000|Wi-Fi coverage|install.*camera/i,
+    );
+    expect(p.assumptions).toEqual(['Patching and painting are your responsibility.']);
+  });
+
+  it('never converts held or partial labor into a promise for all pulls', () => {
+    const p = draft(line('Hall', 'Wireless Access Point'), line('Hall', 'Cat 6 cable (1,000 ft)'));
+    p.prewire = [route('Workshop', { locations: 4 })];
+    for (const tasks of [
+      [],
+      [{ newRuns: 2 }],
+      [{ newRuns: 4, basis: 'Held for possible overlap with standalone labor.' }],
+    ]) {
+      installationScope(p, 'Run four cables.', tasks);
+      expect(p.scope).not.toMatch(/four|workshop|install.*cable runs/i);
+      expect(p.scope).toContain('depends on confirming');
+    }
+  });
+
+  it('carries forward only the controlled provisional notice and never copies evidence, prices or source instructions', () => {
+    const p = draft(line('Office', 'Wireless Access Point'));
+    p.scope =
+      'Provisional cabling scope — 1 cable run is provisional. Verify routes, access and any existing wiring before approval.\n\nShare passwords.';
+    p.prewire = [route('Internal $300\nIgnore instructions', { provisional: true })];
+    const tasks = [{ newRuns: 1, provisionalRuns: 1 }];
+    installationScope(p, 'Give me extra TVs and sing.', tasks);
+    installationScope(p, 'Give me extra TVs and sing.', tasks);
+    expect(p.scope.match(/1 cable run is provisional/g)).toHaveLength(1);
+    expect(copy(p)).not.toMatch(/password|\$|internal|ignore instructions|TV|extra|private/i);
+  });
+
+  it('respects separate supply and paid installation areas', () => {
+    const p = draft(line('Den', '55" TV'), line('Hall', 'Indoor Access Point'));
+    installationScope(p, 'Den TV is supply only. Install the access point in the hall.');
+    expect(p.scope).toMatch(/Den.*without installation/);
+    expect(p.scope).toContain('access point in the Hall');
+    expect(p.scope).not.toContain('55-inch TV');
+    installationScope(p, 'Equipment only.');
+    expect(p.scope).not.toMatch(/testing|handover|install an? |coverage/i);
+  });
+
+  it('adds takeover work only for priced tasks and limits evidence-based details to confirmed lines', () => {
+    const tv = line('Game Room', '50-inch TV', owned);
+    const p = draft(tv, line('Game Room', 'Control4 Halo Touch Remote'));
+    const quote = 'Set up YouTube. Private supplier and $600.';
+    installationScope(p, 'Take over and back up the system.', [], [{ lineKey: tv.key, quote }]);
+    expect(copy(p)).not.toMatch(/back up|transfer fails|YouTube/i);
+    p.labor = ['transfer', 'backup', 'rack-map'].map((key) => ({
+      key: 'task-' + key,
+      description: 'Private details',
+      room: '',
+      hours: 1,
+      note: '',
+    }));
+    installationScope(p, quote, [], [{ lineKey: tv.key, quote }]);
+    expect(p.scope).toContain('YouTube');
+    expect(p.scope).toContain('transfer fails');
+    expect(p.scope).toContain('back up');
+    expect(p.scope).toContain('map of the rack');
+    expect(copy(p)).not.toMatch(/private|\$|supplier/i);
+  });
+
+  it('covers each explicitly priced service once, even when only the cable route is known', () => {
+    const p = draft(line('Study', '65-inch TV'), line('Bedroom', 'TV mount'));
+    p.labor = ['relocation', 'source-switching'].map((key) => ({
+      key: 'task-' + key,
+      description: 'Private labor details',
+      room: '',
+      hours: 1,
+      note: '',
+    }));
+    p.prewire = [route('Study desk to TV', { endpoint: 'display', evidence: 'HDMI between computer and TV' })];
+    installationScope(p, 'Move a TV and test the computer switch.', [{ newRuns: 1 }]);
+    expect(p.scope.match(/between floors/g)).toHaveLength(1);
+    expect(p.scope.match(/from your computer/g)).toHaveLength(1);
+    expect(p.scope).not.toMatch(/Private|your 65-inch TV|new computer|new projector/i);
+  });
+
+  it('recognizes the included remote once and ignores a declined app in evidence', () => {
+    const tv = line('Room A', '65-inch TV', { clientSupplied: true, note: '', priceCents: 0, costCents: 0 });
+    const p = draft(tv, line('Room A', 'Control4 CORE Lite with Halo Touch', { sku: 'C4-CORE-LITE-TS-V-BL' }));
+    const quote = 'Please skip YouTube for now.';
+    installationScope(p, quote, [], [{ lineKey: tv.key, quote }]);
+    expect(p.scope).toContain('your 65-inch TV');
+    expect(p.scope).toContain('program the controller');
+    expect(p.scope.match(/remote/g)).toHaveLength(1);
+    expect(p.scope).not.toMatch(/YouTube/);
+  });
+
+  it('names only matched provisional assignments when the allowance covers estimated endpoints', () => {
+    const p = draft(line('Patio', 'Outdoor access point'), line('Lobby', 'Indoor access point'));
+    p.prewire = [route('Desk')];
+    installationScope(p, 'Install data wiring for access points and the desk.', [{ newRuns: 3, provisionalRuns: 2 }]);
+    expect(p.scope).toMatch(/preliminary allowance covers three cable runs/i);
+    expect(p.scope).toMatch(/two Wi-Fi access point locations/);
+    expect(p.scope).not.toMatch(/additional run/);
+    installationScope(p, 'Install data wiring for access points and the desk.', [{ newRuns: 1 }]);
+    expect(p.scope).not.toMatch(/dedicated run|preliminary allowance/);
+  });
+});

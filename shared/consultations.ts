@@ -42,6 +42,7 @@ export interface ConsultationListItem {
 }
 
 export interface ConsultationDraftLine {
+  clientSupplied?: true;
   key: string;
   name: string;
   manufacturer: string;
@@ -65,6 +66,7 @@ export interface ConsultationDetail extends ConsultationListItem {
   openQuestionList: string[];
   operatorNotes: string | null;
   draft: null | {
+    monitoringOffer?: 'intrusion' | 'intrusion_fire' | 'none';
     pendingProducts?: import('./estimating').PendingProduct[];
     title: string;
     summary: string;

@@ -219,6 +219,8 @@ export interface Opportunity {
 export const quoteLineSchema = z.object({
   id: idSchema,
   productId: idSchema.nullable().default(null),
+  /** A verified client-owned installation on this line only. Set by the consultation drafter. */
+  clientSupplied: z.literal(true).optional(),
   name: name(),
   sku: text(LIMITS.sku).default(''),
   quantity: quantitySchema,
@@ -329,7 +331,8 @@ const pendingProductsSchema = z.array(z.strictObject({
   quantity: z.int().positive().max(999).optional(),
   room: text(100).optional(),
   status: z.enum(['needs_price', 'needs_match', 'needs_review']),
-}) satisfies z.ZodType<import('../estimating').PendingProduct>).max(20).optional();
+// The original estimate and up to two corrections each allow twenty requests.
+}) satisfies z.ZodType<import('../estimating').PendingProduct>).max(60).optional();
 
 export const quoteContentSchema = z.object({
   pendingProducts: pendingProductsSchema,

@@ -5,9 +5,13 @@ import { estimateLabor } from '../../server/proposals/consultations/estimate-lab
 import { estimateCompleteness } from '../../server/proposals/consultations/estimate-completeness';
 
 const history = { eligible: 0, matches: [], adjustments: [], accessories: [], notes: [] };
-function assess(input: string[], model: PrewireRoute[] = []) {
+function assess(
+  input: string[],
+  model: Parameters<typeof verifyPrewire>[0] = [],
+  requirements?: Parameters<typeof verifyPrewire>[4],
+) {
   const questions = new Set<string>();
-  const prewire = completeRoutes(verifyPrewire(model, input, /@/, questions), input, questions);
+  const prewire = completeRoutes(verifyPrewire(model, input, /@/, questions, requirements), input, questions);
   const plan: DraftPlan = {
     title: '',
     scope: '',
@@ -30,6 +34,70 @@ function assess(input: string[], model: PrewireRoute[] = []) {
   });
   return { plan, prewire, tasks, summary };
 }
+
+const shared = [
+  'I need the gallery wired before drywall.',
+  'Both at a single wall plate.',
+  'Two dedicated Cat6 cables share the same path.',
+  'The panel stays.',
+  "We'll run both today and return after drywall to terminate both ends and test both runs.",
+];
+function bundle(text: string[], cites?: number[], count = 2) {
+  const row: PrewireRoute = {
+    room: 'Gallery',
+    endpoint: 'data',
+    locations: 1,
+    cablesPerLocation: count,
+    status: 'new',
+    path: 'plate',
+    cuts: false,
+    transition: false,
+    access: 'open',
+    evidence: text[2],
+  };
+  return assess(
+    text,
+    [cites ? { ...row, cites } : row],
+    [{ role: 'dataWire', room: 'Gallery', state: 'include', quantity: count, cites: [1, 2, 3, 5] }],
+  );
+}
+
+it('checks a shared destination, installation and trim across turns without repeating the finish charge', () => {
+  for (const cites of [undefined, [1, 2, 3, 4, 5]]) {
+    const { prewire, tasks, summary } = bundle([...shared, 'Leave the den for later.'], cites);
+    expect(prewire).toMatchObject([
+      { room: 'Gallery', path: 'plate', access: 'open', locations: 1, cablesPerLocation: 2, provisional: true },
+    ]);
+    expect(summary.wiring).toMatchObject({ runs: 2, crewHours: 1 });
+    expect(tasks[0].basis).toContain('0.15 crew h for returning');
+    expect(tasks[0].basis).not.toMatch(/measured location records|photos/);
+  }
+  const today = [...shared.slice(0, 4), "We'll run both today and terminate both ends."];
+  expect(bundle(today).summary.wiring.crewHours).toBe(0.85);
+  expect(bundle([...today, 'Should we come back after drywall for the jacks?']).summary.wiring.crewHours).toBe(0.85);
+});
+
+it.each([
+  [0, 'I need the library wired before drywall.'],
+  [1, 'One on each side of the room.'],
+  [1, 'Both from the same plate in the rack.'],
+  [2, 'Two spare Cat6 ports are free on the panel.'],
+  [2, 'Two or three Cat6 cables share the same path.'],
+  [2, 'Two Cat6 cables on different paths.'],
+  [4, 'We could run both if needed.'],
+  [4, 'The owner will run both today.'],
+  [4, "We'll run both in the kitchen."],
+])('requires consistent physical evidence and installation authority, excluding turn %i when it says %s', (i, turn) => {
+  const text = [...shared];
+  text[i] = turn;
+  expect(bundle(text).summary.wiring.runs).toBe(0);
+});
+
+it('holds a revoked shared pull, an invalid citation and a disputed cable count', () => {
+  expect(bundle([...shared, 'Cancel the drops in the gallery.']).summary.wiring.runs).toBe(0);
+  expect(bundle(shared, [1, 2, 3, 99]).summary.wiring.runs).toBe(0);
+  expect(bundle(shared, [1, 2, 3, 5], 3).summary.wiring.runs).toBe(0);
+});
 
 it('combines adjacent spoken count and destination without counting twice', () => {
   const { summary } = assess(['We will pull two cables.', 'To each of four cameras before drywall.']);

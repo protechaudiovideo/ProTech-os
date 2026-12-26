@@ -8,6 +8,8 @@ import { standardsGaps } from './standards-checks';
 import { designFeedback, reviewEstimate } from './estimate-engineering';
 import { searchEstimateCatalog, searchPhrases } from './estimate-search';
 import { excerpts, OpenAIDraftError } from './openai-draft';
+import { reconcileRequests } from './estimate-requests';
+import { reviewLandscapeAudio } from './installation-audio';
 
 type Review = EstimateReport['engineering'];
 const omission =
@@ -106,7 +108,11 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       return hold('The correction window ended. Review outstanding equipment before presentation.');
     try {
       requested.forEach((q) => seen.add(q));
-      const excluded = new Set(draft.plan.lines.map((l) => l.productId).filter((v): v is string => !!v));
+      // A second destination may call for the same model. Verification
+      // requires a separate grounded request before reusing a prior SKU.
+      const excluded = new Set(draft.plan.lines.filter(l => !draft.plan.pendingProducts?.some(
+        r => r.evidence && r.room && r.quantity && r.room.toLowerCase() !== l.room.toLowerCase(),
+      )).map((l) => l.productId).filter((v): v is string => !!v));
       const matched = await searchEstimateCatalog(opts.db, requested, opts.rulesText, excluded);
       const products = specialtyOnly
         ? matched.filter((p) => !isStandardEstimatePart(p.sku))
@@ -130,6 +136,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
         },
       );
       const newLines = corrected.plan.lines.slice(draft.plan.lines.length);
+      reconcileRequests(draft.plan.pendingProducts, corrected);
       if (!newLines.length) {
         notes.push('No additional equipment passed the catalog and evidence checks.');
         draft.plan.openQuestions = [...new Set([...draft.plan.openQuestions, ...corrected.plan.openQuestions])];
@@ -194,6 +201,8 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
           : [...new Set(['The revised design still needs verification.', ...updated.findings, ...unresolved])],
     };
   }
+  reconcileRequests(undefined,draft);
+  reviewLandscapeAudio(draft.plan, opts.origin);
   const gaps = review();
   draft.plan.openQuestions = groupRequirements(draft.searches, draft.plan.openQuestions);
   if (draft.plan.pendingProducts?.length) draft.plan.finished = false;

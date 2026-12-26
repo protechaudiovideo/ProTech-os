@@ -63,11 +63,26 @@ export function validateContentOrThrow(raw: unknown): { content: QuoteContent; t
   return { content: parsed.data, totals };
 }
 
+/** Ownership follows a specific installation. Reusing its line ID must not exempt another item from purchasing. */
+function checkLineOwnership(line: Partial<QuoteLine>, prior?: QuoteLine, initialDraft = false) {
+  if (!line.clientSupplied && !prior?.clientSupplied) return;
+  if (line.clientSupplied !== true || !line.productId || line.kind !== 'equipment' ||
+      line.costCents !== 0 || line.priceCents !== 0 || line.ruleKey || line.priceOverride || line.markupBps != null) {
+    throw invalid('Client-supplied equipment must keep its catalog match and zero equipment cost and price.');
+  }
+  if (!prior && initialDraft) return;
+  if (!prior?.clientSupplied || prior.productId !== line.productId || prior.sku !== line.sku ||
+      prior.manufacturer !== line.manufacturer || prior.model !== line.model || prior.name !== line.name ||
+      prior.quantity !== line.quantity || prior.location !== line.location || prior.description !== line.description) {
+    throw invalid('Only the consultation draft can identify client-supplied equipment. Add new purchases on separate lines.');
+  }
+}
+
 /**
  * Applies a partial patch. Omitted fields are preserved. Lines are merged by ID so
  * an older client that omits optional line fields does not erase them.
  */
-export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch): unknown {
+export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch, initialDraft = false): unknown {
   const next: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined || k === 'lines' || k === 'presentation') continue;
@@ -80,6 +95,7 @@ export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch):
       const prior = existing.get(l.id);
       const merged: Record<string, unknown> = prior ? { ...prior } : {};
       for (const [k, v] of Object.entries(l)) if (v !== undefined) merged[k] = v;
+      checkLineOwnership(merged, prior, initialDraft);
       // JSON omits undefined. Switching pricing modes must clear the previous mode after a save.
       if (merged.kind !== 'equipment') {
         delete merged.markupBps;
@@ -204,6 +220,12 @@ export async function createQuoteRecord(
     throw invalid(`You have reached the limit of ${LIMITS.aggregateRecords} proposals.`);
   }
   const { content: valid, totals } = validateContentOrThrow(env.tenantId === PROTECH_TENANT ? withProTechCopy(content) : content);
+  if (valid.lines.some(l => l.clientSupplied)) {
+    const parent = extra.parentQuoteId && await requireQuote(env, extra.parentQuoteId);
+    if (!parent || parent.opportunityId !== opportunity.id) throw invalid('Client-supplied equipment belongs to the original job.');
+    const prior = new Map(parent.lines.map(l => [l.id, l]));
+    for (const l of valid.lines) checkLineOwnership(l, prior.get(l.id));
+  }
   if (env.tenantId === PROTECH_TENANT && !extra.parentQuoteId) {
     valid.supportPlans = syncPlanRecommendation(valid.supportPlans, totals.totalCents);
   }
@@ -297,7 +319,10 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
     if (contentPatch.companyIntro !== undefined && !contentPatch.companyIntro.trim()) throw invalid('Enter a company introduction.');
     if (contentPatch.serviceTerms !== undefined && !contentPatch.serviceTerms.trim()) throw invalid('Enter the terms of service.');
   }
-  const merged = mergeContentPatch(quote, contentPatch);
+  // Only the initial consultation save carries this internal scope. Portal choices also run as system.
+  const initialDraft = env.tenantId === PROTECH_TENANT && env.principal.userId === 'system' &&
+    env.principal.via === 'session' && env.principal.scopes.includes('consultation-draft');
+  const merged = mergeContentPatch(quote, contentPatch, initialDraft);
   const checked = validateContentOrThrow(merged);
   const previous = calculateQuote(quote);
   const basisChanged = previous.equipmentCents !== checked.totals.equipmentCents ||

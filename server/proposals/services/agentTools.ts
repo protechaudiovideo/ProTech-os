@@ -121,6 +121,7 @@ async function quoteState(ctx: AppContext, tenantId: string, quoteId: string) {
     lines: q.lines.map((l) => ({
       id: l.id,
       productId: l.productId,
+      ...(l.clientSupplied ? { clientSupplied: true } : {}),
       name: l.name,
       quantity: l.quantity,
       location: l.location,
@@ -278,7 +279,7 @@ const proposalTool = defineTool({
   name: 'fieldline_proposal',
   title: 'Read proposal',
   description:
-    'Read a specific proposal version with item IDs, quantities, location and system assignments, totals, revision, editability and customer preview. quote.pendingProducts are internal research, excluded from totals and blocking presentation. Resolve by addItems.pendingIndex with a verified product. Project fees are separate services included in allowance and equipment totals. Do not add them twice. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
+    'Read a specific proposal version with item IDs, clientSupplied installation markers, quantities, location and system assignments, totals, revision, editability and customer preview. quote.pendingProducts are internal research, excluded from totals and blocking presentation. Resolve by addItems.pendingIndex with a verified product. Project fees are separate services included in allowance and equipment totals. Do not add them twice. For linked imports with CRM read access totals.totalCents is the archived price, recalculatedTotals is a separate reconstruction and previewPath opens internal history. Archived acceptance does not establish signature or payment.',
   input: z.object({ quoteId: id }).strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {
@@ -495,7 +496,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits only internal Open proposals. Protected or uncertain job history requires owner review in Engineering. Edit text (companyIntro separate from summary, serviceTerms from payment terms), recommendedServiceTier (auto follows total, only higher alternatives appear, locked terms and prices, no consent or billing), constructionType or payment schedule (100% total), and presentation settings. Add items at catalog prices. Optional addItems.pendingIndex matches one pending product with a verified, priced item. Change quantity, location, system, optional, selected or description, or remove draft lines. Inspect cable measurements assigned to the editor on save with proposals_design_review. Preserves prices, taxes, expiry and unrelated content. Never presents, approves or sends. Max 100 additions, 200 changes and 200 resulting lines. Idempotent by requestId.',
+    'Edits only internal Open proposals. Protected or uncertain job history requires owner review in Engineering. Edit text (companyIntro separate from summary, serviceTerms from payment terms), recommendedServiceTier (auto follows total, only higher alternatives appear, locked terms and prices, no consent or billing), constructionType or payment schedule (100% total), and presentation settings. Add items at catalog prices. Never substitute a purchase for a clientSupplied installation or change its ownership. Optional addItems.pendingIndex matches one pending product with a verified, priced item. Change quantity, location, system, optional, selected or description, or remove draft lines. Inspect cable measurements assigned to the editor on save with proposals_design_review. Preserves prices, taxes, expiry and unrelated content. Never presents, approves or sends. Max 100 additions, 200 changes and 200 resulting lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,

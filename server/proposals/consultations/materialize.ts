@@ -1,21 +1,22 @@
 // A draft becomes a proposal (CNS-050..CNS-053): the customer's Proposals client (the CRM customer, never a second
 // record; wave 3H FLD-110), an opportunity, and an Open proposal (a new version on redraft) saved through Fieldline's
 // own commands, then ProTech's pricing rules applied (crew labor rate, PM 4%, mobilization 13%, UniFi markup, one
-// recommended plan, payment terms, 30-day validity; FLD-100..111). Every write carries a request id made from the
-// run, so trying again after a failure replays instead of making a second proposal.
+// recommended plan, payment terms, 30-day validity; FLD-100..111). Pricing commits with the draft save receipt.
+import { drizzle } from 'drizzle-orm/node-postgres';
+import * as schema from '@shared/schema';
 import { initialDrops, dataDrops } from '../../engineering/network-map';
 import { NEW_PROPOSAL_CREW, constructionFromScope, termsForConstruction } from '@shared/proposals/pricing-rules';
 import { QUOTE_DEFAULTS } from '@shared/proposals/constants';
-import { isSafeImageUrl, type QuoteContentPatch, type QuoteLine } from '@shared/proposals/schemas';
+import { isSafeImageUrl, type QuoteContent, type QuoteContentPatch, type QuoteLine } from '@shared/proposals/schemas';
+import { isMonitoring, monitoringPlans, standardOffers } from '@shared/proposals/service-plans';
 import type { DraftPlan } from '@shared/schema/consultations';
 import type { Principal as CorePrincipal } from '../../access/permissions';
 import type { Db } from '../../db';
 import { executeMutation } from '../services/workspace';
 import { getOpportunity, getQuote, getTenant } from '../services/repo';
-import { newId } from '../ids';
+import { newId, sha256Hex } from '../ids';
 import { applyRules, clientForCustomer } from '../os/actions';
 import { os, systemPrincipal } from '../os/context';
-import { AppError } from '../http/errors';
 
 /** ProTech OS itself, writing the draft (shown as "Consultation drafter" in Proposals' activity). */
 export const DRAFTER_PRINCIPAL = {
@@ -26,11 +27,17 @@ export class MaterializeError extends Error {}
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-export function linesFromPlan(plan: DraftPlan): QuoteLine[] {
+export function linesFromPlan(plan: DraftPlan, saveRequest?: string): QuoteLine[] {
   const out: QuoteLine[] = [];
+  // A retry must reproduce the complete quote.save fingerprint, including every equipment and labor ID.
+  const lineId = () => saveRequest ? 'ln_' + sha256Hex(saveRequest + ':' + out.length).slice(0, 20) : newId('ln', 8);
   for (const l of plan.lines) {
+    if (l.clientSupplied && (l.source !== 'pricelist' || !l.productId || l.costCents !== 0 || l.priceCents !== 0)) {
+      throw new MaterializeError('Check the catalog match and zero equipment price for the client-supplied installation.');
+    }
     out.push({
-      id: newId('ln', 8), productId: l.source === 'pricelist' ? l.productId : null, name: clip(l.name || 'Item', 180), sku: clip(l.sku ?? '', 80), quantity: l.quantity,
+      id: lineId(), productId: l.source === 'pricelist' ? l.productId : null, name: clip(l.name || 'Item', 180), sku: clip(l.sku ?? '', 80), quantity: l.quantity,
+      ...(l.clientSupplied === true && { clientSupplied: true }),
       costCents: Math.max(0, Math.round(l.costCents)), priceCents: Math.max(0, Math.round(l.priceCents)), laborHours: l.laborHoursPerUnit,
       location: clip(l.room, 100), system: clip(l.system, 100), phase: '', category: clip(l.category, 100), taxable: l.taxable, kind: 'equipment',
       description: clip(l.note, 3000), optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null,
@@ -41,28 +48,13 @@ export function linesFromPlan(plan: DraftPlan): QuoteLine[] {
   }
   for (const w of plan.labor) {
     out.push({
-      id: newId('ln', 8), productId: null, name: clip(w.description, 180), sku: '', quantity: w.hours, costCents: w.key.startsWith('task-') ? QUOTE_DEFAULTS.laborCostCents : 0, priceCents: 0, laborHours: 0,
+      id: lineId(), productId: null, name: clip(w.description, 180), sku: '', quantity: w.hours, costCents: w.key.startsWith('task-') ? QUOTE_DEFAULTS.laborCostCents : 0, priceCents: 0, laborHours: 0,
       location: clip(w.room, 100), system: 'Labor', phase: '', category: 'Labor', taxable: false, kind: 'labor', description: clip(w.note, 3000),
       optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '',
       ruleKey: '', msrpCents: null,
     });
   }
   return out;
-}
-
-async function command(tenantId: string, cmd: Record<string, unknown>, requestId: string): Promise<string | null> {
-  const { ctx } = await os();
-  const principal = systemPrincipal(tenantId, 'Consultation drafter');
-  // One retry when someone else saved in the same instant (the workspace revision moved on).
-  for (let attempt = 0; ; attempt++) {
-    const revision = Number((await getTenant(ctx.db, tenantId)).revision);
-    try {
-      return (await executeMutation(ctx, principal, { command: cmd, revision, requestId })).selectedId;
-    } catch (e) {
-      if (attempt === 0 && e instanceof AppError && e.code === 'revision_conflict') continue;
-      throw e;
-    }
-  }
 }
 
 export interface MaterializeResult {
@@ -72,13 +64,65 @@ export interface MaterializeResult {
   changes: string[];
 }
 
+type PriorTerms = Pick<QuoteContent, 'supportPlans' | 'terms'>;
+
+/** Only change a standard, unchosen monitoring offer. Support terms travel with the version. */
+function draftOffers(offer: DraftPlan['monitoringOffer'], previous?: PriorTerms) {
+  if (offer === undefined) return {};
+  const next = monitoringPlans().filter(p => p.tier === offer);
+  if (!previous) return { supportPlans: next };
+  const plans = previous.supportPlans;
+  const prior = plans.filter(isMonitoring);
+  if (prior.length === next.length && prior.every((p, i) => p.tier === next[i]?.tier)) return {};
+  if (plans.some(p => p.clientChoice || p.cadence) ||
+      prior.some(p => p.selected || p.manual || p.policy) || !standardOffers(prior)) {
+    throw new MaterializeError('Review monitoring in the existing proposal. The requested change conflicts with a client choice or protected agreement terms.');
+  }
+  return { supportPlans: [...plans.filter(p => !isMonitoring(p)), ...next] };
+}
+
+/** Shared by the private estimate preview and the initial quote save. */
+export function consultationQuotePatch(plan: DraftPlan, previous?: PriorTerms, saveRequest?: string) {
+  return {
+    // Consultation evidence has narrower permissions than a proposal workspace.
+    pendingProducts: (plan.pendingProducts ?? []).map(({ evidence: _evidence, ...product }) => product),
+    ...(plan.estimateTaxBps !== undefined ? {
+      taxBps: plan.estimateTaxBps, laborTaxBps: 0,
+      terms: previous?.terms || 'The deposit is due on acceptance. Equipment is ordered once the deposit clears. The remaining payments follow the schedule below.',
+    } : {}),
+    ...draftOffers(plan.monitoringOffer, previous),
+    title: clip(plan.title || 'Consultation', 180),
+    summary: clip(plan.summary, 3000),
+    lines: linesFromPlan(plan, saveRequest),
+    ...(plan.scope ? { scope: clip(plan.scope, 10_000) } : {}),
+    assumptions: clip(plan.assumptions.map((a) => `• ${a}`).join('\n'), 10_000),
+  } satisfies QuoteContentPatch;
+}
+
+type DraftInput = {
+  consultationId: string; runId: string; customerId: string; plan: DraftPlan;
+  previousQuoteId: string | null; opportunityId: string | null;
+};
+
 /**
  * Writes the draft into Proposals. `previous` is the consultation's earlier proposal: a redraft becomes its new
  * version while the opportunity is still open; otherwise a new opportunity and proposal are made.
  */
-export async function materializeDraft(db: Db, input: { consultationId: string; runId: string; customerId: string; plan: DraftPlan; previousQuoteId: string | null; opportunityId: string | null }): Promise<MaterializeResult> {
+export async function materializeDraft(_db: Db, input: DraftInput): Promise<MaterializeResult> {
+  const { ctx } = await os();
+  // Workspace commands join the current transaction. Bind CRM and pricing reads to that same connection.
+  return ctx.db.transaction(client => writeDraft(drizzle(client, { schema }), input));
+}
+
+async function writeDraft(db: Db, input: DraftInput): Promise<MaterializeResult> {
   const { ctx, tenantId } = await os();
   const req = (suffix: string) => `cns:${input.consultationId}:${input.runId}:${suffix}`;
+  const command = async (cmd: Record<string, unknown>, suffix: string) => {
+    const principal = systemPrincipal(tenantId, 'Consultation drafter');
+    if (cmd.type === 'quote.save') principal.scopes.push('consultation-draft');
+    const revision = Number((await getTenant(ctx.db, tenantId)).revision);
+    return executeMutation(ctx, principal, { command: cmd, revision, requestId: req(suffix) });
+  };
   const plan = input.plan;
   const clientId = await clientForCustomer(db, DRAFTER_PRINCIPAL, input.customerId);
 
@@ -89,35 +133,32 @@ export async function materializeDraft(db: Db, input: { consultationId: string; 
   }
   let quoteId: string | null = null;
   let newVersion = false;
+  let patch: QuoteContentPatch | undefined;
   if (opportunityId && input.previousQuoteId) {
     const prev = await getQuote(ctx.db, tenantId, input.previousQuoteId);
     if (prev && prev.opportunityId === opportunityId) {
-      quoteId = await command(tenantId, { type: 'quote.duplicate', quoteId: prev.id }, req('ver'));
+      // Resolve any conflict before making a new version or changing a prior agreement.
+      patch = consultationQuotePatch(plan, prev, req('save'));
+      quoteId = (await command({ type: 'quote.duplicate', quoteId: prev.id }, 'ver')).selectedId;
       newVersion = true;
     }
   }
   if (!opportunityId) {
-    opportunityId = await command(tenantId, { type: 'opportunity.create', clientId, name: clip(plan.title || 'Consultation', 120), stage: 'discovery' }, req('opp'));
+    opportunityId = (await command({ type: 'opportunity.create', clientId, name: clip(plan.title || 'Consultation', 120), stage: 'discovery' }, 'opp')).selectedId;
   }
   if (!opportunityId) throw new MaterializeError('The opportunity was not created.');
-  if (!quoteId) quoteId = await command(tenantId, { type: 'quote.create', opportunityId }, req('new'));
+  if (!quoteId) quoteId = (await command({ type: 'quote.create', opportunityId }, 'new')).selectedId;
   if (!quoteId) throw new MaterializeError('The proposal was not created.');
 
   const estimated = plan.estimateTaxBps !== undefined;
-  const patch: QuoteContentPatch = {
-    // Consultation evidence has narrower permissions than a proposal workspace.
-    pendingProducts: (plan.pendingProducts ?? []).map(({ evidence: _evidence, ...product }) => product),
-    ...(estimated ? {taxBps:plan.estimateTaxBps,laborTaxBps:0,terms:'The deposit is due on acceptance. Equipment is ordered once the deposit clears. The remaining payments follow the schedule below.'} : {}),
-    title: clip(plan.title || 'Consultation', 180),
-    summary: clip(plan.summary, 3000),
-    lines: linesFromPlan(plan),
-    ...(plan.scope ? { scope: clip(plan.scope, 10_000) } : {}),
-    assumptions: clip(plan.assumptions.map((a) => `• ${a}`).join('\n'), 10_000),
-  };
-  await initialDrops.run(dataDrops(plan), () => command(tenantId, { type: 'quote.save', quoteId, patch }, req('save')));
+  patch ??= consultationQuotePatch(plan, undefined, req('save'));
+  const saved = await initialDrops.run(dataDrops(plan), () => command({ type: 'quote.save', quoteId, patch }, 'save'));
+  // The receipt and priced version commit together. A replay may be reading a subsequent human edit.
+  if (saved.replayed) return { quoteId, opportunityId, newVersion, changes: [] };
   const construction = plan.constructionType ?? (estimated ? null : constructionFromScope([plan.title, plan.summary, plan.scope].join(' ')));
-  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, newVersion ? {} : {
-    crew: NEW_PROPOSAL_CREW, paymentTermsKey: termsForConstruction(construction ?? 'existing'),
+  const applied = await applyRules(db, DRAFTER_PRINCIPAL, quoteId, {
+    revision: saved.revision,
+    ...(!newVersion && { crew: NEW_PROPOSAL_CREW, paymentTermsKey: termsForConstruction(construction ?? 'existing') }),
   });
   return { quoteId, opportunityId, newVersion, changes: applied.changes };
 }

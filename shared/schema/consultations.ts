@@ -47,7 +47,11 @@ export interface PrewireRoute {
 export interface DraftPlan {
   pendingProducts?: import('../estimating').PendingProduct[];
   constructionType?: 'existing' | 'new_construction';
+  /** Optional offer for review only. Older drafts did not evaluate monitoring. */
+  monitoringOffer?: 'intrusion' | 'intrusion_fire' | 'none';
   prewire?: PrewireRoute[];
+  /** Server-verified LAN connections for optional wired equipment. Never copied into the quote. */
+  wiredEquipment?: { lineKey: string; sku: string; room: string; routeDigest?: string }[];
   estimateTaxBps?:number;
   title: string;
   summary: string;
@@ -68,6 +72,8 @@ export interface DraftPlan {
 
 export interface DraftLine {
   key: string;
+  /** Explicitly identified client equipment to install, even when the same SKU is also sold. */
+  clientSupplied?: true;
   /** 'catalog' = the ProTech OS catalog (core.products); 'pricelist' = a priced product in the Proposals price list. */
   source: 'catalog' | 'pricelist';
   productId: string;

@@ -9,6 +9,7 @@ import {
   routeDemand,
   shadeCable,
 } from './prewire';
+import { burialEstimate, installationLabor } from './installation-labor';
 import { applyBundledLabor, isBundledAccessory } from './standards-checks';
 import { applyPrewireScope, reconcileWiringScope } from './prewire-scope';
 import type { EstimateHistory } from '@shared/estimating';
@@ -26,7 +27,7 @@ const terminations = /\b(?:keystone|jack|termination|patch panel|connector)s?\b/
 const passive =
   /\b(?:mount|adapter|bracket|cover|enclosure|housing|injector|license|shelf|plate|case|panel|cable|cord)s?\b/i;
 const wireTask = /\b(?:wir(?:e|ing)|pre[ -]?wir\w*|cable|cabling|drops?|termination)\b/i;
-function networkWork<T extends Part>(parts: T[]) {
+export function networkWork<T extends Part>(parts: T[]) {
   const bulk = parts.filter((l) => bulkWire(l) && cable.test(l.name + ' ' + l.category));
   const endpoints = parts.filter(
     (l) =>
@@ -77,17 +78,107 @@ const tasks = {
 } as const;
 
 const supplyOnly =
-  /\b(?:supply only|equipment only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i;
+  /\b(?:supply[ -]only|equipment[ -]only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i;
+const prewireOnly = /\b(?:pre[ -]?wir\w*|rough[ -]?in|wiring|cabling)[ -]only\b/i;
+const wiringPart = (l: DraftLine) =>
+  bulkWire(l) ||
+  terminations.test(l.name) ||
+  /\b(?:wall plate|blank cover|low[ -]voltage bracket|brush plate|back box|mud ring)s?\b/i.test(l.name);
+const lineFamilies = [
+  /\b(?:tv|television|display|projector)s?\b/i,
+  /\b(?:access points?|w?aps?)\b/i,
+  /\b(?:camera|turret)s?\b/i,
+  /\bdoorbells?\b/i,
+  /\b(?:router|gateway)s?\b/i,
+  /\bswitch(?:es)?\b/i,
+  /\b(?:alarm|intrusion|proseries|proa7\w*)\b/i,
+  /\b(?:speakers?|soundbars?)\b/i,
+  /\b(?:shades?|blinds?)\b/i,
+];
 
-export function wiringDemand(plan: DraftPlan, transcript: string) {
-  const { endpoints } = networkWork(plan.lines);
-  const wiringOnly =
-    plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
-  if (!wiringOnly && supplyOnly.test(transcript)) return routeDemand([]);
-  return routeDemand(plannedRoutes(plan, transcript, endpoints, () => {}));
+// A local delivery or rough-in exception cannot turn an otherwise installed
+// project into a parts order. Explicit wire routes are separate from devices.
+export function installationWork(plan: DraftPlan, transcript: string) {
+  const supplyLines = new Set(plan.lines.filter((l) => supplyOnly.test(l.note)));
+  const excluded = new Set(plan.lines.filter((l) => prewireOnly.test(l.note) && !wiringPart(l)));
+  const rooms = [
+    ...new Set([...plan.rooms, ...plan.lines.map((l) => l.room), ...(plan.prewire ?? []).map((r) => r.room)]),
+  ]
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean);
+  let supply = false,
+    wiringOnly = false;
+  const text = transcript.trim() || [plan.scope, ...plan.assumptions].join('\n');
+  const clauses = text
+    .toLowerCase()
+    .replace(/\[(?:\d+:)*\d+\]\s*/g, '')
+    .split(/[.!;\n]|(?<=\?)\s+|,\s+(?=(?:we|install|supply|provide|but|however)\b)|\bbut\b/);
+  for (const clause of clauses) {
+    const wire = prewireOnly.test(clause);
+    const mountingOnly = /\b(?:no mounting|mounting by others)\b/;
+    const noMount = mountingOnly.test(clause);
+    if (
+      (!wire && !noMount && !supplyOnly.test(clause)) ||
+      /\?|\b(?:maybe|if|could|might|optional|not (?:equipment|supply|wiring|prewire)[ -]only)\b/.test(clause)
+    )
+      continue;
+    const words = ' ' + clause.replace(/[^a-z0-9]+/g, ' ') + ' ';
+    const local = rooms.filter((r) => words.includes(' ' + r.replace(/[^a-z0-9]+/g, ' ') + ' '));
+    const family = noMount ? lineFamilies[0] : lineFamilies.find((f) => f.test(clause));
+    if (!local.length) {
+      // A named room can disappear when the purchase was excluded upstream.
+      // Promote only an unqualified or explicitly project-wide restriction.
+      const rest = clause
+        .replace(/^[a-z]+(?: \d+)?:\s*/, '')
+        .replace(wire ? prewireOnly : noMount ? mountingOnly : supplyOnly, '')
+        .replace(family ?? '', '')
+        .replace(
+          /\b(?:that|this|the|it's|it|is|a|an|are|we're|we|i|our|want|need|just|only|do|doing|whole|entire|all|everything|everywhere|please|throughout|for|job|phase|order|project|quote|estimate|scope|house|home|now|here|will|be)\b/g,
+          '',
+        )
+        .replace(/[^a-z0-9]+/g, '');
+      if (rest) continue;
+      if (!family) {
+        if (wire) wiringOnly = true;
+        else supply = true;
+        continue;
+      }
+    }
+    for (const line of plan.lines) {
+      if (local.length && !local.includes(line.room.trim().toLowerCase())) continue;
+      if (family && !family.test(line.name)) continue;
+      if (noMount && !/\bmounts?\b/i.test(line.name)) continue;
+      if (!wire && !noMount) supplyLines.add(line);
+      else if (!wire || !wiringPart(line)) excluded.add(line);
+    }
+  }
+  for (const line of plan.lines) {
+    if (wiringOnly && !wiringPart(line)) excluded.add(line);
+    else if (supply && !wiringOnly) supplyLines.add(line);
+  }
+  for (const line of supplyLines) excluded.add(line);
+  return {
+    supply: supply && !wiringOnly,
+    wiringOnly,
+    excluded,
+    supplyLines,
+    lines: plan.lines.filter((l) => !excluded.has(l)),
+  };
 }
 
-export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcript: string): Task[] {
+export function wiringDemand(plan: DraftPlan, transcript: string) {
+  const { lines, supply } = installationWork(plan, transcript);
+  if (supply) return routeDemand([]);
+  const { endpoints } = networkWork(lines);
+  return routeDemand(plannedRoutes({ ...plan, lines }, transcript, endpoints, () => {}));
+}
+
+export function estimateLabor(
+  plan: DraftPlan,
+  history: EstimateHistory,
+  transcript: string,
+  originalScope = plan.scope,
+): Task[] {
   const result: Task[] = [];
   const ask = (question: string) => {
     if (!plan.openQuestions.includes(question)) plan.openQuestions.push(question);
@@ -101,12 +192,11 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   // A previously calculated provisional allowance never becomes source evidence.
   plan.assumptions = plan.assumptions.filter((a) => !a.startsWith('Provisional wiring allowance for '));
   const manualWiring = plan.labor.some((l) => wireTask.test(l.description));
-  const evidence = [plan.scope, ...plan.assumptions, transcript].join('\n');
-  const wiringOnly =
-    plan.prewire?.some((r) => r.status === 'new') && /\b(?:pre[ -]?wir\w*|wiring|cabling) only\b/i.test(transcript);
-  if (!wiringOnly && supplyOnly.test(evidence)) {
-    if (allowance(plan.lines))
-      ask('Confirm whether equipment installation allowances should be removed for supply-only work.');
+  const { lines, supply, wiringOnly, excluded } = installationWork(plan, transcript);
+  // Preserve legacy 0.01 catalog placeholders on non-bulk accessories.
+  for (const line of excluded) if (line.laborHoursPerUnit > 0.01) line.laborHoursPerUnit = 0;
+  if (supply) {
+    if (plan.labor.length) ask('Reconcile existing standalone labor with the supply-only scope.');
     reconcileWiringScope(plan, undefined, manualWiring, ask);
     return result;
   }
@@ -114,17 +204,16 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const covered = new Set<DraftLine>();
   const manual = new Set(plan.labor);
   const add = (
-    key: keyof typeof tasks,
+    key: string,
+    task: string,
     target: number,
     parts: DraftLine[],
     pattern: RegExp,
     basis: string,
-    newRuns?: number,
-    provisionalRuns?: number,
+    { newRuns, provisionalRuns, included = 0 }: { newRuns?: number; provisionalRuns?: number; included?: number } = {},
   ) => {
     if (!target) return;
-    const task = tasks[key];
-    let credit = allowance(parts);
+    let credit = allowance(parts) + included;
     for (const l of manual)
       if (pattern.test(l.description)) {
         credit += l.hours;
@@ -142,19 +231,34 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
       hours,
       credit,
       basis,
-      ...(newRuns ? { newRuns } : {}),
+      ...(newRuns !== undefined ? { newRuns } : {}),
       ...(provisionalRuns ? { provisionalRuns } : {}),
     });
     if (hours) plan.labor.push({ key: 'task-' + key, description: task, hours, room: '', note: '' });
   };
 
-  const { endpoints } = networkWork(plan.lines);
-  const wiring = prewireAllowance(plan, history, transcript, endpoints, ask);
+  const active = { ...plan, lines };
+  const { endpoints } = networkWork(lines);
+  const installedRooms = new Set(lines.filter((l) => !wiringPart(l)).map((l) => l.room.trim().toLowerCase()));
+  const excludedRooms = [...new Set([...excluded].map((l) => l.room.trim().toLowerCase()))].filter(
+    (room) => !installedRooms.has(room),
+  );
+  const wiring = prewireAllowance(active, history, transcript, endpoints, ask);
+  const services = wiringOnly ? [] : installationLabor(active, transcript, originalScope, excludedRooms, ask, wiring.basis);
+  // A lump-sum row can describe more than one task. Never spend its credit
+  // twice or allocate it arbitrarily and then bill the remaining task in full.
+  const ambiguous = plan.labor.some((l) => {
+    const count = services.filter((s) => s.credit.test(l.description)).length;
+    return count > 1 || (count > 0 && wiring.target > 0 && wireTask.test(l.description));
+  });
+  plan.assumptions = active.assumptions;
   applyPrewireScope(plan, transcript, wiring);
   if (wiring.target) {
-    const term = plan.lines.filter(
+    const term = lines.filter(
       (l) =>
         terminations.test(l.name) &&
+        // Mounting an empty frame or its bracket does not terminate a cable.
+        !/\b(?:blank|unloaded|vertical|bracket|panel rack)\b/i.test(l.name) &&
         !wiring.materials.includes(l) &&
         /\b(?:cat\s*[5-8][ae]?|keystone|patch panel|rj-?45|ethernet|data)\b/i.test(l.name),
     );
@@ -165,22 +269,73 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
     const target = round(
       Math.max(wiring.shadeHours, allowance(shade)) + Math.max(wiring.target - wiring.shadeHours, allowance(other)),
     );
-    add('cable', target, [...other, ...shade], wireTask, wiring.basis, wiring.runs, wiring.provisional);
-  }
-
-  if (wiringOnly) {
-    if (plan.lines.some((l) => !bulkWire(l) && !terminations.test(l.name)))
-      ask('Review omitted equipment and any device labor for prewire-only scope.');
-    reconcileWiringScope(
-      plan,
-      result.find((t) => t.newRuns),
-      manualWiring,
-      ask,
+    add(
+      'cable',
+      wiring.runs ? tasks.cable : 'Existing wiring termination, labeling and testing',
+      target,
+      [...other, ...shade],
+      wireTask,
+      wiring.basis,
+      { newRuns: wiring.runs, provisionalRuns: wiring.provisional },
     );
-    return result;
+
+    const cableTask = result.find((t) => t.newRuns);
+    const field = cableTask && !cableTask.credit && burialEstimate(active, transcript, originalScope);
+    if (field && cableTask) {
+      // Reuse exactly the same routing calculator, including shared trunks,
+      // branches and ends. Exclude all other rooms and inferred device runs.
+      const isolated = prewireAllowance(
+        { ...active, lines: [], prewire: [field.route], assumptions: [] },
+        history,
+        transcript,
+        [],
+        () => {},
+      );
+      if (isolated.target > 0 && isolated.target <= cableTask.hours && isolated.target <= field.high) {
+        add(
+          'burial',
+          'Provisional cable burial and surface restoration',
+          field.low,
+          [],
+          /\b(?:trench|excavation|burial)\b/i,
+          'Use the low end of the stated ' +
+            field.low +
+            ' to ' +
+            field.high +
+            ' crew hours for this combined pull, burial and cleanup. ' +
+            'Credit ' +
+            isolated.target +
+            ' crew h already included for ' +
+            isolated.runs +
+            ' cable runs on the same route. ' +
+            'Subject to review of ground conditions, utility marking and restoration before approval.',
+          { included: isolated.target },
+        );
+        if (plan.labor.some((l) => l.key === 'task-burial')) {
+          plan.openQuestions = plan.openQuestions.filter((q) =>
+            !q.startsWith('Confirm labor coverage for trenching, utility clearance, surface protection and restoration. The wiring allowance covers cable work only.'));
+          ask('Confirm labor coverage for trenching, utility clearance, access and surface restoration. The provisional site allowance already credits the cable pull.');
+        }
+      }
+    }
   }
 
-  const racks = plan.lines.filter(
+  if (wiringOnly && plan.lines.some((l) => !wiringPart(l)))
+    ask('Review omitted equipment and any device labor for prewire-only scope.');
+
+  // Reserve narrowly described service credits before broad equipment
+  // categories (e.g. "alarm user training" is distinct from panel setup).
+  for (const service of services) {
+    const parts = lines.filter(
+      (l) =>
+        !covered.has(l) &&
+        /\b(?:service|labor|programming|training)\b/i.test(l.category + ' ' + l.name) &&
+        service.credit.test(l.name),
+    );
+    add(service.key, service.task, service.target, parts, service.credit, service.basis);
+  }
+
+  const racks = lines.filter(
     (l) =>
       /\bracks?\b/i.test(l.name) &&
       !/\brack[ -]mount(?:ed|able)?\b/i.test(l.name) &&
@@ -188,18 +343,19 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         l.name,
       ),
   );
-  const trim = plan.lines.filter(
+  const trim = lines.filter(
     (l) => !racks.includes(l) && /\b(?:lacing bars?|vented panels?|cable bars?)\b/i.test(l.name),
   );
   add(
     'rack',
+    tasks.rack,
     2 * total(racks),
     [...racks, ...trim],
     /\brack\b/i,
     'Preliminary 2 crew h per rack for assembly, dressing and organization.',
   );
 
-  const network = plan.lines.filter(
+  const network = lines.filter(
     (l) =>
       !passive.test(l.name) &&
       !endpoints.includes(l) &&
@@ -211,6 +367,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const cameras = endpoints.filter((l) => !aps.includes(l));
   add(
     'network',
+    tasks.network,
     total(aps) * 0.5 + total(network) * 0.75,
     [...network, ...aps],
     /\b(?:network|wi[ -]?fi|router|access point)\b/i,
@@ -218,13 +375,14 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   );
   add(
     'camera',
+    tasks.camera,
     total(cameras) * 0.75,
     cameras,
     /\bcamera/i,
     'Preliminary 0.75 crew h per wired camera including setup and verification.',
   );
 
-  const alarm = plan.lines.filter(
+  const alarm = lines.filter(
     (l) =>
       /\b(?:alarm panel|security panel|keypad|contact sensor|glass[ -]?break|motion detector|alarm communicator|alarm system)s?\b/i.test(
         l.name,
@@ -233,26 +391,50 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
   const panels = alarm.filter((l) => /\b(?:panel|system)s?\b/i.test(l.name));
   add(
     'alarm',
+    tasks.alarm,
     total(panels) + (total(alarm) - total(panels)) * 0.25,
     alarm,
     /\b(?:alarm|security|sensor)\b/i,
     'Preliminary 1 crew h per alarm panel and 0.25 per device including programming and testing.',
   );
 
-  const displays = plan.lines.filter((l) => !passive.test(l.name) && /\b(?:television|tv|projector)s?\b/i.test(l.name));
-  const mounts = plan.lines.filter((l) => /\b(?:tv|display|projector)\b/i.test(l.name) && /\bmounts?\b/i.test(l.name));
-  if (mounts.length && displays.length && !/\b(?:no mounting|mounting by others)\b/i.test(evidence)) {
+  // A streamer or soundbar bracket is not a display or its mount. Keep the
+  // hours on one installed pair from covering another room's installation.
+  const pairs = new Map<string, { screens: DraftLine[]; mounts: DraftLine[] }>();
+  for (const line of lines) {
+    if (
+      !/\b(?:television|tv|display|projector)s?\b/i.test(line.name) ||
+      /\b(?:apple tv|media player|soundbar|beam|arc|speaker|remote|driver|screen|stand|shelf|adapter)s?\b/i.test(
+        line.name,
+      )
+    )
+      continue;
+    const mount = /\bmounts?\b/i.test(line.name);
+    if (!mount && passive.test(line.name)) continue;
+    const room = line.room.trim().toLowerCase();
+    const group = pairs.get(room) ?? { screens: [], mounts: [] };
+    (mount ? group.mounts : group.screens).push(line);
+    pairs.set(room, group);
+  }
+  const matched = [...pairs.values()].filter((p) => p.screens.length && p.mounts.length);
+  if (matched.length) {
+    const target = matched.reduce(
+      (sum, p) =>
+        sum + Math.max(allowance([...p.screens, ...p.mounts]), Math.min(total(p.screens), total(p.mounts)) * 1.5),
+      0,
+    );
     add(
       'av',
-      Math.min(total(displays), total(mounts)) * 1.5,
-      [...displays, ...mounts],
+      tasks.av,
+      target,
+      matched.flatMap((p) => [...p.screens, ...p.mounts]),
       /\b(?:display|mount|television|projector|tv)\b/i,
-      'Preliminary 1.5 crew h per display and mount pair including setup.',
+      'Preliminary 1.5 crew h per display and mount pair in the same room including setup.',
     );
   }
   // Catalog hours come first. Do not silently bid uncalibrated installation,
   // or add a guessed hourly minimum on every accessory in a bundle.
-  const unpriced = plan.lines.filter(
+  const unpriced = lines.filter(
     (l) =>
       !covered.has(l) &&
       !isBundledAccessory(l) &&
@@ -275,7 +457,7 @@ export function estimateLabor(plan: DraftPlan, history: EstimateHistory, transcr
         '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.',
     );
   }
-  const overlap = manual.size && result.some((t) => t.hours);
+  const overlap = (manual.size || ambiguous) && result.some((t) => t.hours);
   if (overlap) {
     plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
     ask('Reconcile existing standalone labor with the proposed installation tasks before adding hours.');

@@ -8,6 +8,7 @@ import { hasScope } from '../../access/middleware';
 import { registerTool } from '../../platform/mcp';
 import { badRequest, HttpError } from '../../lib/http';
 import { estimate } from './estimate';
+import { quoteWithdrawalReason } from './quote-withdrawal';
 import { OpenAIDraftError } from './openai-draft';
 
 const input = {
@@ -24,9 +25,11 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: p => p.isAdmin && p.via !== 'device' && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
-  description: 'Rehearse a fictional walkthrough. Admin with Proposals manage only. Returns the actual estimator prompt, candidate products and schema for a blind reading. Repeat with readings to exercise local engineering, labor, scope, pricing, plans and payment schedule with no paid AI requests. A correction can request another reading. No CRM lookup, live records, notifications, catalog edits, provider enrollment, or retained test data. Use proposals_sandbox_estimate for a saved consultation.',
+  description: 'Rehearse a fictional walkthrough. Admin with Proposals manage only. An explicitly withdrawn quote returns status withdrawn without pricing. Otherwise returns the actual estimator prompt, candidate products and schema for a blind reading. Repeat with readings to exercise local engineering, labor, scope, pricing, plans and payment schedule with no paid AI requests. A correction can request another reading. No CRM lookup, live records, notifications, catalog edits, provider enrollment, or retained test data. Use proposals_sandbox_estimate for a saved consultation.',
   input,
   async handler({ transcript, recorderSummary, readings = [] }, { db }) {
+    const reason = quoteWithdrawalReason(transcript);
+    if (reason) return { synthetic: true, paidRunStarted: false, saved: false, status: 'withdrawn', reason };
     let index = 0;
     let requested: string | undefined;
     const missing = new Error('Awaiting a reading');
@@ -60,9 +63,9 @@ registerTool({
           schedule: allocatePayments(report.totalCents, content.paymentSchedule),
           plans: content.supportPlans,
           lines: content.lines.map(({ name, sku, manufacturer, model, kind, quantity, priceCents, laborHours,
-            location, system, taxable, imageUrl, ruleKey }) => ({
+            location, system, taxable, imageUrl, ruleKey, description, feePercent, clientSupplied }) => ({
             name, sku, manufacturer, model, kind, quantity, priceCents, laborHours,
-            location, system, taxable, imageUrl, ruleKey,
+            location, system, taxable, imageUrl, ruleKey, description, feePercent, clientSupplied,
           })),
         },
       };

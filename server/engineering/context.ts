@@ -61,7 +61,7 @@ async function equipment(db: Db, content: QuoteContent, ctx: EngineeringContext,
       sku: product?.sku || line.sku || '', category: line.category || product?.category || '',
       quantity: line.quantity, location: line.location, system: line.system, description: excerpt(line.description),
       optional: line.optional, optionGroup: line.optionGroup, selected: isLineIncluded(line),
-      clientSupplied: !!product && isClientSupplied(product), manualIds: [],
+      clientSupplied: line.clientSupplied === true || (!!product && isClientSupplied(product)), manualIds: [],
     };
   });
   if (!manuals || !aligned.size) return;

@@ -5,6 +5,7 @@ import { surveySite } from './site-survey';
 import type { Db } from '../../db';
 import type { EstimateReport } from '@shared/estimating';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
+import { isMonitoring } from '@shared/proposals/service-plans';
 import {
   applyPricingRules,
   checkPricingRules,
@@ -16,7 +17,11 @@ import {
 import { getBusinessRules } from '../../rules/store';
 import { newId } from '../ids';
 import { defaultQuoteContent, validateContentOrThrow } from '../services/quotes';
-import { linesFromPlan } from './materialize';
+import { consultationQuotePatch } from './materialize';
+import { withProTechCopy } from '../services/proposalDefaults';
+import { monitoringDecision } from './monitoring';
+import { ownerConfirmations } from './estimate-questions';
+import { installationScope } from './installation-scope';
 import { getQuote } from '../services/repo';
 import { os } from '../os/context';
 import { estimateAI, type EstimateOptions } from './estimate-ai';
@@ -38,7 +43,7 @@ export const SALES_GUIDANCE = `Group confirmed equipment by room. Combine identi
 Keep rack equipment in the rack location. Check included rack accessories, vented gaps and storage.
 Do not add an OvrC hub by default with UniFi routing. Do not mix Ring and UniFi video unless explicitly requested.
 Include a cellular communicator with Honeywell alarms. Do not double bill bundled adapters. Verify outdoor ratings, amplifier zones and surround amplification.
-Never sell an existing or client-supplied device. Ask about installation labor separately.
+Never sell an existing or client-supplied device. Include confirmed installation or setup as clientInstallations. Ask only if the model, ownership or work is unclear.
 Preferred product: ceiling speaker = Origin Acoustics | D85
 Preferred product: in-ceiling speaker = Origin Acoustics | D85`;
 
@@ -117,7 +122,14 @@ export async function estimate(
         before: recordedAt,
         transcript,
       });
-  const laborTasks = estimateLabor(plan, history, transcript);
+  const laborTasks = estimateLabor(plan, history, transcript, first.originalScope);
+  // The client copy may use friendlier titles. Keep the original job type
+  // for the internal comparison without feeding it back into pricing.
+  const laborContext = { title: plan.title, summary: plan.summary, scope: plan.scope, lines: plan.lines };
+  // Never use unverified model prose to promise missing equipment. The
+  // customer scope follows the corrected assemblies and priced work.
+  if (plan.lines.length || plan.prewire?.length || laborTasks.length)
+    installationScope(plan, transcript, laborTasks, evidence);
   // Calendar matches alone cannot trigger a public lookup. Require one
   // exact CRM service address. Never load a customer during blind replay.
   const wiring = laborTasks.some(t => !!t.newRuns) || !!plan.prewire?.some(r => r.status === 'new');
@@ -148,10 +160,13 @@ export async function estimate(
   const construction = constructionFromScope(transcript);
   if (construction) plan.constructionType = construction;
   else plan.openQuestions.push('Confirm whether this is new construction before presenting the payment schedule.');
-  const base = defaultQuoteContent(plan.title);
-  base.taxBps = taxBps;
-  base.laborTaxBps = 0;
-  base.lines = linesFromPlan(plan);
+  const monitoring = monitoringDecision(transcript);
+  plan.monitoringOffer = monitoring.offer;
+  if (monitoring.question) plan.openQuestions.push(monitoring.question);
+  const base = {
+    ...withProTechCopy(defaultQuoteContent(plan.title)),
+    ...consultationQuotePatch({ ...plan, estimateTaxBps: taxBps }),
+  };
   const { content } = applyPricingRules(base, rules, {
     crew: NEW_PROPOSAL_CREW,
     paymentTermsKey: termsForConstruction(construction ?? 'existing'),
@@ -169,12 +184,13 @@ export async function estimate(
       : 'No confirmed tax jurisdiction. Review tax before presentation.',
   );
   for (const line of plan.lines) {
-    if (line.costCents >= line.priceCents) checks.push('Verify catalog margin for ' + line.name + '.');
+    if (!line.clientSupplied && line.costCents >= line.priceCents) checks.push('Verify catalog margin for ' + line.name + '.');
   }
   if (engineering.status !== 'completed') checks.push('Engineering requires review (' + engineering.status + ').');
   if (!engineering.sources?.length)
     checks.push('No cited online product evidence. Verify compatibility before presenting.');
   const items = plan.lines.map((l, i) => ({
+    ...(l.clientSupplied ? { clientSupplied: l.clientSupplied } : {}),
     name: l.name,
     sku: l.sku,
     room: l.room,
@@ -193,6 +209,15 @@ export async function estimate(
     hours: totals.hours,
   });
   const report: EstimateReport = {
+    commercial: {
+      construction,
+      scheduleBps: content.paymentSchedule.map(m => m.basisPoints),
+      support: content.supportPlans.filter(p => !isMonitoring(p)).map(p => ({
+        tier: p.tier ?? '', recommended: p.recommended ?? p.selected, annualCents: p.annualCents ?? 0,
+      })),
+      monitoringOffer: monitoring.offer,
+      monitoringMonthlyCents: content.supportPlans.find(isMonitoring)?.monthlyCents ?? 0,
+    },
     ...(plan.pendingProducts?.length ? {
       pendingProducts: plan.pendingProducts.map(({ evidence, ...product }) =>
         params.blind ? product : { ...product, evidence }),
@@ -204,7 +229,7 @@ export async function estimate(
       },
     } : {}),
     completeness,
-    laborMix: laborMix(equipmentCents, totals.laborCents, plan, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
+    laborMix: laborMix(equipmentCents, totals.laborCents, laborContext, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,
     calculators: calculatorVersions(origin),
     standards: {
@@ -246,7 +271,7 @@ export async function estimate(
       { stage: 'Engineering', costCents: engineering.costCents },
     ],
   };
-  plan.openQuestions = [
+  const allReview = [
     ...new Set([
       // Use the same priority order in the inbox, editor and estimate, without hiding later checks.
       ...completeness.priorities.map(q => gaps.some(g => g.critical && g.question === q) ? 'Critical · ' + q : q),
@@ -258,8 +283,11 @@ export async function estimate(
     ]),
   ];
   // Keep any listing link in the private estimator report only.
+  report.technicalReview = allReview;
+  plan.openQuestions = ownerConfirmations(plan, report, allReview);
+  report.confirmations = [...plan.openQuestions];
   if (survey.note) report.checks.push([survey.note, survey.source].filter(Boolean).join(' '));
-  plan.finished = !plan.openQuestions.length;
+  plan.finished = !allReview.length && !plan.pendingProducts?.length && completeness.status !== 'incomplete';
   return { plan, report, evidence, inputTokens, outputTokens, costMicros, taxBps, content };
 }
 

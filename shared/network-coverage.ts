@@ -2,6 +2,7 @@ import { hardwareFor } from './network-hardware';
 import { stream } from './network-retention';
 
 type Identity = { sku: string; model?: string; name?: string; manufacturer?: string; category?: string };
+export const inWallT5 = (sku: string) => /^C4-T5IW\d{1,2}(?:-(?:WH|BL))?$/i.test(sku);
 
 // Only a known profile can certify a load. The patterns below route unmatched equipment
 // into Engineering for review. A product name alone cannot prove a zero draw.
@@ -31,6 +32,9 @@ export function networkSku(raw: string, name = '', manufacturer = '', category =
     )
   )
     return null;
+  // In-wall T5 panels need their own power verification. Never borrow
+  // the T4 rating or count an accessory such as a backbox as a panel.
+  if (inWallT5(sku) && !/\b(?:back[ -]?box|adapter|kit)\b/i.test(name)) return sku;
   if (
     /^(?:AN-\d+-(?:AP|SW)-|UVC-|UAP-|C4-T4IW|U[67](?:-|\+)|U[AD]M-|USW-|UA-|UDW\b|UNVR\b|UCK-|U5G\b|UDB-|UP-|UCI$|USL-|UACC-Retrofit-PoE)/i.test(
       sku,

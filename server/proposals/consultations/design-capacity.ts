@@ -4,7 +4,7 @@ import { MAX_HEIGHT_U, rackTotals, type DeviceSpec, type RackDoc } from '@shared
 
 import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
 import type { NetworkNode, NetworkPlan } from '@shared/network-types';
-import { networkCoverage } from '@shared/network-coverage';
+import { inWallT5, networkCoverage } from '@shared/network-coverage';
 import { connectNetwork } from '../../engineering/network-map';
 
 type Item = { sku: string; quantity: number; name?: string; model?: string; category?: string; manufacturer?: string };
@@ -21,6 +21,7 @@ export const networkSkus = NETWORK_HARDWARE.filter((h) => h.brand === 'UniFi' ||
 ]);
 type SwitchOptions = {
   extraDrops?: number;
+  rackLinks?: number;
   requested?: string;
   wattBox?: boolean;
   brand?: NetworkPlan['brand'];
@@ -31,6 +32,7 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
   const issues = new Set<string>();
   const brand = options.brand ?? 'Araknis';
   let poePorts = 0,
+    unknown = 0,
     draw = 0,
     lan = 0;
   const loads: NetworkNode[] = [];
@@ -45,6 +47,7 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     const n = Math.ceil(l.quantity);
     if (!spec || spec.watts == null) {
       issues.add('Missing PoE specification for ' + sku + '.');
+      unknown += n;
       poePorts += n;
     } else if (spec.watts > 0) {
       draw += Math.round(spec.watts * 100) * n;
@@ -53,8 +56,9 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     for (let i = 0; i < n && loads.length < 50; i++) loads.push({ id: String(loads.length), sku });
   }
   const extra = Math.max(0, Math.ceil(options.extraDrops ?? 0));
-  for (let i = 0; i < extra && loads.length < 50; i++) loads.push({ id: String(loads.length), sku: 'LAN' });
-  const ports = lan + poePorts + extra + 1,
+  const rackLinks = Math.max(0, Math.ceil(options.rackLinks ?? 0));
+  for (let i = 0; i < extra + rackLinks && loads.length < 50; i++) loads.push({ id: String(loads.length), sku: 'LAN' });
+  const ports = lan + poePorts + extra + rackLinks + 1,
     poeWatts = draw / 100,
     budgetWatts = Math.ceil((draw * 12) / 10) / 100;
   const requested = options.requested?.trim() ?? '';
@@ -88,6 +92,19 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     })
     .sort((a, b) => a.sw.capacity - b.sw.capacity || a.sw.budget - b.sw.budget);
   const choice = candidates.find((x) => x.result.status === 'pass');
+  // A missing endpoint rating can never certify a switch. Keep the exact
+  // ordered model under review only if every other documented check fits.
+  const ordered = exact && candidates.length === 1 ? candidates[0] : undefined;
+  const unknownPanel = unknown > 0 && loads.filter((l) => inWallT5(l.sku)).length === unknown;
+  const conflict = ordered?.result.issues.find(
+    (i) => i.level !== 'info' && !['missing-spec', 'unknown-load'].includes(i.code),
+  );
+  if (unknownPanel && conflict) issues.add(conflict.message);
+  const review =
+    ordered && unknownPanel && !conflict && ordered.result.status === 'review' &&
+    ports <= ordered.sw.limit && poePorts <= (exact?.ports?.filter((p) => p.media === 'copper' && p.watts > 0).length ?? 0)
+      ? ordered
+      : undefined;
   if (!choice && !issues.size) {
     const problem = candidates.at(-1)?.result.issues.find((i) => i.level !== 'info');
     issues.add(
@@ -104,11 +121,11 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
   const summary =
     'Network · ' +
     ports +
-    (selected ? '/' + selected.sw.capacity : '') +
+    (selected ? '/' + selected.sw.capacity : review ? '/' + review.sw.capacity : '') +
     ' ports (' +
     poePorts +
     ' PoE, ' +
-    lan +
+    (lan + rackLinks) +
     ' LAN, ' +
     extra +
     ' extra drops, 1 uplink). Known PoE ' +
@@ -117,7 +134,7 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     budgetWatts +
     (selected ? '/' + selected.sw.budget : '') +
     ' W with 20% allowance.';
-  return { sku: selected?.sku ?? null, ports, poeWatts, budgetWatts, poePorts, summary, issues: [...issues] };
+  return { sku: selected?.sku ?? null, reviewSku: review?.sku, ports, poeWatts, budgetWatts, poePorts, summary, issues: [...issues] };
 }
 
 // Rack Builder starter specs and product sheets. UNVR is 1U, IPVM-6 is 1U

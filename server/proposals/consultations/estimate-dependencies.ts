@@ -3,6 +3,7 @@ import type { EstimateReport } from '@shared/estimating';
 import type { Db } from '../../db';
 import { PROTECH_TENANT } from '../services/tenants';
 import type { DraftPlan } from '@shared/schema/consultations';
+import { monitoringDecision } from './monitoring';
 
 type Gap = { key: string; question: string; searches: string[]; critical: boolean };
 const units =
@@ -132,6 +133,14 @@ function matchesDevice(name: string, product: RegExp, label: string) {
   return product.test(label) && !attachment.test(label);
 }
 
+// The order quantity is in packages. Scope and coverage compare the number
+// of endpoints. Only an explicit package label establishes a speaker pair.
+function deviceCount(name: string, product: RegExp, label: string, quantity: number) {
+  if (!matchesDevice(name, product, label)) return 0;
+  const pair = name === 'speakers' && /(?:\((?:[^()]{1,28}, *)?pair\)|\[pair\])/.test(label);
+  return pair ? 2 * quantity : quantity;
+}
+
 type Part = { sku: string; name: string; quantity: number };
 const coverage: [string, RegExp][] = [
   ...systems.map(([name, , product]): [string, RegExp] => [name, product]),
@@ -155,8 +164,8 @@ export function reducedCoverage(before: Part[], after: Part[]) {
       if (!item || typeof item.name !== 'string' || !Number.isFinite(item.quantity) || item.quantity <= 0) continue;
       const label = normalize(item.name.split(/\s+with\s+/i)[0] + ' ' + (item.sku || ''));
       for (const [name, product] of coverage) {
-        if (!matchesDevice(name, product, label)) continue;
-        totals.set(name, (totals.get(name) ?? 0) + item.quantity);
+        const units = deviceCount(name, product, label, item.quantity);
+        if (units) totals.set(name, (totals.get(name) ?? 0) + units);
       }
     }
     return totals;
@@ -184,6 +193,11 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     // Only an instruction directed at this device can revoke its earlier count.
     // "No, the cameras are license free" answers a different question.
     const prefix = clean.slice(0, match.index).trimEnd();
+    // Conditional examples cannot add equipment or cancel a current request.
+    if (
+      /\b(?:unless|if (?:you|they|i) (?:ever |later )?(?:want|decide|choose|need|call)|what if|down the road)\b/.test(prefix)
+    )
+      continue;
     const cancel = /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel|remove|leave out)(?: (?:the|any|new|those|all|outdoor|indoor|video|security|wired|wireless|monitored|supplemental|\d+))*$/.test(prefix);
     if ((cancel || excluded.test(clause)) && !replace.test(clause)) {
       if (cancel && !/\b(?:more|extra|additional|other)\b/.test(clause)) {
@@ -201,23 +215,34 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     )
       continue;
     const before = clean.slice(0, match.index);
+    const pair = name === 'speakers' && /\bpairs? of $/.test(before);
+    const unitsBefore = pair ? before.replace(/\bpairs? of $/, '') : before;
     const qty =
       /\b([1-9]\d?) (?:new |wired |hardwired |hard wired |outdoor |indoor |exterior |in |additional |more |unifi |poe |wireless )*$/.exec(
-        before,
+        unitsBefore,
       );
     const recap =
       !!qty &&
       /\b(?:i think|we think|we want|that.s|total|altogether|in all|we.re doing|we.ll do|those|that you talked about|final count|make that|let.s do)\b/.test(
         clause,
       );
-    if (!explicit.test(clause) && !recap && !(qty && /\b(?:more|additional|another)\b/.test(clause))) continue;
+    // “More information about a new phone for my cameras” is not a request
+    // for another camera. An increment has to modify this device.
+    const additional =
+      /\b(?:more|additional|another) (?:\d+ |new |wired |hardwired |hard wired |outdoor |indoor |exterior |unifi |poe |wireless )*$/.test(
+        unitsBefore,
+      );
+    if (!explicit.test(clause) && !recap && !(qty && additional)) continue;
+    // A different new purchase in the same sentence is not sufficient.
+    if (!qty && !additional && !explicit.test(clause.replace(/\bnew\b/g, '')) && !/\bnew (?:\w+ )?$/.test(unitsBefore))
+      continue;
     if (
       name === 'supplemental detectors' &&
       !alarmSmoke.test(clause) &&
       !(placed.size && /\b(?:more|additional)\b/.test(clause))
     )
       continue;
-    const n = qty ? Number(qty[1]) : 1;
+    const n = (qty ? Number(qty[1]) : 1) * (pair ? 2 : 1);
     const correction =
       /\b(?:actually|correction|changed? to|make that|installer clarification|final count|total|altogether|in all)\b/.test(
         clause,
@@ -227,7 +252,6 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       /^(?: (?:at|in|by|on))? (?:the )?((?:front|back|garage|rear|side) (?:door|entry)|(?:first|second|third|main|top|ground|\d+(?:st|nd|rd|th)?) floor|basement|attic|upstairs|downstairs|garage|den|patio|yard|porch|driveway|kitchen|living room|office|hallway|hall|bedroom)\b/.exec(
         clean.slice(match.index + match[0].length),
       );
-    const additional = /\b(?:more|additional|another)\b/.test(before);
     if (room) {
       const prior = placed.get(room[1]) ?? 0;
       placed.set(room[1], n + (additional ? prior : 0));
@@ -447,12 +471,20 @@ export function checkDependencies(
   const security = has(panel) || has(/\bglass ?break\b/) || (proSeries && has(contacts));
   if (security && intent(/\b(?:alarm system|security system)\b/) >= 0) {
     const brand = proSeries ? 'ProSeries' : has(/\bhoneywell\b/) ? 'Honeywell' : '';
-    if (!has(panel, /\b(?:mounting|stand|adapter)\b/) && intent(panel) >= 0)
+    // A contact expansion can use a named installed panel. Do not prompt
+    // for a replacement just because the recap mentioned its model.
+    const retained = proSeries && /\bpro ?a7\w*\b/.test(spoken) && clauses.some(c =>
+      /\b(?:leave (?:the |our |your )?(?:alarm|panel) in place|(?:panel|alarm) (?:is )?staying|(?:open|spare|available) zones?)\b/.test(c)) &&
+      !clauses.some(c => panel.test(c) && explicit.test(c) && !excluded.test(c));
+    const localOnly = clauses.some(c =>
+      /\b(?:take (?:alarm )?monitoring (?:back )?off|local (?:chime )?only|no (?:alarm )?monitoring)\b/.test(c)) &&
+      monitoringDecision(transcript).offer === 'none';
+    if (!retained && !has(panel, /\b(?:mounting|stand|adapter)\b/) && intent(panel) >= 0)
       gap('security.panel', 'Confirm a compatible alarm controller for the proposed sensors.', [
         `${brand} alarm panel`,
         'alarm panel',
       ]);
-    if ((brand || intent(cellular) > 0) && !has(cellular) && intent(cellular) >= 0 && intent(/\bmonitoring\b/) >= 0)
+    if (!localOnly && (brand || intent(cellular) > 0) && !has(cellular) && intent(cellular) >= 0 && intent(/\bmonitoring\b/) >= 0)
       gap('security.cellular', 'Check the alarm communicator, bundled radios and carrier coverage.', [
         `${brand} LTE module`,
         'cellular communicator',
@@ -482,7 +514,7 @@ export function checkDependencies(
         [`${brand} contact sensor`, 'door contact', 'window sensor'],
       );
     if (
-      intent(/\bglass ?break\b/) > 0 &&
+      intent(/\bglass ?breaks?\b/) > 0 &&
       count(/\bglass ?break\b/) < Number(last(/\b(\d{1,2}) (?:wireless )?glass ?break\b/g) || 1)
     )
       gap('security.glass', 'Confirm the requested glass-break coverage.', [`${brand} glass break`, 'glassbreak']);
@@ -528,7 +560,7 @@ export function checkDependencies(
   for (const [name, phrase, product, search] of systems) {
     const { requested, declined, provisional } = scopeCount(clauses, phrase, name);
     if (laborOnly && !/\b(?:supply|purchase|order|buy)\b/.test(spoken)) continue;
-    const listed = parts.reduce((n, p) => n + (matchesDevice(name, product, p.device) ? p.qty : 0), 0);
+    const listed = parts.reduce((n, p) => n + deviceCount(name, product, p.device, p.qty), 0);
     if (
       name === 'access points' &&
       listed &&

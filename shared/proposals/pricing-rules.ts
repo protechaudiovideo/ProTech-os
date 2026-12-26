@@ -87,8 +87,8 @@ export function productLinePrice(
 
 const pctOf = (cents: number, percent: number) => (cents > 0 ? mulDivRound(cents, Math.round(percent * 100), 10_000) : 0);
 
-export function isExtraPartsLine(line: Pick<QuoteLine, 'name' | 'ruleKey'>, label: string): boolean {
-  if (line.ruleKey === 'extra_parts') return true;
+export function isExtraPartsLine(line: Pick<QuoteLine, 'name' | 'ruleKey'> & {sku?: string}, label: string): boolean {
+  if (line.ruleKey === 'extra_parts' || (line.sku?.trim().toLowerCase() === 'parts & materials' && /^(?:installation )?parts (?:and|&) materials$/i.test(line.name.trim()))) return true;
   const n = line.name.toLowerCase();
   return n === label.toLowerCase() || /\bextra parts\b/.test(n);
 }
@@ -140,7 +140,7 @@ export function applyPricingRules(input: QuoteContent, rules: PricingRules, opts
   // 2. Apply the configured UniFi markup unless the user set a per-line percentage.
   let unifi = 0, overrides = 0;
   for (const l of c.lines) {
-    if (l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
+    if (l.clientSupplied || l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
     const price = unifiPrice(l.costCents, pp.unifiMarkupPercent, l.markupBps);
     if (price === null) continue;
     if (l.priceCents !== price) {
@@ -292,7 +292,7 @@ export function checkPricingRules(c: QuoteContent, rules: PricingRules, ctx: { t
   if (hasWork && pp.mobilizationPercent > 0 && !c.lines.some((l) => l.ruleKey === 'mobilization')) out.push({ key: 'mobilization', message: `${pp.mobilizationLabel} (${pp.mobilizationPercent}%) is not on the proposal yet.`, blocking: false });
   let missingCost = 0, mismatched = 0;
   for (const l of c.lines) {
-    if (l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
+    if (l.clientSupplied || l.priceOverride || !isUnifiLine(l, pp.unifiBrands)) continue;
     const price = unifiPrice(l.costCents, pp.unifiMarkupPercent, l.markupBps);
     if (price === null) missingCost++;
     else if (price !== l.priceCents) mismatched++;

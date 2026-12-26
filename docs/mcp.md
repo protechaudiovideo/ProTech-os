@@ -348,3 +348,26 @@ the structured reading onward. It measures the reader and local calculations
 together. It cannot verify a hosted model, an actual address or outside product
 research. No credentials for paid AI, sales records or stored replays are used.
 For an authorized paid test of a saved recording use `proposals_sandbox_estimate`.
+
+### Checking a walkthrough before presenting
+
+- A withdrawal of the entire bid stops a new run before drafting. An explicit
+  reinstatement in the conversation or a confirmed staff clarification can
+  resume it. The recorder recap cannot override a cancellation. Check
+  `status: withdrawn` on a new sandbox or rehearsal, and the reason on a
+  live consultation. Do not re-submit to get around a hold.
+- Use the returned schema for each pass. Record the exact model, room, count
+  and spoken evidence for any owner equipment being installed in
+  `clientInstallations`. Keep sale quantities in `items`. A version 17
+  rehearsal also accepts a previous reading for comparison. The normal
+  drafting provider must use the current schema.
+- Read `consultations_get` for the short list of owner confirmations. Check
+  `technicalReview`, completeness, unpriced products and route details on
+  the estimate before presenting. A shorter summary never clears a hold.
+  `proposals_network_plan` can show confirmed wired circuits. Review any
+  tentative rack connections, per-port capacity and missing draw separately.
+- On the saved proposal, `clientSupplied` indicates installation and setup
+  without a hardware charge or purchasing demand. The flag is protected on
+  edits. Review labor separately. A monitoring offer does not record consent,
+  enroll the customer or charge a payment method. Verify each current offer,
+  milestone and tax jurisdiction against the actual site before sharing.

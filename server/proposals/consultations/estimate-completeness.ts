@@ -12,12 +12,12 @@ type Inputs = Pick<EstimateReport, 'laborTasks' | 'checks' | 'engineering' | 'ho
 export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCompleteness {
   const routes = plan.prewire ?? [];
   const overlap = plan.openQuestions.some((q) => q.startsWith('Reconcile existing standalone labor'));
-  const cable = overlap ? undefined : input.laborTasks?.find((t) => t.newRuns);
+  const cable = overlap ? undefined : input.laborTasks?.find((t) => t.newRuns !== undefined);
   const bulkCable = plan.lines.some(bulkWire);
   const holds = routes.filter(
     (r) =>
       r.status === 'unknown' ||
-      (r.status === 'new' && (r.provisional || !r.locations || !r.cablesPerLocation || !cable)),
+      (r.status === 'new' && (r.provisional || !r.locations || !r.cablesPerLocation || !cable?.newRuns)),
   );
   const unpriced = plan.openQuestions.some((q) => q.startsWith('Reconcile unpriced wiring'));
   const unresolved = holds.length || (unpriced || cable?.provisionalRuns || (bulkCable && !routes.length) ? 1 : 0);
@@ -41,7 +41,7 @@ export function estimateCompleteness(plan: DraftPlan, input: Inputs): EstimateCo
   const missingSystems = input.gaps.filter((g) => g.key.startsWith('scope.')).map((g) => g.question);
   blockers.push(...missingSystems);
   const held = plan.openQuestions.filter((q) =>
-    /^(?:Design review ·|Review omitted equipment|Review a line with invalid|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile unpriced wiring|Reconcile existing standalone labor)/.test(
+    /^(?:Design review ·|Review omitted equipment|Review a line with invalid|Confirm installation labor for client-supplied|Verify \d+ ×|Confirm outstanding equipment|Confirm crew size and duration|Confirm labor coverage|The correction window ended|Correction paused|Correction unavailable|Insufficient time for another correction|Review duplicate materials|Reconcile unpriced wiring|Reconcile existing standalone labor)/.test(
       q,
     ),
   );

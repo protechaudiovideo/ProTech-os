@@ -98,6 +98,21 @@ describe('system dependencies', () => {
     expect(check('', aps, 'Network router', 'PoE Switch')).toEqual([]);
   });
 
+  it('respects a declined plural after a glass break explanation and a later firm reversal', () => {
+    const panel = 'Resideo ProSeries alarm panel';
+    const speech = 'There is a glass break sensor. No glass breaks, skip window contacts.';
+    expect(check(speech, panel).some(g => g.key === 'security.glass')).toBe(false);
+    expect(check(speech + ' Actually add one glass break sensor.', panel).some(g => g.key === 'security.glass')).toBe(true);
+  });
+
+  it('does not ask for another controller or communicator on a confirmed local-only expansion', () => {
+    const words = "That is a PROA7. Two spare zones. Add two ProSeries contact sensors. Take monitoring back off. Leave your alarm in place.";
+    const parts: [string,number] = ['ProSeries contact sensor', 2];
+    expect(check(words,parts).filter(g=>g.key.startsWith('security.'))).toEqual([]);
+    expect(check(words + ' Actually supply a new alarm panel. We want alarm monitoring.',parts)
+      .map(g=>g.key)).toEqual(expect.arrayContaining(['security.panel','security.cellular']));
+  });
+
   it('checks quantities, secondary controls and radio dependencies', () => {
     const speech = 'Four door contacts. No motion. Add a secondary panel. Two glass break sensors.';
     const panel = 'Resideo ProSeries alarm panel';

@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { EngineeringContext, EngineeringLine, EngineeringSource } from '@shared/engineering';
 import { catalogPart, MODEL, MAX_SEARCHES, localReview, research } from '../../server/engineering/research';
+import { displayEquipment } from '../../server/engineering/research-checks';
+
+it('pairs only the actual television and load-bearing mount when sources, brackets and rack indicators coexist', () => {
+  const tv = item('LG', 'C6', '65-inch OLED TV');
+  const mount = item('Sanus', 'V', 'TV Wall Mount');
+  const other = [item('WattBox', 'WB', 'Rack Display'), item('Apple', 'ATV', 'Apple TV 4K'),
+    item('Mount', 'T', 'Apple TV holder'), item('Sonos', 'A', 'Soundbar TV bracket'),
+    item('UniFi', 'G', 'Ceiling camera mount'), item('C', 'P', 'Projector mount')];
+  expect(displayEquipment([tv, ...other, mount])).toEqual({ displays: [tv], mounts: [mount] });
+  expect(displayEquipment(other)).toEqual({ displays: [], mounts: [] });
+});
 
 function item(manufacturer: string, model: string, name: string, description = ''): EngineeringLine {
   return {

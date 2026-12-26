@@ -136,7 +136,9 @@ it('extracts routes on the existing metered pass and keeps them during equipment
   expect(opts.onUsage).toHaveBeenCalledTimes(1);
   const payload = JSON.parse(String(fetch.mock.calls[0][1]?.body));
   expect(payload.text.format.schema.required).toContain('prewire');
-  expect(payload.text.format.schema.properties.prewire.items.required.sort()).toEqual(Object.keys(route).sort());
+  expect(payload.text.format.schema.properties.prewire.items.required.sort()).toEqual(
+    [...Object.keys(route), 'cites'].sort(),
+  );
   output.items = [];
   output.prewire = [];
   const correction = await estimateAI(opts, { previous, products: [{ ...hardware, preferredFor: [] }], feedback: [] });
