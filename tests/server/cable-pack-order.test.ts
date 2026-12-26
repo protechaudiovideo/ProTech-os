@@ -73,6 +73,44 @@ function apply(
 }
 
 describe('a confirmed wire stock purchase is independent of the pull', () => {
+  it.each([
+    "If that box gives us Ethernet, we can put our router right here.",
+    "We can put the router beside their fiber box and use Ethernet for the uplink.",
+    "Put the Cat six runs in the box behind the television.",
+    "Bring the TV box in while we test Ethernet.",
+    "Please put the box next to the Ethernet outlet.",
+    "Add a box behind the TV for the Cat6 drops.",
+  ])('keeps a provisional takeoff when the box is equipment or a wall opening (%#)', (text) => {
+    expect(hasCablePackRequest(text)).toBe(false);
+    expect(apply(text).plan.lines).toHaveLength(0);
+    const initial = [product(defaultCable, 'D1')];
+    const { plan } = apply(text, [route()], initial);
+    expect(plan.lines).toEqual(initial);
+    expect(plan.openQuestions.join(' ')).not.toContain('Confirm the data cable order');
+    expect(plan.openQuestions.join(' ')).toContain('provisional minimum');
+    expect(apply(text + '\n' + agreed, [route()], initial).plan.lines).toMatchObject([
+      { sku: defaultCable, quantity: 6, laborHoursPerUnit: 0 },
+    ]);
+  });
+
+  it.each([
+    'Order two boxes of nails for the Cat6 run.',
+    'Bring four boxes of screws and pull Cat6 in the office.',
+    'Provide three boxes for Cat6 drops.',
+    'Include six boxes for the speaker wire in the wall.',
+  ])('does not charge for a full pull box based on a different product (%#)', (text) => {
+    expect(apply(text).plan.lines).toHaveLength(0);
+  });
+
+  it.each([
+    ['We need four boxes of screws for those Cat6 runs.', 1],
+    ['We need more than one box of fasteners for Cat6.', 1],
+    ['We need more than one box of blue Cat6.', 2],
+    ['We need four boxes of blue riser Cat6.', 4],
+  ] as const)('ties the stock minimum to the contents of the package (%#)', (text, quantity) => {
+    expect(apply(text, [route()]).plan.lines).toMatchObject([{ sku: defaultCable, quantity }]);
+  });
+
   it.each([1, 3, 6, 11])(
     'quotes exactly the ordered quantity for %i pulls and one consolidated stock line',
     (count) => {

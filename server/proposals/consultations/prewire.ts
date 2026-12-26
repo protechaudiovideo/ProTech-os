@@ -4,7 +4,7 @@ import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
-import { verifiedFinish } from './prewire-bundle';
+import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'> & Partial<Pick<DraftLine, 'sku' | 'model'>>;
 type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
@@ -447,7 +447,7 @@ function provisionNetwork(
     const inspected = partial.some(
       (r) => r.status === 'unknown' && r.endpoint === d.endpoint && roomKey(r.room) === d.key && terminatedDrop(r),
     );
-    if (inspected || (route && noPull(route.evidence))) {
+    if (inspected || (route && (noPull(route.evidence) || testedFeeds(route.evidence, d.endpoint)))) {
       excluded.add(d);
       continue;
     }
@@ -725,12 +725,12 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
   const targetRooms = [...new Set([...plan.rooms, ...plan.lines.map(l => l.room), ...routes.map(r => r.room)].map(roomKey))]
     .filter(Boolean).sort((a, b) => b.length - a.length);
   const source = transcript.replace(/^\s*\[?\d{1,2}:\d\d(?::\d\d)?\]?\s*/gm, '');
-  const sentences = source.split(/\n+/).flatMap((turn) => {
+  const sentences = source.split(/\n+/).flatMap((turn, turnId) => {
     const label = /^([^:]{1,40}):\s+/.exec(turn);
     const ours = !label || /^(?:ben|installer|protech|technician)\b/i.test(label[1]);
     return turn.slice(label?.[0].length ?? 0).split(/(?<=[.!?;])\s+/)
-      .filter(Boolean).map((text) => ({ text: text.trim(), ours }));
-  }).map(({ text, ours }) => {
+      .filter(Boolean).map((text) => ({ text: text.trim(), ours, turnId }));
+  }).map(({ text, ours, turnId }) => {
     let words = ' ' + roomKey(text) + ' ';
     const rooms: string[] = [];
     // Match Home Office before Office. Preserve two explicit names.
@@ -738,14 +738,38 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
       rooms.push(key);
       words = words.replaceAll(' ' + key + ' ', ' ');
     }
-    return { text, rooms, ours };
+    return { text, rooms, ours, turnId };
   });
+  // A single installer turn can commit the whole network to a numbered
+  // photo/test handover and a return for every jack. This only covers
+  // actual quoted destinations, never an inferred AP, speaker or contact.
+  const handovers = new Map<number, number>();
+  for (const [i, s] of sentences.entries()) {
+    if (!s.ours || !assigned.test(s.text) || !visit.test(s.text) || sameDay.test(s.text) ||
+        uncertain.test(s.text) || withdrawn.test(s.text) || s.rooms.length ||
+        !/\b(?:network|cat ?6|data)\b/i.test(s.text) ||
+        !/\b(?:both (?:sides|ends)|each end)\b/i.test(s.text) ||
+        !/\b(?:come back|return)\b.{0,45}\ball (?:the |your |our )?(?:(?:network|data) )?jacks\b/i.test(s.text)) continue;
+    for (let j = i - 1; j >= Math.max(0, i - 5) && sentences[j].turnId === s.turnId; j--) {
+      const a = sentences[j], b = sentences[j + 1];
+      if (a.rooms.length || b.rooms.length || !assigned.test(a.text) || !photo.test(a.text) ||
+          !concealed.test(a.text) || !assigned.test(b.text) || !measure.test(b.text) ||
+          !/\btest\w*\b/i.test(b.text) ||
+          [a, b].some((x) => /\b(?:speakers?|alarm|contacts?|rack|tv|projector|cabinet)\b/i.test(x.text)) ||
+          sentences.slice(j, i).some((x) => uncertain.test(x.text) || withdrawn.test(x.text))) continue;
+      handovers.set(i, j);
+      break;
+    }
+  }
+  const openSite = handovers.size > 0 && site(transcript) === 'open';
   const data = routes.filter(r => routeCableType(r) === 'data');
   for (const r of data) {
-    if (r.status !== 'new' || r.access !== 'open' || !r.evidence || !source.includes(r.evidence) ||
+    const groupOnly = r.access !== 'open' || r.endpoint === 'camera' || r.endpoint === 'ap';
+    if (r.status !== 'new' || !r.evidence || !source.includes(r.evidence) ||
       !r.locations || r.locations < 1 || !Number.isSafeInteger(r.locations) ||
       !r.cablesPerLocation || r.cablesPerLocation < 1 || !Number.isSafeInteger(r.cablesPerLocation) ||
-      r.endpoint === 'camera' || r.endpoint === 'ap') continue;
+      (groupOnly && (!handovers.size || !(r.access === 'open' ||
+        (r.access === 'unknown' && r.provisional && openSite))))) continue;
     const area = roomKey(r.room);
     // A repeated room name without a distinct destination is ambiguous.
     if (data.some(other => other !== r && roomKey(other.room) === area)) continue;
@@ -756,7 +780,26 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
     let lastTrim = -2, lastRecord = -2;
     for (const [i, s] of sentences.entries()) {
       const { text, rooms } = s;
-      const single = routes.length === 1 && i >= start && i - start <= 4;
+      // A question about the patch panel or plate can separate a quoted
+      // pair from "we'll pull both now, then return after drywall".
+      const explicitPair = i > start && i - start <= 12 && r.locations === 1 && r.cablesPerLocation === 2 && !!r.path &&
+        /\b(?:pair|two|2)\b/i.test(first) &&
+        /\b(?:pull|run|fish) both now\b/i.test(text) && /\btest both (?:runs|cables|lines)\b/i.test(text) &&
+        !sentences.slice(start + 1, i).some((x) =>
+          /\b(?:pull|run|fish|another|elsewhere|instead|cancel|defer|postpone|hold off)\b/i.test(x.text));
+      const single = routes.length === 1 && i >= start && (i - start <= 4 || explicitPair);
+      const group = handovers.get(i);
+      if (group !== undefined && area && (start <= group || (
+        sentences[start].ours && /\bwith the others\b.*\b(?:one more|another) jack\b/i.test(first)
+      ))) {
+        trim = staged = true;
+        lastTrim = i;
+        if (start <= group) {
+          documented = true;
+          lastRecord = i;
+        }
+        continue;
+      }
       const all = /\b(?:all|both|each|every) (?:the )?(?:data|network|cat ?6) (?:positions?|locations?|jacks?|plates?|outlets?)\b/i.test(text);
       const local = rooms.length ? rooms.includes(area) : single || all;
       const returning = visit.exec(text);
@@ -771,7 +814,7 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
         }
         continue;
       }
-      if (!local || !s.ours || !assigned.test(text) || uncertain.test(text)) continue;
+      if (groupOnly || !local || !s.ours || !assigned.test(text) || uncertain.test(text)) continue;
       const after = returning ? text.slice(returning.index) : '';
       if (finish.test(after) && !sameDay.test(after) && (rooms.length || all || plainFinish.test(after))) {
         trim = true;
@@ -825,6 +868,9 @@ export function prewireAllowance(
   const inferredNetwork = routes.some((r) => r.provisional && !r.evidence && networkRoute(r));
   const segments = new Map<string, number>();
   const detail: string[] = [];
+  const openings = new Map<string, number>();
+  const singlePull = routes.filter((r) => r.status === 'new').length === 1;
+  let extraAccess = 0;
   let provisional = 0,
     runs = 0,
     locations = 0,
@@ -863,7 +909,19 @@ export function prewireAllowance(
     const current = Math.max(prior, shared ? trunk : n * trunk);
     segments.set(key, current);
     const area = roomKey(r.room);
-    const routeHours = current - prior + n * finalBranch + wires * cableFinish;
+    if (singlePull && r.cuts && r.evidence && area) {
+      const minutes = openingMinutes(r, transcript
+        .replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*/gm, '')
+        .split(/\r?\n|(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean));
+      if (minutes) {
+        const ordinary = r.transition && access !== 'open' ? tiers.finished : tiers[access];
+        const included = round(rate - ordinary);
+        const approved = round(minutes / 60);
+        extraAccess = round(Math.max(0, approved - included));
+        openings.set(area, approved);
+      }
+    }
+    const routeHours = current - prior + n * finalBranch + wires * cableFinish + extraAccess;
     byRoom.set(area, (byRoom.get(area) ?? 0) + routeHours);
     if (shadeRoute(r)) shadeHours += current - prior + n * finalBranch + wires * cableFinish;
     if (r.provisional) provisional += wires;
@@ -892,7 +950,7 @@ export function prewireAllowance(
       runs: 0,
       provisional: 0,
       materials,
-      dataFinishes,
+      dataFinishes, openings,
       staged,
       byRoom,
       verifiedLargeScope: false,
@@ -952,6 +1010,10 @@ export function prewireAllowance(
       shadeRuns + ' dedicated shade runs (' + round(shadeHours) + ' crew h) included separately from network runs. ';
   }
   basis += detail.join('. ') + '.';
+  if (openings.size) {
+    target = round(target + extraAccess);
+    basis += ' Allow ' + extraAccess + ' crew h for the approved access openings together, after crediting access already included. Patching and painting excluded.';
+  }
   if (retained.hours) {
     target = round(target + retained.hours);
     basis += ' ' + retained.basis;
@@ -1031,6 +1093,6 @@ export function prewireAllowance(
     ));
   return {
     target, shadeHours: round(shadeHours), basis, newRuns, cutsPossible, runs, provisional, materials,
-    dataFinishes, staged, byRoom, verifiedLargeScope, delegated: retained.delegated,
+    dataFinishes, staged, byRoom, openings, verifiedLargeScope, delegated: retained.delegated,
   };
 }

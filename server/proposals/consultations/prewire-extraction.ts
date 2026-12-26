@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
-import { verifiedBundle } from './prewire-bundle';
+import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
@@ -869,6 +869,15 @@ function walkthrough(
   const approvedWire = explicit.some((s) => wiring.test(s) || /\b(?:run|pull) (?:those|them|it)\b/i.test(s));
   const accepted = explicit.length > 0;
   const data = requirement?.role === 'dataWire' && requirement.state === 'include';
+  // The bid and responsibility for a single named run can be adjacent
+  // sentences. An unrelated later time allowance must not decide the count.
+  const action = transcript[index + 1] ?? '';
+  if (data && requirement.quantity === 1 && input.endpoint === 'data' &&
+      /^quote (?:one|1) new (?:cat ?(?:[5-8]a?|six)|ethernet|network|data) (?:line|cable|run) from /i.test(speech(first)) &&
+      sameRoom(first.split(/\bto (?:the )?/i).at(-1)!, input.room) &&
+      proof.includes(first) && proof.includes(action) && !reject(action) && !uncertainWork.test(action) &&
+      /^(?:we['’]re|we are|protech is) (?:doing|handling) the pull\b/i.test(action) &&
+      /\bboth ends\b/i.test(action) && /\btest\w*\b/i.test(action)) return priced();
   const system =
     data && /\b(?:we['’]re|we are|we['’]ll be) doing all (?:of )?the (?:low voltage|wiring|cabling)\b/i.test(cited);
   const paired =
@@ -1121,6 +1130,88 @@ function walkthrough(
     return priced(2, 1);
 }
 
+// “We'll pull two to A. B gets two” can describe separate paths. Only
+// extend the installer’s subject across adjacent statements from the same
+// turn when both destination counts and the combined finish are confirmed.
+function independentPulls(rows: Reading[], requirements: WireRequirement[], safe: string[], raw: string[]) {
+  const verified = new Set<Reading>();
+  const data = rows.filter((r) => r.endpoint === 'data' && r.status === 'new');
+  if (data.length !== 2 || sameRoom(data[0].room, data[1].room)) return verified;
+  const ordered = data.map((r) => ({
+    r, at: safe.findIndex((s) => s.includes(r.evidence)),
+  })).sort((a, b) => a.at - b.at);
+  const [{ at }, second] = ordered;
+  if (at < 0 || second.at !== at + 1 || /:/.test(safe[at + 1]) ||
+      !/\b(?:we['’]ll|we will|protech will) (?:pull|run)\b/i.test(safe[at]) ||
+      !/\bgets?\b/i.test(safe[at + 1])) return verified;
+  const turn = safe.slice(0, at + 1).reverse().find((s) => /^[^:]{1,32}:/.test(s));
+  if (turn && !/^(?:ben|installer|protech|technician)\b/i.test(turn)) return verified;
+  const normalize = (s: string) => ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  let total = 0;
+  for (const { r, at: index } of ordered) {
+    const q = safe[index];
+    const [cables, extra] = r.evidence.matchAll(/\b(\w+) (?:new )?(?:cat ?(?:[5-8]a?|six)|ethernet|network|data) (?:cables?|lines?|runs?) together\b/gi);
+    if (r.locations !== 1 || !r.cablesPerLocation || r.cablesPerLocation < 2 || !cables || extra ||
+        countValue(cables[1]) !== r.cablesPerLocation ||
+        !normalize(q).includes(normalize(r.room)) || reject(q) || uncertainWork.test(q) ||
+        !/\bto (?:the )?(?:one|a single) (?:\w+ ){0,2}(?:opening|plate|outlet|location|point)\b/i.test(r.evidence) ||
+        !r.cites?.includes(index + 1) || !requirements.some((v) =>
+          v.role === 'dataWire' && v.state === 'include' && v.quantity === r.cablesPerLocation &&
+          sameRoom(v.room, r.room) && v.cites.includes(index + 1))) return verified;
+    total += r.cablesPerLocation;
+  }
+  const together = safe.slice(at + 2, at + 13).filter((s, i) => {
+    const voice = safe.slice(at, at + i + 3).reverse().find((t) => /^[^:]{1,32}:/.test(t)) ?? turn;
+    return s && data.every((r) => r.cites?.includes(at + i + 3)) &&
+      !reject(s) && !uncertainWork.test(s) && (!voice || /^(?:ben|installer|protech|technician)\b/i.test(voice));
+  });
+  const confirmed = together.some((s) => {
+    const n = /\bboth ends of all (\w+)\b/i.exec(s);
+    return !!n && countValue(n[1]) === total && /\b(?:we['’]ll|we will|protech will) terminate\b/i.test(s) &&
+      /\blabel\b/i.test(s) && /\btest\b/i.test(s);
+  });
+  if (!confirmed || !together.some((s) => /\b(?:two|2) separate (?:pulls|paths|routes)\b/i.test(s)) ||
+      raw.slice(at + 2).some((s) => withdrawal.test(s) || byOthers.test(s) ||
+        /\b(?:cancel|skip|omit|defer|instead|make (?:that|it)|reduce to|actually|one at a time|already (?:wired|pulled)|by others)\b/i.test(s)))
+    return verified;
+  for (const row of data) verified.add(row);
+  return verified;
+}
+
+// An inspection can cover several named endpoints in one sentence.
+// Require the same counted, tested leads and a common cited room list.
+function testedGroup(rows: Reading[], requirements: WireRequirement[], safe: string[], raw: string[]) {
+  const verified = new Set<Reading>();
+  const name = (s: string) => ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  const groups = new Map<string, Reading[]>();
+  for (const row of rows) {
+    if (row.status === 'reuse' && testedFeeds(row.evidence, row.endpoint))
+      groups.set(row.evidence, [...(groups.get(row.evidence) ?? []), row]);
+  }
+  for (const [quote, members] of groups) {
+    const { endpoint } = members[0];
+    const index = safe.findIndex((s) => s.includes(quote));
+    const rooms = new Set(members.map((r) => name(r.room)));
+    const voice = safe.slice(0, index + 1).reverse().find((t) => /^[^:]{1,32}:/.test(t));
+    if (index < 0 || rooms.size !== members.length || testedFeeds(safe[index], endpoint) !== members.length ||
+        (voice && !/^(?:ben|installer|protech|technician)\b/i.test(voice)) ||
+        !members.every((r) =>
+          r.endpoint === endpoint && r.locations === 1 && r.cablesPerLocation === 1 &&
+          r.cites?.includes(index + 1) && requirements.some((v) =>
+            v.role === 'dataWire' && v.state === 'existing' && v.quantity === 1 &&
+            sameRoom(r.room, v.room) && v.cites.includes(index + 1)))) continue;
+    const together = members[0].cites?.some((id) =>
+      safe[id - 1] && Math.abs(index - id + 1) <= 12 &&
+      members.every((r) => r.cites?.includes(id) && name(safe[id - 1]).includes(name(r.room))),
+    );
+    if (!together || raw.slice(index + 1).some((s) =>
+      /\b(?:failed|damaged|replac\w*|bad cable|didn['’]t pass|retest|instead|(?:pull|run) (?:a |the |one |two )?new)\b/i.test(s) &&
+      /\b(?:them|both|camera|access point|cables?|lines?|drops?|runs?|test)\b/i.test(s))) continue;
+    for (const row of members) verified.add(row);
+  }
+  return verified;
+}
+
 export function verifyPrewire(
   routes: Reading[],
   transcript: string[],
@@ -1138,6 +1229,8 @@ export function verifyPrewire(
   routes = reconcileCommitments(routes, safe, requirements, restricted, reject);
   const accepted = groupedRoutes(routes, safe);
   const delegated = delegatedDrops(routes, safe, transcript, requirements);
+  const tested = testedGroup(routes, requirements, safe, transcript);
+  const independent = independentPulls(routes, requirements, safe, transcript);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -1247,7 +1340,15 @@ export function verifyPrewire(
       }
     }
     if (r.status === 'new' && /\b(?:one|1) (?:wire|cable|drop|run) each[:,]\s/i.test(q)) r.status = 'unknown';
-    if (bundle === null) {
+    if (valid && !revoked && independent.has(input)) {
+      r.status = 'new';
+      r.locations = input.locations;
+      r.cablesPerLocation = input.cablesPerLocation;
+      r.path = '';
+    } else if (valid && tested.has(input)) {
+      r.status = 'reuse';
+      r.locations = r.cablesPerLocation = 1;
+    } else if (bundle === null) {
       // A confirmed destination with conflicting responsibility or a
       // contested quantity must not fall back to a weaker nearby approval.
       r.status = 'unknown';
@@ -1329,7 +1430,7 @@ export function verifyPrewire(
       )
     )
       r.transition = false;
-    if (bundle?.cuts && r.status === 'new') {
+    if (r.status === 'new' && (bundle?.cuts || (valid && openingMinutes(input, transcript, ids)))) {
       r.cuts = true;
     } else if (
       r.cuts &&
@@ -1692,6 +1793,7 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
   let uncovered = false;
   for (let i = 0; i < transcript.length; i++) {
     const text = instructionAt(transcript, i);
+    if (openingInstruction(transcript[i])) continue;
     const excerpt = text === transcript[i] ? text : transcript[i] + ' ' + transcript[i + 1];
     if (!text || excerpt.length > 400) continue;
     const matching = routes.filter((r) => r.evidence && (excerpt.includes(r.evidence) || r.evidence.includes(excerpt)));

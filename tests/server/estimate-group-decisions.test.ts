@@ -50,6 +50,14 @@ function draft(text: string[], requirements: Requirement[], catalog = stock) {
     evidence,
   };
 }
+it('honors a definite spoken order for named radios in two rooms and rejects tentative alternatives', () => {
+  const a = "We're going to supply and install one Araknis 820 indoor access point in the office and one Araknis 820 indoor access point in the library.";
+  const inputs = [radio('Office',[1]),radio('Library',[1])];
+  expect(draft([a],inputs).lines).toEqual([['Office','AN-820-AP-I',1],['Library','AN-820-AP-I',1]]);
+  expect(draft([a.replace('supply', 'supply if approved')],inputs).lines).toEqual([]);
+  expect(draft([a.replace('office','office or studio')],inputs).lines).toEqual([]);
+  expect(draft([a.replace('and one Araknis 820','and one Araknis 520')],inputs).lines).toEqual([]);
+});
 const suggestion = "I'd do one Araknis 320 indoor access point in the library and another 320 in the study.";
 const choice = 'Tech: Same 320 indoor if we include that room.';
 const order = 'Client: All three, installed together.';

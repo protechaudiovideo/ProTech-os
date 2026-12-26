@@ -92,6 +92,7 @@ const dataFinishOnly = (description: string) =>
   /\b(?:terminat\w*|punch[ -]?down|jacks?|keystones?)\b/i.test(description) &&
   !/\b(?:runs?|pull\w*|drops?|rout\w*|pre[ -]?wir\w*)\b/i.test(description);
 
+const openingWork = /\baccess (?:cuts?|openings?|holes?)\b/i;
 // A separately sold trim visit or documentation task can cover only
 // the stated work. Keep the pull, initial access and paid jacks separate.
 function priorStageWork(
@@ -99,7 +100,7 @@ function priorStageWork(
   manual: Set<DraftPlan['labor'][number]>,
 ) {
   const { returns, records } = wiring.staged;
-  if (!returns.size) return 0;
+  if (!returns.size && !wiring.openings.size) return 0;
   let credit = 0;
   for (const line of [...manual].sort((a, b) => Number(!!b.room) - Number(!!a.room))) {
     const text = line.description;
@@ -107,10 +108,12 @@ function priorStageWork(
       continue;
     const trim = /\b(?:trim (?:visit|trip)|(?:network|data|cable|wiring|cat ?6) trim|return\b.{0,50}\b(?:trim|plates?|jacks?|terminat\w*))\b/i.test(text);
     const record = /\b(?:measured (?:location )?(?:records?|photos?)|(?:wire|location|cable|wiring) (?:photos?|documentation)|concealed records?)\b/i.test(text);
-    if (!trim && !record) continue;
+    const opening = wiring.openings.size > 0 && openingWork.test(text);
+    if (!trim && !record && !opening) continue;
     const area = roomKey(line.room);
     if (area && !wiring.byRoom.has(area) && wiring.byRoom.has('')) continue;
     let left = line.hours;
+    if (opening) left -= spend(wiring.byRoom, area, left, wiring.openings);
     if (record) left -= spend(wiring.byRoom, area, left, records);
     if (trim) left -= spend(wiring.byRoom, area, left, returns);
     if (trim && /\b(?:terminat\w*|punch[ -]?down)\b/i.test(text))
@@ -411,11 +414,12 @@ export function estimateLabor(
     // Leave ordinary photos, mixed tasks and concealed speakers alone.
     for (const part of lines) {
       const area = roomKey(part.room);
-      if (!area || !wiring.staged.records.has(area) || !/\b(?:labor|service|services)\b/i.test(part.category) ||
-          !/^(?:data |cable |wiring )?measured (?:location )?(?:photos?|records?)$/i.test(part.name.trim()) ||
+      const record = /^(?:data |cable |wiring )?measured (?:location )?(?:photos?|records?)$/i.test(part.name.trim());
+      const scope = record ? wiring.staged.records : openingWork.test(part.name) ? wiring.openings : undefined;
+      if (!area || !scope?.has(area) || !/\b(?:labor|service|services)\b/i.test(part.category) ||
           part.laborHoursPerUnit <= 0.01 || part.priceCents <= 0 || term.includes(part) ||
           wiring.materials.includes(part)) continue;
-      const credit = spend(wiring.byRoom, area, allowance([part]), wiring.staged.records);
+      const credit = spend(wiring.byRoom, area, allowance([part]), scope);
       if (credit > 0) {
         finishCredit += credit;
         covered.add(part);
@@ -610,7 +614,7 @@ export function estimateLabor(
     );
   } else if (!wiringOnly && pairs.size === 1 && !manual.size && !excluded.size) {
     const [mount] = [...pairs.values()][0].mounts;
-    const setup = mount && ownedSetup(mount, plan.lines, transcript, originalScope);
+    const setup = mount && ownedSetup(mount, plan.lines, transcript, originalScope, plan);
     if (setup) {
       // Same display-pair floor as above. Include the mount's full credit.
       add(
@@ -620,6 +624,7 @@ export function estimateLabor(
         [mount],
         /\b(?:display|mount|television|tv)\b/i,
         'Preliminary 1.5 crew h for the existing TV and new tilt mount together. Verify model and fit before approval.',
+        { room: mount.room },
       );
       if (setup.player)
         add(

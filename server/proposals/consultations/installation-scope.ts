@@ -3,6 +3,8 @@ import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './pre
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
+import { verifiedOwnedPlayerVisit } from './owned-setup';
+import { fieldCommitments, finishingByOthers, routeDetails } from './installation-visit-scope';
 import { cameraAlertScope } from './installation-camera-alerts';
 import { guidedPhonePlayback } from './installation-listening';
 import { videoInputTask, videoLessonTask } from './installation-labor';
@@ -13,7 +15,7 @@ import { takeoverDetails, takeoverHdmi } from './installation-takeover-scope';
 import { wiringDetails, wiringDestination, wiringHandover } from './installation-wiring-copy';
 
 type Route = ReturnType<typeof plannedRoutes>[number];
-type Task = { task?: string; credit?: number; newRuns?: number; provisionalRuns?: number; basis?: string };
+type Task = { task?: string; hours?: number; credit?: number; newRuns?: number; provisionalRuns?: number; basis?: string };
 export type Service = (key: string) => boolean;
 type Evidence = { lineKey: string; quote: string };
 
@@ -247,7 +249,12 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
           : 'If a run fails, we’ll review replacement options with you first.',
       );
   }
-  if (byOthers.length) {
+  const finishes = finishingByOthers(routes, tasks);
+  if (finishes) {
+    const trade = /\byour electrician (?:pulls|will pull|is pulling)\b/i.test(transcript) ? 'Your electrician' : 'Your contractor';
+    add(heading, trade+' will pull '+counted(finishes,'data cable')+' to '+points(byOthers)+'. We’ll finish both ends, label and test each cable.');
+    routeDetails(byOthers, finishes, transcript, add, true);
+  } else if (byOthers.length) {
     const trades = unique(
       byOthers.map((r) => {
         const [room, detail] = r.room.split(/\s+[-–—]\s+/);
@@ -266,7 +273,7 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   }
   // No material quantity, device count or unallocated labor can authorize a pull.
   if (!budget || total > budget) {
-    if (total || choose(jobs, 'wire').length)
+    if (total || (!finishes && choose(jobs, 'wire').length))
       add(heading, 'Cable installation depends on confirming the routes, access and who will do the work.');
     return 0;
   }
@@ -324,7 +331,10 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
     types.set(type, group);
   }
   const preliminary = pulls.some((r) => r.provisional) || tasks.some((t) => t.provisionalRuns);
-  const open = pulls.length && pulls.every((r) => r.access === 'open');
+  const open = pulls.length && pulls.every((r) => r.access === 'open') &&
+    /\b(?:before (?:the )?(?:walls? (?:close|are closed)|drywall|sheetrock)|when (?:the )?walls? close)\b/i.test(transcript);
+  if (budget === total) routeDetails(pulls, budget, transcript, add, false,
+    tasks.some(t=>t.newRuns && /for the approved access openings together/.test(t.basis ?? '')));
   const notice = preliminary ? 'The preliminary allowance covers ' : 'We’ll install ';
   const returns = tasks.some((t) => t.newRuns && /for returning to the data locations for trim/i.test(t.basis ?? ''));
   const labeling = returns
@@ -1740,8 +1750,27 @@ export function installationScope(
   const supplied = unique(
     active.filter((l) => work.supplyLines.has(l) && role(l) !== 'supplies').map((l) => location(l.room)),
   );
-  if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length) return;
-  const service: Service = (key) => plan.labor.some((t) => t.key === 'task-' + key && t.hours > 0);
+  const visit = plan.labor[0];
+  if (visit && verifiedOwnedPlayerVisit(plan,visit.hours)) {
+    const room = location(visit.room);
+    const signIn = /\bsign[- ]in (?:with you|together)\b/i.test(transcript) &&
+      !/\b(?:skip|avoid|without|don't|do not|no)\b.{0,34}\bsign[- ]in\b/i.test(transcript);
+    plan.title = 'Apple TV Setup';
+    plan.summary = 'We’ll connect your Apple TV 4K to the existing display and check playback with you.';
+    plan.scope = room+'\n\nWe’ll connect your Apple TV 4K using your HDMI and network cables. '+
+      'We’ll check the wired connection, '+(signIn ? 'sign in together, ' : '')+
+      'and test playback on the existing display. No new equipment is included.';
+    return;
+  }
+  const delegatedOnly = finishingByOthers(plan.prewire ?? [], tasks) > 0;
+  if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) return;
+  // A tilt mount can already carry the full installation allowance. The
+  // customer still needs the agreed work in scope when the top-up is zero.
+  const coveredDisplay = sum(choose(jobs, 'mount')) === 1 && tasks.some(t =>
+    t.hours === 0 && (t.credit ?? 0) >= 1.5 && /^Mount and check the existing \d{2,3}-inch TV$/.test(t.task ?? '') &&
+    !/held for/i.test(t.basis ?? ''));
+  const service: Service = (key) => (key === 'owned-screen' && coveredDisplay) ||
+    plan.labor.some((t) => t.key === 'task-' + key && t.hours > 0);
   const sections = new Map<string, Set<string>>();
   const add: Section = (title, paragraph) => {
     const name = /^[A-Z]/.test(title) && title.split(' ').length <= 10 ? title : 'Project Area';
@@ -1964,11 +1993,12 @@ export function installationScope(
   if (move && !work.supply && !work.wiringOnly)
     goals.push('get your existing TV working in ' + places([location(move.room)]));
   handoverDetails(jobs, add, service, transcript, pendingAudio, setup);
+  fieldCommitments(jobs,service,add,transcript);
   const wiringOnly =
-    budget && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
+    (budget || delegatedOnly) && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
   if (wiringOnly) {
     headline.push('Structured Wiring');
-    goals.push('prepare the wiring now so you can add equipment later');
+    goals.push(delegatedOnly && !budget ? 'finish and test the wiring your contractor pulls' : 'prepare the wiring now so you can add equipment later');
     const details = plan.prewire?.some((r) => r.status === 'new' && r.locations && r.cablesPerLocation)
       ? wiringHandover(transcript)
       : [];
@@ -2032,7 +2062,8 @@ export function installationScope(
     !plan.labor.some(l => l.key.endsWith('-training') && l.hours)) {
     const music = /\b(?:group(?:ing)?|link)\b[^.\n]{1,95}\b(?:separate volumes?|split|ungroup)\b/i.test(transcript) &&
       jobs.some(w => ['speaker', 'amp', 'bar'].includes(w.role));
-    add('Testing and Handover', music
+    if (!jobs.some(j => j.role === 'camera') || ![...(sections.get('Testing and Handover') ?? [])].some(s=>s.includes('saving a clip')))
+      add('Testing and Handover', music
       ? 'You’ll practice grouping rooms, adjusting each room’s volume and separating them again.'
       : 'We’ll set aside time after setup for you to practice using the system with us.');
   }

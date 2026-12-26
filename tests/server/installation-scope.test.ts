@@ -438,6 +438,17 @@ describe('installation scope after the estimate is reconciled', () => {
     installationScope(parts, spoken);
     expect(copy(parts)).not.toMatch(/privacy mask|staff member|card reader|saved clips/);
   });
+  it('keeps a fully credited existing display in scope without adding another labor row', () => {
+    const p = draft(line('Den', 'Tilting TV Mount', { laborHoursPerUnit: 1.5 }));
+    const credit = { task:'Mount and check the existing 55-inch TV', hours:0, credit:1.5 };
+    installationScope(p, 'Mount on the wall in the den.', [credit]);
+    expect(p.scope).toContain('hanging your existing TV');
+    expect(p.labor).toEqual([]);
+    for (const partial of [{ credit:1 }, { basis:'Held for other work' }, { hours:0.5 }, { task:'Check the existing TV' }]) {
+      installationScope(p, 'Mount on the wall in the den.', [{ ...credit, ...partial }]);
+      expect(p.scope).not.toContain('hanging your existing TV');
+    }
+  });
   it('ties supplied display work to the provisional allowances and requires an agreed wired player', () => {
     const p = draft(line('Kitchen', 'Tilt TV Mount'));
     p.labor = [task('owned-screen'), task('owned-player')];

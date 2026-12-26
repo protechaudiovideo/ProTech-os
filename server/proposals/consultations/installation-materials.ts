@@ -154,9 +154,39 @@ function selectWire(kind: Kind, spec: string, outdoor: boolean) {
 
 const packageName = /\b(?:box(?:es)?|rolls?|spools?|reels?)\b/i;
 const packageAction = /\b(?:include|add|quote|order|supply|provide|bring|furnish|deliver|ship|put)\b/i;
+const beforePackage = new RegExp(packageAction.source + '(?: (?:me|us))?(?: (?:a|the|our|those|these|some))?$');
 const accessory =
   /\b(?:patch|jacks?|keystones?|connectors?|plates?|clips?|ties|plugs?|brackets?|junction|back[ -]?box)\b/i;
-const packCandidate = (s: string) => packageName.test(s) && packageAction.test(s) && !accessory.test(s);
+
+// A router, camera or wall opening can also be called a box. Merely
+// mentioning a box, an action and Ethernet together must not erase a
+// verified takeoff. Keep ambiguous quantities for the stricter check below.
+function packCandidate(s: string) {
+  if (!packageName.test(s) || !packageAction.test(s) || accessory.test(s)) return false;
+  const words = spokenMeasures(normalized(s));
+  return [...words.matchAll(new RegExp(packageName, 'g'))].some((m) => {
+    const before = words.slice(0, m.index).trimEnd();
+    const after = words.slice(m.index + m[0].length).trimStart();
+    return (
+      /^(?:of|cat6a?|wire|cable|\d{2}\/\d)\b/.test(after) ||
+      /\b(?:\d+|full|half|partial|extra|another|cat6a?|\d{2}\/\d)$/.test(before) ||
+      (beforePackage.test(before) && !/^(?:above|at|behind|below|beside|by|near|next to|under)\b/.test(after))
+    );
+  });
+}
+
+// The wire must be what is in the box. A request for boxes of screws
+// for a Cat6 run is not a purchase of that many rolls of Cat6.
+function containsWire(kind: Kind, suffix: string) {
+  const contents = suffix.trimStart().replace(/^of /, '');
+  const material = topics[kind].exec(contents);
+  if (!material) return false;
+  const qualifiers = contents.slice(0, material.index);
+  return /^(?:(?:white|blue|black|bulk|solid|shielded|unshielded|indoor|outdoor|standard|regular|riser|plenum|direct[ -]burial|cm[pr]|utp|stp|speaker|security|alarm|network|data|wire|cable|\d{3,4}[ -]?(?:foot|ft|feet))[ -])*$/.test(
+    qualifiers,
+  );
+}
+
 const speakerLabel = /^(?:\[[\d:.]+\]\s*)?([\p{L}\d'’-]+(?: [\p{L}\d'’-]+)?)\s*:\s*/u;
 const voice = (line: string) => speakerLabel.exec(line.trimStart())?.[1].toLowerCase();
 const sentences = /\r?\n|(?<=[.!?])\s+/;
@@ -224,6 +254,7 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number) 
     )
       return null;
     const count = request[2] === 'a' ? 1 : Number(request[2]);
+    if (!containsWire(kind, words.slice(request[0].length))) return null;
     const lengths = [...words.matchAll(/\b(\d+)[ -]?(?:ft\b|feet\b|foot\b|['′])/g)];
     if (
       !count ||
@@ -272,19 +303,20 @@ function matchesPack(spec: string, kind: Kind, sku: string) {
 
 // A box size, number of outlets, trench length or longest path isn't a takeoff.
 // Accept a single explicit aggregate or a stated minimum number of stock units.
-function stockUnits(sentences: string[], capacity: number, purchase?: number) {
+function stockUnits(sentences: string[], kind: Kind, capacity: number, purchase?: number) {
   const totals = new Set<number>();
   const packs = new Set<number>(purchase ? [purchase] : []);
   let minimum = 1;
   for (const s of sentences) {
     if (decline.test(s) || tentative.test(s) || /\b(?:each|per|apiece|longest|trench|between|or|up to)\b/.test(s))
       continue;
-    if (/\bmore than (?:a|one|1) (?:box|spool|roll|reel) of\b/.test(s)) minimum = 2;
+    const over = /\bmore than (?:a|one|1) (?:box|spool|roll|reel) of\b/.exec(s);
+    if (over && containsWire(kind, s.slice(over.index + over[0].length))) minimum = 2;
     const requested =
       /\b(?:need|include|order|supply|use|bring|allow for) (a|one|two|three|four|five|six|\d{1,2}) (?:full )?(?:box(?:es)?|spools?|rolls?|reels?) of\b/.exec(
         s,
       );
-    if (requested) {
+    if (requested && containsWire(kind, s.slice(requested.index + requested[0].length))) {
       const n = ['a', 'one', 'two', 'three', 'four', 'five', 'six'].indexOf(requested[1]);
       packs.add(n < 0 ? Number(requested[1]) : Math.max(1, n));
     }
@@ -657,7 +689,7 @@ export function addInstallationMaterials(
       ),
     );
     const sku = selectWire(kind, spec, outside);
-    const units = stockUnits(material, capacity, purchase?.count);
+    const units = stockUnits(material, kind, capacity, purchase?.count);
     const customData =
       kind === 'data' &&
       requirements.some(

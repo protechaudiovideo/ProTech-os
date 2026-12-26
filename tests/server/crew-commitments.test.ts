@@ -33,6 +33,10 @@ describe('explicit installation time after calculating device and task coverage'
     ['ProTech: Budget three hours total for this job.', 1],
     ['Ben: Put twenty-five crew hours on the full installation estimate.', 23],
     ['Ben: I will quote 150 minutes total for the installation.', .5],
+    ["Ben: Put two hours and forty-five minutes of installation labor on this proposal for the entire crew, start to finish.", .75],
+    ["Ben: Allow two hours, fifteen minutes of labor total for the visit.", .25],
+    ["Ben: "+total+"\nBen: That covers the entire install. We don't need new cable.", 3],
+    ["Client: Can we pay for another forty-five minutes on top of the usual setup?\nBen: Yes. Include one extra forty-five-minute hands-on lesson, same day.", .75],
     [lesson, .75],
     ['Client: I want a hands-on lesson.\nBen: Allow an extra 30 minutes for the lesson.', .5],
   ])('has a single, credited increment for %s', (text, expected) => {
@@ -74,6 +78,11 @@ describe('explicit installation time after calculating device and task coverage'
     'Ben: I will quote the whole installation at 6 crew hours at no charge.',
     'Ben: Quote 7 crew hours for the full installation excluding trim.',
     'Ben: I will quote the whole installation at 6 crew hours of monitoring.',
+    'Ben: Quote three crew hours or four hours for the job.',
+    'Ben: Allow three hours and seventy minutes for the full installation.',
+    'Ben: Allow five hours and 30 minutes for four team members on the schedule.',
+    'Ben: Budget five hours and twenty minutes total for the entire job per floor.',
+    'Client: Could we pay for another 30 minutes?\nBen: Sure. Include one extra 45-minute hands-on lesson.',
     'Ben: This should take the entire crew 30 minutes per device. Include it in the quote.',
   ])('declines an unsupported increase · %s', text => {
     expect(run(text).tasks).toEqual([]);

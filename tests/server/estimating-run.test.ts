@@ -332,7 +332,7 @@ it('carries shared prewire labor and repair boundaries into a draft without expo
     sourceCounts: { transcriptExcerpts: expect.any(Number), recorderSummaryExcerpts: 2 },
     hours: 2.75,
     laborCents: 81125,
-    laborMix: { reference: 'whole-home', equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
+    laborMix: { reference: null, equipmentRatio: 81125 / 10000, laborShare: 81125 / 91125 },
   });
   const [q] = (await db.execute(sql`select content from proposals.quotes`)).rows;
   const quote = JSON.parse(String(q.content));
