@@ -1,4 +1,5 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { spokenMeasures } from './installation-ownership';
 
 const accessNotice = 'Running new cable may require access cuts in walls or ceilings.';
 const repairNotice =
@@ -101,6 +102,56 @@ const unpriced =
   'Reconcile unpriced wiring before promising cable installation. Confirm access, responsibility and quantities.';
 const limitPrefix = 'Provisional cabling scope — ';
 
+// A measured analog patch lead inside furniture is a product, not a
+// building run. Keep the normal product and length reviews independent.
+const cabinet = /\b(?:cabinet|console|furniture|shel(?:f|ves))\b/i;
+const otherCable =
+  /\b(?:wires?|wiring|cables?|cabling|drops?|pulls?|runs?|pre[ -]?wire|ethernet|cat ?[56]a?|walls?|drywall|floor|ceiling|attic|basement|conduit|chase|stud|fish|extend|splice|outdoors?|existing lead|owner[ -]supplied|your own|separately|optional|if|maybe|unless)\b/i;
+function analogLead(s: string) {
+  const measured =
+    /(?<![\d.])\b(?:[1-5](?:\.5)?[ -]?(?:m|met(?:er|re)s?)|(?:[1-9]|1[0-6])[ -]?(?:ft|foot|feet)) (?:stereo |audio )?rca (?:cable|lead|cord)\b/;
+  const text = spokenMeasures(s);
+  if (!measured.test(text) || otherCable.test(text.replace(measured, ''))) return;
+  if (!/\b(?:connect|route|hook up)\b/.test(text) || !/\b(?:amp|amplifier|receiver|input)\b/.test(text)) return;
+  if (/\b(?:turntable|record player)\b/.test(text)) return 'turntable';
+  if (/\b(?:cd|disc) (?:player|changer)\b/.test(text)) return 'disc';
+}
+
+function cabinetInterconnect(s: string, index: number, pieces: string[], lines: DraftPlan['lines']) {
+  const priced = lines.filter(
+    (l) =>
+      l.room?.trim() &&
+      !l.clientSupplied &&
+      l.priceCents > 0 &&
+      Number.isSafeInteger(l.quantity) &&
+      l.quantity > 0 &&
+      /\brca\b/i.test(l.name) &&
+      /\b(?:cable|lead|interconnect)\b/i.test(l.name) &&
+      !/\b(?:adapter|splitter|subwoofer|mono|digital|coax|video|mini|extension)\b/i.test(l.name) &&
+      !/\b(?:optional|excluded|deferred|future|existing)\b/i.test(l.note),
+  );
+  if (!priced.length || priced.some((l) => l.room !== priced[0].room)) return false;
+  if (analogLead(s) && cabinet.test(s) && /\broute\b.*\b(?:through|behind|inside|within)\b/i.test(s)) return true;
+  // A standalone "both" can only refer to two immediately preceding,
+  // distinct local connections. Never waive another cable in the recap.
+  const recap = /^\s*(?:(?:supply|provide|include) both cables|both cables are included)(?=[,.!]|$)/i;
+  if (
+    index < 2 ||
+    priced.reduce((n, l) => n + l.quantity, 0) !== 2 ||
+    !recap.test(s) ||
+    otherCable.test(s.replace(recap, ''))
+  )
+    return false;
+  const first = analogLead(pieces[index - 2]);
+  const second = analogLead(pieces[index - 1]);
+  return (
+    !!first &&
+    !!second &&
+    first !== second &&
+    pieces.slice(Math.max(0, index - 3), index).some((line) => cabinet.test(line))
+  );
+}
+
 // A scope paragraph cannot authorize an unpriced cable pull. Run this only
 // after all credits, standalone labor overlap checks and large-work holds.
 export function reconcileWiringScope(
@@ -170,6 +221,7 @@ export function reconcileWiringScope(
       .filter((sentence, i, pieces) => {
         if (!promised(sentence)) return true;
         if (i && dressing(sentence, pieces[i - 1])) return true;
+        if (cabinetInterconnect(sentence, i, pieces, plan.lines)) return true;
         if (
           maximum &&
           !Array.from(

@@ -1,4 +1,5 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { retainedSources } from './installation-sources';
 import type { Work } from './installation-scope';
 
 // A reading can identify what to check, but cannot supply new copy. Each
@@ -140,7 +141,10 @@ export function commissioning(
       lines.some((s) => s.includes(place) && /\bgroup (?:the )?(?:rooms|music|speakers)\b/.test(s)) &&
       !jobs.some((w) => w.role === 'speaker' && w.room.toLowerCase() === place),
   );
+  const sources = !pendingAudio && retainedSources(jobs.map((w) => w.line), transcript, suggestion);
+  const cabinet = sources && inputs.find((w) => w.role === 'amp' && w.line.room.trim() === sources.room);
   return {
+    retainedSources: sources && cabinet ? { ...sources, room: cabinet.room } : undefined,
     viewing: angles.length === 1 ? angles[0] : undefined,
     suppliedLead: suppliedLead ? bars[0].room : undefined,
     turntable: deck ? amp.room : undefined,

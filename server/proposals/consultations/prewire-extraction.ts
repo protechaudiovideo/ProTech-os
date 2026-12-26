@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
+import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
 
 // Every key is required by the Responses API, including unknown counts.
@@ -576,7 +577,16 @@ const definite = (s: string) =>
 
 // Keep citation positions, even when the same words appear elsewhere in the
 // visit. A longer evidence excerpt can include the adjacent cable labels.
-function inspectedPair(input: Reading, source: Source, transcript: string[], raw: string[]) {
+function inspectedPair(input: Reading, source: Source, transcript: string[], raw: string[], installed: boolean) {
+  if (installed)
+    return inspectedSpeakerRuns(
+      input,
+      source.index,
+      transcript,
+      raw,
+      (s, i) => definite(s) && !conditionalLead(raw, i),
+      spokenRoom,
+    );
   const display = input.endpoint === 'display';
   const inventory = transcript
     .slice(source.index, source.end + 1)
@@ -1195,7 +1205,9 @@ export function verifyPrewire(
     const looseLead =
       (input.endpoint === 'other' && (stereoLead.test(source) || proof.some((s) => stereoLead.test(s)))) ||
       (input.endpoint === 'speaker' && (speakerLead.test(source) || perSpeaker.test(source)));
-    const inspected = input.status === 'reuse' && (looseLead || pairInventory(input) || terminatedDrop(input));
+    const installed = input.endpoint === 'speaker' && installedSpeakerAnchor(source);
+    const inspected =
+      input.status === 'reuse' && (installed || looseLead || pairInventory(input) || terminatedDrop(input));
     if (r.status === 'reuse' && (inspected || !/\b(?:reuse|reusing|existing|present|already|prewired|keep)\b/i.test(q)))
       r.status = 'unknown';
     if (r.status === 'others' && !byOthers.test(q) && !/\bby others\b/i.test(q)) r.status = 'unknown';
@@ -1245,7 +1257,7 @@ export function verifyPrewire(
             ? inspectedLead(input, match, safe, transcript)
             : input.endpoint === 'ap'
               ? inspectedDrop(input, match, safe, transcript, requirements)
-              : inspectedPair(input, match, safe, transcript)
+              : inspectedPair(input, match, safe, transcript, installed)
           : walkthrough(input, match, safe, proof, requirement, accepted.has(input), list);
       if (
         verified &&
@@ -1308,12 +1320,16 @@ export function verifyPrewire(
         /\b(?:avoid|no|without) (?:any |drywall )?cuts?\w*/i.test(q))
     )
       r.cuts = false;
+    // A reachable knee wall confirms access for moving existing coils
+    // without establishing that this space is an attic.
+    const retainedAccess =
+      r.status === 'reuse' && inspected && (input.access === 'finished' || (installed && input.access === 'attic'));
     if (
       r.status === 'unknown' ||
       r.locations !== input.locations ||
       r.cablesPerLocation !== input.cablesPerLocation ||
       (!(inspected && r.status === 'reuse') && (r.path !== input.path || r.transition !== input.transition)) ||
-      (r.access !== input.access && !(r.status === 'reuse' && inspected && input.access === 'finished')) ||
+      (r.access !== input.access && !retainedAccess) ||
       r.cuts !== input.cuts
     )
       questions.add(question);

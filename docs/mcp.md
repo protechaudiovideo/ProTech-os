@@ -369,7 +369,7 @@ an unsupported installation or a pending technical check.
   live consultation. Do not re-submit to get around a hold.
 - Use the returned schema for each pass. Record the exact model, room, count
   and spoken evidence for any owner equipment being installed in
-  `clientInstallations`. Keep sale quantities in `items`. A version 24
+  `clientInstallations`. Keep sale quantities in `items`. A version 25
   rehearsal also accepts a previous reading for comparison. The normal
   drafting provider must use the current schema.
 - A supplied display or player without an exact catalog match may have a
@@ -380,7 +380,10 @@ an unsupported installation or a pending technical check.
 - For audio or presentation work, compare the installed count with the sale
   count. Check a short interconnect against same-room requests in other units
   before sourcing anything else. A short factory cable does not imply a new
-  wall run. Review microphone bands, mixer inputs and handover time on site.
+  wall run. Where two sources need separate cables, verify both connectors,
+  lengths and input settings. Distinguish moving existing speaker wire from a
+  new pull. Check provisional bulk cable amounts against cut footage and stock
+  on hand before presenting. Review microphone bands, mixer inputs and handover time on site.
 - For wireless theater speakers, verify the approved model, quantity, room,
   placement and later withdrawals. Check owner-supplied player reconnection
   and a separate music lesson against existing labor credits. A shelf change

@@ -1,4 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
+import { retainedRoutingLabor } from './installation-retained-routes';
+import { retainedSources } from './installation-sources';
 import { listeningLesson } from './installation-listening';
 import { spokenMeasures } from './installation-ownership';
 import { networkCamera } from './prewire';
@@ -729,19 +731,20 @@ function reconnectPlayer(
 
 // A product demonstration is part of installation. Only a separately
 // requested lesson with hands-on practice across rooms warrants extra time.
-function audioLesson(hardware: DraftPlan['lines'], scope: string[], source: string[]) {
+function audioLesson(hardware: DraftPlan['lines'], scope: string[], source: string[], guided = false) {
   const endpoints = hardware.filter(
     (l) =>
       !l.clientSupplied &&
       l.priceCents > 0 &&
       l.room.trim() &&
+      !/\b(?:optional|alternate|alternative|excluded|pending|future|deferred|supply[ -]only|equipment[ -]only)\b/i.test(l.note) &&
       /\bsonos (?:arc|beam|era|move|roam|one|five|amp|port)\b/i.test(l.name) &&
       !/\b(?:adapter|bar mount|bracket|cable|case|charger|cover|driver|holder|mount|shelf|stand|wall plate)\b/i.test(
         l.name,
       ),
   );
   if (new Set(endpoints.map((l) => l.room.trim().toLowerCase())).size < 2) return false;
-  if (listeningLesson(endpoints, scope, source)) return true;
+  if (guided || listeningLesson(endpoints, scope, source)) return true;
   const practice =
     /\bboth (?:of you |users |owners )?(?:can |to )?(?:practice|had a turn|take a turn)\b.{0,45}\b(?:remotes?|controls?)\b/;
   const request = /\b(?:teach|show|guide) (?:me|us)\b.{0,35}\b(?:grouping|group (?:the |both )?rooms)\b/;
@@ -1452,7 +1455,28 @@ export function installationLabor(
       'hands-on operation across systems beyond the standard closeout',
       /\b(?:training|practice|walkthrough|user instruction)\b/i,
     );
-  if (!control && !services.some((s) => s.key === 'audio-walk') && audioLesson(hardware, scope, source)) {
+  const retained =
+    !control &&
+    !excludedRooms.length &&
+    !services.some((s) => s.key === 'audio-routing') &&
+    !plan.pendingProducts?.some((p) => /\b(?:amp|amplifier|turntable|player|changer)\b/i.test(p.name)) &&
+    retainedSources(plan.lines, transcript, originalScope);
+  if (retained)
+    services.push({
+      key: 'retained-sources',
+      room: retained.room,
+      task: 'Connect both existing players, name their inputs and balance playback levels',
+      target: 0.5,
+      basis:
+        'Provisional 0.5 crew h for both retained inputs together. Excludes cable fitting and ordinary amplifier setup.',
+      credit: /\b(?:analog(?:ue)? (?:inputs?|sources?)|(?:source|player|input|line[ -]?in|sonos) (?:setup|connections?|hookup|programming|configuration|labeling|level matching)|(?:retained|existing) (?:players?|sources?|inputs?)|turntable|cd (?:player|changer)|tape deck|input levels?)\b/i,
+    });
+
+  if (
+    !control &&
+    !services.some((s) => s.key === 'audio-walk') &&
+    audioLesson(hardware, scope, source, !!retained && retained.lesson)
+  ) {
     const lesson = /\b(?:training|practice|lesson|walkthrough|user instruction)\b/i;
     // A single service line can already cover both setup and training.
     // Its hours will be credited to setup first. Do not charge a full
@@ -1476,5 +1500,6 @@ export function installationLabor(
       );
   }
 
+  services.push(...retainedRoutingLabor(plan, transcript, originalScope, excludedRooms));
   return services;
 }

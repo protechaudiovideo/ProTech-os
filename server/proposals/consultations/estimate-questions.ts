@@ -1,6 +1,8 @@
 import type { EstimateReport } from '@shared/estimating';
+import { formatCents } from '@shared/proposals/money';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { outstandingAmplification } from './installation-audio';
+import { bulkWire } from './prewire';
 
 const critical = /^Critical\b\s*(?:·|:|—|-)?\s*/i;
 const design = /^Design review · /;
@@ -236,6 +238,44 @@ function playerReview(plan: DraftPlan, prompts: string[]) {
   return prompts.filter((q) => q !== questions[0]).map((q) => (q === check ? reminder : q));
 }
 
+// Match the full pricing request before decisionText can shorten any
+// follow-up. A retained-sources task can also cover a different player pair.
+const sourceModels =
+  /^(?:Which|What) (?:exact )?(?:turntable|record player) and ((?:(?:one|two|three|four|five|six|[1-9]\d?)[ -]disc (?:CD )?(?:player|changer)|CD (?:player|changer))) model(?:s| numbers) (?:should (?:we use|be used)|are needed) to (?:record|price|estimate|confirm) (?:the )?(?:(?:owner|customer|client)[ -]supplied|existing) (?:connection and )?setup labor in (?:the )?([\p{L}\d &'’-]{1,70})\?/iu;
+
+function retainedSourceReview(plan: DraftPlan, report: EstimateReport, changer: string, location: string) {
+  const tasks = plan.labor.filter((t) => t.key === 'task-retained-sources');
+  if (tasks.length !== 1) return;
+  const { room, description, hours, note } = tasks[0];
+  const charged = report.laborTasks?.filter((t) => t.task === description);
+  const minutes = Math.round(hours * 60);
+  if (
+    room.toLowerCase() !== location.toLowerCase() ||
+    note ||
+    description !== 'Connect both existing players, name their inputs and balance playback levels' ||
+    charged?.length !== 1 ||
+    charged[0].hours !== hours ||
+    charged[0].credit !== 0 ||
+    !Number.isSafeInteger(minutes) ||
+    minutes < 1 ||
+    !(report.hours >= hours && report.rateCents > 0 && report.laborCents > 0) ||
+    !report.scope.includes(
+      'We’ll check the LINE setting on your turntable and connect it to one amplifier. Your CD player will feed the other.',
+    )
+  )
+    return;
+  return (
+    'the owner’s turntable and ' +
+    changer +
+    ' models in ' +
+    room +
+    ' (' +
+    minutes +
+    (minutes === 1 ? ' minute' : ' minutes') +
+    ' allowed for both setups)'
+  );
+}
+
 // A correction can repeat the same access question with an additional
 // requirement. Retain distinct conditions on both passes.
 function mergeDecisions(decisions: Set<string>, entry: Set<string>) {
@@ -421,6 +461,25 @@ function named(items: Set<string>, plural: string) {
   return names.length > 115 && items.size > 1 ? items.size + ' ' + plural + ' in the estimate' : names;
 }
 
+// Report amounts already include quantity. Count each priced stock line once,
+// even when several rooms or technical checks refer to the same rolls.
+function wireStockReview(report: EstimateReport, text: string, subtotalLimit: number) {
+  const stockUnit =
+    /\b(?:bulk|spools?|rolls?|reels?|drums?|(?:pull|cable|wire|cat ?[5-8][ea]?)[ (–-]+box(?:es)?|(?:250|500|1,?000)[ -]?(?:ft|feet|foot))\b/i;
+  const cutUnit = /(?:\b(?:per|by the)[ -]+|\/\s*)(?:foot|ft)\b|\bcut[ -]to[ -]length\b/i;
+  let cents = 0;
+  for (const { name, quantity, clientSupplied, equipmentCents } of report.items) {
+    if (clientSupplied || !Number.isFinite(quantity) || quantity <= 0) continue;
+    if (!Number.isSafeInteger(equipmentCents) || equipmentCents <= 0) continue;
+    if (!stockUnit.test(name) || cutUnit.test(name) || !bulkWire({ name, quantity, category: '' })) continue;
+    cents += equipmentCents;
+  }
+  if (!cents) return text;
+  const check = text + ' Check cut footage vs. full rolls';
+  const budget = ' (' + formatCents(cents) + ' in bulk wire).';
+  return check + (Number.isSafeInteger(cents) && check.length + budget.length <= subtotalLimit ? budget : '.');
+}
+
 // A handoff check is appropriate only when every route is explicitly
 // supplied by others. Any unknown or billable route keeps the original hold.
 function wiringHandoff(plan: DraftPlan) {
@@ -525,6 +584,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       /^(Wiring incomplete|Confirm provisional wiring allowance)( in .+)?\. Confirm who pulls each route, locations, cables per location and access\.$/.exec(
         q,
       );
+    const sources = sourceModels.exec(q);
     if (routes) {
       wiring = (routes[1].includes('provisional') ? 'Provisional wiring' : 'Wiring') + (routes[2] ?? '');
     } else if (q.startsWith('Reconcile unpriced wiring')) {
@@ -558,6 +618,14 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     } else if (checks.has(raw)) {
       // Pricing exceptions and customer/site conflicts always need a decision.
       decisions.add(q);
+    } else if (sources) {
+      const models =
+        q === sources[0] &&
+        !holds.has(raw) &&
+        ![...review].some((other) => other !== raw && other.startsWith(q)) &&
+        retainedSourceReview(plan, report, sources[1], sources[2]);
+      if (models) beforePresenting.add(models);
+      else decisions.add(q);
     } else if (routine.test(q)) {
       detail = true;
     } else if (
@@ -613,6 +681,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   const requests = playerReview(plan, moveReview(plan, mergeDecisions(decisions, entry)));
   if (plans && requests.some((q) => /\b(?:floor|scaled)\b.*\bplans?\b/i.test(q))) plans = '';
   let routes = '';
+  let checkStock = false;
   const handoff =
     (wiring ||
       [...review].some(
@@ -630,19 +699,31 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       Boolean,
     );
     routes = (label ? label + ' · ' : '') + 'Confirm ' + list.format(scope) + '.';
+    checkStock =
+      !!wiring &&
+      !!completeness?.wiring?.bulkCable &&
+      (wiring.startsWith('Provisional') ||
+        (completeness.wiring.provisionalRuns ?? 0) > 0 ||
+        [...review].some(
+          (q) =>
+            q.startsWith('Confirm provisional network wiring.') ||
+            q.includes('Stock quantity is a provisional minimum.'),
+        )) &&
+      ![...requests, ...warnings].some((q) => /\bcut footage\b.*\b(?:whole|full) rolls?\b/i.test(q));
   }
 
   if (technical && productReview && technical.length + productReview.length < 150) {
     result.add(technical + ' ' + productReview);
   } else if (routes && /\b(?:wiring|patch panel|cable)\b/i.test(technical) && technical.length + routes.length < 200) {
-    result.add(technical + ' ' + routes);
+    const combined = technical + ' ' + routes;
+    result.add(checkStock ? wireStockReview(report, combined, 200) : combined);
     routes = '';
     if (productReview) result.add(productReview);
   } else {
     if (technical) result.add(technical);
     if (productReview) result.add(productReview);
   }
-  if (routes) result.add(routes);
+  if (routes) result.add(checkStock ? wireStockReview(report, routes, 300) : routes);
   for (const q of requests) result.add(q);
   if (measurements.size && !requests.some((q) => site.test(q) || access.test(q) || /before drilling/i.test(q))) {
     // A measured fit check is more useful than another general design reminder.
