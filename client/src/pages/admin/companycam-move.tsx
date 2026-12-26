@@ -1,3 +1,4 @@
+import { Segmented } from '@/components/ds/segmented';
 // Admin → Data move → CompanyCam (docs/features/companycam-move.md CCM-050..CCM-056): move every CompanyCam photo into
 // ProTech OS. Dry run first (counts, size, how projects match customers), settle the review list, then Import; the
 // page keeps a running import moving while it is open and the server's every-minute job does the rest. CompanyCam is
@@ -467,7 +468,7 @@ function PickDialog({ project, onClose, onChanged }: { project: ProjectRow; onCl
   const resolve = useResolve(() => { onChanged(); onClose(); });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto" data-testid="dialog-companycam-pick">
+      <DialogContent viewport="dynamic" className="overflow-y-auto" data-testid="dialog-companycam-pick">
         <DialogHeader>
           <DialogTitle>Whose photos are these?</DialogTitle>
           <DialogDescription className="break-words">{project.name}{addressLine(project.address) ? ` · ${addressLine(project.address)}` : ''}</DialogDescription>
@@ -543,11 +544,13 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
       </div>
       <div className="px-4 pb-3 space-y-3 text-sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Which projects">
-            {VIEWS.map((v) => (
-              <Button key={v.key} size="sm" variant={view === v.key ? 'secondary' : 'ghost'} role="tab" aria-selected={view === v.key} onClick={() => { setView(v.key); setPage(1); }} data-testid={`tab-projects-${v.key}`}>{v.label}</Button>
-            ))}
-          </div>
+          <Segmented
+            aria-label="Which projects"
+            size="compact"
+            value={view}
+            onChange={value => { setView(value); setPage(1); }}
+            options={VIEWS.map(v => ({ value: v.key, label: v.label, testId: `tab-projects-${v.key}` }))}
+          />
           <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Find a project or street" aria-label="Find a project" className="sm:w-64" data-testid="input-companycam-projects-search" />
         </div>
         {!data?.items.length ? <p className="text-muted-foreground">None.</p> : (

@@ -151,58 +151,14 @@
   border-right: 1px solid var(--rule);
   min-height: min(500px, 70vh);
 }
-.fl-root .le-pane-title,
-.fl-root .le-pane-item,
-.fl-root .le-facet-toggle {
+.fl-root .le-pane-title {
   display: flex;
-  width: 100%;
   align-items: center;
   justify-content: space-between;
-  gap: 7px;
-  min-height: 38px;
-  text-align: left;
-  padding: 6px 8px;
-  font-weight: 550;
-}
-.fl-root .le-pane-title {
-  padding: 0 0 9px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--quiet);
-}
-.fl-root .le-pane-title span {
-  margin-inline: auto;
-}
-.fl-root .le-pane-item {
-  border-radius: 4px;
-  font-weight: 650;
-}
-.fl-root .le-pane-item span:first-child {
-  overflow-wrap: anywhere;
 }
 .fl-root .le-facet {
   margin-top: 6px;
-}
-.fl-root .le-facet-toggle {
-  justify-content: flex-start;
-}
-.fl-root .le-facet-toggle svg {
-  color: var(--quiet);
-}
-.fl-root .le-facet .le-pane-item {
-  font-weight: 450;
-  font-size: 12px;
-  min-height: 33px;
-  padding-left: 15px;
-}
-.fl-root .le-pane-item:hover,
-.fl-root .le-facet-toggle:hover {
-  background: var(--fl-surface-sunk);
-}
-.fl-root .le-pane-item[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--chosen) 8%, var(--surface));
-  color: var(--chosen);
 }
 .fl-root .le-title,
 .fl-root .le-toolbar,
@@ -223,8 +179,6 @@
 .fl-root .le .le-title .le-group-picker {
   width: auto;
   max-width: 202px;
-  height: 32px;
-  gap: 4px;
 }
 .fl-root .le .le-mobile-filter {
   display: none;
@@ -237,27 +191,9 @@
   letter-spacing: -0.025em;
   font-weight: 620;
 }
-.fl-root .le-disclosure {
-  display: inline-flex;
-}
-.fl-root .le-disclosure button {
-  width: 28px;
-  height: 28px;
-  min-height: 28px;
-  border-radius: 4px 0 0 4px;
-  border: 1px solid var(--rule);
-  background: transparent;
-}
-.fl-root .le-disclosure button + button {
-  border-left: 0;
-  border-radius: 0 4px 4px 0;
-}
 .fl-root .le-search {
   width: clamp(175px, 30%, 275px);
   margin-left: auto;
-}
-.fl-root .le .le-search input {
-  height: 34px;
 }
 /* Keep the quick add combobox inline. The field, adjacent action and
    autocomplete panel take their shape and type from the shared kit. */
@@ -284,17 +220,12 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
-.fl-root .le-results small {
-  display: block;
-  color: var(--quiet);
-}
 .fl-root .le-selbar {
   margin: 6px 0;
   font-size: 12px;
   color: var(--quiet);
 }
 .fl-root .le-selbar:not(.active) {
-  font-size: 11px;
   justify-content: end;
   margin-bottom: 0;
 }
@@ -308,13 +239,7 @@
 .fl-root .le-batch {
   margin-left: auto;
 }
-.fl-root .le-check {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-}
-.fl-root .le-hit,
-.fl-root .le-handle {
+.fl-root .le-hit {
   display: grid;
   place-items: center;
   min-width: 21px;
@@ -326,7 +251,6 @@
   padding-top: 10px;
 }
 .fl-root .le-group-head,
-.fl-root .le-group-toggle,
 .fl-root .le-row-lead,
 .fl-root .le-row-actions {
   display: flex;
@@ -335,11 +259,6 @@
 .fl-root .le-group-head {
   gap: 5px;
   padding-block: 3px;
-}
-.fl-root .le-group-toggle {
-  gap: 5px;
-  min-width: 0;
-  text-align: left;
 }
 .fl-root .le-group-label {
   font-weight: 600;
@@ -434,11 +353,6 @@
   gap: 2px;
   position: relative;
 }
-.fl-root .le-handle {
-  cursor: grab;
-  color: var(--quiet);
-  touch-action: none;
-}
 .fl-root .le-row-lead .thumb {
   width: 46px;
   height: 46px;
@@ -459,26 +373,6 @@
   min-width: 0;
   flex: 1;
 }
-.fl-root .le-name {
-  padding: 0;
-  display: block;
-  text-align: left;
-  width: 100%;
-  min-height: 22px;
-  cursor: pointer;
-  border: 1px solid transparent;
-  border-radius: 3px;
-  background: transparent;
-  box-shadow: none;
-  text-overflow: ellipsis;
-  font-size: 13.5px;
-  line-height: 1.3;
-  font-weight: 620;
-}
-.fl-root .le-name:hover {
-  color: var(--accent);
-}
-.fl-root .le-name,
 .fl-root .le-desc {
   text-overflow: ellipsis;
   overflow: hidden;
@@ -640,8 +534,7 @@
   .fl-root .le-product {
     gap: 5px;
   }
-  .fl-root .le-hit,
-  .fl-root .le-handle {
+  .fl-root .le-hit {
     min-width: 36px;
     min-height: 40px;
   }
@@ -672,9 +565,6 @@
     min-width: 95px;
     width: auto;
   }
-  .fl-root .le-catalog > button {
-    padding-inline: 8px;
-  }
   .fl-root .le-catalog > button svg {
     display: none;
   }
@@ -699,10 +589,6 @@
   }
   .fl-root .le-batch {
     margin: 0;
-  }
-  .fl-root .le-check {
-    width: 16px;
-    height: 16px;
   }
 }
 @media (max-width: 767px) {
@@ -746,9 +632,6 @@
 .fl-root .le-table .le-system:first-child {
   overflow-wrap: anywhere;
 }
-.fl-root .le-batch .input {
-  max-width: 100%;
-}
 .fl-root .le-row-info .le-sub,
 .fl-root .le-columns,
 .fl-root .le-row-fields {
@@ -779,12 +662,6 @@
 @container items (max-width:550px) {
   .fl-root .le .le-toolbar {
     flex-wrap: nowrap;
-  }
-  .fl-root .le .le-search input {
-    padding-right: 2px;
-  }
-  .fl-root .le .le-title .le-group-picker {
-    padding-inline: 8px;
   }
 }
 
@@ -852,9 +729,6 @@
     flex: 1 1 0;
     min-width: 0;
   }
-  .fl-root .le .le-search input {
-    text-overflow: ellipsis;
-  }
   .fl-root .le .le-title .le-group-picker {
     max-width: calc(50% - 4px);
   }
@@ -887,11 +761,8 @@
 }
 
 @container items (max-width:440px) {
-  .fl-root .le .le-unsort {
-    font-size: 0;
-    gap: 0;
-    width: 30px;
-    padding-inline: 4px;
+  .fl-root .le .le-unsort span {
+    display: none;
   }
 }
 
@@ -911,11 +782,6 @@
 .fl-root .pending-products {
   min-width: 0;
   overflow-wrap: anywhere;
-}
-.fl-root .pending-products .pending-toggle {
-  display: flex;
-  gap: 6px;
-  padding-inline: 4px;
 }
 .fl-root .pending-products .pending-reference {
   white-space: nowrap;

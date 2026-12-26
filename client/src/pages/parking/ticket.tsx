@@ -14,7 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { patch, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dollars, MONEY_FIELDS, TICKET_FIELD_LABELS, TICKET_FIELDS, type ParkingTicketView, type TicketField } from '@shared/parking-tickets';
-import { DueBadge, errorText, ParkingTabs, StatusBadge, when } from './common';
+import { DueBadge, errorText, ParkingTabs, TicketStatus, when } from './common';
 import { Section } from '../clean-kit';
 
 type Draft = Record<TicketField, string>;
@@ -92,7 +92,7 @@ export function TicketPage({ id }: { id: string }) {
       <PageHeader
         title={t.citationNumber ? `Ticket #${t.citationNumber}` : 'Parking ticket'}
         description={[t.takenBy.name, when(t.createdAt), t.vehicle, t.job?.name].filter(Boolean).join(' · ')}
-        actions={<span className="flex flex-wrap items-center gap-1.5"><DueBadge t={t} /><StatusBadge t={t} /></span>}
+        actions={<span className="flex flex-wrap items-center gap-1.5"><DueBadge t={t} /><TicketStatus t={t} /></span>}
         className="mb-4"
       />
       <div className="space-y-5">

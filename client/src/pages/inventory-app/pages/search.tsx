@@ -342,11 +342,11 @@ export default function SearchPage() {
             {searchSlot && createPortal(<div className="relative flex items-center">
               <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none z-10" />
               <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search inventory" placeholder="Search inventory" leadingIconInset className="pr-10"
+                aria-label="Search inventory" placeholder="Search inventory" leadingIconInset trailingIconInset
                 data-testid={phone ? "input-mobile-search" : "input-search"} />
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="ghost" size="icon" className="absolute! right-1 size-8! min-h-0 text-muted-foreground" aria-label="Filters and sort" data-testid="button-filters">
+                  <Button variant="ghost" size="sm" iconOnly="always" data-tap="inline" tone="muted" className="absolute! right-1" aria-label="Filters and sort" data-testid="button-filters">
                     <Filter className="w-4 h-4" />
                     {hasFilters && (
                       <span className="absolute top-0.5 right-0.5 w-2 h-2 bg-primary rounded-full" />

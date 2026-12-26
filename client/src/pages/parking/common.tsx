@@ -3,7 +3,7 @@ import { List, Settings } from 'lucide-react';
 import { ModuleTabs } from '@/components/page-chrome';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
 import type { ParkingStatus, ParkingTicketView } from '@shared/parking-tickets';
 
 export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'Please try again.');
@@ -28,28 +28,28 @@ export function ParkingTabs() {
   );
 }
 
-const TONE: Record<ParkingStatus, string> = {
-  new: 'bg-muted text-foreground',
-  needs_review: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  awaiting_approval: 'bg-amber-500/15 text-amber-800 dark:text-amber-300',
-  ready_to_pay: 'bg-sky-500/15 text-sky-800 dark:text-sky-300',
-  sent_to_penny: 'bg-violet-500/15 text-violet-800 dark:text-violet-300',
-  paid: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300',
-  failed: 'bg-destructive/15 text-destructive',
-  disputed: 'bg-muted text-foreground',
-  void: 'bg-muted text-muted-foreground',
+const TONE: Record<ParkingStatus, StatusTone> = {
+  new: 'neutral',
+  needs_review: 'warn',
+  awaiting_approval: 'warn',
+  ready_to_pay: 'info',
+  sent_to_penny: 'info',
+  paid: 'ok',
+  failed: 'danger',
+  disputed: 'neutral',
+  void: 'neutral',
 };
 
-export function StatusBadge({ t }: { t: Pick<ParkingTicketView, 'status' | 'statusLabel' | 'id'> }) {
-  return <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] font-medium leading-4', TONE[t.status])} data-testid={`status-ticket-${t.id}`}>{t.statusLabel}</span>;
+export function TicketStatus({ t }: { t: Pick<ParkingTicketView, 'status' | 'statusLabel' | 'id'> }) {
+  return <StatusBadge tone={TONE[t.status]} density="compact" dot={false} testId={`status-ticket-${t.id}`}>{t.statusLabel}</StatusBadge>;
 }
 
 export function DueBadge({ t }: { t: Pick<ParkingTicketView, 'dueState' | 'id'> }) {
   if (!t.dueState) return null;
   return (
-    <span className={cn('inline-flex shrink-0 items-center rounded-md px-1.5 py-px text-[11px] font-medium leading-4', t.dueState === 'overdue' ? 'bg-danger-soft text-danger' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300')} data-testid={`due-ticket-${t.id}`}>
+    <StatusBadge tone={t.dueState === 'overdue' ? 'danger' : 'warn'} density="compact" dot={false} testId={`due-ticket-${t.id}`}>
       {t.dueState === 'overdue' ? 'Overdue' : 'Due soon'}
-    </span>
+    </StatusBadge>
   );
 }
 

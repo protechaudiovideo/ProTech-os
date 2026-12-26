@@ -48,22 +48,21 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { PageHeader } from '@/components/page-chrome';
 import { Badge } from "@/components/ui/badge";
+import { StatusBadge, type StatusTone } from "@/components/ds/status-badge";
+import { X } from "lucide-react";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
 import { useQuery } from "@tanstack/react-query";
 
-function StatusBadge({ status }: { status: ConfigStatus }) {
-  return (
-    <Badge
-      variant="outline"
-      className={`text-xs font-semibold ${statusColors[status]}`}
-    >
-      {statusLabels[status]}
-    </Badge>
-  );
-}
+const statusTone = {
+  optimal: "ok",
+  "not-full-power": "warn",
+  overpowered: "warn",
+  "not-recommended": "danger",
+  distributed: "info",
+} satisfies Record<ConfigStatus, StatusTone>;
 
 function SpeakerSelect({
   value,
@@ -519,12 +518,12 @@ function ProjectBuilderTab({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="w-6 p-0 text-muted-foreground hover:text-red-400"
+                      iconOnly="always" tone="quiet-delete"
                       onClick={() => handleDeleteProject(p.id)}
                       aria-label={`Delete ${p.name}`}
                       data-testid={`button-delete-project-${p.id}`}
                     >
-                      ✕
+                      <X aria-hidden />
                     </Button>
                   </div>
                 ))}
@@ -554,11 +553,11 @@ function ProjectBuilderTab({
                     variant="ghost"
                     size="icon"
                     onClick={() => removeZone(zone.id)}
-                    tone="muted" className="hover:text-red-400"
+                    tone="quiet-delete"
                     aria-label="Remove zone"
                     data-testid="button-remove-zone"
                   >
-                    ✕
+                    <X aria-hidden />
                   </Button>
                 )}
               </div>
@@ -602,11 +601,11 @@ function ProjectBuilderTab({
                     variant="ghost"
                     size="icon"
                     onClick={() => removeSpeakerFromZone(zone.id, entry.id)}
-                    tone="muted" className="hover:text-red-400"
+                    tone="quiet-delete"
                     aria-label="Remove speaker"
                     data-testid="button-remove-speaker"
                   >
-                    ✕
+                    <X aria-hidden />
                   </Button>
                 )}
               </div>
@@ -667,9 +666,9 @@ function ProjectBuilderTab({
             </div>
             <div className="flex flex-wrap justify-center gap-2">
               {result.ampSummary.map((s) => (
-                <Badge key={s.ampId} variant="outline" className={statusColors.optimal}>
+                <StatusBadge key={s.ampId} tone="ok" dot={false}>
                   {s.quantity}× {s.ampName}
-                </Badge>
+                </StatusBadge>
               ))}
             </div>
           </div>
@@ -718,7 +717,7 @@ function ProjectBuilderTab({
                           <span className="font-semibold">{g.count}× {g.speakerName}</span>
                           <span className="text-xs opacity-70 ml-2">at {g.impedanceSetting}Ω</span>
                         </div>
-                        <StatusBadge status={g.status} />
+                        <StatusBadge tone={statusTone[g.status]} dot={false}>{statusLabels[g.status]}</StatusBadge>
                       </div>
                       <div className="grid grid-cols-4 gap-2 text-center text-xs">
                         <div className="rounded-md bg-black/5 dark:bg-white/5 px-1 py-1">
@@ -840,7 +839,7 @@ export default function KgearCalculator({ header }: { header?: ReactNode }) {
     <div className="mx-auto max-w-2xl">
       {header ?? <PageHeader title="Speaker & Amp Calculator" description="Plan your speaker system and find the minimum KGEAR amplifier configuration." />}
 
-      <Card className="border-border/50">
+      <Card>
         <CardContent className="pt-6">
           <h2 className="mb-4 font-heading text-lg font-semibold" data-testid="text-kgear-section">Project builder</h2>
           <ProjectBuilderTab

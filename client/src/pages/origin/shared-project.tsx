@@ -2,7 +2,7 @@ import { Table } from '@/components/ui/table';
 import { useState, useEffect } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
 import { PowerGauge } from "./components/power-gauge";
-import { StatusBadge } from "./components/status-badge";
+import { AmplifierStatus } from "./components/status-badge";
 import { loadColor } from "./lib/scale";
 
 
@@ -178,7 +178,7 @@ export default function SharedProject({ token }: { token: string }) {
                         )}
                       </div>
                     </div>
-                    <StatusBadge status={rackAmp.status} />
+                    <AmplifierStatus status={rackAmp.status} />
                   </div>
 
                   <PowerGauge percent={rackAmp.powerUtilizationPercent} />

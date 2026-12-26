@@ -1,5 +1,6 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, ChevronRight, FileText, LockKeyhole, Paperclip, Search } from 'lucide-react';
+import { ArrowUpRight, FileText, LockKeyhole, Paperclip, Search } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { formatDToolsScope } from '@shared/projects/dtools-scope-format';
@@ -85,21 +86,20 @@ function Items({ data }: { data: Row }) {
   return <Section title={`Line items (${items.length})`} action={
     <SearchSurface>
       <Search size={16} className="pointer-events-none absolute left-3" aria-hidden />
-      <Input type="search" leadingIconInset className="pr-3" aria-label="Search line items" placeholder="Item, model or room" value={search}
+      <Input type="search" leadingIconInset aria-label="Search line items" placeholder="Item, model or room" value={search}
         onChange={e => { setSearch(e.target.value); setLimit(40); }} />
     </SearchSurface>}>
     {query && <span className="muted small" role="status">{matches.length} matching items</span>}
     {matches.slice(0, limit).map((i, n) => <details key={text(i.id) || n} className="history-item">
-      <summary>
-        <span className="min-w-0 grow">
+      <DisclosureSummary density="row">
+        <span className="block min-w-0">
           <strong className={rowTitle}>{text(i.quantity) && `${text(i.quantity)} × `}{text(i.name) || text(i.shortName) || join(i.brand, i.model) || text(i.type)}</strong>
           {text(i.changeType) && <Badge plain>{text(i.changeType)}</Badge>}
           <span className="muted small block">
             {join(place(i), i.isOptional && 'Optional', i.isClientSupplied && 'Client supplied', i.isBillable === false ? 'Nonbillable' : dollars(i.unitPrice) && `${dollars(i.unitPrice)} each`)}
           </span>
         </span>
-        <ChevronRight className="muted shrink-0" size={16} aria-hidden />
-      </summary>
+      </DisclosureSummary>
       <div className="stack pb-3">
         <Facts fields={{
           Brand: text(i.brand), Model: text(i.model), 'Part number': text(i.partNumber), Category: text(i.category),
@@ -213,7 +213,7 @@ function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: b
       <Facts fields={{ Price: dollars(s.fixedPrice), Monthly: dollars(s.pricePerMonth), Billing: text(s.billingFrequency), Start: date(s.estimatedStartDate) }} />
       <p className="prewrap">{plain(s.description)}</p>
       {rows(s.features).map((f, i) => <div key={i}>{plain(f.displayText) || text(f.type)}</div>)}
-      {text(s.termsAndConditionsText) && <details><summary>Terms and conditions</summary><p className="prewrap">{plain(s.termsAndConditionsText)}</p></details>}
+      {text(s.termsAndConditionsText) && <details><DisclosureSummary density="inline">Terms and conditions</DisclosureSummary><p className="prewrap">{plain(s.termsAndConditionsText)}</p></details>}
     </>} />
     <Group title="Contacts and team" entries={contacts} render={c => <Facts fields={{
       Name: text(c.name) || [c.firstName, c.lastName].filter(Boolean).join(' '), Role: text(c.title), Company: text(c.company),

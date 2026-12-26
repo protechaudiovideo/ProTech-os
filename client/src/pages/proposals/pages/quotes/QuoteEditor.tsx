@@ -167,7 +167,7 @@ function Editor({ quoteId }: { quoteId: string }) {
   const previewActions = (held = false) => (
     <div className="qe-preview-actions" role="group" aria-label="Proposal views">
       <PresentButton disabled={previewDisabled || held} onPresent={openPreview} />
-      <Button size="s" className="qe-preview-btn" aria-label="Client preview" title="Client preview" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
+      <Button size="s" className="qe-preview-btn" inset="compact" aria-label="Client preview" title="Client preview" icon={<Eye aria-hidden />} disabled={previewDisabled} onClick={() => void openPreview('client')}>
         <span>Client preview</span>
       </Button>
     </div>
@@ -204,7 +204,7 @@ function Editor({ quoteId }: { quoteId: string }) {
 
   const jump = tab === 'quoting' && !phone && (
     <Button
-      className="qe-jump px-2"
+      className="qe-jump" inset="compact"
       size="s"
       title="View proposal totals"
       onClick={() => document.getElementById('quote-breakdown')?.scrollIntoView({ block: 'center' })}
@@ -238,12 +238,12 @@ function Editor({ quoteId }: { quoteId: string }) {
             {saveState}
           </span>
           {!locked && (
-            <Button aria-label="Save" title={saveState} className="qe-header-save" icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
+            <Button aria-label="Save" title={saveState} className="qe-header-save" inset="compact" icon={<Save aria-hidden />} onClick={() => void doSave()} pending={saving} disabled={!dirty} variant={dirty ? 'default' : 'ghost'}>
               <span>Save</span>
             </Button>
           )}
           {!phone && !locked && (
-            <Button className="qe-create" variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
+            <Button className="qe-create" inset="compact" variant="primary" icon={<Sparkles aria-hidden />} onClick={() => void createProposal()} pending={saving}>
               Create proposal
             </Button>
           )}

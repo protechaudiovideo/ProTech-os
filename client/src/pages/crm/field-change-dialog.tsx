@@ -111,7 +111,7 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto" ref={content} onOpenAutoFocus={event => { event.preventDefault(); content.current?.focus(); }}
+      <DialogContent viewport="small" className="overflow-y-auto" ref={content} onOpenAutoFocus={event => { event.preventDefault(); content.current?.focus(); }}
         onInteractOutside={event => event.preventDefault()} data-testid="dialog-field-change">
         <DialogHeader className="pr-6">
           <DialogTitle>{step === 'scope' ? revision ? `Revise change order ${revision.seq}` : parent ? `Extend change order ${parent.seq}` : 'New field change' : step === 'estimate' ? 'Price and timing' : ownerReview ? 'Review for Ben' : 'Client review'}</DialogTitle>

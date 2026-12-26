@@ -32,15 +32,6 @@
 .fl-root .eng-tools { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: center; margin-top: 6px; }
 .fl-root .eng-tools:empty { display: none; }
 .fl-root .eng-tools > details[open] { flex-basis: 100%; }
-.fl-root .eng-source > summary {
-  cursor: pointer;
-  color: var(--fl-primary);
-  font-size: 14px;
-  font-weight: 500;
-  padding-block: 12px;
-  min-height: 44px;
-}
-.fl-root .eng-source .eng-source > summary { color: var(--fl-ink-2); }
 .fl-root .eng-source .prewrap { font-size: 14px; max-height: 22rem; overflow: auto; }
 .fl-root .eng-passed > summary { padding-inline: 20px; color: var(--fl-success-ink); }
 .fl-root .eng-warning { color: var(--fl-signal-ink); padding-bottom: 6px; }
@@ -60,8 +51,6 @@
 .fl-root .eng-link .grow { min-width: 0; }
 .fl-root .eng-link:hover strong { color: var(--fl-primary); }
 .fl-root .eng-link > svg { flex-shrink: 0; color: var(--fl-ink-3); }
-.fl-root .eng-search.input { max-width: 340px; }
-.fl-root .eng-voice button { min-height: 44px; min-width: 44px; }
 .fl-root .eng-voice button[aria-pressed=false] { color: var(--fl-primary); background: var(--fl-primary-soft); }
 .fl-root .eng-settings { padding-inline: 20px; }
 .fl-root .eng-settings form { padding-bottom: 18px; max-width: 620px; }
@@ -104,7 +93,6 @@
 @media (max-width: 680px) {
   .fl-root .eng-usage { padding: 14px 16px 0; }
   .fl-root .eng-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fl-root .eng-approvals button { min-height: 44px; }
 }
 
 .fl-root .eng-directory .eng-observations:not([open]) {
@@ -113,18 +101,10 @@
 .fl-root .eng-directory :is(.eng-settings, .eng-observations, .eng-usage) {
   padding-inline: 16px;
 }
-.fl-root .eng-directory :is(.eng-settings, .eng-observations, .eng-usage details) > summary {
-  min-height: 46px;
-  align-content: center;
-  padding-block: 10px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--fl-primary);
-}
 .fl-root .eng-before { padding: 14px 20px 4px; overflow-wrap: anywhere; min-width: 0; }
 .fl-root .eng-before > header { flex-wrap: wrap; }
 .fl-root .eng-before > p { margin: 6px 0; }
-.fl-root .eng-before [data-clear-control] { white-space: normal; height: auto; }
+.fl-root .eng-before [data-clear-control] { white-space: normal; }
 .fl-root .eng-before .row-between { flex-wrap: wrap; }
 .fl-root .eng-checks { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .fl-root .eng-checks > details[open] { flex-basis: 100%; }

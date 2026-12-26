@@ -249,9 +249,8 @@ export function SectionDivider({
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
-                size="sm"
+                size="step" iconOnly="always"
                 variant="ghost"
-                className="h-7 w-7 min-h-0 p-0 max-md:size-10"
                 disabled={!canEdit || isEditing}
                 aria-label={`More actions for ${section.name}`}
                 data-testid={`button-section-menu-${section.id}`}

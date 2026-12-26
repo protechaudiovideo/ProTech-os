@@ -70,12 +70,32 @@ function useVisualViewportFit(enabled: boolean) {
   return fit;
 }
 
+// Constrain scrolling forms to a stable viewport, and editors to the current visible
+// window. The keyboard-aware inline fit still takes precedence when supplied.
+const dialogViewport = {
+  small: 'max-h-[90svh]', // design-exception: Existing forms retain headroom with mobile browser controls expanded.
+  dynamic: 'max-h-[90dvh]', // design-exception: Resizable forms follow the available viewport.
+  compact: 'max-h-[88dvh]', // design-exception: Retain the larger outside inset for compact review dialogs.
+} as const;
+
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
->(({ className, children, overlayClassName, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    overlayClassName?: string;
+    /** Keep dismissal first in keyboard order when the alternatives launch tools. */
+    closeFirst?: boolean;
+    viewport?: keyof typeof dialogViewport;
+    inset?: 'none' | 'compact';
+  }
+>(({ className, children, viewport, inset, closeFirst, overlayClassName, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
   const layers = useOverlayLayers();
   const focus = useDialogReturnFocus();
+  const closeButton = (
+    <DialogPrimitive.Close tabIndex={0} className={paneCloseClass}>
+      <X strokeWidth={2.25} />
+      <span className="sr-only">Close</span>
+    </DialogPrimitive.Close>
+  );
   const contentStyle = { ...motionStyle('centered'), ...style };
   const fit = useVisualViewportFit(!!layers.fitVisualViewport);
   return (
@@ -94,16 +114,17 @@ const DialogContent = React.forwardRef<
           'fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 overflow-y-auto overscroll-contain rounded-2xl p-5',
           'pt-motion-pair pt-motion-center',
           layers.dialog,
+          viewport && dialogViewport[viewport],
+          inset === 'none' && 'p-0',
+          inset === 'compact' && 'p-4',
           className,
         )}
         style={fit ? { ...contentStyle, top: fit.top + fit.height / 2, maxHeight: Math.max(0, fit.height - 24) } : contentStyle}
         {...props}
       >
+        {closeFirst && closeButton}
         <DialogButtonScope.Provider value>{children}</DialogButtonScope.Provider>
-        <DialogPrimitive.Close tabIndex={0} className={paneCloseClass}>
-          <X strokeWidth={2.25} />
-          <span className="sr-only">Close</span>
-        </DialogPrimitive.Close>
+        {!closeFirst && closeButton}
       </DialogPrimitive.Content>
     </DialogPortal>
   );

@@ -298,3 +298,23 @@ test('literal browser prompts cannot hide outside the field inventory', () => {
   assert.deepEqual(scan(source).sites.get('field-browser-prompt'), [1, 1, 1]);
   assert.match(unapprovedControls(single(source))[0], /field-browser-prompt/);
 });
+
+test('fixed material cells use the shared editors only at the named slots', () => {
+  const material = 'pages/projects-app/components/materials-table.tsx';
+  const check = (fields, file = material) => {
+    const source = ts.createSourceFile(file, `
+      import { Input } from '@/components/ui/input';
+      import { Textarea } from '@/components/ui/textarea';
+      const row = <>${fields}</>;
+    `, ts.ScriptTarget.Latest, true);
+    return unapprovedControls(new Map([[file, inspectControls(source).sites]]));
+  };
+  const name = '<Textarea variant="inline-editor" data-native-editor="material-name"/>';
+  const quantity = '<Input variant="inline-editor" data-native-editor="material-quantity"/>';
+  assert.deepEqual(check(name + quantity), []);
+  for (const fields of [name + name, '<Input variant="inline-editor"/>', '<input data-native-editor="material-quantity"/>',
+    '<Input variant="inline-editor" data-native-editor="material-name"/>', '<Textarea data-native-editor="material-name"/>']) {
+    assert.ok(check(fields).length);
+  }
+  assert.ok(check(quantity, 'pages/copy.tsx').length);
+});

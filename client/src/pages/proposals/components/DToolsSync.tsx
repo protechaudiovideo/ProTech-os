@@ -94,7 +94,7 @@ function SyncDialog({ userId, open, setOpen, trigger }: {
 
   return (
     <Dialog open={open} onOpenChange={value => { setOpen(value); setBrowse(null); if (!isPending) reset(); }}>
-      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }} className="flex max-h-[min(90dvh,840px)] max-w-lg flex-col gap-3 overflow-hidden">
+      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); trigger.current?.focus(); }} viewport="dynamic" className="flex max-w-lg flex-col gap-3 overflow-hidden">
         <DialogHeader>
           <DialogTitle>{browse ? names[browse] : 'Sync with D-Tools'}</DialogTitle>
           <DialogDescription>{browse ? 'From the last finished sync · Read only' : 'One-way sync into ProTech OS'}</DialogDescription>
@@ -165,7 +165,7 @@ function Report({ run, browse }: { run: Run; browse: (kind: DToolsRecordKind) =>
           <tbody className="divide-y">
             {rows.map(([kind, c]) => <tr key={kind}>
               <td className="py-0.5 text-left [overflow-wrap:normal]">{dtoolsRecordKinds.some(source => source === kind) && c.processed > 0 ?
-                <Button variant="link" size="inline" className="text-left text-[13px] [overflow-wrap:normal]" onClick={() => browse(kind as DToolsRecordKind)}>{names[kind]}</Button> :
+                <Button variant="link" size="inline" className="text-left [overflow-wrap:normal]" onClick={() => browse(kind as DToolsRecordKind)}>{names[kind]}</Button> :
                 names[kind] || kind}</td>
               <td>{c.processed}/{c.total}</td>
               <td>{c.created + c.updated}</td>

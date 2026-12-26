@@ -208,7 +208,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="max-w-md p-0 gap-0 overflow-hidden">
+      <DialogContent inset="none" className="max-w-md gap-0 overflow-hidden">
         <DialogHeader className="p-4 pb-2">
           <DialogTitle className="flex items-center gap-2">
             <ScanLine className="w-4 h-4" />

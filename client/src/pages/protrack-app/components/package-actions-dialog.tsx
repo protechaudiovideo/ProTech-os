@@ -46,7 +46,7 @@ export function PackageActionsDialog({ packages, onDismiss, onComplete }: Props)
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !change.isPending) onDismiss(); }}>
-      <DialogContent className="z-[320] max-w-sm gap-2 p-4" overlayClassName="z-[320]" data-testid="package-actions">
+      <DialogContent inset="compact" className="z-[320] max-w-sm gap-2" overlayClassName="z-[320]" data-testid="package-actions">
         <DialogHeader className="pr-8">
           <DialogTitle>Package actions</DialogTitle>
           <DialogDescription className="line-clamp-2">{multiple ? `${ids.length} packages selected` : packageTitle(packages[0])}</DialogDescription>

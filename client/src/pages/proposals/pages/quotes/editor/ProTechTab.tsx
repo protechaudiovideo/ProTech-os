@@ -109,7 +109,7 @@ export function ProTechTab({ onFix, quote, draft, dirty, ws, opportunity, projec
               <ul className="os-issues" data-testid="list-rule-issues">
                 {[...blocking, ...issues.filter(i => !i.blocking)].map((i) => (
                   <li key={i.key} className={i.blocking ? 'is-blocking' : 'is-warning'}>{i.blocking ? <AlertCircle aria-hidden /> : <AlertTriangle aria-hidden />} <span>{i.message}
-                    {i.blocking && <Button variant="link" className="ml-2 min-h-9" onClick={() => onFix(i.key)}>
+                    {i.blocking && <Button variant="link" className="ml-2" onClick={() => onFix(i.key)}>
                       {i.key === 'pending_equipment' ? 'Review products' : i.key === 'validity' ? 'Edit validity' : i.key === 'discount' ? 'Edit discount' : i.key === 'service_plan' ? 'Review plans' : 'Review lines'}
                     </Button>}
                   </span></li>

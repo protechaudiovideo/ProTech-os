@@ -83,7 +83,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
           }
         }}
       />
-      <Button size="s" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={onBrowse} disabled={disabled}>
+      <Button size="s" inset="compact" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={onBrowse} disabled={disabled}>
         Catalog
       </Button>
       {open && (
@@ -115,7 +115,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
               <ProductThumb src={p.imageUrl} alt="" />
               <span>
                 {p.name}
-                <small>{p.sku}</small>
+                <small className="block text-ink-muted">{p.sku}</small>
               </span>
               <span>{!isPricePerQuote(p) && canAddProduct(p) ? formatCents(productLinePrice(p)!) : 'Review price'}</span>
             </KitButton>

@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import type { EngineeringAllowance, EngineeringUsage } from '@shared/engineering';
@@ -194,7 +195,7 @@ export function ResearchUsage({
           </p>
         )}
         <details>
-          <summary>Cost details and recent activity</summary>
+          <DisclosureSummary density="row">Cost details and recent activity</DisclosureSummary>
           <div className="small">
             <p>
               Estimates use OpenAI rates for recorded tokens and web searches. Check your OpenAI bill for final charges. Web

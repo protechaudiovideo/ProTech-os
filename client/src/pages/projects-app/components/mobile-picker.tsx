@@ -58,15 +58,12 @@ export function MobilePicker({
           {options.map((opt) => {
             const isSelected = value?.toLowerCase() === opt.value.toLowerCase();
             return (
-              <Button surface="row"
+              <Button surface="directory-row"
                 key={opt.value}
                 type="button"
                 aria-pressed={isSelected}
                 disabled={closing}
                 ref={isSelected ? centerOption : undefined}
-                className={`w-full flex items-center gap-3 px-6 py-3.5 text-left active:bg-muted/80 transition-colors ${
-                  isSelected ? "bg-muted/50" : ""
-                }`}
                 onClick={() => {
                   setClosing(true);
                   onSelect(opt.value);
@@ -74,7 +71,7 @@ export function MobilePicker({
                 data-testid={`picker-option-${opt.value}`}
               >
                 {opt.icon && <span className="shrink-0">{opt.icon}</span>}
-                <span className={`text-base flex-1 ${opt.className || ""}`}>
+                <span className={`min-w-0 flex-1 text-control [overflow-wrap:anywhere] ${opt.className || ""}`}>
                   {opt.label}
                 </span>
                 {isSelected && (

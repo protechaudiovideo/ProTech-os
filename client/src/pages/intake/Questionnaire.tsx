@@ -135,12 +135,12 @@ export function Sidebar({ open, children, sections, answers, sectionIndex, onSec
           const c = sectionCompletion(sec, answers);
           return (
             <li key={sec.id}>
-              <button type="button" className={'nav-section' + (i === sectionIndex ? ' active' : '')}
+              <Button type="button" surface="section-step"
                 aria-current={i === sectionIndex ? 'step' : undefined} onClick={() => onSection(i)} data-testid={`nav-intake-${sec.id}`}>
                 <span className="nav-num">{SECTIONS.indexOf(sec) + 1}</span>
                 <span className="nav-label">{sentence(sec.title)}</span>
                 <span className="nav-check">{c.answered}/{c.total}</span>
-              </button>
+              </Button>
             </li>
           );
         })}
@@ -210,6 +210,7 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
   const earlier = earlierId ? answers[earlierId] : undefined;
   const earlierQ = earlierId ? QUESTIONS.get(earlierId) : undefined;
   const notes = a[notesField] ?? '';
+  const density = notesField === 'notes' ? 'compact' : 'standard';
   const field = {
     id: 'intake-question-' + q.id,
     'aria-describedby': q.hint ? 'intake-hint-' + q.id : undefined,
@@ -232,10 +233,10 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
         </div>
       ) : (
         <>
-          {q.type === 'text' && <Input {...field} type="text" placeholder={q.placeholder} className="q-input" />}
+          {q.type === 'text' && <Input {...field} type="text" placeholder={q.placeholder} density={density} />}
           {q.type === 'textarea' && <Textarea {...field} placeholder={q.placeholder} className="resize-y" />}
           {q.type === 'select' && (
-            <ChoiceField {...field} className="q-select w-full">
+            <ChoiceField {...field} density={density} className="w-full">
               <option value="">—</option>
               {q.options?.map((opt) => <option key={opt} value={opt}>{opt}</option>)}
               <option value="Other">Other (specify)</option>
@@ -270,7 +271,7 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
           {(q.type === 'multi' || (q.type === 'select' && isOther)) && (
             <div className="q-other">
               <label className="mb-1.5 block text-xs text-muted-foreground" htmlFor={field.id + '-other'}>Other (specify)</label>
-              <Input className="q-input" id={field.id + '-other'} aria-label={'Other (specify) for ' + q.label} type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
+              <Input density={density} id={field.id + '-other'} aria-label={'Other (specify) for ' + q.label} type="text" value={a.other || ''} disabled={readOnly} onChange={(e) => onChange({ other: e.target.value })} data-testid={`other-${q.id}`} />
             </div>
           )}
         </>

@@ -154,7 +154,7 @@ export default function Overview() {
             <p className="card-body small muted">No proposals yet.</p>
           ) : (
             <div className="table-wrap">
-              <Table layout="directory" phoneCards>
+              <Table layout="directory" density="compact" phoneCards>
                 <thead>
                   <tr>
                     <th>Proposal</th>

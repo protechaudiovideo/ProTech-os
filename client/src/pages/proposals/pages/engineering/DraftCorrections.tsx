@@ -1,3 +1,5 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { Table } from '@/components/ui/table';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, ClipboardList, History, ShieldCheck, Undo2 } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -48,7 +50,7 @@ function Comparison({ change, restore = false }: { change: ReplacementPreview; r
   const { before, after } = change;
   const sides = restore ? [after, before] : [before, after];
   return (
-    <table className="eng-comparison num small">
+    <Table layout="comparison" density="details">
       <caption>{change.room || 'Equipment'} · Quantity {change.quantity}</caption>
       <thead>
         <tr><th scope="col">Equipment</th><th scope="col">Before</th><th scope="col">{restore ? 'Restored' : 'Proposed'}</th></tr>
@@ -69,7 +71,7 @@ function Comparison({ change, restore = false }: { change: ReplacementPreview; r
         <tr><th scope="row">All labor</th>{sides.map((s, i) => <td key={i}>{formatCents(s.laborCents)}</td>)}</tr>
         <tr><th scope="row">Proposal total</th>{sides.map((s, i) => <td key={i}><strong>{formatCents(s.totalCents)}</strong></td>)}</tr>
       </tbody>
-    </table>
+    </Table>
   );
 }
 
@@ -78,7 +80,7 @@ export function TestNote({ history, findingId }: { history: Entry[]; findingId: 
   if (!latest?.test) return null;
   return (
     <details className="eng-source small">
-      <summary>Manual test · {outcomes[latest.test.outcome]}</summary>
+      <DisclosureSummary density="row">Manual test · {outcomes[latest.test.outcome]}</DisclosureSummary>
       <p className="prewrap">{latest.test.evidence}</p>
       <span className="muted">{latest.actor} · {when(latest.date)}</span>
     </details>
@@ -88,7 +90,7 @@ export function TestNote({ history, findingId }: { history: Entry[]; findingId: 
 function HistoryList({ history }: { history: Entry[] }) {
   return (
     <details className="eng-source eng-decision-history">
-      <summary><History size={15} aria-hidden /> Change and test history ({history.length})</summary>
+      <DisclosureSummary density="row"><History size={15} aria-hidden /> Change and test history ({history.length})</DisclosureSummary>
       <ol className="eng-list small">
         {history.map(h => (
           <li key={h.id}>
@@ -107,7 +109,7 @@ function HistoryList({ history }: { history: Entry[] }) {
               <p className="prewrap">{h.test.evidence}</p>
             </>}
             {h.preview && <details className="eng-source">
-              <summary>Compare equipment and totals</summary>
+              <DisclosureSummary density="row">Compare equipment and totals</DisclosureSummary>
               <Comparison change={h.preview} restore={h.action === 'undo'} />
             </details>}
           </li>
@@ -310,7 +312,7 @@ export function CorrectionDialog({ selected, review, state, disabled, close }: {
               {suggestion.checks.map(check => <p key={check} className="small">{check}</p>)}
             </div>}
             <details className="eng-source small">
-              <summary>Equipment specifications</summary>
+              <DisclosureSummary density="row">Equipment specifications</DisclosureSummary>
               {[change.before, change.after].map(side => (
                 <div key={side.productId}>
                   <strong>{model(side)}</strong>

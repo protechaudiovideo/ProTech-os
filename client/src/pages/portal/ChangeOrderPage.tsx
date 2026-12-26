@@ -62,7 +62,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
 
   return (
     <div className="space-y-5">
-      <Button variant="ghost" size="sm" className="-ml-2 h-10" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft /> Your project</Button>
+      <Button variant="ghost" size="lg" inset="standard" className="-ml-2" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft /> Your project</Button>
       <section className="overflow-hidden rounded-xl border bg-background">
         <div className="h-2 bg-primary" />
         <div className="space-y-2 p-5">
@@ -74,7 +74,7 @@ export function ChangeOrderPage({ token, id }: { token: string; id: string }) {
       </section>
 
       {data.state === 'accepted' && (
-        <Card className="border-primary/40" data-testid="card-co-accepted">
+        <Card variant="highlight" data-testid="card-co-accepted">
           <CardContent className="space-y-3 py-5">
             <p className="flex items-start gap-2 font-medium"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.payment && (data.payment.paid

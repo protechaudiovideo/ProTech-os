@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { DirectoryTools } from '../components/DirectoryTools';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -89,8 +90,8 @@ export function ReconcileHistory() {
         <p>{plan.linkedQuotes} linked proposals · {plan.newClients} new clients · {plan.newOpportunities} new opportunities</p>
         <p>New proposals · {plan.newQuotes.join(', ') || 'None'}</p>
         {!!plan.empty.length && <p>Originals without item lines · {plan.empty.join(', ')}</p>}
-        {!!plan.differences.length && <details><summary>{plan.differences.length} item counts or calculations to compare</summary>{plan.differences.join(', ')}</details>}
-        {!!plan.reviews.length && <details><summary>{plan.reviews.length} records kept separately for review</summary>{plan.reviews.join(' · ')}</details>}
+        {!!plan.differences.length && <details><DisclosureSummary density="inline">{plan.differences.length} item counts or calculations to compare</DisclosureSummary>{plan.differences.join(', ')}</details>}
+        {!!plan.reviews.length && <details><DisclosureSummary density="inline">{plan.reviews.length} records kept separately for review</DisclosureSummary>{plan.reviews.join(' · ')}</details>}
       </>}
       {!done && <p>Existing work stays intact. No messages, orders, invoices or operational jobs will be created.</p>}
       {error && <p role="alert">{error}</p>}

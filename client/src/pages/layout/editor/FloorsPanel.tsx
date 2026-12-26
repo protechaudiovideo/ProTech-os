@@ -118,7 +118,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
                 ) : (
                   <>
                     <Button surface="cell" type="button" className="w-4 shrink-0 text-left text-label text-ink-muted" onClick={() => { ed.setFloor(f.id); onPicked?.(); }} aria-label={`Show ${f.name}`}>{i + 1}</Button>
-                    <Input density="compact" className={cn('flex-1 px-2', current && 'text-brand-ink')} value={f.name} aria-label="Floor name"
+                    <Input density="compact" className={cn('flex-1', current && 'text-brand-ink')} value={f.name} aria-label="Floor name"
                       onFocus={() => ed.setFloor(f.id)} onChange={(e) => ed.mutate((p) => { const x = p.floors.find((y) => y.id === f.id); if (x) x.name = e.target.value; })}
                       data-testid={`input-floor-name-${i}`} />
                   </>
@@ -126,8 +126,10 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
                 <span className="shrink-0 text-label tabular-nums text-ink-muted" title={plural(count, 'device')}>{count}</span>
                 {!readOnly && (
                   <DropdownMenu>
-                    <DropdownMenuTrigger className={cn('inline-flex shrink-0 items-center justify-center rounded-md text-ink-muted hover:bg-surface-sunk hover:text-ink', phone ? 'size-11' : 'size-7')} aria-label={`${f.name} options`} data-testid={`button-floor-menu-${i}`}>
-                      <MoreHorizontal className="size-4" />
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="ghost" size={phone ? 'row' : 'step'} tone="muted" iconOnly="always" aria-label={`${f.name} options`} data-testid={`button-floor-menu-${i}`}>
+                        <MoreHorizontal />
+                      </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       {phone && <DropdownMenuItem onSelect={() => setRenaming({ id: f.id, name: f.name })} data-testid={`button-rename-floor-${i}`}><PenLine /> Rename floor</DropdownMenuItem>}
@@ -199,12 +201,12 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
   return (
     <li className={cn('py-1', selected && 'bg-brand-soft/50')} data-testid="room-item">
       <div className="flex min-h-8 items-center gap-1">
-        <Button surface="remove" type="button" className="size-6 text-ink-muted disabled:invisible"
+        <Button variant="ghost" size="micro" tone="muted" type="button" className="disabled:invisible"
           disabled={!devices.length} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${name.trim() || 'room'}`}>
-          {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          {open ? <ChevronDown /> : <ChevronRight />}
         </Button>
         {id && !readOnly ? (
-          <Input density="compact" className="flex-1 px-2" value={name} autoFocus={autoFocus} aria-label="Room name"
+          <Input density="compact" className="flex-1" value={name} autoFocus={autoFocus} aria-label="Room name"
             onFocus={(e) => { ed.setSel({ room: id }); if (autoFocus) e.target.select(); }}
             onChange={(e) => ed.mutate((p) => { const r = p.rooms.find((x) => x.id === id); if (r) r.name = e.target.value; })} data-testid="input-room-name" />
         ) : id ? (

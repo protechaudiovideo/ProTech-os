@@ -119,7 +119,7 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-sm rounded-xl grid-rows-[auto_minmax(0,1fr)] overflow-hidden" onOpenAutoFocus={e => { if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault(); }}>
+      <DialogContent className="max-w-sm grid-rows-[auto_minmax(0,1fr)] overflow-hidden" onOpenAutoFocus={e => { if (window.matchMedia("(pointer: coarse)").matches) e.preventDefault(); }}>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 font-heading">
             <Package className="h-4 w-4" />

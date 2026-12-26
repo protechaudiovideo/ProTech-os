@@ -58,8 +58,7 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          type="button" variant="ghost" size="icon" tabIndex={0}
-          className="size-6 text-ink-muted hover:text-ink"
+          type="button" variant="ghost" size="micro" tone="muted" tabIndex={0}
           aria-label={`View specs for ${speakerName}`}
           title={`View specs for ${speakerName}`}
           data-testid="button-speaker-specs"
@@ -68,12 +67,12 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
         </Button>
       </PopoverTrigger>
       <PopoverContent
-        align="end" collisionPadding={12} aria-label={`Specifications for ${speakerName}`}
-        className="flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden p-0"
+        align="end" inset="none" collisionPadding={12} aria-label={`Specifications for ${speakerName}`}
+        className="flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-[min(20rem,calc(100vw-1.5rem))] flex-col overflow-hidden"
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line px-3 py-1.5">
           <span className={rowTitle}>{speakerName}</span>
-          <Button type="button" variant="ghost" size="icon" className="relative size-6 text-ink-muted before:absolute before:-inset-1"
+          <Button type="button" variant="ghost" size="micro" tone="muted" className="relative before:absolute before:-inset-1"
             data-tap="inline" tabIndex={0} aria-label={`Close specifications for ${speakerName}`} onClick={() => setOpen(false)}>
             <X aria-hidden />
           </Button>

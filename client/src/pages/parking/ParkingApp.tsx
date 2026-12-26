@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Segmented } from '@/components/ds/segmented';
@@ -19,7 +20,7 @@ import { put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { dollars, type ParkingListView, type ParkingSettingsView } from '@shared/parking-tickets';
 import { NotFoundPage } from '../main';
-import { DueBadge, errorText, ParkingTabs, shortDate, StatusBadge, useParkingAccess } from './common';
+import { dayText, DueBadge, errorText, ParkingTabs, shortDate, TicketStatus, useParkingAccess } from './common';
 import { CapturePage } from './capture';
 import { TicketPage } from './ticket';
 import { FilterBar, Pad, Section } from '../clean-kit';
@@ -79,7 +80,7 @@ function ListPage() {
         <FilterBar className="hidden min-w-0 flex-1 lg:flex">
           <Segmented
             aria-label="Show"
-            className="max-xl:[&>button]:px-2"
+            size="compact"
             value={status}
             onChange={setStatus}
             options={FILTERS.map(f => ({ value: f.key, label: f.label, testId: `filter-parking-${f.key}` }))}
@@ -100,19 +101,25 @@ function ListPage() {
           {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “New”.' : ''}
         </p>
       )}
-      <div className={cn('divide-y divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70', !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">
+      <div className={cn(groupedRows, !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">
         {data?.tickets.map((t) => (
-          <Link key={t.id} href={`/parking-tickets/${t.id}`} className="flex min-h-14 items-center gap-3 px-3 py-2 text-inherit no-underline hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`row-ticket-${t.id}`}>
+          <Link key={t.id} href={`/parking-tickets/${t.id}`} className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-inherit no-underline hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`row-ticket-${t.id}`}>
             {t.images[0]
-              ? <img src={t.images[0].thumbUrl} alt="" className="size-10 shrink-0 rounded-lg object-cover" loading="lazy" />
-              : <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-surface-sunk text-ink-muted"><Camera className="size-4" /></span>}
-            <span className="min-w-0 flex-1">
-              <span className="block break-words text-sm font-medium">{t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}{t.plate ? ` · ${t.plate}${t.plateState ? ` ${t.plateState}` : ''}` : ''}</span>
-              <span className="block text-xs text-muted-foreground">{[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt), t.dueDate ? `due ${t.dueDate}` : null].filter(Boolean).join(' · ')}</span>
+              ? <img src={t.images[0].thumbUrl} alt="" className="col-start-1 row-span-2 size-10 rounded-lg object-cover" loading="lazy" />
+              : <span className="col-start-1 row-span-2 flex size-10 items-center justify-center rounded-lg bg-surface-sunk text-ink-muted"><Camera className="size-4" /></span>}
+            <span className="col-start-2 row-start-1 min-w-0 text-sm font-medium [overflow-wrap:anywhere]">
+              {t.citationNumber ? `#${t.citationNumber}` : t.readStatus === 'pending' || t.readStatus === 'reading' ? 'Reading…' : 'No number yet'}
+              {t.plate && <> · <span className="inline-block max-w-full">{t.plate} {t.plateState}</span></>}
             </span>
-            <span className="flex shrink-0 flex-col items-end gap-0.5">
-              <span className="font-mono text-sm tabular-nums">{dollars(t.status === 'paid' ? t.payment?.amountCents : t.payAmountCents)}</span>
-              <span className="flex gap-1"><DueBadge t={t} /><StatusBadge t={t} /></span>
+            <span className="col-start-3 row-start-1 justify-self-end font-mono text-sm tabular-nums">{dollars(t.status === 'paid' ? t.payment?.amountCents : t.payAmountCents)}</span>
+            <span className="col-start-2 col-end-4 row-start-2 text-xs text-ink-muted [overflow-wrap:anywhere] sm:contents">
+              <span className="sm:col-start-2 sm:row-start-2">
+                {[t.vehicle, a.manage ? t.takenBy.name : null, shortDate(t.createdAt)].filter(Boolean).join(' · ')}
+                {t.dueDate && <> · <span className="inline-block max-w-full">due {dayText(t.dueDate)}</span></>}
+              </span>{' '}
+              <span className="inline-flex max-w-full flex-wrap gap-1 sm:col-start-3 sm:row-start-2 sm:justify-end">
+                <DueBadge t={t} /><TicketStatus t={t} />
+              </span>
             </span>
           </Link>
         ))}

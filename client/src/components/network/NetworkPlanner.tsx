@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Network } from 'lucide-react';
+import { ChevronRight, Network } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { get } from '@/lib/api';
@@ -30,12 +30,21 @@ type Props = {
   projectId?: string;
   disabled?: boolean;
   /** Only a full-width project list row owns the entire hit surface. */
-  rowClassName?: string;
+  row?: boolean;
+  size?: 'default' | 'lg';
   variant?: 'outline' | 'link';
   className?: string;
 };
 
-export function NetworkPlanner({ proposalId, projectId, disabled, rowClassName, variant = 'outline', className }: Props) {
+export function NetworkPlanner({
+  proposalId,
+  projectId,
+  disabled,
+  row,
+  variant = 'outline',
+  size = 'default',
+  className,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const query = useQuery({
@@ -54,12 +63,6 @@ export function NetworkPlanner({ proposalId, projectId, disabled, rowClassName, 
     refetchOnWindowFocus: false,
     gcTime: 0,
   });
-  const label = (
-    <>
-      <Network aria-hidden size={16} />
-      Network Planner
-    </>
-  );
   return (
     <Dialog
       open={open}
@@ -68,16 +71,26 @@ export function NetworkPlanner({ proposalId, projectId, disabled, rowClassName, 
       }}
     >
       <DialogTrigger asChild type="button" disabled={disabled} data-testid="network-launch">
-        {rowClassName ? (
-          <button className={rowClassName}>{label}</button>
+        {row ? (
+          <Button surface="detail-row" type="button">
+            <Network aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 text-small font-medium md:text-body">Network Planner</span>
+            <ChevronRight aria-hidden size={16} className="shrink-0 text-muted-foreground" />
+          </Button>
         ) : (
-          <Button variant={variant} size={variant === 'link' ? 'inline' : 'default'} className={className ?? 'max-[360px]:[&_svg]:hidden'}>
-            {label}
+          <Button
+            variant={variant}
+            size={variant === 'link' ? 'inline' : size}
+            className={className ?? 'max-[360px]:[&_svg]:hidden'}
+          >
+            <Network aria-hidden size={16} />
+            Network Planner
           </Button>
         )}
       </DialogTrigger>
       <DialogContent
-        className="w-[calc(100%-1rem)] max-w-[1400px] max-h-[calc(100dvh-1rem)] p-0 gap-0"
+        inset="none"
+        className="w-[calc(100%-1rem)] max-w-[1400px] max-h-[calc(100dvh-1rem)] gap-0"
         onInteractOutside={(e) => e.preventDefault()}
       >
         <DialogTitle className="sr-only">Network Planner</DialogTitle>

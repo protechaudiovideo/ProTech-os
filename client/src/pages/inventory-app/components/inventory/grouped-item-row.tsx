@@ -327,8 +327,7 @@ export const GroupedItemRow = memo(function GroupedItemRow({ groupName, groupId,
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="sm"
-                className="h-7 w-7 min-h-0 p-0 max-md:size-10"
+                size="step" iconOnly="always"
                 onClick={(e) => e.stopPropagation()}
                 aria-label={`More actions for ${groupName}`}
                   data-testid={`button-group-menu-${groupName.replace(/\s+/g, '-').toLowerCase()}`}

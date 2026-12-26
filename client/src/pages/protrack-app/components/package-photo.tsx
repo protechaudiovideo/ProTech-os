@@ -30,7 +30,7 @@ export function PackagePhoto({ path, alt, className, enlarged, ...props }: Photo
         <p className="max-w-xs text-sm text-muted-foreground">
           For imported photos, trying again also checks the original ProTrack storage.
         </p>
-        <Button type="button" variant="link" size="inline" className="min-h-11 px-4 underline" onClick={() => setFailed(null)}>
+        <Button type="button" variant="link" size="row" className="underline" onClick={() => setFailed(null)}>
           Try again
         </Button>
       </div>

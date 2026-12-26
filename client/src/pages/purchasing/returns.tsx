@@ -57,7 +57,7 @@ export function RequestReturnBox({ onManual }: { onManual?: () => void } = {}) {
     <Section className="mb-5" testId="card-request-return" title={<span className="flex items-center gap-1.5"><Undo2 className="size-3.5" /> Request a label through GrokBot</span>}>
       <div className="space-y-2.5 px-4 py-3">
         <p className="text-[13px] text-muted-foreground">Use this option when a supplier requires a browser.
-          {onManual && !picked && <Button type="button" size="sm" variant="link" className="ml-1 px-0 whitespace-normal" onClick={onManual} data-testid="button-new-return">Record a return manually</Button>}
+          {onManual && !picked && <Button type="button" size="sm" variant="link" inset="flush" className="ml-1 whitespace-normal" onClick={onManual} data-testid="button-new-return">Record a return manually</Button>}
         </p>
         {!picked ? (
           <>
@@ -129,7 +129,7 @@ function RequestForm({ hit, initialName, onBack }: { hit: Hit | 'free'; initialN
             <div className="break-words text-xs text-muted-foreground">{[hit.vendor, hit.orderNumber ? `#${hit.orderNumber}` : hit.orderLabel, hit.orderDate ? day(hit.orderDate) : null, hit.jobName].filter(Boolean).join(' · ')}</div>
           </div>
         )}
-        <Button type="button" size="sm" variant="link" className="shrink-0 px-0" onClick={onBack} data-testid="button-return-change">Change</Button>
+        <Button type="button" size="sm" variant="link" inset="flush" className="shrink-0" onClick={onBack} data-testid="button-return-change">Change</Button>
       </div>
       {free && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">

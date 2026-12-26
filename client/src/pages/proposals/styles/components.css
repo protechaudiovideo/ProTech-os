@@ -161,36 +161,6 @@
 .fl-root .table .r {
   text-align: right;
 }
-.fl-root .table a.rowlink {
-  color: var(--fl-ink);
-  font-weight: 650;
-  text-decoration: none;
-}
-.fl-root .table a.rowlink:hover {
-  color: var(--fl-primary);
-  text-decoration: underline;
-}
-
-/* ---------- Dialog: the shared pane (components/ui/index.tsx). The overlay is the search palette's. ---------- */
-.fl-root .dialog-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgb(15 18 21 / 0.45);
-  backdrop-filter: blur(2px);
-  z-index: 200;
-}
-.fl-root .dialog-overlay,
-.fl-root .palette {
-  animation: fl-fade-in var(--pt-centered-enter) var(--fl-ease);
-}
-@keyframes fl-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-
-/* ---------- Menu: the shared DropdownMenu (components/ui/index.tsx) ---------- */
-
 /* ---------- Toasts ---------- */
 .fl-root .toasts {
   position: fixed;
@@ -285,24 +255,6 @@
 .fl-root .stat-sub {
   font-size: var(--fl-text-xs);
   color: var(--fl-ink-3);
-}
-
-/* ---------- Page header ---------- */
-.fl-root .page-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--fl-space-4);
-  flex-wrap: wrap;
-  margin-bottom: var(--fl-space-5);
-}
-.fl-root .page-head h1 {
-  font-size: var(--fl-text-2xl);
-}
-.fl-root .page-head .page-sub {
-  color: var(--fl-ink-3);
-  margin-top: 4px;
-  font-size: var(--fl-text-s);
 }
 
 /* ---------- Thumbnails ---------- */

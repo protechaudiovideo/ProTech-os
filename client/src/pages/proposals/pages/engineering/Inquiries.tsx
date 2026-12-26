@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MailQuestion } from 'lucide-react';
@@ -67,7 +68,7 @@ function History({ events }: { events: InquiryEvent[] }) {
           </div>
           {e.kind === 'approved' && (
             <details>
-              <summary>Approved for {e.message.to}</summary>
+              <DisclosureSummary density="inline">Approved for {e.message.to}</DisclosureSummary>
               <p className="prewrap">{e.message.body}</p>
             </details>
           )}
@@ -316,7 +317,7 @@ function Conversation({
             )}
             {d.links.length > 0 && (
               <details>
-                <summary>Supporting links · internal only</summary>
+                <DisclosureSummary density="inline">Supporting links · internal only</DisclosureSummary>
                 {d.links.map((link) => (
                   <p key={link}>
                     <a href={link} target="_blank" rel="noreferrer">
@@ -513,9 +514,9 @@ export function InquiryQueue() {
     .sort((a, b) => Number(overdue(b)) - Number(overdue(a)));
   return (
     <details className="card eng-source">
-      <summary className="eng-inquiry-summary">
+      <DisclosureSummary density="row" className="eng-inquiry-summary">
         Supplier inquiries · {rows.length} open{rows.some(overdue) && ' · Follow-up due'}
-      </summary>
+      </DisclosureSummary>
       {rows.length ? (
         <ul className="eng-list">
           {rows.map((t) => (

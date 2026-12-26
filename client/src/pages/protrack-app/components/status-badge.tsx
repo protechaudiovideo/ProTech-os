@@ -1,11 +1,5 @@
-import { type StatusTone, toneClasses } from "@/components/ds/status-badge";
+import type { StatusTone } from "@/components/ds/status-badge";
 import type { PackageStatus } from "@shared/schema/protrack";
-
-interface StatusBadgeProps {
-  status: PackageStatus;
-  size?: "default" | "sm";
-  className?: string;
-}
 
 /**
  * A package's status as a small, quiet badge in the design-system tones (docs/design-system/component-Badge.md):
@@ -24,19 +18,8 @@ const statusConfig: Record<string, { label: string; tone: StatusTone }> = {
   unknown: { label: "Unknown", tone: "neutral" },
 };
 
-export function StatusBadge({ status, size = "default", className = "" }: StatusBadgeProps) {
-  const config = statusConfig[status] || statusConfig.unknown;
-  const sizeClasses = size === "sm" ? "h-5 px-1.5 text-xs" : "h-6 px-2 text-xs";
-
-  return (
-    <span
-      data-tone={config.tone}
-      className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[6px] font-medium leading-none ${toneClasses[config.tone]} ${sizeClasses} ${className}`}
-    >
-      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
-      {config.label}
-    </span>
-  );
+export function getStatusTone(status: PackageStatus): StatusTone {
+  return statusConfig[status]?.tone ?? 'neutral';
 }
 
 export function getStatusLabel(status: PackageStatus): string {

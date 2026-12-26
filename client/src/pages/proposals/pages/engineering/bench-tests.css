@@ -28,7 +28,6 @@
   border: 0;
   min-width: 0;
 }
-.bench-tests summary,
 .bench-tests a {
   cursor: pointer;
   min-height: 44px;
@@ -38,22 +37,6 @@
 }
 .bench-tests .bench-row {
   border-top: 1px solid var(--bt-line);
-}
-.bench-tests .bench-row > summary {
-  display: grid;
-  grid-template-columns: 8px 1fr auto;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  color: inherit;
-}
-.bench-tests .bench-row > summary:after {
-  content: '+';
-  grid-column: 4;
-  font-size: 18px;
-}
-.bench-tests .bench-row[open] > summary:after {
-  content: '−';
 }
 .bench-tests .bench-dot {
   width: 8px;
@@ -101,10 +84,6 @@
   gap: var(--control-gap);
   grid-template-columns: minmax(0, 1fr);
 }
-.bench-tests :is(input:not([type='checkbox']), textarea, select) {
-  min-width: 0;
-  max-width: 100%;
-}
 /* Preserve the compact two-line entry areas within each evidence step. */
 .bench-tests textarea[rows='2'] {
   min-height: 0;
@@ -114,11 +93,6 @@
   align-items: center;
   gap: 9px;
   min-height: 44px;
-}
-.bench-tests .bench-check input {
-  height: 18px;
-  width: 18px;
-  flex-shrink: 0;
 }
 .bench-tests button {
   justify-self: start;
@@ -134,14 +108,6 @@
 @media (max-width: 600px) {
   .bench-tests {
     padding: 12px;
-  }
-  .bench-tests .bench-row > summary {
-    grid-template-columns: 8px 1fr 16px;
-    gap: 4px 10px;
-  }
-  .bench-tests .bench-row > summary:after {
-    grid-column: 3;
-    grid-row: 1;
   }
   .bench-tests .bench-status {
     grid-column: 2;

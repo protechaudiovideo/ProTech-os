@@ -402,7 +402,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   onChange={(e) => setTempQty(e.target.value)}
                   onBlur={handleQuantitySubmit}
                   onKeyDown={(e) => e.key === "Enter" && handleQuantitySubmit()}
-                  className="w-20 h-10 text-center text-lg font-semibold tabular-nums"
+                  density="prominent" className="w-20 text-center text-lg font-semibold tabular-nums"
                   autoFocus
                   aria-label={`Quantity for ${item.name}`}
                   data-testid={`input-qty-${item.id}`}
@@ -447,7 +447,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     onChange={(e) => setTempLength(e.target.value)}
                     onBlur={handleLengthSubmit}
                     onKeyDown={(e) => e.key === "Enter" && handleLengthSubmit()}
-                    className="w-24 h-10 text-center text-lg font-semibold tabular-nums"
+                    density="prominent" className="w-24 text-center text-lg font-semibold tabular-nums"
                     autoFocus
                     aria-label={`Length in feet for ${item.name}`}
                     data-testid={`input-length-${item.id}`}
@@ -594,7 +594,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
       </AlertDialog>
 
       <Dialog open={imageViewOpen} onOpenChange={setImageViewOpen}>
-        <DialogContent className="sm:max-w-lg p-0 overflow-hidden">
+        <DialogContent inset="none" className="sm:max-w-lg overflow-hidden">
           {item.imageUrl && (
             <div className="relative">
               <img

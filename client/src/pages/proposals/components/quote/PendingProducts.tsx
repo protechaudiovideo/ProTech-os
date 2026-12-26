@@ -32,7 +32,7 @@ export function PendingProducts({ items, editor, review = false }: { items?: Pen
   const full = !!editor && editor.lines.length >= LIMITS.quoteLines;
   return (
     <section className="pending-products" aria-label="Pending products">
-      <Button ref={toggle} size="s" variant="ghost" className="pending-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      <Button ref={toggle} size="s" inset="tight" variant="ghost" className="pending-toggle" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {expanded ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
         <Badge tone="signal">{items.length} pending {items.length === 1 ? 'product' : 'products'}</Badge>
         <span className="xs muted">Excluded from total</span>

@@ -8,6 +8,7 @@ import type { SettingsView } from "./AutoSmsApp";
 import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { StatusBadge, type StatusTone } from "@/components/ds/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,9 +16,10 @@ import { FieldStack } from "@/components/ui/field-stack";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  type LucideIcon,
   CalendarClock,
   Send,
   AlertTriangle,
@@ -51,47 +53,36 @@ function badgeStatus(event: CalendarEvent) {
   return event.status;
 }
 
-const statusConfig: Record<string, { label: string; variant: "default" | "secondary" | "destructive" | "outline"; icon: any; className?: string }> = {
-  pending: { label: "Pending", variant: "secondary", icon: Clock },
-  ready: { label: "Ready", variant: "default", icon: Send },
-  scheduled: { label: "Scheduled", variant: "outline", icon: CalendarClock },
-  sent: { label: "Sent", variant: "default", icon: CheckCircle2 },
-  confirmed: { label: "Confirmed", variant: "default", icon: CheckCircle2, className: "bg-green-600 hover:bg-green-700 text-white border-green-600" },
-  reschedule_requested: { label: "Reschedule", variant: "destructive", icon: RefreshCw },
-  missing_phone: { label: "No Phone", variant: "destructive", icon: AlertTriangle },
-  unknown_type: { label: "Unknown Type", variant: "secondary", icon: AlertTriangle },
-  opted_out: { label: "Opted Out", variant: "secondary", icon: Phone },
-  skipped: { label: "Skipped", variant: "secondary", icon: SkipForward },
-  unknown: { label: "Check delivery", variant: "secondary", icon: AlertTriangle, className: "text-amber-800 dark:text-amber-200" },
-  sending: { label: "Submitting", variant: "secondary", icon: Clock },
-  failed: { label: "SMS failed", variant: "destructive", icon: AlertTriangle },
-  delivered: { label: "Delivered", variant: "default", icon: CheckCircle2 },
-  error: { label: "Error", variant: "destructive", icon: AlertTriangle },
+const statusConfig: Record<string, { label: string; tone: StatusTone; icon: LucideIcon }> = {
+  pending: { label: "Pending", tone: "neutral", icon: Clock },
+  ready: { label: "Ready", tone: "info", icon: Send },
+  scheduled: { label: "Scheduled", tone: "info", icon: CalendarClock },
+  sent: { label: "Sent", tone: "info", icon: CheckCircle2 },
+  confirmed: { label: "Confirmed", tone: "ok", icon: CheckCircle2 },
+  reschedule_requested: { label: "Reschedule", tone: "danger", icon: RefreshCw },
+  missing_phone: { label: "No Phone", tone: "danger", icon: AlertTriangle },
+  unknown_type: { label: "Unknown Type", tone: "neutral", icon: AlertTriangle },
+  opted_out: { label: "Opted Out", tone: "neutral", icon: Phone },
+  skipped: { label: "Skipped", tone: "neutral", icon: SkipForward },
+  unknown: { label: "Check delivery", tone: "warn", icon: AlertTriangle },
+  sending: { label: "Submitting", tone: "info", icon: Clock },
+  failed: { label: "SMS failed", tone: "danger", icon: AlertTriangle },
+  delivered: { label: "Delivered", tone: "ok", icon: CheckCircle2 },
+  error: { label: "Error", tone: "danger", icon: AlertTriangle },
 };
 
-function StatusBadge({ status }: { status: string }) {
+function EventStatus({ status }: { status: string }) {
   const config = statusConfig[status] || statusConfig.pending;
   return (
-    <Badge variant={config.variant} className={`rounded-md px-1.5 py-0 text-[11px] font-medium leading-5 ${config.className ?? ""}`} data-testid={`badge-status-${status}`}>
-      <config.icon className="w-3 h-3 mr-1" />
+    <StatusBadge density="compact" tone={config.tone} dot={false} testId={`badge-status-${status}`}>
+      <config.icon aria-hidden />
       {config.label}
-    </Badge>
+    </StatusBadge>
   );
 }
 
 function EventTypeBadge({ type }: { type: string }) {
-  const colors: Record<string, string> = {
-    consultation: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-    meeting: "bg-purple-500/10 text-purple-700 dark:text-purple-300",
-    project: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-    service_call: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-300",
-    unknown: "bg-muted text-muted-foreground",
-  };
-  return (
-    <span className={`inline-flex items-center px-1.5 py-px rounded-md text-[11px] font-medium leading-4 ${colors[type] || colors.unknown}`}>
-      {type.charAt(0).toUpperCase() + type.slice(1)}
-    </span>
-  );
+  return <StatusBadge density="compact" dot={false}>{type.charAt(0).toUpperCase() + type.slice(1)}</StatusBadge>;
 }
 
 function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number | string; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
@@ -246,7 +237,7 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Status</p>
-          <StatusBadge status={badgeStatus(event)} />
+          <EventStatus status={badgeStatus(event)} />
         </div>
       </div>
 
@@ -583,7 +574,7 @@ export default function Dashboard() {
                       )}
                     </div>
                     <div className="flex items-center gap-1">
-                      <StatusBadge status={badgeStatus(event)} />
+                      <EventStatus status={badgeStatus(event)} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="lg" iconOnly="always" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
@@ -618,14 +609,19 @@ export default function Dashboard() {
                               Skip
                             </DropdownMenuItem>
                           )}
-                          {canEdit && <DropdownMenuItem
-                            tone="destructive" className="mt-1 border-t"
-                            onClick={() => deleteMutation.mutate(event.id)}
-                            data-testid={`menu-delete-${event.id}`}
-                          >
-                            <Trash2 className="w-4 h-4 mr-2" />
-                            Delete
-                          </DropdownMenuItem>}
+                          {canEdit && (
+                            <>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                tone="destructive"
+                                onClick={() => deleteMutation.mutate(event.id)}
+                                data-testid={`menu-delete-${event.id}`}
+                              >
+                                <Trash2 className="w-4 h-4 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            </>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     </div>

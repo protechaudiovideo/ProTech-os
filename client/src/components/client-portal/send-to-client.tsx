@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { deliveryRecipient, type DeliveryReview } from '@shared/client-delivery';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Copy, Eye, Mail, MessageSquare, PauseCircle, Send } from 'lucide-react';
+import { StatusBadge } from '@/components/ds/status-badge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -53,7 +54,7 @@ export function SendStatusLine({ status, testId = 'client-send-status' }: { stat
         {d.firstViewedAt ? <Badge variant="secondary" className="gap-1" data-testid="badge-opened"><Eye className="size-3" /> Opened {when(d.firstViewedAt)} · {d.viewCount} view{d.viewCount === 1 ? '' : 's'}</Badge> : <Badge variant="outline">Not opened yet</Badge>}
         {d.acceptedAt && <Badge className="gap-1" data-testid="badge-accepted"><CheckCircle2 className="size-3" /> Accepted{d.signerName ? ` by ${d.signerName}` : ''}</Badge>}
         {d.declinedAt && <Badge variant="destructive">Declined</Badge>}
-        {d.paidAt && <Badge className="bg-emerald-600 hover:bg-emerald-600">Paid</Badge>}
+        {d.paidAt && <StatusBadge tone="ok" dot={false}>Paid</StatusBadge>}
         {d.remindersSent > 0 && <Badge variant="outline">{d.remindersSent} reminder{d.remindersSent === 1 ? '' : 's'}</Badge>}
       </div>
       {d.declineReason && <p className="text-muted-foreground">Client’s reason: “{d.declineReason}”</p>}
@@ -63,7 +64,7 @@ export function SendStatusLine({ status, testId = 'client-send-status' }: { stat
             <li key={s.id} className="flex flex-wrap items-center gap-1.5">
               {s.channel === 'email' ? <Mail className="size-3" /> : <MessageSquare className="size-3" />}
               <span>{s.reminder ? 'Reminder ' : ''}{s.channel === 'email' ? 'Email' : 'Text'} to {s.recipient}</span>
-              {s.status === 'held' ? <Badge variant="outline" className="gap-1 border-amber-400 text-amber-700 dark:text-amber-400" data-testid="badge-held"><PauseCircle className="size-3" /> Held</Badge> : <Badge variant={s.status === 'sent' ? 'secondary' : 'outline'}>{s.status}</Badge>}
+              {s.status === 'held' ? <StatusBadge tone="warn" dot={false} testId="badge-held"><PauseCircle className="size-3" /> Held</StatusBadge> : <Badge variant={s.status === 'sent' ? 'secondary' : 'outline'}>{s.status}</Badge>}
               {s.detail && s.status !== 'sent' && <span className="w-full pl-4">{s.detail}</span>}
             </li>
           ))}

@@ -35,6 +35,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -178,7 +179,7 @@ export default function Dashboard() {
             />
           </div>
         } action={
-          <Button size="icon" aria-label="New Project" onClick={() => setCreateDialogOpen(true)} className="size-10 sm:h-9 sm:w-auto sm:px-4 sm:gap-2" iconOnly="below-sm" data-testid="button-new-project">
+          <Button size={isMobile ? "lg" : "default"} aria-label="New Project" onClick={() => setCreateDialogOpen(true)} iconOnly="below-sm" data-testid="button-new-project">
             <Plus className="h-4 w-4" />
             <span className="hidden sm:inline">New Project</span>
           </Button>
@@ -195,22 +196,22 @@ export default function Dashboard() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
-                    size="icon"
+                    size={isMobile ? "lg" : "default"}
+                    iconOnly={isMobile ? "always" : undefined}
                     variant="outline"
-                    className="size-10 sm:h-9 sm:w-auto sm:gap-2 sm:px-3"
                     aria-label={`Sort projects by ${sort.label}`}
                     title={`Sort projects by ${sort.label}`}
                     data-testid="button-project-sort"
                   >
                     <sort.Icon aria-hidden />
-                    <span className="hidden sm:inline">{sort.label}</span>
+                    {!isMobile && <span>{sort.label}</span>}
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuLabel>Sort projects</DropdownMenuLabel>
                   <DropdownMenuRadioGroup value={sort.id} onValueChange={changeSort}>
                     {sorts.map(({ id, label, Icon }) => (
-                      <DropdownMenuRadioItem key={id} value={id} className="min-h-11 gap-2">
+                      <DropdownMenuRadioItem key={id} value={id}>
                         <Icon aria-hidden />
                         {label}
                       </DropdownMenuRadioItem>
@@ -237,10 +238,12 @@ export default function Dashboard() {
           {error ? <LoadError label="projects" error={error} retry={() => void refetch()} /> : isLoading ? (
             <div className={tiled ? tileGrid : "grid gap-2"}>
               {[1, 2, 3, 4, 5, 6].map((i) => (
-                <Card key={i} className="space-y-2 p-3">
-                  <Skeleton className="h-5 w-3/4" />
-                  <Skeleton className="h-4 w-1/2" />
-                  {tiled && <Skeleton className="h-12 w-full" />}
+                <Card key={i}>
+                  <CardContent className="space-y-2 p-3">
+                    <Skeleton className="h-5 w-3/4" />
+                    <Skeleton className="h-4 w-1/2" />
+                    {tiled && <Skeleton className="h-12 w-full" />}
+                  </CardContent>
                 </Card>
               ))}
             </div>
@@ -413,9 +416,10 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
       <div className="relative min-w-0" data-alpha-index={index}>
         <Link href={href} className="block h-full rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <Card
+            variant={tiled ? "standard" : "quiet"}
             className={cn(
-              "flex h-full min-w-0 overflow-hidden transition-colors hover:bg-muted/50 active:bg-muted/70",
-              tiled ? "flex-col" : "flex-col border-0 bg-transparent shadow-none md:flex-row md:items-center",
+              "flex h-full min-w-0 flex-col overflow-hidden transition-colors hover:bg-muted/50 active:bg-muted/70",
+              !tiled && "md:flex-row md:items-center",
             )}
             data-testid={`card-project-${project.id}`}
           >
@@ -424,7 +428,7 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
               tiled ? "flex-col-reverse justify-end gap-2 pt-3 max-[360px]:px-2" : "flex-row items-start gap-2 pt-2 pr-11 sm:pr-12 md:items-center md:pb-2.5 md:pr-2",
             )}>
               <div className="min-w-0 flex-1">
-                <CardTitle className={cn("line-clamp-2 break-words", tiled ? "text-[15px] font-semibold leading-snug min-h-[2.75em]" : rowTitle)} title={project.name}>
+                <CardTitle className={cn("line-clamp-2 break-words", rowTitle, tiled && "leading-snug min-h-[2.75em]")} title={project.name}>
                   {title}
                 </CardTitle>
                 {business && compareNames(title, business) !== 0 && (
@@ -505,9 +509,10 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
                 {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               onSelect={() => setDeleteDialogOpen(true)}
-              tone="destructive" className="mt-1 border-t pt-2"
+              tone="destructive"
               data-testid={`menu-delete-${project.id}`}
             >
               <Trash2 className="h-4 w-4 mr-2" />

@@ -518,7 +518,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
               <TabsTrigger value="manuals" className="relative">
                 Manuals
                 {itemManuals.length > 0 && (
-                  <Badge variant="secondary" className="ml-1 h-4 min-w-4 px-1 text-[10px]">{itemManuals.length}</Badge>
+                  <Badge variant="secondary" density="compact" className="ml-1">{itemManuals.length}</Badge>
                 )}
               </TabsTrigger>
               <TabsTrigger value="activity">Activity</TabsTrigger>
@@ -589,7 +589,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               <Select onValueChange={field.onChange} value={field.value}>
                                 <FormControl>
                                   <SelectTrigger data-testid="select-system">
-                                    <SelectValue placeholder="Select system" />
+                                    <SelectValue placeholder="Select system">{field.value}</SelectValue>
                                   </SelectTrigger>
                                 </FormControl>
                                 <SelectContent>
@@ -633,7 +633,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                               <Select onValueChange={field.onChange} value={field.value}>
                                 <FormControl>
                                   <SelectTrigger data-testid="select-item-type">
-                                    <SelectValue placeholder="Select type" />
+                                    <SelectValue placeholder="Select type">{field.value}</SelectValue>
                                   </SelectTrigger>
                                 </FormControl>
                                 <SelectContent>
@@ -868,7 +868,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <div className="flex gap-2">
                       <Button
                         variant="outline"
-                        className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
+                        inset={phone ? "tight" : "standard"} className="min-w-0 flex-1 gap-2 max-md:gap-1"
                         onClick={() => fileInputRef.current?.click()}
                          disabled={featureSettingsLoading || !manualItemActionsEnabled || isUploading}
                          title={manualItemActionsEnabled ? "Upload and link a manual to this item" : "Manual uploads and matching must be enabled in Settings"}
@@ -883,7 +883,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       </Button>
                       <Button
                         variant="outline"
-                        className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
+                        inset={phone ? "tight" : "standard"} className="min-w-0 flex-1 gap-2 max-md:gap-1"
                         onClick={() => setShowAddLink(!showAddLink)}
                         disabled={featureSettingsLoading || !manualItemActionsEnabled}
                         title={manualItemActionsEnabled ? "Add and link an outside-app manual" : "Manual uploads and matching must be enabled in Settings"}
@@ -913,7 +913,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       />
                       <div className="flex gap-2">
                         <Button
-                          className="flex-1 gap-2 max-md:gap-1 max-md:px-1 max-md:text-xs"
+                          inset={phone ? "tight" : "standard"} className="min-w-0 flex-1 gap-2 max-md:gap-1"
                           onClick={handleAddLink}
                          disabled={featureSettingsLoading || !manualItemActionsEnabled || isAddingLink || !linkName.trim() || !linkUrl.trim()}
                          title={manualItemActionsEnabled ? "Save and link an outside-app manual" : "Manual uploads and matching must be enabled in Settings"}
@@ -977,7 +977,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <Button
                               variant="ghost"
                               size="sm"
-                              inset="compact" className="shrink-0 gap-1 max-md:min-h-11"
+                              inset="compact" className="shrink-0 gap-1"
                               onClick={() => unlinkManualMutation.mutate(im.id)}
                               disabled={featureSettingsLoading || !manualMatchingEnabled || unlinkManualMutation.isPending}
                               aria-label={`Unlink ${im.manual.name} from this item`}
@@ -1011,10 +1011,9 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           .filter(m => !itemManuals.some(im => im.manualId === m.id))
                           .sort((a, b) => a.name.localeCompare(b.name))
                           .map((manual) => (
-                            <Button surface="row"
+                            <Button surface="picker-row"
                               key={manual.id}
                               type="button"
-                              className="min-h-11 gap-3 p-2 rounded-md hover:bg-muted"
                               disabled={linkManualMutation.isPending}
                               onClick={() => linkManualMutation.mutate(manual.id)}
                               aria-label={`Link ${manual.name} to this item`}

@@ -82,7 +82,7 @@ function InvoiceList({ invoices, copies }: { invoices: ReturnType<typeof describ
         <div className="relative">
           <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <Input type="search" value={query} onChange={e => { setQuery(e.target.value); setExpanded(false); }}
-            className="pl-8" placeholder="Number, date, amount or status" aria-label="Search QuickBooks invoices" />
+            leadingIconInset placeholder="Number, date, amount or status" aria-label="Search QuickBooks invoices" />
         </div>
       </div>
       {matches.length === 0 && <GroupNote>No matching invoices.</GroupNote>}

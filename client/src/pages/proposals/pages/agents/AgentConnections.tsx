@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Clipboard, KeyRound, Plug, ShieldCheck, Trash2, XCircle } from 'lucide-react';
@@ -151,7 +152,7 @@ export default function AgentConnections() {
               <CopyBlock text={mcpUrl} label="MCP URL" />
               <span className="xs muted">The one ProTech OS MCP endpoint (Streamable HTTP). Proposals tools are named proposals_*.</span>
             </div>
-            <details><summary className="field-label" style={{cursor:"pointer",paddingBlock:10}}>REST endpoint</summary>
+            <details><DisclosureSummary className="field-label">REST endpoint</DisclosureSummary>
             <div className="stack" style={{ gap: 6 }}>
               <span className="field-label">REST equivalent</span>
               <CopyBlock text={`${origin}/api/agent/tools`} label="REST URL" />

@@ -7,7 +7,9 @@ import './table.css';
 type TableProps = React.TableHTMLAttributes<HTMLTableElement> & {
   phoneCards?: boolean;
 } & (
-  | { layout?: 'scroll' | 'directory'; density?: never }
+  | { layout: 'comparison'; density?: 'numbers' | 'details' }
+  | { layout?: 'scroll'; density?: never }
+  | { layout: 'directory'; density?: 'compact' }
   | { layout: 'embedded'; density?: 'normal' | 'compact' | 'dense' | 'responsive' | 'inherit' }
 );
 
@@ -20,17 +22,21 @@ const embeddedType = {
 };
 
 const Table = React.forwardRef<HTMLTableElement, TableProps>(
-  ({ layout = 'scroll', density = 'normal', phoneCards, className, ...props }, ref) => {
+  (tableProps, ref) => {
+    const { layout = 'scroll', density, phoneCards, className, ...props } = tableProps;
     const table = (
       <table
         ref={ref}
         data-table-layout={layout}
+        data-table-density={layout === 'directory' && density === 'compact' ? density : undefined}
         data-phone-cards={phoneCards || undefined}
         className={cn(
           'w-full border-collapse',
           layout === 'scroll' && 'caption-bottom text-sm',
-          layout === 'embedded' && embeddedType[density],
+          tableProps.layout === 'embedded' && embeddedType[tableProps.density ?? 'normal'],
           layout === 'directory' && 'table',
+          layout === 'comparison' && 'table-fixed tabular-nums',
+          layout === 'comparison' && density === 'numbers' && 'table-numbers',
           className,
         )}
         {...props}

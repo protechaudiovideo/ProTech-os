@@ -64,15 +64,15 @@ export function AcceptAndSign({ what, defaultName, summary, onAccept, onSigned }
       <div className="space-y-1.5">
         <Label>Signature</Label>
         {signature ? (
-          <button ref={trigger} type="button" onClick={() => setPadOpen(true)} className="flex h-24 w-full items-center justify-center rounded-lg border bg-white" aria-label="Change your signature" data-testid="button-change-signature">
-            <img src={signature.dataUrl} alt="Your signature" className="max-h-20 max-w-full" />
-          </button>
+          <Button surface="thumbnail" ref={trigger} type="button" onClick={() => setPadOpen(true)} className="block w-full" aria-label="Change your signature" data-testid="button-change-signature">
+            <img src={signature.dataUrl} alt="Your signature" className="block h-24 w-full bg-white object-contain py-2" />
+          </Button>
         ) : (
-          <Button ref={trigger} type="button" variant="outline" className="h-12 w-full text-base" onClick={() => setPadOpen(true)} data-testid="button-add-signature"><PenLine /> Add your signature</Button>
+          <Button ref={trigger} type="button" variant="outline" size="action" className="w-full" onClick={() => setPadOpen(true)} data-testid="button-add-signature"><PenLine /> Add your signature</Button>
         )}
       </div>
       <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
-        <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5 size-5" data-testid="checkbox-consent" />
+        <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} density="prominent" className="mt-0.5" data-testid="checkbox-consent" />
         <span>{CONSENT}</span>
       </label>
       {!ready && !busy && <p className="text-sm text-muted-foreground" role="status">

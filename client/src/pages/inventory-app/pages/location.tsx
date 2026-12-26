@@ -1041,7 +1041,7 @@ export default function LocationPage() {
         placeholder="Search this folder"
         value={folderSearch}
         onChange={(e) => setFolderSearch(e.target.value)}
-        leadingIconInset className="pr-10"
+        leadingIconInset trailingIconInset
         data-testid="input-folder-search"
       />
       {folderSearch && (
@@ -1051,7 +1051,7 @@ export default function LocationPage() {
             // The clear button disappears. Return keyboard users to the field without opening a touch keyboard.
             if (event.detail === 0) folderSearchRef.current?.focus({ preventScroll: true });
           }}
-          aria-label="Clear folder search" className="absolute inset-y-0 right-0 h-full w-10 text-muted-foreground"
+          aria-label="Clear folder search" tone="muted" className="absolute inset-y-0 right-0 h-full w-10"
           data-testid="button-clear-folder-search">
           <X aria-hidden />
         </Button>
@@ -1086,8 +1086,6 @@ export default function LocationPage() {
       {!phone && "Add Folder"}
     </Button>
   );
-  // On phones the title lives in the path. Organize mode exposes a separate rename action.
-  const NameControl = phone ? "button" : "h1";
 
   return (
     <>
@@ -1117,7 +1115,7 @@ export default function LocationPage() {
                         })()}
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-3" align="start">
+                    <PopoverContent inset="form" className="w-auto" align="start">
                       <InlineIconPicker kind="folder" testPrefix="inline-folder-icon-"
                         value={currentFolder?.icon || "folder-open"} color={currentFolder?.iconColor}
                         onPick={icon => {
@@ -1144,7 +1142,7 @@ export default function LocationPage() {
                         <Icon className="w-4 h-4 text-primary" style={location?.iconColor ? { color: location.iconColor } : undefined} />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-3" align="start">
+                    <PopoverContent inset="form" className="w-auto" align="start">
                       <InlineIconPicker kind="location" testPrefix="inline-location-icon-"
                         value={location?.type || "folder"} color={location?.iconColor}
                         onPick={type => {
@@ -1184,28 +1182,32 @@ export default function LocationPage() {
                             setEditingFolderName(false);
                           }
                         }}
-                        className="h-auto py-1 px-2 -ml-2"
+                        density="fit" className="-ml-2"
                         autoFocus
                         aria-label="Folder name"
                         data-testid="input-inline-folder-name"
                       />
-                    ) : (
-                      <NameControl
-                        className={cn(
-                          "font-semibold truncate", phone ? "text-sm text-primary h-10" : "text-xl",
-                          organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
-                        )}
+                    ) : organizing ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size={phone ? "lg" : "default"}
+                        inset="compact"
+                        tone={phone ? "brand" : undefined}
+                        className="-ml-2 min-w-0 justify-start"
+                        aria-label={phone ? undefined : "Rename folder"}
                         onClick={() => {
-                          if (organizing && currentFolder) {
-                            setInlineFolderName(currentFolder.name);
-                            setEditingFolderName(true);
-                            setTimeout(() => folderNameInputRef.current?.select(), 0);
-                          }
+                          if (!currentFolder) return;
+                          setInlineFolderName(currentFolder.name);
+                          setEditingFolderName(true);
+                          setTimeout(() => folderNameInputRef.current?.select(), 0);
                         }}
                         data-testid={phone ? "button-rename-folder" : "text-folder-name"}
                       >
-                        {phone ? "Rename folder" : currentFolder?.name}
-                      </NameControl>
+                        {phone ? "Rename folder" : <span className="truncate text-title">{currentFolder?.name}</span>}
+                      </Button>
+                    ) : (
+                      <h1 className="truncate text-title" data-testid="text-folder-name">{currentFolder?.name}</h1>
                     )
                   ) : (
                     // Location name - inline editable
@@ -1230,28 +1232,32 @@ export default function LocationPage() {
                             setEditingLocationName(false);
                           }
                         }}
-                        className="h-auto py-1 px-2 -ml-2"
+                        density="fit" className="-ml-2"
                         autoFocus
                         aria-label="Location name"
                         data-testid="input-inline-location-name"
                       />
-                    ) : (
-                      <NameControl
-                        className={cn(
-                          "font-semibold truncate", phone ? "text-sm text-primary h-10" : "text-xl",
-                          organizing && "cursor-pointer hover:bg-muted/50 rounded px-2 py-1 -ml-2 transition-colors"
-                        )}
+                    ) : organizing ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size={phone ? "lg" : "default"}
+                        inset="compact"
+                        tone={phone ? "brand" : undefined}
+                        className="-ml-2 min-w-0 justify-start"
+                        aria-label={phone ? undefined : "Rename location"}
                         onClick={() => {
-                          if (organizing && location) {
-                            setInlineLocationName(location.name);
-                            setEditingLocationName(true);
-                            setTimeout(() => locationNameInputRef.current?.select(), 0);
-                          }
+                          if (!location) return;
+                          setInlineLocationName(location.name);
+                          setEditingLocationName(true);
+                          setTimeout(() => locationNameInputRef.current?.select(), 0);
                         }}
                         data-testid={phone ? "button-rename-location" : "text-location-name"}
                       >
-                        {phone ? "Rename location" : location?.name}
-                      </NameControl>
+                        {phone ? "Rename location" : <span className="truncate text-title">{location?.name}</span>}
+                      </Button>
+                    ) : (
+                      <h1 className="truncate text-title" data-testid="text-location-name">{location?.name}</h1>
                     )
                   )}
                 </div>
@@ -1389,7 +1395,7 @@ export default function LocationPage() {
                                   })()}
                                 </Button>
                               </PopoverTrigger>
-                              <PopoverContent className="w-auto p-3" align="start" onClick={(e) => e.stopPropagation()}>
+                              <PopoverContent inset="form" className="w-auto" align="start" onClick={(e) => e.stopPropagation()}>
                                 <InlineIconPicker kind="folder" value={folder.icon || "folder"} color={folder.iconColor}
                                   onPick={icon => updateFolderCardMutation.mutate({ folderId: folder.id, data: { icon } })}
                                   onColor={iconColor => updateFolderCardMutation.mutate({ folderId: folder.id, data: { iconColor } })} />
@@ -1420,7 +1426,7 @@ export default function LocationPage() {
                                   }
                                 }}
                                 onClick={(e) => e.stopPropagation()}
-                                className="h-auto py-1 px-2"
+                                density="fit"
                                 autoFocus
                                 aria-label="Folder name"
                                 data-testid={`input-folder-card-name-${folder.id}`}
@@ -1456,7 +1462,7 @@ export default function LocationPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                tone="muted" className="hover:text-destructive"
+                                tone="quiet-delete"
                                 onClick={(e) => handleDeleteFolder(e, folder)}
                                 aria-label={`Delete folder ${folder.name}`}
                                 data-testid={`button-delete-folder-${folder.id}`}
@@ -1491,7 +1497,7 @@ export default function LocationPage() {
           {folderId && !isLoading && !!items?.length && (
             <div className="flex flex-wrap items-center gap-2">
               <Button
-                variant="secondary" size="sm" className="min-h-10! gap-1.5"
+                variant="secondary" size="lg" inset="standard" data-tap="inline"
                 onClick={() => setSortAlphabetically(!sortAlphabetically)}
                 aria-label={sortAlphabetically ? "Sort: A-Z" : "Sort: Manual"}
                 data-testid="button-sort-toggle"
@@ -1502,7 +1508,7 @@ export default function LocationPage() {
               {allTags.length > 0 && (
                 <Dialog onOpenChange={open => { if (!open) setTagQuery(""); }}>
                   <DialogTrigger asChild>
-                    <Button variant={selectedTags.size ? "default" : "outline"} size="sm" className="min-h-10! gap-1.5" data-testid="button-filter-tags">
+                    <Button variant={selectedTags.size ? "default" : "outline"} size="lg" inset="standard" data-tap="inline" data-testid="button-filter-tags">
                       <Filter /> Tags{selectedTags.size > 0 && ` (${selectedTags.size})`}
                     </Button>
                   </DialogTrigger>
@@ -1528,7 +1534,7 @@ export default function LocationPage() {
                 </Dialog>
               )}
               {selectedTags.size > 0 && (
-                <Button variant="ghost" size="sm" className="min-h-10! gap-1 px-2" onClick={clearTagFilters} data-testid="button-clear-tags">
+                <Button variant="ghost" size="lg" inset="compact" data-tap="inline" className="gap-1" onClick={clearTagFilters} data-testid="button-clear-tags">
                   <X /> Clear
                 </Button>
               )}

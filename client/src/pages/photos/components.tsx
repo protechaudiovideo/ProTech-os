@@ -38,7 +38,7 @@ export { PhotoViewer } from './viewer';
 
 const MAX_SELECTION = 500;
 const photoCount = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
-const batchButton = 'min-h-10 min-w-0 flex-1 gap-1 px-1 aria-disabled:pointer-events-none aria-disabled:opacity-50';
+const batchButton = 'min-w-0 flex-1 gap-1 aria-disabled:pointer-events-none aria-disabled:opacity-50';
 
 /**
  * Photos grouped by day, newest first: a tight grid of square thumbnails (edge to edge on phones, like Photos),
@@ -177,9 +177,9 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
 
   const actions = (
     <div data-photo-actions="" role="group" aria-label="Selected photos" className="flex w-full items-center gap-1 border-t border-line pt-1">
-      {permissions?.take && <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
-      <Button variant="ghost" size="sm" className={batchButton + ' text-brand'} disabled={!ids.length || gathering} onClick={() => setAction('save')} data-testid="button-save-photos"><Download /> Save</Button>
-      {permissions?.delete && <Button variant="ghost" size="sm" className={batchButton + ' text-destructive'} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
+      {permissions?.take && <Button variant="ghost" size="lg" inset="tight" tone="brand" className={batchButton} disabled={!ids.length || gathering || blockedMove} onClick={() => setAction('move')} data-testid="button-move-photos"><FolderInput /> Move</Button>}
+      <Button variant="ghost" size="lg" inset="tight" tone="brand" className={batchButton} disabled={!ids.length || gathering} onClick={() => setAction('save')} data-testid="button-save-photos"><Download /> Save</Button>
+      {permissions?.delete && <Button variant="ghost" size="lg" inset="tight" tone="destructive" className={batchButton} disabled={!ids.length || gathering} onClick={() => setAction('delete')} data-testid="button-delete-photos"><Trash2 /> Delete</Button>}
     </div>
   );
   if (q.isLoading) return <GridSkeleton bleed={bleed} />;
@@ -223,7 +223,7 @@ export function PhotoTimeline({ params, folderKey, onFolderMoved, emptyText, sho
             <div className="mb-1 flex items-baseline justify-between gap-2">
               <h3 className="text-[13px] font-semibold text-ink">{g.label} <span className="font-normal text-ink-muted">{g.items.length}</span></h3>
               {selecting && (
-                <Button type="button" variant="ghost" disabled={gathering} tone="brand" className="-my-1 px-1"
+                <Button type="button" variant="ghost" disabled={gathering} tone="brand" inset="tight" className="-my-1"
                   onClick={() => void selectRange(g.key)}>
                   {g.items.every(({ p }) => selected.has(p.id)) && !(q.hasNextPage && g === groups[groups.length - 1]) ? 'Clear day' : 'Select day'}
                 </Button>
@@ -642,10 +642,10 @@ export function UploadDock() {
           </CardContent>
         </Card>
       )}
-      <button type="button" aria-expanded={open} aria-controls={open ? queueId : undefined} onClick={() => setOpen((o) => !o)}
-        className={cn('flex min-h-10 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium shadow-lg', failed ? 'bg-destructive text-destructive-foreground' : 'bg-primary text-primary-foreground')} data-testid="button-upload-dock">
+      <Button type="button" variant={failed ? 'destructive' : 'default'} size="lg" aria-expanded={open} aria-controls={open ? queueId : undefined} onClick={() => setOpen((o) => !o)}
+        data-testid="button-upload-dock">
         <CloudUpload className="size-4" /> <span data-testid="text-upload-summary">{summary}</span>
-      </button>
+      </Button>
     </div>
   );
 }

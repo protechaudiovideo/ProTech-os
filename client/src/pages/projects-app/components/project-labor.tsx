@@ -1,6 +1,6 @@
 import { laborQuantity, laborSummary, plannedLaborSummary } from '@shared/projects/labor';
 import type { Item } from '@shared/schema/projects';
-import { Button } from '@/components/ui/button';
+import { Segmented } from '@/components/ds/segmented';
 
 const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
 const hours = (value: number | null) => value == null ? '—' : value > 0 && value < 0.001 ? '<0.001 h' : format.format(value) + ' h';
@@ -12,12 +12,9 @@ export function ProjectLabor({ items, planned, onChange }: Scope & { onChange: (
     <section aria-label="Estimated labor" className="rounded-xl border border-line bg-surface px-3 py-2 md:px-4" data-testid="project-labor">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h3 className="text-sm font-semibold">Estimated labor</h3>
-        <div className="flex rounded-xl bg-muted p-0.5">
-          {['Installed', 'All required'].map((label, i) => (
-            <Button key={label} size="sm" variant="ghost" aria-pressed={planned === !!i}
-              inset="compact" className="aria-pressed:bg-surface" onClick={() => onChange(!!i)}>{label}</Button>
-          ))}
-        </div>
+        <Segmented aria-label="Labor estimate basis" fill={false} size="compact"
+          options={[{ value: 'installed', label: 'Installed' }, { value: 'required', label: 'All required' }]}
+          value={planned ? 'required' : 'installed'} onChange={value => onChange(value === 'required')} />
       </div>
       <dl className="mt-2 grid grid-cols-[1fr_1.3fr_1fr] gap-1 border-t border-line pt-2">
         {([['Install', summary.installHours], ['Programming', summary.programmingHours], ['Total', summary.totalHours]] as const).map(([label, value]) => (

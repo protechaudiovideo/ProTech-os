@@ -59,20 +59,23 @@ interface SheetContentProps
     VariantProps<typeof sheetVariants> {
   /** False for a sheet without the dimmed backdrop (ProTrack's non-modal package sheet draws its own). */
   showOverlay?: boolean;
+  /** A solid dark panel over media, independent of the user's app theme. */
+  tone?: 'media';
 }
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showOverlay = true, style, ...props }, ref) => {
+>(({ side = 'right', className, children, showOverlay = true, tone, style, ...props }, ref) => {
   return (
     <SheetPortal>
-      {showOverlay && <SheetOverlay />}
+      {showOverlay && <SheetOverlay className={tone === 'media' ? 'print:hidden' : undefined} />}
       <SheetPrimitive.Content
         ref={ref}
         data-pt-side={side ?? 'right'}
         style={{ ...motionStyle('panel'), ...style }}
-        className={cn(sheetVariants({ side }), useOverlayLayers().dialog, className)}
+        className={cn(sheetVariants({ side }), useOverlayLayers().dialog,
+          tone === 'media' && 'dark bg-(--menu-surface-dark) print:hidden', className)}
         {...props}
       >
         <SheetPrimitive.Close className={cn(paneCloseClass, (side === 'left' || side === 'right' || side === 'top') && 'top-[calc(var(--top-row-center)-1rem)]')}>

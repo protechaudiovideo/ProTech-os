@@ -200,7 +200,7 @@ export default function LogsPage() {
                   {dateFrom ? format(dateFrom, "MMM d, yyyy") : "From date"}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
+              <PopoverContent inset="none" className="w-auto" align="start">
                 <Calendar
                   mode="single"
                   selected={dateFrom}
@@ -217,7 +217,7 @@ export default function LogsPage() {
                   {dateTo ? format(dateTo, "MMM d, yyyy") : "To date"}
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
+              <PopoverContent inset="none" className="w-auto" align="start">
                 <Calendar
                   mode="single"
                   selected={dateTo}
@@ -297,7 +297,7 @@ export default function LogsPage() {
                               {" "}
                               <Badge
                                 variant="outline"
-                                className={cn("capitalize text-xs mx-1", actionColors[log.action] || "")}
+                                className={cn("capitalize mx-1", actionColors[log.action] || "")}
                               >
                                 {verb}
                               </Badge>

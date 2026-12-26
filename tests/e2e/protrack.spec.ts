@@ -133,7 +133,7 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
   await expect.poll(async () => (await api(page, 'GET', '/packages/active')).body.filter((p: { poNumber: string }) => p.poNumber === po).length).toBe(0);
 });
 
-test('photos are private ProTech OS files: upload on a card, then process the package at NextFab (TRK-034/043/044)', async ({ page }, info) => {
+test('photos are private ProTech OS files: upload on a card, then process the package at NextFab (TRK-034/043/044)', async ({ page, isMobile }, info) => {
   await login(page, 'tech@e2e.test');
   await pickCardGrid(page);
   await page.goto('/protrack');
@@ -151,8 +151,19 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
 
   await card.getByTestId('input-gallery-file').first().setInputFiles({ name: 'box.png', mimeType: 'image/png', buffer: PNG });
   // The app asks "Photo saved — Add another photo?" (TRK-044); done for now.
-  await expect(page.getByRole('dialog', { name: 'Photo saved' })).toBeVisible();
-  await page.getByTestId('button-photo-close').click();
+  const saved = page.getByRole('dialog', { name: 'Photo saved' });
+  await expect(saved).toBeVisible();
+  const dismiss = saved.getByRole('button', { name: 'Close', exact: true });
+  await expect(dismiss).toHaveCount(1);
+  await expect(dismiss).toBeFocused();
+  for (const name of ['Camera', 'Gallery', 'Process']) {
+    const tile = saved.getByRole('button', { name, exact: true });
+    await expect(tile).toBeVisible();
+    const box = await tile.boundingBox();
+    expect(Math.abs(box!.width - box!.height)).toBeLessThan(1);
+  }
+  await dismiss.click();
+  await expect(saved).toBeHidden();
   await expect(page.getByTestId(`badge-photo-count-${id}`).first()).toHaveText('1');
   const withPhoto = await api(page, 'GET', `/packages/${id}`);
   const photo = withPhoto.body.photos[0] as string;
@@ -164,7 +175,7 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
 
   // Process from the open package (closing the photo prompt leaves its detail sheet open).
   if (!(await page.getByTestId('text-detail-name').isVisible())) await page.getByTestId(`text-package-name-${id}`).click();
-  if (info.project.name === 'phone') {
+  if (isMobile) {
     // On a phone the open package's bottom bar has Process (TRK-022), with the dashboard's location dialog.
     await page.getByTestId('button-detail-process').click();
     await page.getByTestId('select-process-location').click();
@@ -181,7 +192,7 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
   expect(processed.processedLocation).toBe('locker');
 
   // The Processed tab lists it (TRK-010/011).
-  if (info.project.name === 'phone') await page.getByTestId('button-view-processed').click();
+  if (isMobile) await page.getByTestId('button-view-processed').click();
   else await page.getByTestId('tab-status-processed').click();
   await expect(page.getByTestId(`card-package-${id}`)).toBeVisible();
 });

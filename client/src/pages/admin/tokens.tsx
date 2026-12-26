@@ -48,7 +48,7 @@ export function TokensPage() {
                 </div>
                 {t.revokedAt ? <Tag>Revoked</Tag> : (
                   <details className="shrink-0"><DisclosureSummary className="rounded-full bg-muted px-3" aria-label={'Actions for ' + t.name}>Actions</DisclosureSummary>
-                  <Button variant="outline" className="mt-1 text-destructive"  aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
+                  <Button variant="outline" tone="destructive" className="mt-1" aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
                 )}
               </div>
               <div className="flex flex-wrap gap-1">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}</div>
@@ -111,7 +111,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
   };
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto">
+      <DialogContent viewport="small" className="overflow-y-auto">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>New bot token</DialogTitle>

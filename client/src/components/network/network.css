@@ -54,14 +54,10 @@
 .np svg {
   flex-shrink: 0;
 }
-/* Only interactive diagram and assignment rows need a custom hit surface.
-   Form controls and toolbars use the shared field and button styles. */
+/* Shared row and line buttons own layout, keyboard focus and pointer behavior.
+   Retain the topology-specific dimensions and severity colors. */
 .np :where(.np-node, .np-pick, .np-issue, .np-group > button) {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   gap: 6px;
-  min-width: 0;
   min-height: 36px;
   padding: 6px 10px;
   border-radius: 9px;
@@ -71,7 +67,6 @@
   font-size: 13px;
   line-height: 1.35;
   font-weight: 500;
-  cursor: pointer;
 }
 .np :where(.np-node, .np-pick, .np-issue, .np-group > button):hover:not(:disabled) {
   border-color: var(--np-brand);
@@ -80,10 +75,6 @@
 .np fieldset:disabled {
   opacity: 0.55;
 }
-.np :where(.np-node, .np-pick, .np-issue, .np-group > button):focus-visible {
-  outline: 2px solid var(--np-brand);
-  outline-offset: 2px;
-}
 .np label.np-check {
   display: flex;
   align-items: center;
@@ -91,9 +82,6 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 500;
-}
-.np select {
-  width: 100%;
 }
 .np summary {
   cursor: pointer;
@@ -233,10 +221,8 @@
 }
 .np .np-pick,
 .np .np-issue {
-  width: 100%;
   justify-content: space-between;
   margin-top: 6px;
-  text-align: left;
 }
 .np button.np-issue {
   border: none;
@@ -263,9 +249,6 @@
   margin-top: 5px;
 }
 .np .np-node {
-  display: block;
-  width: 100%;
-  text-align: left;
   margin-top: 8px;
   box-shadow: 0 1px 3px #00000009;
   padding: 11px 13px;
@@ -369,10 +352,6 @@
 .np .np-traffic {
   margin-bottom: 8px;
 }
-.np .np-wide {
-  width: 100%;
-  margin-top: 8px;
-}
 .np-list {
   background: var(--np-base);
   min-height: 100%;
@@ -418,8 +397,6 @@
   display: grid;
   grid-template-columns: 95px 1fr 100px 130px;
   gap: 10px;
-  width: 100%;
-  text-align: left;
   margin-top: 9px;
 }
 .np-feeds {

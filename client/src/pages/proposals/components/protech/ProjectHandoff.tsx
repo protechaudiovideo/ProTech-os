@@ -4,6 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { formatCents } from '@shared/proposals/money';
 import { ButtonLink, Banner, Button } from '../ui';
+import { Table } from '@/components/ui/table';
 import { ApiError, errorMessage } from '../../lib/api';
 import { osFetch, type HandoffView } from '../../lib/osApi';
 import './protech-os.css';
@@ -111,13 +112,16 @@ export function HandoffPanel({ projectId, query: q, onQuote = false }: { project
             {!onQuote && q.data?.canOpenJob && <ButtonLink size="s"><a href={`/projects/${h.coreProjectId}`} data-testid="link-project-job"><ExternalLink aria-hidden /> Open the job</a></ButtonLink>}
             <Button size="s" onClick={() => void q.refetch()}>Refresh list</Button>
           </div>
-          <table className="os-milestones" data-testid="table-milestones">
+          <Table layout="embedded" density="compact" data-testid="table-milestones">
             <tbody>
               {h.milestones.map((m) => (
-                <tr key={m.key}><td><strong>{m.label}</strong> <span className="muted">{m.percent}%</span><div className="xs muted">{m.due}</div></td><td className="r">{formatCents(m.amountCents)}</td></tr>
+                <tr key={m.key} className="border-t border-line">
+                  <td className="py-1.5 align-top"><strong>{m.label}</strong> <span className="muted">{m.percent}%</span><div className="xs muted">{m.due}</div></td>
+                  <td className="whitespace-nowrap py-1.5 text-right align-top tabular-nums">{formatCents(m.amountCents)}</td>
+                </tr>
               ))}
             </tbody>
-          </table>
+          </Table>
         </>
       ) : (
         <div className="stack">

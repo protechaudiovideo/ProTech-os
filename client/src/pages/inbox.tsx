@@ -174,7 +174,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
           </ul>
         )}
         {actions.length > 3 && (
-          <Button variant="link" size="sm" className="px-0" aria-expanded={more} onClick={() => setMore(!more)}>
+          <Button variant="link" size="sm" inset="flush" aria-expanded={more} onClick={() => setMore(!more)}>
             {more ? 'Show less' : `Show ${actions.length - 3} more`}
           </Button>
         )}
@@ -210,13 +210,13 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
           {(long || item.evidenceUrl) && (
             <div className="flex flex-wrap items-center gap-x-4">
               {long && (
-                <Button type="button" variant="link" size="inline" className="min-h-8"
+                <Button type="button" variant="link" size="sm" inset="flush" className="whitespace-normal"
                   aria-controls={bodyId} aria-expanded={more} onClick={() => setMore(!more)}>
                   {more ? 'Less' : 'More'}
                 </Button>
               )}
               {item.evidenceUrl && (
-                <Button variant="link" size="inline" className="min-h-8" data-testid={`link-inbox-why-${item.id}`} asChild>
+                <Button variant="link" size="sm" inset="flush" className="whitespace-normal" data-testid={`link-inbox-why-${item.id}`} asChild>
                   {/^https:\/\//i.test(item.evidenceUrl)
                     ? <a href={item.evidenceUrl} target="_blank" rel="noreferrer"><HelpCircle aria-hidden /> Why? <ExternalLink aria-hidden /></a>
                     : <Link href={item.evidenceUrl}><HelpCircle aria-hidden /> Why?</Link>}
@@ -257,7 +257,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
                     {answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
                   </p>
                   {item.options.map((o, i) => (
-                    <Button key={o} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="h-auto whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                    <Button key={o} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
                       {o}
                     </Button>
                   ))}

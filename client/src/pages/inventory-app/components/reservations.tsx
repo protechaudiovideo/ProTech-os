@@ -152,7 +152,7 @@ export function ReservationsPage() {
       {projectName && <Link href={jobPath(projectId!)} className="inline-flex items-center gap-1 text-sm text-primary">
         {projectName} <ArrowUpRight className="size-4" />
       </Link>}
-      {isError ? <Button type="button" variant="link" size="inline" className="min-h-11" onClick={() => void refetch()}>Couldn’t load reservations. Retry</Button>
+      {isError ? <Button type="button" variant="link" size="row" inset="flush" onClick={() => void refetch()}>Couldn’t load reservations. Retry</Button>
         : !data ? <p role="status" className="text-sm text-muted-foreground">Checking reservations…</p>
         : <>
           {data.conflict && <div role="status" className="rounded-xl bg-card px-3 py-2 text-sm">

@@ -145,7 +145,7 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
         {hasSaved && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
-              <Button size="sm" variant="ghost" className="text-danger" disabled={!!pending} data-testid={`remove-credentials-${site.id}`}>
+              <Button size="sm" variant="ghost" tone="destructive" disabled={!!pending} data-testid={`remove-credentials-${site.id}`}>
                 {pending === 'remove' ? 'Removing…' : 'Remove credentials'}
               </Button>
             </AlertDialogTrigger>

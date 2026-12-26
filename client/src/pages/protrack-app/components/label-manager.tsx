@@ -176,11 +176,11 @@ export function LabelManager() {
                   <LabelBadge label={label} />
                   <Popover>
                     <PopoverTrigger asChild>
-                      <Button variant="ghost" size="icon" className="h-6 w-6" aria-label={`Edit label ${label.name}`}>
+                      <Button variant="ghost" size="micro" iconOnly="always" aria-label={`Edit label ${label.name}`}>
                         <EditIcon />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent className="w-auto p-2" align="start">
+                    <PopoverContent inset="compact" className="w-auto" align="start">
                       <div className="flex gap-1">
                         <Button
                           variant="ghost"
@@ -193,7 +193,7 @@ export function LabelManager() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          tone="destructive" className="hover:text-destructive"
+                          tone="destructive"
                           onClick={() => deleteMutation.mutate(label.id)}
                         >
                           <Trash2 className="h-3 w-3 mr-1" />
@@ -363,7 +363,7 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
                 Add
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-56 p-2 z-[150]" align="start">
+            <PopoverContent inset="compact" className="w-56 z-[150]" align="start">
               <div className="space-y-1">
                 {allLabels.map((label) => (
                   <Button surface="result"

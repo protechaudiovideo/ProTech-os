@@ -69,39 +69,13 @@
   cursor: default;
 }
 .fl-root .opp-card-main {
-  appearance: none;
-  border: 0;
-  background: none;
-  text-align: left;
-  padding: 2px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  cursor: pointer;
-  border-radius: var(--fl-radius-s);
-  min-width: 0;
+  gap: calc(.5 * var(--spacing));
 }
 .fl-root .opp-name, .fl-root .opp-job {
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.fl-root .opp-move .select {
-  width: 100%;
-}
-.fl-root .linklike {
-  appearance: none;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
-  text-align: left;
-  color: var(--fl-ink);
-  font-weight: 650;
-}
-.fl-root .linklike:hover {
-  color: var(--fl-primary);
-  text-decoration: underline;
 }
 .fl-root .opp-table tr { position: relative; }
 .fl-root .opp-table .rowlink::after, .fl-root .opp-card-main::after {
@@ -222,11 +196,9 @@
 @media (max-width: 767px) {
   .fl-root.fl-in-shell .opp-table[data-phone-cards][data-phone-cards] > tbody > tr {
     align-items: center;
-    padding: 8px 12px;
     grid-template-columns: minmax(0, 1fr) minmax(0, 36%);
     line-height: 17px;
   }
-  .fl-root .opp-table .rowlink { display: block; width: 100%; line-height: 18px; }
   .fl-root .opp-table .opp-job { color: var(--fl-ink-3); }
   .fl-root .opp-table td[data-phone="end2"] { font-size: 12px; overflow-wrap: anywhere; }
 }

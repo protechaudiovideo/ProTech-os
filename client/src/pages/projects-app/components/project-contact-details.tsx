@@ -75,9 +75,9 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
     >
       {/* D-51: one row in the job's grouped summary: name under the label, call and email one tap away. */}
       <div className="flex min-h-10 items-center gap-1 pr-1.5 md:min-h-11 md:pr-2">
-        <Button surface="item"
+        <Button surface="detail-row"
           type="button"
-          className="flex min-h-10 min-w-0 flex-1 items-center gap-2 py-2 pl-3 md:min-h-11 md:gap-3 md:pl-4 text-left hover:bg-muted/40 active:bg-muted/60"
+          className="flex-1"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-controls={`contact-details-${project.id}`}

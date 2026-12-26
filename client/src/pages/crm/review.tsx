@@ -131,7 +131,7 @@ function ReviewSection() {
                 {status === 'pending' && !isImport && (
                   <div className="flex flex-wrap items-center gap-2">
                     <Select value={choice} onValueChange={(v) => setPicked({ ...picked, [r.id]: v })}>
-                      <SelectTrigger className="h-8 w-60" aria-label="Which record" data-testid={`select-record-${r.id}`}><SelectValue placeholder="Pick a record" /></SelectTrigger>
+                      <SelectTrigger density="compact" className="w-60" aria-label="Which record" data-testid={`select-record-${r.id}`}><SelectValue placeholder="Pick a record" /></SelectTrigger>
                       <SelectContent>{ids.map((id) => <SelectItem key={id} value={id}>{nameOf(id)}</SelectItem>)}</SelectContent>
                     </Select>
                     <Button size="sm" disabled={!choice} onClick={() => act.mutate({ id: r.id, action: 'resolve', body: { outcome: 'same_person', keepCustomerId: choice } })} data-testid={`button-same-${r.id}`}>Same person, keep this one</Button>
@@ -157,7 +157,7 @@ function ReviewCustomerPicker({ value, options, onChange }: { value: string; opt
     <div className="flex min-w-0 flex-wrap gap-2 max-sm:w-full">
       <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search customers" aria-label="Search customers" density="compact" className="min-w-0 sm:w-44" />
       <Select value={value} onValueChange={onChange}>
-        <SelectTrigger className="h-8 min-w-0 sm:w-56" aria-label="Customer"><SelectValue placeholder="Pick the customer" /></SelectTrigger>
+        <SelectTrigger density="compact" className="min-w-0 sm:w-56" aria-label="Customer"><SelectValue placeholder="Pick the customer" /></SelectTrigger>
         <SelectContent>{all.map((o) => <SelectItem key={o.id} value={o.id}>{o.name}</SelectItem>)}</SelectContent>
       </Select>
     </div>

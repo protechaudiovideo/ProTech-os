@@ -303,7 +303,7 @@ export default function Templates() {
               <span>New<span className="hidden md:inline"> template</span></span>
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+          <DialogContent viewport="dynamic" className="max-w-2xl overflow-y-auto">
             <DialogHeader>
               <DialogTitle>{editingTemplate ? "Edit Template" : "New Template"}</DialogTitle>
             </DialogHeader>

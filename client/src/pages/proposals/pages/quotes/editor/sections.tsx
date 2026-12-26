@@ -1,4 +1,4 @@
-import { Button as KitButton } from '@/components/ui/button';
+import { DisclosureButton } from '@/components/ui/disclosure';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import { CREW_LABELS, crewRate } from '@shared/proposals/pricing-rules';
 import { formatPhone } from '@shared/phone';
@@ -286,9 +286,9 @@ function ProposalCopy({ field, label, draft, setDraft, disabled }: SectionProps 
     <section className="qe-copy">
       <div className="qe-copy-header">
         {value && !editing ? (
-          <KitButton surface="cell" type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-            <ChevronRight aria-hidden />{label}
-          </KitButton>
+          <DisclosureButton expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {label}
+          </DisclosureButton>
         ) : <span>{label}</span>}
         {!disabled && (
           <Button size="s" variant="ghost" icon={!editing && <EditIcon />} aria-label={`${editing ? 'Done editing' : 'Edit'} ${label}`}

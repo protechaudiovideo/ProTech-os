@@ -100,7 +100,7 @@ export function RolesPage() {
                         <span className="text-sm text-muted-foreground">Manage</span>
                       ) : (
                         <Select value={r.permissions[m.key] ?? 'none'} onValueChange={(v) => setLevel(r, m.key, v as AccessLevel)}>
-                          <SelectTrigger aria-label={`${r.name}, ${m.name} access`} className="w-full min-w-0 max-md:gap-1 max-md:px-2! md:h-8 md:w-32" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
+                          <SelectTrigger aria-label={`${r.name}, ${m.name} access`} density="compact" inset="compact" className="w-full min-w-0 md:w-32" data-testid={`select-perm-${r.key}-${m.key}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}</SelectContent>
                         </Select>
                       )}

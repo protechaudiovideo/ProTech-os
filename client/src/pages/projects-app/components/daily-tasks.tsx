@@ -26,7 +26,6 @@ interface Props {
   editing: boolean;
 }
 
-const icon = "grid place-items-center shrink-0 size-9 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 function reorder<T extends Step>(items: T[], from: string, to: string, update: (items: T[]) => void) {
   const a = items.findIndex(i => i.id === from);
@@ -86,9 +85,9 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
         isDragging && "z-20 shadow-lg ring-2 ring-emerald-500")}>
       <div className="relative overflow-hidden rounded-[inherit]">
         {showDelete && (
-          <button type="button" aria-label={`Delete ${item.text}`} data-testid={`daily-delete-${item.id}`}
-            className="absolute right-0 inset-y-0 w-20 bg-red-600 text-white font-medium text-sm"
-            onClick={() => { reveal(false); onDelete(); }}>Delete</button>
+          <Button surface="swipe-delete" type="button" aria-label={`Delete ${item.text}`} data-testid={`daily-delete-${item.id}`}
+            className="absolute right-0 inset-y-0"
+            onClick={() => { reveal(false); onDelete(); }}>Delete</Button>
         )}
         <div className={cn("flex items-center bg-card py-1 text-sm touch-pan-y motion-safe:transition-transform",
           showDelete && "-translate-x-20", !canEdit && "pl-1")}
@@ -117,33 +116,33 @@ function Row({ item, number, canEdit, onHold, editing, checked, partial, onCheck
             suppress.current = false;
           }}>
           {canEdit && (
-            <button type="button" ref={setActivatorNodeRef} data-grip="" data-testid={`daily-grip-${item.id}`}
-              className={cn(icon, "w-7 cursor-grab select-none active:cursor-grabbing")}
+            <Button surface="drag-handle" type="button" ref={setActivatorNodeRef} data-grip="" data-testid={`daily-grip-${item.id}`}
               {...attributes} {...listeners} aria-label={`Reorder ${item.text}`} title="Hold and drag to reorder">
               <GripVertical size={16}/>
-            </button>
+            </Button>
           )}
           <label className="grid h-10 w-9 shrink-0 place-items-center">
             <Checkbox aria-label={item.text} checked={partial ? "indeterminate" : checked}
               data-testid={`daily-check-${item.id}`} disabled={!canEdit || onHold} onCheckedChange={onCheck}
-              className={task ? "size-6" : "size-5"} />
+              density="prominent" />
           </label>
           {task && <span className="hidden sm:block mr-2 text-xs font-mono text-muted-foreground">{number}</span>}
-          <Button surface="item" type="button" className={cn("py-2 px-1 [overflow-wrap:anywhere] whitespace-pre-wrap",
-            task && "font-semibold", checked && "text-muted-foreground line-through")}
+          <Button surface="item" type="button" className="py-2 px-1 [overflow-wrap:anywhere] whitespace-pre-wrap"
             aria-expanded={onExpand ? expanded : undefined}
-            onClick={editing && canEdit ? onEdit : onExpand ?? onNotes}>{item.text}</Button>
+            onClick={editing && canEdit ? onEdit : onExpand ?? onNotes}>
+            <span className={cn(task && "font-semibold", checked && "text-muted-foreground line-through")}>{item.text}</span>
+          </Button>
           {task && item.steps.length > 0 && (
             <span className="px-1 font-mono text-xs text-muted-foreground">
               {item.steps.filter(s => s.done).length}/{item.steps.length}
             </span>
           )}
-          {onExpand && <button type="button" aria-expanded={expanded} aria-label={`Show steps for ${item.text}`}
-            className={cn(icon, "w-7")} onClick={onExpand}><ChevronDown size={16} className={expanded ? "" : "-rotate-90"}/></button>}
-          <Button type="button" variant="ghost" size="icon" className={cn("relative mr-1 shrink-0", comments ? "text-emerald-700 dark:text-emerald-400" : "text-muted-foreground")}
+          {onExpand && <Button variant="ghost" size="sm" iconOnly="always" tone="muted" type="button" aria-expanded={expanded} aria-label={`Show steps for ${item.text}`}
+            onClick={onExpand}><ChevronDown size={16} className={expanded ? "" : "-rotate-90"}/></Button>}
+          <Button type="button" variant="ghost" size="icon" tone={comments ? "brand" : "muted"} className="relative mr-1 shrink-0"
             aria-label={`Notes for ${item.text}`} data-testid={`daily-notes-${item.id}`} onClick={onNotes}>
             <MessageSquare size={17}/>
-            {!!comments && <span className="absolute top-0 right-0 rounded-full bg-emerald-700 text-white text-[10px] px-1">{comments}</span>}
+            {!!comments && <span className="absolute top-0 right-0 rounded-full bg-brand-soft text-brand-ink text-label px-1">{comments}</span>}
           </Button>
         </div>
       </div>

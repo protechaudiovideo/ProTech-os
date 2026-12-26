@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Bot, CheckCircle2, Clipboard, FileText, HelpCircle, RefreshCw, Sparkles } from 'lucide-react';
@@ -220,7 +221,7 @@ function AnalysisReview({ t, analysis }: { t: Detail; analysis: TranscriptAnalys
         </Banner>
       )}
       <details open>
-        <summary className="an-summary">Requirements ({analysis.requirements.length})</summary>
+        <DisclosureSummary className="font-semibold">Requirements ({analysis.requirements.length})</DisclosureSummary>
         <ul className="an-reqs">
           {analysis.requirements.map((r, i) => (
             <li key={i}>
@@ -260,9 +261,9 @@ function AnalysisReview({ t, analysis }: { t: Detail; analysis: TranscriptAnalys
       {(['assumptions', 'exclusions', 'questions'] as const).map((k) =>
         analysis[k].length ? (
           <details key={k}>
-            <summary className="an-summary">
+            <DisclosureSummary className="font-semibold">
               {k === 'questions' ? 'Open questions' : k[0].toUpperCase() + k.slice(1)} ({analysis[k].length})
-            </summary>
+            </DisclosureSummary>
             <ul className="an-list small">
               {analysis[k].map((x, i) => (
                 <li key={i}>{x}</li>
@@ -358,7 +359,7 @@ function AgentHandoff({ t }: { t: Detail }) {
       </div>
       <div className="card-body stack">
         <p className="xs muted">Paste this into Claude Code, Codex or another agent connected to the ProTech OS MCP server. It prepares a draft only; you review everything here.</p>
-        <details><summary style={{cursor:"pointer",paddingBlock:10}}>Review task text</summary><pre className="agent-task">{text}</pre></details>
+        <details><DisclosureSummary>Review task text</DisclosureSummary><pre className="agent-task">{text}</pre></details>
         {t.segments.length === 0 && <EmptyState title="No passages" />}
       </div>
     </section>

@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button';
+import { Table } from '@/components/ui/table';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { moveRadioChoice } from '@/components/ui/radio-group';
 import { feeRows } from '@shared/proposals/project-fees';
@@ -409,7 +410,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
 
       {/* ------------------------------------------------------------ investment */}
       <Section id="investment" title="Project Summary" className="pdoc-keep">
-        <table className="pdoc-table pdoc-totals">
+        <Table layout="embedded" density="inherit" className="pdoc-table pdoc-totals">
           <tbody>
             <SummaryRow name="Equipment" amountCents={t.equipmentCents - t.allowanceCents} />
             <SummaryRow name="Installation & labor" amountCents={t.laborCents} />
@@ -460,7 +461,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
               <td data-testid="text-total">{formatCents(t.totalCents)}</td>
             </tr>
           </tbody>
-        </table>
+        </Table>
         {priceStatus}
       </Section>
 
@@ -497,7 +498,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
         <Section id="payments" eyebrow="Payments" title={payment.title}>
           {payment.body && <RichText text={payment.body} />}
           {hasSchedule && (
-            <table data-testid="list-schedule" className="pdoc-table pdoc-schedule pdoc-keep">
+            <Table layout="embedded" density="inherit" data-testid="list-schedule" className="pdoc-table pdoc-schedule pdoc-keep">
               <thead>
                 <tr>
                   <th scope="col">Milestone</th>
@@ -527,7 +528,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
                   <td className="r">{formatCents(scheduleTotal)}</td>
                 </tr>
               </tfoot>
-            </table>
+            </Table>
           )}
           {paymentSlot && <div className="pdoc-payment-slot">{paymentSlot}</div>}
         </Section>

@@ -108,7 +108,6 @@ export function QuoteViewMenu({
                 ))}
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  className="justify-center font-semibold text-primary"
                   onSelect={() => patch({ columns: allowedColumns(showCosts).filter((c) => pending.includes(c)) })}
                 >
                   Apply

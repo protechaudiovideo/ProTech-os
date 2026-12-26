@@ -343,7 +343,7 @@ export function OrderDetailPage({ id }: { id: string }) {
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild><Button size="sm" variant="outline">Order actions</Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem tone="destructive" className="min-h-10" data-testid="button-cancel-order" onSelect={async () => {
+                      <DropdownMenuItem tone="destructive" data-testid="button-cancel-order" onSelect={async () => {
                         if (!window.confirm("Cancel this order and put its items back on To order?")) return;
                         const ok = await act(() => post(`/api/purchasing/orders/${o.id}/cancel`, {}), 'Cancelled: the items are back on To order'); if (ok) navigate('/purchasing/orders');
                       }}>Cancel order</DropdownMenuItem>

@@ -1,3 +1,4 @@
+import { groupedRows } from '@/components/ui/collection-styles';
 import { FieldStack } from '@/components/ui/field-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LoadError } from '@/components/load-error';
@@ -204,7 +205,7 @@ export function UsersPage() {
                           <DropdownMenuItem onSelect={() => { if (confirm("Unlink Google sign-in for " + u.name + "?")) void post(`/api/admin/users/${u.id}/google-unlink`).then(refresh, fail); }}>Unlink Google account</DropdownMenuItem>
                         )}
                         {u.id !== me?.id && (
-                          <DropdownMenuItem className={u.isActive ? "text-destructive" : undefined} onSelect={() => { if (confirm((u.isActive ? "Deactivate " : "Reactivate ") + u.name + "?")) update.mutate({ id: u.id, isActive: !u.isActive }); }}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
+                          <DropdownMenuItem tone={u.isActive ? "destructive" : undefined} onSelect={() => { if (confirm((u.isActive ? "Deactivate " : "Reactivate ") + u.name + "?")) update.mutate({ id: u.id, isActive: !u.isActive }); }}>{u.isActive ? 'Deactivate' : 'Reactivate'}</DropdownMenuItem>
                         )}
                       </DropdownMenuContent>
                     </DropdownMenu>
@@ -269,7 +270,7 @@ function InviteDialog({ onClose, roles, googleEnabled, onInvited }: {
             <fieldset className="space-y-1.5">
               <legend className="text-sm font-medium">Sign-in method</legend>
               <RadioGroup aria-label="Sign-in method" value={authMethod} onValueChange={value => setAuthMethod(value as AuthMethod)}
-                className="gap-0 divide-y divide-line rounded-lg border border-line">
+                className={groupedRows + " gap-0"}>
                 <Label htmlFor="inv-google" className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2">
                   <RadioGroupItem value="google" id="inv-google" data-testid="invite-google" disabled={!googleEnabled} />
                   <span>Google<span className="mt-1 block text-xs font-normal text-ink-muted">{googleEnabled ? 'Use the Google account matching this email.' : 'Google sign-in is unavailable.'}</span></span>
@@ -345,7 +346,7 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
   }
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent viewport="small" className="overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Custom access for {user.name}</DialogTitle>
           <DialogDescription>“Same as role” follows the {role?.name ?? 'role'} settings. Anything else overrides it for this person only.</DialogDescription>

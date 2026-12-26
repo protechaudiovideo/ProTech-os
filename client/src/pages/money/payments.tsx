@@ -26,7 +26,7 @@ import { PAYMENT_METHOD_LABELS, PAYMENT_METHODS, PAYMENT_STATUS_LABELS, PAYMENT_
 import { NotFoundPage } from '../main';
 import { PaymentChip, type PaymentRow } from './billing';
 import { Chip, longDay, shortDay, useAct, useSeesFinances, usd } from './common';
-import { FilterBar, pill, rowLink, rows, Section, StatLine } from '../clean-kit';
+import { FilterBar, pill, rows, Section, StatLine } from '../clean-kit';
 
 interface List { rows: PaymentRow[]; totals: { count: number; grossCents: number; feeCents: number; refundedCents: number; netCents: number; pendingCents: number }; permissions: { admin: boolean; office: boolean } }
 interface StripeState { mode: 'off' | 'test' | 'live'; ready: boolean; fake: boolean; liveKeys: boolean; livePayments: boolean; outboundEnabled: boolean; webhookConfigured: boolean; issues: string[]; label: string }
@@ -102,7 +102,7 @@ function Payments() {
               </div>
               <div className={`${rows} sm:hidden`} data-testid="list-payments-phone">
                 {data.rows.map((p) => (
-                  <Button surface="row" key={p.id} type="button" className={`${rowLink} py-2.5`} onClick={() => setOpen(p.id)} data-testid={`card-payment-${p.id}`}>
+                  <Button surface="directory-row" key={p.id} type="button" className="justify-between" onClick={() => setOpen(p.id)} data-testid={`card-payment-${p.id}`}>
                     <span className="min-w-0"><span className="block font-medium">{p.customerName ?? '—'}</span><span className="block text-xs text-muted-foreground">{shortDay(p.receivedAt)} · {p.methodDetail ?? p.methodLabel}{p.invoiceNumber ? ` · ${p.invoiceNumber}` : ''}</span></span>
                     <span className="flex shrink-0 flex-col items-end gap-0.5"><span className="tabular-nums">{usd(p.amountCents)}</span><PaymentChip p={p} /></span>
                   </Button>
@@ -136,7 +136,7 @@ function PaymentDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const refundable = !!p && ['succeeded', 'partially_refunded'].includes(p.status) && !p.voided;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] max-w-lg overflow-y-auto">
+      <DialogContent viewport="small">
         <DialogHeader>
           <DialogTitle>{p ? `${usd(p.amountCents)} · ${p.customerName ?? 'Payment'}` : 'Payment'}</DialogTitle>
           <DialogDescription>{p ? `${longDay(p.receivedAt)} · ${p.methodDetail ?? p.methodLabel}` : error ? 'Payment details unavailable.' : 'Loading…'}</DialogDescription>

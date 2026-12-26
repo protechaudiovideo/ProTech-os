@@ -9,8 +9,7 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <Button type="button" variant="outline" size="row" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions"
-          iconOnly="always" className="[&_svg]:size-[22px]">
+        <Button type="button" surface="camera-tool" disabled={disabled} data-testid="camera-access" aria-label="Camera and microphone permissions">
           <Settings2 />
         </Button>
       </Dialog.Trigger>
@@ -22,7 +21,7 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">Camera &amp; microphone</Dialog.Title>
             <Dialog.Close asChild>
-              <Button type="button" variant="outline" size="icon" className="dark shrink-0" aria-label="Close permissions"><X /></Button>
+              <Button type="button" surface="media-tool" aria-label="Close permissions"><X /></Button>
             </Dialog.Close>
           </div>
           <Dialog.Description className="mt-2 text-sm leading-5 text-white/75">

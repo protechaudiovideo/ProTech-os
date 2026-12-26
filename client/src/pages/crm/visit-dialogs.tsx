@@ -114,7 +114,7 @@ function Editor({
 }) {
   return (
     <Dialog open onOpenChange={(open) => !open && !busy && close()}>
-      <DialogContent className="max-h-[90dvh] grid-cols-[minmax(0,1fr)] overflow-y-auto [overflow-wrap:anywhere]">
+      <DialogContent viewport="dynamic" className="grid-cols-[minmax(0,1fr)] overflow-y-auto [overflow-wrap:anywhere]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

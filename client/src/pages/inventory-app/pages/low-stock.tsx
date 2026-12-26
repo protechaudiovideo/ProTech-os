@@ -184,9 +184,10 @@ export default function LowStockPage() {
           <PageTools action={
             <Button
               variant={isMobile ? "ghost" : "outline"}
-              size="sm"
+              size={isMobile ? "row" : "sm"}
+              iconOnly={isMobile ? "always" : undefined}
+              tone={isMobile ? "muted" : undefined}
               aria-label="Refresh low stock"
-              className={cn(isMobile && "size-11 p-0 text-muted-foreground")}
               onClick={handleRefresh}
               disabled={isRefetching}
               data-testid="button-refresh-stock"
@@ -385,37 +386,20 @@ export default function LowStockPage() {
                                           {item.category}
                                         </Badge>
                                         {item.category === "consumable" && item.consumableStatus && (
-                                          <Badge 
-                                            variant="outline" 
-                                            className={cn(
-                                              "text-xs capitalize",
-                                              item.consumableStatus === "empty" && "border-red-500 text-red-500",
-                                              item.consumableStatus === "low" && "border-orange-500 text-orange-500"
-                                            )}
-                                          >
+                                          <StatusBadge dot={false} className="capitalize"
+                                            tone={item.consumableStatus === "empty" ? "danger" : item.consumableStatus === "low" ? "warn" : "neutral"}>
                                             {item.consumableStatus}
-                                          </Badge>
+                                          </StatusBadge>
                                         )}
                                         {(item.category === "device" || item.category === "equipment") && (
-                                          <Badge 
-                                            variant="outline" 
-                                            className="border-red-500 text-red-500"
-                                          >
+                                          <StatusBadge dot={false} tone="danger">
                                             Qty: {item.quantity}
-                                          </Badge>
+                                          </StatusBadge>
                                         )}
                                         {item.category === "wire" && item.wireLengthFt !== null && (
-                                          <Badge 
-                                            variant="outline" 
-                                            className={cn(
-                                              "text-xs",
-                                              parseFloat(item.wireLengthFt) === 0 
-                                                ? "border-red-500 text-red-500" 
-                                                : "border-blue-500 text-blue-500"
-                                            )}
-                                          >
+                                          <StatusBadge dot={false} tone={parseFloat(item.wireLengthFt) === 0 ? "danger" : "info"}>
                                             {Math.round(parseFloat(item.wireLengthFt))}ft / {item.lowStockLengthFt ? `${Math.round(parseFloat(item.lowStockLengthFt))}ft` : "?"}
-                                          </Badge>
+                                          </StatusBadge>
                                         )}
                                       </div>
                                     </div>
@@ -446,7 +430,7 @@ export default function LowStockPage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  iconOnly="always" tone="muted" className="hover:text-foreground"
+                                  iconOnly="always" tone="muted"
                                   onClick={(e) => {
                                     e.preventDefault();
                                     e.stopPropagation();

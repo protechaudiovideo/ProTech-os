@@ -61,7 +61,7 @@ export default function DevicesPage() {
         }
         action={canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
       />
-      <Card className="overflow-hidden rounded-xl border-line shadow-card">
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           <Table>
             <TableHeader>
@@ -103,10 +103,10 @@ export default function DevicesPage() {
                           <Button size="lg" variant="ghost" iconOnly="always" aria-label={`Actions for ${deviceName(d)}`} data-testid={`button-device-menu-${d.id}`}><MoreHorizontal /></Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem className="min-h-10" onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><EditIcon /> Edit device</DropdownMenuItem>
+                          <DropdownMenuItem onSelect={() => setEditing(d)} data-testid={`button-edit-${d.id}`}><EditIcon /> Edit device</DropdownMenuItem>
                           {canManage && <>
                             <DropdownMenuSeparator />
-                            <DropdownMenuItem tone="destructive" className="min-h-10" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>
+                            <DropdownMenuItem tone="destructive" onSelect={() => setRemoving(d)}><Archive /> Remove from library</DropdownMenuItem>
                           </>}
                         </DropdownMenuContent>
                       </DropdownMenu>
@@ -191,7 +191,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+      <DialogContent viewport="dynamic" className="max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{device ? 'Edit device' : 'Add a device'}</DialogTitle>
           <DialogDescription>Brand, model, category and size. Leave a number empty if you don’t know it yet.</DialogDescription>
@@ -223,7 +223,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
             {field('watts', 'Power', 'W')}
             {field('weightLb', 'Weight', 'lb')}
           </div>
-          <Button type="button" variant="link" size="inline" onClick={() => setMore((m) => !m)} className="flex min-h-11" aria-expanded={more} data-testid="button-device-more">
+          <Button type="button" variant="link" size="lg" inset="flush" onClick={() => setMore((m) => !m)} className="flex" aria-expanded={more} data-testid="button-device-more">
             <ChevronDown className={cn('size-4 transition-transform', more && 'rotate-180')} /> Additional specifications
           </Button>
           {more && (

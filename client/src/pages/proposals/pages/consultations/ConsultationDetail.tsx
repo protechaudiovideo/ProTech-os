@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { ClientResult, ClientResults } from '@/components/ds/client-result';
 import { PendingProducts } from '../../components/quote/PendingProducts';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
@@ -95,7 +96,7 @@ export default function ConsultationDetail() {
                 {c.openQuestionList.slice(0,5).map((x) => <li key={x}>{x}</li>)}
               </ul>
               {c.openQuestionList.length>5 && <details className="cns-runs small">
-                <summary>Show {c.openQuestionList.length-5} more review items</summary>
+                <DisclosureSummary density="inline">Show {c.openQuestionList.length-5} more review items</DisclosureSummary>
                 <ul className="cns-questions">{c.openQuestionList.slice(5).map(x=><li key={x}>{x}</li>)}</ul>
               </details>}
               {canDraft && <div><Button size="s" disabled={working} onClick={()=>setRedrafting(true)}>Add answers and revise</Button></div>}
@@ -269,7 +270,7 @@ function DraftCard({ c, onRedraft, busy }: { c: Detail; onRedraft: () => void; b
 function RunsCard({ runs }: { runs: Detail['runs'] }) {
   return (
     <details className="card card-pad cns-runs">
-      <summary className="small">Runs ({runs.length}): time and estimated cost</summary>
+      <DisclosureSummary density="inline" className="small">Runs ({runs.length}): time and estimated cost</DisclosureSummary>
       <ul className="stack xs">
         {runs.map((r) => (
           <li key={r.id}>

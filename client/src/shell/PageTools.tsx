@@ -32,13 +32,15 @@ export function PageRow() {
   );
 }
 
-export function PageTools({ search, action, secondaryAction, filters, more }: {
+export function PageTools({ search, searchWidth, action, secondaryAction, filters, more }: {
+  /** Reserve space for a longer hint or inline filter on tablet and desktop. */
+  searchWidth?: 'wide';
   search?: ReactNode; action?: ReactNode; secondaryAction?: ReactNode; filters?: ReactNode; more?: ReactNode;
 }) {
   const slots = useContext(PageSlots);
   const content = <>
     {search ? (
-      <div className="pilot-dock">
+      <div className="pilot-dock" data-search-width={searchWidth}>
         <SearchSurface>{search}</SearchSurface>
         {action && <div className="pilot-action">{action}</div>}
       </div>

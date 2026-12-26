@@ -119,7 +119,7 @@ export default function SignPage() {
         </div>
         <div className="mb-2 flex items-center justify-end gap-2" role="group" aria-label="Document zoom">
           <Button size="row" variant="outline" iconOnly="always" aria-label="Zoom out" disabled={zoom <= 100} onClick={() => setZoom(zoom - 50)}>−</Button>
-          <Button type="button" variant="ghost" className="w-16 px-0 tabular-nums" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</Button>
+          <Button type="button" variant="ghost" inset="flush" className="w-16 tabular-nums" aria-label="Fit to width" onClick={() => setZoom(100)}>{zoom}%</Button>
           <Button size="row" variant="outline" iconOnly="always" aria-label="Zoom in" disabled={zoom >= 250} onClick={() => setZoom(zoom + 50)}>+</Button>
         </div>
         <div className="overflow-x-auto">
@@ -148,7 +148,7 @@ export default function SignPage() {
         <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <span className="font-medium" aria-live="polite" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
-            {missing.length > 0 && <Button type="button" variant="link" size="inline" className="min-h-11" onClick={jumpToNext} data-testid="button-next-field">Go to next field</Button>}
+            {missing.length > 0 && <Button type="button" variant="link" size="row" inset="flush" onClick={jumpToNext} data-testid="button-next-field">Go to next field</Button>}
           </div>
           {missing[0] && (missing[0].type === "signature" || missing[0].type === "initials") && (
             <Button size="row" className="w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>

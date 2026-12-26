@@ -22,7 +22,7 @@ import { PageHeader as SharedPageHeader } from '@/components/ds/page-header';
 import { useTabStrip } from '@/components/page-chrome';
 import { Segmented as KitSegmented } from '@/components/ds/segmented';
 import { Tabs as KitTabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Button as KitButton } from '@/components/ui/button';
+import { Button as KitButton, type ButtonProps as KitButtonProps } from '@/components/ui/button';
 import { Input as KitInput, type InputProps } from '@/components/ui/input';
 import { Textarea as KitTextarea } from '@/components/ui/textarea';
 import { FieldStack } from '@/components/ui/field-stack';
@@ -38,7 +38,7 @@ export { useToast, ToastProvider } from './Toast';
 // Buttons
 // ---------------------------------------------------------------------------
 type BtnVariant = 'default' | 'primary' | 'ghost' | 'danger' | 'signal' | 'link';
-export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, Pick<KitButtonProps, 'inset' | 'tone' | 'surface'> {
   variant?: BtnVariant;
   size?: 's' | 'm' | 'l';
   icon?: ReactNode;
@@ -56,7 +56,7 @@ export function ButtonLink({ children, variant = 'default', size = 'm' }: {
   variant?: BtnVariant;
   size?: ButtonProps['size'];
 }) {
-  return <KitButton asChild variant={KIT_VARIANT[variant]} size={KIT_SIZE[size]}>{children}</KitButton>;
+  return <KitButton asChild variant={KIT_VARIANT[variant]} size={variant === 'link' ? 'inline' : KIT_SIZE[size]}>{children}</KitButton>;
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -68,9 +68,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type}
       variant={KIT_VARIANT[variant]}
-      size={iconOnly && size !== 's' ? 'icon' : KIT_SIZE[size]}
+      size={variant === 'link' ? 'inline' : iconOnly && size !== 's' ? 'icon' : KIT_SIZE[size]}
       iconOnly={iconOnly ? 'always' : undefined}
-      className={cn( variant === 'link' && 'min-h-0 p-0 underline', className)}
+      className={cn(variant === 'link' && 'underline', className)}
       disabled={disabled || pending}
       aria-busy={pending || undefined}
       {...rest}
@@ -126,7 +126,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps & { sizeVariant?: '
   { className = '', sizeVariant = 'm', ...rest },
   ref,
 ) {
-  return <KitInput ref={ref} density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('input min-w-0', sizeVariant === 's' && 'input-s px-2.5 py-0.5', className)} {...rest} />;
+  return <KitInput ref={ref} density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('input', className)} {...rest} />;
 });
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement>>(function Textarea({ className = '', ...rest }, ref) {
@@ -140,7 +140,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
   return (
     <ChoiceField
       ref={ref}
-      density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('select input w-full', sizeVariant === 's' && 'input-s', className)}
+      density={sizeVariant === 's' ? 'compact' : 'standard'} className={cn('select input w-full', className)}
       {...rest}
     >
       {children}
@@ -290,7 +290,7 @@ export function Menu({ trigger, items, align = 'end' }: { trigger: ReactNode; it
         {items.map((it, i) => (
           <Fragment key={i}>
             {it.separatorBefore && <DropdownMenuSeparator />}
-            <DropdownMenuItem className="max-md:min-h-11" disabled={it.disabled} onSelect={it.onSelect}>
+            <DropdownMenuItem disabled={it.disabled} onSelect={it.onSelect}>
               {it.icon}
               {it.label}
             </DropdownMenuItem>
@@ -439,7 +439,8 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
             id={`tab-${t.id}`}
             aria-controls={`panel-${t.id}`}
             data-tap="inline"
-            className="tab min-h-8 flex-auto gap-1.5 px-2.5 max-sm:px-1.5 focus-visible:ring-offset-0"
+            density="compact"
+            className="tab flex-auto"
           >
             {t.label}
           </TabsTrigger>
@@ -456,17 +457,9 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
       aria-label={label}
       value={value}
       onChange={onChange}
-      size="compact"
+      size={options.some(o => o.count != null) ? 'counted' : 'compact'}
       className={className}
-      options={options.map(o => ({
-        value: o.id,
-        label: o.count == null ? o.label : (
-          <span className="seg-summary">
-            {o.label}
-            <span className="seg-count">{o.count}</span>
-          </span>
-        ),
-      }))}
+      options={options.map(({ id, label, count }) => ({ value: id, label, count }))}
     />
   );
 }

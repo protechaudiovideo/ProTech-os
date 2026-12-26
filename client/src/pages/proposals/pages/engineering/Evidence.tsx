@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { ExternalLink } from 'lucide-react';
 import type { EngineeringReview, EngineeringSource, Evidence, FindingStatus } from '@shared/engineering';
 import { Badge } from '../../components/ui';
@@ -34,7 +35,7 @@ function SourceTitle({ title, url }: { title: string; url?: string }) {
 export function Source({ source }: { source: EngineeringSource }) {
   return (
     <details className="eng-source">
-      <summary>{source.title}{source.leadOnly && <span className="muted"> · Unconfirmed</span>}</summary>
+      <DisclosureSummary density="row">{source.title}{source.leadOnly && <span className="muted"> · Unconfirmed</span>}</DisclosureSummary>
       <div className="xs muted">{[source.speaker, source.date, source.timestamp].filter(Boolean).join(' · ')}</div>
       {source.text && <p className="prewrap">{source.text}</p>}
       {source.url && <SourceTitle url={source.url} title="Open source" />}

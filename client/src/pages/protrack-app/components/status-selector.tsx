@@ -7,7 +7,8 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getStatusLabel, StatusBadge } from "@/pages/protrack-app/components/status-badge";
+import { StatusBadge } from "@/components/ds/status-badge";
+import { getStatusLabel, getStatusTone } from "@/pages/protrack-app/components/status-badge";
 import type { PackageStatus } from "@shared/schema/protrack";
 
 const ALL_STATUSES: PackageStatus[] = ['pending', 'in_transit', 'out_for_delivery', 'delivered', 'picked_up', 'processed', 'exception'];
@@ -35,7 +36,7 @@ export function StatusSelector({ packageName, currentStatus, onStatusChange, dis
           onTouchStart={(e) => e.stopPropagation()}
           onPointerDown={(e) => e.stopPropagation()}
         >
-          <StatusBadge status={currentStatus} size="sm" className={badgeClassName} />
+          <StatusBadge tone={getStatusTone(currentStatus)} className={badgeClassName}>{getStatusLabel(currentStatus)}</StatusBadge>
           <ChevronDown aria-hidden className="h-3 w-3 opacity-50 flex-shrink-0" />
         </Button>
       </DropdownMenuTrigger>
@@ -55,7 +56,7 @@ export function StatusSelector({ packageName, currentStatus, onStatusChange, dis
               onSelect={() => onStatusChange(status)}
               data-testid={`option-status-${status}`}
             >
-              <StatusBadge status={status} size="sm" />
+              <StatusBadge tone={getStatusTone(status)}>{getStatusLabel(status)}</StatusBadge>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

@@ -126,7 +126,7 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
           placeholder={label}
           onChange={event => onChange(event.target.value)}
           autoFocus
-          className="pr-9"
+          trailingIconInset
           data-testid={field === "name" ? "input-package-name" : `input-${field}-number`}
         />
         {value && (
@@ -134,7 +134,7 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute right-0 top-0 text-muted-foreground"
+            tone="muted" className="absolute right-0 top-0"
             aria-label={`Clear ${label}`}
             onMouseDown={event => event.preventDefault()}
             onClick={() => {
@@ -681,7 +681,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                       <EditIcon className="text-muted-foreground" />
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="w-auto p-0" align="start">
+                  <PopoverContent inset="none" className="w-auto" align="start">
                     <Calendar
                       mode="single"
                       today={today}
@@ -726,7 +726,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   }}
                   disabled={updateLocationMutation.isPending}
                 >
-                  <SelectTrigger aria-label="Storage location" className="h-8 w-40 min-w-0" data-testid="select-storage-location">
+                  <SelectTrigger aria-label="Storage location" density="compact" className="w-40 min-w-0" data-testid="select-storage-location">
                     <span>{getLocationLabel(pkg.processedLocation)}</span>
                   </SelectTrigger>
                   <SelectContent>
@@ -842,7 +842,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                     type="button"
                     variant="ghost"
                     size="sm"
-                    className="px-1 text-primary"
+                    inset="tight" className="text-primary"
                     onClick={() => setShowAllEvents(current => !current)}
                     aria-expanded={showAllEvents}
                     data-testid="button-toggle-tracking-history"
@@ -860,7 +860,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           </div>
           <Button type="button" variant="ghost" size="sm" disabled={returnMutation.isPending}
             onClick={() => returnMutation.mutate(!pkg.isReturn)} data-testid="button-toggle-return"
-            tone="muted" className="mt-1 gap-1.5 px-1">
+            tone="muted" inset="tight" className="mt-1 gap-1.5">
             <Undo2 /> {pkg.isReturn ? "Move back to Packages" : "This is a return"}
           </Button>
         </section>
@@ -896,7 +896,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
           <Button type="button" variant="ghost" size="row" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
             data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
             onClick={() => setActionsOpen(true)}
-            iconOnly="always" className="bg-surface border border-line text-destructive shadow-md hover:bg-destructive/10 hover:text-destructive">
+            iconOnly="always" tone="destructive" className="bg-surface border border-line shadow-md hover:bg-destructive/10">
             <Trash2 className="size-[18px]" />
           </Button>
         </div>
@@ -993,7 +993,7 @@ export function PackageDetail({ pkg, open, onOpenChange }: PackageDetailProps) {
   if (!mobile) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[92dvh] max-w-lg flex-col gap-2 overflow-hidden p-5" data-glass-off
+        <DialogContent className="flex max-h-[92dvh] max-w-lg flex-col gap-2 overflow-hidden" data-glass-off
           onEscapeKeyDown={keepDetailWhileEditing} onOpenAutoFocus={event => event.preventDefault()} aria-describedby={undefined}>
           <DialogHeader className="sr-only"><DialogTitle>Package details</DialogTitle></DialogHeader>
           {content}

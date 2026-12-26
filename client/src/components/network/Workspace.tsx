@@ -267,7 +267,8 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                     Unassigned ({unassigned.length})
                   </h3>
                   {unassigned.map((n) => (
-                    <button
+                    <Button
+                      surface="row"
                       key={n.id}
                       type="button"
                       className="np-pick"
@@ -276,7 +277,7 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                     >
                       {name(n)}
                       <ChevronRight size={14} />
-                    </button>
+                    </Button>
                   ))}
                 </>
               )}
@@ -286,9 +287,16 @@ export default function Workspace({ initial, proposalId, projectId, onBusy }: Pr
                   {nodes
                     .filter((n) => n.dark)
                     .map((n) => (
-                      <button className="np-pick" type="button" key={n.id} onClick={() => select(n)}>
+                      <Button
+                        surface="row"
+                        className="np-pick"
+                        type="button"
+                        key={n.id}
+                        aria-pressed={n === current}
+                        onClick={() => select(n)}
+                      >
                         {name(n)}
-                      </button>
+                      </Button>
                     ))}
                 </details>
               )}
@@ -523,7 +531,13 @@ function Topology({ nodes, result, current, select }: PlanView) {
     const Icon = branch ? Server : CircleDot;
     return (
       <div className="np-branch" key={node.id}>
-        <button className="np-node" type="button" aria-pressed={current === node} onClick={() => select(node)}>
+        <Button
+          surface="line"
+          className="np-node"
+          type="button"
+          aria-pressed={current === node}
+          onClick={() => select(node)}
+        >
           <span className="np-node-title">
             {edge?.port ? <b className="np-port">P{edge.port}</b> : <Icon size={16} />}
             <span>
@@ -579,7 +593,7 @@ function Topology({ nodes, result, current, select }: PlanView) {
               )}
             </>
           )}
-        </button>
+        </Button>
         {children.length > 0 && depth < 35 && (
           <div className={depth < 3 ? 'np-down' : ''}>{children.map((n) => build(n, depth + 1))}</div>
         )}
@@ -603,7 +617,8 @@ function Checks({ nodes, result, select }: PlanView) {
         result.issues.map((i, j) => {
           const n = nodes.find((n) => n.id === i.node);
           return (
-            <button
+            <Button
+              surface="row"
               type="button"
               className={'np-issue np-' + i.level}
               key={j}
@@ -615,7 +630,7 @@ function Checks({ nodes, result, select }: PlanView) {
                 {i.message}
               </span>
               {n && <ChevronRight size={15} />}
-            </button>
+            </Button>
           );
         })
       ) : (
@@ -625,35 +640,20 @@ function Checks({ nodes, result, select }: PlanView) {
   );
 }
 
-function PortSelect({
-  label,
-  hardware,
-  value,
-  onChange,
-  upstream,
-}: {
-  label: string;
-  hardware: NetworkHardware;
-  value?: number;
-  onChange: (v?: number) => void;
-  upstream?: boolean;
-}) {
+function portOptions(hardware: NetworkHardware, value?: number, upstream = false) {
   const ports = hardware.ports?.filter((p) => (upstream ? !hardware.ports?.some((q) => q.input) || p.input : !p.input));
   return (
-    <label className={fieldLabelClass}>
-      {label}
-      <ChoiceField value={value ?? ''} onChange={(e) => onChange(Number(e.target.value) || undefined)}>
-        <option value="">Automatic</option>
-        {value && !ports?.some((p) => p.number === value) && <option value={value}>{value} · unavailable</option>}
-        {ports?.map((p) => (
-          <option key={p.number} value={p.number}>
-            {p.number} · {p.media === 'copper' ? '' : p.media + ' · '}
-            {rate(Math.max(...p.rates))}
-            {p.poe !== 'none' ? ' · ' + p.poe : ''}
-          </option>
-        ))}
-      </ChoiceField>
-    </label>
+    <>
+      <option value="">Automatic</option>
+      {value && !ports?.some((p) => p.number === value) && <option value={value}>{value} · unavailable</option>}
+      {ports?.map((p) => (
+        <option key={p.number} value={p.number}>
+          {p.number} · {p.media === 'copper' ? '' : p.media + ' · '}
+          {rate(Math.max(...p.rates))}
+          {p.poe !== 'none' ? ' · ' + p.poe : ''}
+        </option>
+      ))}
+    </>
   );
 }
 function Inspector({
@@ -752,21 +752,26 @@ function Inspector({
                   </ChoiceField>
                 </label>
                 {source && (
-                  <PortSelect
-                    label="Parent port"
-                    hardware={source}
-                    value={n.port}
-                    onChange={(port) => edit({ port })}
-                  />
+                  <label className={fieldLabelClass}>
+                    Parent port
+                    <ChoiceField
+                      value={n.port ?? ''}
+                      onChange={(e) => edit({ port: Number(e.target.value) || undefined })}
+                    >
+                      {portOptions(source, n.port)}
+                    </ChoiceField>
+                  </label>
                 )}
                 {hardware?.kind === 'switch' && (
-                  <PortSelect
-                    label="Uplink port"
-                    hardware={hardware}
-                    upstream
-                    value={n.uplink}
-                    onChange={(uplink) => edit({ uplink })}
-                  />
+                  <label className={fieldLabelClass}>
+                    Uplink port
+                    <ChoiceField
+                      value={n.uplink ?? ''}
+                      onChange={(e) => edit({ uplink: Number(e.target.value) || undefined })}
+                    >
+                      {portOptions(hardware, n.uplink, true)}
+                    </ChoiceField>
+                  </label>
                 )}
               </>
             )}
@@ -877,7 +882,7 @@ function Inspector({
         )}
       </fieldset>
       {!!branch && (
-        <Button variant="outline" type="button" className="np-wide" onClick={compare}>
+        <Button variant="outline" type="button" className="mt-2 w-full" onClick={compare}>
           <ArrowRightLeft size={14} />
           Compare models
         </Button>
@@ -1020,7 +1025,7 @@ function Wiring(view: PlanView) {
               const child = nodes.find((n) => n.id === l.id);
               return (
                 child && (
-                  <button key={l.id} type="button" onClick={() => select(child)}>
+                  <Button surface="row" key={l.id} type="button" onClick={() => select(child)}>
                     <b>{l.port ? 'Port ' + l.port : 'Unassigned'}</b>
                     <span>
                       {name(child)}
@@ -1029,7 +1034,7 @@ function Wiring(view: PlanView) {
                     </span>
                     <span>{rate(l.speed)}</span>
                     <span>{l.feed === 'none' ? 'Data only' : l.feed + ' · ' + watts(l.watts)}</span>
-                  </button>
+                  </Button>
                 )
               );
             })}

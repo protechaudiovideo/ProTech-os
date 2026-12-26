@@ -28,15 +28,6 @@
   .origin-app h5 {
     font-size: 1.1rem;
   }
-  .origin-app input[type="checkbox"] {
-    width: 14px;
-    height: 14px;
-    cursor: pointer;
-  }
-  .origin-app table {
-    border-collapse: collapse;
-    border-spacing: 0;
-  }
   .origin-app button {
     cursor: pointer;
   }

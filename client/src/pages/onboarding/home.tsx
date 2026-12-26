@@ -115,11 +115,10 @@ export function HomePage() {
               const doneAll = ph.done === ph.total;
               return (
                 <li key={ph.phase}>
-                  <Button surface="row"
+                  <Button surface="directory-row"
                     type="button"
                     onClick={() => setOpen(isOpen ? null : ph.phase)}
                     aria-expanded={isOpen}
-                    className="min-h-11 gap-3 px-4 py-2.5"
                     data-testid={`phase-${ph.phase}`}
                   >
                     <span aria-hidden className={cn('flex w-4 shrink-0 justify-center text-small font-semibold tabular-nums', doneAll ? 'text-ok' : 'text-ink-muted')}>

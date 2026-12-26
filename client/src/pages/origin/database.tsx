@@ -188,12 +188,12 @@ function AdminActions({ editing, deleting, saving, onEdit, onDelete, onConfirmDe
           </Button>
         </>
       ) : editing ? (
-        <Button type="button" variant="ghost" size="sm" iconOnly="always" tone="muted" className="hover:text-destructive"
+        <Button type="button" variant="ghost" size="sm" iconOnly="always" tone="quiet-delete"
           onClick={onDelete} title="Delete" aria-label="Delete" data-testid="button-delete">
           <Trash2 />
         </Button>
       ) : (
-        <Button type="button" variant="ghost" size="sm" iconOnly="always" className="text-primary"
+        <Button type="button" variant="ghost" size="sm" iconOnly="always" tone="brand"
           onClick={onEdit} title="Edit" aria-label="Edit" data-testid="button-edit">
           <EditIcon />
         </Button>

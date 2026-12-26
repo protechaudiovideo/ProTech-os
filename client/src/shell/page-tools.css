@@ -1,3 +1,5 @@
+@reference "tailwindcss/theme.css";
+
 .section-host, .universal-tools { display: contents; }
 .universal-row:has(h1:empty):not(:has(.universal-tools > *, [data-app-back])) { display: none; }
 .universal-heading {
@@ -30,6 +32,12 @@
 .universal-slot .universal-row { padding-block: 6px; flex-wrap: wrap; row-gap: 4px; }
 .universal-row [data-app-back] { flex: none; }
 .universal-row .pilot-search { flex-basis: clamp(160px,20vw,252px); }
+@media (min-width: theme(--breakpoint-md)) {
+  /* Leave a readable query between a leading magnifier and an embedded action. */
+  .universal-row [data-search-width="wide"] > .pilot-search {
+    min-inline-size: min(100%, 16ch + 2 * var(--spacing-control-standard));
+  }
+}
 .universal-row .pilot-filter { flex-wrap: wrap; gap: 4px; }
 .universal-row .page-actions:only-child { margin-left: auto; }
 .universal-row .pilot-search:only-child { max-width: 100%; }

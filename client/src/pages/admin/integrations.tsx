@@ -1,3 +1,4 @@
+import { StatusBadge } from '@/components/ds/status-badge';
 // Google Calendar shares one read-only connection across apps. Other providers use individual switches.
 import { FieldStack } from '@/components/ui/field-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -83,7 +84,7 @@ export function IntegrationsPage() {
     entries.set(item.key, {
       ...services[item.key], key: item.key, name: item.name,
       status: item.status.sendingHeld && item.status.state === 'connected' && item.sends
-        ? <Tag tone="warn">Sending held</Tag> : <StatusBadge status={item.status} />,
+        ? <Tag tone="warn">Sending held</Tag> : <ConnectionState status={item.status} />,
       editor: <IntegrationCard item={item} slackKinds={data.slackKinds} />,
     });
   }
@@ -222,12 +223,14 @@ function CalendarAccess({ item }: { item: Integration }) {
   );
 }
 
-function StatusBadge({ status }: { status: Integration['status'] }) {
-  if (status.state === 'connected') {
-    return <Tag tone="good" data-testid="badge-status"><CheckCircle2 className="size-3" /> Connected</Tag>;
-  }
-  if (status.state === 'needs_keys') return <Tag tone="warn" data-testid="badge-status">Setup needed</Tag>;
-  return <Tag data-testid="badge-status"><CirclePause className="size-3" /> Off</Tag>;
+function ConnectionState({ status }: { status: Integration['status'] }) {
+  const connected = status.state === 'connected';
+  const setup = status.state === 'needs_keys';
+  return (
+    <StatusBadge density="compact" tone={connected ? 'ok' : setup ? 'warn' : 'neutral'} dot={false} testId="badge-status">
+      {connected ? <><CheckCircle2 aria-hidden />Connected</> : setup ? 'Setup needed' : <><CirclePause aria-hidden />Off</>}
+    </StatusBadge>
+  );
 }
 
 function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: ListResponse['slackKinds'] }) {
@@ -246,7 +249,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
               {item.name}
-              <StatusBadge status={item.status} />
+              <ConnectionState status={item.status} />
               {isCalendar && <Tag tone="info">Read only</Tag>}
             </h2>
             {!isCalendar && <p className="mt-0.5 text-[13px] text-muted-foreground">{item.description}</p>}

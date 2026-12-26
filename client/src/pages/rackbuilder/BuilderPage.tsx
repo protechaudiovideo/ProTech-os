@@ -450,7 +450,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <SheetTitle>Wiring</SheetTitle>
             <SheetDescription>{doc.rack.name} · Power and network</SheetDescription>
           </SheetHeader>
-          {server.job && <NetworkPlanner projectId={server.job.id} variant="link" className="mb-3 min-h-10" />}
+          {server.job && <NetworkPlanner projectId={server.job.id} variant="link" size="lg" className="mb-3" />}
           {saveState === 'saved' ? <Wiring plan={server.wiring} initialDeviceId={wiringId || undefined}
             busy={updateWiring.isPending} onUpdate={readOnly ? undefined : edit => updateWiring.mutateAsync(edit)} />
             : <p role="status">{saveState === 'error' ? 'Save the rack to update wiring.' : 'Updating connections…'}</p>}
@@ -530,7 +530,7 @@ function SelectedActions({ name, spec, uBottom, half, assembly, readOnly, onMove
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onMove} data-testid="button-move"><Move /> Move</Button>
           {half && <Button variant="outline" className="flex-1" onClick={onFlip} data-testid="button-flip"><ArrowLeftRight /> Other side</Button>}
-          <Button variant="outline" className="flex-1 text-destructive" onClick={onRemove} aria-label={`Remove ${name} from rack`} data-testid="button-remove"><Trash2 /> {assembly ? 'Remove group' : 'Remove'}</Button>
+          <Button variant="outline" className="flex-1" tone="destructive" onClick={onRemove} aria-label={`Remove ${name} from rack`} data-testid="button-remove"><Trash2 /> {assembly ? 'Remove group' : 'Remove'}</Button>
         </div>
       )}
     </div>
@@ -575,7 +575,7 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
         <h2 className="mb-1.5 text-sm font-semibold">Devices</h2>
         <SearchSurface variant="inline" className="relative mb-2">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" className="pl-8" aria-label="Search devices" data-testid="input-device-search" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" leadingIconInset aria-label="Search devices" data-testid="input-device-search" />
         </SearchSurface>
         <ul className="space-y-1">
           {shown.map((d) => (

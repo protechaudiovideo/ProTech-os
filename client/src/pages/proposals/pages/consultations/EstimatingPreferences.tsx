@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { Banner, Button } from '../../components/ui';
@@ -42,7 +43,7 @@ export function EstimatingPreferences() {
   const pending = patterns.filter(p => p.status === 'pending').length;
   return (
     <details className="card card-pad cns-preferences">
-      <summary><strong>Estimating preferences</strong> · {pending ? pending + ' to review' : 'Up to date'}</summary>
+      <DisclosureSummary density="inline"><strong>Estimating preferences</strong> · {pending ? pending + ' to review' : 'Up to date'}</DisclosureSummary>
       <div className="stack small">
         <p className="muted">Tracking {tracked} {tracked === 1 ? 'draft' : 'drafts'}. Edits across at least two clients can become suggestions.
           Approved preferences guide future estimates. Existing proposals stay unchanged.</p>

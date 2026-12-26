@@ -186,7 +186,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
             <span className="shrink-0 text-xs text-muted-foreground max-[360px]:max-w-20 max-[360px]:text-right" data-testid="text-save-state">{saveM.isPending ? "Saving…" : dirty ? "Unsaved changes" : "All changes saved"}</span>
           </div>
           <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirmDelete(true)} tone="destructive" className="hover:text-destructive" data-testid="button-delete-draft"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
+            <Button variant="ghost" onClick={() => setConfirmDelete(true)} tone="destructive" data-testid="button-delete-draft"><Trash2 className="mr-2 h-4 w-4" />Delete</Button>
             <Button variant="outline" onClick={() => save()} disabled={saveM.isPending || !dirty} data-testid="button-save-draft"><Save className="mr-2 h-4 w-4" />Save</Button>
             <Button onClick={() => setConfirmSend(true)} disabled={problems.length > 0 || actionM.isPending || saveM.isPending} data-testid="button-send">
               {actionM.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}Send
@@ -278,7 +278,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       <Label className="text-xs text-muted-foreground">Placing fields for</Label>
                       <div className="flex flex-wrap gap-2">
                         {draft.recipients.map((r, i) => (
-                          <Button key={r.id} type="button" variant={activeRid === r.id ? "secondary" : "outline"} aria-pressed={activeRid === r.id} onClick={() => setActiveRid(r.id)} className="min-h-[34px] min-w-0 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]" data-testid={`chip-recipient-${i}`}>
+                          <Button key={r.id} type="button" variant={activeRid === r.id ? "secondary" : "outline"} aria-pressed={activeRid === r.id} onClick={() => setActiveRid(r.id)} size="sm" className="min-w-0 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]" data-testid={`chip-recipient-${i}`}>
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(i).border }} />{r.name || `Recipient ${i + 1}`}
                           </Button>
                         ))}
@@ -288,7 +288,7 @@ export function FieldEditor({ doc }: { doc: Document }) {
                       {Object.values(DocumentFieldType).map((t) => {
                         const Icon = TOOL_ICONS[t];
                         return (
-                          <Button key={t} type="button" variant={tool === t ? "secondary" : "outline"} aria-pressed={tool === t} onClick={() => setTool(tool === t ? null : t)} className="min-h-[42px] justify-start gap-2" data-testid={`tool-${t}`}>
+                          <Button key={t} type="button" variant={tool === t ? "secondary" : "outline"} aria-pressed={tool === t} onClick={() => setTool(tool === t ? null : t)} size="lg" inset="standard" className="justify-start gap-2" data-testid={`tool-${t}`}>
                             <Icon className="h-4 w-4" />{FIELD_LABELS[t]}
                           </Button>
                         );

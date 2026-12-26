@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
@@ -140,9 +141,9 @@ export function DesignChecks({ design, disabled }: { design: DesignReview; disab
       )}
       <div className="eng-checks">
         <details className="eng-source">
-          <summary>
+          <DisclosureSummary density="row">
             Rooms and parts · {systems.length} {systems.length === 1 ? 'system' : 'systems'} · {design.hours} h
-          </summary>
+          </DisclosureSummary>
           <p className="small muted">
             Check bundled, existing and client-supplied parts before adding anything. Include fitting labor once.
           </p>
@@ -198,7 +199,7 @@ export function DesignChecks({ design, disabled }: { design: DesignReview; disab
           </ul>
         </details>
         <details className="eng-source">
-          <summary>Drawings and sizing{design.plansExpected && layouts?.length === 0 ? ' · Plans needed' : ''}</summary>
+          <DisclosureSummary density="row">Drawings and sizing{design.plansExpected && layouts?.length === 0 ? ' · Plans needed' : ''}</DisclosureSummary>
           <ul className="eng-list small">
             <li>
               <strong>Floor plans</strong>
@@ -238,7 +239,7 @@ export function DesignChecks({ design, disabled }: { design: DesignReview; disab
         </details>
         {fees.length > 0 && (
           <details className="eng-source">
-            <summary>Design services · {fees.map((f) => f.scope).join(', ')}</summary>
+            <DisclosureSummary density="row">Design services · {fees.map((f) => f.scope).join(', ')}</DisclosureSummary>
             <p className="small muted">
               Private estimates only. Quote design separately from any Wi-Fi assessment. No fee is added.
             </p>

@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogDescription } from '@/components/ui/dialog';
-import { Pad, Section, Tag, rowLink, rows } from '../clean-kit';
+import { Pad, Section, Tag, rows } from '../clean-kit';
 import { errorText, longDay, usd } from '../money/common';
 
 const root = '/api/service/contracts';
@@ -135,7 +135,8 @@ function TransitionDesk() {
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Input
-              className="h-11 min-w-0 max-w-sm"
+              density="prominent"
+              className="min-w-0 max-w-sm"
               type="file"
               accept=".json,application/json"
               aria-label="Open transition evidence"
@@ -202,9 +203,9 @@ function TransitionDesk() {
           <Section title={shown.length + ' records'} bodyClassName={rows}>
             {!shown.length && <Pad>No matching evidence.</Pad>}
             {shown.map((x) => (
-              <Button surface="row"
+              <Button surface="detail-row"
                 type="button"
-                className={rowLink + ' flex-wrap'}
+                className="flex-wrap justify-between"
                 key={sourceKey(x)}
                 onClick={() => setSelected(x)}
               >
@@ -318,7 +319,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
           if (!open && !busy) close();
         }}
       >
-        <DialogContent className="max-h-[90dvh] min-w-0 overflow-y-auto text-sm [overflow-wrap:anywhere]">
+        <DialogContent viewport="dynamic" className="min-w-0 overflow-y-auto text-sm [overflow-wrap:anywhere]">
           <DialogHeader>
             <DialogTitle>{x.customer}</DialogTitle>
             <DialogDescription>

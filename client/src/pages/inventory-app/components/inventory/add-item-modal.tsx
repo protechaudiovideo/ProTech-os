@@ -397,7 +397,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
+      <DialogContent viewport="dynamic" className="sm:max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add New Item</DialogTitle>
         </DialogHeader>
@@ -937,7 +937,7 @@ export function AddItemModal({ open, onOpenChange, folderId }: AddItemModalProps
                 aria-expanded={optionalFieldsOpen}
                 aria-controls={optionalFieldsOpen ? optionalPanelId : undefined}
                 onClick={() => setOptionalFieldsOpen((v) => !v)}
-                className="flex w-full justify-between text-muted-foreground"
+                tone="muted" className="flex w-full justify-between"
                 data-testid="button-toggle-optional-fields"
               >
                 Optional Fields

@@ -379,7 +379,6 @@ export function MarkupEditor(props: EditorProps) {
     }
   };
 
-  const textBtn = 'h-9 shrink-0 text-white/90 hover:bg-white/15 active:bg-white/25';
   return (
     <div ref={editor} data-covers-bar="" className="fixed inset-0 z-[110] flex select-none flex-col overflow-hidden bg-black text-white"
       style={{ height: textAt?.height, top: textAt ? 'var(--vv-top, 0px)' : undefined, paddingBottom: 'env(safe-area-inset-bottom)' }} data-testid="markup-editor">
@@ -387,13 +386,13 @@ export function MarkupEditor(props: EditorProps) {
       <div className={cn("top-row flex gap-1 px-2", textAt && "invisible")}>
         {cropping ? (
           <>
-            <Button type="button" variant="ghost" className={textBtn} onClick={() => setCropping(null)} data-testid="button-crop-cancel">Cancel</Button>
+            <Button type="button" variant="media" className="shrink-0" onClick={() => setCropping(null)} data-testid="button-crop-cancel">Cancel</Button>
             <div className="flex-1 text-center text-[15px] font-semibold">Crop</div>
-            <Button type="button" variant="ghost" className={cn(textBtn, 'text-[#facc15]')} onClick={doneCrop} data-testid="button-crop-done">Done</Button>
+            <Button type="button" variant="media" className="shrink-0" onClick={doneCrop} data-testid="button-crop-done">Done</Button>
           </>
         ) : (
           <>
-            <Button type="button" variant="ghost" autoFocus className={textBtn} onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</Button>
+            <Button type="button" variant="media" autoFocus className="shrink-0" onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</Button>
             <div className="flex flex-1 items-center justify-center gap-1">
               <Button type="button" surface="media-tool" disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></Button>
               <Button type="button" surface="media-tool" disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></Button>
@@ -421,7 +420,7 @@ export function MarkupEditor(props: EditorProps) {
           </div>
         )}
         {!cropping && (zoom !== 1 || !!angle || !!panX || !!panY) && (
-          <Button type="button" size="sm" variant="media" className="absolute bottom-2 left-2 min-h-[34px] px-3"
+          <Button type="button" size="sm" variant="media" className="absolute bottom-2 left-2"
             onPointerDown={e => e.stopPropagation()} onPointerUp={e => e.stopPropagation()}
             onClick={nav.reset} aria-label="Reset zoom, rotation and position" data-testid="button-markup-fit">{Math.round(zoom * 100)}% · Fit</Button>
         )}

@@ -111,7 +111,7 @@ export function ToolsPage() {
             const link = t.webUrl ?? t.iosUrl ?? t.androidUrl;
             return (
               <li key={t.accessId} data-testid={`tool-${t.name}`}>
-                <Button surface="row" type="button" onClick={() => setOpen(isOpen ? null : t.accessId)} aria-expanded={isOpen} className="min-h-11 items-start gap-3 px-4 py-2.5">
+                <Button surface="directory-row" type="button" onClick={() => setOpen(isOpen ? null : t.accessId)} aria-expanded={isOpen} className="items-start">
                   <span aria-hidden className="mt-0.5 flex shrink-0 text-ink-muted"><Smartphone className="size-4" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block break-words text-[15px] font-semibold leading-[21px]">{t.name}</span>

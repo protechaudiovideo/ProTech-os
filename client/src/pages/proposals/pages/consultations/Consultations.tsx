@@ -64,7 +64,7 @@ export default function Consultations() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <Table layout="directory" className="cns-table">
+          <Table layout="directory" density="compact" phoneCards>
             <thead>
               <tr>
                 <th>Consultation</th>
@@ -80,12 +80,12 @@ export default function Consultations() {
                     <Link className="rowlink" to={`/consultations/${c.id}`}>{c.title}</Link>
                     <div className="xs muted">{[when(c.recordedAt ?? c.createdAt), minutes(c.durationSeconds), c.sourceLabel].filter(Boolean).join(' · ')}</div>
                   </td>
-                  <td data-label="Customer">{c.customer?.name ?? <Link to={`/consultations/${c.id}`}>Choose client</Link>}</td>
-                  <td data-label="Status">
+                  <td data-phone="meta" data-label="Customer">{c.customer?.name ?? <Link to={`/consultations/${c.id}`}>Choose client</Link>}</td>
+                  <td data-phone="meta" data-label="Status">
                     <Badge tone={c.statusLabel === 'Incomplete estimate' ? 'signal' : STATUS_TONE[c.status]}>{c.statusLabel}</Badge>
                     {c.statusReason && c.statusReason !== NOTES_ONLY && c.status !== 'draft_ready' && <div className="xs muted cns-reason">{c.statusReason}</div>}
                   </td>
-                  <td data-label="Draft">
+                  <td data-phone="meta" data-label="Draft">
                     {c.quote ? <Link to={`/quotes/${c.quote.id}`}>{c.quote.label}</Link> : <span className="muted">—</span>}
                     {c.openQuestions > 0 && <div className="xs muted">{c.openQuestions} open question{c.openQuestions === 1 ? '' : 's'}</div>}
                   </td>

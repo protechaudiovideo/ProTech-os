@@ -33,7 +33,7 @@ export function ToggleAllGroups({ keys, groups }: { keys: string[]; groups: Retu
   const Icon = open ? ChevronsDownUp : ChevronsUpDown;
   return (
     <Button type="button" variant="ghost" size="inline" data-testid="button-toggle-all-groups"
-      className="-my-2 min-h-10 shrink-0 px-1 text-primary"
+      inset="tight" className="-my-2 min-h-10 shrink-0 text-primary"
       onClick={() => groups.setOpen(keys, !open)}>
       <Icon className="size-4" aria-hidden />
       {open ? "Collapse all" : "Expand all"}

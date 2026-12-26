@@ -175,17 +175,17 @@ export function QuoteItemDrawer({
             )}
             {!disabled && (
               <div className="qi-quick">
-                <Button size="s" disabled={!canCopy} onClick={onCopy} icon={<Copy />}>
+                <Button size="s" inset="compact" disabled={!canCopy} onClick={onCopy} icon={<Copy />}>
                   Copy item
                 </Button>
                 {l.kind === 'equipment' && (
-                  <Button size="s" onClick={onReplace} icon={<Replace />}>
+                  <Button size="s" inset="compact" onClick={onReplace} icon={<Replace />}>
                     Replace
                   </Button>
                 )}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button size="s" icon={<ChevronDown />}>
+                    <Button size="s" inset="compact" icon={<ChevronDown />}>
                       More
                     </Button>
                   </DropdownMenuTrigger>
