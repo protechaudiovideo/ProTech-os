@@ -87,6 +87,23 @@ Subtract removed seconds once. Check acceptance and `unratedLines` separately.
 Missing times stay unknown. This diagnostic never replaces `acceptedDeltaSeconds`.
 Keep the original sale, item evidence, field work and confirmed budget distinct.
 
+For mixed products use `work.lines[].partTimeByRole`. It divides the existing
+`partTime` per unit into installation, programming and other. Prewire is in
+other. Check `work.partTimeUnit` for seconds, minutes or explicit zero. Apply
+quantity once. A null split means there is no verified breakdown. Never count
+the same time twice or assign the entire controller allowance to one role.
+Visible components must reconcile to each role in the header. An untimed
+accessory can leave `itemTimeMatch` unknown even when other component times
+reconcile. Keep any such uncertainty and check credits separately. This
+comparison cannot establish a signed budget, headcount or field duration.
+
+For catalog defaults use `dtools_device_labor` with the same admin permission.
+Pin `runId` and follow `nextOffset`. A verified row gives seconds per unit
+for installation, programming and other work on the linked product. The sum
+equals `totalSeconds`. Keep unresolved splits separate and preserve local edits.
+The source is the archived product, not the hours sold on a particular quote.
+This tool cannot change catalog prices, quotes or time entries.
+
 ### Comparing planned crew hours with field time
 
 Use `proposals_labor_plan` with a quote ID and Proposals read access. It separates

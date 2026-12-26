@@ -52,8 +52,12 @@ it('enforces administrator and every sync scope for discovery and both callers, 
   const names = async (auth: string) => (await rpc(auth, 'tools/list')).tools.map((tool: { name: string }) => tool.name);
   expect(await names(limited)).not.toContain(name);
   expect(await names(granted)).toContain(name);
-  const schema = (await rpc(granted, 'tools/list')).tools.find((t: { name: string }) => t.name === name).inputSchema;
+  const discovered = (await rpc(granted, 'tools/list')).tools.find((t: { name: string }) => t.name === name);
+  const schema = discovered.inputSchema;
+  expect(discovered.description).toContain('partTimeByRole');
+  expect(schema.properties.includeWork.description).toContain('partTimeUnit');
   expect(schema.properties.includeCrews).toBeDefined();
+  await request(app).post(url).set('Authorization', limited).send({ kind: 'quote', includeWork: true }).expect(403);
   await request(app).post(url).set('Authorization', limited).send({ kind: 'quote', includeCrews: true }).expect(403);
   await request(app).post(url).set('Authorization', limited).send({ kind: 'quote' }).expect(403);
   await request(app).post(url).set('Authorization', granted).send({ kind: 'quote' }).expect(200);
@@ -164,6 +168,7 @@ it('exposes only controlled work evidence and preserves an unresolved swap', asy
   expect(JSON.stringify(page)).not.toMatch(/Secret|hourly|99999|44444|77777|price|timeEntries|sealed|cost/i);
   const last = (await read({ includeWork: true, offset: 5 })).rows[0];
   expect(last.work.truncated).toBe(true);
+  expect(last.work.partTimeUnit).toBeNull();
   expect(last.work.lines).toHaveLength(500);
 });
 
@@ -211,7 +216,8 @@ it('uses explicit header staffing for mixed work and leaves existing reads uncha
   expect(original).not.toHaveProperty('staffing');
   const { staffing, ...same } = (await read({ ...args, includeCrews: true })).rows[0];
   expect(same).toEqual(original);
-  expect(same).toMatchObject({ reportedSeconds: 6000, work: { lines: [{ role: 'mixed' }] } });
+  expect(same).toMatchObject({ reportedSeconds: 6000, work: { partTimeUnit: 'seconds', lines: [{ role: 'mixed', partTime: 2000,
+    partTimeByRole: { installation: 800, programming: 600, other: 600 } }] } });
   expect(staffing).toEqual({
     personSeconds: 12000, unassignedSeconds: 0,
     groups: [
@@ -221,6 +227,104 @@ it('uses explicit header staffing for mixed work and leaves existing reads uncha
     ],
   });
   expect(JSON.stringify(staffing)).not.toMatch(/Secret|99999|44444|price|cost|note/i);
+});
+
+it('reports component roles in original minutes per unit after matching every header role', async () => {
+  const n = await run();
+  const laborTypes = [
+    { ...install, name: 'Installation (Amy & Sam)', totalTimeInSeconds: 3600 },
+    { id: 2, name: 'Programming & Configuration (1 Technician)', totalTimeInSeconds: 28800 },
+    { id: 3, name: 'Installation (1 Technician) - Morgan', totalTimeInSeconds: 600 },
+  ];
+  const product = { type: 'Product', quantity: 2, unitLaborTime: 270, laborItems: [
+    { laborTypeId: 2, time: 180 }, { laborTypeId: 1, time: 30 }, { laborTypeId: 2, time: 60 },
+  ] };
+  await save(n, 'a', { laborTypes, items: [
+    product, { type: 'Labor', quantity: 1, laborTypeId: 3, unitLaborTime: 10 },
+    { type: 'Product', quantity: 1 }, { ...product, isOptional: true }, { ...product, alternateSetId: 4 },
+  ] }, 'quote');
+  const [row] = (await read({ kind: 'quote', includeWork: true })).rows;
+  expect(row).toMatchObject({ reportedSeconds: 33000, itemTimeMatch: 'unknown', acceptedDeltaSeconds: null });
+  expect(row.work.partTimeUnit).toBe('minutes');
+  expect(row.work.lines.map((l: { partTimeByRole: unknown }) => l.partTimeByRole)).toEqual([
+    { installation: 30, programming: 240, other: 0 }, null, null, null, null,
+  ]);
+  expect(JSON.stringify(row.work)).not.toMatch(/Morgan|Amy|Sam|99999|44444|price|cost|laborTypeId/i);
+});
+
+it('distinguishes explicit zero components from absent, empty or ignored parts', async () => {
+  const n = await run();
+  const laborTypes = [{ ...install, totalTimeInSeconds: 0 }];
+  const zero = { quantity: 1, laborItems: [{ laborTypeId: 1, time: 0 }] };
+  await save(n, 'a', { laborTypes, items: [zero, { quantity: 1 }, { quantity: 1, laborItems: [] }] }, 'project');
+  await save(n, 'b', { laborTypes, items: [zero], isIgnoreItemLaborItems: true }, 'project');
+  await save(n, 'c', { laborTypes, items: [{ id: 7, isIgnorePackageItemLaborItems: true },
+    { ...zero, packageId: 7 }] }, 'project');
+  await save(n, 'd', { laborTypes: [install],
+    items: [{ type: 'Labor', quantity: 1, laborTypeId: 1, unitLaborTime: 3600 }] }, 'project');
+  await save(n, 'e', { laborTypes, items: [{ quantity: 1, laborItems: [] }] }, 'project');
+  const [a, b, c, d, e] = (await read({ kind: 'project', includeWork: true })).rows;
+  expect(a.work.partTimeUnit).toBe('zero');
+  expect(a.work.lines[0].partTimeByRole).toEqual({ installation: 0, programming: 0, other: 0 });
+  for (const row of [b, c, d, e]) expect(row.work.partTimeUnit).toBeNull();
+  for (const line of [...a.work.lines.slice(1), ...b.work.lines, ...c.work.lines]) expect(line.partTimeByRole).toBeNull();
+});
+
+it('withholds role splits for unknown, unsafe, conflicting and ambiguous source evidence', async () => {
+  const n = await run();
+  const programming = { id: 2, name: 'Programming', totalTimeInSeconds: 3600 };
+  const part = { laborTypeId: 1, time: 3600 };
+  const line = { id: 1, quantity: 1, laborItems: [part] };
+  const invalid = [
+    { laborTypes: [install, install] }, { laborTypes: [] }, { laborTypes: [{ ...install, name: 'Unrelated' }] },
+    { laborTypes: [{ ...install, name: 'Installation and programming' }] },
+    { laborTypes: [install, programming], items: [{ ...line, quantity: 2 }] },
+    { laborTypes: [{ ...install, totalTimeInSeconds: 3599 }] },
+    { items: [{ ...line, unitLaborTime: 0 }] }, { items: [{ ...line, unitLaborTime: 3599 }] },
+    { items: [{ ...line, isLengthBased: true }] },
+    { items: [line, line], laborTypes: [{ ...install, totalTimeInSeconds: 7200 }] },
+    { items: [{ ...line, laborItems: [{ ...part, id: 7, time: 1800 }, { ...part, id: '7', time: 1800 }] }] },
+    { items: [{ ...line, id: Number.MAX_SAFE_INTEGER + 1 }] },
+    { items: [{ ...line, laborItems: [{ ...part, id: { toString: 'invalid' } }] }] },
+    { items: [{ ...line, quantity: 0.5 }] }, { items: [{ ...line, quantity: Number.MAX_SAFE_INTEGER }] },
+    { items: [{ ...line, laborItems: [null] }] },
+    ...[{}, { time: 3600 }, { ...part, time: -3600 }, { ...part, laborTypeId: 9 }, { ...part, time: 0.5 },
+      { ...part, time: Number.MAX_SAFE_INTEGER + 1 }, { ...part, timePerLength: 1 }]
+      .map(p => ({ items: [{ ...line, laborItems: [p] }] })),
+  ];
+  for (const [i, data] of invalid.entries())
+    await save(n, 'a' + i, { laborTypes: [install], items: [line], ...data }, 'quote');
+  for (let offset = 0; offset < invalid.length; offset += 5) {
+    const page = await read({ kind: 'quote', includeWork: true, offset, runId: n });
+    expect(page.rows).toHaveLength(Math.min(5, invalid.length - offset));
+    for (const row of page.rows) {
+      expect(row.work.lines[0].partTimeByRole, row.key).toBeNull();
+      expect(row.work.partTimeUnit, row.key).toBeNull();
+    }
+  }
+});
+
+it('compares signed role sums without applying removal signs twice or relying on additions-only headers', async () => {
+  const n = await run();
+  const added = { quantity: 2, changeType: 'Added', laborItems: [{ laborTypeId: 1, time: 3600 }] };
+  const removed = { ...added, quantity: -1, changeType: 'Removed' };
+  await save(n, 'a', { ...change, items: [added, removed] });
+  await save(n, 'b', { ...change, items: [added, removed], laborTypes: [{ ...install, totalTimeInSeconds: 7200 }] });
+  await save(n, 'c', { ...change, items: [added, { ...removed, quantity: 2 }],
+    laborTypes: [{ ...install, totalTimeInSeconds: 0 }] });
+  await save(n, 'd', { ...change, items: [added, { ...removed, changeType: 'Modified' }] });
+  // 3,600 seconds could be either 3,600 raw additions or a 60-minute net.
+  await save(n, 'e', { ...change, items: [{ ...added, quantity: 1 },
+    { ...removed, laborItems: [{ laborTypeId: 1, time: 3540 }] }] });
+  const [a, b, c, d, e] = (await read({ includeWork: true })).rows;
+  expect(a.acceptedDeltaSeconds).toBe(3600);
+  expect(a.work.partTimeUnit).toBe('seconds');
+  for (const line of a.work.lines) expect(line.partTimeByRole).toEqual({ installation: 3600, programming: 0, other: 0 });
+  expect(b.work.visibleChange.headerBasis).toBe('additionsOnly');
+  for (const record of [b, c, d, e]) {
+    expect(record.work.partTimeUnit).toBeNull();
+    for (const line of record.work.lines) expect(line.partTimeByRole).toBeNull();
+  }
 });
 
 it('reports unassigned time without guessing crew sizes from rates, names or ambiguous labels', async () => {

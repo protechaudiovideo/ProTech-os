@@ -13,7 +13,7 @@ const key = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const input = {
   kind: z.enum(['quote', 'project', 'changeOrder']),
   includeCrews: z.literal(true).optional().describe('Group planned time by explicit crew size. Cross-check possible named rosters separately. No actual shifts or signed changes.'),
-  includeWork: z.literal(true).optional().describe('Return numeric work evidence by line. Pages of five, up to 500 items per record. Never infer net hours from the header alone.'),
+  includeWork: z.literal(true).optional().describe('Return numeric work evidence by line, including verified partTimeByRole and work.partTimeUnit when available. Pages of five, up to 500 items per record. Never infer net hours from the header alone.'),
   runId: z.number().int().positive().optional().describe('Require the same latest completed or partial refresh on all pages.'),
   sourceId: key.optional().describe('Exact D-Tools source key from dtools_sync_records.'),
   parentId: key.optional().describe('Exact project key for changes, opportunity key for quotes.'),
@@ -223,10 +223,104 @@ function visibleChange(raw: Detail, header: number | null) {
   return proposals.length === 1 ? proposals[0] : null;
 }
 
+type RoleTimes = { installation: number; programming: number; other: number };
+
+function uniqueWorkId(seen: Set<string>, id: unknown) {
+  if (id == null) return true;
+  if (!integer(id) && !(typeof id === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(id))) return false;
+  const value = String(id);
+  if (seen.has(value)) return false;
+  seen.add(value);
+  return true;
+}
+
+// A line can mix programming with installation. A component needs its own
+// labor type, never the first component's type, an inferred rate or a name
+// supplied on the product. Prewire is "other" in the source header totals.
+export function partRole(label: unknown): keyof RoleTimes | null {
+  if (rosterLength(label)) return 'installation';
+  const name = words(label).replace(/\s+/g, ' ')
+    .replace(/^(installation \(1 (?:technician|tech)\)) - \p{L}{2,31}$/u, '$1')
+    .replace(/ \((?:[1-9]|1[0-2]) (?:techs?|technicians?)\)$/, '');
+  if (/^install(?:ation)?$/.test(name)) return 'installation';
+  if (/^program(?:ming)?(?: (?:&|and) configuration)?$/.test(name)) return 'programming';
+  if (/^pre[ -]?wire$/.test(name)) return 'other';
+  return null;
+}
+
+// Cross-check visible components against every header role in the same
+// unit. Untimed products and excluded alternatives get no split. They are
+// never promoted to verified zero or used to certify a signed change.
+function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ignored: Set<unknown>) {
+  if (!header || !Array.isArray(raw.items) || raw.items.length > 500 || !Array.isArray(raw.laborTypes)) return null;
+  const roles = new Map<number, keyof RoleTimes>();
+  for (const type of raw.laborTypes) {
+    if (!object(type) || !integer(type.totalTimeInSeconds) || type.totalTimeInSeconds < 0) return null;
+    const role = partRole(type.name);
+    if (!role || !integer(type.id)) {
+      if (type.totalTimeInSeconds) return null;
+      continue;
+    }
+    roles.set(type.id, role);
+  }
+  const sums: RoleTimes = { installation: 0, programming: 0, other: 0 };
+  const added: RoleTimes = { installation: 0, programming: 0, other: 0 };
+  const splits = new Map<Detail, RoleTimes>();
+  const ids = new Set<string>();
+  let addedUnits = 0, removedUnits = 0;
+  for (const item of raw.items) {
+    if (!object(item)) return null;
+    const labor = words(item.type) === 'labor';
+    if (item.isOptional === true || item.alternateSetId != null || (!labor &&
+        (raw.isIgnoreItemLaborItems === true || item.packageId != null && ignored.has(item.packageId)))) continue;
+    if (!uniqueWorkId(ids, item.id)) return null;
+    if (item.laborItems != null && !Array.isArray(item.laborItems)) return null;
+    const parts = Array.isArray(item.laborItems) ? item.laborItems : [];
+    if (!parts.length && item.unitLaborTime == null && !labor) continue;
+    const unit = lineTime(item);
+    const quantity = item.quantity;
+    if (unit == null || unit < 0 || (item.unitLaborTime != null && unit !== item.unitLaborTime) ||
+        !integer(quantity) || !quantity || !integer(quantity * unit) || item.isLengthBased) return null;
+    const change = words(item.changeType);
+    const removed = kind === 'changeOrder' && change === 'removed';
+    if (!removed && (quantity < 0 || (kind === 'changeOrder' && change !== 'added'))) return null;
+    if (removed) removedUnits += unit * Math.abs(quantity);
+    else addedUnits += unit * quantity;
+    if (!integer(addedUnits) || !integer(removedUnits)) return null;
+    const split: RoleTimes = { installation: 0, programming: 0, other: 0 };
+    const partIds = new Set<string>();
+    // Standalone unit time can verify a header but is not a parts breakdown.
+    for (const part of parts.length ? parts : [{ laborTypeId: item.laborTypeId, time: unit }]) {
+      if (!object(part) || !integer(part.laborTypeId) || !integer(part.time) || part.time < 0 || part.timePerLength)
+        return null;
+      if (!uniqueWorkId(partIds, part.id)) return null;
+      const role = roles.get(part.laborTypeId);
+      if (!role) return null;
+      split[role] += part.time;
+      sums[role] += part.time * (removed ? -Math.abs(quantity) : quantity);
+      if (!removed) added[role] += part.time * quantity;
+    }
+    if (parts.length) splits.set(item, split);
+  }
+  if (!splits.size) return null;
+  const matches = (values: RoleTimes, factor: number) => values.installation * factor === header.installation &&
+    values.programming * factor === header.programming && values.other * factor === header.other;
+  // An additions-only header can also match a signed amount in a different unit.
+  if (removedUnits && (matches(added, 1) || matches(added, 60))) return null;
+  // Equal additions and removals cannot establish a unit. Explicit zero
+  // components have the same value in either unit and are safe to retain.
+  const seconds = matches(sums, 1), minutes = matches(sums, 60);
+  if (!seconds && !minutes) return null;
+  if (seconds && minutes && (addedUnits || removedUnits)) return null;
+  if (minutes && (!integer(addedUnits * 60) || !integer(removedUnits * 60))) return null;
+  return { splits, unit: seconds && minutes ? 'zero' : seconds ? 'seconds' : 'minutes' };
+}
+
 // Only controlled evidence. Neither rates nor free text leave the archive.
-function workEvidence(raw: Detail, kind: Kind, header: number | null) {
+function workEvidence(raw: Detail, kind: Kind, source: ReturnType<typeof totals>) {
   if (!Array.isArray(raw.items)) return null;
   const ignored = new Set(raw.items.filter(i => object(i) && i.isIgnorePackageItemLaborItems === true).map(i => i.id));
+  const verified = verifiedPartTimes(raw, kind, source?.groups ?? null, ignored);
   const n = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : null;
   const groups = Array.isArray(raw.laborTypes) ? raw.laborTypes.filter(object) : [];
   const group = (id: unknown) => {
@@ -236,7 +330,8 @@ function workEvidence(raw: Detail, kind: Kind, header: number | null) {
   };
   return {
     truncated: raw.items.length > 500,
-    ...(kind === 'changeOrder' && { visibleChange: visibleChange(raw, header) }),
+    partTimeUnit: verified?.unit ?? null,
+    ...(kind === 'changeOrder' && { visibleChange: visibleChange(raw, source?.seconds ?? null) }),
     lines: raw.items.slice(0, 500).map((item: unknown) => {
       if (!object(item)) return null;
       const type = words(item.type), change = words(item.changeType);
@@ -250,6 +345,7 @@ function workEvidence(raw: Detail, kind: Kind, header: number | null) {
         role: parts?.some(row => object(row) && group(row.laborTypeId) !== role) ? 'mixed' : role,
         quantity: n(item.quantity), unitTime: n(item.unitLaborTime), partCount: parts?.length ?? null,
         partTime: durations?.every(t => t !== null) ? durations.reduce<number>((s, t) => s + (t ?? 0), 0) : null,
+        partTimeByRole: verified?.splits.get(item) ?? null,
         timedByLength: item.isLengthBased === true || !!parts?.some(p => object(p) && p.timePerLength),
         optional: item.isOptional === true || item.alternateSetId != null,
         ignored: type !== 'labor' && (raw.isIgnoreItemLaborItems === true ||
@@ -284,7 +380,7 @@ function project(row: RecordRow, kind: Kind, includeWork: boolean, includeCrews:
     reportedSeconds, reportedHours: reportedSeconds == null ? null : reportedSeconds / 3600,
     byTypeSeconds: source?.groups ?? null, ...items,
     ...(includeCrews && { staffing: crewBreakdown(raw.laborTypes, reportedSeconds) }),
-    ...(includeWork && { work: workEvidence(raw, kind, reportedSeconds) }),
+    ...(includeWork && { work: workEvidence(raw, kind, source) }),
     acceptedDeltaSeconds: kind === 'changeOrder' && accepted && !reviewed && row.parent_id && matched ? reportedSeconds : null,
   };
 }
@@ -297,6 +393,8 @@ registerTool({
     'only. Do not add overlapping versions, project totals or pending changes. Only acceptedDeltaSeconds gives a ' +
     'matched signed change. Null means unknown or held. Optional includeWork shows quantity, change direction and ' +
     'unitTime with partTime as a cross-check, in raw units. Never add these two measures. ' +
+    'work.lines[].partTimeByRole splits partTime per unit into installation, programming and other when verified against header roles. ' +
+    'Check work.partTimeUnit before converting. Null is unknown. This split does not certify a change or measure time worked. ' +
     'Optional includeCrews groups header seconds by explicit staffing. staffing.personSeconds is null for ' +
     'unassigned time. rosterSize suggests a possible named crew. It stays unassigned until independently ' +
     'verified. A header can contain additions only. Never use it as a net change. ' +
