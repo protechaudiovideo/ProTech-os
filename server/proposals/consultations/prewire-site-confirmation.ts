@@ -1,6 +1,7 @@
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { oneDuration } from './crew-duration';
+import { evidenceLocations } from './prewire-evidence-locations';
 
 type Reading = PrewireRoute & { cites?: number[] };
 type Requirement = {
@@ -74,15 +75,14 @@ export function siteConfirmations(
   raw: string[],
   customer: Set<number>,
 ) {
-  const verified = new Set<Reading>();
-  if (!requirements.length || !rows.some((r) => r.cites?.length && ['ap', 'camera', 'data'].includes(r.endpoint)))
-    return verified;
+  if (!requirements.length || !rows.some((r) => r.cites?.length)) return new Map<Reading, { room?: string; endpoint?: 'data' }>();
   let voice = '';
   const turns = raw.map((line, i) => {
     voice = label.exec(line)?.[1] ?? voice;
     const words = spokenMeasures(line.replace(label, ''));
     return { i, words, text: safe[i] ? words : '', installer: seller.test(voice), client: buyer.test(voice) };
   });
+  const verified = evidenceLocations(rows, requirements, turns, safe, customer);
   const atRoom = (r: Reading, role: string) =>
     requirements.filter((v) => v.role === role && normalize(v.room) === normalize(r.room));
   const valid = (ids?: number[]) => ids?.length && ids.every((id) => !!safe[id - 1]);
@@ -99,6 +99,7 @@ export function siteConfirmations(
     );
   };
   for (const row of rows) {
+    if (verified.has(row)) continue;
     const { room, evidence, status, cablesPerLocation: count } = row;
     if (
       !valid(row.cites) ||
@@ -163,7 +164,7 @@ export function siteConfirmations(
           .slice(i + 1)
           .some((t) => named(t.words) && /\b(?:we'll (?:pull|wire|run)|instead|cancel|take over)\b/.test(t.words))
       )
-        verified.add(row);
+        verified.set(row, {});
       continue;
     }
     if (
@@ -280,7 +281,7 @@ export function siteConfirmations(
             t.i === i + 2 && t.client && /^(?:all right|alright|okay|yes|good|fine|agreed|go ahead)[.!]?$/.test(t.text),
         )
       ) {
-        verified.add(row);
+        verified.set(row, {});
         continue;
       }
       const use = after.some(
@@ -296,7 +297,7 @@ export function siteConfirmations(
         named(text) &&
         /\b(?:a|1) (?:good|working|tested) (?:network |data |ethernet )?(?:line|drop|cable|wire)\b/.test(text)
       ) {
-        verified.add(row);
+        verified.set(row, {});
         continue;
       }
       // For a joint test, reconcile the two explicitly named positions
@@ -323,7 +324,7 @@ export function siteConfirmations(
           );
         })
       )
-        verified.add(row);
+        verified.set(row, {});
       continue;
     }
     if (
@@ -389,7 +390,7 @@ export function siteConfirmations(
             /\b2 (?:[a-z]+ ){0,4}(?:connections|lines|drops|runs|cables)\b/.test(t.text),
         )
       )
-        verified.add(row);
+        verified.set(row, {});
       continue;
     }
     if (count !== 1) continue;
@@ -422,7 +423,7 @@ export function siteConfirmations(
             !turns.slice(budget.i + 1, t.i).some((v) => !v.installer || conditional.test(v.words)),
         )
       )
-        verified.add(row);
+        verified.set(row, {});
       continue;
     }
     // A count can be a separate sentence between the route walk and
@@ -456,7 +457,7 @@ export function siteConfirmations(
         (t) => t.client && named(t.text) && /\b(?:want|do|include|approve|go ahead|take care of)\b/.test(t.text),
       )
     )
-      verified.add(row);
+      verified.set(row, {});
   }
   return verified;
 }

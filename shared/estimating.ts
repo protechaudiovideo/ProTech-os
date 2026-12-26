@@ -96,6 +96,8 @@ export interface EstimateReport {
     statedHours: number;
     /** Only when explicitly assigned together for the entire agreed visit. */
     crewSize?: number;
+    /** Ordered, non-overlapping phases when staffing changes mid-visit. */
+    blocks?: { people: number; hours: number; cite?: number }[];
     personHours?: number;
     comparedHours?: number;
     status:'matches'|'review'|'context';

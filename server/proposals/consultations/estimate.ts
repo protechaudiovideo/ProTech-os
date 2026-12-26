@@ -155,7 +155,7 @@ export async function estimate(
   const suppliedWire=!plan.lines.length && !plan.pendingProducts?.length &&
     plan.prewire?.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new' || r.status==='reuse')) &&
     !!plan.prewire?.some(r=>r.status==='new') && laborTasks.some(t=>t.newRuns && !t.provisionalRuns && t.hours>0) &&
-    ownerSuppliedDataCable(transcript);
+    ownerSuppliedDataCable(transcript, laborTasks.reduce((count,t)=>count+(t.newRuns??0),0));
   const suppliedJob=!!visit?.retained || !!suppliedWire;
   const reserve = crewSchedule(plan, transcript);
   if (reserve) plan.schedulingReserveHours = reserve.hours;

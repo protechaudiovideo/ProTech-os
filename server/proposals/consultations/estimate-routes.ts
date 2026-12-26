@@ -376,8 +376,10 @@ function reportSummary(report: EstimateReport) {
       matched: report.timeChecks.filter(t=>t?.status==='matches').length,
       review: report.timeChecks.filter(t=>t?.status==='review').length,
       context: report.timeChecks.filter(t=>t?.status==='context').length,
-      staffing: report.timeChecks.filter(t=>t?.kind==='total' && t.status==='matches' && t.crewSize)
-        .slice(0,1).map(t=>({people:numeric(t.crewSize),elapsedHours:numeric(t.statedHours),personHours:numeric(t.personHours)})),
+      staffing: report.timeChecks.filter(t=>t?.kind==='total' && t.status==='matches' && (t.crewSize || Array.isArray(t.blocks) && t.blocks.length))
+        .slice(0,1).map(t=>({people:numeric(t.crewSize),elapsedHours:numeric(t.statedHours),personHours:numeric(t.personHours),
+          ...(Array.isArray(t.blocks) && {blocks:t.blocks.slice(0,2).map(b=>({people:numeric(b?.people),elapsedHours:numeric(b?.hours)}))}),
+        })),
     }}),
     ...(crew ? { crew: {
       deviceHours: numeric(crew.deviceHours), wiringHours: numeric(crew.wiringHours), otherHours: numeric(crew.otherHours),
@@ -428,7 +430,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing or successive work periods, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

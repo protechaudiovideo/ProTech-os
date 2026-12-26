@@ -4,17 +4,31 @@ const reason =
   'The entire quote request was withdrawn. No new estimate was started. Confirm the client wants a quote again before retrying.';
 const bid = '(?:quote|estimate|proposal|bid)';
 const request = `(?:(?:the|this|my|our|that|your|a|an|any) )?(?:(?:whole|entire|full|new) )?(?:${bid}(?: request)?|request for (?:a |an )?${bid})`;
-const project = '(?:the |this |our )?(?:whole|entire|full) (?:project|job|scope)';
-const client = '(?:the )?(?:client|owner|customer|homeowner)';
+const project = '(?:(?:the|this|that|our|my) )?(?:whole|entire|full) (?:project|job|scope)';
+// A reference to the conversation can finish a whole-job instruction. Do not
+// accept arbitrary trailing text such as a location, an exception or an "if".
+const discussed = '(?:that )?we (?:were )?(?:just )?(?:discussed|discussing|talked about|talking about|went over|walked through|planned|agreed on)';
+const whole = `(?:(?:${request}|${project})(?: ${discussed})?|all (?:of )?the work ${discussed})`;
+const client = '(?:the )?(?:client|owner|customer|homeowner|buyer)';
 const prepare = '(?:prepare|make|write(?: up)?|create|draw up|put together|draft) (?:me |us )?';
 const anything = '(?:anything|any of (?:it|this|that))';
 const noPricing = `(?:don't|do not) (?:even )?(?:quote|bid|price|estimate)(?: out)? ${anything}`;
 const noDraft = `(?:don't|do not) (?:even )?${prepare}${request}(?: for ${anything})?`;
 const noBid = `no ${bid} (?:at all|for ${anything})`;
+// A delivery or ordering restriction only reinforces an existing whole-job
+// cancellation. It cannot stop an estimate by itself.
+const action = `(?:send (?:me |us )?${request}|(?:order|buy|install|mount|set up) ${anything})`;
+const followUp = `(?:${noPricing}|${noDraft}|${noBid}|(?:don't|do not) ${action}(?: or ${action})?)`;
+const proceed = '(?:go ahead|proceed|move forward) with';
+const intent = "(?:(?:i|we) (?:want to |need to |would like to )?|let's |i'm |we're )?";
+const calledOff = `${whole} (?:is|has been) (?:cancell?ed|withdrawn|called off)`;
 const cancel = [
-  `(?:(?:i|we) (?:want to |need to |would like to )?|let's |i'm |we're )?(?:cancel|cancell?ing|withdraw|withdrawing|call off|drop|scrap|scratch) (?:${request}|${project})(?:(?:, | and |, and )${noPricing})?`,
-  `${client} (?:has )?(?:cancell?ed|withdrew|withdrawn) ${request}`,
-  `${request} (?:is|has been) (?:cancell?ed|withdrawn)`,
+  `${intent}(?:cancel|cancell?ing|withdraw|withdrawing|call(?:ing)? off|drop|scrap|scratch) ${whole}(?:(?:,? and |, | [—-] )${followUp}){0,3}`,
+  `${intent}call(?:ing)? ${whole} off`,
+  `${client} (?:has )?(?:cancell?ed|withdrew|withdrawn|called off) ${whole}`,
+  calledOff,
+  `${project} is off`,
+  `(?:i|we) (?:don't|do not|no longer) want to ${proceed} ${whole}`,
   `(?:i|we) (?:don't|do not|no longer) (?:want|need) ${request}(?: for ${anything})?`,
   noPricing,
   noDraft,
@@ -23,47 +37,79 @@ const cancel = [
   `(?:let's )?(?:cancel|drop|scrap|scratch) the (?:whole|entire) thing(?:, | and |, and | [—-] )(?:${noPricing}|${noDraft}|${noBid})`,
 ];
 const reinstate = [
-  `(?:reinstate|resume|restart|reopen|restore|go ahead with|proceed with|move forward with) ${request}`,
+  `(?:reinstate|resume|restart|reopen|restore|${proceed}|(?:don't|do not) (?:cancel|call off|withdraw)) ${whole}`,
   `(?:go ahead and )?(?:${prepare}|send (?:me |us )?)${request}`,
   `(?:go ahead and )?(?:quote|price|bid|estimate) (?:everything|the whole thing|${project})`,
   `(?:i|we) (?:do |now |still )?(?:want|need) ${request}`,
   `${client} (?:called back and )?(?:(?:has )?(?:now |explicitly )?(?:reinstated|reopened|requested)|(?:confirmed (?:that )?(?:they )?)?(?:now )?wants?) ${request}`,
   `${client} (?:confirmed (?:that )?(?:they )?wants?|asked) us to (?:proceed with |go ahead with |${prepare})${request}`,
-  `${request} (?:is|has been) (?:back on|reinstated|reopened)`,
+  `${whole} (?:is|has been) (?:back on|reinstated|reopened)`,
 ];
 
 // Match complete instructions, not mentions inside stories, questions,
 // conditions or narrower requests such as "cancel the quote for the patio".
 const stop = new RegExp(`^(?:${cancel.join('|')})(?: at all| anymore| now| for now| please)?$`);
 const resume = new RegExp(`^(?:${reinstate.join('|')})(?: again| after all| now| please)?$`);
+// Explicitly retaining a smaller scope is still a request to quote. A product
+// preference, a condition or work on a different job cannot lift the hold.
+const item = "[a-z0-9][a-z0-9 &/'-]{0,90}";
+const price = '(?:quote|price|bid|estimate)';
+const retainScope = [
+  `(?:just|only|still) ${price} ${item}`,
+  `${price} (?:(?:just|only) ${item}|${item} instead)`,
+  `keep ${item} (?:in|on) ${request}`,
+  `(?:i|we) still (?:want|need) ${request} for ${item}`,
+];
+const retain = new RegExp(`^(?:${retainScope.join('|')})$`);
+const uncertain = /\b(?:if|unless|until|once|when|later|maybe|perhaps|might|possibly|could|would|another|other|different|next|future|new (?:home|house|place|project|job|site|property|location)|no|none|nothing|not|never|don't|except|but|or)\b/;
 const speaker =
-  /^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+)?(?:speaker[ _-]*\d*|[a-z][\w'-]{0,24}(?: [a-z][\w'-]{0,24})?):\s*/i;
-const narrative = /^(?:(?:[a-z]+ )?(?:said|asked|thought|example|story|hypothetical|recap|summary)|what if):/;
+  /^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+)?(speaker[ _-]*\d*|[a-z][\w'-]{0,24}(?: [a-z][\w'-]{0,24})?):\s*/i;
+const narrative = /\b(?:said|asked|thought|example|story|hypothetical|recap|summary|if|unless|not|never|don't|maybe|system|assistant|private|internal)\b/;
+const seller = /^(?:ben(?:jamin)?(?: longjohn)?|pro ?tech(?: av)?|installer|salesperson|estimator|integrator)$/;
+const buyer = new RegExp(`^${client}$`);
+const report = new RegExp(`^(?:${client} (?:called back|confirmed|(?:has )?(?:now |explicitly )?(?:reinstated|reopened|cancell?ed|withdrew|withdrawn|called off)) |${calledOff}$)`);
+const quoted = /(?<!\w)"[^"]*"|“[^“”]*”|(?<!\w)'(?:[^']|(?<=\w)'(?=\w))*'(?!\w)/g;
 const preface =
-  /^(?:(?:actually|wait|please|instead|well|okay|ok|so|on second thought|i changed my mind|we changed our minds),? )+/;
+  /^(?:(?:actually|wait|please|instead|but|well|okay|ok|so|on second thought|i changed my mind|we changed our minds),? |(?:no|nope)(?:, | ?[—–-] ?))+/;
 
 export function quoteWithdrawalReason(transcript: string, operatorNotes?: string | null): string | null {
-  let withdrawn = false;
-  for (const source of [transcript, operatorNotes]) {
+  let withdrawnBy: string | null = null;
+  for (const [source, staff] of [[transcript, false], [operatorNotes, true]] as const) {
     if (!source) continue;
-    for (const line of source.split(/\r?\n/)) {
-      const text = line.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
-      if (narrative.test(text)) continue;
-      for (const sentence of text.match(/[^.!?;]+[.!?;]*/g) ?? []) {
-        if (sentence.includes('?') || narrative.test(sentence.trim())) continue;
-        const instruction = sentence
-          .trim()
-          .replace(speaker, '')
+    // Mask quoted examples before splitting so their interior sentences
+    // cannot be mistaken for new instructions.
+    const text = source.toLowerCase().replace(/[’‘]/g, "'").replace(quoted, '[quoted]');
+    for (const line of text.split(/\r?\n/)) {
+      let voice = '';
+      for (const sentence of line.replace(/\s+/g, ' ').match(/[^.!?;]+[.!?;]*/g) ?? []) {
+        const words = sentence.trim();
+        const label = speaker.exec(words);
+        if (label) voice = label[1];
+        if (narrative.test(voice)) break;
+        if (sentence.includes('?')) continue;
+        const instruction = words
+          .slice(label?.[0].length ?? 0)
           .replace(/[.!;]+$/, '')
           .trim()
           .replace(preface, '')
           .replace(/, please$/, '');
-        if (stop.test(instruction)) withdrawn = true;
-        else if (withdrawn && resume.test(instruction)) withdrawn = false;
+        // An installer can report a client decision. Their own suggestion or
+        // a different anonymous speaker cannot undo the client's instruction.
+        const reported = report.test(instruction);
+        if (seller.test(voice) && !reported) continue;
+        if (stop.test(instruction)) {
+          withdrawnBy = voice;
+          continue;
+        }
+        if (withdrawnBy === null) continue;
+        const authorized = staff || reported || buyer.test(voice) || !voice || !withdrawnBy || voice === withdrawnBy;
+        if (authorized && (resume.test(instruction) || (retain.test(instruction) && !uncertain.test(instruction)))) {
+          withdrawnBy = null;
+        }
       }
     }
   }
-  if (!withdrawn) return null;
+  if (withdrawnBy === null) return null;
   // Only describe an advice visit after a full withdrawal. Advice alone
   // cannot cancel a quote or waive a fee.
   const dialogue = transcript.toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ');

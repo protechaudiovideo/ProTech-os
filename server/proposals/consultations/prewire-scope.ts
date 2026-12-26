@@ -166,8 +166,27 @@ export function reconcileWiringScope(
     .join('\n')
     .trim();
   // Future equipment can still carry a current promise to prewire for it.
+  const speakerFeeds = plan.prewire?.filter((r) => r.endpoint === 'speaker');
+  const pair = speakerFeeds?.length === 1 ? speakerFeeds[0] : undefined;
+  const normalizeWords = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const verifiedPair =
+    pair?.status === 'reuse' &&
+    pair.locations === 2 &&
+    pair.cablesPerLocation === 1 &&
+    !pair.provisional &&
+    !pair.cuts &&
+    !pair.transition &&
+    !pair.path &&
+    normalizeWords(pair.room);
   const promised = (s: string) => {
     const work = s
+      // “Supply the amplifier and connect the existing left and right
+      // speaker wires” offers the amp, not a pull. Remove just the
+      // verified connection so any new wiring remains subject to review.
+      .replace(
+        /\b(?:re)?connect (?:the |your )?existing left and right speaker (?:wires|leads|cables)(?=[,.!]|$| and )/gi,
+        (phrase) => (verifiedPair && (' ' + normalizeWords(s) + ' ').includes(' ' + verifiedPair + ' ') ? '' : phrase),
+      )
       // "Without running a laptop cable" explains the benefit of a
       // wireless source. Remove only that phrase, never the full sentence.
       .replace(

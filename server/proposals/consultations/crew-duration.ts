@@ -48,6 +48,7 @@ export function elapsedParts(source: string) {
   // “Four hours and a half” is not four hours. Normalize an
   // unambiguous trailing fraction, reject incomplete qualifiers below.
   const s = source
+    .replace(/\band three[- ]quarters?(?= (?:crew )?hours?\b)/g, 'and three quarters')
     .replace(
       /\b((?!another\b|additional\b|extra\b)[a-z]+|\d+) (crew )?hours? and (a half|a quarter|three quarters)\b/g,
       (_, n: string, crew: string, f: string) => (n === 'an' ? 'one' : n) + ' and ' + f + ' ' + (crew ?? '') + 'hours',
@@ -77,6 +78,8 @@ export function elapsedParts(source: string) {
 }
 
 export function oneDuration(text: string) {
+  // The hyphen in a trailing 3/4 is part of the fraction, not a range.
+  text = text.replace(/\band three[- ]quarters?(?= (?:crew )?hours?\b)/g, 'and three quarters');
   // A written range often has a time unit on its upper bound only.
   if (
     /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\s+(?:to|or|through)\s+|\s*[—–-]\s*)(?:\d+(?:\.\d+)?|[a-z]+)(?:[- ][a-z]+)?(?: crew)?[- ](?:hours?|minutes?|hrs?|mins?)\b/.test(

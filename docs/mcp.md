@@ -426,6 +426,11 @@ For a stated labor allowance, provide `laborEvidence` with the numbered
 transcript sentence in `cite` and a `kind` of `total`, `wiring`, `unit`,
 `separate`, `included` or `scheduling`. Use an empty array without evidence.
 Earlier readings remain replayable. Never propose hours in this array.
+When the installer specifies successive staffing blocks and the customer
+agrees, check each block's people and hours. Add the elapsed hours once.
+Multiply within each block only to check staffing. In `proposals_estimate_result`,
+a changing crew has `people: null` at visit level and numeric `blocks` in time order.
+The planned headcount never changes the selected sell rate.
 Compare private `report.timeChecks` to the included hours. A match means the
 amounts agree, without proving the actual job duration. A review flag should
 keep the estimate incomplete. Context alone cannot authorize labor. Compare

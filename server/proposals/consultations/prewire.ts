@@ -7,6 +7,7 @@ import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
 import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
+import { unresolvedFeed } from './prewire-evidence-locations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'> & Partial<Pick<DraftLine, 'sku' | 'model'>>;
 type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
@@ -444,10 +445,11 @@ function provisionNetwork(
     // An unnamed line cannot be reconciled to separately named ownership or route evidence.
     if (!d.key && known.some((r) => !!r.room)) continue;
     const route = partial.find((r) => compatible(r, d.endpoint) && d.key && roomKey(r.room) === d.key);
-    // A disputed, terminated AP lead needs inspection. Don't price a
-    // replacement just because its ownership or usability is unresolved.
+    // Disputed feeds and material-only references need inspection. Don't
+    // price a replacement just because ownership or usability is unclear.
     const inspected = partial.some(
-      (r) => r.status === 'unknown' && r.endpoint === d.endpoint && roomKey(r.room) === d.key && terminatedDrop(r),
+      (r) => r.status === 'unknown' && r.endpoint === d.endpoint && roomKey(r.room) === d.key &&
+        (terminatedDrop(r) || unresolvedFeed(r.evidence)),
     );
     if (inspected || (route && (noPull(route.evidence) || testedFeeds(route.evidence, d.endpoint)))) {
       excluded.add(d);
