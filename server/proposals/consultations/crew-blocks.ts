@@ -28,7 +28,7 @@ const approved =
 const timeRisk =
   /\b(?:past|used to|would have|had planned|was thinking|originally|last week|earlier|yesterday|spent|took|last (?:job|time|year|visit)|if we|might|could|maybe|roughly|about|around|probably|expect|guess|usually|typically|assuming|approx\w*|up to|tops|less than|more than|i think|possibly|hypothetical|example|travel|driving|per|each|apiece|slot|delay|out of town|drive time|traffic|call back|window|appointment|availability|breaks?|standing by|waiting|on hold|scheduling|reserve|calendar|buffer|downtime|outage|lose access|offline|delivery|unpaid|unbilled|non[- ]?billable|billed|invoice|person[- ]?hours?|(?:man|worker|tech(?:nician)?)[- ]?hours?|payroll|overtime|combined|staff hours|outside|load[- ]?(?:in|out)|trash|mobilization|closeout|management|procurement|off the record|private|confidential|passcode|password|credential\w*|instead|optional|excluding|separate charge|no charge|at no cost|free|complimentary|beyond|at most|at least|extra trip|in parallel|overlap\w*|simultaneous\w*)\b|[$@<>]/;
 const technical =
-  /\b(?:mount\w*|instal\w*|connect\w*|hook\w*|reconnect\w*|hang\w*|lesson|remote|picture check|putting .{0,25} (?:up|in)|wir\w*|pull\w*|terminat\w*|plates?|commission\w*|program\w*|pair\w*|calibrat\w*|configur\w*|test\w*|set(?:ting)? up|setup|train\w*|show\w*|demonstrat\w*|teach\w*|walk\w* .{0,18}through)\b/;
+  /\b(?:mount\w*|instal\w*|connect\w*|hook\w*|reconnect\w*|hang\w*|lesson|remote|picture check|putting .{0,25} (?:up|in)|wir\w*|pull\w*|terminat\w*|plates?|commission\w*|program\w*|pair\w*|calibrat\w*|tun(?:e|ing) (?:the |this )?(?:room|sound|audio|speakers?)|configur\w*|test\w*|set(?:ting)? up|setup|train\w*|show\w*|demonstrat\w*|teach\w*|walk\w* .{0,18}through)\b/;
 const change =
   /\b(?:retract\w*|stop|withdraw\w*|cancel\w*|scratch|correction|misspoke|instead|changed? (?:our minds?|my mind|the (?:plan|time|hours|visit|work|crew))|changed? (?:that|it) to|on hold|different (?:number|staffing|crew)|forget (?:that|about it)|hold off|do it myself|do that myself|(?:will not|won't) be (?:coming|there|on site)|no more (?:labor|time|work|setup)|skip (?:the|that|it|those)|leave (?:it|that) out|never mind|reduced?|shorter (?:time|visit|appointment|installation)|later visit|come back|can't (?:approve|commit|agree)|don't (?:want|approve|include|allow|agree|do|bill|charge)|do not (?:want|approve|include|allow|agree|do|bill|charge))\b/;
 const answerRisk =
@@ -42,7 +42,7 @@ function staffing(s: string) {
   const sizes = new Set<number>();
   if (solo.test(s)) sizes.add(1);
   if (
-    /\b(?:both of us|us both|(?:my |the )?(?:helper|assistant|partner) and i|we(?:'re| are) both|(?:a|my|one) helper (?:will be )?with me)\b/.test(
+    /\b(?:me (?:and|with) (?:another|a second|one more|an?) (?:installer|technician|tech|assistant|helper)|both of us|us both|(?:my |the )?(?:helper|assistant|partner) and i|we(?:'re| are) both|(?:a|my|one) helper (?:will be )?with me)\b/.test(
       s,
     )
   )
@@ -67,7 +67,7 @@ function staffing(s: string) {
 const direction =
   /^(?:(?:we|i)(?:'ll| will|'d) (?:have|allow|need|budget|put down|carry|figure)|(?:i|we) need|(?:let's )?(?:give (?:me|us|the (?:two|three|four|[2-4]) of us)|book (?:me|us)|allow|plan (?:on|for)|figure|count on|make it|carry|put (?:me|us|us both|the (?:two|three|four|[2-4]) of us) (?:down|on)|budget|set aside))\b/;
 const whole =
-  /\b(?:in total|total|start to finish|all[- ]in|altogether|do the (?:whole|entire) job|for (?:the|this) (?:whole |entire )?(?:job|visit|install\w*|thing|crew|team)|from (?:when|the time) .{0,55}(?:until|to the time|to when)|whole way|through the end|from beginning to end)\b/;
+  /\b(?:in total|total|start to finish|all[- ]in|altogether|do the (?:whole|entire) job|for (?:the|this) (?:whole |entire )?(?:job|visit|install\w*|thing|crew|team)|from (?:when|the time) .{0,55}(?:until|to the time|to when)|whole way|(?:work|working|both|here) together (?:for )?the whole time|through the end|from beginning to end)\b/;
 const partial =
   /\b(?:just the|only the|only covers|only includes|before (?:we|i)|after (?:that|we|i)|for (?:the |this )?(?:first|last|one|second) (?:part|visit|phase|room)|just for|only for|part of|separate from|for one room)\b/;
 const together =
@@ -75,7 +75,7 @@ const together =
 const complete =
   /\b(?:(?:this|that|it) (?:covers|includes)|that's (?:putting|installing|the |connecting)|that time takes us through|all in that time|(?:to the time|to when) we're done|by the end of|until we(?:'ve| have) got)\b/;
 const leaving =
-  /\b(?:(?:send|let) (?:him|her|them|(?:my|the) helper) (?:go|on|home)|(?:after|when|once) (?:he|she|they|the helper) (?:goes|leaves?|go|heads? out)|(?:he|she|the helper) (?:leaves|goes|heads out)|(?:finish|stay) (?:up )?(?:solo|on my own|by myself))\b/;
+  /\b(?:(?:send|let) (?:him|her|them|(?:my|the) helper) (?:go|on|home)|(?:after|when|once) (?:he|she|they|the helper) (?:goes|leaves?|go|heads? out)|(?:he|she|the helper)(?:'ll| will) (?:leave|go|head out)|(?:he|she|the helper) (?:leaves|goes|heads out)|(?:finish|stay) (?:up )?(?:solo|on my own|by myself))\b/;
 
 // For a stated start/finish pair multiply the staffing only for payroll.
 // Role descriptions ("one of us feeds") cannot change the crew size.
@@ -88,12 +88,12 @@ function everyone(text: string, first: string, repeated = false) {
   const count = staffing(text.replace(/\bone of us (?=(?:goes|feeds|works|runs|pulls|handles|fishes|will)\b)/g, ''));
   if (!count || !technical.test(text) || partial.test(scope)) return;
   const assignment =
-    /\b(?:i|we|all|of us|crew|team)(?:'ll| will|'m| are)?\b.{0,45}\b(?:work\w*|spend\w*|put a crew|bring|handle|do the (?:whole|entire) job)\b/.test(
+    /\b(?:i|we|all|of us|crew|team)(?:'ll| will|'m| are)?\b.{0,45}\b(?:work\w*|spend\w*|put(?:ting)? down|put a crew|bring|handle|do the (?:whole|entire) job)\b/.test(
       first,
     );
   const included =
     complete.test(text) ||
-    /\b(?:right through|(?:working )?together the whole way|that gets|that takes|that gives|that allows|we (?:all )?(?:work|stay) through)\b/.test(
+    /\b(?:from (?:when |the time )?(?:we|i) start\b.{0,55}\bthrough|right through|(?:working )?together the whole (?:way|time)|that gets|that takes|that gives|that allows|we (?:all )?(?:work|stay) through)\b/.test(
       text,
     );
   if (!direction.test(first) && !assignment) {
@@ -223,12 +223,18 @@ function periods(text: string): Block[] | undefined {
   const release = leaving.test(prior + ' ' + second);
   const follow = /\b(?:give me|for me to|i'll take|i will take)\b/.test(second);
   const sole = solo.test(statements[index - 1]) && !elapsedParts(statements[index - 1]).length;
-  const namedSolo = staffing(second) === 1 || (!staffing(second) && release && (follow || sole));
+  const namedSolo =
+    staffing(second) === 1 ||
+    (!staffing(second) &&
+      release &&
+      (sole || (people === 2 && (follow || /\bi(?:'ll| will) (?:stay|remain|finish|continue)\b/.test(second)))));
   const sequential = transition.test(second) || release;
   const additional = extra.test(second) || (release && follow);
   const priority =
     direction.test(first) ||
-    /\b(?:of us will (?:spend|work|take)|i'm (?:allowing|budgeting)|we're (?:allowing|budgeting))\b/.test(first) ||
+    /\b(?:(?:of us|and i|we) will (?:spend|work|take)|i'm (?:allowing|budgeting)|we're (?:allowing|budgeting))\b/.test(
+      first,
+    ) ||
     (/\bfor the first\b/.test(first) && release && direction.test(second));
   if (
     !priority ||
@@ -260,6 +266,79 @@ function wireCount(text: string) {
     );
 }
 
+const labeledOwner = /^(?:client|homeowner|customer|owner|buyer|manager)\s*:/;
+const explicitApproval =
+  /\b(?:go (?:right )?ahead (?:with |and (?:do|include|add|book|write|put|quote|schedule)|$)|let's (?:do (?:it|that)|go with (?:that|it))|write (?:it|that) up|that's exactly what (?:we|i) (?:want|would like)|i agree to (?:that|the work)|we agree to (?:that|the work))\b/;
+const lesson = /\b(?:show(?:ing)?|lesson|teach\w*|walk(?:ing)? .{0,15}through|training|practice|demonstrat\w*)\b/;
+const adjustment =
+  /\b(?:no|not|can't|won't|don't|shouldn't|cannot|couldn't|unsure|might|may|maybe|only if|unless|instead|skip|cancel\w*|not yet|change\w*|defer\w*|reconsider|uncertain|too (?:much|long)|invalid|decline|incorrect|hold|wait|disagree|reject|depends|different|price|cost|charg\w*|bill\w*|free|discount|tentative|wrong|alternative|pending|approve later|later visit|later date|option\w*|another (?:job|visit|client|company|project)|forget|ignore)\b|[$<>]/;
+
+// Sometimes the client clarifies the handoff before saying yes. Keep the
+// exchange short and require an explicit, unqualified order directly after
+// the installer restates that same work. A later unrelated "okay" is not
+// consent to earlier hours. Do not skip a negotiation or a change in staff.
+function confirmation(turns: Turn[], n: number) {
+  const reply = turns[n + 1];
+  if (!reply || reply.seller || !labeledOwner.test(reply.text)) return;
+  if (
+    approved.test(reply.text) &&
+    !answerRisk.test(reply.text) &&
+    !/\b(?:too expensive|rejected?|price objection|cannot afford|won't|i disagree|don't agree|at no cost|for free|no charge|discount|remove the|different (?:staff|people|team|price)|still deciding|subject to|once (?:i|we) approve)\b/.test(
+      reply.text,
+    ) &&
+    !/:\s*(?:is|are|would|could|can|will|do|did)\b[^.!?]*\?/.test(reply.text.split(/(?:[.!])\s/)[0])
+  )
+    return reply;
+  const proposal = turns[n].text;
+  if (!lesson.test(proposal)) return;
+  for (const offset of [3, 5]) {
+    const order = turns[n + offset];
+    if (
+      !order ||
+      order.seller ||
+      !approved.test(order.text) ||
+      !explicitApproval.test(order.text) ||
+      answerRisk.test(order.text) ||
+      adjustment.test(order.text) ||
+      /\?/.test(order.text)
+    )
+      continue;
+    const recap = turns[n + offset - 1];
+    if (
+      !recap.seller ||
+      !/\b(?:we|i)(?:'ll| will)\b/.test(recap.text) ||
+      !/\b(?:connect\w*|reconnect\w*|setup|set up|instal\w*|mount\w*|hang\w*)\b/.test(recap.text) ||
+      !/\b(?:show\w*|lesson|training|teach\w*|go over|demonstrat\w*|walk\w* .{0,15}through)\b/.test(recap.text)
+    )
+      continue;
+    const between = turns.slice(n + 1, n + offset);
+    if (
+      between.some(
+        ({ text, seller }, i) =>
+          seller !== (i % 2 === 1) ||
+          (!seller && !labeledOwner.test(text)) ||
+          text.length > 520 ||
+          adjustment.test(text) ||
+          staffing(text) ||
+          elapsedParts(text).length ||
+          /\b(?:labor|crew|time|duration|hours?|minutes?|personnel|staff\w*|techs?|technicians?|installers?|helpers?|costs?|money|dollars?|extra|commission|budget|how long|available|instead|except|before i agree)\b/.test(
+            text,
+          ) ||
+          /\bif\b/.test(text.replace(/\bsee if (?:we|i) can get (?:anything|something|a refund|credit) back\b/g, '')) ||
+          /\bbut\b/.test(text.replace(/\bbut (?:we're|i'm) leaving (?:that|it) alone\b/g, '')),
+      )
+    )
+      continue;
+    if (
+      !/:\s*(?:(?:good|great|fine|okay|sounds good)[.!]|(?:i'd|we'd) like to (?:try|practice|see|learn)\b)/.test(
+        reply.text,
+      )
+    )
+      continue;
+    return order;
+  }
+}
+
 /** A model citation by itself can never authorize a new work period. */
 export function agreedBlocks(turns: Turn[]): VisitBlocks | undefined {
   const occupied = turns.map((t, i) => ({ ...t, i })).filter((t) => t.text);
@@ -267,7 +346,7 @@ export function agreedBlocks(turns: Turn[]): VisitBlocks | undefined {
   if (timed.length !== 1) return;
   const [candidate] = timed;
   const n = occupied.indexOf(candidate);
-  const reply = occupied[n + 1];
+  const reply = confirmation(occupied, n);
   if (
     !reply ||
     reply.seller ||
@@ -285,6 +364,10 @@ export function agreedBlocks(turns: Turn[]): VisitBlocks | undefined {
     after.some(
       (t) =>
         change.test(t.text) ||
+        (t !== reply &&
+          /\b(?:only send|just send|another (?:installer|tech|helper)|without (?:the |your )?helper|fewer (?:people|techs|installers)|change (?:staffing|the arrangement)|do it alone)\b/.test(
+            t.text,
+          )) ||
         revokeVisit(t.text) ||
         /\b(?:skip|remove|omit|disregard|ignore|cancel|drop)\b.{0,40}\b(?:install\w*|time|labor|work|hours?|visit|setup|training|lesson|quote|job|project)\b/.test(
           t.text,
@@ -340,4 +423,28 @@ export function agreedBlocks(turns: Turn[]): VisitBlocks | undefined {
     personUnits: blocks.reduce((sum, b) => sum + b.people * b.units, 0),
     ...(runs && runs > 0 && runs <= 12 ? { runs } : {}),
   };
+}
+
+// Never use this path to set a price. The technical split is clear but
+// approval was insufficient. Surface the full gap instead of showing only
+// one period or silently dropping training from the private review.
+export function unconfirmedSplit(turns: Turn[]) {
+  const timed = turns.filter((t) => t.seller && elapsedParts(t.text).length);
+  if (timed.length !== 1) return;
+  const index = turns.indexOf(timed[0]);
+  const parts = periods(timed[0].text);
+  if (!parts || parts.length !== 2) return;
+  for (const turn of turns.slice(index + 1)) {
+    if (
+      elapsedParts(turn.text).length ||
+      change.test(turn.text) ||
+      revokeVisit(turn.text) ||
+      adjustment.test(turn.text) ||
+      answerRisk.test(turn.text) ||
+      staffing(turn.text) ||
+      timeRisk.test(turn.text)
+    )
+      return;
+  }
+  return { index, units: parts[0].units + parts[1].units };
 }

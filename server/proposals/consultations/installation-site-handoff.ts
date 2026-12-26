@@ -1,5 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
 import { ownerSuppliedDataCable } from './installation-materials';
+import { ownerDataMaterials } from './installation-owner-materials';
 import { spokenMeasures } from './installation-ownership';
 import type { Section, Work } from './installation-scope';
 
@@ -38,6 +39,123 @@ function dialogue(transcript: string) {
     });
 }
 type Visit = ReturnType<typeof dialogue>;
+
+// Engineering supplies the count at each jack. A provisional access allowance
+// can describe a confirmed jack, but never establishes a route through a wall.
+export function suppliedCableHandoff(plan: DraftPlan, transcript: string, tasks: readonly Task[]) {
+  const routes = plan.prewire ?? [];
+  const [labor] = plan.labor,
+    [task] = tasks;
+  if (
+    plan.lines.length ||
+    plan.pendingProducts?.length ||
+    plan.laborOption ||
+    plan.labor.length !== 1 ||
+    labor.key !== 'task-cable' ||
+    tasks.length !== 1 ||
+    task.hours !== labor.hours ||
+    !Number.isFinite(labor.hours) ||
+    labor.hours <= 0 ||
+    /held for/i.test(task.basis ?? '') ||
+    !routes.length ||
+    new Set(routes.map((r) => normalize(r.room))).size !== routes.length ||
+    routes.some(
+      (r) =>
+        r.status !== 'new' ||
+        r.endpoint !== 'data' ||
+        r.locations !== 1 ||
+        r.cuts ||
+        r.access === 'blocked' ||
+        ![1, 2].includes(r.cablesPerLocation ?? 0) ||
+        !r.evidence ||
+        !transcript.includes(r.evidence) ||
+        privateText.test(normalize(r.evidence)),
+    )
+  )
+    return;
+  const total = routes.reduce((n, r) => n + (r.cablesPerLocation ?? 0), 0);
+  if (total !== task.newRuns || ownerDataMaterials(transcript, total) !== 'confirmed') return;
+  const visit = dialogue(transcript);
+  const work = visit.find(
+    (t) => t.seller && t.says(new RegExp('\\b' + total + ' (?:data )?(?:cables|lines|runs)\\b.{0,35}\\bpanel\\b')),
+  );
+  if (
+    !work ||
+    !work.says(/\bsecure\b/) ||
+    !work.says(/\b(?:finish|terminate) both ends\b/) ||
+    !work.says(/\blabel\b.{0,24}\bmatch\b/) ||
+    !work.says(/\b(?:check|test)\b.{0,20}\bwire ?map\b.{0,20}\b(?:each|every)\b/) ||
+    !visit.some((t) => t.customer && t.says(new RegExp('\\bgo ahead with (?:those|the|all) ' + total + '\\b'))) ||
+    !visit.some((t) => t.customer && t.says(/\bcat ?6\b/)) ||
+    visit.some((t) =>
+      t.phrases.some(
+        (p) =>
+          withdrawn.test(p) ||
+          /\b(?:skip|omit|cancel|don't|do not|except|instead|no more|fewer|not doing|postpone)\b/.test(p),
+      ),
+    )
+  )
+    return;
+
+  const customer = (re: RegExp) => visit.some((t) => t.customer && t.says(re));
+  const at = routes.map((r) => {
+    const evidence = spokenMeasures(r.evidence);
+    const room = normalize(r.room);
+    if (
+      !/^(?:(?:upstairs|downstairs|main|home|second|guest) )?(?:office|den|study|living room|family room|bedroom|landing|hallway|kitchen|loft|workshop|garage)$/.test(
+        room,
+      )
+    )
+      return;
+    if (
+      r.cablesPerLocation === 2 &&
+      /\b(?:both|2) (?:jacks|cables|lines)\b.{0,28}\b(?:together|same plate)\b/.test(evidence)
+    )
+      return 'two to a shared plate in the ' + room + (/\bby the printer\b/.test(evidence) ? ' by the printer' : '');
+    if (r.cablesPerLocation === 1 && /\b(?:jack|outlet)\b.{0,20}\bceiling\b/.test(evidence))
+      return 'one to a ceiling jack ' + (room.endsWith('landing') ? 'on' : 'in') + ' the ' + room;
+    if (r.cablesPerLocation === 1 && /\b(?:single|1) (?:data )?(?:jack|outlet)\b.{0,24}\bdesk\b/.test(evidence))
+      return 'one beside the desk in the ' + room;
+  });
+  if (!at.every((s): s is string => !!s)) return;
+  const provisional = task.provisionalRuns || routes.some((r) => r.provisional || r.access === 'unknown');
+  const notice =
+    /^Provisional cabling scope — \d+ cable runs? (?:is|are) provisional\. Verify routes, access and any existing wiring before approval\.$/m.exec(
+      plan.scope,
+    );
+  const scope = [
+    notice?.[0] ?? (provisional && 'Cable access still needs confirmation.'),
+    'Wiring and Connections',
+    'Using your materials, we’ll run ' +
+      total +
+      ' Cat6 cables back to your panel. The runs include ' +
+      new Intl.ListFormat('en-US').format(at) +
+      '.',
+    'We’ll secure each cable, finish both ends, apply matching labels and check the wire map on every run.' +
+      (customer(/\bleave the (?:old|existing) wiring alone\b/) ? ' Your existing wiring stays in place.' : ''),
+    visit.some(
+      (t, i) =>
+        t.seller &&
+        t.phrases.some((p) => /\b(?:hang|install) the access point\b/.test(p)) &&
+        visit[i + 1]?.customer &&
+        visit[i + 1].phrases.some((p) => /^no, i'll handle that and (?:all )?the network setup[.!]?$/.test(p)),
+    ) && 'You’ll install the access point and handle network setup.',
+    visit.some(
+      (t, i) =>
+        t.seller &&
+        t.phrases.some((p) => /\byou're handling\b.{0,25}\bwall finishing\b/.test(p)) &&
+        visit[i + 1]?.customer &&
+        /^(?:right|yes|correct)[.!]?$/.test(visit[i + 1].phrases[0]),
+    ) && 'You’ll arrange the wall finishing.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return {
+    title: 'Data Cable Installation',
+    summary: 'You’ll provide the materials. We’ll install, label and test the Cat6 runs.',
+    scope,
+  };
+}
 
 // Use only the installed pair, never the existing camera or an inquiry about a
 // third view. A free port alone doesn't authorize a change to the recorder.

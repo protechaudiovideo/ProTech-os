@@ -34,6 +34,7 @@ import { estimateCompleteness } from './estimate-completeness';
 import { sourceOutletParts } from './installation-outlets';
 import { ownerSuppliedDataCable } from './installation-materials';
 import { reviewCrewTime } from './crew-time-review';
+import { estimateStaffing } from './crew-headcount';
 import { pendingSpeakerPair } from './installation-pending-pair';
 import { applyCrewCommitments, crewSchedule } from './crew-commitments';
 import { summarizeCrew } from '@shared/proposals/crew-plan';
@@ -149,7 +150,7 @@ export async function estimate(
   sourceOutletParts(plan,transcript,laborTasks);
   // Only a fully corroborated, labor-only installation resolves the generic
   // equipment mismatch. Leave the original technical findings available.
-  const gaps=draftGaps.filter(g=>!(
+  let gaps=draftGaps.filter(g=>!(
     ((visit?.retained==='surround' || visit?.retained==='display') && g.question.startsWith('Reconcile displays. The draft describes this work without matching equipment.')) ||
     (visit?.retained==='network' && g.question.startsWith('Reconcile access points. The draft describes this work without matching equipment.'))));
   const suppliedWire=!plan.lines.length && !plan.pendingProducts?.length &&
@@ -167,8 +168,12 @@ export async function estimate(
   // customer scope follows the corrected assemblies and priced work.
   if(visit?.scope)Object.assign(plan,visit.scope);
   else if (pair) Object.assign(plan,{title: pair.title, summary: pair.summary, scope: pair.scope});
-  else if (plan.lines.length || plan.prewire?.length || laborTasks.length)
-    installationScope(plan, transcript, laborTasks, evidence, [first.originalSummary, first.originalScope].join('\n'));
+  else if (plan.lines.length || plan.prewire?.length || laborTasks.length) {
+    const verified = installationScope(plan, transcript, laborTasks, evidence, [first.originalSummary, first.originalScope].join('\n'));
+    // Only the explicit replacement, playback test and verified connections
+    // resolve this scope mismatch. Keep unrelated design and load checks.
+    if (verified === 'verified-amp-reuse') gaps = gaps.filter(g => g.key !== 'scope.speakers');
+  }
   // Calendar matches alone cannot trigger a public lookup. Require one
   // exact CRM service address. Never load a customer during blind replay.
   const wiring = laborTasks.some(t => !!t.newRuns) || !!plan.prewire?.some(r => r.status === 'new');
@@ -240,6 +245,7 @@ export async function estimate(
   }));
   const equipmentCents = totals.equipmentCents - totals.allowanceCents;
   const timeChecks = reviewCrewTime(plan, laborTasks, transcript, totals.hours, laborEvidence);
+  const staffingEstimate = estimateStaffing(plan, transcript, totals.hours, timeChecks);
   const completeness = estimateCompleteness(plan, {
     laborTasks,
     checks,
@@ -275,6 +281,7 @@ export async function estimate(
     completeness,
     crew: summarizeCrew(content, totals),
     ...(timeChecks.length ? {timeChecks} : {}),
+    ...(staffingEstimate && {staffingEstimate}),
     ...(reserve && { scheduleBasis: reserve.basis }),
     laborMix: laborMix(equipmentCents, totals.laborCents, laborContext, laborTasks.find((t) => t.newRuns)?.newRuns ?? 0),
     version: ESTIMATE_VERSION,

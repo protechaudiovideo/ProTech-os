@@ -115,5 +115,11 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const amended = await safe(result, {kind:'studio', sourceId:'tr1'});
   expect(amended.run.report.timeChecks.staffing).toEqual([{people:null,elapsedHours:2,personHours:3.5,
     blocks:[{people:2,elapsedHours:1.5},{people:1,elapsedHours:.5}]}]);
+  await db.execute(sql`update proposals.estimate_runs set report=${JSON.stringify({ ...report, hours:2, timeChecks:[],
+    staffingEstimate:{people:2,estimatedPersonHours:4,raw:secret} })}::jsonb
+    where tenant_id='protech' and source_id='tr1' and status='completed'`);
+  const roster = await safe(result, {kind:'studio', sourceId:'tr1'});
+  expect(roster.run.report.staffingEstimate).toEqual({people:2, estimatedPersonHours:4});
+  expect(roster.run.report.timeChecks.staffing).toEqual([]);
   expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
 });

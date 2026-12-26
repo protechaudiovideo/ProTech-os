@@ -2,6 +2,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { cleanTranscript, laborOnlyRoom, suppliedEquipmentOnly, type Requirement } from './design';
 import { installationWork, wiringDemand } from './estimate-labor';
 import { spokenMeasures } from './installation-ownership';
+import { ownerDataMaterials } from './installation-owner-materials';
 import { installationStockCut } from './installation-stock-cut';
 import { cableStockAllocation } from './installation-stock-delivery';
 import { bulkWire, networkCable, plannedRoutes, routeCableType } from './prewire';
@@ -333,6 +334,8 @@ function ownerOutletSet(transcript: string) {
 }
 
 export function ownerSuppliedDataCable(transcript: string, runs?: number): boolean {
+  const all = ownerDataMaterials(transcript, runs);
+  if (all) return all === 'confirmed';
   const supplied = ownerOutletSet(transcript);
   if (supplied !== undefined) return !!supplied && (runs === undefined || runs === supplied);
   return ownerDataStock(transcript) === 'confirmed';
@@ -649,7 +652,9 @@ export function addInstallationMaterials(
         /\b(?:add(?:ing)?|install|put|fit) (?:an? |one )?(?:new|additional|another|second)\b/i.test(e.quote) &&
         !tentative.test(e.quote),
     );
+  const allMaterials = ownerDataMaterials(transcript);
   const suppliedMaterials =
+    allMaterials !== undefined ||
     suppliedEquipmentOnly(transcript) ||
     /\b(?:client|builder|electrician) (?:will )?(?:provide|suppl)\w* all (?:the )?materials\b/i.test(transcript);
   const noInstallation = work.supply || suppliedMaterials;
@@ -663,22 +668,34 @@ export function addInstallationMaterials(
     for (const l of allowance()) if (/^[LDM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
   }
   const kit = noInstallation ? ownerOutletSet(transcript) : undefined;
-  if (kit !== undefined) {
+  if (kit !== undefined || allMaterials) {
     const incoming = (plan.prewire ?? []).filter((r) => routeCableType(r) === 'data' && r.status === 'new');
+    const count = incoming.reduce((n, r) => n + quantity(r), 0);
     const accepted =
-      kit &&
-      incoming.every((r) => !r.provisional && verified(r.evidence)) &&
-      incoming.reduce((n, r) => n + quantity(r), 0) === kit;
+      count > 0 &&
+      incoming.every((r) => !r.provisional && quantity(r) > 0 && verified(r.evidence)) &&
+      (allMaterials ? ownerDataMaterials(transcript, count) === 'confirmed' : count === kit);
     for (const l of plan.lines) {
       if (!/^[LDM]\d+$/.test(l.key) || l.clientSupplied || l.priceCents <= 0) continue;
       if (
         sameFamily(l, 'data') ||
+        (allMaterials &&
+          /\b(?:wall plates?|faceplates?|keystones?|patch cords?|patch cables?|data jacks?|low[ -]voltage rings?|cable (?:supports?|labels?|ties)|hook and loop|mounting screws?|fasteners?)\b/i.test(
+            l.name,
+          )) ||
         [...cords, jacks].some((sku) => equal(sku, l.sku)) ||
         /\b(?:(?:data|keystone|cat ?6|rj-?45) (?:wall plates?|jacks?|plugs?|patch cords?)|(?:one|two|1|2)[ -]port wall plates?)\b/i.test(
           l.name,
         )
       )
         remove(l);
+    }
+    if (accepted && allMaterials) {
+      const takeoff =
+        'Design review · Measure ' +
+        count +
+        ' data runs and service loops. Verify cable rating and stock quantity before quoting.';
+      plan.openQuestions = plan.openQuestions.filter((q) => q !== takeoff);
     }
     review(
       accepted
@@ -687,7 +704,10 @@ export function addInstallationMaterials(
     );
   }
   if (noInstallation) {
-    for (const l of withSku(...materialSkus)) if (/^[DM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
+    for (const l of withSku(...materialSkus)) {
+      if (allMaterials && (l.clientSupplied || sameFamily(l, 'speaker') || sameFamily(l, 'alarm'))) continue;
+      if (/^[DM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
+    }
     if (!hasCablePackRequest(transcript)) return;
   }
   const piece = installationStockCut(transcript);

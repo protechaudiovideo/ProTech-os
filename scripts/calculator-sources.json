@@ -38,6 +38,7 @@
     "server/proposals/consultations/prewire-locations.ts",
     "server/proposals/consultations/installation-materials.ts",
     "server/proposals/consultations/installation-stock-cut.ts",
+    "server/proposals/consultations/installation-owner-materials.ts",
     "shared/proposals/bulk-wire.ts"
   ],
   "Labor": [
@@ -45,6 +46,7 @@
     "server/proposals/consultations/crew-blocks.ts",
     "server/proposals/consultations/crew-duration.ts",
     "server/proposals/consultations/crew-time-review.ts",
+    "server/proposals/consultations/crew-headcount.ts",
     "server/proposals/consultations/crew-visit-budget.ts",
     "server/proposals/consultations/installation-owned-display.ts",
     "server/proposals/consultations/installation-pending-pair.ts",
@@ -59,6 +61,7 @@
     "server/proposals/consultations/installation-visit-scope.ts",
     "server/proposals/consultations/installation-site-handoff.ts",
     "server/proposals/consultations/installation-visit-handoff.ts",
+    "server/proposals/consultations/installation-component-handoff.ts",
     "server/proposals/consultations/installation-outlets.ts",
     "server/proposals/consultations/history.ts",
     "server/money/crew-time.ts",

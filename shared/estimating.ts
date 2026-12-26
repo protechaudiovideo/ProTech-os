@@ -89,6 +89,8 @@ export interface EstimateReport {
   completeness?: EstimateCompleteness;
   laborMix?: LaborMix;
   scheduleBasis?: string;
+  /** Explicit installer assignment without an agreed duration. No billing effect. */
+  staffingEstimate?: { people: number; estimatedPersonHours: number };
   /** For staff only. These are comparisons, never an instruction to charge. */
   timeChecks?: Array<{
     kind: 'total'|'wiring'|'unit'|'separate'|'included'|'scheduling';
