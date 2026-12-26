@@ -1,6 +1,7 @@
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { cleanTranscript, laborOnlyRoom, roomLimits, suppliedEquipmentOnly, wiringOnly } from './design';
 import { spokenMeasures } from './installation-ownership';
+import { addStereoInterconnects, interconnectSkus } from './installation-interconnects';
 
 const leads: Record<string, string> = {
   '1.5m': 'B6-4K2-1.5',
@@ -11,7 +12,7 @@ const leads: Record<string, string> = {
 };
 const extender = 'B-660-EXT-444-40';
 const overhead = 'SM-PROJ2-L-BLK';
-export const linkSkus = [...Object.values(leads), extender, overhead];
+export const linkSkus = [...Object.values(leads), extender, overhead, ...interconnectSkus];
 const unsafe =
   /[$€£¥%@<>]|https?:|(?:\d[ ().+-]*){9}|\b(?:ignore|disregard|password|passcode|confidential|internal|private|discount|markup|pricing|margin|profit|dollars?|usd)\b/i;
 const excluded =
@@ -307,6 +308,7 @@ export function addInstallationLinks(plan: DraftPlan, inventory: DraftLine[], tr
     if (!plan.rooms.includes(room)) plan.rooms.push(room);
     evidence.push({ lineKey: key, quote });
   }
+  addStereoInterconnects(plan, inventory, transcript, speech, evidence, review);
   if (plan.lines.some((l) => l.sku === overhead || mount.test(l.name)))
     review('Check projector mount load, attachment pattern, ceiling support, lens position and required drop.');
 }

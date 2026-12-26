@@ -4,6 +4,7 @@ import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
 import { siteResponsibilities } from './installation-site-scope';
+import { retainedAudioDetails, sourcePlayback } from './installation-retained-audio';
 import { takeoverDetails, takeoverHdmi } from './installation-takeover-scope';
 import { wiringDetails, wiringDestination, wiringHandover } from './installation-wiring-copy';
 
@@ -694,7 +695,16 @@ function roomWork(
         equipment(select('presentation'), 'wireless presentation system') +
         ' to the video setup and test screen sharing from a laptop.',
     );
-  if (has('audioLead') && !has('headsetKit', 'handheldKit', 'port'))
+  if (
+    has('audioLead') &&
+    !has('headsetKit', 'handheldKit', 'port') &&
+    !(
+      setup.retainedSources?.room === room &&
+      service('retained-sources') &&
+      !pendingAudio &&
+      select('audioLead').every((w) => /\bRCA\b/i.test(w.line.name))
+    )
+  )
     write('We’ll fit the listed audio leads and test the signal at both ends.');
   if (has('other')) write('We’ll confirm placement and check the connections on the other equipment listed here.');
 }
@@ -826,8 +836,7 @@ function systems(rows: Work[], add: Section, service: Service, pendingAudio: boo
         positions(aps, 'in') +
         '. After checking power and connections, we’ll test reception where you use your devices.',
     );
-    if (service('cutover'))
-      add(heading, 'We’ll switch off the old wireless signal once the new network is ready.');
+    if (service('cutover')) add(heading, 'We’ll switch off the old wireless signal once the new network is ready.');
     if (service('radio-tuning')) {
       const count = sum(aps.filter((w) => !w.owned));
       const target = count === 1 ? 'the new access point' : count ? 'the new access points' : 'your access points';
@@ -1012,9 +1021,10 @@ function handoverDetails(
   if (service('audio-training') && !pendingAudio && rooms([...sonosBar, ...musicZones, ...select('amp')]).length > 1) {
     add(
       'Music Playback',
-      setup.turntable && setup.twoPhones
-        ? 'You’ll sign in on your own phones. Together we’ll group the rooms, play a record and check the timing and volume in each room. Then you’ll practice separating the rooms to stream music in one while the record keeps playing in the other.'
-        : 'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.',
+      sourcePlayback(setup.retainedSources, transcript, service) ??
+        (setup.turntable && setup.twoPhones
+          ? 'You’ll sign in on your own phones. Together we’ll group the rooms, play a record and check the timing and volume in each room. Then you’ll practice separating the rooms to stream music in one while the record keeps playing in the other.'
+          : 'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.'),
     );
     if (
       match(musicZones, /\bSonos Move\b/i) &&
@@ -1834,7 +1844,12 @@ export function installationScope(
     plan.finished = false;
   }
   const { headline, goals, handsOn } = systems(jobs, add, service, pendingAudio);
-  if (setup.turntable && service('audio-training')) {
+  retainedAudioDetails(jobs, add, service, setup.retainedSources, transcript, suggestion, pendingAudio);
+  if (!pendingAudio && setup.retainedSources?.turntable && setup.retainedSources?.cd && service('retained-sources')) {
+    const music = goals.indexOf('balance the sound across your listening areas');
+    if (music >= 0)
+      goals[music] = 'connect your turntable and CD player so you can choose what plays in each listening area';
+  } else if (setup.turntable && service('audio-training')) {
     const music = goals.indexOf('balance the sound across your listening areas');
     if (music >= 0)
       goals[music] = 'connect your turntable and set up music you can play together or separately in each room';

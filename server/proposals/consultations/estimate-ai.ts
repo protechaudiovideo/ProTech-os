@@ -690,7 +690,9 @@ async function verifyEstimate(
     ((wire || limits.prewire(room)) && !passiveWiringPart(part));
   const pendingProducts = pendingRequests(draft.searches ?? [], transcript).filter(
     p => !held(p.room || '', {name:p.query}));
-  const searches = pendingProducts.map(item => item.query);
+  // Only the model's original lookups may request a catalog correction.
+  // Design can independently add technical holds to the same plan.
+  const lookups = [...pendingProducts];
   const proposed = new Map(products.map(({ preferredFor: _, ...p }) => [p.id, p]));
   const installations = correction ? [] : draft.clientInstallations ?? [];
   const ids = [...new Set([...draft.items, ...installations].map(i => i.productId).filter(id => proposed.has(id)))];
@@ -935,10 +937,10 @@ async function verifyEstimate(
     addInstallationLinks(plan, inventory, opts.transcript, evidence);
   }
   const excluded = wiringOnly(transcript) || suppliedEquipmentOnly(opts.transcript);
-  if (excluded) {
-    delete plan.pendingProducts;
-    searches.length = 0;
-  }
+  if (excluded) delete plan.pendingProducts;
+  // Remove only the exact requests resolved locally. Requests for an
+  // identical cable in another room keep their own identity.
+  const searches = lookups.filter(item => plan.pendingProducts?.includes(item)).map(item => item.query);
   const specialtyRecovery = designed && !excluded;
   return { plan, evidence, searches, options: alternatives, designed, specialtyRecovery,
     originalSummary: prior?.originalSummary ?? draft.summary,

@@ -36,6 +36,11 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   for (const token of [reader,pm,manager]) {
     const { body } = await request(app).get('/api/agent/tools').set('Authorization','Bearer '+token).expect(200);
     expect(body.some((tool:{name:string}) => tool.name === name)).toBe(token === manager);
+    if (token === manager) {
+      const tool = body.find((item:{name:string}) => item.name === name);
+      expect(tool.description).toContain('each confirmed source and its cable separately');
+      expect(tool.description).toContain('cut lengths');
+    }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)
     .set('Authorization','Bearer '+token).send(body);
