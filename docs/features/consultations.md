@@ -184,3 +184,9 @@ The Sales estimator still reads the transcript and recorder summary together. Se
 Administrators can select a primary and optional fallback model separately for research and tests. Model comparison uses the same fixed public sample on each model. A manual lookup searches one public product and saves the result in activity without changing a catalog or proposal. Never paste customer details into a lookup. Zero retention applies to model routing. Exa web search has its own data policy.
 
 The default monthly limits are $25 overall, $20 for research and $5 for tests. These are spending ceilings. ProTech OS does not buy credits. A missing receipt holds the reserved amount against the current UTC month. Completed product lookups are reused for 30 days. To pause new lookups, switch off OpenRouter or set the research limit to zero.
+
+### Estimator sandbox
+
+Use `proposals_sandbox_estimate` for tests, comparisons and replays. Pass a consultation ID and a fresh request UUID. Without `confirmPaid: true` this checks readiness only. Reuse the request UUID on retries. Read results with `proposals_sandbox_result` and the returned sandbox ID. Test receipts share the database and provider limits, but use separate blind keys and never enter the live sales draft worker. Live agent drafts require `confirmLive: true` and explicit approval for real sales work.
+
+Only an admin may use `proposals_discard_test_opportunity` for a verified internal test chain with a separate D-Tools original. Preview the complete list in version order with current revisions. Explicit owner approval is required for permanent deletion. Preserve the consultation as notes and retain run accounting.

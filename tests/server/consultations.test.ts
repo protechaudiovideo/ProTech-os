@@ -539,7 +539,7 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
 
     calls.length = 0;
     script = scriptedClaude(calls);
-    const again = await a.post(`/api/proposals/os/consultations/${created.body.id}/redraft`).send({ notes: 'Use three access points.' });
+    const again = await a.post(`/api/proposals/os/consultations/${created.body.id}/redraft`).send({ confirmLive: true, notes: 'Use three access points.' });
     expect(again.status).toBe(200);
     expect(again.body.status).toBe('draft_ready');
     expect(again.body.quote.id).not.toBe(v1);
@@ -641,10 +641,10 @@ describe('CNS-062, 070..073 access and MCP tools', () => {
     await catalog();
     await janeSmith();
     setConsultationDeps({ claude: () => scriptedClaude([]), fetch: noNetwork });
-    const blocked = await call('consultations_draft', { title: 'Blocked', transcript: 'a'.repeat(400_001), notes: "Room details. ".repeat(400) });
+    const blocked = await call('consultations_draft', { confirmLive: true, title: 'Blocked', transcript: 'a'.repeat(400_001), notes: "Room details. ".repeat(400) });
     expect(blocked.body.result?.error ?? blocked.body.error).toMatch(/disabled/);
     vi.spyOn(policy, 'anthropicEnabled').mockReturnValue(true);
-    const drafted = await call('consultations_draft', { title: 'From GrokBot', transcript: TRANSCRIPT });
+    const drafted = await call('consultations_draft', { confirmLive: true, title: 'From GrokBot', transcript: TRANSCRIPT });
     expect(drafted.status).toBe(200);
     expect(drafted.body.result).toMatchObject({ source: 'bot', status: 'draft_ready' });
   });

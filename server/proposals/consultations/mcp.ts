@@ -52,9 +52,10 @@ registerTool({
   module: 'proposals',
   access: 'write',
   strictInput: true,
-  description: 'Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. When configured, unresolved public product identifiers may go to OpenRouter for research. Confirmed manufacturer SKUs can enter the catalog as needs_price with no approved selling price. Uncertain equipment stays pending for review. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Drafts from a saved consultation use its transcript and recorder summary together, with confirmed staff clarifications taking precedence. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
+  description: 'LIVE SALES ONLY. Use proposals_sandbox_estimate for tests, replays and comparisons. Set confirmLive:true only with explicit approval to create real sales records. Request a paid internal OpenAI draft with room requirements, local catalog assemblies, capacity sizing and wiring review for a sales consultation with explicit permission. Eligible retrofits may search Zillow or Redfin via OpenAI by verified site address. When configured, unresolved public product identifiers may go to OpenRouter for research. Confirmed manufacturer SKUs can enter the catalog as needs_price with no approved selling price. Uncertain equipment stays pending for review. Confirm scope first for notes-only visits. Supply a new title and complete transcript or an existing id. Drafts from a saved consultation use its transcript and recorder summary together, with confirmed staff clarifications taking precedence. Keep all turns. If the AI request is too large, review the saved recording before retrying. Never sends, approves or orders. Existing saved drafts are returned unless revise is true. Revisions require a new approval before presentation.',
 
   input: {
+    confirmLive: z.literal(true).describe('Explicitly authorized live sales draft. Never use for tests.'),
     revise: z.boolean().optional().describe('Only when an editor explicitly wants another version of a saved internal draft.'),
     id: z.string().uuid().optional().describe('An existing consultation to draft (again)'),
     notes: z.string().optional().describe('Confirmed project details and clarifications for this draft. Do not paste the automatic recorder summary as confirmed guidance.'),
@@ -93,6 +94,8 @@ registerTool({
     if (consultationId) {
       const row = await getConsultationRow(db, consultationId);
       if (!row) return { error: 'No consultation with that id.' };
+      if (row.draft && !revise) return consultationDetail(db, row);
+      if (row.quoteId) return { error: 'Review and request a new version in Proposals. The saved proposal was left unchanged.' };
       const redraft = Boolean(row.draft) || Boolean(notes?.trim());
       if (redraft && !row.transcript?.trim()) return { error: 'That consultation has no transcript yet.' };
       if (!(await requeue(db, consultationId, redraft ? { redraft: true, notes: notes ?? null } : {}))) return { error: 'It is being worked on right now; check again in a minute with consultations_get.' };

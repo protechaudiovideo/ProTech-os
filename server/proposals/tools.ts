@@ -306,3 +306,4 @@ registerTool({
       nextOffset: rows.length > limit ? offset + limit : null };
   }),
 });
+import './discard-test';
