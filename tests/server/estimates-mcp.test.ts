@@ -107,5 +107,13 @@ it('lets proposal editors find stored estimates and prior consultation links wit
     status: 'completed', upgradeAvailable: true, report: { standards: { edition: index.edition, topics: [index.topics[1]] }, totalCents: 123456, hours: 10, taxCents: null, itemCount: 1,
       timeChecks:{matched:1,review:1,context:1,staffing:[{people:3,elapsedHours:10,personHours:30}]}, criticalGaps: 1, previous: { totalCents: 110000 }, completeness: { blockers: 1, wiring: { unresolved: 2 } } },
   } });
+  // Flat headcount would overstate a visit where the helper leaves.
+  const mixed = { kind:'total',status:'matches',statedHours:2,personHours:3.5,
+    blocks:[{people:2,hours:1.5,raw:secret,cite:11},{people:1,hours:.5,raw:secret,cite:12}] };
+  await db.execute(sql`update proposals.estimate_runs set report=${JSON.stringify({ ...report, hours:2, timeChecks:[mixed] })}::jsonb
+    where tenant_id='protech' and source_id='tr1' and status='completed'`);
+  const amended = await safe(result, {kind:'studio', sourceId:'tr1'});
+  expect(amended.run.report.timeChecks.staffing).toEqual([{people:null,elapsedHours:2,personHours:3.5,
+    blocks:[{people:2,elapsedHours:1.5},{people:1,elapsedHours:.5}]}]);
   expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
 });

@@ -1,4 +1,5 @@
 import {readyExistingFeed} from './installation-ready-feed';
+import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
 import type { Catalog as OriginCatalog } from '../../origin/engine';
 import { z } from 'zod';
@@ -420,6 +421,9 @@ export function compileDesign(
   };
 
   const replacements = replacementOrder(input, sentences, transcript);
+  const access = approvedAccessExtension(input, sentences, plan.prewire ?? []);
+  // The single verified ceiling feed is the AP location, not a second data outlet.
+  if (access && plan.prewire?.length === 1) plan.prewire[0].room = access.room;
   const recovered = recoverOmissions(sentences, input, plan);
   const rows = [...input, ...recovered].flatMap((raw) => {
     if (replacements.alternatives.has(raw)) return [];
@@ -551,7 +555,9 @@ export function compileDesign(
         }
       }
     }
+    const extension = access?.ap === raw && choice === undefined ? access : undefined;
     const asserted = citations.filter((c) => affirmative(c, r.role));
+    if (extension) asserted.push(extension.quote);
     if (choice) asserted.push(choice.quote);
     if (
       routeProof &&
@@ -572,6 +578,7 @@ export function compileDesign(
       asserted.push(routeProof);
     const quote =
       choice?.quote ??
+      extension?.quote ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
       citations.find((c) => anchors[r.role].test(c));
@@ -657,6 +664,7 @@ export function compileDesign(
       const anchored = anchor && citations.find((c) => c.toLowerCase().includes(anchor.toLowerCase()));
       if (
         anchored &&
+        anchored !== extension?.retained &&
         anchors[r.role].test(anchored) &&
         !affirmative(anchored, r.role) &&
         !asserted.some((c) => c.toLowerCase().includes(anchor!.toLowerCase()))
@@ -668,6 +676,8 @@ export function compileDesign(
           !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text)))
         return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
       if (choice) r = { ...r, model: choice.sku };
+      if (extension)
+        ask('Confirm the standard indoor access point for ' + r.room + ' matches the installed network before ordering.');
       if (r.role === 'ceilingSpeaker') {
         const cited = [
           ...new Set(asserted.flatMap((s) => [...s.matchAll(/\b(D8[57])s?\b/gi)].map((m) => m[1].toUpperCase()))),
@@ -1738,6 +1748,8 @@ export function compileDesign(
     // Retain only assumptions traceable to the compiled proposal. Free-form
     // AI assumptions can promise quantities removed during validation.
     plan.assumptions = calculations;
+    if (access?.future && aps.length === 1 && same(aps[0].room, access.room))
+      separateAccessInquiry(plan, access.room, access.future);
     if (demand.networkRuns)
       plan.assumptions.push(
         'Preliminary data wiring covers ' +

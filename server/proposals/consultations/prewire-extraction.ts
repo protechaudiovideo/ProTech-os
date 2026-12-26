@@ -1375,6 +1375,7 @@ export function verifyPrewire(
       r.status = input.status;
       r.locations = input.locations;
       r.cablesPerLocation = input.cablesPerLocation;
+      Object.assign(r, site.get(input));
     } else if (
       valid &&
       !restricted.test(source) &&
@@ -1459,7 +1460,8 @@ export function verifyPrewire(
     // A reachable knee wall confirms access for moving existing coils
     // without establishing that this space is an attic.
     const retainedAccess =
-      r.status === 'reuse' && inspected && (input.access === 'finished' || (installed && input.access === 'attic'));
+      r.status === 'reuse' && (site.has(input) ||
+        (inspected && (input.access === 'finished' || (installed && input.access === 'attic'))));
     if (
       r.status === 'unknown' ||
       r.locations !== input.locations ||

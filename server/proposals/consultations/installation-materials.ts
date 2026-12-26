@@ -2,6 +2,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { cleanTranscript, laborOnlyRoom, suppliedEquipmentOnly, type Requirement } from './design';
 import { installationWork, wiringDemand } from './estimate-labor';
 import { spokenMeasures } from './installation-ownership';
+import { installationStockCut } from './installation-stock-cut';
 import { cableStockAllocation } from './installation-stock-delivery';
 import { bulkWire, networkCable, plannedRoutes, routeCableType } from './prewire';
 
@@ -260,7 +261,80 @@ function ownerDataStock(transcript: string) {
   return 'confirmed';
 }
 
-export function ownerSuppliedDataCable(transcript: string): boolean {
+// A customer can offer a complete outlet kit before the installer identifies
+// the cable grade. Require an adjacent acceptance for every run, the actual
+// fittings and a consistent labor-only commitment. A partial or retracted
+// offer cannot establish responsibility for all of the installed wire.
+function ownerOutletSet(transcript: string) {
+  if (!/\blabor[ -]only\b/i.test(transcript) || !jackTopic.test(transcript)) return;
+  const turns = transcript
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((s) => ({ speaker: voice(s) ?? '', raw: s, text: spokenMeasures(normalized(s.replace(speakerLabel, ''))) }));
+  const offer =
+    /\b(?:use|install) (?:this|that|the|our|my) (?:box|roll|spool|reel) of (?:cat6 )?(?:wire|cable) (?:that )?(?:i|we) (?:already )?(?:bought|purchased|have|own)\b/;
+  const leads = /\b(?:jumpers?|patch (?:leads?|cords?|cables?))\b/;
+  const claims = turns.filter(
+    ({ text }) =>
+      offer.test(text) && jackTopic.test(text) && leads.test(text) && /\b(?:wall |face)?plates?\b/.test(text),
+  );
+  if (!claims.length) return;
+  const claim = claims[0];
+  const i = turns.indexOf(claim);
+  const installer = turns[i + 1];
+  const unsafeOffer =
+    /\b(?:if|maybe|unless|assuming|might|instead|possibly|probably|wrong|too short|missing|damaged|broken|not enough|can't|won't|except|but)\b/;
+  if (
+    claims.length !== 1 ||
+    !/^(?:owner|client|customer|homeowner|manager)$/.test(claim.speaker) ||
+    !installer ||
+    !/^(?:ben|installer|technician|integrator|pro[ -]?tech)$/.test(installer.speaker) ||
+    unsafe.test(claim.raw + ' ' + installer.raw) ||
+    unsafeOffer.test(claim.text + ' ' + installer.text) ||
+    tentative.test(installer.text) ||
+    cancelled.test(installer.text) ||
+    !/\bcat6\b/.test(installer.text) ||
+    !/\b(?:enough|sufficient|plenty)\b/.test(installer.text) ||
+    !/\b(?:match(?:es)?|compatible|work together)\b/.test(installer.text)
+  )
+    return null;
+  const accepted =
+    /\b(?:we|i)(?:'ll| will) use (?:all )?your (?:stuff|parts|materials|supplies|equipment|kit) for all (\d+)(?: (?:runs|lines|drops|cables))?(?:,? including (?:the |your )?(?:jumpers|patch cords|patch cables|patch leads))?(?:[.!]|$)/.exec(
+      installer.text,
+    );
+  const runs = Number(accepted?.[1]);
+  const jacks = /\b(\d+) (?:little |data |cat6 |keystone )*jacks?\b/.exec(claim.text);
+  if (!runs || !jacks || Number(jacks[1]) < runs) return null;
+  const closing = turns.slice(i + 1).filter((t) => t.speaker === installer.speaker && /\blabor[ -]only\b/.test(t.text));
+  if (closing.length !== 1 || unsafe.test(closing[0].raw) || tentative.test(closing[0].text)) return null;
+  const count = /\blabor[ -]only (?:on|for) (?:all |the |those |these )*(\d+) (?:runs?|drops?|lines?|cables?)\b/.exec(
+    closing[0].text,
+  );
+  if (Number(count?.[1]) !== runs) return null;
+  for (const text of turns.slice(i).flatMap((t) => t.text.split(sentences))) {
+    if (
+      /\b(?:scratch that|never ?mind|hold off|cancel (?:that|it)|make (?:that|it)|don't use|do not use|can't use|use ours|not labor[ -]only|don't have|do not have|can't find)\b/.test(
+        text,
+      )
+    )
+      return null;
+    if (
+      /\b(?:labor[ -]only|stock|wire|cable|cat6a?|jacks?|plates?|parts|materials?|runs?|jumpers?|patch cords?|boxes|plugs?)\b/.test(
+        text,
+      ) &&
+      (unsafeOffer.test(text) ||
+        cancelled.test(text) ||
+        /\b(?:order|supply|provide|sell|charge|replace|bring|extra|more|cat6a|not|no longer)\b/.test(text))
+    )
+      return null;
+  }
+  return runs;
+}
+
+export function ownerSuppliedDataCable(transcript: string, runs?: number): boolean {
+  const supplied = ownerOutletSet(transcript);
+  if (supplied !== undefined) return !!supplied && (runs === undefined || runs === supplied);
   return ownerDataStock(transcript) === 'confirmed';
 }
 
@@ -588,11 +662,36 @@ export function addInstallationMaterials(
   if (exception) {
     for (const l of allowance()) if (/^[LDM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
   }
+  const kit = noInstallation ? ownerOutletSet(transcript) : undefined;
+  if (kit !== undefined) {
+    const incoming = (plan.prewire ?? []).filter((r) => routeCableType(r) === 'data' && r.status === 'new');
+    const accepted =
+      kit &&
+      incoming.every((r) => !r.provisional && verified(r.evidence)) &&
+      incoming.reduce((n, r) => n + quantity(r), 0) === kit;
+    for (const l of plan.lines) {
+      if (!/^[LDM]\d+$/.test(l.key) || l.clientSupplied || l.priceCents <= 0) continue;
+      if (
+        sameFamily(l, 'data') ||
+        [...cords, jacks].some((sku) => equal(sku, l.sku)) ||
+        /\b(?:(?:data|keystone|cat ?6|rj-?45) (?:wall plates?|jacks?|plugs?|patch cords?)|(?:one|two|1|2)[ -]port wall plates?)\b/i.test(
+          l.name,
+        )
+      )
+        remove(l);
+    }
+    review(
+      accepted
+        ? 'Verify the usable cable length, jacket rating and compatibility of the customer’s jacks, plates and patch leads.'
+        : 'Confirm the customer-supplied cable and outlet parts for each run before pricing materials.',
+    );
+  }
   if (noInstallation) {
     for (const l of withSku(...materialSkus)) if (/^[DM]\d+$/.test(l.key) && l.priceCents > 0) remove(l);
     if (!hasCablePackRequest(transcript)) return;
   }
-  if (!source.length) return;
+  const piece = installationStockCut(transcript);
+  if (!source.length && piece === undefined) return;
 
   // Raw clauses are negative evidence only. A price or private comment in
   // the same sentence as a cancellation cannot erase that cancellation.
@@ -812,6 +911,38 @@ export function addInstallationMaterials(
             kind +
             ' cable. Allow only contracted terminations and testing on supplied wiring.',
         );
+      continue;
+    }
+    // Never infer a sale of the container from the installer's cut.
+    // Limit a definite measurement to its single corroborated new run.
+    // Independent approved deliveries retain their own proof and price.
+    if (kind === 'data' && piece !== undefined && delivery === undefined) {
+      dropGenerated();
+      const route = data[0];
+      if (
+        piece &&
+        verified(piece.quote) &&
+        purchase === undefined &&
+        data.length === 1 &&
+        quantity(route) === 1 &&
+        !route.provisional &&
+        (piece.quote.includes(route.evidence) || route.evidence.includes(piece.quote))
+      ) {
+        if (runs === 1) {
+          plan.openQuestions = plan.openQuestions.filter(
+            (q) =>
+              q !==
+              'Design review · Measure 1 data runs and service loops. Verify cable rating and stock quantity before quoting.',
+          );
+        }
+        review(
+          'Confirm the jacket rating, service loop and billing unit for the ' +
+            piece.feet +
+            ' ft Cat 6 cut before pricing.',
+        );
+      } else {
+        review('Confirm the Cat 6 cut length, stock source and billing unit before pricing any cable.');
+      }
       continue;
     }
     // An unopened delivery is not an allowance for installation. Resolve it

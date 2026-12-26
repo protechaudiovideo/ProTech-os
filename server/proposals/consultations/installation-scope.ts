@@ -8,6 +8,9 @@ import {feedHandoff} from './installation-ready-feed';
 import { zoneScope } from './installation-zone-order';
 import { pairedPanel } from './installation-panel-routing';
 import { networkHandoff } from './installation-network-handoff';
+import { accessPhoneHandoff } from './installation-access-evidence';
+import { siteHandoff } from './installation-site-handoff';
+import { visitHandoff } from './installation-visit-handoff';
 import { confirmedCableDelivery, ownerSuppliedDataCable } from './installation-materials';
 import { verifiedOwnedPlayerVisit } from './owned-setup';
 import { fieldCommitments, finishingByOthers, routeDetails } from './installation-visit-scope';
@@ -218,7 +221,7 @@ function wiring(plan: DraftPlan, transcript: string, tasks: readonly Task[], job
   const total = count(pulls);
   const heading = 'Wiring and Connections';
   const suppliedWire=budget>0 && budget===total && !plan.lines.length && !plan.pendingProducts?.length &&
-    routes.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new'||r.status==='reuse')) && ownerSuppliedDataCable(transcript);
+    routes.every(r=>r.endpoint==='data' && !r.provisional && (r.status==='new'||r.status==='reuse')) && ownerSuppliedDataCable(transcript, total);
   if(suppliedWire)add(heading,'We’ll use the cable you have on site for the new runs.');
   const panel = pairedPanel(plan, transcript);
   if (panel && budget === total && total === 2) add(heading, panel);
@@ -1782,6 +1785,11 @@ export function installationScope(
       'and test playback on the existing display. No new equipment is included.';
     return;
   }
+  const handoff = visitHandoff(plan, jobs, tasks, transcript, suggestion);
+  if (handoff) {
+    Object.assign(plan, handoff);
+    return;
+  }
   const delegatedOnly = finishingByOthers(plan.prewire ?? [], tasks) > 0;
   if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) return;
   // A tilt mount can already carry the full installation allowance. The
@@ -2018,6 +2026,8 @@ export function installationScope(
   fieldCommitments(jobs,service,add,transcript,(visitTime?.hours??0)+(visitTime?.credit??0));
   feedHandoff(jobs,plan.prewire??[],transcript,add);
   networkHandoff(plan, jobs, transcript, add);
+  siteHandoff(plan, jobs, transcript, tasks, add);
+  accessPhoneHandoff(plan, jobs, transcript, add);
   zoneScope(plan,transcript,add);
   const wiringOnly =
     (budget || delegatedOnly) && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));

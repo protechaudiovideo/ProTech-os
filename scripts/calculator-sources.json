@@ -27,6 +27,7 @@
     "server/proposals/consultations/prewire-scope.ts",
     "server/proposals/consultations/prewire-extraction.ts",
     "server/proposals/consultations/prewire-site-confirmation.ts",
+    "server/proposals/consultations/prewire-evidence-locations.ts",
     "server/proposals/consultations/prewire-review.ts",
     "server/proposals/consultations/installation-stock-delivery.ts",
     "server/proposals/consultations/installation-panel-routing.ts",
@@ -36,10 +37,12 @@
     "server/proposals/consultations/prewire-commitments.ts",
     "server/proposals/consultations/prewire-locations.ts",
     "server/proposals/consultations/installation-materials.ts",
+    "server/proposals/consultations/installation-stock-cut.ts",
     "shared/proposals/bulk-wire.ts"
   ],
   "Labor": [
     "server/proposals/consultations/crew-commitments.ts",
+    "server/proposals/consultations/crew-blocks.ts",
     "server/proposals/consultations/crew-duration.ts",
     "server/proposals/consultations/crew-time-review.ts",
     "server/proposals/consultations/crew-visit-budget.ts",
@@ -54,6 +57,8 @@
     "server/proposals/consultations/installation-rack.ts",
     "server/proposals/consultations/installation-scope.ts",
     "server/proposals/consultations/installation-visit-scope.ts",
+    "server/proposals/consultations/installation-site-handoff.ts",
+    "server/proposals/consultations/installation-visit-handoff.ts",
     "server/proposals/consultations/installation-outlets.ts",
     "server/proposals/consultations/history.ts",
     "server/money/crew-time.ts",
@@ -68,6 +73,7 @@
   "Design": [
     "server/proposals/consultations/design.ts",
     "server/proposals/consultations/design-access-points.ts",
+    "server/proposals/consultations/installation-access-evidence.ts",
     "server/proposals/consultations/installation-ready-feed.ts",
     "server/proposals/consultations/installation-network-handoff.ts",
     "server/proposals/consultations/design-camera-family.ts",

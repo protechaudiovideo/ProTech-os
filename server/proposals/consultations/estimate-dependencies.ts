@@ -4,6 +4,8 @@ import type { Db } from '../../db';
 import { PROTECH_TENANT } from '../services/tenants';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { monitoringDecision } from './monitoring';
+import { retainedAccessNetwork } from './installation-access-evidence';
+import { excerpts } from './openai-draft';
 
 type Gap = { key: string; question: string; searches: string[]; critical: boolean };
 const units =
@@ -374,7 +376,14 @@ export function checkDependencies(
   const switchPresent = switches.length > 0;
   const injectors = count(/\b(?:poe|power) injectors?\b/);
   const powered = has(/\bpoe\b.*\b(?:gateway|router|dream machine)\b|\b(?:gateway|router|dream machine)\b.*\bpoe\b/);
-  if (network && !has(router) && intent(router) >= 0 && (aps >= 2 || intent(router) > 0))
+  const retained = aps > 0 && !cameras && !has(router) && !switchPresent &&
+    plan.prewire?.length === aps && plan.prewire.every(r =>
+      r.endpoint === 'ap' && (r.status === 'new' || r.status === 'reuse') &&
+      r.locations === 1 && r.cablesPerLocation === 1 && !r.provisional && r.access !== 'blocked') &&
+    retainedAccessNetwork(excerpts(transcript));
+  if (retained)
+    gap('network.switch', 'Verify gateway compatibility, spare switch ports, uplink and PoE budget on the existing network.', []);
+  if (network && !retained && !has(router) && intent(router) >= 0 && (aps >= 2 || intent(router) > 0))
     gap('network.router', 'Identify the router or confirm an existing gateway covers this network.', [
       `${maker} ${series} router`,
       `${maker} gateway`,
@@ -382,6 +391,7 @@ export function checkDependencies(
     ]);
   if (
     network &&
+    !retained &&
     !suppliedSwitch &&
     !switchPresent &&
     (intent(networkSwitch) > 0 || (endpoints > injectors && !powered))

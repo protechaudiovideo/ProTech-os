@@ -2,6 +2,7 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths, laborHundredths } from '@shared/proposals/money';
 
+import { agreedBlocks, spokenTurns, type VisitBlocks } from './crew-blocks';
 import { changedWire } from './prewire-review';
 import { creditSimpleSwap, visitBudget, revokeVisit, revokedWiring, tentativeTime } from './crew-visit-budget';
 import { ownedDisplay } from './installation-owned-display';
@@ -10,7 +11,7 @@ import { elapsedParts, oneDuration } from './crew-duration';
 import { addVisit, type VisitResult } from './crew-visits';
 
 type Tasks = NonNullable<EstimateReport['laborTasks']>;
-type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number; runs?: number; visit?: boolean };
+type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number; runs?: number; visit?: boolean; agreement?: VisitBlocks };
 const pastOrUncertain = /\?|\b(?:if|maybe|past|might|guess|about|approximately|up to|probably|possibly|roughly|around|could|perhaps|optional|tentative|assuming|would|previous\w*|last|paid|ticket|already spent|took|billed|invoice[ds]?|yesterday|example|elsewhere|historic\w*|had been|was|were|instead of|used to|ago|before today|not|never|don’t|don't|skip|cancel\w*|no more|declin\w*)\b/;
 const notElapsed = /\b(?:per|each|person[- ]?hours?|man[- ]?hours?|labor[- ]?hours? per|workers?'? time|tech(?:nician)?[- ]?hours?|billing minimum|total across|combined (?:staff|tech\w*|payroll)|overtime|timecards?|payroll|appointment|availability|window|drive time|driving|travel|breaks?|time and materials|t\s*&\s*m|procurement|ordering|project management|mobilization|close[- ]?out|trash|load[- ]?(?:in|out)|(?:un)?loading|clean(?:ing)?[- ]?up|sales call|monthly|annual(?:ly)?|monitoring|service plan|calendar|warranty|non[- ]?billable|at no charge|no charge|no cost|for free)\b/;
 const partial = /\b(?:(?:only|just) (?:for|the|to|on)|(?:job|project|installation|install) (?:of|in|for|on) (?!this (?:proposal|estimate|quote)|the (?:proposal|estimate|quote)|total\b)|plus|except|exclud\w*|without|separate from|to be added|apiece|a piece|another (?:job|project)|from (?:a|the) (?:past|other|last|prior))\b/;
@@ -27,15 +28,6 @@ const bench = /\b(?:lesson|practic\w*|training|coaching|instruction|guided (?:pr
 // A schedule, crew count, previous bill and client guess are not pricing
 // evidence. Only use an identifiable estimator's direct instruction. Keep
 // the original speaker even across a multi-sentence turn. No recorder prose.
-function spokenTurns(source: string) {
-  const turns = source.toLowerCase().replace(/[’‘]/g, "'").split(/\r?\n/).map((s) => {
-    const t = s.trim().replace(/^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s*)+/, '');
-    const m = /^(ben(?:jamin)?(?: longjohn)?|pro\s?tech(?: av)?|installer|estimator|integrator)\s*:\s*/.exec(t);
-    return { seller: !!m, text: t.slice(m?.[0].length || 0).trim() };
-  });
-  return turns;
-}
-
 const sentences = (v: string) => v.split(/(?:\.(?!\d)|[!;])\s+|(?<=\?)\s+/);
 const wholeVisit = (s: string) =>
   /\b(?:entire|whole|full) (?:visit|crew|team)\b|\bfor (?:the|this|our) (?:visit|entire job|entire installation)\b/.test(s) &&
@@ -164,7 +156,12 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   if (plan.openQuestions.includes(changedWire)) return;
   const { claims, conflict, revoked } = instructions(source);
   if (revoked) return;
-  if (!claims.length) return addVisit(plan,tasks,source,spokenTurns(source));
+  if (!claims.length) {
+    const turns = spokenTurns(source);
+    const agreement = agreedBlocks(turns);
+    if (!agreement) return addVisit(plan, tasks, source, turns);
+    claims.push({type:'project', index:agreement.index, units:agreement.units, agreement});
+  }
   const hold = (s: string): undefined => {
     const message = 'Confirm crew size and duration for ' + s;
     if (!plan.openQuestions.includes(message)) plan.openQuestions.push(message);
@@ -174,7 +171,31 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   const target = claims[0];
   if (conflict || claims.some(c => c.type !== target.type || c.units !== target.units || c.runs !== target.runs))
     return hold('conflicting or overlapping installation commitments. No additional hours were assumed.');
+  const periods = target.agreement;
+  if (periods && (plan.laborOption || plan.pendingProducts?.length || tasks.some(t => /held for/i.test(t.basis))))
+    return hold('the agreed visit against unpriced or optional work. Keep existing coverage until scope is resolved.');
+  if (periods?.runs) {
+    const wiring = tasks.filter(t=>t.newRuns);
+    const line = plan.labor.find(l=>l.key==='task-cable');
+    const allowance = wiring[0];
+    if (wiring.length!==1 || !line || allowance.newRuns!==periods.runs || plan.lines.length ||
+        plan.labor.length!==1 || tasks.length!==1 || allowance.credit || line.hours!==allowance.hours ||
+        !plan.prewire?.length || plan.prewire.some(r=>r.status!=='new' || r.endpoint!=='data' || r.cuts) ||
+        plan.prewire.reduce((sum,r)=>sum+(r.locations??0)*(r.cablesPerLocation??0),0)!==periods.runs ||
+        /held for|schedule for separate pulls/i.test(allowance.basis) || !allowCatalogSwap)
+      return hold('the agreed labor-only visit against the confirmed cable count and existing coverage.');
+    const original = hoursToHundredths(allowance.hours);
+    if (original === target.units) return;
+    // Preserve every existing credit, including provisional access work.
+    if (!original || target.units<periods.runs*25 || target.units<original || target.units>original*3)
+      return hold('the agreed visit against the route allowance. Keep the route estimate for review.');
+    line.hours = allowance.hours = target.units / 100;
+    allowance.basis += ' Accepted whole visit of ' + line.hours + ' h for these ' + periods.runs +
+      ' runs replaces the route estimate of ' + original / 100 + ' h. Finish and testing included. No separate cleanup charge.';
+    return;
+  }
   if (!plan.lines.length && !plan.labor.length) {
+    if (periods) return hold('the agreed visit against the missing work. No equipment or tasks have been verified.');
     if (target.type !== 'project' || target.units > 400 || tasks.length) return;
     const display = ownedDisplay(plan, source);
     if (display) {
@@ -213,6 +234,8 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
       covered / 100 + ' hours already identified.';
     return;
   }
+  if (periods && (target.units>800 || plan.labor.some(l=>!l.key.startsWith('task-'))))
+    return hold('the agreed visit against manual labor and existing coverage.');
   const inclusive = target.type === 'project';
   const key = inclusive ? 'task-crew-total' : 'task-extended-practice';
   if (plan.labor.some(l => l.key === key)) return;
@@ -235,6 +258,13 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   const hours = (target.units - credit) / 100;
   const task = inclusive ? 'Additional installation and setup' : 'Extended hands-on instruction';
   plan.labor.push({ key, description: task, hours, room: '', note: '' });
+  if (periods) {
+    const basis = periods.blocks.map(b=>b.people + (b.people===1 ? ' technician for ' : ' technicians for ') + b.units/100 + ' h').join(', then ');
+    tasks.push({task, hours, credit:credit/100, basis:'Agreed on site. ' + basis + '. ' +
+      periods.personUnits/100 + ' person-hours. The price uses ' + target.units/100 +
+      ' elapsed hours, including ' + credit/100 + ' h already allowed on the draft.'});
+    return;
+  }
   tasks.push({ task, hours, credit: credit / 100, basis: 'Installer specified ' + target.units / 100 +
     (inclusive ? ' crew hours for the complete installation. All priced work credited once.' :
       ' hours of practice beyond normal setup. Dedicated instruction already on the quote is credited.') });

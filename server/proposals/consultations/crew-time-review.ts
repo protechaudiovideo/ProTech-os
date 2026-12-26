@@ -2,6 +2,7 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths } from '@shared/proposals/money';
 import { revokeVisit, tentativeTime } from './crew-visit-budget';
+import { agreedBlocks, spokenTurns } from './crew-blocks';
 import { oneDuration } from './crew-duration';
 import { networkFamily } from './prewire';
 import { cleanTranscript } from './design';
@@ -98,11 +99,26 @@ export function reviewCrewTime(
   const cable = tasks.find((t) => t.newRuns && !t.provisionalRuns);
   const access = plan.lines.filter((l) => networkFamily(l) === 'access point' || ap.test(l.name));
   const total = hoursToHundredths(pricedHours);
+  const agreement = agreedBlocks(spokenTurns(source));
+  if (agreement) {
+    const blocks = agreement.blocks.map(b=>{
+      const cite = rows[agreement.index].parts.find(s=>s.replace(installer,'')===b.sentence);
+      const id = cite && ids.get(cite)?.[0];
+      return {people:b.people, hours:b.units/100, ...(id && {cite:id})};
+    });
+    const single = blocks.length===1 ? blocks[0] : undefined;
+    checks.push({
+      kind:'total', statedHours:agreement.units/100, comparedHours:total/100,
+      personHours:agreement.personUnits/100, status:agreement.units===total?'matches':'review',
+      ...(single ? {crewSize:single.people,...(single.cite && {cite:single.cite})} : {blocks}),
+    });
+  }
   for (const [i, row] of rows.entries())
     for (const [j, raw] of row.parts.entries()) {
       const key = raw.replace(/^speaker\s*\d+\s*:\s*/, '');
       const cite = ids.get(key)?.pop();
       const hint = cite && pointers.get(cite);
+      if (agreement?.index===i) continue;
       if (!row.seller && !row.unknown) continue;
       const s = raw.replace(/^(?:speaker\s*\d+|installer clarification):\s*/, '').replace(installer, '');
       const time = oneDuration(s);
@@ -117,10 +133,17 @@ export function reviewCrewTime(
       )
         continue;
       const context = row.parts.slice(Math.max(0, j - 1), j + 2).join(' ');
+      // A firm duration may stand alone before the installer describes
+      // the work it covers. Compare it even when there is too little
+      // evidence to price it or the reading did not cite it explicitly.
+      const includedWork = row.parts.slice(j+1,j+4).some(part =>
+        /^(?:this|it|that) (?:includes|covers)\b/.test(part) && work.test(part) && !reject.test(part) && !/\b(?:waiting|scheduling|buffer|unpaid|unbilled)\b/.test(part));
+      const inclusive = row.seller && complete.test(s) && includedWork &&
+        /^(?:give (?:me|us)|plan (?:for|on)|figure (?:on )?|budget|allow|(?:i|we)(?:'ll| will)? need|we're allowing)\b/.test(s);
       const isWork =
-        work.test(s) ||
+        inclusive || work.test(s) ||
         (firm.test(s) && work.test(context) && (time.crew || /\b(?:crew|labor|working together)\b/.test(context)));
-      if (!isWork || (!firm.test(s) && !(complete.test(s) && time.crew) && !hint)) continue;
+      if (!isWork || (!inclusive && !firm.test(s) && !(complete.test(s) && time.crew) && !hint)) continue;
       const kind: Check['kind'] = calendar.test(s)
         ? 'scheduling'
         : unit.test(s)
