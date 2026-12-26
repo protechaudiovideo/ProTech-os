@@ -113,7 +113,7 @@ export function PilotHeader({ kind, search, action, secondaryAction, filters, mo
       <AppBackButton />
       <h1 aria-label={title}><span data-testid="text-page-title">{title}</span><SectionMenu title={title} items={items} /></h1>
       <div className="pilot-dock">
-        {secondaryAction}
+        {secondaryAction && <div className="pilot-action empty:hidden! md:order-none!">{secondaryAction}</div>}
         <SearchSurface>{search}</SearchSurface>
         {action && <div className="pilot-action">{action}</div>}
       </div>

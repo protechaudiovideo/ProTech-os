@@ -57,3 +57,29 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
     await expect(row).toHaveCount(0);
   }
 });
+
+test('D-Tools dock actions match across proposal lists and stay solid over rows', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  for (const width of isMobile ? [320, 393] : [820, 1440]) {
+    await page.setViewportSize({ width, height: 852 });
+    const sizes = [];
+    for (const list of ['opportunities', 'projects']) {
+      await page.goto('/proposals/' + list);
+      const sync = page.getByRole('button', { name: 'Sync with D-Tools' });
+      await expect(sync).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const metrics = await sync.evaluate(el => {
+        const ctx = document.createElement('canvas').getContext('2d')!;
+        ctx.fillStyle = getComputedStyle(el).backgroundColor;
+        ctx.fillRect(0, 0, 1, 1);
+        const { width, height } = el.getBoundingClientRect();
+        return { w: Math.round(width), h: Math.round(height), alpha: ctx.getImageData(0, 0, 1, 1).data[3] };
+      });
+      if (isMobile) expect(metrics.alpha).toBe(255);
+      if (width === 320 || width === 820) expect(metrics.w).toBe(metrics.h);
+      else await expect(sync.getByText('Sync', { exact: false }).first()).toBeVisible();
+      sizes.push([metrics.w, metrics.h]);
+    }
+    expect(sizes[0]).toEqual(sizes[1]);
+  }
+});
