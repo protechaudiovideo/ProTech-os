@@ -12,7 +12,7 @@ import { canSync } from './access';
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const input = {
   kind: z.enum(['quote', 'project', 'changeOrder']),
-  includeCrews: z.literal(true).optional().describe('Group the original labor totals by explicit technician count. Only source time, never actual shifts or a signed change.'),
+  includeCrews: z.literal(true).optional().describe('Group planned time by explicit crew size. Cross-check possible named rosters separately. No actual shifts or signed changes.'),
   includeWork: z.literal(true).optional().describe('Return numeric work evidence by line. Pages of five, up to 500 items per record. Never infer net hours from the header alone.'),
   runId: z.number().int().positive().optional().describe('Require the same latest completed or partial refresh on all pages.'),
   sourceId: key.optional().describe('Exact D-Tools source key from dtools_sync_records.'),
@@ -64,25 +64,42 @@ function totals(types: unknown) {
   return { seconds, groups };
 }
 
+// Older installation labels sometimes list the crew instead of specifying
+// a number. Surface only a possible roster length for comparison against
+// the original proposal. A list of words is not proof of headcount.
+function rosterLength(value: unknown) {
+  if (typeof value !== 'string' || value.length > 160) return null;
+  const parts = /^Installation \(([^()]+)\)$/.exec(value.trim().replace(/\s+/g, ' '))?.[1];
+  if (!parts || !/^[^,&]+(?:, [^,&]+)? & [^,&]+$/.test(parts)) return null;
+  const names = parts.split(/, | & /);
+  if (names.some(word => !/^\p{Lu}\p{Ll}{1,30}$/u.test(word)) || new Set(names).size !== names.length) return null;
+  // Common task pairs and material labels are not rosters.
+  if (names.some(word => /^(?:parts?|material[s]?|labor|trim|finish|install|programming|setup|cable|wire|wiring|equipment|prewire|testing|service|audio|video|network|design|technicians?|techs?|client|owner|crew|team|other)$/i.test(word))) return null;
+  return names.length;
+}
+
 // A product may mix installation and programming. Use the header's separate
 // labor types, never the first component, the hourly rate or item quantity.
 // Only recognized labels leave the archive, never user-defined text.
 function crewBreakdown(types: unknown, reported: number | null) {
   if (!Array.isArray(types) || reported === null) return null;
-  const groups = new Map<string, { role: string; technicians: number | null; seconds: number }>();
+  const groups = new Map<string, { role: string; technicians: number | null; seconds: number; rosterSize?: number }>();
   let personSeconds = 0, unassignedSeconds = 0, elapsed = 0;
   for (const type of types) {
     if (!object(type) || !integer(type.totalTimeInSeconds) || type.totalTimeInSeconds < 0) return null;
     const seconds = type.totalTimeInSeconds;
     if (!seconds) continue;
     const match = /^(installation|pre[ -]?wire|programming(?: (?:&|and) configuration)?)\s*\(([1-9]|1[0-2])\s+(?:techs?|technicians?)\)$/.exec(
-      words(type.name).replace(/\s+/g, ' '),
+      // Some one-person types append a first name. Accept only one token
+      // after the explicit count and never emit that private annotation.
+      words(type.name).replace(/\s+/g, ' ').replace(/^(installation \(1 (?:technician|tech)\)) - \p{L}{2,31}$/u, '$1'),
     );
-    const role = !match ? 'unassigned' : match[1].startsWith('pre') ? 'prewire' :
+    const roster = !match && rosterLength(type.name);
+    const role = roster ? 'installation' : !match ? 'unassigned' : match[1].startsWith('pre') ? 'prewire' :
       match[1].startsWith('program') ? 'programming' : 'installation';
     const technicians = match ? Number(match[2]) : null;
-    const key = role + '/' + technicians;
-    const group = groups.get(key) ?? { role, technicians, seconds: 0 };
+    const key = role + '/' + (roster ? 'roster-' + roster : technicians);
+    const group = groups.get(key) ?? { role, technicians, seconds: 0, ...(roster && { rosterSize: roster }) };
     group.seconds += seconds;
     groups.set(key, group);
     elapsed += seconds;
@@ -281,7 +298,8 @@ registerTool({
     'matched signed change. Null means unknown or held. Optional includeWork shows quantity, change direction and ' +
     'unitTime with partTime as a cross-check, in raw units. Never add these two measures. ' +
     'Optional includeCrews groups header seconds by explicit staffing. staffing.personSeconds is null for ' +
-    'unassigned time. A header can contain additions only. Never use it as a net change. ' +
+    'unassigned time. rosterSize suggests a possible named crew. It stays unassigned until independently ' +
+    'verified. A header can contain additions only. Never use it as a net change. ' +
     'Match lineRef or catalogRef only inside a verified job. work.visibleChange is provisional visible time, ' +
     'not a signed budget. Check headerBasis, unratedLines and acceptance. No refresh or payroll.',
   async handler({ kind, runId, sourceId, parentId, offset = 0, includeWork, includeCrews, limit: requested = 25 }, { db }) {

@@ -64,7 +64,11 @@ Use `includeCrews: true` for `staffing.groups` on the same record. Each group gi
 the original elapsed seconds and the technician count explicitly named on an
 installation, prewire or programming labor type. A mixed product can span groups.
 Unrecognized labels contribute to `unassignedSeconds` and leave `personSeconds`
-null whenever positive time is unassigned. A missing, invalid, negative or unsafe
+null whenever positive time is unassigned. Some historical installation labels
+list two or three people. A group with `rosterSize` shows only the length of a
+possible list. The seconds are already included in `unassignedSeconds`. Verify
+the original label in the approved proposal before modeling that count. Actual
+attendance comes from the time clock. A missing, invalid, negative or unsafe
 breakdown returns null. For a complete header, divide `personSeconds` by 3,600
 for planned person-hours. This describes one original header. Changes can show
 only additions even when work was removed. Check credits and acceptance separately.
