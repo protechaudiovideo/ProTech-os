@@ -244,7 +244,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  description: 'Check laborMinutes and per-item programmingMinutes including hubMinutes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),
@@ -372,6 +372,10 @@ function reportSummary(report: EstimateReport) {
   const terms = report.commercial;
   const crew = report.crew;
   return {
+    ...(report.laborMinutes && { laborMinutes: {
+      installation: numeric(report.laborMinutes.installation), programming: numeric(report.laborMinutes.programming),
+      hubs: numeric(report.laborMinutes.hubs), programmingRateCents: numeric(report.laborMinutes.programmingRateCents),
+    }}),
     ...(report.staffingEstimate && { staffingEstimate: {
       people: numeric(report.staffingEstimate.people),
       estimatedPersonHours: numeric(report.staffingEstimate.estimatedPersonHours),
@@ -434,7 +438,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing or successive work periods, separate staffingEstimate for assigned people without agreed time, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read laborMinutes for installation and programming, including hub allowances within programming. Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing or successive work periods, separate staffingEstimate for assigned people without agreed time, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);

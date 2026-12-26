@@ -28,7 +28,7 @@ const toolsAndHardware =
 const interconnect =
   /\b(?:interconnects?|rca|xlr|toslink|optical audio|s\/?pdif|trs|trrs|(?:fe)?male[ -]to[ -](?:fe)?male)\b/i;
 const wireSku =
-  /\b(?:(?:NST|SP)-(?:CAT[56][AE]?(?:PL)?|1[246][24])(?:-DB)?-(?:250|500|1000)|SB-22[24](?:PL)?-SLD-500)\b/i;
+  /\b(?:(?:NST|SP)-(?:CAT[56][AE]?(?:PL)?|1[246][24])(?:-DB)?-(?:250|500|1000)|SB-22[24](?:PL)?-SLD-500|LMR®?400 Equivalent Coaxial Cable 100ft)\b/i;
 
 export function hasWirePackage(line: Product): boolean {
   return (

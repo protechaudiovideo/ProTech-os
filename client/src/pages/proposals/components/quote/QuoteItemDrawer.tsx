@@ -1,10 +1,10 @@
-import { wireStock, wireTotal } from '@shared/proposals/crew-plan';
+import { deviceHours, PROGRAMMING_RATE_CENTS, wireStock, wireTotal } from '@shared/proposals/crew-plan';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Ellipsis, Replace, Trash2 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
-import type { LineTotals } from '@shared/proposals/calc';
+import { usesDeviceLabor, type LineTotals } from '@shared/proposals/calc';
 import { LIMITS } from '@shared/proposals/constants';
 import { formatCents, formatHundredthsHours } from '@shared/proposals/money';
 import { activeItems } from '@shared/proposals/proposalLibrary';
@@ -94,6 +94,13 @@ export function QuoteItemDrawer({
   const isLabor = l.kind === 'labor';
   const stock = wireStock(l);
   const set = (patch: Partial<QuoteLine>) => onUpdate(l.id, patch);
+  const split = usesDeviceLabor(l) ? l.deviceLabor : undefined;
+  const editMinutes = (field: 'installMinutes' | 'programmingMinutes', minutes: number) => {
+    if (!split) return;
+    // An installation change alone must preserve automatic programming for connected devices.
+    const deviceLabor = { ...split, [field]: minutes, ...(field === 'programmingMinutes' && { fixed: true }) };
+    set({ deviceLabor, laborHours: deviceHours(deviceLabor), laborRateCents: null });
+  };
   const margin = showCosts && l.priceCents ? (((l.priceCents - l.costCents) * 100) / l.priceCents).toFixed(1) + '%' : '—';
   const jumpTo = useRef<string | null>(null);
   const sectionId = (section: string) => `${listIds}-item-${section}`;
@@ -308,17 +315,47 @@ export function QuoteItemDrawer({
                   (isLabor ? formatHundredthsHours(lt.laborHundredths) : `${formatHundredthsHours(lt.laborHundredths)} · ${formatCents(lt.laborCents)}`)
                 }
               >
-                <label className="field">
-                  <span className="field-label">Labor type</span>
-                  <CommitText
-                    small
-                    value={l.laborType}
-                    onCommit={(v) => set({ laborType: v.trim() })}
-                    maxLength={LIMITS.group}
-                    placeholder="Installation"
-                  />
-                </label>
-                {!isLabor && (
+                {split ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-3">
+                      {(['installMinutes', 'programmingMinutes'] as const).map((key) => {
+                        const label = key === 'installMinutes' ? 'Install' : 'Program';
+                        const rate = key === 'installMinutes' ? rates.laborRateCents : PROGRAMMING_RATE_CENTS;
+                        return (
+                          <label key={key} className="flex min-w-0 flex-col gap-1">
+                            <span className="field-label">{label} per unit</span>
+                            <DecimalInput
+                              small
+                              aria-label={`${label} minutes per unit`}
+                              value={split[key]}
+                              places={0}
+                              suffix="min"
+                              className="pr-10! max-md:text-base!"
+                              max={6000}
+                              onCommit={(minutes) => editMinutes(key, minutes)}
+                            />
+                            <span className="text-small text-muted-foreground tabular-nums">{formatCents(rate)}/hr</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                    {!!lt?.hubMinutes && (
+                      <span className="text-small text-muted-foreground">+{lt.hubMinutes} min for connected devices. Set programming manually to replace this adjustment.</span>
+                    )}
+                  </>
+                ) : (
+                  <label className="field">
+                    <span className="field-label">Labor type</span>
+                    <CommitText
+                      small
+                      value={l.laborType}
+                      onCommit={(v) => set({ laborType: v.trim() })}
+                      maxLength={LIMITS.group}
+                      placeholder="Installation"
+                    />
+                  </label>
+                )}
+                {!isLabor && !split && (
                   <label className="field">
                     <span className="field-label">{stock ? 'Total cable hours' : 'Install hours per unit'}</span>
                     {stock && separateWiring && !l.laborHours ? (
@@ -326,13 +363,13 @@ export function QuoteItemDrawer({
                     ) : (
                       <DecimalInput small value={stock ? wireTotal(l) : l.laborHours} places={stock ? 2 : 3}
                         max={LIMITS.hoursMax} suffix="hr"
-                        onCommit={(laborHours) => set(stock ? { laborHours, laborBasis: 'total' } : { laborHours })} />
+                        onCommit={(laborHours) => set({ laborHours, deviceLabor: undefined, ...(stock && { laborBasis: 'total' as const }) })} />
                     )}
                   </label>
                 )}
-                {!isLabor && libraryRates.length > 0 && (
+                {!isLabor && !lt?.hubMinutes && libraryRates.length > 0 && (
                   <label className="field qi-wide">
-                    <span className="field-label">Labor rate from library</span>
+                    <span className="field-label">{split ? 'Use one rate for all labor' : 'Labor rate from library'}</span>
                     <Select
                       sizeVariant="s"
                       aria-label={`Labor rate for ${l.name}`}
@@ -346,7 +383,7 @@ export function QuoteItemDrawer({
                         );
                       }}
                     >
-                      <option value="">Proposal rate</option>
+                      <option value="">{l.deviceLabor ? 'Separate rates' : 'Proposal rate'}</option>
                       {libraryRates.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.name} · {formatCents(r.data.rateCents)}/h
@@ -357,12 +394,23 @@ export function QuoteItemDrawer({
                 )}
                 {!isLabor && (
                   <>
-                    <Rate
-                      label="Labor sell rate"
-                      value={l.laborRateCents}
-                      fallback={rates.laborRateCents}
-                      onCommit={(laborRateCents) => set({ laborRateCents })}
-                    />
+                    {split ? (
+                      !lt?.hubMinutes && (
+                        <div className="qi-rate">
+                          <span>Separate rates</span>
+                          <Button size="s" variant="ghost" className="ml-auto" onClick={() => set({ laborRateCents: rates.laborRateCents })}>
+                            Use one rate
+                          </Button>
+                        </div>
+                      )
+                    ) : (
+                      <Rate
+                        label="Labor sell rate"
+                        value={l.laborRateCents}
+                        fallback={rates.laborRateCents}
+                        onCommit={(laborRateCents) => set({ laborRateCents })}
+                      />
+                    )}
                     {showCosts && (
                       <Rate
                         label="Labor cost rate"
@@ -388,7 +436,7 @@ export function QuoteItemDrawer({
                   <Select
                     sizeVariant="s"
                     value={l.kind}
-                    onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'], markupBps: undefined, priceOverride: undefined })}
+                    onChange={(e) => set({ kind: e.target.value as QuoteLine['kind'], deviceLabor: undefined, markupBps: undefined, priceOverride: undefined })}
                   >
                     <option value="equipment">Equipment</option>
                     <option value="allowance">Allowance</option>

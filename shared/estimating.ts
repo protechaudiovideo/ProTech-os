@@ -26,6 +26,9 @@ export interface EstimateHistory {
   notes: string[];
 }
 export interface EstimateItem {
+  installMinutes?: number;
+  programmingMinutes?: number;
+  hubMinutes?: number;
   clientSupplied?: true;
   name: string;
   sku: string;
@@ -91,9 +94,12 @@ export interface EstimateReport {
   scheduleBasis?: string;
   /** Explicit installer assignment without an agreed duration. No billing effect. */
   staffingEstimate?: { people: number; estimatedPersonHours: number };
+  /** Private task minutes. Hub minutes are a subset of programming. */
+  laborMinutes?: { installation: number; programming: number; hubs: number; programmingRateCents: number };
   /** For staff only. These are comparisons, never an instruction to charge. */
   timeChecks?: Array<{
     kind: 'total'|'wiring'|'unit'|'separate'|'included'|'scheduling';
+    work?: 'programming';
     cite?: number;
     statedHours: number;
     /** Only when explicitly assigned together for the entire agreed visit. */

@@ -23,6 +23,7 @@
     "server/proposals/consultations/design-capacity.ts"
   ],
   "Prewire": [
+    "server/proposals/consultations/prewire-surface.ts",
     "server/proposals/consultations/prewire.ts",
     "server/proposals/consultations/prewire-scope.ts",
     "server/proposals/consultations/prewire-extraction.ts",
@@ -43,6 +44,10 @@
     "shared/proposals/bulk-wire.ts"
   ],
   "Labor": [
+    "server/proposals/consultations/programming.ts",
+    "shared/proposals/device-labor.ts",
+    "shared/proposals/device-minutes.ts",
+    "shared/proposals/hub-labor.ts",
     "server/proposals/consultations/crew-commitments.ts",
     "server/proposals/consultations/crew-blocks.ts",
     "server/proposals/consultations/crew-duration.ts",

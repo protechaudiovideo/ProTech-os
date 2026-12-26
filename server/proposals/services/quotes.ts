@@ -98,6 +98,9 @@ export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch, 
       const merged: Record<string, unknown> = prior ? { ...prior } : {};
       for (const [k, v] of Object.entries(l)) if (v !== undefined) merged[k] = v;
       checkLineOwnership(merged, prior, initialDraft);
+      if (merged.kind !== 'equipment' || (prior && l.deviceLabor === undefined &&
+        (prior.productId !== merged.productId || prior.laborHours !== merged.laborHours)))
+        delete merged.deviceLabor;
       // JSON omits undefined. Switching pricing modes must clear the previous mode after a save.
       if (merged.kind !== 'equipment') {
         delete merged.markupBps;

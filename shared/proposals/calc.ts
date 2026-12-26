@@ -1,13 +1,14 @@
 import { isBulkWire } from './bulk-wire';
-import { extraCrewHundredths } from './crew-plan';
+import { deviceHours, extraCrewHundredths, PROGRAMMING_RATE_CENTS, UNITS_PER_HOUR, UNITS_PER_HUNDREDTH, UNITS_PER_MINUTE } from './crew-plan';
+import { hubProgramming } from './hub-labor';
 import { LIMITS, RESERVED_MILESTONE_IDS } from './constants';
-import { applyBps, extendCents, hoursToHundredths, laborHundredths, mulDivRound } from './money';
+import { applyBps, extendCents, hoursToHundredths, laborHundredths, mulDivRound, QTY_PLACES, toScaled } from './money';
 import { canonicalMilestoneId, type Milestone, type QuoteContent, type QuoteLine, type ScheduledMilestone } from './schemas';
 
 /**
  * The single deterministic pricing engine shared by UI, REST, MCP, proposal
- * documents and payments. All amounts are integer cents; hours are integer
- * hundredths. See docs/PRICING.md for the rules this implements.
+ * documents and payments. All amounts are integer cents. Legacy durations use
+ * hundredths of an hour. Split devices retain exact minutes through pricing.
  */
 
 export type PricingInput = Pick<
@@ -23,6 +24,13 @@ export interface LineTotals {
   extendedCostCents: number;
   /** Attached install labor (equipment/allowance) or labor quantity (standalone) in hundredths of an hour. */
   laborHundredths: number;
+  /** Extended minutes, when using the line's separate per-device defaults. */
+  installMinutes?: number;
+  /** Includes any extra hub programming once for the entire line. */
+  programmingMinutes?: number;
+  hubMinutes?: number;
+  /** Informational per-line cost of both roles, calculated from exact minutes. */
+  laborCostCents?: number;
   /** Informational per-line attached labor sell amount (totals are computed per rate group, not by summing these). */
   laborCents: number;
 }
@@ -61,28 +69,37 @@ export function isLineIncluded(line: Pick<QuoteLine, 'optional' | 'selected'>): 
   return !line.optional || line.selected === true;
 }
 
-function addToGroup(map: Map<number, number>, rate: number, hundredths: number) {
-  map.set(rate, (map.get(rate) ?? 0) + hundredths);
+function addToGroup(map: Map<number, number>, rate: number, units: number) {
+  map.set(rate, (map.get(rate) ?? 0) + units);
 }
 
 function sumGroups(map: Map<number, number>): number {
   let total = 0;
-  for (const [rate, hundredths] of map) total += mulDivRound(hundredths, rate, 100);
+  for (const [rate, units] of map) total += mulDivRound(units, rate, UNITS_PER_HOUR);
   return total;
 }
 
-export function calculateQuote(input: PricingInput): QuoteTotals {
+/** An edited duration or explicit sell rate takes precedence over catalog minutes. */
+export function usesDeviceLabor(line: QuoteLine): line is QuoteLine & { deviceLabor: NonNullable<QuoteLine['deviceLabor']> } {
+  return !!line.deviceLabor && line.kind === 'equipment' && !line.laborBasis && line.laborRateCents == null &&
+    line.laborHours === deviceHours(line.deviceLabor) && !isBulkWire(line);
+}
+
+/** A room subtotal may reference the whole system for its processor workload. */
+export function calculateQuote(input: PricingInput, hubContext: readonly QuoteLine[] = input.lines): QuoteTotals {
   const lineTotals: Record<string, LineTotals> = {};
   const sellGroups = new Map<number, number>();
   const costGroups = new Map<number, number>();
   const taxableSellGroups = new Map<number, number>();
+  const automatic = (l: QuoteLine) => usesDeviceLabor(l) && !l.deviceLabor.fixed;
+  const hubs = input.lines.some(automatic) ? hubProgramming(hubContext, automatic) : undefined;
 
   let includedLineCount = 0;
   let equipment = 0;
   let allowance = 0;
   let standaloneLabor = 0;
   let lineCost = 0;
-  let hundredthsTotal = 0;
+  let timeUnits = 0;
   let taxableEquipment = 0;
   let taxableStandaloneLabor = 0;
 
@@ -98,7 +115,7 @@ export function calculateQuote(input: PricingInput): QuoteTotals {
         includedLineCount++;
         standaloneLabor += lt.extendedCents;
         lineCost += lt.extendedCostCents;
-        hundredthsTotal += lt.laborHundredths;
+        timeUnits += lt.laborHundredths * UNITS_PER_HUNDREDTH;
         if (line.taxable) taxableStandaloneLabor += lt.extendedCents;
       }
     } else {
@@ -106,21 +123,40 @@ export function calculateQuote(input: PricingInput): QuoteTotals {
       const costRate = line.laborCostCents ?? input.laborCostCents;
       lt.extendedCents = extendCents(line.quantity, line.priceCents);
       lt.extendedCostCents = extendCents(line.quantity, line.costCents);
-      lt.laborHundredths = line.laborBasis === 'total'
-        ? hoursToHundredths(line.laborHours)
-        : laborHundredths(line.quantity, line.laborHours);
-      lt.laborCents = mulDivRound(lt.laborHundredths, sellRate, 100);
+      let install: number;
+      let programming = 0;
+      if (usesDeviceLabor(line)) {
+        const split = line.deviceLabor;
+        const count = 2 * toScaled(line.quantity, QTY_PLACES);
+        const hub = included && !split.fixed ? hubs?.get(line.id) ?? 0 : 0;
+        install = split.installMinutes * count;
+        programming = split.programmingMinutes * count + hub * UNITS_PER_MINUTE;
+        lt.installMinutes = install / UNITS_PER_MINUTE;
+        lt.programmingMinutes = programming / UNITS_PER_MINUTE;
+        lt.laborCostCents = mulDivRound(install + programming, costRate, UNITS_PER_HOUR);
+        if (hub) lt.hubMinutes = hub;
+      } else {
+        install = (line.laborBasis === 'total'
+          ? hoursToHundredths(line.laborHours)
+          : laborHundredths(line.quantity, line.laborHours)) * UNITS_PER_HUNDREDTH;
+      }
+      lt.laborHundredths = mulDivRound(install + programming, 1, UNITS_PER_HUNDREDTH);
+      lt.laborCents = sellRate === PROGRAMMING_RATE_CENTS
+        ? mulDivRound(install + programming, sellRate, UNITS_PER_HOUR)
+        : mulDivRound(install, sellRate, UNITS_PER_HOUR) + mulDivRound(programming, PROGRAMMING_RATE_CENTS, UNITS_PER_HOUR);
       if (included) {
         includedLineCount++;
         equipment += lt.extendedCents;
         if (line.kind === 'allowance') allowance += lt.extendedCents;
         lineCost += lt.extendedCostCents;
-        hundredthsTotal += lt.laborHundredths;
-        addToGroup(sellGroups, sellRate, lt.laborHundredths);
-        addToGroup(costGroups, costRate, lt.laborHundredths);
+        timeUnits += install + programming;
+        addToGroup(sellGroups, sellRate, install);
+        if (programming) addToGroup(sellGroups, PROGRAMMING_RATE_CENTS, programming);
+        addToGroup(costGroups, costRate, install + programming);
         if (line.taxable) {
           taxableEquipment += lt.extendedCents;
-          addToGroup(taxableSellGroups, sellRate, lt.laborHundredths);
+          addToGroup(taxableSellGroups, sellRate, install);
+          if (programming) addToGroup(taxableSellGroups, PROGRAMMING_RATE_CENTS, programming);
         }
       }
     }
@@ -129,13 +165,14 @@ export function calculateQuote(input: PricingInput): QuoteTotals {
 
   // Price only additional installation work. Calendar reserve never contributes
   // to cost, margins, adjustments, taxes, project fees or payment milestones.
-  const extra = extraCrewHundredths(input.crewPlan);
+  const extra = extraCrewHundredths(input.crewPlan) * UNITS_PER_HUNDREDTH;
   if (extra) {
-    hundredthsTotal += extra;
+    timeUnits += extra;
     addToGroup(sellGroups, input.laborRateCents, extra);
     addToGroup(costGroups, input.laborCostCents, extra);
     addToGroup(taxableSellGroups, input.laborRateCents, extra);
   }
+  const hundredthsTotal = mulDivRound(timeUnits, 1, UNITS_PER_HUNDREDTH);
   const attachedLabor = sumGroups(sellGroups);
   const attachedLaborCost = sumGroups(costGroups);
   const taxableAttachedLabor = sumGroups(taxableSellGroups);

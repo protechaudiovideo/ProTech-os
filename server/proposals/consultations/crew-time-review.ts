@@ -4,6 +4,7 @@ import { hoursToHundredths } from '@shared/proposals/money';
 import { revokeVisit, tentativeTime } from './crew-visit-budget';
 import { agreedBlocks, spokenTurns, unconfirmedSplit } from './crew-blocks';
 import { oneDuration } from './crew-duration';
+import { beyond, programWork, simultaneous } from './programming';
 import { networkFamily } from './prewire';
 import { cleanTranscript } from './design';
 
@@ -130,7 +131,7 @@ export function reviewCrewTime(
         !time?.units ||
         tentativeTime.test(s) ||
         time.units > 16000 ||
-        reject.test(s) ||
+        reject.test(programWork.test(s) ? s.replace(/\bdrivers?\b/g,'') : s) ||
         revocations[i] ||
         row.parts.slice(j).some((v) => retract.test(v)) ||
         (!row.seller && !hint && !unattributed.test(s))
@@ -148,8 +149,11 @@ export function reviewCrewTime(
         inclusive || work.test(s) ||
         (firm.test(s) && work.test(context) && (time.crew || /\b(?:crew|labor|working together)\b/.test(context)));
       if (!isWork || (!inclusive && !firm.test(s) && !(complete.test(s) && time.crew) && !hint)) continue;
+      const programming = programWork.test(s);
+      const extraProgramming = programming && (beyond.test(s) || /\badd\b/.test(s));
       const kind: Check['kind'] = calendar.test(s)
         ? 'scheduling'
+        : extraProgramming && !unit.test(s) ? 'separate'
         : unit.test(s)
           ? 'unit'
           : routing.test(s) &&
@@ -164,7 +168,12 @@ export function reviewCrewTime(
                   ? 'separate'
                   : hint || 'included';
       let against: number | undefined;
-      if (kind === 'total') against = total;
+      if (programming && kind === 'separate') {
+        // A lesson, a controller's built-in setup and an unrelated room
+        // cannot satisfy a commitment to additional custom programming.
+        against = plan.labor.filter(l=>l.key==='task-custom-programming' && l.programming)
+          .reduce((sum,l)=>sum+hoursToHundredths(l.hours),0);
+      } else if (kind === 'total') against = total;
       else if (kind === 'wiring' && cable) against = hoursToHundredths(cable.hours) + hoursToHundredths(cable.credit);
       else if (
         kind === 'unit' &&
@@ -188,7 +197,8 @@ export function reviewCrewTime(
         against = time.units;
       const mismatch =
         kind !== 'scheduling' &&
-        (time.units > total ||
+        ((programming && ((kind === 'separate' && against !== time.units) || (kind === 'unit' && extraProgramming))) ||
+          (time.units > total && !(programming && simultaneous.test(s))) ||
           (against !== undefined &&
             against !== time.units &&
             (kind === 'total' ||
@@ -197,9 +207,10 @@ export function reviewCrewTime(
       const status = mismatch ? 'review' : against === time.units ? 'matches' : 'context';
       const crewSize =
         status === 'matches' && kind === 'total' && row.seller && lastStaff <= i ? statedCrew(row.text) : undefined;
-      if (!checks.some((c) => c.kind === kind && c.statedHours === time.units / 100 && c.status === status))
+      if (!checks.some((c) => c.kind === kind && c.statedHours === time.units / 100 && c.status === status && !!c.work === programming))
         checks.push({
           kind,
+          ...(programming && { work: 'programming' as const }),
           ...(cite && { cite }),
           statedHours: time.units / 100,
           ...(crewSize && { crewSize, personHours: (crewSize * time.units) / 100 }),
@@ -207,7 +218,15 @@ export function reviewCrewTime(
           status,
         });
     }
-  const missing = checks.find((c) => c.status === 'review');
+  const programHold = checks.find(c=>c.work==='programming' && c.status==='review');
+  if (programHold) {
+    plan.finished = false;
+    const prompt = 'Confirm labor coverage for ' + programHold.statedHours + ' h of programming' +
+      (programHold.kind === 'unit' ? ' per unit' : '') +
+      '. Check what device setup and system programming already cover before adding time.';
+    if (!plan.openQuestions.includes(prompt)) plan.openQuestions.push(prompt);
+  }
+  const missing = checks.find((c) => c.status === 'review' && !c.work);
   if (missing) {
     plan.finished = false;
     if (!plan.openQuestions.some((q) => q.startsWith('Confirm crew size and duration')))

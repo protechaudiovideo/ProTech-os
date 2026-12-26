@@ -34,6 +34,7 @@ import { estimateCompleteness } from './estimate-completeness';
 import { sourceOutletParts } from './installation-outlets';
 import { ownerSuppliedDataCable } from './installation-materials';
 import { reviewCrewTime } from './crew-time-review';
+import { customProgramming, freezeDeviceMinutes, minutesSummary } from './programming';
 import { estimateStaffing } from './crew-headcount';
 import { pendingSpeakerPair } from './installation-pending-pair';
 import { applyCrewCommitments, crewSchedule } from './crew-commitments';
@@ -146,7 +147,9 @@ export async function estimate(
       plan.openQuestions.push('Confirm labor coverage for the ceiling speaker cutouts after matching the model and price.');
     } else plan.openQuestions.push('Confirm labor coverage for the speaker pair against the other installation work.');
   }
-  const visit=applyCrewCommitments(plan,laborTasks,transcript,!history.adjustments.length);
+  const hubMinutes = freezeDeviceMinutes(plan);
+  customProgramming(plan, transcript, laborTasks, hubMinutes);
+  const visit=applyCrewCommitments(plan,laborTasks,transcript,!history.adjustments.length,hubMinutes);
   sourceOutletParts(plan,transcript,laborTasks);
   // Only a fully corroborated, labor-only installation resolves the generic
   // equipment mismatch. Leave the original technical findings available.
@@ -240,6 +243,11 @@ export async function estimate(
     room: l.room,
     quantity: l.quantity,
     hours: (totals.lines[base.lines[i].id]?.laborHundredths ?? 0) / 100,
+    ...(l.deviceLabor && {
+      installMinutes: totals.lines[base.lines[i].id]?.installMinutes,
+      programmingMinutes: totals.lines[base.lines[i].id]?.programmingMinutes,
+      hubMinutes: totals.lines[base.lines[i].id]?.hubMinutes,
+    }),
     equipmentCents: totals.lines[base.lines[i].id]?.extendedCents ?? 0,
     evidence: evidence.find((e) => e.lineKey === l.key)?.quote ?? '',
   }));
@@ -280,6 +288,7 @@ export async function estimate(
     } : {}),
     completeness,
     crew: summarizeCrew(content, totals),
+    laborMinutes: minutesSummary(content.lines, totals),
     ...(timeChecks.length ? {timeChecks} : {}),
     ...(staffingEstimate && {staffingEstimate}),
     ...(reserve && { scheduleBasis: reserve.basis }),

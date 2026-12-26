@@ -158,7 +158,7 @@ export function DecimalInput({
   const input = (
     <Input
       {...rest}
-      inputMode="decimal"
+      inputMode={places === 0 ? 'numeric' : 'decimal'}
       sizeVariant={small ? 's' : 'm'}
       className={`num ${suffix ? 'has-r' : ''} ${className}`}
       value={f.draft}

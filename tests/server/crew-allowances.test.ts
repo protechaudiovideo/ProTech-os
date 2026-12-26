@@ -245,7 +245,8 @@ describe('fixed device work uses the hours on its own equipment', () => {
   it('keeps the switch and AP setup distinct in a shared room', () => {
     const p = plan([part('PoE switch', 1, 0.5), part('AP', 2, 0)]);
     p.labor.push({ key: 'prior', room: 'Office', description: 'PoE switch configuration', hours: 1, note: '' });
-    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: 1, credit: 0.75 }]);
+    // A timed switch credits its own 30 minutes, never the 45-minute family fallback.
+    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: 1, credit: 0.5 }]);
     expect(hours(p)).toBe(2.5);
   });
 });

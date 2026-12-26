@@ -7,6 +7,7 @@ import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
 import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
+import { surfaceAccess } from './prewire-surface';
 import { unresolvedFeed } from './prewire-evidence-locations';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'> & Partial<Pick<DraftLine, 'sku' | 'model'>>;
@@ -40,6 +41,14 @@ const words = [
   'ten',
   'eleven',
   'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
 ];
 const number = (s: string) => Number(s) || words.indexOf(s.toLowerCase());
 const count = '(\\d+|' + words.slice(1).join('|') + ')';
@@ -54,8 +63,8 @@ function site(text: string): Access {
   // An explanation of how we'd handle a different house says nothing about
   // the walls at this site. Prefer unresolved access over a speculative tier.
   text = text
-    .split(/[.!?;\n]/)
-    .filter((s) => !/\b(?:if|typically|hypothetically|for example|on other jobs)\b/i.test(s))
+    .split(/(?<=[.!?;\n])/)
+    .filter((s) => !/\?|\b(?:if|typically|hypothetically|for example|on other jobs|at (?:our|the) (?:old|last) (?:job|house)|(?:not|isn['’]t) (?:a )?(?:new construction|new build))\b/i.test(s))
     .join(' ');
 
   const open =
@@ -439,6 +448,7 @@ function provisionNetwork(
       .filter((c) => mentions(c.key, key))
       .map((c) => c.sentence)
       .join(' ');
+  const roomSpecific = slots.some(d => clauses.some(c => mentions(c.key, d.key)));
   const additions: Route[] = [];
   for (const d of slots) {
     if (!d.left || excluded.has(d)) continue;
@@ -459,7 +469,7 @@ function provisionNetwork(
     const localAccess = site(local);
     const access =
       route && route.access !== 'unknown' ? route.access : localAccess !== 'unknown' ? localAccess : defaultAccess;
-    const context = local || text;
+    const context = local || (roomSpecific ? '' : text);
     additions.push({
       endpoint: d.endpoint,
       room: d.room,
@@ -882,7 +892,14 @@ export function prewireAllowance(
   const segments = new Map<string, number>();
   const detail: string[] = [];
   const openings = new Map<string, number>();
+  const surfaceFor = surfaceAccess(routes, transcript);
+  const hardPaths = new Map<string, number>();
   const singlePull = routes.filter((r) => r.status === 'new').length === 1;
+  // A separate, explicit description of this entire home can establish
+  // the baseline when a counted data run has no access in its own excerpt.
+  const siteAccess = site(transcript);
+  const projectAccess = /(?:^|[:.!\n]\s*)(?:(?:this (?:project |job )?is|it['’]s|we['’]re in) (?:an? )?)?(?:new construction|new build|(?:existing|finished) (?:home|house))[.!\n]/i.test(transcript)
+    ? siteAccess : 'unknown';
   let extraAccess = 0;
   let provisional = 0,
     runs = 0,
@@ -897,7 +914,8 @@ export function prewireAllowance(
       ask('Confirm responsibility and quantities for unresolved wiring before pricing those drops.');
     if (r.status !== 'new') continue;
     newRuns = true;
-    const access = r.access === 'unknown' && r.provisional ? site(transcript) : r.access;
+    const access = r.access !== 'unknown' ? r.access : r.provisional ? siteAccess :
+      routeCableType(r) === 'data' && r.evidence && transcript.includes(r.evidence) ? projectAccess : 'unknown';
     cutsPossible ||= r.cuts || access !== 'open';
     if (
       !r.locations ||
@@ -913,13 +931,22 @@ export function prewireAllowance(
     }
     const n = r.locations;
     const wires = n * r.cablesPerLocation;
-    const rate = r.cuts || (r.transition && access !== 'open') ? tiers.finished : tiers[access];
+    const surface = surfaceFor(r);
+    const hard = surface === 'stucco' || surface === 'plaster and lath';
+    cutsPossible ||= !!surface;
+    const needsOpening = r.cuts || surface === 'plaster and lath' || surface === 'wall opening';
+    const rate = needsOpening || (r.transition && access !== 'open') ? tiers.finished : tiers[access];
     const shared = r.path.trim().toLowerCase();
     // Charge a shared path once at its most difficult confirmed access level.
     const trunk = round(rate - cableFinish - finalBranch);
     const key = shared ? 'shared:' + shared : 'route:' + detail.length;
     const prior = segments.get(key) ?? 0;
-    const current = Math.max(prior, shared ? trunk : n * trunk);
+    // A shared pull incurs hard-surface access only once, independent
+    // of the number of cables. This is a provisional drilling allowance.
+    const paths = shared ? 1 : n;
+    const penetration = hard && !hardPaths.has(key) ? paths * 0.25 : 0;
+    if (penetration) hardPaths.set(key, penetration);
+    const current = Math.max(prior, paths * trunk);
     segments.set(key, current);
     const area = roomKey(r.room);
     if (singlePull && r.cuts && r.evidence && area) {
@@ -928,15 +955,15 @@ export function prewireAllowance(
         .split(/\r?\n|(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean));
       if (minutes) {
         const ordinary = r.transition && access !== 'open' ? tiers.finished : tiers[access];
-        const included = round(rate - ordinary);
+        const included = round(rate - ordinary + penetration);
         const approved = round(minutes / 60);
         extraAccess = round(Math.max(0, approved - included));
         openings.set(area, approved);
       }
     }
-    const routeHours = current - prior + n * finalBranch + wires * cableFinish + extraAccess;
+    const routeHours = current - prior + penetration + n * finalBranch + wires * cableFinish + extraAccess;
     byRoom.set(area, (byRoom.get(area) ?? 0) + routeHours);
-    if (shadeRoute(r)) shadeHours += current - prior + n * finalBranch + wires * cableFinish;
+    if (shadeRoute(r)) shadeHours += current - prior + penetration + n * finalBranch + wires * cableFinish;
     if (r.provisional) provisional += wires;
     runs += wires;
     locations += n;
@@ -949,6 +976,7 @@ export function prewireAllowance(
       r.provisional ? 'provisional minimum' : '',
       r.transition ? 'floor or ceiling transition' : '',
       r.cuts ? 'access cuts' : '',
+      surface ?? '',
       shared ? 'shared pull' : '',
     ].filter(Boolean);
     detail.push((r.room ? r.room + ' ' : '') + n + ' × ' + r.cablesPerLocation + ' (' + flags.join(', ') + ')');
@@ -970,7 +998,8 @@ export function prewireAllowance(
       verifiedLargeScope: false,
       delegated: retained.delegated,
     };
-  const pathHours = round([...segments.values()].reduce((a, b) => a + b, 0));
+  const hardHours = [...hardPaths.values()].reduce((a, b) => a + b, 0);
+  const pathHours = round([...segments.values()].reduce((a, b) => a + b, hardHours));
   const branches = round(locations * finalBranch);
   const finish = round(runs * cableFinish);
   let target = round(pathHours + branches + finish);
@@ -998,9 +1027,10 @@ export function prewireAllowance(
     target = round(minutes / 60);
   }
   const sample = history.wiring;
-  // Historic per-run pricing does not describe shared paths, mixed ownership
-  // or additional cables. Apply only to comparable basic network pulls.
+  // Preserve median fallback only for legacy plans without structured routes.
+  // New estimates always use route counts and access, even with prior bids.
   const simple =
+    inferred &&
     !provisional &&
     network &&
     routes.length === 1 &&
@@ -1047,6 +1077,8 @@ export function prewireAllowance(
       finish +
       ' for termination, labeling and testing. ';
   }
+  if (hardHours && !schedule)
+    basis += 'Includes ' + hardHours + ' crew h for hard surfaces at 15 minutes per affected path. Verify access. Patching and painting excluded. ';
   if (shadeRuns) {
     basis +=
       shadeRuns + ' dedicated shade runs (' + round(shadeHours) + ' crew h) included separately from network runs. ';

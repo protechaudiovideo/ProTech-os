@@ -96,11 +96,14 @@ export interface DraftLine {
   costCents: number;
   msrpCents: number | null;
   laborHoursPerUnit: number;
+  /** Frozen at estimation. Earlier draft versions retain their original rates. */
+  deviceLabor?: { installMinutes: number; programmingMinutes: number };
   taxable: boolean;
   imageUrl: string;
 }
 
 export interface DraftLabor {
+  programming?: true;
   key: string;
   description: string;
   hours: number;

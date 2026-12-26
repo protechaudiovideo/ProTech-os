@@ -120,7 +120,7 @@ export function cellValue(key: Column, l: QuoteLine, lt: LineTotals | undefined,
       return l.costCents ? ((profit * 100) / l.costCents).toFixed(1) + '%' : '—';
   }
   if (!lt) return '—';
-  const cost = standalone ? lt.extendedCostCents : mulDivRound(lt.laborHundredths, l.laborCostCents ?? costRate, 100);
+  const cost = standalone ? lt.extendedCostCents : lt.laborCostCents ?? mulDivRound(lt.laborHundredths, l.laborCostCents ?? costRate, 100);
   switch (key) {
     case 'laborCost':
       return formatCents(cost);

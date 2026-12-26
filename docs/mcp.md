@@ -429,6 +429,24 @@ Read the original pending list with `consultations_get` and the current one with
 
 ### Rehearsing a fictional consultation
 
+For new equipment check `proposals_catalog` or `proposals_catalog_product`
+for `deviceLabor.installMinutes` and `programmingMinutes` per unit. These
+divide the existing catalog duration. The quote retains its own copy.
+Installation uses the selected crew rate. Separate programming uses $150/h.
+Basic setup stays included. An explicit line rate takes precedence. An older
+line without a split keeps the original calculation.
+
+In a rehearsal or isolated result, `report.laborMinutes` separates installation
+and programming. The `hubs` minutes already count toward programming.
+Check item minutes against quantity. UniFi gateways, Control4 processors
+and Lutron hubs share one allowance per system family across included rooms.
+An explicit programming override replaces the automatic adjustment on that line.
+Use `timeChecks` for distinct additional programming. An unrelated labor
+total cannot satisfy it. Ambiguous commitments need review before quoting.
+Check confirmed new cable runs, reuse and shared paths separately. Stucco
+and plaster-and-lath penetrations apply once per affected path. Stock quantity
+does not determine installation time.
+
 For fictional tests compare `report.crew` and the credited time in `report.laborTasks`.
 An agreed visit total includes the time on the devices. An approved extra lesson
 is counted once, even when two people practice. A material line with

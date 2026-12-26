@@ -52,6 +52,14 @@ const numbers = [
   'ten',
   'eleven',
   'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+  'twenty',
 ];
 const cable =
   /(?:cat(?:egory)?\s*[- ]?(?:[5-8][ea]?|six)|ethernet|data|network|speaker|coax|hdmi|low.voltage|structured)/.source;
@@ -64,7 +72,7 @@ const cables =
   gauge +
   ')';
 const endpoints =
-  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?|jacks?|ports?|endpoints?|desks?|registers?|workstations?|consoles?|plates?|spots?|openings?)/
+  /(?:locations?|outlets?|doors?|rooms?|tvs?|displays?|televisions?|access points?|aps?|waps?|cameras?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?|jacks?|ports?|endpoints?|devices?|desks?|registers?|workstations?|consoles?|plates?|spots?|openings?)/
     .source;
 
 // A count must describe a device or cable, never a floor number, product model or length.
@@ -73,7 +81,7 @@ function supported(n: number, quote: string, kind: 'locations' | 'single' | 'eac
   const token = n === 1 ? '(?:1|one|a|an|single)' : n < numbers.length ? '(' + numbers[n] + '|' + n + ')' : String(n);
   const prefix = '\\b' + token + '\\s+(?:(?:new|ceiling|wired|in[ -]wall|separate|dedicated|poe|additional)\\s+)*';
   const hasEndpointCount =
-    /\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:new |wired |in[ -]wall |ceiling )?(?:tvs?|televisions?|cameras?|displays?|access points?|aps?|waps?|locations?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?)\b/i.test(
+    /\b(?:\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)\s+(?:new |wired |in[ -]wall |ceiling )?(?:tvs?|televisions?|cameras?|displays?|access points?|aps?|waps?|locations?|touch\s?screens?|speakers?|shades?|curtains?|blinds?|drapes?)\b/i.test(
       quote,
     );
   const units = kind === 'locations' ? (hasEndpointCount ? endpoints : '(' + endpoints + '|' + cables + ')') : cables;
@@ -1677,7 +1685,7 @@ function cancellations(transcript: string[]) {
     });
 }
 const endpointWork =
-  /\b(?:pre[ -]?wire|run (?:new )?(?:cable|wire) to|pull (?:new )?(?:wire|cable) to) (?:for )?(?:the )?(?:(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve) )?(?:new |ceiling |in[ -]wall )?(speakers?|access points?|aps?|waps?|cameras?|tvs?|televisions?|touchscreens?|shades?|curtains?|blinds?|drapes?)\b/i;
+  /\b(?:pre[ -]?wire|run (?:new )?(?:cable|wire) to|pull (?:new )?(?:wire|cable) to) (?:for )?(?:the )?(?:(\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty) )?(?:new |ceiling |in[ -]wall )?(speakers?|access points?|aps?|waps?|cameras?|tvs?|televisions?|touchscreens?|shades?|curtains?|blinds?|drapes?)\b/i;
 function endpoint(text: string): PrewireRoute['endpoint'] {
   if (/\b(?:access points?|w?aps?)\b/i.test(text)) return 'ap';
   if (/\bcameras?\b/i.test(text)) return 'camera';
@@ -1717,7 +1725,7 @@ function confirmedRoute(original: string) {
     uncertainWork.test(text) ||
     unsafeContext(text) ||
     !wiring.test(text) ||
-    /\b(?:existing|current|original|old|temporary|reuse|separate pulls?|not together|different (?:paths?|routes?)|to test|speed test|troubleshoot)\b/i.test(
+    /\b(?:existing(?! (?:house|home)\b)|current|original|old|temporary|reuse|separate pulls?|not together|different (?:paths?|routes?)|to test|speed test|troubleshoot)\b/i.test(
       text,
     )
   )
@@ -1764,7 +1772,7 @@ function instructionAt(transcript: string[], index: number) {
   if (!second || /[?!]$/.test(first) || !commitment.test(speech(first))) return first;
   if (
     (/\b(?:run|pull|fish|pre[ -]?wire)(?: for)?[,.]?$/i.test(first) &&
-      /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|a|an)\b/i.test(second)) ||
+      /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|a|an)\b/i.test(second)) ||
     (/^(?:to|for|at) (?:each|every|the|a|one)\b/i.test(second) && wiring.test(first))
   ) {
     const joined = first.replace(/[,.]$/, '') + ' ' + second;
