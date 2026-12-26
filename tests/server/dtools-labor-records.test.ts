@@ -138,3 +138,28 @@ it('fails closed on a broken seal or mismatched source identity', async () => {
   for (const sourceId of ['bad-parent', 'bad-id', 'broken'])
     await admin.post(url).send({ kind: 'changeOrder', sourceId }).expect(409);
 });
+
+it('exposes only controlled work evidence and preserves an unresolved swap', async () => {
+  const id = await run();
+  const original = { ...change, items: [
+    { type: 'Product', name: 'Secret', quantity: -1, unitLaborTime: 3600, laborItems: [{ laborTypeId: 1, time: 3600, price: 77777 }], changeType: 'Removed' },
+    { type: 'Product', quantity: 2, unitLaborTime: 1800, laborItems: [{ time: 1800, laborTypeId: 1 }], changeType: 'Added' },
+    { type: 'Secret', quantity: 1, changeType: 'Secret', unitLaborTime: 0, laborItems: null },
+  ] };
+  for (let i = 0; i < 5; i++) await save(id, 'a' + i, original);
+  await save(id, 'z', { ...change, items: Array(501).fill(null) });
+  expect((await read()).rows[0]).not.toHaveProperty('work');
+  const page = await read({ includeWork: true, limit: 50 });
+  expect(page.nextOffset).toBe(5);
+  expect(page.rows[0]).toMatchObject({ acceptedDeltaSeconds: null, itemTimeMatch: 'mismatch', work: {
+    truncated: false, lines: [
+      { type: 'product', role: 'installation', change: 'removed', quantity: -1, unitTime: 3600, partTime: 3600 },
+      { type: 'product', change: 'added', quantity: 2, unitTime: 1800, partTime: 1800 },
+      { type: 'other', change: 'other', quantity: 1, unitTime: 0, partTime: null },
+    ],
+  } });
+  expect(JSON.stringify(page)).not.toMatch(/Secret|hourly|99999|44444|77777|price|timeEntries|sealed|cost/i);
+  const last = (await read({ includeWork: true, offset: 5 })).rows[0];
+  expect(last.work.truncated).toBe(true);
+  expect(last.work.lines).toHaveLength(500);
+});
