@@ -76,12 +76,6 @@
 .fl-root .an-h {
   font-size: var(--fl-text-m);
 }
-.fl-root .an-summary {
-  cursor: pointer;
-  font-weight: 700;
-  font-size: var(--fl-text-s);
-  padding: 4px 0;
-}
 .fl-root .an-list {
   margin: 4px 0 0;
   padding-left: 18px;
@@ -121,8 +115,6 @@
   background: var(--fl-surface-2);
 }
 .fl-root .an-item-check input {
-  width: 18px;
-  height: 18px;
   margin-top: 12px;
 }
 .fl-root .cites {

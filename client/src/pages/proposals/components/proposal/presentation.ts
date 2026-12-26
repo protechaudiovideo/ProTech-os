@@ -44,7 +44,7 @@ export function usePresenter(enabled: boolean, total: number, onExit?: () => voi
     if (!enabled) return;
     const handleKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.altKey || event.ctrlKey ||
-          document.querySelector('dialog[open]') ||
+          document.querySelector('dialog[open],[data-proposal-contents]') ||
           (event.target instanceof Element && event.target.closest('input,select,textarea,[contenteditable=true]'))) return;
       switch (event.key) {
         case 'ArrowLeft': go(step - 1); break;

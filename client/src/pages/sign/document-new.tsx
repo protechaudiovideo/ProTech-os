@@ -89,7 +89,7 @@ export default function DocumentNew() {
         {file ? (
           <div className="mt-3 flex min-w-0 max-w-full items-center gap-3 [overflow-wrap:anywhere]">
             <div><div className="break-words text-sm font-medium">{file.name}</div><div className="font-mono text-xs text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</div></div>
-            {!busy && <IconButton icon={X} onClick={(e) => { e.stopPropagation(); clearFile(); }} aria-label="Remove selected file" className="size-10" testId="button-remove-file" />}
+            {!busy && <IconButton icon={X} onClick={(e) => { e.stopPropagation(); clearFile(); }} aria-label="Remove selected file" testId="button-remove-file" />}
           </div>
         ) : (
           <>

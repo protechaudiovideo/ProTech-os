@@ -57,13 +57,6 @@
 .fl-root .qo-pricing .field {
   gap: 4px;
 }
-.fl-root .qo-pricing :is(.input-affix, .input, .select),
-.fl-root .qo-project .input {
-  min-width: 0;
-}
-.fl-root .qo-pricing .input-affix .input {
-  font-variant-numeric: tabular-nums;
-}
 .fl-root .qo-adjustments {
   grid-template-columns: minmax(0, 1fr);
   border-top: 1px solid var(--fl-line);

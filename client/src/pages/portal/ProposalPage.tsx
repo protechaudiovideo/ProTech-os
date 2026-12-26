@@ -196,7 +196,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       )}
 
       {data.state === 'accepted' && (
-        <Card className="border-primary/40" data-testid="card-accepted">
+        <Card variant="highlight" data-testid="card-accepted">
           <CardContent className="space-y-3 py-5">
             <p className="flex items-start gap-2 font-medium" data-testid="text-accepted"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.deposit && (
@@ -207,7 +207,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
                     ? `${usd(data.payment.paidCents)} applied to your deposit · Remaining balance`
                     : `${data.deposit.label} due now`}</p>
                   <p className="text-2xl font-semibold tabular-nums">{usd(data.payment?.balanceCents ?? data.deposit.amountCents)}</p>
-                  <Button className="h-12 w-full text-base sm:w-auto" disabled={paying} onClick={() => void payDeposit()} data-testid="button-pay-deposit"><CreditCard /> {data.payment?.paidCents ? 'Pay the balance' : 'Pay the deposit'} by card or bank</Button>
+                  <Button size="action" className="w-full sm:w-auto" disabled={paying} onClick={() => void payDeposit()} data-testid="button-pay-deposit"><CreditCard /> {data.payment?.paidCents ? 'Pay balance' : 'Pay deposit'} by card or bank</Button>
                   {payMessage && <p className="text-sm text-amber-700 dark:text-amber-400" role="status" data-testid="text-pay-message">{payMessage}</p>}
                   <p className="text-xs text-muted-foreground" data-testid="text-deposit-instructions">{data.deposit.instructions}</p>
                 </div>
@@ -222,7 +222,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
 
       <ProposalDocument document={customerView} optionsSlot={options} priceStatus={priceStatus} accepted={data.state === 'accepted'}
         toolbar={<div className="proposal-toolbar">
-          <Button surface="document" type="button" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft size={16} /> Your project</Button>
+          <Button surface="media-command" data-tap="inline" type="button" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft /> Your project</Button>
           <StatusBadge tone={state.tone} dot={false} wrap testId="badge-proposal-state">{state.label}</StatusBadge>
         </div>}
         planChoice={live && data.choices && current ? {

@@ -40,7 +40,7 @@ export function ChangeOrderClientRow({ coId, seq, status, hasLines, canSend, can
         </div>
       )}
       {canShare && (
-        <Button size="sm" className={field ? 'min-h-11' : 'h-10'} onClick={() => setOpen(true)} data-testid={`button-send-client-change-order-${seq}`}>
+        <Button size={field ? 'row' : 'lg'} onClick={() => setOpen(true)} data-testid={`button-send-client-change-order-${seq}`}>
           <Send /> {s.data?.document?.firstSentAt ? 'Send to client again' : status === 'draft' || status === 'ready' ? 'Approve and send to client' : 'Send to client'}
         </Button>
       )}

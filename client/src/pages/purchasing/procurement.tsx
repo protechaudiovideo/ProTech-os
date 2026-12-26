@@ -23,7 +23,6 @@ const path = '/api/purchasing/review';
 const dollars = (amount: number | null) => (amount == null ? '' : (amount / 100).toFixed(2));
 const cents = (amount: FormDataEntryValue | null) => Math.round(Number(amount) * 100);
 const field = 'grid min-w-0 gap-1.5 text-sm';
-const dialog = 'max-h-[88dvh] overflow-y-auto sm:max-w-lg';
 interface Preview {
   requests: Request[];
   projectId: string | null;
@@ -84,7 +83,7 @@ export function CostReview({ request: r }: { request: Request }) {
         Costs
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={dialog}>
+        <DialogContent viewport="compact">
           <DialogHeader>
             <DialogTitle>Review expected costs</DialogTitle>
             <DialogDescription>
@@ -227,7 +226,7 @@ export function EarlyReview({ requests }: { requests: Request[] }) {
         Review early purchase
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={dialog}>
+        <DialogContent viewport="compact">
           <DialogHeader>
             <DialogTitle>Before the deposit clears</DialogTitle>
             <DialogDescription>
@@ -379,7 +378,7 @@ export function ReviewStatus({ order, check, canEdit }: { order: Order; check: O
             </div>
           )}
           <Dialog open={open} onOpenChange={setOpen}>
-            <DialogContent className={dialog}>
+            <DialogContent viewport="compact">
               <DialogHeader>
                 <DialogTitle>Release this checkout?</DialogTitle>
                 <DialogDescription>
@@ -448,7 +447,7 @@ function RecordReceipt({ order }: { order: Order }) {
         Record vendor receipt
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className={dialog}>
+        <DialogContent viewport="compact">
           <DialogHeader>
             <DialogTitle>Record an existing purchase</DialogTitle>
             <DialogDescription>

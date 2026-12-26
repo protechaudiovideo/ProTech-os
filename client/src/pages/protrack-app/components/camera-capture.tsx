@@ -1,8 +1,7 @@
 import { Input } from '@/components/ui/input';
 import { useRef, useState, useEffect } from "react";
-import { Camera, X, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
+import { Camera, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { paneCloseClass } from "@/components/ui/kit-styles";
 import {
   Dialog,
   DialogContent,
@@ -181,10 +180,6 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
     }, 100);
   };
 
-  const handleDone = () => {
-    setShowTakeAnotherDialog(false);
-  };
-
   return (
     <>
       {/* Camera input - opens camera on mobile */}
@@ -248,27 +243,17 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
       </div>
 
       <Dialog open={showTakeAnotherDialog} onOpenChange={setShowTakeAnotherDialog}>
-        <DialogContent className="max-w-[340px] sm:max-w-sm [&>button:last-child]:hidden">
-          <button
-            type="button"
-            tabIndex={0}
-            onClick={handleDone}
-            className={paneCloseClass}
-            data-testid="button-photo-close"
-          >
-            <X strokeWidth={2.25} />
-            <span className="sr-only">Close</span>
-          </button>
+        <DialogContent closeFirst className="max-w-[340px] sm:max-w-sm">
           <DialogHeader>
             <DialogTitle>Photo saved</DialogTitle>
             <DialogDescription>
               Add another photo?
             </DialogDescription>
           </DialogHeader>
-          <div className="flex justify-center gap-5 pt-2">
+          <div className="flex items-center justify-center gap-2 pt-2 sm:gap-5">
             <Button type="button"
               onClick={handleTakeAnother}
-              className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
+              size="tile"
               data-testid="button-take-another"
             >
               <Camera className="h-6 w-6" />
@@ -276,7 +261,7 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
             </Button>
             <Button type="button" variant="outline"
               onClick={handleUploadAnother}
-              className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
+              size="tile"
               data-testid="button-upload-another"
             >
               <ImagePlus className="h-6 w-6" />
@@ -288,7 +273,7 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
                   setShowTakeAnotherDialog(false);
                   setTimeout(() => onProcess(), 150);
                 }}
-                className="size-20 min-w-0 flex-col px-1 [&_svg]:size-6"
+                size="tile"
                 data-testid="button-photo-process"
               >
                 <CheckCircle className="h-6 w-6" />
@@ -436,7 +421,7 @@ export function PhotoGallery({ packageId, photos, onPhotoDeleted }: PhotoGallery
           >
             <PackagePhoto path={photoUrl} alt={`Package photo ${index + 1}`} className="size-full object-cover" />
           </DialogTrigger>
-          <DialogContent aria-describedby={undefined} className="sm:max-w-2xl gap-0 p-0 z-[200]" overlayClassName="z-[200]"
+          <DialogContent aria-describedby={undefined} inset="none" className="sm:max-w-2xl gap-0 z-[200]" overlayClassName="z-[200]"
             onEscapeKeyDown={event => {
               // Escape can reach the preview before the alert takes over keyboard events.
               if (!confirming) return;

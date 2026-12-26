@@ -1,5 +1,7 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { Table } from '@/components/ui/table';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Calculator, ChevronDown, Play } from 'lucide-react';
+import { Calculator, Play } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { EquipmentCheck, EstimateHistory, EstimateReport, EstimateRun } from '@shared/estimating';
@@ -108,6 +110,7 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
             <p className="muted">Uses paid OpenAI credits. No changes to Sales or CRM.</p>
           </div>
           <Button
+            className="max-md:w-full"
             variant="primary"
             icon={<Play aria-hidden />}
             disabled={query.isFetching}
@@ -134,11 +137,10 @@ export function Estimating({ id, kind, consultationStatus }: Source) {
 function Section({ title, value, children }: { title: string; value?: ReactNode; children: ReactNode }) {
   return (
     <details className="est-detail">
-      <summary>
-        <span>{title}</span>
-        <span className="est-sub muted">{value}</span>
-        <ChevronDown size={16} aria-hidden />
-      </summary>
+      <DisclosureSummary density="row" contentClassName="grid grid-cols-1 gap-y-0.5 md:grid-cols-[auto_minmax(0,1fr)] md:gap-x-2.5">
+        <span className="font-semibold">{title}</span>
+        <span className="muted font-normal max-md:text-label md:text-right">{value}</span>
+      </DisclosureSummary>
       <div className="stack small">{children}</div>
     </details>
   );
@@ -164,7 +166,7 @@ function Comparison({ report: r }: { report: EstimateReport }) {
   ];
   return (
     <>
-      <table className="est-compare">
+      <Table layout="comparison" density="numbers" className="mb-3">
         <caption>Estimate comparison</caption>
         <thead>
           <tr>
@@ -182,7 +184,7 @@ function Comparison({ report: r }: { report: EstimateReport }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Table>
       <Section title="Changes since previous replay" value={signed(r.totalCents - previous.totalCents, formatCents)}>
         <p>Labor difference {signed(Math.round((r.hours - previous.hours) * 1000) / 1000, hours)}</p>
         {previous.differences.length ? <Notes notes={previous.differences} /> : <p>Equipment quantities stayed the same.</p>}
@@ -230,7 +232,7 @@ function LaborComparison({ mix }: { mix: NonNullable<EstimateReport['laborMix']>
   const { equipmentRatio, laborShare, reference } = mix;
   return (
     <div className="est-row">
-      <table className="est-compare">
+      <Table layout="comparison" density="numbers" className="mb-3">
         <caption>Labor mix</caption>
         <thead>
           <tr>
@@ -251,7 +253,7 @@ function LaborComparison({ mix }: { mix: NonNullable<EstimateReport['laborMix']>
             <td>{percent.format(laborShare)}</td>
           </tr>
         </tbody>
-      </table>
+      </Table>
       <p className="muted">
         Excludes fees and tax.
         {reference && ' The reference does not change pricing.'}

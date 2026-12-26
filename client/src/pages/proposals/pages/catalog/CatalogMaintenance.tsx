@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Input } from '@/components/ui/input';
 import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -77,7 +78,7 @@ export function CatalogMaintenance() {
   };
   const issues = results.filter(r => r.status === 'failed' || r.status === 'conflict');
   return <details className="card cat-maintenance">
-    <summary>Catalog maintenance</summary>
+    <DisclosureSummary density="row">Catalog maintenance</DisclosureSummary>
     <p className="small muted">Save D-Tools photos in private storage or review a file of product names and descriptions. Prices and saved proposals stay unchanged.</p>
     <div className="row wrap">
       <Button size="s" disabled={busy} onClick={() => preview()}>Review external photos</Button>

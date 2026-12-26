@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,7 +33,7 @@ function NewTest({ review, save, room }: { review: EngineeringReview; save: Save
   const [steps, set] = useState(1);
   return (
     <details className="bench-create">
-      <summary>Add equipment test</summary>
+      <DisclosureSummary density="row">Add equipment test</DisclosureSummary>
       <form
         onSubmit={submit((v) =>
           save({
@@ -118,7 +119,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
       </div>
       {view.editor && need > 0 && !task.stale && !task.resolved && !open && (
         <details>
-          <summary>Find equipment</summary>
+          <DisclosureSummary density="row">Find equipment</DisclosureSummary>
           <p>
             {view.inventory
               ? line.stock.length
@@ -167,7 +168,7 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
           {view.buyer && view.purchaseHold && <p role="status">{view.purchaseHold}</p>}
           {view.buyer && !view.purchaseHold && (
             <details>
-              <summary>Request a test purchase</summary>
+              <DisclosureSummary density="row">Request a test purchase</DisclosureSummary>
               <p>
                 Each cart needs the signed-in company owner’s approval. This internal request sends nothing to the vendor.
               </p>
@@ -221,9 +222,9 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
         const order = (decision: string, extra = {}) => save({ action: 'order', orderId: o.id, decision, ...extra });
         return (
           <details key={o.id} open={!['closed', 'declined'].includes(o.status)}>
-            <summary>
+            <DisclosureSummary density="row">
               Test order · {o.status} · {o.vendor}
-            </summary>
+            </DisclosureSummary>
             <p>
               {o.quantity} × {e.model || e.name} · ${(o.totalCents / 100).toFixed(2)} total · Return by {o.returnBy}
             </p>
@@ -271,9 +272,9 @@ function Supply({ task, view, save, e }: { e: TestEquipment } & Panel) {
       })}
       {equipment.map((u) => (
         <details key={u.id}>
-          <summary>
+          <DisclosureSummary density="row">
             Reconcile {u.quantity} × {u.source}
-          </summary>
+          </DisclosureSummary>
           {u.source !== 'stock' && (view.buyer || u.source === 'loaner') && (
             <form
               onSubmit={submit((v) =>
@@ -333,7 +334,7 @@ function Test({ task: t, view, save }: Panel) {
   const ready = t.activeAt && (t.measurement || t.critical || t.equipment.every((e, i) => t.availability[i].available >= e.quantity));
   return (
     <details className="bench-row">
-      <summary>
+      <DisclosureSummary density="row" contentClassName="grid items-center grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-3">
         <span className={'bench-dot ' + (t.resolved ? 'done' : t.critical || t.outcome ? 'hold' : '')} />
         <span>
           <strong>{t.title}</strong>
@@ -341,7 +342,7 @@ function Test({ task: t, view, save }: Panel) {
             {t.label} · {t.assignedName || 'Unassigned'}
           </span>
         </span>
-        <span className="bench-status">
+        <span className="bench-status max-sm:col-start-2">
           {t.stale && !t.resolved
             ? 'Design changed'
             : t.outcome
@@ -353,7 +354,7 @@ function Test({ task: t, view, save }: Panel) {
             {!t.resolved && (t.critical ? 'Presentation on hold' : t.measurement ? 'Before wire purchase' : 'Required before installation')}
           </span>
         </span>
-      </summary>
+      </DisclosureSummary>
       <div className="bench-body" key={t.revision}>
         {view.editor && (
           <div className="bench-actions">
@@ -401,7 +402,7 @@ function Test({ task: t, view, save }: Panel) {
         )}
         {t.canTest && !t.stale && (
           <details>
-            <summary>{t.measurement ? 'Record measurement' : t.outcome ? 'Record retest' : 'Record test'}</summary>
+            <DisclosureSummary density="row">{t.measurement ? 'Record measurement' : t.outcome ? 'Record retest' : 'Record test'}</DisclosureSummary>
             <form
               onSubmit={submit((v) =>
                 save({
@@ -450,7 +451,7 @@ function Test({ task: t, view, save }: Panel) {
         )}
         {!!t.history.length && (
           <details>
-            <summary>Activity and evidence ({t.history.length})</summary>
+            <DisclosureSummary density="row">Activity and evidence ({t.history.length})</DisclosureSummary>
             {[...t.history].reverse().map((h, i) => (
               <div key={i} className="bench-item">
                 <strong>

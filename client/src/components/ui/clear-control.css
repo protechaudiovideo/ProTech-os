@@ -16,7 +16,7 @@
 }
 /* Icon captions share their toolbar typography even when they open a menu. */
 :root :is([data-clear-control], [data-design-search] input, input[type=search],
-    select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [role=combobox], [role^=menuitem], [role=option],
+    select:not([multiple],[size]:not([size="1"]),[data-kit-off] *), [role=combobox]:not([data-kit-off] *), [role^=menuitem], [role=option],
     button[aria-haspopup=menu]:not(.pilot-trigger, [data-tool-captions] > button), [data-clear-menu] [role^=menuitem] > span) {
   font-family:var(--app-font-sans) !important;
   font-size:var(--control-text) !important;
@@ -105,8 +105,13 @@
 :root [data-shell-main] :is(label,h1,h2,h3,button,[role=tab],input,textarea):not(.font-mono,[data-proposal-document] *,[contenteditable] *) {
   font-family:var(--app-font-sans);
 }
-:root [data-clear-control=select] {
+:root [data-clear-control=select]:not([data-select-inset]) {
   padding-inline:var(--control-inset) .625rem;
+}
+:root [data-clear-control=select][data-select-inset=compact] {
+  gap:var(--spacing);
+}
+:root [data-clear-control=select] {
   font-weight:400;
 }
 :root select:not([multiple],[size]:not([size="1"]),[data-kit-off] *) {
@@ -158,7 +163,7 @@
 }
 @media (pointer:coarse) {
   /* Keep the resting labels aligned. Use the iOS editing size on focus. */
-  :root input:is([type=search],[type=text],[type=email],[type=tel]):focus, :root [data-design-search] input:focus {
+  :root input:is([type=search],[type=text],[type=email],[type=tel]):focus, :root [data-design-search] input:focus, :root [data-design-search] input.kit-field:focus {
     font-size:max(16px,1rem) !important;
   }
 }
@@ -253,7 +258,7 @@
     color: inherit;
   }
 }
-:root [role=group] > button[aria-pressed]:not([data-clear-control]) {
+:root [role=group] > button[aria-pressed]:not([data-clear-control], [data-action-surface=caption]) {
   font-size:var(--control-text);
 }
 :root[data-solid-surfaces] :is([data-clear-control], [data-design-search]) { box-shadow:none; }

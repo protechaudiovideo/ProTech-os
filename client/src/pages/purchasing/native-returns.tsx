@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, patch, post } from '@/lib/api';
-import { Pad, Section, rowLink, rows } from '../clean-kit';
+import { Pad, Section, rows } from '../clean-kit';
 import { Chip, day, errorText, money, when } from './common';
 
 const base = '/api/purchasing/native-returns';
@@ -36,7 +36,7 @@ function Popup({ title, description, busy, close, children }: {
   title: string; description: string; busy: boolean; close: () => void; children: ReactNode;
 }) {
   return <Dialog open onOpenChange={open => { if (!busy && !open) close(); }}>
-    <DialogContent data-glass-off className="grid-cols-[minmax(0,1fr)] overflow-hidden p-0">
+    <DialogContent data-glass-off inset="none" className="grid-cols-[minmax(0,1fr)] overflow-hidden">
       <div className="max-h-[calc(100dvh-2.25rem)] min-w-0 overflow-y-auto overscroll-contain px-4 pb-4 text-sm [overflow-wrap:anywhere]">
         <DialogHeader className="sticky top-0 z-[1] mb-3 bg-surface pb-2 pt-4">
           <DialogTitle>{title}</DialogTitle><DialogDescription>{description}</DialogDescription>
@@ -73,10 +73,10 @@ function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {
       {isFetching || q !== value.trim() ? <p className="p-3">Searching…</p> :
         error ? <p className="p-3 text-destructive">{errorText(error)}</p> :
         !data?.items.length ? <p className="p-3">No matching purchases. You can enter the item below.</p> :
-        data.items.map(line => <Button surface="line" key={line.id} type="button" tabIndex={tabIndex}
-          className={cn(rowLink, 'block py-2.5 text-xs [overflow-wrap:anywhere] focus-visible:-outline-offset-3!')} onClick={() => onPick(line)}>
+        data.items.map(line => <Button surface="directory-row" key={line.id} type="button" tabIndex={tabIndex}
+          className="block [overflow-wrap:anywhere] focus-visible:-outline-offset-3!" onClick={() => onPick(line)}>
           <strong className="block text-[13px]">{line.item}</strong>
-          <span className="text-ink-muted">{[line.vendor, line.orderNumber, line.sku, line.date && day(line.date), line.qty && '×' + line.qty].filter(Boolean).join(' · ')}</span>
+          <span className="text-xs text-ink-muted">{[line.vendor, line.orderNumber, line.sku, line.date && day(line.date), line.qty && '×' + line.qty].filter(Boolean).join(' · ')}</span>
         </Button>)}
     </div>}
   </div>;
@@ -167,7 +167,7 @@ export function NativeReturns({ showFinished }: { showFinished?: boolean }) {
     </>}>
     {!items.length ? <Pad className="text-ink-muted">No open requests. Start one to get a shipping label.</Pad> :
       <ul className={rows}>{items.slice(0, expand ? undefined : 5).map(d => <li key={d.id}>
-        <Button surface="row" type="button" className={rowLink + ' px-3'} onClick={() => setSelected(d)} data-testid={'draft-' + d.id}>
+        <Button surface="directory-row" type="button" className="justify-between" onClick={() => setSelected(d)} data-testid={'draft-' + d.id}>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{d.qty > 1 ? d.qty + ' × ' : ''}{d.item}</span>
             <span className="block truncate text-xs text-ink-muted">{[d.source === 'slack' && 'Slack', purposeNames[d.purpose], d.vendor, d.packageStatus?.replaceAll('_',' '), day(d.createdAt)].filter(Boolean).join(' · ')}</span>

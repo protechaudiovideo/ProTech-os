@@ -9,9 +9,11 @@ import { PageTools } from "@/shell/PageTools";
 import { JobLink, jobLabel } from "@/components/job-link";
 import { attachDesignToJob, PendingJobField, usePresetJob } from "@/components/design-job";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { MenuSelectionMark } from "@/components/ui/menu-selection-mark";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { fieldClass } from "@/components/ui/kit-styles";
+import { fieldClass, menuChoiceClass } from "@/components/ui/kit-styles";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "@/hooks/use-toast";
@@ -22,7 +24,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { useQuery } from "@tanstack/react-query";
 import { PowerGauge } from "./components/power-gauge";
-import { StatusBadge } from "./components/status-badge";
+import { AmplifierStatus } from "./components/status-badge";
 import { Plus, Trash2, Loader2, Save, FolderOpen, X, ChevronDown, Download, Share2, Link2, Unlink, Copy, Search, List, Calendar, ArrowLeftRight, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { generateRackPdf } from "./lib/pdf-export";
@@ -30,19 +32,6 @@ import { SpeakerSpecsPopover } from "./components/speaker-specs-popover";
 import { useOriginAccess } from "./lib/access";
 import { effectiveResult, rackTotals, swappedName, swappedPrice } from "./lib/effective-rack";
 import { loadColor } from "./lib/scale";
-
-// Cleaner (Ben, Dec 2026): the surface colour with a hairline and the soft card shadow, 12px corners, a tighter header.
-const cardStyle: React.CSSProperties = {
-  background: "hsl(var(--surface))",
-  borderRadius: "12px",
-  border: "1px solid hsl(var(--line))",
-  boxShadow: "var(--elev-card)",
-};
-
-const cardHeaderStyle: React.CSSProperties = {
-  borderBottom: "1px solid hsl(var(--line))",
-  padding: "8px 14px",
-};
 
 // Quantity and wattage are compact numeric editors. The wattage field also
 // contains the long-wire switch, so its wrapper owns the single field edge.
@@ -159,7 +148,7 @@ function QuasarSelect({
               <div className="px-3 py-2 text-sm text-muted-foreground">No results</div>
             ) : (
               filtered.map((opt) => (
-                <Button surface="result"
+                <Button surface="result" className={menuChoiceClass}
                   key={opt.value}
                   type="button"
                   data-active={opt.value === value ? "true" : undefined}
@@ -167,15 +156,11 @@ function QuasarSelect({
                   disabled={opt.disabled}
                   aria-pressed={opt.value === value}
                   onClick={() => choose(opt)}
-                  className={cn(
-                    opt.value === value
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : opt.disabled
-                        ? "cursor-not-allowed text-muted-foreground/50"
-                        : "hover:bg-accent hover:text-accent-foreground"
-                  )}
+                  data-state={opt.value === value ? "checked" : "unchecked"}
+                  data-disabled={opt.disabled ? "" : undefined}
                 >
-                  {opt.label}
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{opt.label}</span>
+                  {opt.value === value && <MenuSelectionMark />}
                 </Button>
               ))
             )}
@@ -773,8 +758,8 @@ export default function ProjectBuilder() {
         <div className="xl:col-span-7 space-y-2.5 min-w-0">
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-2.5">
             {zoneFields.map((zone, zIndex) => (
-              <div key={zone.id} style={cardStyle} data-testid={`card-zone-${zIndex}`}>
-                <div className="flex items-center justify-between" style={cardHeaderStyle}>
+              <Card key={zone.id} density="compact" data-testid={`card-zone-${zIndex}`}>
+                <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-line pt-2">
                   <Input
                     {...form.register(`zones.${zIndex}.name`)}
                     placeholder="Zone Name"
@@ -792,13 +777,13 @@ export default function ProjectBuilder() {
                     }} iconOnly="always" tone="muted" data-testid={`button-duplicate-zone-${zIndex}`}>
                       <Copy />
                     </Button>
-                    <Button type="button" variant="ghost" size="sm" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} iconOnly="always" tone="muted" className="hover:text-destructive">
+                    <Button type="button" variant="ghost" size="sm" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} iconOnly="always" tone="quiet-delete">
                       <Trash2 />
                     </Button>
                   </div>
-                </div>
+                </CardHeader>
 
-                <div className="p-4">
+                <CardContent className="pt-4">
                   <SpeakerGroupArray
                     control={form.control}
                     register={form.register}
@@ -807,8 +792,8 @@ export default function ProjectBuilder() {
                     zIndex={zIndex}
                     speakers={speakers}
                   />
-                </div>
-              </div>
+                </CardContent>
+              </Card>
             ))}
 
             <Button
@@ -847,8 +832,8 @@ export default function ProjectBuilder() {
             </div>
           ) : (
             <div className="space-y-2.5 animate-fade-in" data-testid="panel-rack">
-              <div style={cardStyle}>
-                <div className="flex items-center justify-between" style={cardHeaderStyle}>
+              <Card density="compact">
+                <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-line pt-2">
                   <span className="text-sm font-semibold">System rack</span>
                   <div className="flex items-center gap-2">
                     <Button
@@ -883,7 +868,7 @@ export default function ProjectBuilder() {
                       );
                     })()}
                   </div>
-                </div>
+                </CardHeader>
 
                 {(() => {
                   const failedSpeakers = (result.zoneDetails || []).flatMap((z: any) =>
@@ -929,7 +914,7 @@ export default function ProjectBuilder() {
                               size="inline"
                               aria-pressed={!!danteSwaps[idx]}
                               onClick={() => setDanteSwaps(prev => ({ ...prev, [idx]: !prev[idx] }))}
-                              className="shrink-0 px-2"
+                              inset="compact" className="shrink-0"
                               title={danteSwaps[idx] ? "Switch to non-Dante" : "Switch to Dante"}
                               data-testid={`button-dante-${idx}`}
                             >
@@ -942,7 +927,7 @@ export default function ProjectBuilder() {
                             </span>
                           ) : null}
                         </div>
-                        <StatusBadge className="col-start-2 row-start-1 shrink-0 justify-self-end whitespace-nowrap @min-[420px]:col-start-3 @min-[420px]:row-span-2"
+                        <AmplifierStatus className="col-start-2 row-start-1 shrink-0 justify-self-end whitespace-nowrap @min-[420px]:col-start-3 @min-[420px]:row-span-2"
                           status={optimalSwaps[idx] && rackAmp.optimalAlternative ? "optimal" : rackAmp.status} />
                         <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-2 @min-[420px]:contents">
                           <div className="flex min-w-0 items-center gap-2 @min-[420px]:row-start-2">
@@ -1016,14 +1001,14 @@ export default function ProjectBuilder() {
                           <span className="text-xs font-normal text-[hsl(var(--muted-foreground)/0.9)] block mb-1">
                             Details
                           </span>
-                          <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-[12px]">
+                          <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 text-label">
                             <div>
                               <span className="text-[hsl(var(--muted-foreground)/0.85)]">System: </span>
                               <span className="text-[hsl(var(--foreground)/0.85)]">{rackAmp.calculationBreakdown.systemType}</span>
                             </div>
                             <div>
                               <span className="text-[hsl(var(--muted-foreground)/0.85)]">Channels Used: </span>
-                              <span className="text-[hsl(var(--foreground)/0.85)]">{rackAmp.calculationBreakdown.totalChannelsUsed} / {rackAmp.calculationBreakdown.totalChannelsAvailable}</span>
+                              <span className="whitespace-nowrap tabular-nums text-[hsl(var(--foreground)/0.85)]">{rackAmp.calculationBreakdown.totalChannelsUsed}/{rackAmp.calculationBreakdown.totalChannelsAvailable}</span>
                             </div>
                             {rackAmp.calculationBreakdown.ampCapacity?.map((cap: { mode: string; wattsPerCh: number }, ci: number) => (
                               <div key={ci}>
@@ -1162,7 +1147,7 @@ export default function ProjectBuilder() {
                     </div>
                   ))}
                 </div>
-              </div>
+              </Card>
             </div>
           )}
         </div>
@@ -1359,11 +1344,11 @@ function SpeakerGroupArray({ control, register, watch, setValue, zIndex, speaker
                   <SpeakerSpecsPopover speakerId={watchSpeakerId} speakerName={spk?.name || ""} />
                 )}
                 <Button
-                  type="button" variant="ghost" size="icon"
+                  type="button" variant="ghost" size="sm" iconOnly="always"
                   onClick={() => remove(gIndex)}
                   data-testid="button-remove-group"
                   aria-label="Remove speakers"
-                  className="size-7 text-ink-muted hover:text-destructive"
+                  tone="quiet-delete"
                 >
                   <Trash2 />
                 </Button>

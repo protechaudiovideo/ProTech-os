@@ -130,7 +130,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             </span>
           </Button>
           <SaveBadge state={saveState} readOnly={readOnly} compact />
-          <Button type="button" variant="ghost" size="icon" className="shrink-0 text-brand disabled:opacity-40 [&_svg]:size-5" aria-label="Export PDF"
+          <Button type="button" variant="ghost" size="icon" tone="brand" aria-label="Export PDF"
             disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export">
             <Download />
           </Button>
@@ -162,47 +162,46 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
   if (tablet) {
     const close = () => setSheet(null);
     const drawing = ['room', 'cable', 'calibrate'].includes(tool.kind);
-    const button = 'inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-surface-sunk active:bg-brand-soft disabled:opacity-35';
     const panelContent = 'mt-0 min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-2xl [&_input]:text-base! [&_textarea]:text-base!';
     const right = sheet === 'add' || sheet === 'details';
     return (
       <div className="relative flex h-full min-w-0 flex-col bg-surface-sunk" data-testid="layout-editor" data-layout="tablet">
         {!fullScreen && (
           <header className="flex h-14 shrink-0 items-center gap-1 border-b border-line bg-surface px-3" data-glass-off="" data-testid="tablet-toolbar">
-            <button type="button" className="flex h-11 max-w-[25%] shrink-0 items-center gap-2 rounded-xl bg-brand-soft px-3 text-left text-brand-ink"
+            <Button size="row" variant="secondary" type="button" className="max-w-[25%] shrink-0 gap-2 text-left"
               aria-expanded={sheet === 'floors'} onClick={() => setSheet(sheet === 'floors' ? null : 'floors')} data-testid="button-toggle-floors">
-              <LayersIcon className="size-5 shrink-0" />
+              <LayersIcon />
               <span className="min-w-0">
                 <span className="block text-label leading-4">Floors</span>
                 <span className="block truncate text-[15px] font-semibold leading-5">{floor?.name ?? 'Add a floor'}</span>
               </span>
-              <ChevronDown className="size-4 shrink-0" />
-            </button>
+              <ChevronDown />
+            </Button>
             <div className="min-w-0 flex-1 pl-2">
               <div className="truncate text-[14px] font-semibold text-ink" data-testid="text-plan-name">{planName}</div>
               <SaveBadge state={saveState} readOnly={readOnly} />
             </div>
-            <nav className="flex shrink-0 items-center gap-0.5 [&>button]:size-11 [&>button>svg]:size-5" aria-label="Plan tools">
+            <nav className="flex shrink-0 items-center gap-0.5" aria-label="Plan tools">
               {!readOnly && <>
-                <IconBtn label="Select" icon={MousePointer2} active={tool.kind === 'select'} onClick={() => set({ kind: 'select' })} testId="tool-select" />
-                <IconBtn label="Pan" icon={Hand} active={tool.kind === 'pan'} onClick={() => set({ kind: 'pan' })} testId="tool-pan" />
+                <Button type="button" surface="tool-icon" title="Select" aria-label="Select" aria-pressed={tool.kind === 'select'} onClick={() => set({ kind: 'select' })} data-testid="tool-select"><MousePointer2 /></Button>
+                <Button type="button" surface="tool-icon" title="Pan" aria-label="Pan" aria-pressed={tool.kind === 'pan'} onClick={() => set({ kind: 'pan' })} data-testid="tool-pan"><Hand /></Button>
                 <DropdownMenu>
-                  <DropdownMenuTrigger className={cn(button, drawing && 'bg-brand-soft text-brand-ink')} aria-label="Draw" data-testid="button-tablet-draw">
-                    <PenLine className="size-5" />
+                  <DropdownMenuTrigger asChild>
+                    <Button type="button" surface="tool-icon" aria-pressed={drawing} aria-label="Draw" data-testid="button-tablet-draw"><PenLine /></Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="center" className="min-w-44">
                     <DrawItems />
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <div className="mx-1 h-5 w-px bg-line" />
-                <IconBtn label="Undo" icon={Undo2} disabled={!canUndo} onClick={() => ed.undo()} testId="button-undo" />
-                <IconBtn label="Redo" icon={Redo2} disabled={!canRedo} onClick={() => ed.redo()} testId="button-redo" />
+                <Button type="button" surface="tool-icon" title="Undo" aria-label="Undo" disabled={!canUndo} onClick={() => ed.undo()} data-testid="button-undo"><Undo2 /></Button>
+                <Button type="button" surface="tool-icon" title="Redo" aria-label="Redo" disabled={!canRedo} onClick={() => ed.redo()} data-testid="button-redo"><Redo2 /></Button>
                 <div className="mx-1 h-5 w-px bg-line" />
               </>}
-              <IconBtn label="Fit the plan" icon={Scan} onClick={fitPlan} testId="button-fit" />
-              {layersMenu(<Button type="button" variant="ghost" size="icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
-              <IconBtn label="Details and devices" icon={PanelRight} active={right} onClick={() => setSheet(right ? null : 'details')} testId="button-toggle-details" />
-              <IconBtn label="Full screen" icon={Maximize2} onClick={() => { close(); setFullScreen(true); }} testId="button-fullscreen" />
+              <Button type="button" surface="tool-icon" title="Fit the plan" aria-label="Fit the plan" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
+              {layersMenu(<Button type="button" surface="tool-icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
+              <Button type="button" surface="tool-icon" title="Details and devices" aria-label="Details and devices" aria-pressed={right} onClick={() => setSheet(right ? null : 'details')} data-testid="button-toggle-details"><PanelRight /></Button>
+              <Button type="button" surface="tool-icon" title="Full screen" aria-label="Full screen" onClick={() => { close(); setFullScreen(true); }} data-testid="button-fullscreen"><Maximize2 /></Button>
               <TabletMore backHref={backHref} onExport={() => { close(); setExportOpen(true); }} canExport={!!floor} />
             </nav>
           </header>
@@ -211,15 +210,14 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <main className="relative min-h-0 flex-1" data-glass-off="">
           {floor ? <PlanCanvas key={floor.id} floor={floor} reserveDrawerEdge /> : <EmptyPlan readOnly={readOnly} />}
           {fullScreen ? (
-            <button type="button" className={cn(button, 'absolute right-3 top-3 z-20 border border-line bg-surface shadow-sheet')}
-              aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools">
-              <Minimize2 className="size-5" />
-            </button>
+            <div className="absolute right-3 top-3 z-20 flex rounded-surface border border-line bg-surface shadow-sheet">
+              <Button type="button" surface="tool-icon" aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools"><Minimize2 /></Button>
+            </div>
           ) : (
             <>
               {sheet === 'floors' && (
                 <>
-                  <button type="button" aria-label="Close floors" className="absolute inset-0 z-10" onClick={close} />
+                  <Button surface="cell" type="button" aria-label="Close floors" className="absolute inset-0 z-10" onClick={close} />
                   <aside aria-label="Floors and rooms" className="absolute left-3 top-2 z-20 max-h-[calc(100%-1rem)] w-80 overflow-y-auto overscroll-contain rounded-2xl border border-line bg-surface px-4 shadow-sheet">
                     <FloorsPanel phone onPicked={close} />
                   </aside>
@@ -235,7 +233,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                           <TabsTrigger value="details" className="h-11 flex-1">Details</TabsTrigger>
                         </TabsList>
                       )}
-                      <Button type="button" variant="ghost" size="row" iconOnly="always" className="[&_svg]:size-5" aria-label="Close panel" onClick={close}><X /></Button>
+                      <Button type="button" surface="tool-icon" aria-label="Close panel" onClick={close}><X /></Button>
                     </div>
                     {readOnly ? <div className={panelContent}><Inspector /></div> : (
                       <>
@@ -247,7 +245,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 </Tabs>
               )}
               {!sheet && !readOnly && floor && (
-                <Button type="button" size="action" className="absolute bottom-5 right-5 z-10 h-12 px-5 active:scale-95 [&_svg]:size-5"
+                <Button type="button" size="action" className="absolute bottom-5 right-5 z-10 active:scale-95"
                   aria-label="Add a device" onClick={() => setSheet('add')} data-testid="button-tablet-add">
                   <Plus /> Add
                 </Button>
@@ -273,7 +271,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
           <ChevronLeft className="size-4" /> Plans
         </Link>
         {!leftDocked && (
-          <IconBtn label="Floors and rooms" icon={PanelLeft} active={leftOpen} onClick={() => setLeftOpen((o) => !o)} testId="button-toggle-floors" />
+          <Button type="button" surface="tool" title="Floors and rooms" aria-label="Floors and rooms" aria-pressed={leftOpen} onClick={() => setLeftOpen((o) => !o)} data-testid="button-toggle-floors"><PanelLeft /></Button>
         )}
         <div className="mx-1 min-w-0 max-w-64 shrink">
           <div className="truncate text-[14px] font-semibold leading-5 text-ink" title={planName} data-testid="text-plan-name">{planName}</div>
@@ -291,21 +289,21 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         {!readOnly && (
           <>
             <div className="mx-1 h-5 w-px shrink-0 bg-line" />
-            <IconBtn label="Undo (Ctrl+Z)" icon={Undo2} disabled={!canUndo} onClick={() => ed.undo()} testId="button-undo" />
-            <IconBtn label="Redo (Ctrl+Shift+Z)" icon={Redo2} disabled={!canRedo} onClick={() => ed.redo()} testId="button-redo" />
+            <Button type="button" surface="tool" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)" disabled={!canUndo} onClick={() => ed.undo()} data-testid="button-undo"><Undo2 /></Button>
+            <Button type="button" surface="tool" title="Redo (Ctrl+Shift+Z)" aria-label="Redo (Ctrl+Shift+Z)" disabled={!canRedo} onClick={() => ed.redo()} data-testid="button-redo"><Redo2 /></Button>
           </>
         )}
         <div className="flex-1" />
-        <IconBtn label="Zoom out" icon={Minus} onClick={() => zoomPlan(1 / 1.25)} />
-        <IconBtn label="Fit the plan (F)" icon={Scan} onClick={fitPlan} testId="button-fit" />
-        <IconBtn label="Zoom in" icon={Plus} onClick={() => zoomPlan(1.25)} />
+        <Button type="button" surface="tool" title="Zoom out" aria-label="Zoom out" onClick={() => zoomPlan(1 / 1.25)}><Minus /></Button>
+        <Button type="button" surface="tool" title="Fit the plan (F)" aria-label="Fit the plan (F)" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
+        <Button type="button" surface="tool" title="Zoom in" aria-label="Zoom in" onClick={() => zoomPlan(1.25)}><Plus /></Button>
         {layersMenu(
           <Button surface="tool" type="button" aria-label="Layers" className="gap-1" data-testid="button-layers">
             <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
           </Button>,
         )}
         {!rightDocked && (
-          <IconBtn label="Details and devices" icon={PanelRight} active={rightOpen} onClick={() => setRightOpen((o) => !o)} testId="button-toggle-details" />
+          <Button type="button" surface="tool" title="Details and devices" aria-label="Details and devices" aria-pressed={rightOpen} onClick={() => setRightOpen((o) => !o)} data-testid="button-toggle-details"><PanelRight /></Button>
         )}
         <Button size="sm" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download /> Export PDF</Button>
       </header>
@@ -343,8 +341,8 @@ function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExp
   const { setOpenMobile } = useSidebar();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="inline-flex size-11 items-center justify-center rounded-xl text-ink hover:bg-surface-sunk" aria-label="More" data-testid="button-tablet-more">
-        <MoreHorizontal className="size-5" />
+      <DropdownMenuTrigger asChild>
+        <Button type="button" surface="tool-icon" aria-label="More" data-testid="button-tablet-more"><MoreHorizontal /></Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-52">
         <DropdownMenuItem disabled={!canExport} onSelect={onExport} data-testid="button-export"><Download /> Export PDF</DropdownMenuItem>
@@ -368,15 +366,6 @@ function LayerItems() {
         </DropdownMenuCheckboxItem>
       ))}
     </>
-  );
-}
-
-function IconBtn({ label, icon: Icon, onClick, disabled, active, testId }: { label: string; icon: ComponentType<{ className?: string }>; onClick: () => void; disabled?: boolean; active?: boolean; testId?: string }) {
-  return (
-    <Button type="button" variant="ghost" size="sm" title={label} aria-label={label} onClick={onClick} disabled={disabled} aria-pressed={active} data-testid={testId}
-      iconOnly="always" className={cn('text-ink disabled:opacity-35', active && 'bg-brand-soft text-brand-ink')}>
-      <Icon />
-    </Button>
   );
 }
 
@@ -418,7 +407,7 @@ function EmptyPlan({ readOnly }: { readOnly: boolean }) {
           <label className="mt-4 inline-flex">
             <Input type="file" accept="application/pdf,.pdf" multiple variant="file-trigger" data-testid="input-plan-pdf-empty"
               onChange={(e) => { void up.onFiles(e.target.files ? Array.from(e.target.files) : null); e.target.value = ''; }} />
-            <span className="btn-primary inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-4 text-[14px] font-semibold">{up.busy ? 'Uploading…' : 'Choose plan PDFs'}</span>
+            <Button asChild><span className="cursor-pointer">{up.busy ? 'Uploading…' : 'Choose plan PDFs'}</span></Button>
           </label>
         )}
         {up.status && <p className="mt-2 text-small text-ink-muted">{up.status}</p>}
@@ -466,7 +455,7 @@ function PhoneToolbar({ onFloors, onAdd, onDetails }: { onFloors: () => void; on
         {!readOnly && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button type="button" surface="caption" className={cn(['room', 'cable', 'calibrate'].includes(tool.kind) && 'bg-brand-soft text-brand-ink')} data-testid="button-phone-draw"><PenLine />Draw</Button>
+              <Button type="button" surface="caption" aria-pressed={['room', 'cable', 'calibrate'].includes(tool.kind)} data-testid="button-phone-draw"><PenLine />Draw</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="center">
               <DrawItems />
@@ -509,7 +498,6 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
     ? [first.label, roomOf(first, doc.rooms)?.name ?? 'Not in a room', first.status === 'done' ? 'Installed' : null].filter(Boolean).join(' · ')
     : room ? 'Room' : cable ? 'Cable run' : '';
   const ids = devices.map((d) => d.id);
-  const act = 'text-ink active:bg-surface-sunk [&_svg]:size-[18px]';
   return (
     <div className="absolute inset-x-2 bottom-2 z-10 mx-auto flex max-w-lg items-center gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sheet" data-glass-off="" data-testid="card-selection">
       {def && <IconPreview def={def} size={26} />}
@@ -520,12 +508,12 @@ function SelectionCard({ onDetails }: { onDetails: () => void }) {
       </Button>
       {!readOnly && first && (
         <>
-          <Button type="button" variant="ghost" size="icon" className={act} aria-label="Rotate 90°" onClick={() => ed.updateDevices(ids, (d) => { d.rot = (d.rot + 90) % 360; })} data-testid="button-card-rotate"><RotateCw /></Button>
-          <Button type="button" variant="ghost" size="icon" className={act} aria-label="Duplicate" onClick={() => ed.duplicateSelection(floor ? baseIconPt(floor.widthPt, doc.iconScale) * 0.7 : 12)}><Copy /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Rotate 90°" onClick={() => ed.updateDevices(ids, (d) => { d.rot = (d.rot + 90) % 360; })} data-testid="button-card-rotate"><RotateCw /></Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Duplicate" onClick={() => ed.duplicateSelection(floor ? baseIconPt(floor.widthPt, doc.iconScale) * 0.7 : 12)}><Copy /></Button>
         </>
       )}
-      {!readOnly && <Button type="button" variant="ghost" size="icon" className={cn(act, 'text-danger')} aria-label="Delete" onClick={() => ed.deleteSelection()} data-testid="button-card-delete"><Trash2 /></Button>}
-      <Button type="button" variant="ghost" size="icon" className={act} aria-label="Details" onClick={onDetails} data-testid="button-card-details"><Info /></Button>
+      {!readOnly && <Button type="button" variant="ghost" size="icon" tone="destructive" aria-label="Delete" onClick={() => ed.deleteSelection()} data-testid="button-card-delete"><Trash2 /></Button>}
+      <Button type="button" variant="ghost" size="icon" aria-label="Details" onClick={onDetails} data-testid="button-card-details"><Info /></Button>
     </div>
   );
 }

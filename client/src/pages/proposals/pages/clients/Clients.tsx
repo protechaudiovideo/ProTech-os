@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { DirectoryTools } from '../../components/DirectoryTools';
 import { justCallHref } from '@/lib/justcall';
@@ -82,7 +83,7 @@ export default function Clients() {
       <div className="row-between">
         <div className="row [&_label]:min-h-11">
           <Checkbox label="With active projects" checked={activeOnly} onChange={(e) => setActiveOnly(e.target.checked)} />
-          <Select sizeVariant="s" aria-label="Sort clients" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
+          <Select sizeVariant="s" aria-label="Sort clients" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="w-auto">
             <option value="name">Sort: Name</option>
             <option value="recent">Sort: Newest</option>
             <option value="projects">Sort: Most projects</option>
@@ -102,7 +103,7 @@ export default function Clients() {
       ) : (
         <AlphabetIndex names={sort === 'name' ? list.map(c => c.name) : []}>
         <div className="card table-wrap">
-          <Table layout="directory" phoneCards className="client-directory">
+          <Table layout="directory" density="compact" phoneCards className="client-directory">
             <thead>
               <tr>
                 <th>Client</th>
@@ -240,7 +241,7 @@ export function ClientDialog({ client, onClose, onSaved }: { client: Client | nu
           </Field>
         </div>
         <details open={!!(form.street || form.city || form.state || form.zip || fieldError('address'))}>
-          <summary style={{cursor:"pointer",paddingBlock:12}}>Address (optional)</summary>
+          <DisclosureSummary density="row">Address (optional)</DisclosureSummary>
         <Field label="Street address" error={fieldError('address')}>
           {(p) => <Input {...p} value={form.street} maxLength={300} onChange={set('street')} autoComplete="street-address" data-testid="input-client-street" />}
         </Field>

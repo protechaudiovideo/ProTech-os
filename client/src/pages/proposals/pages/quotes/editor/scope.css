@@ -22,7 +22,6 @@
   padding-block: 5px;
 }
 .fl-root .qe-copy-header,
-.fl-root .qe-copy-header > button:first-child,
 .fl-root .qe-payment-actions {
   display: flex;
   align-items: center;
@@ -33,12 +32,7 @@
   font-weight: 600;
   font-size: 14px;
 }
-.fl-root .qe-copy-header > button:first-child {
-  text-align: left;
-  min-height: 32px;
-}
-.fl-root .qe-scope details[open] > summary > svg,
-.fl-root .qe-copy-header > button[aria-expanded=true] svg {
+.fl-root .qe-scope details[open] > summary > svg {
   transform: rotate(90deg);
 }
 .fl-root .qe-copy .small {
@@ -111,9 +105,6 @@
   grid-template-columns: minmax(0, 1fr) 90px;
   gap: 6px;
   padding-block: 8px;
-}
-.fl-root .qe-payment-edit .field {
-  min-width: 0;
 }
 .fl-root .qe-payment-actions {
   justify-content: end;

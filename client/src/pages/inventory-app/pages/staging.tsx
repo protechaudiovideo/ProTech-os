@@ -553,7 +553,7 @@ function EditDialog({
         if (!open && !pending) close();
       }}
     >
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto [overflow-wrap:anywhere]">
+      <DialogContent viewport="dynamic" className="max-w-lg overflow-y-auto [overflow-wrap:anywhere]">
         <DialogHeader className="pr-8">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>

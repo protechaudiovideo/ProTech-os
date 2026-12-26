@@ -80,7 +80,7 @@ export function PortalHome({ token }: { token: string }) {
       </section>
 
       {due > 0 && (
-        <Card className="border-primary/40 bg-primary/5" data-testid="card-balance-due">
+        <Card variant="selected" data-testid="card-balance-due">
           <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
             <Button surface="cell" type="button" className="text-left" onClick={() => document.getElementById("portal-invoices")?.focus()}><span className="block text-sm text-brand">Balance due · View invoices</span><span className="text-2xl font-semibold tabular-nums">{usd(due)}</span></Button>
             <Wallet className="size-8 text-primary" />

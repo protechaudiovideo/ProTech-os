@@ -232,51 +232,43 @@ function Quiz({ data, url }: { data: StepData; url: string }) {
         {data.questions.map((q, qi) => {
           const f = fb.get(q.id);
           const picked = answers[q.id] ?? [];
+          const options = q.options.map((o) => {
+            const on = picked.includes(o.id);
+            const right = f?.correctOptionIds.includes(o.id);
+            const feedback = right ? 'Correct answer' : f && on ? 'Incorrect answer' : undefined;
+            const row = cn('flex min-h-control-row w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-normal leading-5 transition-colors',
+              canAnswer && 'cursor-pointer',
+              f ? (right ? 'bg-ok-soft text-ink' : on ? 'bg-danger-soft text-ink' : 'bg-surface-sunk/60 text-ink-muted') : on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 text-ink hover:bg-surface-sunk');
+            return (
+              <Label key={o.id} className={row}>
+                {q.multi ? (
+                  <Checkbox className="mt-0.5" checked={on} disabled={!canAnswer} aria-description={feedback}
+                    onCheckedChange={checked => setAnswers(a => ({ ...a, [q.id]: checked ? [...picked, o.id] : picked.filter(x => x !== o.id) }))}
+                    data-testid={`option-${qi}-${o.id}`} />
+                ) : (
+                  <RadioGroupItem className="mt-0.5" value={o.id} aria-description={feedback}
+                    tabIndex={canAnswer && (picked[0] ?? q.options[0]?.id) === o.id ? 0 : -1}
+                    data-testid={`option-${qi}-${o.id}`} />
+                )}
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.text}</span>
+                {right ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" /> : f && on && <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />}
+              </Label>
+            );
+          });
           return (
             <li key={q.id} className="rounded-xl bg-surface p-4 shadow-card" data-testid={`question-${qi}`}>
               {q.scenario && <p className="mb-2 rounded-lg bg-surface-sunk px-3 py-2 text-small text-ink">{q.scenario}</p>}
               <p className="text-body-strong text-ink">{qi + 1}. {q.prompt}{q.critical && <StatusBadge tone="danger" className="ml-2 align-middle" dot={false}>Safety-critical</StatusBadge>}</p>
               {q.multi && <p className="text-small text-ink-muted">Choose every answer that applies.</p>}
-              <div className="mt-2 space-y-1.5" role={q.multi ? 'group' : 'radiogroup'} aria-label={`Question ${qi + 1}`}
-                onKeyDown={q.multi ? undefined : moveRadioChoice}>
-                {q.options.map((o) => {
-                  const on = picked.includes(o.id);
-                  const right = f?.correctOptionIds.includes(o.id);
-                  const feedback = right ? 'Correct answer' : f && on ? 'Incorrect answer' : undefined;
-                  const row = cn('flex min-h-11 w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-sm font-normal leading-5 transition-colors',
-                    f ? (right ? 'bg-ok-soft text-ink' : on ? 'bg-danger-soft text-ink' : 'bg-surface-sunk/60 text-ink-muted') : on ? 'bg-brand-soft text-brand-ink' : 'bg-surface-sunk/60 text-ink hover:bg-surface-sunk');
-                  if (q.multi) return (
-                    <Label key={o.id} className={cn(row, canAnswer && 'cursor-pointer')}>
-                      <Checkbox className="mt-0.5" checked={on} disabled={!canAnswer} aria-description={feedback}
-                        onCheckedChange={checked => setAnswers(a => ({ ...a, [q.id]: checked ? [...picked, o.id] : picked.filter(x => x !== o.id) }))}
-                        data-testid={`option-${qi}-${o.id}`} />
-                      <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.text}</span>
-                      {right ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" /> : f && on && <X aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />}
-                    </Label>
-                  );
-                  // Keep the full scored radio row. A check marks the correct
-                  // answer even when the trainee chose a different option.
-                  return (
-                    <button
-                      key={o.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
-                      aria-description={feedback}
-                      tabIndex={canAnswer && (picked[0] ?? q.options[0]?.id) === o.id ? 0 : -1}
-                      disabled={!canAnswer}
-                      onClick={() => setAnswers(a => ({ ...a, [q.id]: [o.id] }))}
-                      className={row}
-                      data-testid={`option-${qi}-${o.id}`}
-                    >
-                      <span aria-hidden className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border', on ? 'border-current' : 'border-control-border')}>
-                        {f ? (right ? <Check className="size-3.5" /> : on ? <X className="size-3.5" /> : null) : on && <span className="size-2.5 rounded-full bg-current" />}
-                      </span>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{o.text}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {q.multi ? (
+                <div className="mt-2 space-y-1.5" role="group" aria-label={`Question ${qi + 1}`}>{options}</div>
+              ) : (
+                <RadioGroup className="mt-2 gap-1.5" aria-label={`Question ${qi + 1}`} tabIndex={-1} disabled={!canAnswer}
+                  onKeyDownCapture={moveRadioChoice}
+                  value={picked[0] ?? ''} onValueChange={id => setAnswers(a => ({ ...a, [q.id]: [id] }))}>
+                  {options}
+                </RadioGroup>
+              )}
               {f && <p className="mt-2 text-small text-ink-muted" data-testid={`explanation-${qi}`}><span className="font-semibold text-ink">{f.correct ? 'Right. ' : 'Not quite. '}</span>{f.explanation}</p>}
             </li>
           );

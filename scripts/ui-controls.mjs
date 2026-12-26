@@ -22,8 +22,8 @@ const styleAdapters = new Set(['nativeSelect', 'formSelect', 'pillSelect', 'pill
 const materialEditor = 'pages/projects-app/components/materials-table.tsx';
 const supportedEditors = new Map([
   ['material-pickup', [materialEditor, 'ChoiceField']],
-  ['material-name', [materialEditor, 'textarea']],
-  ['material-quantity', [materialEditor, 'input']],
+  ['material-name', [materialEditor, 'Textarea']],
+  ['material-quantity', [materialEditor, 'Input']],
   ['pdf-text', ['pages/sign/sign.tsx', 'input']],
 ]);
 const localNames = new Set([
@@ -257,7 +257,14 @@ export function inspectControls(source) {
     if (fields.has(tag)) count(fields.get(tag), node);
     const editor = literal(prop(node, 'data-native-editor'));
     const host = supportedEditors.get(editor);
-    if (host && source.fileName === host[0] && tag === host[1]) return count('editor-' + editor, node);
+    const inline = literal(prop(node, 'variant')) === 'inline-editor';
+    const fixedMaterial = editor === 'material-name' || editor === 'material-quantity';
+    const expected = host && source.fileName === host[0] && tag === host[1];
+    if (inline && (!fixedMaterial || !expected || fields.get(tag) !== 'kit-field')) {
+      return count('field-unapproved-inline-editor', node);
+    }
+    if (expected && (!fixedMaterial || inline)) return count('editor-' + editor, node);
+    if (editor && fields.has(tag)) return count('field-unapproved-editor', node);
     const cls = resolve(prop(node, 'className'));
     if (nativeOnly(kind)) {
       count('native', node);
@@ -391,7 +398,7 @@ export function renderControls(entries) {
     '- Check legacy aliases and filter controls once at the source. Their imports count as shared styles. A `field-missing-base` flag means a definition no longer carries a recognized field class.',
     '- Names starting with `local-` indicate possible adapters by declaration name. A domain component can share a name with a kit control. Treat these as informational leads and inspect the implementation before proposing any replacement.',
     '- Picker searches use CommandInput and the shared embedded Input. Keep cmdk selection logic and give Command a descriptive label. Browser text prompts must use TextActionDialog so Cancel can never submit a blank answer.',
-    '- Three native text editors and the shared pickup overlay are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
+    '- The native PDF text editor and three shared material controls are named explicitly. The Project materials name, quantity and pickup controls must retain their fixed mobile slots. Signing uses PDF coordinates. An editor marker is valid only for the expected file and element, once. The check rejects private text fields and field appearance overrides even during inventory regeneration.',
     '- Keep controls discoverable without a mouse. An unnamed icon action, a button that is invisible until hover or a native choice with a private accent utility fails review even after inventory regeneration. Check wrapper visibility and computed colors in the browser too.',
     '- Use Button for text-only Retry, Try again, More and Less commands. Give custom radio groups keyboard handling. The check covers literal command labels and same-file group markup. Exercise dynamic labels, composed groups and actual arrow-key behavior in the browser.',
     '- Specialist interactions such as canvas controls, inventory scanning, package actions and printed tables can require native primitives. Keep their surrounding toolbars, dialogs and labels consistent. No app gets a blanket exemption.',

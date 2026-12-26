@@ -192,32 +192,6 @@
   gap: 16px;
   align-items: start;
 }
-.fl-root .qe-ms {
-  display: flex;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--fl-line);
-  border-radius: var(--fl-radius-m);
-  background: var(--fl-surface-2);
-}
-.fl-root .qe-ms-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) 100px minmax(0, 1fr);
-  gap: 8px 10px;
-}
-.fl-root .qe-ms-amt {
-  min-height: 30px;
-  display: flex;
-  align-items: center;
-  font-weight: 700;
-}
-.fl-root .qe-ms-actions {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
 .fl-root .qe-sum {
   font-size: var(--fl-text-s);
   padding: 8px 12px;
@@ -362,12 +336,6 @@
   .fl-root .qe-adj {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .fl-root .qe-ms-main {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .fl-root .qe-ms-main > .field:first-child {
-    grid-column: 1 / -1;
-  }
   .fl-root .qe-plans {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -406,16 +374,6 @@
   }
 }
 
-@media (max-width: 767px) {
-  .fl-root .qe-ms { flex-direction: column; padding: 10px; }
-  .fl-root .qe-ms-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .fl-root .qe-ms-main > :is(:first-child, .qe-span-3, :last-child) { grid-column: 1 / -1; }
-  .fl-root .qe-ms-main :is(input, textarea) { min-width: 0; min-height: 40px; }
-  .fl-root .qe-ms-amt { white-space: normal; overflow-wrap: anywhere; }
-  .fl-root .qe-ms-actions { flex-direction: row; justify-content: flex-end; gap: 8px; }
-  .fl-root .qe-ms-actions button { width: 42px; height: 42px; }
-  .fl-root .qe-ms-actions button:last-child { margin-left: auto; }
-}
 @media (max-width: 600px) {
   /* The save row is now the only floating bar. Keep focused fields above it. */
   :root:has(.qe-mobilebar) {
@@ -429,20 +387,12 @@
   .fl-root.fl-in-shell .qe-head { align-items: flex-start; gap: 8px; flex-wrap: nowrap; }
   .fl-root.fl-in-shell .qe-head-actions { flex-shrink: 0; max-width: 45%; justify-content: flex-end; }
   .fl-root.fl-in-shell .qe-crumbs { margin-bottom: -4px; }
-  .fl-root .qe .le-toolbar, .fl-root .qe .le-selbar { gap: 6px; padding: 8px; }
-  .fl-root .qe .le-groupby { flex: 1 1 155px; min-width: 0; }
-  .fl-root .qe .le-groupby .select { min-width: 0; width: 100%; }
+  .fl-root .qe .le-selbar { gap: 6px; padding: 8px; }
   .fl-root .qe .le-toolbar .le-search { flex-basis: 100%; min-width: 0; }
-  .fl-root .qe .le-selbar .check { min-height: 36px; }
   .fl-root .qe .le-selbar:not(:has(.le-batch)) > span { display: none; }
 }
 
-.fl-root .qe-ms > details { flex: 1 1 auto; min-width: 0; }
-.fl-root .qe-ms .qe-ms-actions { flex-direction: row; justify-content: flex-end; gap: 6px; }
 .fl-root .qe-sum { position: sticky; bottom: 0; padding: 8px 4px; background: hsl(var(--card)); }
-@media (max-width: 767px) {
-  .fl-root .qe-ms .qe-ms-actions button:last-child { margin-left: auto; }
-}
 
 .fl-root .qe-lock {
   color: var(--fl-ink-3);
@@ -464,8 +414,6 @@
   padding-inline-start: 20px;
   margin-block: 2px 4px;
 }
-.fl-root .qe .qe-preview-actions .present-button { gap: 5px; }
-.fl-root .qe .qe-preview-actions .present-button > button:last-child { border-inline-start: 0; }
 
 /* Keep the section trigger anchored at the left, even as its label changes. */
 .fl-root .qe-section-row {
@@ -477,8 +425,6 @@
 .fl-root .qe-section-picker { min-width: 0; }
 .fl-root .qe-section-row .qe-preview-actions { flex: none; flex-wrap: nowrap; }
 @container quote (max-width: 470px) {
-  .fl-root .qe-section-row .qe-preview-actions button { padding-inline: 8px; }
-  .fl-root .qe-section-row .qe-preview-btn { width: 34px; }
   .fl-root .qe-section-row .qe-preview-btn > span { display: none; }
 }
 @container quote (max-width: 325px) {
@@ -497,22 +443,17 @@
 @container quote (max-width:1090px) {
   .fl-root .qe .qe-head .qe-savestate {position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
   .fl-root .qe .qe-head-actions {gap:4px}
-  .fl-root .qe .qe-head-actions > button {padding-inline:8px}
   .fl-root .qe .qe-head .qe-header-save span {display:none}
-  .fl-root .qe .qe-head .qe-header-save {width:34px}
 }
 @container quote (max-width:800px) {
   .fl-root.fl-in-shell .qe .qe-head > .grow {flex-basis:230px}
   .fl-root .qe .qe-head .qe-stage {display:none}
   .fl-root .qe .qe-head-actions .qe-create svg {display:none}
-  .fl-root .qe .qe-head-actions .qe-create {font-size:13px;padding-inline:7px}
-  .fl-root .qe .qe-head-actions .qe-jump {padding:5px}
 }
 @container quote (max-width:580px) {
   /* Keep the desktop total and actions next to the two-line client summary beside the tablet rail. */
   .fl-root.fl-in-shell .qe-items .qe-head:has(.qe-main-total) > .grow {flex-basis:200px}
   .fl-root .qe .qe-head-actions {max-width:100%;flex-wrap:wrap}
-  .fl-root .qe .qe-head-actions button {padding-inline:6px}
 }
 
 .fl-root .qe-inline-total {display:none}

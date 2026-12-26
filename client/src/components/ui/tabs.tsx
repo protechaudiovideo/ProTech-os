@@ -56,8 +56,8 @@ TabsList.displayName = TabsPrimitive.List.displayName;
 
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, children, value, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger> & { density?: 'standard' | 'compact' }
+>(({ className, children, value, density = 'standard', ...props }, ref) => {
   const selected = React.useContext(TabsValueContext) === value;
   return (
     <TabsPrimitive.Trigger
@@ -65,6 +65,7 @@ const TabsTrigger = React.forwardRef<
       value={value}
       className={cn(
         'relative inline-flex items-center justify-center px-3 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-ink', choiceLabel,
+        density === 'compact' && 'min-h-control-compact gap-1.5 px-2.5 max-sm:px-1.5 focus-visible:ring-offset-0',
         className,
       )}
       {...props}

@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 // Technical checks belong alongside the engineering review.
 import { useQuery } from '@tanstack/react-query';
 import { AudioLines } from 'lucide-react';
@@ -21,12 +22,12 @@ export function ConsultationBanner({ quoteId, calculations }: { quoteId: string;
   const questions = c?.openQuestions ?? [];
   return (
     <details data-testid="banner-consultation" className="rounded-xl border bg-card px-3 text-sm [overflow-wrap:anywhere]">
-      <summary className="cursor-pointer py-2 font-semibold">
+      <DisclosureSummary className="font-semibold">
         {c ? 'Consultation' : 'Estimate'} · {questions.length > 0 && `${questions.length} open question${questions.length===1?'':'s'}`}
         {questions.length > 0 && calculations.length > 0 && ' · '}
         {calculations.length > 0 && 'Design calculations'}
         {!questions.length && !calculations.length && 'Source transcript'}
-      </summary>
+      </DisclosureSummary>
       {c && <Link to={`/consultations/${c.id}`} className="inline-flex items-center gap-2 pb-2">
         <AudioLines size={14} aria-hidden /> Open transcript · {c.title}
       </Link>}

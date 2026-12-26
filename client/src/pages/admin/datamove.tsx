@@ -1,6 +1,7 @@
 // Admin → Data move (Phase 6, docs/phase-6-plan.md): copy each Replit app's production data into
 // ProTech OS. Sources are only read. The worker copies in the background (every minute, ~4 minutes at
 // a time) and this page shows progress, the checks and who or what could not be matched.
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Tag } from '../clean-kit';
 import { useEffect } from 'react';
@@ -66,8 +67,8 @@ export function DataMovePage() {
         description="Copies each Replit app's production data into ProTech OS. The apps' databases are only read; nothing on Replit changes. Running it again updates what was copied, it never duplicates."
       />
       {data && (
-        <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 mb-4">
-          <div className="px-4 py-3 flex flex-wrap items-center gap-3 text-sm" data-testid="text-datamove-environment">
+        <Card density="compact" className="mb-4">
+          <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-2 px-4 py-3 text-sm [&>svg]:mt-0.5" data-testid="text-datamove-environment">
             {data.blocked ? (
               <><CircleX className="size-4 shrink-0 text-destructive" /><span>{data.blocked}</span></>
             ) : data.kind === 'final' ? (
@@ -76,13 +77,13 @@ export function DataMovePage() {
               <><CheckCircle2 className="size-4 shrink-0 text-primary" /><span>{data.environment === 'preview' ? 'Preview' : 'This server'}: a <strong>rehearsal</strong> copies into this deployment’s own database, separate from production.</span></>
             )}
           </div>
-        </section>
+        </Card>
       )}
       <div className="space-y-4">
         {data?.apps.some(a => !a.configured) && <p className="rounded-lg bg-warn-soft p-3 text-sm">
           Connections needed · {data.apps.filter(a => !a.configured).map(a => a.label).join(', ')}
         </p>}
-        {data?.apps.map((a) => <AppCard key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
+        {data?.apps.map((a) => <DataMoveRun key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
       </div>
       <DataMoveFiles />
     </div>
@@ -90,7 +91,7 @@ export function DataMovePage() {
   );
 }
 
-function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: string }) {
+function DataMoveRun({ app, blocked, what }: { app: App; blocked: boolean; what: string }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const run = app.latestRun;
@@ -109,8 +110,8 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
   const people = run?.unmatched.filter((u) => u.kind === 'person') ?? [];
   const customers = run?.unmatched.filter((u) => u.kind === 'customer') ?? [];
   return (
-    <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-datamove-${app.key}`}>
-      <div className="px-4 pb-2 pt-3">
+    <Card density="compact" data-testid={`card-datamove-${app.key}`}>
+      <CardHeader>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-[15px] font-semibold leading-5">{app.label}</h2>
@@ -134,8 +135,8 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
             </Button>
           </div>
         </div>
-      </div>
-      <div className="px-4 pb-3 space-y-4 text-sm">
+      </CardHeader>
+      <CardContent className="space-y-2 text-sm">
         {!run ? (
           <p className="text-muted-foreground" data-testid={`text-no-run-${app.key}`}>Not copied yet. Copies {app.steps.map((s) => s.label.toLowerCase()).join(', ')}.</p>
         ) : (
@@ -194,8 +195,8 @@ function AppCard({ app, blocked, what }: { app: App; blocked: boolean; what: str
             <ul className="mt-1 list-disc pl-5">{Object.entries(app.notCopied).map(([t, why]) => <li key={t}><code className="text-xs">{t}</code>: {why}</li>)}</ul>
           </details>
         )}
-      </div>
-    </section>
+      </CardContent>
+    </Card>
   );
 }
 

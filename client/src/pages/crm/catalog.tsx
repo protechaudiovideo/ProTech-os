@@ -304,7 +304,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
+      <DialogContent viewport="dynamic" className="max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'New product'}</DialogTitle>
           <DialogDescription>

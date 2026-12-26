@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { ChoiceField } from '@/components/ui/choice-field';
 import { LaborLine } from "./project-labor";
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
@@ -14,10 +15,10 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { toneClasses } from "@/components/ds";
+import { StatusBadge, type StatusTone } from "@/components/ds";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -197,20 +198,12 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     },
   });
 
-  // Quiet badges (component-Badge.md): small, no outline, soft ground.
-  const quietBadge = "rounded-md border-0 px-2 py-0.5 text-xs font-medium shadow-none";
-
   const getReadyStatusBadge = (status: string | null) => {
-    switch (status) {
-      case "Yes":
-        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.ok} w-[72px] justify-center`}>Staged</Badge>;
-      case "Taken":
-        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.info} w-[72px] justify-center`}>Taken</Badge>;
-      case "N/A":
-        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.neutral} w-[72px] justify-center`}>N/A</Badge>;
-      default:
-        return <Badge variant="secondary" className={`${quietBadge} ${toneClasses.danger} w-[72px] justify-center`}>Unstaged</Badge>;
-    }
+    const [tone, label]: [StatusTone, string] = status === "Yes" ? ["ok", "Staged"]
+      : status === "Taken" ? ["info", "Taken"]
+      : status === "N/A" ? ["neutral", "N/A"]
+      : ["danger", "Unstaged"];
+    return <StatusBadge dot={false} tone={tone} className="w-[72px] justify-center">{label}</StatusBadge>;
   };
 
   const getInstalledBadge = (status: string | null) => {
@@ -225,64 +218,24 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
   };
 
   const getStatusBadge = (status: string | null, trackingIcon?: React.ReactNode) => {
-    const baseClass = `${quietBadge} w-[112px] justify-center truncate gap-1`;
-    // SPN-040: stored "Staples" shows as "NextFab".
-    const label = (text: string) => <>{trackingIcon}{equipmentStatusLabel(text)}</>;
-    if (!status || status === "-" || status === "- -") {
-      return <Badge variant="secondary" className={`bg-gray-500/10 text-gray-500 ${baseClass}`}>{label("-")}</Badge>;
-    }
-    const statusLower = status.toLowerCase();
-    const customColor = statusColorMap.get(statusLower);
-    if (customColor && COLOR_CSS_MAP[customColor]) {
-      const c = COLOR_CSS_MAP[customColor];
-      return <Badge variant="secondary" className={`${c.bg} ${c.text} ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "not ordered") {
-      return <Badge variant="secondary" className={`bg-gray-600/15 text-gray-600 dark:text-gray-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "ordered") {
-      return <Badge variant="secondary" className={`bg-yellow-500/10 text-yellow-700 dark:text-yellow-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("out for delivery")) {
-      return <Badge variant="secondary" className={`bg-orange-500/10 text-orange-700 dark:text-orange-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("transit")) {
-      return <Badge variant="secondary" className={`bg-blue-500/10 text-blue-700 dark:text-blue-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "van") {
-      return <Badge variant="secondary" className={`bg-orange-500/10 text-orange-700 dark:text-orange-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "locker") {
-      return <Badge variant="secondary" className={`bg-lime-800/20 text-lime-800 dark:text-lime-600 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "on-site" || statusLower === "onsite") {
-      return <Badge variant="secondary" className={`bg-green-400/20 text-green-600 dark:text-green-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "client supplied") {
-      return <Badge variant="secondary" className={`bg-pink-500/15 text-pink-700 dark:text-pink-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower === "returned") {
-      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("staple")) {
-      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("order") || statusLower.includes("pending")) {
-      return <Badge variant="secondary" className={`bg-blue-500/10 text-blue-700 dark:text-blue-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("ship")) {
-      return <Badge variant="secondary" className={`bg-purple-500/10 text-purple-700 dark:text-purple-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("deliver") || statusLower.includes("receiv") || statusLower.includes("arrived")) {
-      return <Badge variant="secondary" className={`bg-green-500/10 text-green-700 dark:text-green-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("back") || statusLower.includes("delay") || statusLower.includes("issue")) {
-      return <Badge variant="secondary" className={`bg-red-500/10 text-red-700 dark:text-red-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    if (statusLower.includes("pick") || statusLower.includes("ready")) {
-      return <Badge variant="secondary" className={`bg-amber-500/10 text-amber-700 dark:text-amber-400 ${baseClass}`}>{label(status)}</Badge>;
-    }
-    return <Badge variant="secondary" className={`bg-gray-500/10 text-gray-700 dark:text-gray-400 ${baseClass}`}>{label(status)}</Badge>;
+    // Match exception statuses before "order", so a backorder cannot look like a normal shipment.
+    const label = !status || status === "- -" ? "-" : equipmentStatusLabel(status);
+    const value = status?.trim().toLowerCase() ?? "";
+    const tone: StatusTone =
+      !value || value === "-" || value === "not ordered" || value === "client supplied" ? "neutral" :
+      /backorder|back order|delay|issue|returned|cancel/.test(value) ? "danger" :
+      /out for delivery|transit|ship/.test(value) ? "info" :
+      /deliver|receiv|arrived|on-?site|locker|stock/.test(value) ? "ok" :
+      /pick|ready|order|pending|hold/.test(value) ? "warn" : "neutral";
+    // Preserve the user's configured status swatch, even for statuses outside the default list.
+    const color = statusColorMap.get(value);
+    const swatch = color ? COLOR_CSS_MAP[color] : undefined;
+    return (
+      <StatusBadge dot={false} tone={tone} title={label}
+        className={cn("w-[112px] justify-center truncate", swatch?.bg, swatch?.text)}>
+        {trackingIcon}<span className="truncate">{label}</span>
+      </StatusBadge>
+    );
   };
 
   const getTrackingIndicator = (itemId: string, itemStatus?: string | null) => {
@@ -364,7 +317,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
           const canStage = !NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase());
           const readyBadge = getReadyStatusBadge(canStage ? item.inBinReady : "N/A");
           const orderBadge = getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1));
-          const installedClass = "flex items-center gap-1 px-1.5 py-0.5 rounded-md";
+          const installedClass = "flex items-center gap-1";
           const installedBadge = <>
             {getInstalledBadge(item.installed)}
             <span className="text-xs text-muted-foreground">Installed</span>
@@ -387,19 +340,19 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                       checked={isSelected}
                       onCheckedChange={() => onToggleSelect?.(item.id)}
                       onClick={(e) => e.stopPropagation()}
-                      className="relative size-3.5 after:absolute after:-inset-3"
+                      density="compact" className="relative after:absolute after:-inset-3"
                       aria-label={`Select ${item.itemName || "item"}`}
                       data-testid={`checkbox-item-${item.id}`}
                     />
                   </div>
                   {isEditMode ? (
                     <label className={`${editor} flex-1`}>
-                      <textarea
+                      <Textarea variant="inline-editor"
                         data-native-editor="material-name"
                         rows={2}
                         enterKeyHint="done"
                         defaultValue={item.itemName || ""}
-                        className="project-item-field resize-none px-2 font-medium"
+                        className="project-item-field resize-none"
                         onClick={(e) => e.stopPropagation()}
                         onBlur={(e) => {
                           const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
@@ -476,7 +429,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                         <span className="text-muted-foreground">{label}</span>
                         {isEditMode ? (
                           <span className={`${compactField} w-12 max-w-full`}>
-                            <input
+                            <Input variant="inline-editor"
                               data-native-editor="material-quantity"
                               key={quantity}
                               type="number"
@@ -485,7 +438,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                               max="2147483647"
                               defaultValue={quantity}
                               aria-label={label}
-                              className={`${itemField} [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none`}
+                              className="project-item-field tabular-nums text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                               onClick={e => e.stopPropagation()}
                               onFocus={e => e.currentTarget.select()}
                               onBlur={({ currentTarget: input }) => {
@@ -538,7 +491,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     ) : <div className="flex min-w-0" data-testid={`button-status-${item.id}`}>{orderBadge}</div>}
                   </div>
                   {isEditMode ? (
-                    <Button surface="cell" type="button" className={`${installedClass} cursor-pointer`} aria-pressed={item.installed === "Yes"}
+                    <Button surface="status" type="button" className={installedClass} aria-pressed={item.installed === "Yes"}
                       data-testid={`button-toggle-installed-${item.id}`}
                       onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
                       {installedBadge}
@@ -747,7 +700,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                         <div className="px-2 py-1.5">
                           <Input
                             placeholder="Custom status..."
-                            density="compact" className="text-sm"
+                            density="compact"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => {
                               e.stopPropagation();

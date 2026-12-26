@@ -3,7 +3,6 @@ import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { DeliveryLocation } from "./delivery-location";
 import { useState, useEffect } from "react";
 import { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
-import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
 import { getCarrierLabel, amazonOrderNumber, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
@@ -229,7 +228,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   value={editedName}
                   onChange={(e) => setEditedName(e.target.value)}
                   placeholder="Package name"
-                  className="h-6 min-w-0 flex-1"
+                  density="inline" className="min-w-0 flex-1"
                   aria-label="Package name"
                   data-testid={`input-edit-name-${pkg.id}`}
                   autoFocus
@@ -247,11 +246,11 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                       <span className="line-clamp-2 [overflow-wrap:anywhere]" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] text-sm [overflow-wrap:anywhere]">{displayName}</PopoverContent>
+                  <PopoverContent align="start" onClick={e => e.stopPropagation()} className="max-w-[85vw] [overflow-wrap:anywhere]">{displayName}</PopoverContent>
                 </Popover>
                 {hasPhotos && <Camera className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />}
                 <Button type="button" variant="ghost" size="sm"
-                  iconOnly="always" tone="muted" className="-my-1.5 ml-auto hover:text-foreground"
+                  iconOnly="always" tone="muted" className="-my-1.5 ml-auto"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -315,12 +314,12 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                 value={editedPO}
                 onChange={(e) => setEditedPO(e.target.value)}
                 placeholder="P.O. #"
-                className="h-6 w-24"
+                density="inline" className="w-24"
                 aria-label="Purchase order number"
                 data-testid={`input-edit-po-${pkg.id}`}
                 autoFocus
               />
-              <Button type="button" tabIndex={0} size="icon" variant="ghost" className="h-5 w-5" aria-label={`Save purchase order number for ${actionTarget}`}
+              <Button type="button" tabIndex={0} size="micro" iconOnly="always" variant="ghost" aria-label={`Save purchase order number for ${actionTarget}`}
                 onClick={handleSavePO} disabled={updatePOMutation.isPending}>
                 <Check className="h-3 w-3" />
               </Button>
@@ -369,7 +368,7 @@ export function PackageListRow({ pkg, onClick, isSelected = false, isEditMode = 
                   Add Label
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-48 p-2" align="start" onClick={(e) => e.stopPropagation()}>
+              <PopoverContent inset="compact" className="w-48" align="start" onClick={(e) => e.stopPropagation()}>
                 <div className="space-y-1">
                   {allLabels.map((label) => (
                     <Button surface="result"

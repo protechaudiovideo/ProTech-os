@@ -253,7 +253,7 @@ function RequestRow({ r, vendors, canEdit, selected, onToggle }: { r: Request; v
               <Button size="sm" variant="outline" className="max-sm:min-h-10" aria-label={'Actions for ' + r.itemName}>Actions</Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem tone="destructive" className="min-h-10" onSelect={() => void act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove from list</DropdownMenuItem>
+              <DropdownMenuItem tone="destructive" onSelect={() => void act(() => post(`/api/purchasing/requests/${r.id}/cancel`), 'Removed')} data-testid={`button-remove-${r.id}`}>Remove from list</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         )}

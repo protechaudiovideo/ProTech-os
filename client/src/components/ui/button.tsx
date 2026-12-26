@@ -33,13 +33,19 @@ const buttonVariants = cva(
         // Existing action rows line up with fixed row links, including on coarse pointers.
         row: 'min-h-control-row! px-3 whitespace-normal [overflow-wrap:anywhere]',
         action: 'min-h-control-action whitespace-normal px-4 py-2 [overflow-wrap:anywhere]',
+        // Existing in-row +/- controls and inline help icon. Do not use for toolbar actions.
+        // Captioned options share the row width and shrink equally on narrow phones.
+        tile: 'w-20 min-w-0 aspect-square flex-col p-0 [&_svg]:size-6',
+        step: 'min-h-0 size-7 p-0 max-md:size-control-prominent shrink-0',
+        micro: 'min-h-0 size-6 p-0 shrink-0',
         icon: 'h-control-standard w-control-standard shrink-0',
       },
       // Tight groups keep the same height and type scale as their peers.
-      inset: { compact: 'px-2' },
+      inset: { standard: 'px-3', compact: 'px-2', tight: 'px-1', flush: 'px-0' },
       // Label emphasis on ghost actions is independent of the button surface.
       tone: {
         muted: 'text-ink-muted',
+        'quiet-delete': 'text-ink-muted hover:text-destructive',
         brand: 'text-brand',
         destructive: 'text-destructive',
       },
@@ -61,6 +67,9 @@ const iconBox = {
   row: 'size-control-row',
   action: 'size-control-action',
   inline: undefined,
+  tile: undefined,
+  step: undefined,
+  micro: undefined,
 } satisfies Record<NonNullable<VariantProps<typeof buttonVariants>['size']>, string | undefined>;
 
 // WebKit can skip implicit button stops when tabbing through a modal. Keep

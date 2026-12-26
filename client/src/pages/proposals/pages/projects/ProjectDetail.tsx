@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { Button as KitButton } from '@/components/ui/button';
 import { JobLink } from '@/components/job-link';
@@ -78,7 +79,7 @@ export default function ProjectDetail() {
             {project.accepted.client.email ? ` · ${project.accepted.client.email}` : ''}
           </p>
           {!!otherQuotes.length && <details>
-            <summary>Other proposals and versions ({otherQuotes.length})</summary>
+            <DisclosureSummary density="inline">Other proposals and versions ({otherQuotes.length})</DisclosureSummary>
             <ProjectVersions quotes={otherQuotes} />
           </details>}
         </section>
@@ -148,7 +149,7 @@ function StatusControl({ project }: { project: Project }) {
       <span className="small muted">Status</span>
       <Select
         sizeVariant="s"
-        style={{ width: 'auto' }}
+        className="w-auto"
         value={project.status}
         disabled={pending}
         onChange={async (e) => {
@@ -269,7 +270,7 @@ function Bom({ project }: { project: Project }) {
         <EmptyState title="No included lines" />
       ) : (
         <div className="table-wrap">
-          <Table layout="directory" phoneCards>
+          <Table layout="directory" density="compact" phoneCards>
             <thead>
               <tr>
                 <th>Item</th>

@@ -133,28 +133,28 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
   return (
     // D-51: a block in the job's grouped summary (no card of its own).
     <div data-testid="project-wifi-details">
-      <div className="flex min-h-10 items-center justify-between gap-2 pl-3 pr-3 md:min-h-11 md:py-1 md:pl-4 md:pr-2">
+      <div className="flex min-h-10 items-center justify-between pr-3 md:min-h-11 md:gap-2 md:py-1 md:pl-4 md:pr-2">
         {compact ? (
-          <Button surface="item"
+          <Button surface="detail-row"
             type="button"
-            className="flex min-h-10 items-center gap-2 text-small font-medium"
+            className="flex-1"
             aria-expanded={open}
             onClick={() => setExpanded(!expanded)}
             data-testid="button-toggle-wifi-details"
           >
             <Wifi className="size-4 shrink-0 text-muted-foreground" />
-            WiFi Details
+            <span className="text-small font-medium">WiFi Details</span>
             {!open && project.wifiChangeRequested && <span className="ml-auto text-xs text-brand-ink">Change requested</span>}
             {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />}
           </Button>
         ) : (
           <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
             <Wifi className="h-4 w-4 text-muted-foreground" />
-            WiFi Details
+            <span className="text-small font-medium">WiFi Details</span>
           </h3>
         )}
         {open && !editing && (
-          <Button type="button" variant="ghost" size="sm" inset="compact" className="gap-1.5 text-primary" onClick={beginEditing} data-testid="button-edit-wifi-details">
+          <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" onClick={beginEditing} data-testid="button-edit-wifi-details">
             <EditIcon />
             Edit
           </Button>

@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState, ErrorState, PageHeader } from "@/pages/sign/components/states";
-import { StatusBadge } from "@/pages/sign/components/status-badge";
+import { StatusBadge } from "@/components/ds/status-badge";
+import { documentStatus } from "@/pages/sign/components/status-badge";
 import { fmtDate } from "@/pages/sign/lib/helpers";
 
 type Sort = "updated" | "created" | "title" | "status";
@@ -35,7 +36,7 @@ export default function Documents() {
   return (
     <div className="@container">
       <PageHeader title="Documents" description="Find a document or signer." />
-      <PageTools
+      <PageTools searchWidth="wide"
         search={
           <div className="relative flex min-w-0 flex-1 items-center">
             <Search className="pointer-events-none absolute left-3 z-10 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
@@ -46,14 +47,14 @@ export default function Documents() {
       />
       <div className="mb-4 grid grid-cols-2 gap-2 @[38rem]:flex">
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger aria-label="Filter by status" className="min-w-0 @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Filter by status" inset="responsive" className="min-w-0 @max-[22rem]:gap-1 @[38rem]:w-44" data-testid="select-status"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
             {Object.values(DocumentStatus).map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={sort} onValueChange={(v) => setSort(v as Sort)}>
-          <SelectTrigger aria-label="Sort documents" className="min-w-0 @max-[22rem]:gap-1 @max-[22rem]:px-2 @[38rem]:w-44" data-testid="select-sort">
+          <SelectTrigger aria-label="Sort documents" inset="responsive" className="min-w-0 @max-[22rem]:gap-1 @[38rem]:w-44" data-testid="select-sort">
             <SelectValue>{sort === "updated" ? <><span className="@max-[22rem]:hidden">Recently updated</span><span className="@[22rem]:hidden">Updated</span></> : undefined}</SelectValue>
           </SelectTrigger>
           <SelectContent>
@@ -87,7 +88,7 @@ export default function Documents() {
                   </div>
                   <div className="col-span-2 row-start-2 truncate text-xs text-ink-muted @[44rem]:col-span-1 @[44rem]:row-start-auto @[44rem]:text-sm">{d.recipients.map((r) => r.name).join(", ") || "—"}</div>
                   <div className="col-span-2 row-start-3 text-xs text-ink-muted @[44rem]:hidden">{fmtDate(d.updatedAt)} · {d.pageCount} {d.pageCount === 1 ? "page" : "pages"} · {d.fields.length} {d.fields.length === 1 ? "field" : "fields"}</div>
-                  <div className="col-start-2 row-start-1 @[44rem]:col-start-auto @[44rem]:row-start-auto"><StatusBadge status={d.status} portalManaged={d.portalManaged} /></div>
+                  <div className="col-start-2 row-start-1 @[44rem]:col-start-auto @[44rem]:row-start-auto"><StatusBadge {...documentStatus(d.status, d.portalManaged)} /></div>
                   <div className="hidden text-sm text-ink-muted @[44rem]:block @[44rem]:text-right">{fmtDate(d.updatedAt)}</div>
                 </Link>
               </li>

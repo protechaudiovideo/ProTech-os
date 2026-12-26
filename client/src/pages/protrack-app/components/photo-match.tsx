@@ -96,7 +96,7 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
     <OverlayLayersProvider layers={{ ...layers, fitVisualViewport: true }}>
       <Dialog open onOpenChange={open => { if (!open && !link.isPending) onClose(); }}>
         <DialogContent
-          className="flex max-h-[85dvh] max-w-md flex-col gap-3 p-4"
+          inset="compact" className="flex max-h-[85dvh] max-w-md flex-col gap-3"
           onOpenAutoFocus={event => event.preventDefault()}
           data-testid="photo-match-dialog"
         >
@@ -110,7 +110,7 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
           <div className="relative shrink-0">
             <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input type="search" aria-label="Search packages" placeholder="Search packages"
-              leadingIconInset className="h-10 text-base" value={search} disabled={link.isPending}
+              leadingIconInset density="prominent" className="text-base" value={search} disabled={link.isPending}
               onChange={event => {
                 setSearch(event.target.value);
                 setSelectedId(null);

@@ -1,3 +1,5 @@
+import { useIsPhone } from "@/components/ds/use-phone";
+import { rowTitle } from "@/components/ui/collection-styles";
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
 import { GuideLinks } from '../components/guide-links';
@@ -39,6 +41,7 @@ const NOT_MOVED_NOTE = "This manual's PDF is still in the old Projects app. It o
 const categoryOf = (manual: Manual): ManualCategory => (isManualCategory(manual.category) ? manual.category : "other");
 
 export default function Manuals() {
+  const phone = useIsPhone();
   const { toast } = useToast();
   const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
   const manualUploadsEnabled = Boolean(features?.manual_uploads);
@@ -393,10 +396,10 @@ export default function Manuals() {
     setEditingName("");
   };
 
-  const editAction = "gap-1 md:rounded-full max-md:flex-1 max-md:min-w-0 max-md:min-h-11! max-md:flex-col max-md:gap-0.5 max-md:px-0 max-md:text-xs";
+  const editSurface = phone ? "caption" : undefined;
 
   return (
-    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode && "md:pb-44")} data-testid="page-manuals">
+    <div className={cn("p-4 md:p-6 max-w-4xl mx-auto space-y-5", isEditMode && "md:pb-24")} data-testid="page-manuals">
       <div>
         <PageHeader title="Product Manuals" />
         <p className="text-muted-foreground mt-1">
@@ -468,16 +471,16 @@ export default function Manuals() {
               </p>
               <div className="flex flex-wrap gap-2">
                 {selectedFiles.map((file, i) => (
-                  <Badge key={i} variant="secondary" className="gap-1 pr-1">
+                  <Badge key={i} variant="secondary">
                     <FileText className="h-3 w-3 text-red-500" />
                     <span className="max-w-[200px] truncate text-xs">{file.name}</span>
                     <Button surface="remove"
                       type="button" aria-label={`Remove ${file.name} from upload`}
                       onClick={() => removeSelectedFile(i)}
-                      className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5"
+                      className="ml-0.5"
                       data-testid={`button-remove-file-${i}`}
                     >
-                      <X className="h-3 w-3" />
+                      <X className="size-icon" />
                     </Button>
                   </Badge>
                 ))}
@@ -605,7 +608,7 @@ export default function Manuals() {
       )}
 
       {aiMatchResults && (
-        <Card className="border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20">
+        <Card variant="highlight">
           <CardContent className="py-3 px-4 space-y-2">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">AI Match Results</p>
@@ -707,73 +710,72 @@ export default function Manuals() {
         </div>
       )}
 
-      {/* On phones Done shares the accessory row so it can't overlap the selection actions. */}
+      {/* Keep selection actions and Done together at the bottom of the content pane. */}
       {isEditMode && createPortal(
-        <div data-floating-bar="" className="fixed inset-x-3 bottom-[var(--shell-accessory-bottom)] z-[9999] mx-auto flex max-w-md items-center gap-1 rounded-2xl border bg-card p-1 shadow-lg backdrop-blur-md md:contents">
-            <div className="contents md:fixed md:inset-x-0 md:bottom-[calc(6rem+var(--shell-bottom-inset))] md:z-[9999] md:mx-auto md:flex md:w-fit md:items-center md:gap-1.5 md:rounded-full md:border md:bg-card md:px-3 md:py-2 md:shadow-lg">
+        <div data-floating-bar="" className="fixed inset-x-3 bottom-[var(--shell-accessory-bottom)] z-[9999] mx-auto flex max-w-md items-center gap-1 rounded-2xl border bg-card p-1 shadow-lg md:left-[var(--os-pane-start)] md:bottom-6 md:w-fit md:max-w-none md:gap-1.5 md:rounded-full md:px-3 md:py-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            surface={editSurface} className="max-md:flex-1"
+            onClick={() => linkToItemsMutation.mutate()}
+            disabled={featureSettingsLoading || !manualMatchingEnabled || linkToItemsMutation.isPending}
+            title={manualMatchingEnabled ? "Link manuals to matching items" : "Manual matching is disabled in Settings"}
+            aria-label="Link manuals to items"
+            data-testid="button-link-to-items"
+          >
+            {linkToItemsMutation.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Link2 className="h-4 w-4" />
+            )}
+            <span>Link<span className="hidden md:inline"> to Items</span></span>
+          </Button>
+          {selectedManualIds.size > 0 && (
+            <>
               <Button
                 variant="ghost"
                 size="sm"
-                className={editAction}
-                onClick={() => linkToItemsMutation.mutate()}
-                disabled={featureSettingsLoading || !manualMatchingEnabled || linkToItemsMutation.isPending}
-                title={manualMatchingEnabled ? "Link manuals to matching items" : "Manual matching is disabled in Settings"}
-                aria-label="Link manuals to items"
-                data-testid="button-link-to-items"
+                surface={editSurface} tone="destructive" className="max-md:flex-1"
+                onClick={() => {
+                  if (window.confirm('Delete ' + selectedManualIds.size + ' selected manual(s) from the library and all linked items?')) {
+                    bulkDeleteMutation.mutate(Array.from(selectedManualIds));
+                  }
+                }}
+                disabled={bulkDeleteMutation.isPending}
+                aria-label={`Delete (${selectedManualIds.size})`}
+                data-testid="button-bulk-delete"
               >
-                {linkToItemsMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Link2 className="h-4 w-4" />
-                )}
-                <span>Link<span className="hidden md:inline"> to Items</span></span>
+                <span className="inline-flex items-center gap-1 text-danger">
+                  <Trash2 className="h-4 w-4" />
+                  <span className="tabular-nums md:hidden">{selectedManualIds.size}</span>
+                </span>
+                <span className="text-danger">Delete<span className="hidden md:inline"> ({selectedManualIds.size})</span></span>
               </Button>
-              {selectedManualIds.size > 0 && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className={cn(editAction, "text-destructive hover:text-destructive")}
-                    onClick={() => {
-                      if (window.confirm('Delete ' + selectedManualIds.size + ' selected manual(s) from the library and all linked items?')) {
-                        bulkDeleteMutation.mutate(Array.from(selectedManualIds));
-                      }
-                    }}
-                    disabled={bulkDeleteMutation.isPending}
-                    aria-label={`Delete (${selectedManualIds.size})`}
-                    data-testid="button-bulk-delete"
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Trash2 className="h-4 w-4" />
-                      <span className="tabular-nums md:hidden">{selectedManualIds.size}</span>
-                    </span>
-                    <span>Delete<span className="hidden md:inline"> ({selectedManualIds.size})</span></span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    className={editAction}
-                    onClick={handleAiMatch}
-                    disabled={featureSettingsLoading || !aiManualMatchingEnabled || aiMatchMutation.isPending}
-                    title={aiManualMatchingEnabled ? "Match selected manuals with AI" : "AI manual matching is disabled in Settings"}
-                    data-testid="button-ai-match"
-                  >
-                    {aiMatchMutation.isPending ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Matching...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4" />
-                        <span className="md:hidden">AI Match</span>
-                        <span className="hidden md:inline">{aiManualMatchingEnabled ? `AI Match (${selectedManualIds.size})` : "AI matching disabled"}</span>
-                      </>
-                    )}
-                  </Button>
-                </>
-              )}
-            </div>
-          <Button size="sm" className="md:fixed md:bottom-6 md:right-6 md:z-[9999]" onClick={exitEditMode} data-testid="button-toggle-edit-mode">
+              <Button
+                variant="secondary"
+                size="sm"
+                surface={editSurface} className="max-md:flex-1"
+                onClick={handleAiMatch}
+                disabled={featureSettingsLoading || !aiManualMatchingEnabled || aiMatchMutation.isPending}
+                title={aiManualMatchingEnabled ? "Match selected manuals with AI" : "AI manual matching is disabled in Settings"}
+                data-testid="button-ai-match"
+              >
+                {aiMatchMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Matching...
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-4 w-4" />
+                    <span className="md:hidden">AI Match</span>
+                    <span className="hidden md:inline">{aiManualMatchingEnabled ? `AI Match (${selectedManualIds.size})` : "AI matching disabled"}</span>
+                  </>
+                )}
+              </Button>
+            </>
+          )}
+          <Button size="sm" onClick={exitEditMode} data-testid="button-toggle-edit-mode">
             <Check /> Done
           </Button>
         </div>,
@@ -827,7 +829,7 @@ function ManualRow({
   const isLink = manual.fileStatus === "link" || /^https?:\/\//i.test(manual.fileUrl);
   const href = missing ? undefined : projectsUrl(manual.fileUrl);
   const category = categoryOf(manual);
-  const nameClass = "block break-words text-[15px] font-medium leading-5 text-ink [overflow-wrap:anywhere]";
+  const nameClass = cn(rowTitle, "block break-words [overflow-wrap:anywhere]");
 
   const name = editing ? (
     <div className="flex items-center gap-2">
@@ -839,11 +841,11 @@ function ManualRow({
           if (e.key === "Enter") onSubmitRename();
           if (e.key === "Escape") onCancelEditing();
         }}
-        density="compact" className="text-sm"
+        density="compact"
         aria-label="Manual name"
         data-testid={`input-rename-manual-${manual.id}`}
       />
-      <Button variant="ghost" size="sm" iconOnly="always" className="text-ok" aria-label="Save manual name" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>
+      <Button variant="ghost" size="sm" iconOnly="always" tone="brand" aria-label="Save manual name" onClick={onSubmitRename} disabled={renamePending} data-testid={`button-confirm-rename-${manual.id}`}>
         {renamePending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
       </Button>
       <Button variant="ghost" size="sm" iconOnly="always" aria-label="Cancel rename" onClick={onCancelEditing} data-testid={`button-cancel-rename-${manual.id}`}>
@@ -851,11 +853,11 @@ function ManualRow({
       </Button>
     </div>
   ) : isEditMode ? (
-    <Button surface="cell" type="button" data-tap="inline" className={cn(nameClass, "text-left hover:text-brand")} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
+    <Button surface="record" type="button" data-tap="inline" className={nameClass} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}
     </Button>
   ) : missing ? (
-    <Button surface="cell" type="button" data-tap="inline" className={cn(nameClass, "text-left")} onClick={onNotMoved}
+    <Button surface="record" type="button" data-tap="inline" className={nameClass} onClick={onNotMoved}
       aria-label={`${manual.name} — why this PDF is unavailable`} data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}
     </Button>

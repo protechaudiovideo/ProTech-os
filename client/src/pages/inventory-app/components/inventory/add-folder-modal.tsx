@@ -97,7 +97,7 @@ export function AddFolderModal({ open, onOpenChange, locationId, parentFolderId 
                 <FormItem>
                   <FormLabel>Folder Name</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Enter folder name" className="h-10" data-testid="input-folder-name" autoFocus />
+                    <Input {...field} placeholder="Enter folder name" density="prominent" data-testid="input-folder-name" autoFocus />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

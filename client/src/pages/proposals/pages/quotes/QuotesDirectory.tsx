@@ -89,7 +89,7 @@ export default function QuotesDirectory() {
               Older versions
             </label>
           )}
-          <Select sizeVariant="s" className="dir-sort" aria-label="Sort proposals" value={sort} onChange={(e) => setSort(e.target.value as Sort)} style={{ width: 'auto' }}>
+          <Select sizeVariant="s" className="dir-sort w-auto" aria-label="Sort proposals" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
             <option value="newest">Sort: Newest</option>
             <option value="value">Sort: Highest value</option>
             <option value="expiry">Sort: Expiry</option>
@@ -108,7 +108,7 @@ export default function QuotesDirectory() {
         </div>
       ) : (
         <div className="card table-wrap">
-          <Table layout="directory" phoneCards className="dir-table">
+          <Table layout="directory" phoneCards density="compact" className="dir-table">
             <thead>
               <tr>
                 <th>Proposal</th>

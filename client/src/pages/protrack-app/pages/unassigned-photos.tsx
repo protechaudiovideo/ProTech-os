@@ -365,7 +365,7 @@ export default function UnassignedPhotos() {
               <Button
                 variant="outline"
                 size="sm"
-                className="text-destructive hover:text-destructive"
+                tone="destructive"
                 disabled={currentTabPhotos.length === 0 || bulkDeleteMutation.isPending}
                 onClick={handleDeleteAll}
                 data-testid="button-delete-all-photos"
@@ -540,7 +540,7 @@ export default function UnassignedPhotos() {
       </Dialog>
 
       <Dialog open={!!enlargedPhoto} onOpenChange={(open) => !open && setEnlargedPhoto(null)}>
-        <DialogContent className="max-w-[90vw] max-h-[90dvh] p-0 overflow-hidden bg-black/95 border-0"
+        <DialogContent inset="none" viewport="dynamic" className="max-w-[90vw] overflow-hidden bg-black/95 border-0"
           aria-describedby={undefined}
           onCloseAutoFocus={event => {
             // Assign and Delete open a new dialog. Only return focus on a plain dismissal.

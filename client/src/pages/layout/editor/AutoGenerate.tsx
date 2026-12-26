@@ -252,7 +252,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
 
   return (
     <Dialog open onOpenChange={open => { if (!open) close(); }}>
-      <DialogContent className="flex max-w-4xl flex-col gap-3 overflow-y-auto p-4" data-testid="auto-preview">
+      <DialogContent inset="compact" className="flex max-w-4xl flex-col gap-3 overflow-y-auto" data-testid="auto-preview">
         <DialogHeader>
           <DialogTitle>Auto-generate</DialogTitle>
           <DialogDescription className="truncate">{floor.name} · Residential draft</DialogDescription>
@@ -278,7 +278,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
                   <Input aria-label="Total home size in square feet" inputMode="numeric" value={sqft}
                     onFocus={e => e.target.select()} onBlur={() => { if (!Number(manual)) setManual(undefined); }}
                     onChange={e => setManual(e.target.value.split('.')[0].replace(/[^0-9]/g, '').slice(0, 7))}
-                    placeholder={measuring ? 'Measuring…' : 'Optional'} className="text-ink" />
+                    placeholder={measuring ? 'Measuring…' : 'Optional'} />
                 </label>
               </div>
               {measuring ? <p role="status" className="mb-2 text-small text-ink-muted">Measuring sheets · {sheets.length} of {doc.floors.length}</p>
@@ -329,7 +329,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
               {groups.length ? <>
                 <div className="flex shrink-0 items-center justify-between text-small font-semibold">
                   <span>Include in draft</span>
-                  <Button variant="link" size="inline" className="min-h-8" type="button" onClick={() => toggle(devices, !selected.length)}>
+                  <Button variant="link" size="sm" inset="flush" type="button" onClick={() => toggle(devices, !selected.length)}>
                     {selected.length ? 'Clear all' : 'Select all'}
                   </Button>
                 </div>

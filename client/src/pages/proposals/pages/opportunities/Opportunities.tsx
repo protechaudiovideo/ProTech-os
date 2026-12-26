@@ -1,6 +1,6 @@
 import { Table } from '@/components/ui/table';
 import { ProposalListOptions } from '../../components/DToolsSync';
-import { ClientResult } from '@/components/ds/client-result';
+import { ClientResult, ClientResults } from '@/components/ds/client-result';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { post } from '@/lib/api';
 import { PilotHeader, PilotUser } from '@/shell/PilotHeader';
@@ -91,7 +91,7 @@ export default function Opportunities() {
         filters={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <KitButton variant="ghost" size="sm" tone="muted" className="gap-1 px-1" aria-label={`Stage filter: ${stageFilters[filter]}`}>
+              <KitButton variant="ghost" size="sm" tone="muted" inset="tight" className="gap-1" aria-label={`Stage filter: ${stageFilters[filter]}`}>
                 {stageFilters[filter]} <ChevronDown aria-hidden />
               </KitButton>
             </DropdownMenuTrigger>
@@ -314,7 +314,7 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
   if (!opportunities.length) return <div className="card"><EmptyState title="No opportunities match" /></div>;
   return (
     <div className="card table-wrap">
-      <Table layout="directory" phoneCards className="opp-table">
+      <Table layout="directory" density="compact" phoneCards className="opp-table">
         <thead>
           <tr>
             <th>Client</th>
@@ -329,7 +329,7 @@ function OppTable({ opportunities, projects, onOpen }: DirectoryProps) {
             return (
               <tr key={o.id}>
                 <td>
-                  <KitButton surface="cell" type="button" className="linklike rowlink" onClick={() => onOpen(o.id)}
+                  <KitButton surface="record" type="button" className="rowlink w-full" onClick={() => onOpen(o.id)}
                     aria-label={[o.clientName, o.jobName].filter(Boolean).join(' · ')}>
                     <span className="opp-name">{o.clientName}</span>
                   </KitButton>
@@ -458,13 +458,17 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
                     } else if (e.key === 'Tab') setChoosing(false);
                   }} />}
               </Field>
-              {choosing && <div id="opp-clients" aria-label="Matching clients" role="listbox" style={{maxHeight:'min(28dvh,240px)', overflowY:'auto'}}>
-                {matches.map((c,i) => (
-                  <ClientResult key={c.id} role="option" aria-selected={c.id === form.clientId}
-                    displayName={c.name} detail={c.email || c.phone || c.contact} highlighted={i === highlight}
-                    id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)} />
-                ))}
-              </div>}
+              {choosing && (
+                <ClientResults fit="dialog" id="opp-clients" aria-label="Matching clients" role="listbox">
+                  {matches.map((c, i) => (
+                    <li key={c.id} role="presentation">
+                      <ClientResult role="option" aria-selected={c.id === form.clientId}
+                        displayName={c.name} detail={c.email || c.phone || c.contact} highlighted={i === highlight}
+                        id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)} />
+                    </li>
+                  ))}
+                </ClientResults>
+              )}
             </div>
             <span role="status" className="small muted">
               {form.clientId ? sortedClients.find(c => c.id === form.clientId)?.name : `${matches.length} matching clients`}
@@ -622,7 +626,7 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
                   onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>
                   Edit
                 </Button>
-                {canDelete && <Button size="s" variant="ghost" className="text-destructive max-[375px]:px-2"
+                {canDelete && <Button size="s" variant="ghost" tone="destructive" inset="compact"
                   icon={<Trash2 aria-hidden />} aria-label="Delete opportunity" title="Delete opportunity"
                   pending={checking} disabled={pending} onClick={previewDelete}>
                   <span className="max-[375px]:hidden">Delete</span>

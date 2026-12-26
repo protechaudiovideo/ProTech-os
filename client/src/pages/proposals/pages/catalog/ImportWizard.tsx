@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { Input as KitInput } from '@/components/ui/input';
 import { useQueryClient } from '@tanstack/react-query';
@@ -290,7 +291,7 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
             </Button>
           </div>
           {parseError && <Banner kind="danger" title="The file could not be read">{parseError}</Banner>}
-          <details><summary style={{cursor:"pointer",paddingBlock:10}}>Column mapping and product matching</summary>
+          <details><DisclosureSummary>Column mapping and product matching</DisclosureSummary>
           <Banner kind="info" title="How importing works">
             <ul className="wizard-notes">
               <li>Prices are US dollars. “$1,234.50” and “1234.5” both work; negative or invalid amounts are flagged.</li>
@@ -365,12 +366,12 @@ export function ImportWizard({ open, onOpenChange }: { open: boolean; onOpenChan
           </div>
           <p className="small muted">UniFi and Ubiquiti prices use unit cost plus {DEFAULT_BUSINESS_RULES.proposalPricing.unifiMarkupPercent}%. New items without cost stay in Needs price.</p>
           {review.some(r => r.skip) && <details>
-            <summary>{review.filter(r => r.skip).length} rows held back</summary>
+            <DisclosureSummary density="inline">{review.filter(r => r.skip).length} rows held back</DisclosureSummary>
             <ul className="error-list">{review.filter(r => r.skip).map(r =>
               <li key={r.rowNumber}>Row {r.rowNumber} · {r.skip}</li>)}</ul>
           </details>}
           {review.some(r => r.match && !r.skip) && <details open>
-            <summary>Price updates · {review.filter(r => r.match && !r.skip).length}</summary>
+            <DisclosureSummary density="inline">Price updates · {review.filter(r => r.match && !r.skip).length}</DisclosureSummary>
             <ul className="error-list">{review.map(r => {
               const m = r.match;
               if (!m || r.skip) return null;

@@ -73,7 +73,7 @@ function CallRow({ item, today, open }: { item: Entry; today: string; open: (val
         </Button> : <span className="text-small text-ink-muted">No phone</span>}
         {!c.bookingReview && c.allowedOutcomes.length > 0 && <Button variant="outline" size="row"
           onClick={() => open({ item, mode: 'outcome' })} aria-label={`Record outcome for ${item.title}`}>Outcome</Button>}
-        <Button size="row" variant="ghost" tone="brand" className="max-w-full gap-0.5 px-1"
+        <Button size="row" variant="ghost" tone="brand" inset="tight" className="max-w-full gap-0.5"
           aria-label={`Open request for ${item.title}`} onClick={() => open({ item, mode: 'request' })}>
           {c.bookingReview ? 'Review booking' : c.sources.length ? 'Details' : 'Request'} <ChevronRight />
         </Button>
@@ -187,8 +187,8 @@ function CallDialog({ selection, today, close, saved }: {
               <Select value={work} onValueChange={setWork} required>
                 <SelectTrigger id="call-project" className="min-w-0"><SelectValue placeholder="Choose work" /></SelectTrigger>
                 <SelectContent className="max-w-[calc(100vw-2rem)]">
-                  {c.opportunities.map(o => <SelectItem key={o.id} value={o.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{o.name}</SelectItem>)}
-                  <SelectItem className="min-h-11" value="new">Separate project</SelectItem>
+                  {c.opportunities.map(o => <SelectItem key={o.id} value={o.id} className="whitespace-normal [overflow-wrap:anywhere]">{o.name}</SelectItem>)}
+                  <SelectItem value="new">Separate project</SelectItem>
                 </SelectContent>
               </Select>
             </FieldStack>}
@@ -197,8 +197,8 @@ function CallDialog({ selection, today, close, saved }: {
               <Select value={site} onValueChange={setSite}>
                 <SelectTrigger id="call-site" className="min-w-0"><SelectValue /></SelectTrigger>
                 <SelectContent className="max-w-[calc(100vw-2rem)]">
-                  {!c.propertyId && <SelectItem className="min-h-11" value="unknown">Site to confirm</SelectItem>}
-                  {c.sites.map(s => <SelectItem key={s.id} value={s.id} className="min-h-11 whitespace-normal [overflow-wrap:anywhere]">{s.address}</SelectItem>)}
+                  {!c.propertyId && <SelectItem value="unknown">Site to confirm</SelectItem>}
+                  {c.sites.map(s => <SelectItem key={s.id} value={s.id} className="whitespace-normal [overflow-wrap:anywhere]">{s.address}</SelectItem>)}
                 </SelectContent>
               </Select>
               {site === 'unknown' && <p className="text-small text-ink-muted">The site will need review in Opportunities.</p>}
@@ -259,7 +259,7 @@ export function CallsToMake({ card, date }: { card: TodayCard; date: string }) {
         <h2 className="text-[15px] font-semibold">
           Calls to make {!failed && <span className="ml-1 text-small tabular-nums text-ink-muted" data-testid="text-today-count-calls-to-make">{count}</span>}
         </h2>
-        <Button asChild size="row" variant="ghost" tone="brand" className="px-1"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
+        <Button asChild size="row" variant="ghost" tone="brand" inset="tight"><Link href="/pipeline">Pipeline <ChevronRight /></Link></Button>
       </div>
       <IntakeStatus />
       {items.some(i => i.call.sourcesUnavailable) && <p className="pb-2 text-small text-danger" role="alert">

@@ -88,10 +88,9 @@ function Review({ shot, label, onRetake, onSave }: {
     <div data-testid="camera-review" className="absolute inset-x-0 flex flex-col overflow-y-auto bg-black"
       style={{ top: 'var(--vv-top, 0px)', height: 'var(--vv-height, 100dvh)', padding: '0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)' }}>
       <header className="top-row grid grid-cols-[auto_1fr_auto] gap-4 px-4 text-[15px] font-semibold">
-        <Button type="button" variant="media" size="inline" className="h-11 px-1" onClick={onRetake} data-testid="camera-retake">Retake</Button>
+        <Button type="button" surface="media-command" onClick={onRetake} data-testid="camera-retake">Retake</Button>
         <span className="truncate text-center">{label}</span>
-        <Button type="button" size="lg" disabled={disabled} onClick={() => save(false)} data-testid="camera-save"
-          className="h-10 px-5">Save</Button>
+        <Button type="button" size="lg" disabled={disabled} onClick={() => save(false)} data-testid="camera-save">Save</Button>
       </header>
       <div className="relative flex min-h-20 flex-1 items-center justify-center">
         {movie && url && <video ref={clip} controls playsInline src={url} onError={() => setError(true)}
@@ -122,7 +121,7 @@ function Review({ shot, label, onRetake, onSave }: {
           <span className="ml-auto text-xs tabular-nums text-white/70">{caption.length}/2000</span>
         </div>
         <Button type="button" variant="outline" size="action" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
-          className="h-12 w-full [&_svg]:size-5">
+          className="w-full">
           <Camera />Save &amp; take another
         </Button>
       </div>

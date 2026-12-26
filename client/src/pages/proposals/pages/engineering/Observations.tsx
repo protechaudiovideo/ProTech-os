@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -36,14 +37,14 @@ function Review({ row }: { row: Observation }) {
   const change = (n: number, item: Part) => set((old) => old.map((p, i) => (i === n ? item : p)));
   return (
     <details className="eng-observation">
-      <summary>
+      <DisclosureSummary density="row">
         {row.parts.map((p) => p.brand + ' ' + p.model).join(' + ') || 'Identify equipment'} · {cautions[row.issue][0]}{' '}
-        <span className="small muted">
+        <span className="small muted block mt-1 font-normal">
           {row.sources.length === 1 ? row.sources[0] : row.sources.length + ' sources'} ·{' '}
           {new Date(row.at).toLocaleDateString()}
           {row.recheck ? ' · Check again' : row.status === 'confirmed' && row.review?.standardUrl && ' · Standard linked'}
         </span>
-      </summary>
+      </DisclosureSummary>
       <div className="stack">
         {row.recheck && <Banner kind="warn">The bench result or configuration changed. Review current proof or retire this check.</Banner>}
         {row.review && <p className="small">Reviewed by {row.review.owner} · {new Date(row.review.at).toLocaleDateString()}</p>}
@@ -197,7 +198,7 @@ export function Observations() {
         </section>
       )}
       <details className="card card-pad eng-source eng-observations">
-        <summary>Equipment lessons · {observations.filter((r) => status(r) === 'candidate').length} to review</summary>
+        <DisclosureSummary density="row">Equipment lessons · {observations.filter((r) => status(r) === 'candidate').length} to review</DisclosureSummary>
         <div className="stack">
           <p className="small muted">
             Confirm the exact setup with a test or technical document. Confirming a check leaves company standards in Notion unchanged.

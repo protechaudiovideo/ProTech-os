@@ -1,4 +1,5 @@
 import { Button as KitButton } from '@/components/ui/button';
+import { DisclosureButton } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { stockEdit, wireStock, wiringWork } from '@shared/proposals/crew-plan';
 import { SearchSurface } from '@/components/ui/design-surface';
@@ -8,7 +9,6 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import {
-  ChevronDown,
   ChevronRight,
   GripVertical,
   Hammer,
@@ -109,7 +109,7 @@ function Indeterminate({
   disabled?: boolean;
 }) {
   return (
-    <Checkbox className="le-check" checked={state === 'some' ? 'indeterminate' : state === 'all'} onChange={onChange} aria-label={label} disabled={disabled} />
+    <Checkbox checked={state === 'some' ? 'indeterminate' : state === 'all'} onChange={onChange} aria-label={label} disabled={disabled} />
   );
 }
 
@@ -318,7 +318,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
       <div className="le-body">
         {view.paneOpen && (
           <nav className="le-pane" aria-label="View by">
-            <div className="le-pane-title">
+            <div className="le-pane-title mb-1.5">
               <span>View by</span>
               <Button
                 size="s"
@@ -329,33 +329,33 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                 onClick={() => setView((v) => ({ ...v, paneOpen: false }))}
               />
             </div>
-            <KitButton surface="cell" className="le-pane-item" type="button" aria-pressed={!activeGroup} onClick={() => chooseGroup(view.groupBy, null)}>
+            <KitButton surface="result" className="le-pane-item justify-between" type="button" aria-pressed={!activeGroup} data-state={!activeGroup ? "checked" : "unchecked"} onClick={() => chooseGroup(view.groupBy, null)}>
               All Items <span>{formatCents(withLabor(lines))}</span>
             </KitButton>
             {browse.map(({ by, groups }) => (
               <div key={by} className="le-facet">
-                <KitButton surface="cell"
-                  type="button"
-                  className="le-facet-toggle"
-                  aria-expanded={openGroups.has(by)}
+                <DisclosureButton
+                  className="le-facet-toggle w-full py-1.5"
+                  expanded={openGroups.has(by)}
                   onClick={() => {
                     if (!openGroups.has(by)) chooseGroup(by, null);
                     else setOpenGroups((o) => toggleInSet(o, by));
                   }}
                 >
-                  {facets[by]} {openGroups.has(by) ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
-                </KitButton>
+                  {facets[by]}
+                </DisclosureButton>
                 {openGroups.has(by) &&
                   (groups.length ? (
                     groups.map((g) => (
-                      <KitButton surface="cell"
+                      <KitButton surface="result"
                         key={g.key}
+                        data-state={view.groupBy === by && view.groupKey === g.key ? "checked" : "unchecked"}
                         type="button"
-                        className="le-pane-item"
+                        className="le-pane-item justify-between"
                         aria-pressed={view.groupBy === by && view.groupKey === g.key}
                         onClick={() => chooseGroup(by, view.groupBy === by && view.groupKey === g.key ? null : g.key)}
                       >
-                        <span>{g.label}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{g.label}</span>
                         <span>{formatCents(withLabor(g.lines))}</span>
                       </KitButton>
                     ))
@@ -380,7 +380,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
             )}
             <h2>{activeGroup?.label ?? 'All Items'}</h2>
             <Select value={group} onValueChange={key => selectGrouping(key as GroupChoice)}>
-              <SelectTrigger className="le-group-picker" aria-label="Group lines by">
+              <SelectTrigger density="compact" inset="compact" className="le-group-picker" aria-label="Group lines by">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="start">
@@ -395,7 +395,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
               value={String(activeGroup ? allGroups.indexOf(activeGroup) : -1)}
               onValueChange={value => chooseGroup(view.groupBy, allGroups[Number(value)]?.key ?? null)}
             >
-              <SelectTrigger className="le-group-picker le-mobile-filter" aria-label="Filter group">
+              <SelectTrigger density="compact" inset="compact" className="le-group-picker le-mobile-filter" aria-label="Filter group">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
@@ -413,7 +413,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
           <div className="le-toolbar">
             <h3>Items &amp; Labor</h3>
             {view.groupBy !== 'none' && !!lines.length && (
-              <div className="le-disclosure">
+              <div className="le-disclosure inline-flex gap-1">
                 <Button
                   size="s"
                   iconOnly
@@ -438,14 +438,16 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                 variant="ghost"
                 onClick={() => changeDisplay({ ...display, order: 'manual' })}
                 className="le-unsort"
+                aria-label="Restore display order"
+                inset="compact"
                 title="Restore display order"
                 icon={<X />}
               >
-                Sorted
+                <span>Sorted</span>
               </Button>
             )}
             <div className="le-search">
-              <SearchSurface>
+              <SearchSurface variant="inline" className="relative">
                 <DirectorySearch
                   inline
                   label="Search lines"
@@ -515,7 +517,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   value={moveTarget}
                   onChange={(e) => setMoveTarget(e.target.value)}
                   maxLength={100}
-                  style={{ width: 150 }}
+                  className="w-36 max-w-full"
                 />
                 <Button
                   size="s"
@@ -573,18 +575,15 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                             label={`Select all shown lines in ${g.label}`}
                           />
                         </label>
-                        <KitButton surface="cell"
-                          type="button"
-                          className="le-group-toggle"
-                          aria-expanded={!isCollapsed}
+                        <DisclosureButton
+                          expanded={!isCollapsed}
                           onClick={() => setCollapsed((c) => toggleInSet(c, g.key))}
                         >
-                          {isCollapsed ? <ChevronRight size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
                           <span className="le-group-label">{g.label}</span>
-                          <span className="le-group-meta">
+                          {' '}<span className="le-group-meta">
                             {g.count} {g.count === 1 ? 'line' : 'lines'}
                           </span>
-                        </KitButton>
+                        </DisclosureButton>
                         <span className="le-group-total">
                           {g.hundredths > 0 && <span className="muted small">{formatHundredthsHours(g.hundredths)} · </span>}
                           <span className="money">{formatCents(withLabor(g.lines))}</span>
@@ -790,7 +789,8 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
         <div className="le-product">
           <div className="le-row-lead">
             {draggable && (
-              <button
+              <KitButton
+                surface="drag-handle"
                 type="button"
                 className="le-handle"
                 ref={setActivatorNodeRef}
@@ -799,10 +799,10 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
                 aria-label={`Drag to reorder ${l.name} (Space to pick up, arrows to move)`}
               >
                 <GripVertical size={16} aria-hidden />
-              </button>
+              </KitButton>
             )}
             <label className="le-hit">
-              <Checkbox className="le-check" checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
+              <Checkbox checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
             </label>
             {isLabor ? (
               <div className="thumb le-labor-icon" aria-hidden>
@@ -813,8 +813,8 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
             )}
           </div>
           <div className="le-row-info">
-            <KitButton surface="cell" type="button" className="le-name" aria-haspopup="dialog" aria-label={`Show all fields for ${l.name}`} onClick={onOpen}>
-              {l.name}
+            <KitButton surface="line" type="button" data-tap="inline" className="le-name truncate" aria-haspopup="dialog" aria-label={`Show all fields for ${l.name}`} onClick={onOpen}>
+              <strong>{l.name}</strong>
             </KitButton>
             <div className="le-sub">
               <span className="le-desc" title={l.description}>

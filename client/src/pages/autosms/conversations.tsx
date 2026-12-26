@@ -116,7 +116,7 @@ export default function Conversations() {
           </div>
 
           <div className={selectedThread ? "min-w-0 lg:col-span-2" : "hidden lg:col-span-2 lg:block"}>
-            {selectedThread && <Button id="back-to-conversations" type="button" variant="link" size="inline" className="min-h-11 lg:hidden"
+            {selectedThread && <Button id="back-to-conversations" type="button" variant="link" size="row" inset="flush" className="lg:hidden"
               onClick={() => {
                 setSelectedPhone(null);
                 requestAnimationFrame(() => previous.current?.focus());

@@ -3,6 +3,7 @@ import { CameraOff, LoaderCircle, Mic, MicOff, SwitchCamera, X } from 'lucide-re
 import { PHOTO_SIZES, VIDEO_MAX_BYTES, VIDEO_SECONDS as SECONDS, VIDEO_TYPES } from '@shared/photos';
 import { acquireMicrophone, openCameraDevices } from './cameraDevices';
 import { CameraAccess } from './CameraAccess';
+import { Segmented } from '@/components/ds/segmented';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { scaled, toJpeg } from './prepare';
@@ -249,13 +250,17 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
       </div>
 
       <footer className="mx-auto w-full max-w-sm px-5 pb-4 pt-1">
-        <div role="group" aria-label="Capture mode" className="flex justify-center gap-2 pb-2">
-          {(['photo', 'video'] as const).map(value =>
-            <button type="button" tabIndex={0} key={value} aria-pressed={mode === value} data-testid={`camera-mode-${value}`} disabled={busy}
-              onClick={() => { setMode(value); setNotice(''); }}
-              className={cn('min-h-10 rounded-full px-5 text-[14px] font-semibold', mode === value ? 'bg-white/15 text-[#facc15]' : 'text-white/75 hover:bg-white/10')}>
-              {value === 'photo' ? 'Photo' : 'Video'}
-            </button>)}
+        <div className="dark flex justify-center pb-2">
+          <Segmented<'photo' | 'video'>
+            aria-label="Capture mode"
+            value={mode}
+            fill={false}
+            onChange={value => { setMode(value); setNotice(''); }}
+            options={[
+              { value: 'photo', label: 'Photo', disabled: busy, testId: 'camera-mode-photo', tabIndex: 0 },
+              { value: 'video', label: 'Video', disabled: busy, testId: 'camera-mode-video', tabIndex: 0 },
+            ]}
+          />
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center justify-items-center">
           <div>

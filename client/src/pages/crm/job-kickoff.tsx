@@ -16,7 +16,6 @@ import { KickoffDialog, type KickoffDialogState } from './kickoff-dialog';
 const day = (iso: string) => new Date(iso.length === 10 ? iso + 'T12:00:00Z' : iso)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/New_York' });
 const link = 'inline-flex min-h-11 items-center gap-2 text-sm font-medium text-brand hover:underline';
-const tap = '!min-h-11 whitespace-normal';
 const status = {
   site: 'Match property', assign: 'Assign manager', review: 'Review package', meeting: 'Record meeting', accept: 'Accept package',
 };
@@ -77,7 +76,7 @@ function TechnicalReview({ v, open }: { v: KickoffView; open: (state: KickoffDia
               <p className={f.status === 'incompatible' ? 'text-danger' : 'text-ink-muted'}>
                 {f.status === 'incompatible' && 'Incompatible. '}{f.nextStep}
               </p>
-              {v.canReturn && <Button className={tap + ' px-0'} variant="link" onClick={() => open({
+              {v.canReturn && <Button size="row" inset="flush" variant="link" onClick={() => open({
                 kind:'return', room:v.rooms.find(r => r.room.toLowerCase() === f.room.toLowerCase())?.key,
                 draft:[f.title,f.nextStep].filter(Boolean).join(' · ').slice(0,1500),
               })}>Assign this question</Button>}
@@ -175,10 +174,10 @@ function AssignedQuestions({ jobId }: { jobId: string }) {
           <Textarea id="ko-answer" maxLength={1500} rows={3} value={note} onChange={e => setNote(e.target.value)}/>
           {warning && <p role="alert" className="text-sm text-danger">{warning}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button className={tap} disabled={busy || note.trim().length < 3} onClick={save}>Save answer</Button>
-            <Button className={tap} disabled={busy} variant="outline" onClick={() => setPending(null)}>Cancel</Button>
+            <Button size="row" disabled={busy || note.trim().length < 3} onClick={save}>Save answer</Button>
+            <Button size="row" disabled={busy} variant="outline" onClick={() => setPending(null)}>Cancel</Button>
           </div>
-        </> : <Button className={tap} variant="secondary" disabled={!!pending} onClick={() => {
+        </> : <Button size="row" variant="secondary" disabled={!!pending} onClick={() => {
           setPending({question:q, version:data.version, operationId:crypto.randomUUID()});
           setWarning('');
           setNote('');
@@ -250,11 +249,11 @@ function ManagerPackage({ jobId }: { jobId: string }) {
               : 'Date pending'} · {v.visit.crew.join(', ') || 'Crew pending'}</p>
           </div>
           <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-            {canAct && !v.accepted && <Button className={tap + ' grow'} data-testid="kickoff-next"
+            {canAct && !v.accepted && <Button size="row" className="grow" data-testid="kickoff-next"
               disabled={!!error || (next === 'review' && !!(gaps.length || v.blockers.length)) ||
                 (next === 'meeting' && !v.meetingRequirement?.attendeeIds.length)}
               onClick={() => open({kind:next})}>{next === 'review' && hasChanges ? 'Review changes' : status[next]}</Button>}
-            {v.canReturn && <Button className={tap + ' grow'} variant="outline" onClick={() => open({kind:'return'})}>
+            {v.canReturn && <Button size="row" className="grow" variant="outline" onClick={() => open({kind:'return'})}>
               <CornerUpLeft/>Return question
             </Button>}
           </div>
@@ -296,9 +295,9 @@ function ManagerPackage({ jobId }: { jobId: string }) {
               <Replies question={d} open={!d.answer}/>
               {d.answer ? <p>{d.answer.by} · {d.answer.evidence}</p> :
                 <div className="flex flex-wrap gap-2">
-                  {v.canRecordReply && <Button variant="outline" className={tap} onClick={() => open({kind:'reply', questionId:d.id})}>Record reply</Button>}
+                  {v.canRecordReply && <Button variant="outline" size="row" onClick={() => open({kind:'reply', questionId:d.id})}>Record reply</Button>}
                   {(v.isPm || user?.isAdmin || user?.id === d.ownerId) &&
-                    <Button variant="secondary" className={tap} onClick={() => open({kind:'resolve', questionId:d.id})}>Record decision</Button>}
+                    <Button variant="secondary" size="row" onClick={() => open({kind:'resolve', questionId:d.id})}>Record decision</Button>}
                 </div>}
             </div>)}
           </CardContent>
@@ -346,8 +345,8 @@ function ManagerPackage({ jobId }: { jobId: string }) {
                   </div>)}
                   {!!r.tests.length && <div><h4 className="mb-1 font-medium">Feature tests</h4><Notes items={r.tests}/></div>}
                   <div className="flex flex-wrap gap-2">
-                    {v.isPm && <Button variant="outline" className={tap} onClick={() => open({kind:'instruction',room:r.key})}><PencilLine/>Crew notes</Button>}
-                    {v.canReturn && <Button variant="ghost" className={tap} onClick={() => open({kind:'return',room:r.key})}>Flag a question</Button>}
+                    {v.isPm && <Button variant="outline" size="row" onClick={() => open({kind:'instruction',room:r.key})}><PencilLine/>Crew notes</Button>}
+                    {v.canReturn && <Button variant="ghost" size="row" onClick={() => open({kind:'return',room:r.key})}>Flag a question</Button>}
                   </div>
                 </CardContent>
               </details>;
@@ -371,7 +370,7 @@ function ManagerPackage({ jobId }: { jobId: string }) {
               </li>)}
             </ol>
             {v.meeting && <p className="my-2">{v.meeting.summary}</p>}
-            {v.pmUserId && v.canAssign && <Button variant="link" className={tap + ' px-0'} onClick={() => open({kind:'assign'})}>Transfer job</Button>}
+            {v.pmUserId && v.canAssign && <Button variant="link" size="row" inset="flush" onClick={() => open({kind:'assign'})}>Transfer job</Button>}
             {!!v.history.length && <details>
               <summary className="min-h-11 cursor-pointer py-3 text-small font-semibold">Review history</summary>
               <ol className="divide-y divide-line">{v.history.map((h,i) => <li key={i} className="py-2 text-small">{historyLabels[h.action]} · {day(h.at)} · {h.by}</li>)}</ol>

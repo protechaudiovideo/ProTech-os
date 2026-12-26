@@ -1,3 +1,4 @@
+import { Segmented } from '@/components/ds/segmented';
 import { FieldStack } from '@/components/ui/field-stack';
 import { groupedRows } from '@/components/ui/collection-styles';
 // The Files browser (docs/features/files.md, FIL-040..052): one component for the Files module and the Files tab on
@@ -227,7 +228,7 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
               {i === crumbs.length - 1 ? (
                 <span className="font-semibold text-ink [overflow-wrap:anywhere]" aria-current="page">{c.at === 'customers' ? 'Clients' : c.label}</span>
               ) : (
-                <Button surface="cell" type="button" onClick={() => onNavigate(c.at)} className="break-words rounded px-1 text-brand hover:bg-brand-soft" data-testid={`crumb-${i}`}>{c.at === 'customers' ? 'Clients' : c.label}</Button>
+                <Button variant="link" size="inline" inset="tight" type="button" onClick={() => onNavigate(c.at)} className="break-words" data-testid={`crumb-${i}`}>{c.at === 'customers' ? 'Clients' : c.label}</Button>
               )}
             </span>
           ))}
@@ -251,22 +252,26 @@ export function DriveBrowser({ at, onNavigate, rootAt, toolbarExtra, folderFilte
         )}
         <div className={cn('ml-auto shrink-0 items-center gap-1.5', data.folders.length + data.files.length === 0 ? 'hidden' : 'flex')}>
           <Select value={sort} onValueChange={(v) => { setSort(v as SortKey); remember('drive:sort', v); }}>
-            <SelectTrigger className="h-8 w-[108px] sm:w-[132px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
+            <SelectTrigger density="compact" className="w-[108px] sm:w-[132px]" aria-label="Sort" data-testid="select-drive-sort"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="name">Name</SelectItem>
               <SelectItem value="modified">Last changed</SelectItem>
               <SelectItem value="size">Size</SelectItem>
             </SelectContent>
           </Select>
-          <div className="flex gap-0.5 rounded-lg bg-surface-sunk p-0.5" role="group" aria-label="View">
-            <Button variant="ghost" size="icon" className={cn('size-9 rounded-lg sm:size-7 [&_svg]:size-4', view === 'list' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="List view" aria-pressed={view === 'list'} onClick={() => { setView('list'); remember('drive:view', 'list'); }} data-testid="button-drive-list-view"><List /></Button>
-            <Button variant="ghost" size="icon" className={cn('size-9 rounded-lg sm:size-7 [&_svg]:size-4', view === 'grid' ? 'bg-surface text-ink shadow-sm' : 'text-ink-muted')} aria-label="Grid view" aria-pressed={view === 'grid'} onClick={() => { setView('grid'); remember('drive:view', 'grid'); }} data-testid="button-drive-grid-view"><LayoutGrid /></Button>
-          </div>
+          <Segmented<View>
+            aria-label="View" size="icon-compact" fill={false} value={view}
+            onChange={next => { setView(next); remember('drive:view', next); }}
+            options={[
+              { value: 'list', label: <List />, ariaLabel: 'List view', testId: 'button-drive-list-view' },
+              { value: 'grid', label: <LayoutGrid />, ariaLabel: 'Grid view', testId: 'button-drive-grid-view' },
+            ]}
+          />
         </div>
       </div>
 
       {!!data.linked.length && !filter && (
-        <Button type="button" variant="link" size="inline" className="mb-2 flex min-h-10 max-w-full justify-start text-left"
+        <Button type="button" variant="link" size="lg" inset="flush" className="mb-2 flex max-w-full justify-start whitespace-normal text-left"
           onClick={() => linked.current?.focus()}>
           Linked documents ({data.linked.length}) · {[...new Set(data.linked.map(d => d.source))].join(', ')} ↓
         </Button>
@@ -461,7 +466,7 @@ function UploadPanel({ uploads, onClear }: { uploads: UploadRow[]; onClear: () =
             <div className="flex items-center justify-between gap-2">
               <span className="min-w-0 truncate">{u.name} <span className="text-muted-foreground">{formatSize(u.size)}</span></span>
               {(u.status === 'uploading' || u.status === 'waiting') ? (
-                <Button variant="ghost" size="icon" className="size-7" aria-label={`Cancel ${u.name}`} onClick={() => u.controller.abort()}><X /></Button>
+                <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Cancel ${u.name}`} onClick={() => u.controller.abort()}><X /></Button>
               ) : (
                 <span className={cn('shrink-0', u.status === 'error' && 'text-destructive')}>{u.status === 'done' ? 'Uploaded' : u.status === 'cancelled' ? 'Cancelled' : u.error}</span>
               )}
@@ -594,7 +599,7 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {(data?.breadcrumbs ?? []).map((c, i, all) => (
             <span key={c.at} className="flex items-center gap-0.5">
               {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground" />}
-              {i === all.length - 1 ? <span className="font-medium">{c.at === 'customers' ? 'Clients' : c.label}</span> : <Button surface="cell" type="button" className="rounded px-1 text-muted-foreground hover:bg-accent" onClick={() => setAt(c.at)}>{c.at === 'customers' ? 'Clients' : c.label}</Button>}
+              {i === all.length - 1 ? <span className="font-medium">{c.at === 'customers' ? 'Clients' : c.label}</span> : <Button variant="ghost" size="inline" inset="tight" tone="muted" type="button" onClick={() => setAt(c.at)}>{c.at === 'customers' ? 'Clients' : c.label}</Button>}
             </span>
           ))}
         </nav>
@@ -603,7 +608,7 @@ function MoveDialog({ item, startAt, onClose, onMoved }: { item: { type: 'file' 
           {isLoading && <p className="p-3 text-sm text-muted-foreground">Loading…</p>}
           {!isLoading && !folders.length && <p className="p-3 text-sm text-muted-foreground">No folders here.</p>}
           {folders.slice(0, 300).map((f) => (
-            <Button surface="row" key={f.at} type="button" onClick={() => setAt(f.at)} className="min-h-10 gap-3 px-3 text-sm hover:bg-accent" data-testid="move-folder" data-name={f.kind === 'customers' ? 'Clients' : f.name}>
+            <Button surface="choice-row" key={f.at} type="button" onClick={() => setAt(f.at)} className="items-center gap-3" data-testid="move-folder" data-name={f.kind === 'customers' ? 'Clients' : f.name}>
               <FolderIcon kind={f.kind} className="size-4" /><span className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">{f.kind === 'customers' ? 'Clients' : f.name}</span><ChevronRight className="size-4 text-muted-foreground" />
             </Button>
           ))}

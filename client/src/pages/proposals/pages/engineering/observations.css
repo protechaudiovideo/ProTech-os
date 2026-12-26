@@ -1,16 +1,5 @@
-.fl-root .eng-observations summary {
-  cursor: pointer;
-  font-weight: 600;
-  padding: 10px 0;
-  min-height: 44px;
-}
 .fl-root .eng-observation {
   border-top: 1px solid var(--line);
-}
-.fl-root .eng-observation summary span {
-  display: block;
-  margin-top: 4px;
-  font-weight: 400;
 }
 .fl-root .eng-observation label {
   min-width: 0;

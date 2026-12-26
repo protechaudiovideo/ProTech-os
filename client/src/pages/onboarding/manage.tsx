@@ -129,7 +129,7 @@ export function ContentItemPage({ id }: { id: string }) {
         <details className="mt-5 rounded-xl border p-3">
           <summary className="cursor-pointer py-1 text-sm font-semibold">Other actions</summary>
           <p className="my-3 text-small text-ink-muted">Retiring removes this item from the library. Assigned steps keep their copy.</p>
-          <Button variant="outline" className="text-destructive" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button>
+          <Button variant="outline" tone="destructive" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button>
         </details>
       )}
       {editing && <EditSheet preview={editing} url={url} onClose={() => setEditing(null)} onDone={done} />}

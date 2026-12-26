@@ -163,7 +163,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
           onPointerDown={() => ed.snapshot()} onChange={(e) => { const v = Number(e.target.value); upd((d) => { d.size = v; }, false); }} />
         <div className="mt-1 grid grid-cols-4 gap-1">
           {[0.75, 1, 1.5, 2].map((v) => (
-            <Button key={v} size="sm" variant="outline" className="px-0" onClick={() => upd((d) => { d.size = v; })} data-testid={`button-size-${v * 100}`}>{v * 100}%</Button>
+            <Button key={v} size="sm" variant="outline" inset="flush" onClick={() => upd((d) => { d.size = v; })} data-testid={`button-size-${v * 100}`}>{v * 100}%</Button>
           ))}
         </div>
       </div>
@@ -279,12 +279,12 @@ function PlanSettings() {
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-ink-muted" data-testid="text-floor-scale">
           <span>Scale: {floor.ptsPerFt ? `set (1 ft = ${floor.ptsPerFt.toFixed(1)} pt)` : 'not set'}</span>
           {!readOnly && (
-            <Button size="sm" variant="ghost" className="h-7 min-h-7 px-2 text-brand" onClick={() => ed.setTool({ kind: 'calibrate' })} data-testid="button-set-scale-tool">
+            <Button size="inline" variant="ghost" inset="compact" tone="brand" onClick={() => ed.setTool({ kind: 'calibrate' })} data-testid="button-set-scale-tool">
               <Ruler /> {floor.ptsPerFt ? 'Set again' : 'Set scale'}
             </Button>
           )}
           {!readOnly && !floor.legend.visible && (
-            <Button size="sm" variant="ghost" className="h-7 min-h-7 px-2 text-brand" data-testid="button-show-legend"
+            <Button size="inline" variant="ghost" inset="compact" tone="brand" data-testid="button-show-legend"
               onClick={() => ed.change((p) => { const f = p.floors.find((x) => x.id === floor.id); if (f) f.legend.visible = true; })}>Show legend</Button>
           )}
         </div>
@@ -311,7 +311,7 @@ export function Palette({ onPicked, onGenerate }: { onGenerate?: () => void; onP
       </Button>}
       <SearchSurface variant="inline" className="relative mb-2">
         <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-        <Input className={cn('pl-8', onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => { setQ(e.target.value); setSearchClosed({}); }} aria-label="Search devices" data-testid="input-device-search" />
+        <Input leadingIconInset className={cn(onPicked && 'h-11')} placeholder="Search devices" value={q} onChange={(e) => { setQ(e.target.value); setSearchClosed({}); }} aria-label="Search devices" data-testid="input-device-search" />
       </SearchSurface>
       {!onPicked && <p className="mb-2 text-small text-ink-muted">Click or drag to place a device on a blank spot. Click an existing device to switch to Select.</p>}
       {!floorId && <p className="mb-2 text-small text-warn">Add a plan PDF first.</p>}

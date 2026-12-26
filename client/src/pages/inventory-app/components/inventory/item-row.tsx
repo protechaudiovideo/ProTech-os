@@ -65,8 +65,8 @@ const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "lo
 // Keep a full tap target around the smaller quantity and wire-length chips.
 const valueButtonClass = "inline-flex items-center justify-center rounded-md max-md:h-10 max-md:min-w-10 enabled:cursor-pointer";
 const valueChipClass = "inline-flex items-center justify-center h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground whitespace-nowrap max-md:h-[26px] max-md:px-1 max-md:text-[13px]";
-// Shift the glyphs 6px towards the row edge without moving their 40px tap areas.
-const stepButtonClass = "h-7 w-7 min-h-0 p-0 max-md:size-10 max-md:pl-3";
+// Align the glyphs with the right-hand status chip without moving their touch targets.
+const stepIconClass = "max-md:translate-x-1.5";
 
 interface ItemRowProps {
   item: Item & Partial<ReservationFields> & StockCommitment;
@@ -425,14 +425,13 @@ export const ItemRow = memo(function ItemRow({
               {canEdit && <div className="w-7 max-md:w-10">
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className={stepButtonClass}
+                  size="step" iconOnly="always"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(-1); }}
                   aria-label={`Decrease quantity for ${item.name}`}
                   data-testid={`button-qty-minus-${item.id}`}
                 >
-                  <Minus className="w-3.5 h-3.5" />
+                  <Minus className={stepIconClass} />
                 </Button>
               </div>}
 
@@ -447,7 +446,7 @@ export const ItemRow = memo(function ItemRow({
                     if (e.key === "Enter") e.currentTarget.blur();
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-14 h-7 max-md:h-10 max-md:px-1 text-center tabular-nums"
+                  density="step" className="w-14 max-md:px-1 text-center tabular-nums"
                   autoFocus
                   aria-label={`Quantity for ${item.name}`}
                   data-testid={`input-qty-${item.id}`}
@@ -469,14 +468,13 @@ export const ItemRow = memo(function ItemRow({
               {canEdit && <div className="w-7 max-md:w-10">
                 <Button
                   variant="ghost"
-                  size="sm"
-                  className={stepButtonClass}
+                  size="step" iconOnly="always"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(1); }}
                   aria-label={`Increase quantity for ${item.name}`}
                   data-testid={`button-qty-plus-${item.id}`}
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className={stepIconClass} />
                 </Button>
               </div>}
             </div>
@@ -494,7 +492,7 @@ export const ItemRow = memo(function ItemRow({
                   onBlur={handleLengthSubmit}
                   onKeyDown={(e) => e.key === "Enter" && handleLengthSubmit()}
                   onClick={(e) => e.stopPropagation()}
-                  className="w-20 h-7 max-md:h-10 text-center tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                  density="step" className="w-20 text-center tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   autoFocus
                   aria-label={`Length in feet for ${item.name}`}
                   data-testid={`input-length-${item.id}`}

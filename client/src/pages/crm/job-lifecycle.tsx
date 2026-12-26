@@ -118,7 +118,7 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
               <span className="text-muted-foreground">Project stage:</span>
               {view.permissions.runsJobs ? (
                 <Select value={view.projectStage ?? ''} onValueChange={(v) => act(() => put(`/api/lifecycle/jobs/${jobId}/project-stage`, { stage: v }))} disabled={busy}>
-                  <SelectTrigger className="h-9 w-48" aria-label="Project stage" data-testid="select-project-stage"><SelectValue placeholder="Pick a stage">{view.projectStage}</SelectValue></SelectTrigger>
+                  <SelectTrigger className="w-48" aria-label="Project stage" data-testid="select-project-stage"><SelectValue placeholder="Pick a stage">{view.projectStage}</SelectValue></SelectTrigger>
                   <SelectContent>{PROJECT_STAGES.map((st) => <SelectItem key={st} value={st}>{st}</SelectItem>)}</SelectContent>
                 </Select>
               ) : (
@@ -223,7 +223,7 @@ function ScheduleDialog({ jobId, view, onClose }: { jobId: string; view: Lifecyc
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto">
+      <DialogContent viewport="small" className="overflow-y-auto">
         <DialogHeader><DialogTitle>Install dates and crew</DialogTitle><DialogDescription>The crew sees this job on their phone’s “My Day”.</DialogDescription></DialogHeader>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <FieldStack><Label htmlFor="install-start">First install day</Label><Input id="install-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} data-testid="input-install-start" /></FieldStack>
@@ -674,7 +674,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] gap-3 overflow-y-auto">
+      <DialogContent viewport="small" className="gap-3 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add-on or scope change</DialogTitle>
           <DialogDescription>{money ? 'Goes on this job’s change-order draft.' : 'Add a photo and a note. The office prices it.'}</DialogDescription>
@@ -784,8 +784,8 @@ export function LoginsList({ jobId, logins, canEdit, canReveal }: { jobId: strin
           {l.url && <div className="truncate text-xs text-muted-foreground">{l.url}</div>}
           {shown[l.id] && (
             <div className="grid gap-1 rounded bg-muted/50 p-2 font-mono text-xs" data-testid={`secret-${l.id}`}>
-              {shown[l.id]!.username && <div className="flex items-center justify-between gap-2"><span className="break-all">User: {shown[l.id]!.username}</span><Button size="icon" variant="ghost" className="size-7" aria-label="Copy user" onClick={() => copy(shown[l.id]!.username)}><Copy className="size-3.5" /></Button></div>}
-              {shown[l.id]!.password && <div className="flex items-center justify-between gap-2"><span className="break-all">Password: {shown[l.id]!.password}</span><Button size="icon" variant="ghost" className="size-7" aria-label="Copy password" onClick={() => copy(shown[l.id]!.password)}><Copy className="size-3.5" /></Button></div>}
+              {shown[l.id]!.username && <div className="flex items-center justify-between gap-2"><span className="break-all">User: {shown[l.id]!.username}</span><Button size="step" variant="ghost" aria-label="Copy user" onClick={() => copy(shown[l.id]!.username)}><Copy className="size-3.5" /></Button></div>}
+              {shown[l.id]!.password && <div className="flex items-center justify-between gap-2"><span className="break-all">Password: {shown[l.id]!.password}</span><Button size="step" variant="ghost" aria-label="Copy password" onClick={() => copy(shown[l.id]!.password)}><Copy className="size-3.5" /></Button></div>}
               {shown[l.id]!.notes && <div className="whitespace-pre-wrap font-sans">{shown[l.id]!.notes}</div>}
             </div>
           )}
@@ -826,7 +826,7 @@ function AddLoginDialog({ jobId, onClose }: { jobId: string; onClose: () => void
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto">
+      <DialogContent viewport="small" className="overflow-y-auto">
         <DialogHeader><DialogTitle>Add a login</DialogTitle><DialogDescription>Client Wi-Fi, app accounts and device logins for this job.</DialogDescription></DialogHeader>
         <div className="space-y-3">
           <div className="grid grid-cols-[1fr_8rem] gap-2">

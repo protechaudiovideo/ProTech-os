@@ -124,7 +124,6 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
   const taken = new Date(current.takenAt);
   const description = [current.jobName || current.customerName, current.takenByName,
     current.tags.map(tag => '#' + tag).join(' ')].filter(Boolean).join(' · ');
-  const bar = 'size-10 shrink-0 text-white/95 hover:bg-white/15 active:bg-white/25 [&_svg]:size-5';
 
   return (
     <DialogPrimitive.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -178,15 +177,15 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
               className={cn('pointer-events-none absolute inset-x-0 top-0 z-10 bg-gradient-to-b from-black/70 via-black/30 to-transparent pb-6 motion-safe:transition-opacity duration-200 focus-within:transition-none', !chrome && 'opacity-0')}
             >
               <div className={cn('top-row flex gap-1 px-2', chrome && 'pointer-events-auto')}>
-                <Button size="icon" variant="ghost" ref={closeButton} className={cn(bar, '[&_svg]:size-[22px]')} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X aria-hidden /></Button>
+                <Button surface="media-tool" ref={closeButton} onClick={onClose} aria-label="Close" data-testid="button-close-viewer"><X aria-hidden /></Button>
                 <div className="min-w-0 flex-1 text-center leading-tight">
                   <div className="truncate text-[15px] font-semibold" data-testid="text-viewer-date">{taken.toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' })}</div>
                   <div className="truncate text-[12px] text-white/70">
                     {taken.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })} · <span data-testid="text-viewer-position">{index + 1} of {count}</span>
                   </div>
                 </div>
-                {canShare && <Button size="icon" variant="ghost" className={bar} onClick={share} aria-label="Share" data-testid="button-share-photo"><Share aria-hidden /></Button>}
-                <Button size="icon" variant="ghost" className={bar} asChild>
+                {canShare && <Button surface="media-tool" onClick={share} aria-label="Share" data-testid="button-share-photo"><Share aria-hidden /></Button>}
+                <Button surface="media-tool" asChild>
                   <a tabIndex={0} href={`${current.urls.original}${current.urls.original.includes('?') ? '&' : '?'}download=1`} aria-label="Download" title="Download the original" data-testid="button-download-photo"><Download aria-hidden /></a>
                 </Button>
               </div>
@@ -202,13 +201,13 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
               className={cn('pointer-events-none absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/75 via-black/40 to-transparent pt-10 motion-safe:transition-opacity duration-200 focus-within:transition-none', (!chrome || sheet) && 'opacity-0')}
               style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
             >
-              {(current.caption?.trim() || description) && <button tabIndex={0}
-                className={cn('mx-auto mb-1 block max-w-[min(36rem,calc(100%-2rem))] px-2 text-center', chrome && !sheet && 'pointer-events-auto')}
+              {(current.caption?.trim() || description) && <Button surface="cell" type="button" tabIndex={0}
+                className={cn('mx-auto mb-1 block max-w-[min(36rem,calc(100%-2rem))] text-center', chrome && !sheet && 'pointer-events-auto')}
                 onClick={event => openDetails('info', event.currentTarget)} data-testid="viewer-caption"
               >
                 {current.caption && <span className="line-clamp-2 text-[14px] leading-[18px] text-white" data-testid="text-viewer-caption">{current.caption}</span>}
                 {description && <span className="block truncate text-[12px] leading-4 text-white/65">{description}</span>}
-              </button>}
+              </Button>}
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
               <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
                 {current.canEdit && !current.videoType && <Button surface="media-caption" type="button" tabIndex={0} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></Button>}
@@ -537,7 +536,7 @@ function Compare({ before, after, onDone }: { before: string; after: string; onD
       </div>
       <span className="pointer-events-none absolute left-3 top-24 rounded-full bg-black/55 px-2 py-0.5 text-[11px]">Before</span>
       <span className="pointer-events-none absolute right-3 top-24 rounded-full bg-black/55 px-2 py-0.5 text-[11px]">After</span>
-      <button tabIndex={0} className="absolute bottom-24 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-[13px] font-semibold text-black" onPointerDown={(e) => e.stopPropagation()} onClick={onDone} data-testid="button-compare-done">Done</button>
+      <Button type="button" variant="media" size="sm" tabIndex={0} className="absolute bottom-24 left-1/2 -translate-x-1/2" onPointerDown={(e) => e.stopPropagation()} onClick={onDone} data-testid="button-compare-done">Done</Button>
     </div>
   );
 }
@@ -599,7 +598,7 @@ function InfoSheet({ photo, detail, loading, focusTag, onChanged, onClose, onNav
           <div className="truncate text-[15px] font-semibold" data-testid="text-photo-when">{when(photo.takenAt)}</div>
           <div className="truncate text-[12px] text-ink-muted">{[photo.takenByName, photo.source === 'companycam' ? 'Imported' : null].filter(Boolean).join(' · ') || 'Photo'}</div>
         </div>
-        <Button size="icon" variant="outline" autoFocus={!focusTag || !photo.canEdit} onClick={onClose} onPointerDown={(e) => e.stopPropagation()} className="mt-1 size-7" aria-label="Close details" data-testid="button-close-info"><X className="size-4" /></Button>
+        <Button size="sm" iconOnly="always" variant="outline" autoFocus={!focusTag || !photo.canEdit} onClick={onClose} onPointerDown={(e) => e.stopPropagation()} className="mt-1" aria-label="Close details" data-testid="button-close-info"><X className="size-4" /></Button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 pb-4 pt-1">
         {photo.deletedAt && <span className="inline-block rounded-md bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">Deleted</span>}
@@ -737,7 +736,7 @@ function TagChips({ photo, onChanged, autoFocus }: { photo: PhotoView; onChanged
               className="h-6 text-ink placeholder:text-ink-muted" style={{ width: `${Math.max(5.5, text.length * 0.6 + 1.5)}rem`, maxWidth: '12rem' }}
               data-testid="input-photo-tag"
             />
-            {text.trim() && <Button type="submit" size="sm" data-tap="inline" className="h-6 min-h-0 shrink-0 px-2" data-testid="button-add-tag">Add</Button>}
+            {text.trim() && <Button type="submit" size="inline" inset="compact" data-tap="inline" className="shrink-0" data-testid="button-add-tag">Add</Button>}
           </form>
         )}
       </div>

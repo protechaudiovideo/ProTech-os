@@ -1,11 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { portalContainer } from '../lib/portal';
-import { SearchSurface } from '@/components/ui/design-surface';
-import { Button, Input } from './ui';
-import { menuItemClass, menuLabelClass } from '@/components/ui/kit-styles';
-import { FilePlus2, Search, Target, UserPlus, Loader2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Command, CommandInput, CommandList, CommandItem, CommandGroup } from '@/components/ui/command';
+import { FilePlus2, Target, UserPlus, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { apiFetch, errorMessage } from '../lib/api';
 
@@ -34,9 +31,6 @@ function useDebounced<T>(value: T, ms: number) {
 export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const [q, setQ] = useState('');
-  const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const restoreRef = useRef<HTMLElement | null>(null);
   const dq = useDebounced(q.trim(), 160);
   const search = useQuery({
     queryKey: ['search', dq],
@@ -46,133 +40,59 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   });
 
   useEffect(() => {
-    if (open) {
-      restoreRef.current = document.activeElement as HTMLElement | null;
-      setQ('');
-      setActive(0);
-      setTimeout(() => inputRef.current?.focus(), 0);
-    } else {
-      restoreRef.current?.focus?.();
-    }
+    if (!open) setQ('');
   }, [open]);
 
-  const flat = useMemo(() => {
-    if (!dq) return QUICK_ACTIONS.map((a) => ({ ...a, group: 'Quick actions' }));
-    return (search.data?.groups ?? []).flatMap((g) => g.items.map((it) => ({ ...it, group: g.label, icon: undefined })));
-  }, [dq, search.data]);
-
-  useEffect(() => setActive(0), [dq, search.data]);
-
-  // Escape closes the palette wherever focus is: a page behind it can take focus after it opens (e.g. the Clients
-  // page focusing a ?focus= row once its data loads), and the dialog's own key handler would then never see it.
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   if (!open) return null;
-  const go = (href: string) => {
-    onClose();
-    navigate(href);
-  };
-  let lastGroup = '';
-  return createPortal(
-    <>
-      <div data-covers-bar="" className="dialog-overlay" onClick={onClose} aria-hidden />
-      <div
-        className="palette"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Search proposals"
-        onKeyDown={(e) => {
-          if (e.target !== inputRef.current && e.key !== 'Tab') return;
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setActive((a) => Math.min(a + 1, flat.length - 1));
-          } else if (e.key === 'ArrowUp') {
-            e.preventDefault();
-            setActive((a) => Math.max(a - 1, 0));
-          } else if (e.key === 'Enter') {
-            e.preventDefault();
-            const item = flat[active];
-            if (item) go(item.href);
-          } else if (e.key === 'Tab' && (e.shiftKey === (e.target === inputRef.current))) {
-            e.preventDefault();
-            if (e.shiftKey) e.currentTarget.querySelector<HTMLElement>("button")?.focus();
-            else inputRef.current?.focus();
-          }
-        }}
-      >
-        <div className="palette-input">
-          <SearchSurface className="flex flex-1 items-center" variant="inline">
-            <span aria-hidden className="pointer-events-none absolute left-3 z-10">
-              {search.isFetching ? <Loader2 className="spin" size={16} /> : <Search size={16} />}
-            </span>
-            <Input
-              ref={inputRef}
-              type="search"
-              leadingIconInset
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Search Proposals…"
-              aria-label="Search"
-              role="combobox"
-              aria-expanded="true"
-              aria-controls="palette-list"
-              aria-activedescendant={flat[active] ? `pi-${active}` : undefined}
-            />
-          </SearchSurface>
-          <Button size="s" onClick={onClose}>Close</Button>
-        </div>
-        <div className="palette-results" id="palette-list" role="listbox" aria-label="Results">
-          {search.isError && <div className="small muted" style={{ padding: 12 }}>{errorMessage(search.error)}</div>}
-          {dq && !search.isFetching && search.data && flat.length === 0 && (
-            <div className="small muted" style={{ padding: 16 }}>No matches for “{dq}”.</div>
-          )}
-          {flat.map((it, i) => {
-            const header = it.group !== lastGroup ? it.group : null;
-            lastGroup = it.group;
-            const Icon = 'icon' in it ? it.icon : undefined;
-            return (
-              <div key={`${it.group}-${it.id}`}>
-                {header && <div className={menuLabelClass}>{header}</div>}
-                <div
-                  id={`pi-${i}`}
-                  role="option"
-                  aria-selected={i === active}
-                  className={menuItemClass}
-                  data-highlighted={i === active ? '' : undefined}
-                  onMouseEnter={() => setActive(i)}
-                  onClick={() => go(it.href)}
-                >
-                  {Icon && <Icon size={16} aria-hidden />}
-                  <div className="min-w-0 grow">
-                    <div className="truncate font-semibold">{it.title}</div>
-                    {it.subtitle && <div className="truncate text-xs text-ink-muted">{it.subtitle}</div>}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="palette-foot max-md:!hidden">
-          <span>
-            <kbd>↑</kbd> <kbd>↓</kbd> to move
-          </span>
-          <span>
-            <kbd>Enter</kbd> to open
-          </span>
-          <span>Shows up to 30 results; the full catalog is searched on the server.</span>
-        </div>
-      </div>
-    </>,
-    portalContainer(),
+  const loading = dq !== q.trim() || search.isFetching;
+  const groups = !q.trim()
+    ? [{ type: 'quick', label: 'Quick actions', items: QUICK_ACTIONS }]
+    : dq === q.trim() ? search.data?.groups ?? [] : [];
+
+  return (
+    <Dialog open onOpenChange={next => { if (!next) onClose(); }}>
+      <DialogContent viewport="dynamic" inset="none" className="max-w-xl overflow-hidden" aria-describedby={undefined}>
+        <DialogTitle className="sr-only">Search proposals</DialogTitle>
+        <Command label="Search" shouldFilter={false}>
+          <div className="flex items-center gap-2 border-b border-line py-1.5 pl-2 pr-14">
+            <div className="min-w-0 flex-1">
+              <CommandInput inputMode="search" value={q} onValueChange={setQ} placeholder="Search Proposals…" />
+            </div>
+            {loading && <Loader2 aria-label="Searching" className="size-icon animate-spin text-ink-muted" />}
+          </div>
+          <CommandList label="Results" aria-busy={loading}>
+            {search.isError && <div className="p-3 text-sm text-ink-muted">{errorMessage(search.error)}</div>}
+            {dq && !loading && search.data && !groups.some(group => group.items.length) && (
+              <div className="p-4 text-sm text-ink-muted">No matches for “{dq}”.</div>
+            )}
+            {groups.map(group => (
+              <CommandGroup key={group.type} heading={group.label}>
+                {group.items.map(item => {
+                  const Icon = group.type === 'quick' ? QUICK_ACTIONS.find(action => action.id === item.id)?.icon : undefined;
+                  return (
+                    <CommandItem
+                      key={item.id}
+                      value={group.type + ':' + item.id}
+                      onSelect={() => { onClose(); navigate(item.href); }}
+                    >
+                      {Icon && <Icon aria-hidden />}
+                      <div className="min-w-0 grow">
+                        <div className="truncate font-semibold">{item.title}</div>
+                        {item.subtitle && <div className="truncate text-xs text-ink-muted">{item.subtitle}</div>}
+                      </div>
+                    </CommandItem>
+                  );
+                })}
+              </CommandGroup>
+            ))}
+          </CommandList>
+          <div className="hidden flex-wrap gap-x-3 gap-y-1 border-t border-line px-3 py-2 text-xs text-ink-muted md:flex">
+            <span><kbd>↑</kbd> <kbd>↓</kbd> to move</span>
+            <span><kbd>Enter</kbd> to open</span>
+            <span>Up to 30 matches. Searches the full catalog.</span>
+          </div>
+        </Command>
+      </DialogContent>
+    </Dialog>
   );
 }

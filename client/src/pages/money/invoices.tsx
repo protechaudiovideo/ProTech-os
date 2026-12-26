@@ -79,7 +79,7 @@ function Invoices() {
         filters={
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" tone="muted" className="gap-1 px-1" data-testid="button-invoices-all">
+              <Button variant="ghost" size="sm" tone="muted" inset="tight" className="gap-1" data-testid="button-invoices-all">
                 {filters[status]}<ChevronDown />
               </Button>
             </DropdownMenuTrigger>

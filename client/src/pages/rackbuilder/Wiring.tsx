@@ -158,7 +158,7 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
                 value={draft} disabled={busy} onFocus={e => e.target.select()} onChange={e => setDraft(e.target.value)} />
             </FieldStack>
             <div className="flex items-center justify-end gap-2">
-              {socket.autoLabel != null && <Button type="button" variant="ghost" tone="brand" className="mr-auto px-1"
+              {socket.autoLabel != null && <Button type="button" variant="ghost" tone="brand" className="mr-auto" inset="tight"
                 disabled={busy} onClick={() => void save(null)}>Reset label</Button>}
               <Button type="button" variant="ghost" inset="compact" disabled={busy}
                 onClick={() => { setEditing(false); setError(''); }}>Cancel</Button>
@@ -174,11 +174,11 @@ function Panel({ panel, plan, onUpdate, busy, editing, setEditing }: Props & {
                 {name}{socket.autoLabel != null && !socket.sourceKey && (socket.reserved ? ' · Reserved' : ' · Spare')}
               </span>
               {onUpdate && !selecting && <Button type="button" variant="ghost" disabled={busy} data-testid="edit-wiring-label"
-                aria-label={'Edit label for ' + name} tone="brand" className="px-1"
+                aria-label={'Edit label for ' + name} tone="brand" inset="tight"
                 onClick={() => { setError(''); setDraft(socket.label); setEditing(true); }}>
                 <Pencil />Edit
               </Button>}
-              {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" className="px-1"
+              {canMove && <Button type="button" variant="ghost" disabled={busy} tone="brand" inset="tight"
                 aria-expanded={selecting} onClick={() => { setError(''); setMoving(!moving); setDestination(0); }}>
                 <ArrowLeftRight />{moving ? 'Cancel' : 'Move'}
               </Button>}

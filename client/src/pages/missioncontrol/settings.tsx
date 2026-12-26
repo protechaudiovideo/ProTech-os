@@ -54,7 +54,7 @@ export default function MissionControlSettings() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="break-words text-[14px] font-medium leading-[19px] text-ink" data-testid="text-device-name">{d.name}</span>
-                  <StatusBadge tone={STATUS[d.status].tone} className="px-1.5 py-px text-[11px]" testId="badge-device-status">{STATUS[d.status].label}</StatusBadge>
+                  <StatusBadge tone={STATUS[d.status].tone} density="compact" testId="badge-device-status">{STATUS[d.status].label}</StatusBadge>
                 </div>
                 <div className="mt-0.5 text-xs text-ink-muted">
                   Created {when(d.createdAt)}{d.createdBy && <> by {d.createdBy}</>}
@@ -67,7 +67,7 @@ export default function MissionControlSettings() {
               {(d.status === 'active' || d.status === 'waiting') && (
                 <details className="shrink-0">
                   <summary className="cursor-pointer rounded-lg bg-muted px-3 py-3 text-sm font-medium" aria-label={'Screen actions for ' + d.name} data-testid="screen-actions">Actions</summary>
-                  <Button variant="outline" className="mt-2 text-destructive" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
+                  <Button variant="outline" tone="destructive" className="mt-2" onClick={() => setRevoking(d)} data-testid="button-revoke-device">Revoke</Button>
                 </details>
               )}
             </li>

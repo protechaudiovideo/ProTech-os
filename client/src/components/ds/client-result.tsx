@@ -6,8 +6,16 @@ import { cn } from '@/lib/utils';
 
 // The unlayered Proposals document reset restores native list markers and margins.
 // Limit the override to picker lists so authored documents retain their numbering.
-export function ClientResults(props: Omit<ComponentPropsWithoutRef<'ul'>, 'className'>) {
-  return <ul role="list" {...props} className={cn(rowDividers, 'm-0! max-h-[220px] min-w-0 list-none! overflow-y-auto p-0!')} />;
+type ClientResultsProps = Omit<ComponentPropsWithoutRef<'ul'>, 'className'> & {
+  /** Reserve room for the remaining fields and keyboard in a short dialog. */
+  fit?: 'standard' | 'dialog';
+};
+
+export function ClientResults({ fit = 'standard', ...props }: ClientResultsProps) {
+  return <ul role="list" {...props} className={cn(
+    rowDividers, 'm-0! min-w-0 list-none! overflow-y-auto p-0!',
+    fit === 'dialog' ? 'max-h-[min(28dvh,calc(var(--spacing)*60))]' : 'max-h-[220px]',
+  )} />;
 }
 
 type ClientResultProps = Omit<ComponentPropsWithoutRef<'button'>, 'type' | 'className' | 'children'> & {

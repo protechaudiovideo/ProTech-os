@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Input as KitInput } from '@/components/ui/input';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bot, FileAudio, FileUp, Mic, Sparkles, Upload } from 'lucide-react';
@@ -59,7 +60,7 @@ export default function Studio() {
           )}
         </section>
       )}
-      <details><summary style={{cursor:"pointer",paddingBlock:12}}>How transcript drafts work</summary>
+      <details><DisclosureSummary density="row">How transcript drafts work</DisclosureSummary>
       <section className="studio-paths" aria-label="Ways to work">
         <div className="card card-pad stack">
           <div className="row" style={{ gap: 8 }}>
@@ -207,7 +208,7 @@ function ImportDialog({ onClose, minChars }: { onClose: () => void; minChars: nu
             <Field label="Title">{(p) => <Input {...p} value={form.title} maxLength={180} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Walkthrough call — Nov 18" />}</Field>
           </div>
         )}
-        <details><summary style={{cursor:"pointer",paddingBlock:10}}>Source details · {form.sourceKind}</summary>
+        <details><DisclosureSummary>Source details · {form.sourceKind}</DisclosureSummary>
         <div className="grid-3">
           <Field label="Source">
             {(p) => (

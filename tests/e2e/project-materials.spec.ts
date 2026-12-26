@@ -6,13 +6,15 @@ test.use({ serviceWorkers: 'block' });
 const name = 'Wireless access point with mounting bracket and power supply for the third floor';
 const pickup = 'Warehouse — counter next to the loading dock';
 
+const projectItem = () => ({ id: 'ap', projectId: 'qa', location: 'Third Floor', system: 'Network', itemName: name,
+    qtyRequired: 12, qtyOrdered: 1, pickupLocation1: null, installed: 'No', lastUpdatedStatus1: 'Stock' });
+
 test.beforeEach(async ({ page, baseURL }) => {
   const modules = MODULES.map(m => ({ ...m, level: 'manage' }));
   const user = { id: 'qa', name: 'Tester', email: 'tester@example.invalid', role: 'admin', isAdmin: true,
     access: Object.fromEntries(modules.map(m => [m.key, m.level])) };
   const project = { id: 'qa', name: 'Sample', createdAt: '2026-01-01', customerName: 'Test', status: 'Active', totalItems: 2, stats: {} };
-  const item = { id: 'ap', projectId: project.id, location: 'Third Floor', system: 'Network', itemName: name,
-    qtyRequired: 12, qtyOrdered: 1, pickupLocation1: null, installed: 'No', lastUpdatedStatus1: 'Stock' };
+  const item = projectItem();
   const data: Record<string, unknown> = {
     '/api/engineering/tests': { tasks: [] },
     '/api/auth/state': { user }, '/api/modules': modules, '/api/inbox/count': { open: 0 },
@@ -34,13 +36,6 @@ test.beforeEach(async ({ page, baseURL }) => {
     const { origin, pathname } = new URL(request.url());
     if (origin !== new URL(baseURL!).origin) return route.abort();
     if (!pathname.startsWith('/api/')) return route.continue();
-    if (page.url().includes('labor=1') && pathname === '/api/projects/projects/qa/items') {
-      return route.fulfill({ json: [
-        { ...item, qtyInstalled: 2, installHoursPerUnit: 1.5, programmingHoursPerUnit: 0.25 },
-        { ...item, id: 'tv', system: 'Video', itemName: 'TV', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 2, programmingHoursPerUnit: 0 },
-        { ...item, id: 'rack', location: 'Office', itemName: 'Rack', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 1, programmingHoursPerUnit: 1 },
-      ] });
-    }
     if (pathname === '/api/projects/items/ap' && request.method() === 'PATCH') {
       Object.assign(item, request.postDataJSON());
       return route.fulfill({ json: item });
@@ -297,7 +292,15 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
 });
 
 test('labor estimates switch from installed to required units at every level', async ({ page }) => {
-  await page.goto('/jobs/projects/qa?labor=1');
+  // The app replaces the ID path with the project slug. Bind this fixture to
+  // the items request so it is stable whichever side of navigation it reaches.
+  const item = projectItem();
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json: [
+    { ...item, qtyInstalled: 2, installHoursPerUnit: 1.5, programmingHoursPerUnit: 0.25 },
+    { ...item, id: 'tv', system: 'Video', itemName: 'TV', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 2, programmingHoursPerUnit: 0 },
+    { ...item, id: 'rack', location: 'Office', itemName: 'Rack', qtyRequired: 1, installed: 'Yes', installHoursPerUnit: 1, programmingHoursPerUnit: 1 },
+  ] }));
+  await page.goto('/jobs/projects/qa');
   const project = page.getByTestId('project-labor');
   const room = page.locator('[data-material-room="Third Floor"]');
   const system = room.getByTestId('header-system-network');
@@ -312,5 +315,7 @@ test('labor estimates switch from installed to required units at every level', a
   await expect(system).toContainText('21 h total');
   await expect(room.getByTestId('labor-line').first()).toContainText('23 h total');
   await expect(project).toContainText('25 h');
+  await project.getByRole('button', { name: 'Installed' }).click();
+  await expect(project).toContainText('7.5 h');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });

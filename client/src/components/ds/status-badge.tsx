@@ -36,6 +36,7 @@ export const toneText: Record<StatusTone, string> = {
 
 export interface StatusBadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 'children'> {
   tone?: StatusTone;
+  density?: 'regular' | 'compact';
   children: ReactNode;
   /** The small dot before the label (on by default, as in components.css). */
   dot?: boolean;
@@ -44,14 +45,14 @@ export interface StatusBadgeProps extends Omit<HTMLAttributes<HTMLSpanElement>, 
   testId?: string;
 }
 
-export function StatusBadge({ tone = 'neutral', children, dot = true, wrap, className, testId, ...rest }: StatusBadgeProps) {
+export function StatusBadge({ tone = 'neutral', children, dot = true, density, wrap, className, testId, ...rest }: StatusBadgeProps) {
   return (
     <span
       {...rest}
       data-slot="badge"
       data-tone={tone}
       data-testid={testId}
-      className={cn(badgeShape({ wrap }), toneClasses[tone], className)}
+      className={cn(badgeShape({ density, wrap }), toneClasses[tone], className)}
     >
       {dot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />}
       {children}

@@ -3,8 +3,6 @@ import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { rowLink } from './clean-kit';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -55,13 +53,13 @@ function ConversationForm({ row, today, close }: { row: Conversation; today: str
     <div className="grid gap-2">
       <Label htmlFor="review-result">What happened?</Label>
       <Select value={action} onValueChange={v => setAction(v as Action)}>
-        <SelectTrigger className="min-h-11" id="review-result"><SelectValue placeholder="Choose an outcome" /></SelectTrigger>
+        <SelectTrigger id="review-result"><SelectValue placeholder="Choose an outcome" /></SelectTrigger>
         <SelectContent>{actions.filter(a => a !== 'contacted' || (!row.newActivity && (!row.silentSince || today < dayAfter(row.silentSince,7)))).map(a =>
           <SelectItem key={a} value={a}>{labels[a]}</SelectItem>)}</SelectContent>
       </Select>
     </div>
     {action === 'booked' && <div className="grid gap-2"><Label htmlFor="booked-on">Existing appointment date</Label>
-      <Input className="min-h-11 w-full min-w-0" id="booked-on" type="date" min={today} value={date} onChange={e=>setDate(e.target.value)} /></div>}
+      <Input id="booked-on" type="date" min={today} value={date} onChange={e=>setDate(e.target.value)} /></div>}
     <p className="text-small text-ink-muted">
       {stop ? 'This clears the reminder and leaves the proposal open.' : action === 'booked' ? 'Today will remind you on this date. Your calendar stays unchanged.' :
         'Plan the next conversation two or three days out. Today will remind you in two days or at the one-week decision.'} Nothing is sent.
@@ -86,7 +84,7 @@ function StandardForm({ data, close }: { data:Quality; close:()=>void }) {
       <DialogDescription>Save a draft for handbook review. Keep names, addresses and passwords out of the example.</DialogDescription>
     </DialogHeader>
     <Select value={topic} onValueChange={v => setTopic(v as QualityTopic)}>
-      <SelectTrigger className="min-h-11" aria-label="Topic"><SelectValue /></SelectTrigger>
+      <SelectTrigger aria-label="Topic"><SelectValue /></SelectTrigger>
       <SelectContent>{Object.entries(qualityTopics).map(([k,v])=><SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
     </Select>
     <form key={topic} className="grid gap-4" onSubmit={event=>{
@@ -113,8 +111,7 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
   return <section className="min-w-0" data-testid={'card-today-'+card.id}>
     <h2 className="mb-2 px-1 text-heading">{card.title} <span className="text-ink-muted">{card.count || ''}</span></h2>
     <div className="divide-y divide-line rounded-xl border border-line bg-surface">
-      {rows.map(item=><Button surface="row" type="button" key={item.id} onClick={()=>select(item.id)}
-        className={cn(rowLink, 'px-4 py-3')}>
+      {rows.map(item=><Button surface="directory-row" type="button" key={item.id} onClick={()=>select(item.id)}>
         <span className="min-w-0 flex-1 break-words"><span className="block text-body-strong">{item.title}</span>
           <span className="block text-small text-ink-muted">{item.subtitle}</span></span>
         {'badge' in item && item.badge && <span className="text-small text-warn">{item.badge}</span>}
@@ -122,7 +119,7 @@ export function TodayDecisions({card, today}: {card:TodayCard; today:string}) {
       </Button>)}
     </div>
     <Dialog open={!!selected} onOpenChange={open=>!open && close()}>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+      <DialogContent viewport="compact">
         {current.isFetching || current.isError || !(quality ? examples.data : record)
           ? <DialogHeader><DialogTitle>{card.title}</DialogTitle><DialogDescription>
             {current.isFetching?'Loading…':'This item is unavailable. Close and refresh Today.'}</DialogDescription></DialogHeader>

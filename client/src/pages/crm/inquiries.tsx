@@ -258,7 +258,7 @@ function History({ view }: { view: 'review' | 'all' }) {
             ))}
           </ChoiceField>
         </div>
-        <Button asChild variant="link" className="px-1 md:ml-auto">
+        <Button asChild variant="link" inset="tight" className="md:ml-auto">
           <Link href={inquiryPage + 'sources'}>Check sources</Link>
         </Button>
       </div>

@@ -55,7 +55,7 @@ export function DeliveryLocationEditor({ pkg }: { pkg: LocationPackage }) {
         <h3 className="mb-0.5 text-xs text-muted-foreground">Delivery location</h3>
         <div className="flex min-h-9 items-center gap-1">
           <DeliveryLocation pkg={pkg} view="detail" />
-          <Button type="button" size="inline" variant="ghost" className="size-7 shrink-0 text-muted-foreground"
+          <Button type="button" size="inline" variant="ghost" tone="muted" className="size-7 shrink-0"
             aria-label="Edit delivery location" aria-expanded={editing} disabled={update.isPending}
             onClick={() => setEditing(!editing)}>
             <EditIcon />

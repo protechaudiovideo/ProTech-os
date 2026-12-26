@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { DirectoryTools } from '../../components/DirectoryTools';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from './BenchTests';
@@ -114,7 +115,7 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
   }
   return (
     <details className="card eng-source eng-settings" onToggle={e => { setOpen(e.currentTarget.open); if (!e.currentTarget.open) { setOverride(false); setConfirm(false); setCheck(undefined); } }}>
-      <summary>Research settings <span className="muted">· {!settings.enabled ? 'Off' : !settings.keyConfigured ? 'Key unavailable' : settings.used >= settings.monthlyLimit ? 'Limit reached' : 'On'} · {settings.used} of {settings.monthlyLimit} runs this month</span></summary>
+      <DisclosureSummary density="row">Research settings <span className="muted">· {!settings.enabled ? 'Off' : !settings.keyConfigured ? 'Key unavailable' : settings.used >= settings.monthlyLimit ? 'Limit reached' : 'On'} · {settings.used} of {settings.monthlyLimit} runs this month</span></DisclosureSummary>
       {open && <form className="stack" onSubmit={submit} autoComplete="off">
         <div className="row">
           <Badge tone={settings.keyConfigured ? 'success' : 'neutral'}>
@@ -149,7 +150,7 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
             <p>{when(sample.startedAt)} · {sample.searches} {sample.searches === 1 ? 'search' : 'searches'} · {sample.sources} {sample.sources === 1 ? 'source' : 'sources'} · {sample.citations.length} {sample.citations.length === 1 ? 'cited finding' : 'cited findings'}</p>
             {sample.diagnostic && <p>{sample.diagnostic} {sample.http && 'HTTP ' + sample.http}</p>}
             {sample.status !== 'started' && <details>
-              <summary>Test details</summary>
+              <DisclosureSummary density="row">Test details</DisclosureSummary>
               <p>{sample.inputCount} input tokens · {sample.outputCount} output tokens</p>
               {sample.citations.map((item, index) => <div key={index}>
                 <p>{item.detail}</p>
@@ -159,7 +160,7 @@ function ResearchSettings({ settings, sample }: { settings: Settings; sample?: E
               </div>)}
             </details>}
               {!!sample.primarySources?.length && <details>
-                <summary>Manufacturer links from search</summary>
+                <DisclosureSummary density="row">Manufacturer links from search</DisclosureSummary>
                 <p>These links are leads. Check the model and passage before relying on them.</p>
                 {sample.primarySources.map(url => <p key={url}><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></p>)}
               </details>}

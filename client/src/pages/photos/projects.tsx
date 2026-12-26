@@ -89,15 +89,15 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
   return (
     <div data-testid="photo-projects">
       {header?.(description)}
-      <PageTools action={access.take && <TakePhotosDialogButton small />} search={
+      <PageTools searchWidth="wide" action={access.take && <TakePhotosDialogButton small />} search={
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <Input ref={search}
             value={text} onChange={(e) => setText(e.target.value)} placeholder="Search projects" type="text" inputMode="search" enterKeyHint="search"
-            leadingIconInset className="pr-8"
+            leadingIconInset trailingIconInset={Boolean(text)}
             aria-label="Search projects" data-testid="input-project-search"
           />
-          {text && <IconButton icon={X} className="absolute right-0.5 top-1/2 -translate-y-1/2 rounded-full"
+          {text && <IconButton icon={X} className="absolute right-0.5 top-1/2 -translate-y-1/2"
             aria-label="Clear search" testId="button-clear-project-search" onClick={event => {
               setText('');
               if (event.detail === 0) search.current?.focus({ preventScroll: true });
@@ -106,7 +106,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       } filters={
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" className="shrink-0 px-2.5" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
+            <Button variant="outline" inset="compact" className="shrink-0" aria-label={`Sort projects by ${SORTS.find((s) => s.value === sort)!.label}`} data-testid="button-project-sort">
               <ArrowUpDown className="size-4 text-ink-muted" /><span className="sm:hidden">{{ name: 'A–Z', recent: 'Recent', count: 'Count' }[sort]}</span><span className="max-sm:hidden">{SORTS.find((s) => s.value === sort)!.label}</span>
             </Button>
           </DropdownMenuTrigger>

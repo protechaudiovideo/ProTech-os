@@ -111,7 +111,7 @@ export function EditFolderModal({ open, onOpenChange, folder }: EditFolderModalP
                 <FormItem>
                   <FormLabel>Folder Name</FormLabel>
                   <FormControl>
-                    <Input {...field} placeholder="Enter folder name" className="h-10" data-testid="input-edit-folder-name" autoFocus />
+                    <Input {...field} placeholder="Enter folder name" density="prominent" data-testid="input-edit-folder-name" autoFocus />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

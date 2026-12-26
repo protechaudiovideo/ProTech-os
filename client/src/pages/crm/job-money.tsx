@@ -500,7 +500,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
           </Card>
         )}
       </div>
-      <Card density="compact" className="h-fit">
+      <Card density="compact" className="self-start">
         <CardHeader className="pb-3"><CardTitle>Closeout</CardTitle></CardHeader>
         <CardContent className="space-y-2 text-sm" data-testid="list-closeout-steps">
           {data.steps.map((s) => (

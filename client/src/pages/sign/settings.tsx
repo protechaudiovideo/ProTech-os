@@ -71,7 +71,7 @@ export default function SettingsPage() {
             <div className="divide-y divide-line rounded-xl border border-line bg-surface px-3.5 shadow-card">
               <Ready ok={q.data!.emailReady} label="Sender address" hint={q.data!.emailReady ? "Sender saved. It must also be verified with Resend." : "Enter a verified sender email below."} />
               {!q.data!.emailReady && canEdit && (
-                <Button type="button" variant="link" size="inline" className="min-h-8" onClick={() => document.getElementById("senderEmail")?.focus()}>
+                <Button type="button" variant="link" size="sm" inset="flush" onClick={() => document.getElementById("senderEmail")?.focus()}>
                   Set sender email
                 </Button>
               )}

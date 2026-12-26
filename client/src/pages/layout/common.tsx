@@ -62,14 +62,13 @@ export function JobPicker({ open, onOpenChange, onPick, busy }: { open: boolean;
         </DialogHeader>
         <div className="relative">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, number or customer" className="pl-8" data-testid="input-job-search" aria-label="Search jobs" />
+          <Input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Job, number or customer" leadingIconInset data-testid="input-job-search" aria-label="Search jobs" />
         </div>
         <div className="max-h-80 overflow-y-auto rounded-xl border border-line" data-glass-off="">
           {isLoading ? <p className="p-4 text-small text-ink-muted">Loading…</p>
             : !jobs.length ? <p className="p-4 text-small text-ink-muted">No jobs match.</p>
               : jobs.map((j) => (
-                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}
-                  className="min-h-11 py-2.5">
+                <Button surface="choice-row" key={j.id} type="button" disabled={busy} onClick={() => onPick(j)} data-testid={`option-job-${j.id}`}>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-semibold">{j.name}</span>
                     <span className="block truncate text-small text-ink-muted">{[j.number, j.customerName, j.address].filter(Boolean).join(' · ')}</span>

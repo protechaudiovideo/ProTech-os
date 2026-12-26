@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { DesignChecks } from './DesignChecks';
 import { BenchTests } from './BenchTests';
@@ -89,7 +90,7 @@ function FindingGroup({ review, disabled, findings, requirement, sources, lines,
             {answers[f.id] && <p className="small prewrap"><strong>Saved answer</strong> · {answers[f.id]}</p>}
             {history?.filter(h => h.risk?.current && h.risk.findingId === f.id).map(h =>
               <details key={h.id} className="eng-source">
-                <summary>Risk accepted by {h.actor} · {when(h.date)}</summary>
+                <DisclosureSummary density="row">Risk accepted by {h.actor} · {when(h.date)}</DisclosureSummary>
                 <p className="prewrap">{h.risk?.reason}</p>
                 <p className="prewrap muted">Evidence · {h.risk?.evidence}</p>
               </details>)}
@@ -103,11 +104,11 @@ function FindingGroup({ review, disabled, findings, requirement, sources, lines,
                 <Button size="s" variant="ghost" onClick={() => onRisk(f)}>Accept risk</Button>}
               {!f.readOnly && f.status !== 'verified' && <InquiryAction review={review} finding={f} disabled={disabled} />}
               {f.evidence.length > 0 && <details className="eng-source">
-                <summary>Evidence ({f.evidence.length})</summary>
+                <DisclosureSummary density="row">Evidence ({f.evidence.length})</DisclosureSummary>
                 <EvidenceList items={f.evidence} sources={sources} />
               </details>}
               {f.alternatives.length > 0 && <details className="eng-source">
-                <summary>Alternatives ({f.alternatives.length})</summary>
+                <DisclosureSummary density="row">Alternatives ({f.alternatives.length})</DisclosureSummary>
                 <ul className="eng-list small">{f.alternatives.map((a, i) => <li key={i}>{a}</li>)}</ul>
               </details>}
             </div>
@@ -116,11 +117,11 @@ function FindingGroup({ review, disabled, findings, requirement, sources, lines,
       </ol>
       <div className="eng-tools">
         {related.length > 0 && <details className="eng-source">
-          <summary>Equipment ({related.length})</summary>
+          <DisclosureSummary density="row">Equipment ({related.length})</DisclosureSummary>
           <Equipment lines={related} />
         </details>}
         {references.length > 0 && <details className="eng-source">
-          <summary>Sources ({references.length})</summary>
+          <DisclosureSummary density="row">Sources ({references.length})</DisclosureSummary>
           {references.map(s => <Source key={s.id} source={s} />)}
         </details>}
       </div>
@@ -281,7 +282,7 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
           {!ordered.length && <p className="card-pad muted">No checks to show yet. Add the intended outcome and exact equipment to assess this design.</p>}
           {renderGroups(unresolved)}
           {verified.length > 0 && <details className="eng-source eng-passed">
-            <summary>Verified ({verified.length})</summary>
+            <DisclosureSummary density="row">Verified ({verified.length})</DisclosureSummary>
             {renderGroups(verified)}
           </details>}
         </section>
@@ -307,11 +308,11 @@ export default function EngineeringTab({ quote, dirty }: { quote: Quote; dirty: 
           <section className="card card-pad small">
             <h2 className="eng-heading"><BookOpen size={16} aria-hidden /> Review inputs</h2>
             <details className="eng-source">
-              <summary>Equipment ({selected.length} selected)</summary>
+              <DisclosureSummary density="row">Equipment ({selected.length} selected)</DisclosureSummary>
               <Equipment lines={context.lines} />
             </details>
             <details className="eng-source">
-              <summary>Sources ({sources.size})</summary>
+              <DisclosureSummary density="row">Sources ({sources.size})</DisclosureSummary>
               {context.sources.map(s => <Source key={s.id} source={s} />)}
             </details>
             {warnings.map(w => <p key={w} className="eng-warning">{w}</p>)}

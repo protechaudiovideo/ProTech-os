@@ -12,7 +12,4 @@
 .fl-root .os-issues .is-warning svg { color: var(--fl-signal, #b54708); }
 .fl-root .os-link { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .fl-root .os-link code { word-break: break-all; font-size: 12px; padding: 6px 8px; border-radius: 6px; background: var(--fl-surface-2, rgba(0,0,0,0.04)); flex: 1 1 220px; }
-.fl-root .os-milestones { width: 100%; border-collapse: collapse; font-size: 13px; }
-.fl-root .os-milestones td { padding: 6px 0; border-top: 1px solid var(--fl-line, #e4e1da); vertical-align: top; }
-.fl-root .os-milestones td.r { text-align: right; white-space: nowrap; }
 .fl-root .os-badge { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--fl-primary, #1d5c4f) 12%, transparent); color: var(--fl-primary, #1d5c4f); }

@@ -360,8 +360,7 @@ export function FieldVisits({ jobId, date }: { jobId: string; date?: string }) {
           const open = v.id === expanded;
           return (
             <li key={v.id}>
-              <Button surface="row"
-                className="min-h-11 px-4 py-3"
+              <Button surface="directory-row"
                 type="button"
                 onClick={() => setExpanded(open ? null : v.id)}
                 aria-expanded={open}

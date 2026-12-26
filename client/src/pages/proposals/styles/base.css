@@ -51,17 +51,8 @@
   max-width: 100%;
   display: block;
 }
-/* In the base layer (index.css declares it before the utilities), so the shared kit's controls that Proposals now
-   renders (components/ui: Button, Dialog, Menu; D-48) keep their own type, colours, corners and focus ring.
-   Unlayered, these element rules would win over every Tailwind class. */
+/* Keep a visible fallback for keyboard focus beneath the kit's own utilities. */
 @layer base {
-  .fl-root button,
-  .fl-root input,
-  .fl-root select,
-  .fl-root textarea {
-    font: inherit;
-    color: inherit;
-  }
   .fl-root :focus-visible {
     outline: 2px solid var(--fl-focus);
     outline-offset: 2px;

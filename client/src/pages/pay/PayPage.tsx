@@ -11,6 +11,7 @@ import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-
 import { ArrowLeft, Building2, CheckCircle2, Clock, CreditCard, FileText, Loader2, Printer } from 'lucide-react';
 import { StatusBadge } from '@/components/ds/status-badge';
 import { BrandLogo } from '@/components/brand-logo';
+import { Table } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
@@ -207,8 +208,21 @@ export function PayPage({ token }: { token: string }) {
             </fieldset>}
             {!intent && (
               <div className="grid gap-2">
-                <MethodButton icon={<Building2 />} title="Bank transfer (ACH)" note="No fee · log in to your bank, or enter your account details" onClick={() => void start('ach')} busy={busy && method === 'ach'} testId="button-pay-ach" />
-                <MethodButton icon={<CreditCard />} title="Card" note={data.pay.cardFeeCents > 0 ? `A ${data.pay.cardFeePercent}% card processing fee (${money(data.pay.cardFeeCents)}) is added` : 'Credit or debit card'} onClick={() => void start('card')} busy={busy && method === 'card'} testId="button-pay-card" />
+                {([
+                  { id: 'ach', title: 'Bank transfer (ACH)', Icon: Building2, note: 'No fee · log in to your bank, or enter your account details' },
+                  { id: 'card', title: 'Card', Icon: CreditCard, note: data.pay.cardFeeCents > 0
+                    ? `A ${data.pay.cardFeePercent}% card processing fee (${money(data.pay.cardFeeCents)}) is added`
+                    : 'Credit or debit card' },
+                ] as const).map(({ id, title, Icon, note }) => (
+                  <Button key={id} surface="dialog-row" type="button"
+                    onClick={() => void start(id)} disabled={busy && method === id} data-testid={`button-pay-${id}`}>
+                    {busy && method === id ? <Loader2 className="size-icon-tool animate-spin" /> : <Icon className="size-icon-tool" />}
+                    <span className="min-w-0">
+                      <span className="block">{title}</span>
+                      <span className="block text-xs font-normal text-ink-muted">{note}</span>
+                    </span>
+                  </Button>
+                ))}
               </div>
             )}
             {data.pay.cardFeeCents > 0 && !intent && <p className="text-xs text-muted-foreground" data-testid="text-card-fee-note">Card payments include a {data.pay.cardFeePercent}% processing fee. Bank transfers have no fee.</p>}
@@ -249,16 +263,6 @@ function Row({ label, value, strong, testId }: { label: string; value: string; s
   return <div className={cn('flex justify-between gap-3', strong && 'border-t pt-1 font-semibold')}><span>{label}</span><span data-testid={testId}>{value}</span></div>;
 }
 
-function MethodButton({ icon, title, note, onClick, busy, testId }: { icon: ReactNode; title: string; note: string; onClick: () => void; busy: boolean; testId: string }) {
-  return (
-    <Button surface="row" type="button" onClick={onClick} disabled={busy} data-testid={testId}
-      className="flex min-h-14 w-full items-center gap-3 rounded-lg border bg-background px-4 py-3 text-left transition hover:bg-accent disabled:opacity-60 [&_svg]:size-5 [&_svg]:shrink-0">
-      {busy ? <Loader2 className="animate-spin" /> : icon}
-      <span className="min-w-0"><span className="block font-medium">{title}</span><span className="block text-xs text-muted-foreground">{note}</span></span>
-    </Button>
-  );
-}
-
 function StripeForm({ token, intent, onDone, onError }: { token: string; intent: Intent; onDone: (id: string) => Promise<void>; onError: (m: string | null) => void }) {
   const stripe = useStripe();
   const elements = useElements();
@@ -279,7 +283,7 @@ function StripeForm({ token, intent, onDone, onError }: { token: string; intent:
   return (
     <div className="space-y-3">
       <PaymentElement options={{ layout: 'tabs' }} />
-      <Button className="h-12 w-full text-base" disabled={!stripe || busy} onClick={() => void submit()} data-testid="button-submit-payment">
+      <Button size="action" data-tap="inline" className="w-full" disabled={!stripe || busy} onClick={() => void submit()} data-testid="button-submit-payment">
         {busy ? <Loader2 className="animate-spin" /> : null} Pay {money(intent.totalCents)}
       </Button>
       {intent.method === 'ach' && <p className="text-xs text-muted-foreground">By paying, you authorize ProTech Audio & Video to debit your bank account for this amount, as shown by Stripe above.</p>}
@@ -301,12 +305,12 @@ function FakeForm({ token, intent, onDone }: { token: string; intent: Intent; on
       <p className="text-xs text-muted-foreground">Test payment form (a stand-in for Stripe).</p>
       {intent.method === 'card' ? (
         <>
-          <Button className="h-12 w-full text-base" disabled={busy} onClick={() => void go('succeeded')} data-testid="button-submit-payment">Pay {money(intent.totalCents)}</Button>
+          <Button size="action" data-tap="inline" className="w-full" disabled={busy} onClick={() => void go('succeeded')} data-testid="button-submit-payment">Pay {money(intent.totalCents)}</Button>
           <Button variant="outline" size="row" className="w-full" disabled={busy} onClick={() => void go('failed')} data-testid="button-fake-decline">Use a card that is declined</Button>
         </>
       ) : (
         <>
-          <Button className="h-12 w-full text-base" disabled={busy} onClick={() => void go('processing')} data-testid="button-submit-payment">Connect bank and pay {money(intent.totalCents)}</Button>
+          <Button size="action" data-tap="inline" className="w-full" disabled={busy} onClick={() => void go('processing')} data-testid="button-submit-payment">Connect bank and pay {money(intent.totalCents)}</Button>
           <Button variant="outline" size="row" className="w-full" disabled={busy} onClick={() => void go('verify')} data-testid="button-fake-microdeposits">Enter account numbers (micro-deposits)</Button>
         </>
       )}
@@ -443,7 +447,7 @@ export function PrintableInvoice({ token }: { token: string }) {
             <div><div className="text-xs uppercase text-neutral-500">Bill to</div><div className="font-medium">{data.customer.name ?? '—'}</div></div>
             {data.job && <div><div className="text-xs uppercase text-neutral-500">Project</div><div className="font-medium">{data.job.name}{data.job.number ? ` (${data.job.number})` : ''}</div></div>}
           </section>
-          <table className="w-full border-collapse">
+          <Table layout="embedded" density="inherit">
             <thead><tr className="border-b-2 border-black text-left"><th className="py-2">Description</th><th className="py-2 text-right">Amount</th></tr></thead>
             <tbody>
               {inv.lines.map((l, i) => <tr key={i} className="border-b border-neutral-200"><td className="py-2 pr-4">{l.label}{l.detail ? <div className="text-xs text-neutral-500">{l.detail}</div> : null}</td><td className="py-2 text-right tabular-nums">{money(l.amountCents)}</td></tr>)}
@@ -453,11 +457,11 @@ export function PrintableInvoice({ token }: { token: string }) {
               {inv.paidCents > 0 && <tr><td className="text-right">Paid</td><td className="text-right">−{money(inv.paidCents)}</td></tr>}
               <tr><td className="text-right font-bold">Balance due</td><td className="text-right font-bold" data-testid="text-print-balance">{money(inv.status === 'void' ? 0 : inv.balanceCents)}</td></tr>
             </tfoot>
-          </table>
+          </Table>
           {data.schedule && (
-            <section>
-              <div className="mb-1 text-xs uppercase text-neutral-500">Payment schedule · contract total {money(data.schedule.totalCents)}</div>
-              <table className="w-full border-collapse text-xs">
+            <section className="text-xs">
+              <div className="mb-1 uppercase text-neutral-500">Payment schedule · contract total {money(data.schedule.totalCents)}</div>
+              <Table layout="embedded" density="inherit">
                 <tbody>
                   {data.schedule.milestones.map((m, i) => (
                     <tr key={i} className={cn('border-b border-neutral-200', m.invoiceNumber === inv.number && 'font-semibold')}>
@@ -466,7 +470,7 @@ export function PrintableInvoice({ token }: { token: string }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Table>
             </section>
           )}
           <section className="space-y-1 border-t pt-4 text-xs text-neutral-700">

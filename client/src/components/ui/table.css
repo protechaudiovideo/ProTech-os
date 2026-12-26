@@ -1,3 +1,5 @@
+@reference "tailwindcss/theme.css";
+
 /* Existing scrolling or sticky hosts keep ownership of their viewport.
    Only change the type size here so numeric rows retain inherited leading. */
 .table-dense {
@@ -31,4 +33,103 @@
 }
 .table[data-table-layout="directory"] tbody tr:hover td {
   background: hsl(var(--muted) / 0.5);
+}
+
+/* Record labels are usable links even when the whole card has an action.
+   Extend the hit area into the existing space on touch devices. */
+.table[data-table-layout="directory"] a.rowlink {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  text-decoration: none;
+}
+.table[data-table-layout="directory"] a.rowlink:hover {
+  color: hsl(var(--brand-ink));
+  text-decoration: underline;
+}
+.table[data-table-density="compact"] .rowlink {
+  font-size: var(--text-row);
+  line-height: var(--text-row--line-height);
+  font-weight: var(--text-row--font-weight);
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .table[data-table-layout="directory"] :is(a.rowlink, td > a:first-child) {
+    display: inline-flex;
+    align-items: center;
+    column-gap: var(--spacing);
+    min-height: 0;
+    padding-block: calc(1.5 * var(--spacing));
+    margin-block: calc(-1.5 * var(--spacing));
+  }
+}
+@media (min-width: theme(--breakpoint-md)) {
+  .table[data-table-layout="directory"][data-table-density="compact"] :is(th, td) {
+    padding-block: calc(2 * var(--spacing));
+  }
+}
+@media (width < theme(--breakpoint-md)) {
+  .table[data-table-density="compact"][data-phone-cards] > tbody > tr {
+    padding: calc(2 * var(--spacing)) calc(3 * var(--spacing));
+    row-gap: calc(.25 * var(--spacing));
+    column-gap: calc(2.5 * var(--spacing));
+  }
+}
+
+/* Shared comparison grid. Keep descriptive cells readable and numeric columns
+   aligned. Highlight the current result, reserving all earlier columns for
+   references. Place the table inside a size container when it sits in a panel. */
+[data-table-layout="comparison"] {
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+[data-table-layout="comparison"] caption {
+  padding-block: var(--spacing) calc(2 * var(--spacing));
+  text-align: start;
+  font-weight: 600;
+}
+[data-table-layout="comparison"] :is(th, td) {
+  text-align: start;
+  vertical-align: top;
+  padding: calc(1.5 * var(--spacing)) calc(2 * var(--spacing));
+}
+[data-table-layout="comparison"] th {
+  color: hsl(var(--muted-foreground));
+  font-weight: 500;
+}
+[data-table-layout="comparison"] thead th,
+[data-table-layout="comparison"]:not(.table-numbers) td,
+[data-table-layout="comparison"]:not(.table-numbers) tbody th {
+  border-block-end: 1px solid hsl(var(--line));
+}
+[data-table-layout="comparison"] tr > :first-child {
+  padding-inline-start: 0;
+  width: 25%;
+}
+[data-table-layout="comparison"] tr > :last-child {
+  background: hsl(var(--brand-soft));
+  color: hsl(var(--brand-ink));
+}
+[data-table-layout="comparison"].table-numbers tr > :not(:first-child) {
+  text-align: end;
+}
+[data-table-layout="comparison"].table-numbers tbody tr:first-child > * {
+  font-weight: 600;
+}
+@container (max-width: theme(--container-md)) {
+  [data-table-layout="comparison"] { font-size: var(--text-label); }
+  [data-table-layout="comparison"] :is(th, td) {
+    padding-block: calc(1.25 * var(--spacing));
+    padding-inline-end: calc(.75 * var(--spacing));
+  }
+  [data-table-layout="comparison"] tr > :not(:first-child) { padding-inline-start: calc(.75 * var(--spacing)); }
+}
+/* On a narrow panel put the measure above its values. The heading still
+   identifies the row and no assumption is made about the number of values. */
+@container (max-width: theme(--container-xs)) {
+  [data-table-layout="comparison"] tr { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; }
+  [data-table-layout="comparison"] tr > :first-child { grid-row: 1; grid-column: 1 / span 2; width: auto; }
+  [data-table-layout="comparison"] tr:has(> :nth-child(4)) > :first-child { grid-column-end: span 3; }
+  [data-table-layout="comparison"] tr:has(> :last-child:nth-child(2)) > :first-child { grid-column-end: span 1; }
+  [data-table-layout="comparison"] tr > :not(:first-child) { grid-row: 2; }
+  [data-table-layout="comparison"] thead th:first-child { height: 0; padding: 0; border: 0; overflow: hidden; }
 }

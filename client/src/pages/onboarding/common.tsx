@@ -78,10 +78,17 @@ export function Row({ title, meta, icon: Icon, tone = 'neutral', end, badge, hre
       )}
     </>
   );
-  const cls = cn('flex min-h-11 w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left text-inherit no-underline', (href || onClick) && 'cursor-pointer hover:bg-surface-sunk/60 active:bg-surface-sunk');
-  if (href) return <li><Link href={href} className={cls} data-testid={testId}>{body}</Link></li>;
-  if (onClick) return <li><Button surface="row" type="button" className={cls} onClick={onClick} data-testid={testId}>{body}</Button></li>;
-  return <li><div className={cls} data-testid={testId}>{body}</div></li>;
+  if (href || onClick) {
+    return (
+      <li>
+        <Button surface="directory-row" className="items-start" data-testid={testId}
+          asChild={!!href} type={href ? undefined : 'button'} onClick={href ? undefined : onClick}>
+          {href ? <Link href={href}>{body}</Link> : body}
+        </Button>
+      </li>
+    );
+  }
+  return <li><div className="flex min-h-control-row w-full min-w-0 items-start gap-3 px-4 py-2.5" data-testid={testId}>{body}</div></li>;
 }
 
 /** Rows in one quiet group: a hairline-separated surface, no heavy box. */

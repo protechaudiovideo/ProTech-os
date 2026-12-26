@@ -18,6 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { FieldStack } from "@/components/ui/field-stack";
 import { DisclosureSummary } from "@/components/ui/disclosure";
+import { StatusBadge } from "@/components/ds/status-badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -710,32 +712,14 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                 {calendars.map((cal) => {
                   const isSelected = (form.calendarIds || []).includes(cal.id);
                   return (
-                    <Button surface="row"
-                      type="button"
+                    <Label
                       key={cal.id}
-                      aria-pressed={isSelected}
-                      className={`flex w-full items-center justify-between gap-3 p-3 text-left rounded-md border cursor-pointer ${
-                        isSelected ? "border-primary bg-primary/5" : ""
-                      }`}
-                      onClick={() => toggleCalendar(cal.id)}
-                      data-testid={`calendar-item-${cal.id}`}
+                      className="flex min-w-0 cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2.5 has-[:checked]:border-primary/50 has-[:checked]:bg-brand-soft"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        <span
-                          className={`w-4 h-4 shrink-0 rounded-sm border flex items-center justify-center ${
-                            isSelected ? "bg-primary border-primary" : "border-muted-foreground"
-                          }`}
-                        >
-                          {isSelected && (
-                            <CheckCircle2 className="w-3 h-3 text-primary-foreground" />
-                          )}
-                        </span>
-                        <span className="text-sm font-medium [overflow-wrap:anywhere]">{cal.summary}</span>
-                      </span>
-                      {cal.primary && (
-                        <Badge variant="secondary">Primary</Badge>
-                      )}
-                    </Button>
+                      <Checkbox checked={isSelected} onCheckedChange={() => toggleCalendar(cal.id)} data-testid={`calendar-item-${cal.id}`} />
+                      <span className="min-w-0 flex-1 leading-5 [overflow-wrap:anywhere]">{cal.summary}</span>
+                      {cal.primary && <StatusBadge dot={false}>Primary</StatusBadge>}
+                    </Label>
                   );
                 })}
               </div>
@@ -1103,12 +1087,10 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
       {filters.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {filters.map((keyword, i) => (
-            <Badge key={i} variant="secondary" className="gap-1 pr-1">
-              {keyword}
+            <Badge key={i} variant="secondary" wrap>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{keyword}</span>
               <Button
-                variant="ghost"
-                size="icon"
-                className="h-4 w-4 ml-1"
+                surface="remove"
                 onClick={() => removeKeyword(i)}
                 aria-label={`Remove keyword ${keyword}`}
                 data-testid={`button-remove-filter-${i}`}

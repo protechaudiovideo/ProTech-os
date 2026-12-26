@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Input as KitInput } from '@/components/ui/input';
 import { Download, Lock, Upload } from 'lucide-react';
 import { formatPhoneInput } from '@shared/phone';
@@ -104,7 +105,7 @@ export default function Settings() {
               {(p) => <Input {...p} value={form.name} maxLength={180} onChange={set('name')} />}
             </Field>
             <Field label="Tagline" error={issue('tagline')}>
-              {(p) => <Input {...p} value={form.tagline} maxLength={180} onChange={set('tagline')} placeholder="e.g. Audio · Video · Networks · Lighting" />}
+              {(p) => <Input {...p} value={form.tagline} maxLength={180} onChange={set('tagline')} placeholder="e.g. Audio · Video · Lighting" />}
             </Field>
             <Field label="Email" error={issue('email')}>
               {(p) => <Input {...p} type="email" value={form.email} onChange={set('email')} />}
@@ -216,7 +217,7 @@ export default function Settings() {
           <Banner kind="info">
             This export cannot be imported back to restore the workspace.
           </Banner>
-          <details><summary style={{cursor:"pointer",paddingBlock:8}}>Excluded from this export</summary>Transcripts, proposal snapshots and audit events, payment records, QuickBooks connections, API tokens and secrets.</details>
+          <details><DisclosureSummary>Excluded from this export</DisclosureSummary>Transcripts, proposal snapshots and audit events, payment records, QuickBooks connections, API tokens and secrets.</details>
           <div>
             <Button
               icon={<Download aria-hidden />}

@@ -108,7 +108,7 @@ export default function Projects() {
       ) : (
         <AlphabetIndex names={list.map(p => p.title)}>
           <div className="card table-wrap project-list">
-            <Table layout="directory" phoneCards className="project-directory">
+            <Table layout="directory" density="compact" phoneCards className="project-directory">
               <thead>
                 <tr>
                   <th>Client / project</th>

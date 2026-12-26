@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { Button as KitButton } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -227,7 +228,7 @@ export default function Catalog() {
                     <li key={p.id} className="cat-row">
                       <ProductThumb src={p.imageUrl} alt={p.name} />
                       <div className="cat-main">
-                        <KitButton surface="cell" type="button" className="cat-name" onClick={() => openEdit(p)}>
+                        <KitButton surface="record" type="button" className="line-clamp-2" onClick={() => openEdit(p)}>
                           {p.name}
                         </KitButton>
                         <div className="cat-meta">
@@ -322,7 +323,7 @@ function LibraryPanel() {
     <div className="stack-l">
       <Banner kind="info" title="Curated manufacturer records">
         Check manufacturer details and pricing before adding products.
-        <details><summary style={{cursor:"pointer",paddingBlock:6}}>Sources and limitations</summary>
+        <details><DisclosureSummary>Sources and limitations</DisclosureSummary>
         Names, model numbers, descriptions and photos come from each manufacturer’s official product page (linked on every card, checked {entries[0]?.verifiedAt ?? 'recently'}). Library items arrive without prices and are marked <strong>Needs price</strong> until you enter an approved selling price. ProTech OS does not sync distributor pricing.
         </details>
       </Banner>

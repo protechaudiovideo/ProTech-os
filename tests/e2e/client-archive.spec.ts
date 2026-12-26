@@ -46,9 +46,16 @@ test('client records show structured household details and searchable, client-sc
   await expect(page).toHaveURL(/invoicePreview=copy/);
   const preview = page.getByTestId('client-invoice-preview');
   await expect(preview.locator('[data-page="1"] canvas')).toBeVisible();
-  const href = await preview.getByTestId('download-client-invoice').getAttribute('href');
+  // The PDF stays in the preview. Its title and actions share the app toolbar.
+  const toolbar = page.getByTestId('page-toolbar');
+  await expect(toolbar.getByRole('heading', { name: 'Invoice #S-123', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Go back', exact: true })).toHaveCount(1);
+  const download = toolbar.getByTestId('download-client-invoice');
+  await expect(download).toBeVisible();
+  const href = await download.getAttribute('href');
   expect(href).toContain('/customers/' + id + '/invoice-copies/');
-  await preview.getByRole('button', { name: 'Go back' }).click();
+  await toolbar.getByRole('button', { name: 'Go back', exact: true }).click();
   await expect(search).toHaveValue('paid');
   await expect(pdf).toBeVisible();
   await expect(page).toHaveURL(new URL('/customers/' + id, page.url()).href);

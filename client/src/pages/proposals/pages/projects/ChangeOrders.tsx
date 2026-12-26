@@ -315,7 +315,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
         </div>
       </td>
       <td>
-        <Input sizeVariant="s" aria-label={`Room for ${l.name}`} value={l.location} disabled={!editable} onChange={(e) => onChange({ location: e.target.value })} style={{ minWidth: 110 }} />
+        <Input sizeVariant="s" aria-label={`Room for ${l.name}`} value={l.location} disabled={!editable} onChange={(e) => onChange({ location: e.target.value })} className="min-w-28" />
       </td>
       <td className="r">
         <Input
@@ -327,7 +327,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
           value={l.quantity}
           disabled={!editable}
           onChange={(e) => onChange({ quantity: Number(e.target.value) })}
-          style={{ width: 80, textAlign: 'right' }}
+          className="w-20 text-right"
         />
       </td>
       <td className="r">
@@ -348,7 +348,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
               setPriceErr(true);
             }
           }}
-          style={{ width: 110, textAlign: 'right' }}
+          className="w-28 text-right"
         />
       </td>
       <td className="r">

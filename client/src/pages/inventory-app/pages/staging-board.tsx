@@ -85,7 +85,7 @@ export function StagingBoard({
               }}
               aria-label={inventorySearch ? 'Search inventory' : 'Search staging'}
               placeholder={inventorySearch ? 'Search inventory' : 'Search staging'}
-              leadingIconInset className="w-full pr-10"
+              leadingIconInset trailingIconInset className="w-full"
             />
             {inventorySearch ? (
               <Button

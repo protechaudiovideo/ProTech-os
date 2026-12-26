@@ -40,7 +40,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 type="button"
                 variant="outline"
                 size="inline"
-                className="col-start-2 row-start-2 justify-self-start px-2.5 py-0.5"
+                inset="compact"
+                className="col-start-2 row-start-2 justify-self-start"
                 onClick={() => {
                   t.action!.onClick();
                   dismiss(t.id);

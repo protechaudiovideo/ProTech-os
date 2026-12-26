@@ -672,7 +672,7 @@ export default function Home() {
                       onClick={() => syncMutation.mutate()}
                       disabled={syncMutation.isPending}
                       data-testid="button-sync"
-                      className="h-8 min-h-0 gap-1 px-2.5 [&_svg]:size-3.5"
+                      inset="compact" className="h-8 min-h-0 gap-1 [&_svg]:size-3.5"
                     >
                       <RefreshCw className={syncMutation.isPending ? 'animate-spin' : ''} />
                       Sync
@@ -1225,7 +1225,7 @@ export default function Home() {
                 disabled={selectedPackages.size === 0 || isProcessing}
                 aria-label="Package actions"
                 data-testid="button-bottom-delete"
-                iconOnly="always" className="bg-surface border border-line text-destructive shadow-md hover:text-destructive"
+                iconOnly="always" tone="destructive" className="bg-surface border border-line shadow-md"
               >
                 <Trash2 className="h-4 w-4" />
               </Button>

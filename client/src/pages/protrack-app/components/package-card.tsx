@@ -6,7 +6,6 @@ import { DeliveryLocation } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { amazonOrderNumber, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
-import { StatusBadge } from "@/pages/protrack-app/components/status-badge";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { LabelBadge, LabelColors } from "@/pages/protrack-app/components/label-badge";
@@ -396,7 +395,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                       variant="ghost"
                       size="icon"
                       tabIndex={0}
-                      className="absolute right-1 top-1/2 size-5 -translate-y-1/2 text-muted-foreground hover:text-foreground [&_svg]:size-3"
+                      tone="muted" className="absolute right-1 top-1/2 size-5 -translate-y-1/2 hover:text-foreground [&_svg]:size-3"
                       data-tap="inline"
                       onClick={() => {
                         nameInput.current?.focus();
@@ -420,7 +419,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                   {displayName}
                 </h3>
                 <Button type="button" variant="ghost" size="sm"
-                  iconOnly="always" tone="muted" className="-my-[5px] hover:text-foreground"
+                  iconOnly="always" tone="muted" className="-my-[5px]"
                   aria-label="Rename"
                   onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
                   data-testid={`button-edit-name-${pkg.id}`}
@@ -433,11 +432,11 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
           {(onProcess || onUnarchive) && (
             <div className="hidden sm:flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
               {pkg.status === 'processed' ? (
-                onUnarchive && <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
+                onUnarchive && <Button size="sm" variant="outline" inset="compact" className="gap-1" onClick={onUnarchive} disabled={actionsDisabled} title="Mark as active">
                   <RotateCcw className="h-3.5 w-3.5" /> Active
                 </Button>
               ) : pkg.status !== 'canceled' && onProcess && (
-                <Button size="sm" variant="outline" className="gap-1 px-2.5" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
+                <Button size="sm" variant="outline" inset="compact" className="gap-1" onClick={onProcess} disabled={actionsDisabled} title="Process package" data-testid={`button-process-package-${pkg.id}`}>
                   <CheckCheck className="h-3.5 w-3.5" /> Process
                 </Button>
               )}
@@ -507,7 +506,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                     <span className={chipPill}>Add Label <Plus className="h-3 w-3" /></span>
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-48 p-2" align="end" onClick={(e) => e.stopPropagation()}>
+                <PopoverContent inset="compact" className="w-48" align="end" onClick={(e) => e.stopPropagation()}>
                   {showNewLabelForm ? (
                     <div className="space-y-2">
                       <Input
@@ -599,7 +598,7 @@ export function PackageCard({ pkg, onClick, onLongPress, isSelected = false, isE
                 value={editedPO}
                 onChange={(e) => setEditedPO(e.target.value)}
                 placeholder="P.O. #"
-                className="h-6 w-24"
+                density="inline" className="w-24"
                 aria-label="Purchase order number"
                 data-testid={`input-edit-po-${pkg.id}`}
                 autoFocus

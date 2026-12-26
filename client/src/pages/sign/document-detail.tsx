@@ -16,7 +16,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { ErrorState } from "@/pages/sign/components/states";
-import { StatusBadge } from "@/pages/sign/components/status-badge";
+import { StatusBadge } from "@/components/ds/status-badge";
+import { documentStatus } from "@/pages/sign/components/status-badge";
 import { PdfPages } from "@/pages/sign/components/pdf-pages";
 import { FieldEditor } from "@/pages/sign/components/field-editor";
 import { EmailEvents } from "@/pages/sign/components/email-events";
@@ -91,7 +92,7 @@ function DocumentView({ doc }: { doc: Document }) {
       <PageHeader title={doc.title} testId="text-document-title" />
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><StatusBadge status={doc.status} portalManaged={doc.portalManaged} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
+          <div className="flex flex-wrap items-center gap-2"><StatusBadge {...documentStatus(doc.status, doc.portalManaged)} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
           <p className="mt-1 text-small text-ink-muted">{doc.portalManaged ? "Opened for signing" : "Sent"} {fmtDate(doc.sentAt)} · {doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
           {doc.portalManaged && <p className="mt-2 max-w-prose text-small text-ink-muted">Use the original proposal or change order to share this document. Sign keeps the signature record here.</p>}
         </div>
@@ -107,7 +108,7 @@ function DocumentView({ doc }: { doc: Document }) {
             </DropdownMenuContent>
           </DropdownMenu>
           {(!doc.portalManaged || doc.status === "Completed") && <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="outline" size="sm" className="max-sm:min-h-10" aria-label="More actions" data-testid="button-more"><MoreHorizontal /><span className="hidden sm:inline">More</span></Button></DropdownMenuTrigger>
+            <DropdownMenuTrigger asChild><Button variant="outline" size="sm" iconOnly="below-sm" aria-label="More actions" data-testid="button-more"><MoreHorizontal /><span className="hidden sm:inline">More</span></Button></DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-52">
               {!doc.portalManaged && <DropdownMenuItem onClick={() => run("duplicate")} data-testid="menu-duplicate"><Files className="mr-2 h-4 w-4" />Duplicate as draft</DropdownMenuItem>}
               {!doc.portalManaged && <DropdownMenuItem onClick={() => setTplOpen(true)} data-testid="menu-template"><LayoutTemplate className="mr-2 h-4 w-4" />Save as template</DropdownMenuItem>}
@@ -135,13 +136,13 @@ function DocumentView({ doc }: { doc: Document }) {
                   <div className="truncate text-xs text-ink-muted">{r.email}{r.requireCode && " · code required"}</div>
                 </div>
                 <div className="text-right">
-                  <StatusBadge status={r.status ?? (done ? "Signed" : "Pending")} />
+                  <StatusBadge {...documentStatus(r.status ?? (done ? "Signed" : "Pending"))} />
                   {r.signedAt && <div className="mt-1 font-mono text-[11px] text-muted-foreground">{fmtDate(r.signedAt, "MMM d, h:mm a")}</div>}
                 </div>
                 {active && !doc.portalManaged && !done && (
                   <div className="flex gap-1 max-sm:w-full max-sm:justify-end">
-                    <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} inset="compact" tone="brand" className="max-sm:h-11" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
-                    <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} inset="compact" tone="brand" className="max-sm:h-11" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>
+                    <Button size="sm" variant="ghost" aria-label={"Remind " + r.name} inset="compact" tone="brand" onClick={() => run("remind", r.id)} disabled={action.isPending} data-testid={`button-remind-${r.id}`}>{pending("remind", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Bell className="h-3.5 w-3.5" />}<span className="ml-1.5">Remind</span></Button>
+                    <Button size="sm" variant="ghost" aria-label={"New link for " + r.name} inset="compact" tone="brand" onClick={() => run("link", r.id, r.name)} disabled={action.isPending} data-testid={`button-link-${r.id}`}>{pending("link", r.id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}<span className="ml-1.5">New link</span></Button>
                   </div>
                 )}
               </li>

@@ -127,7 +127,7 @@
 .pdoc-choice[aria-checked=true], .pdoc-no-plan[aria-checked=true] { color: var(--accent); border-color: var(--accent); }
 
 /* Pricing and schedules */
-.pdoc.pdoc .pdoc-table { width: 100%; border-collapse: collapse; text-align: left; font-size: clamp(14px, 1.8cqi, 17px); font-variant-numeric: tabular-nums; }
+.pdoc.pdoc .pdoc-table { text-align: left; font-size: clamp(14px, 1.8cqi, 17px); font-variant-numeric: tabular-nums; }
 .pdoc.pdoc .pdoc-table :is(td,th) { border-bottom: 1px solid var(--rule); padding: 13px 0; line-height: 1.45; }
 .pdoc.pdoc .pdoc-table th { text-align: left; font-weight: 400; }
 .pdoc.pdoc .pdoc-table :is(.r,:last-child:is(td,th)) { text-align: right; white-space: nowrap; }
@@ -184,7 +184,6 @@
 .proposal-page { min-height: 100svh; background: #fdfcf9; color-scheme: light; }
 .proposal-reader { display: flow-root; color: #242320; font-family: 'DM Sans', system-ui, sans-serif; }
 .proposal-toolbar { display: flex; align-items: center; gap: 15px; margin-right: auto; }
-.proposal-toolbar button { font-size: 14px; min-height: 44px; }
 .proposal-toolbar [data-testid=badge-proposal-state] { color: #e0ded9; background: none; padding-inline: 0; border: none; font-weight: 400; }
 .proposal-reader > :is(#accept,[data-testid=card-accepted],[data-testid=card-superseded]) { margin: 24px auto; max-width: 760px; }
 /* Keep focused choices above the floating total, including on phones with a safe area. */
@@ -226,7 +225,6 @@
 }
 @media (max-width: 440px) {
   .proposal-toolbar { gap: 8px; }
-  .proposal-toolbar button { font-size: 13px; }
   .proposal-toolbar [data-testid=badge-proposal-state] { font-size: 11px; }
 }
 @media (max-width: 370px) {

@@ -11,13 +11,17 @@ const PopoverTrigger = PopoverPrimitive.Trigger;
 
 const PopoverAnchor = PopoverPrimitive.Anchor;
 
+// Self-padded content (e.g. a calendar), compact action lists and forms.
+const popoverInset = { none: 'p-0', compact: 'p-2', form: 'p-3' } as const;
+
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> & {
     /** Keep the popup in its own editing group when that group manages focus. */
     portalled?: boolean;
+    inset?: keyof typeof popoverInset;
   }
->(({ portalled = true, className, align = 'center', sideOffset = 4, children, style, ...props }, ref) => {
+>(({ portalled = true, inset, className, align = 'center', sideOffset = 4, children, style, ...props }, ref) => {
   const layers = useOverlayLayers();
   const Wrapper = portalled ? PopoverPrimitive.Portal : React.Fragment;
   return (
@@ -32,6 +36,7 @@ const PopoverContent = React.forwardRef<
           'z-50 w-72 p-4 text-[14px] pt-motion-pair pt-motion-menu [--pt-origin:var(--radix-popover-content-transform-origin)]',
           menuSurfaceClass,
           layers.menu,
+          inset && popoverInset[inset],
           className,
         )}
         style={{ ...motionStyle('menu'), ...style }}

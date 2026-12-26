@@ -119,7 +119,6 @@
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
-  line-height: 18px;
 }
 .fl-root .project-identity .muted {
   font-weight: 400;

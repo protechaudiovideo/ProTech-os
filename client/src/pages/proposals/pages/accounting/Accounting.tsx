@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -185,7 +186,7 @@ function SetupGuide({ status }: { status: QboStatus }) {
 function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['rows'] }) {
   if (entity === 'Customer') {
     return (
-      <Table layout="directory" phoneCards className="qbo-preview">
+      <Table layout="directory" density="compact" phoneCards className="qbo-preview">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -219,7 +220,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
   }
   if (entity === 'Item') {
     return (
-      <Table layout="directory" phoneCards className="qbo-preview">
+      <Table layout="directory" density="compact" phoneCards className="qbo-preview">
         <thead>
           <tr>
             <th scope="col">Name</th>
@@ -247,7 +248,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
     );
   }
   return (
-    <Table layout="directory" phoneCards className="qbo-preview">
+    <Table layout="directory" density="compact" phoneCards className="qbo-preview">
       <thead>
         <tr>
           <th scope="col">Invoice</th>
@@ -472,7 +473,7 @@ export default function Accounting() {
             )}
             {conn?.attention && <Banner kind="warn" title="Needs attention">{ATTENTION_TEXT[conn.attention]}</Banner>}
             {connectError && <Banner kind="danger">{connectError}</Banner>}
-            {!s.configured && <details><summary className="field-label" style={{cursor:"pointer",paddingBlock:12}}>Administrator setup</summary><SetupGuide status={s} /></details>}
+            {!s.configured && <details><DisclosureSummary density="row" className="field-label">Administrator setup</DisclosureSummary><SetupGuide status={s} /></details>}
             {s.configured && !conn && (
               <p className="small">
                 Connect one QuickBooks Online sandbox company. You’ll sign in at Intuit and approve access, then return here. The authorization link expires after 10 minutes and works only in this browser.
@@ -504,7 +505,7 @@ export default function Accounting() {
             What this connection can do
           </h2>
           <p className="small">{s.scopeDisclosure}</p>
-          <details><summary style={{cursor:"pointer",paddingBlock:8}}>Permissions and connection details</summary>
+          <details><DisclosureSummary>Permissions and connection details</DisclosureSummary>
           <ul className="qbo-list">
             <li>Reads: company name, Customers, Items and Invoices (previews only).</li>
             <li>Does not create, edit or delete QuickBooks records.</li>

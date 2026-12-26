@@ -14,22 +14,12 @@
 .fl-root .cns-name { min-width: 0; overflow-wrap: anywhere; }
 .fl-root .cns-price { white-space: nowrap; }
 .fl-root .cns-summary { border-bottom: 1px dashed var(--fl-line, #e4e1da); }
-.fl-root .cns-runs summary { cursor: pointer; }
 .fl-root .cns-runs ul { list-style: none; margin: 8px 0 0; padding: 0; }
 
 @media (max-width: 860px) {
   .fl-root .cns-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* The list becomes stacked rows on a phone. */
-@media (max-width: 640px) {
-  .fl-root .cns-table thead { display: none; }
-  .fl-root .cns-table, .fl-root .cns-table tbody, .fl-root .cns-table tr, .fl-root .cns-table td { display: block; width: 100%; }
-  .fl-root .cns-table tr { padding: 10px 12px; border-bottom: 1px solid var(--fl-line, #e4e1da); }
-  .fl-root .cns-table td { padding: 2px 0; border: 0; }
-  .fl-root .cns-table td[data-label]::before { content: attr(data-label) ': '; color: var(--fl-muted, #6b6760); font-size: 12px; }
-  .fl-root .cns-reason { max-width: none; }
-}
 
 /* The transcript, turn by turn (speaker and time above each turn). */
 .fl-root .cns-segments { list-style: none; margin: 0; padding: 4px 18px 14px; max-height: 78dvh; overflow-y: auto; }
@@ -45,7 +35,6 @@
 }
 
 .fl-root .cns-preferences { overflow-wrap: anywhere; }
-.fl-root .cns-preferences summary { cursor: pointer; font-size: var(--fl-text-s); }
 .fl-root .cns-preferences > .stack { padding-top: 12px; }
 .fl-root .cns-preferences .row { flex-wrap: wrap; }
-.fl-root .cns-preferences [data-clear-control] { white-space: normal; height: auto; }
+.fl-root .cns-preferences [data-clear-control] { white-space: normal; }

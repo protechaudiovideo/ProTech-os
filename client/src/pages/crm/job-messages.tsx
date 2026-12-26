@@ -61,7 +61,7 @@ function DraftDialog({ data, path, close, saved }: { data:Messages; path:string;
     } catch(err) { setError(errorText(err)); } finally { setBusy(false); }
   }
   return <Dialog open onOpenChange={v => !v && !busy && close()}>
-    <DialogContent className="max-h-[90svh] overflow-y-auto" onInteractOutside={e=>e.preventDefault()}>
+    <DialogContent viewport="small" className="overflow-y-auto" onInteractOutside={e=>e.preventDefault()}>
       <DialogHeader>
         <DialogTitle>Draft a project email</DialogTitle>
         <DialogDescription>Check the contact, scope and next step. An administrator reviews delivery separately.</DialogDescription>
@@ -143,7 +143,7 @@ export function CommsCard({jobId}:{jobId:string}) {
           <p className="text-[13px] text-muted-foreground">{c.recipient ?? 'Check recipient'}{open(c) && !c.kindOn && ' · Off in settings'}</p>
           {(c.reason || c.detail) && <p className="mt-1 text-[13px] text-muted-foreground">{c.reason || c.detail}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button className="px-0" variant="ghost" disabled={busy} onClick={()=>{setInspecting(c);setProblem('');}}>
+            <Button inset="flush" variant="ghost" disabled={busy} onClick={()=>{setInspecting(c);setProblem('');}}>
               {open(c) ? 'Review message' : 'View message'}
             </Button>
             {open(c) && <Button variant="ghost" disabled={busy} onClick={()=>void action(c.id+'/skip')} data-testid={'button-skip-comm-'+c.kind}>Skip</Button>}
@@ -153,7 +153,7 @@ export function CommsCard({jobId}:{jobId:string}) {
         {problem && !row && <p role="alert" className="text-destructive">{problem}</p>}
         {writing && <DraftDialog data={data} path={path} close={()=>setWriting(false)} saved={updated}/>}
         {row && <Dialog open onOpenChange={v=>{if (!v && !busy) {setInspecting(null);setProblem('');}}}>
-          <DialogContent className="max-h-[90svh] overflow-y-auto [overflow-wrap:anywhere]">
+          <DialogContent viewport="small" className="overflow-y-auto [overflow-wrap:anywhere]">
             <DialogHeader><DialogTitle>{row.label}</DialogTitle>
               <DialogDescription>{label(row)} · {when(row.dueAt)}</DialogDescription></DialogHeader>
             <div className="space-y-1 text-sm">

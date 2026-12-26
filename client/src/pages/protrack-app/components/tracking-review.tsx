@@ -69,7 +69,7 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
           ) : <p className="text-xs text-muted-foreground">{reasons[item.reason]}</p>}
         </div>
         {/^[a-f0-9]+$/i.test(item.messageId) && (
-          <Button asChild variant="ghost" tone="brand" className="shrink-0 gap-1 px-1">
+          <Button asChild variant="ghost" tone="brand" inset="tight" className="shrink-0 gap-1">
             <a href={`https://mail.google.com/mail/u/0/#all/${item.messageId}`} target="_blank" rel="noopener noreferrer"
               aria-label={`Open ${label} in Gmail in a new tab`}>
               Gmail <ExternalLink aria-hidden="true" />

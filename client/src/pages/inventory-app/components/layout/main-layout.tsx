@@ -145,6 +145,7 @@ function InventoryLayout({ children }: MainLayoutProps) {
           hidden: location === "/settings" || user?.role !== "admin", testId: "action-export-inventory", onSelect: exportCSV },
       ]} />
       {!isEditModalOpen && <PageTools
+        searchWidth={location === "/" ? "wide" : undefined}
         search={!selectMode && (inFolder || location === "/") && <div className="min-w-0 flex-1" ref={setFolderSlot} />}
         action={actions}
       />}

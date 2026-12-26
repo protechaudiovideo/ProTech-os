@@ -61,7 +61,7 @@ export default function HomePage() {
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <LoadError label="racks" error={error} retry={() => void refetch()} />}
       {empty && (
-        <Card className="border-line shadow-card"><CardContent className="py-8 text-center text-small text-ink-muted">
+        <Card><CardContent className="py-8 text-center text-small text-ink-muted">
           {query ? 'No racks match.' : canEdit ? 'No racks yet. Tap “New rack” and pick the job.' : 'No racks yet.'}
         </CardContent></Card>
       )}

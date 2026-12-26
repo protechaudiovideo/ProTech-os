@@ -14,8 +14,6 @@ import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { rowLink } from '../clean-kit';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -191,7 +189,7 @@ function CustomerDialog({ open, onOpenChange, onSaved, existing }: { open: boole
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg" onOpenAutoFocus={event => {
+      <DialogContent viewport="dynamic" className="overflow-y-auto sm:max-w-lg" onOpenAutoFocus={event => {
         if (!window.matchMedia('(max-width: 767px)').matches) return;
         const title = (event.target as HTMLElement).querySelector<HTMLElement>('[data-client-heading]');
         if (title) { event.preventDefault(); title.focus(); }
@@ -318,7 +316,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                 {data.leads.map((l) => {
                   const next = l.followUps?.find((f) => !f.doneAt);
                   return (
-                    <Button surface="row" type="button" key={l.id} onClick={() => setLead(l)} className={cn(rowLink, 'px-4 py-2.5')} data-testid={`lead-${l.id}`}>
+                    <Button surface="directory-row" type="button" key={l.id} onClick={() => setLead(l)} className="justify-between" data-testid={`lead-${l.id}`}>
                       <span className="min-w-0">
                         <span className="block break-words text-[15px] font-medium leading-[22px]">{l.title}</span>
                         <span className="block text-small text-ink-muted">{stageLabel(l.stage)}{l.ownerName ? ` · ${l.ownerName}` : ''}{next ? ` · follow up ${day(next.dueOn)}` : ''}</span>
@@ -548,7 +546,7 @@ function Timeline({ customerId, callsOnly = false }: { customerId: string; calls
           {canEdit(level) && <Button size="sm" variant="outline" aria-expanded={addingNote} data-testid="button-compose-note" onClick={() => setAddingNote(v => !v)}>{addingNote ? 'Close' : 'Add note'}</Button>}
         </div>}
       {canEdit(level) && addingNote && (
-        <Card density="compact" className="mb-3 h-fit">
+        <Card density="compact" className="mb-3 self-start">
           <CardHeader className="pb-3"><CardTitle>Add to the timeline</CardTitle></CardHeader>
           <CardContent>
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>

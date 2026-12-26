@@ -1,3 +1,4 @@
+import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
@@ -47,6 +48,9 @@ function fileTypeLabel(mimeType: string, fileName: string) {
 }
 
 export function ProjectDocuments({ projectId }: { projectId: string }) {
+  const phone = useIsPhone();
+  // Phone rows have captions. Only desktop controls are icon-only squares.
+  const action = phone ? { surface: "caption" as const } : { variant: "ghost" as const, size: "lg" as const, iconOnly: "always" as const };
   const { user } = useAuth();
   const { toast } = useToast();
   const { features, isLoading: featureSettingsLoading, isError: featureSettingsError } = useFeatureSettings();
@@ -167,18 +171,18 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
       </Button>
 
       <Dialog open={documentsOpen} onOpenChange={setDocumentsOpen}>
-        <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto p-0">
+        <DialogContent viewport="dynamic" inset="none" className="w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto">
           <DialogHeader className="sr-only">
             <DialogTitle>Project documents</DialogTitle>
             <DialogDescription>View and manage files attached to this project.</DialogDescription>
           </DialogHeader>
-          <Card className="overflow-hidden border-0 shadow-none" data-testid="section-project-documents">
+          <Card variant="quiet" className="overflow-hidden" data-testid="section-project-documents">
       <CardHeader className="border-b bg-muted/20 px-4 py-4 pr-12 md:pl-5 md:pr-14">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <FileText className="h-4 w-4 text-primary" /> Documents
-              <Badge variant="secondary" className="font-normal">{documents.length}</Badge>
+              <Badge variant="secondary">{documents.length}</Badge>
             </CardTitle>
             <p className="mt-1 text-xs text-muted-foreground">Project files available to the crew on site</p>
             {!featureSettingsLoading && !featureSettingsError && !projectDocumentsEnabled && (
@@ -190,12 +194,12 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
           {canManage && (
             <div className="flex flex-wrap items-center gap-2">
               <Select value={category} onValueChange={(value) => setCategory(value as ProjectDocumentCategory)}>
-                <SelectTrigger className="h-9 w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
+                <SelectTrigger className="w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
                 <SelectContent>{PROJECT_DOCUMENT_CATEGORIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
               </Select>
               <Input ref={inputRef} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.rtf" onChange={chooseFiles} />
               <Button size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
-                <Upload className="mr-2 h-4 w-4" /> Add files
+                <Upload /> Add files
               </Button>
             </div>
           )}
@@ -210,9 +214,9 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
             </div>
             <div className="flex flex-wrap gap-1.5">
               {selectedFiles.map((file, index) => (
-                <Badge key={`${file.name}-${index}`} variant="outline" className="max-w-full gap-1 pr-1 font-normal">
+                <Badge key={`${file.name}-${index}`} variant="outline" className="max-w-full gap-1">
                   <span className="max-w-[190px] truncate">{file.name}</span>
-                  <Button surface="remove" type="button" className="rounded-sm p-0.5 hover:bg-muted" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}><X className="h-3 w-3" /></Button>
+                  <Button surface="remove" type="button" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}><X className="size-icon" /></Button>
                 </Badge>
               ))}
             </div>
@@ -241,10 +245,10 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
               return <div key={document.id} className="group flex flex-wrap items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/30" data-testid={`document-row-${document.id}`}>
                 <div className="mt-0.5 flex shrink-0 self-start text-primary"><Icon className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{document.fileName}</p><p className="truncate text-xs text-muted-foreground"><span className="font-medium text-foreground/70">{fileTypeLabel(document.mimeType, document.fileName)}</span> · {formatSize(document.fileSize)} · {document.uploadedByName || "Team"} · {document.createdAt ? new Date(document.createdAt).toLocaleDateString() : "Recently"}</p></div>
-                <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:flex-wrap max-md:[&>*]:h-11 max-md:[&>*]:w-auto max-md:[&>*]:px-2 md:[&>*]:size-10">
-                  {document.mimeType === "application/pdf" && <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden text-xs">Preview</span></Button>}
-                  <Button variant="ghost" size="sm" iconOnly="always" asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden text-xs">Download</span></a></Button>
-                  {canManage && <Button variant="ghost" size="sm" iconOnly="always" tone="destructive" className="max-md:ml-auto hover:text-destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="h-4 w-4" /><span className="md:hidden text-xs">Delete</span></Button>}
+                <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:[&>*]:flex-1">
+                  {document.mimeType === "application/pdf" && <Button {...action} aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden">Preview</span></Button>}
+                  <Button {...action} asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden">Download</span></a></Button>
+                  {canManage && <Button {...action} tone="destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="size-icon text-danger" /><span className="md:hidden text-danger">Delete</span></Button>}
                 </div>
               </div>;
             })}</div>
@@ -254,7 +258,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this document?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.fileName} will be permanently removed from this project.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)} disabled={deleteMutation.isPending}>{deleteMutation.isPending ? "Deleting…" : "Delete document"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
       <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent className="flex h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden p-0">
+        <DialogContent inset="none" className="flex h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden">
           <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-3 pr-12">
             <div className="min-w-0">
               <DialogTitle className="truncate text-sm font-medium">{preview?.fileName}</DialogTitle>

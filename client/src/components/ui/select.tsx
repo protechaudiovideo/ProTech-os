@@ -19,19 +19,26 @@ const SelectValue = SelectPrimitive.Value;
 
 const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
-  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
->(({ className, children, ...props }, ref) => {
+  React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger> & {
+    density?: 'standard' | 'compact';
+    inset?: 'compact' | 'responsive';
+  }
+>(({ className, children, density, inset, ...props }, ref) => {
   const tabIndex = useDialogTabIndex(props.asChild);
   return (
     <SelectPrimitive.Trigger
       ref={ref}
       tabIndex={tabIndex}
       data-kit-select=""
+      data-select-inset={inset}
       data-clear-control="select"
       className={cn(
         // Design system: exactly the inputs' field (kit-styles fieldClass), with the chevron at the right.
         fieldClass,
         'flex h-control-standard min-w-0 w-full items-center justify-between gap-2 whitespace-nowrap pl-3 pr-2.5 py-1 text-left data-[placeholder]:text-muted-foreground data-[state=open]:border-foreground/60 [&>span]:min-w-0 [&>span]:truncate [&>svg]:size-icon',
+        density === 'compact' && 'h-control-compact',
+        inset === 'compact' && 'gap-1 px-2',
+        inset === 'responsive' && '@max-[22rem]:px-2', // design-exception: Two icon pickers share the existing narrow form container.
         className,
       )}
       {...props}

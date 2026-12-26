@@ -1,3 +1,4 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { ProductLesson } from '@shared/engineering';
@@ -19,7 +20,7 @@ export function EquipmentIntelligence({ productId }: { productId: string }) {
   if (!allowed) return null;
   return (
     <details className="eng-source" onToggle={e => setOpen(e.currentTarget.open)}>
-      <summary>Equipment intelligence</summary>
+      <DisclosureSummary density="row">Equipment intelligence</DisclosureSummary>
       {open && (q.isPending ? <Loading rows={1} /> : q.isError ?
         <ErrorState error={q.error} onRetry={() => void q.refetch()} /> :
         !q.data.lessons.length ? <p className="small muted">No engineering findings saved for this product yet.</p> :
@@ -31,7 +32,7 @@ export function EquipmentIntelligence({ productId }: { productId: string }) {
               <p className="small">{lesson.configuration}</p>
               <p className="small">{lesson.detail}</p>
               {!!lesson.evidence.length && <details className="eng-source">
-                <summary>Evidence ({lesson.evidence.length})</summary>
+                <DisclosureSummary density="row">Evidence ({lesson.evidence.length})</DisclosureSummary>
                 <EvidenceList items={lesson.evidence} />
               </details>}
             </li>

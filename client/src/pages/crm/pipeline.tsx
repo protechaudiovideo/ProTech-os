@@ -163,7 +163,7 @@ function PipelineBoard() {
                           <span className="block truncate text-xs text-ink-muted">{l.customerName ?? '—'}</span>
                         </Button>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                          {other && <Badge variant="secondary" className="font-normal">{stageLabel(l.stage)}</Badge>}
+                          {other && <Badge variant="secondary">{stageLabel(l.stage)}</Badge>}
                           {meta && <span>{meta}</span>}
                           {l.nextFollowUp && (
                             <span className={cn('flex items-center gap-1', late && 'font-medium text-destructive', isToday && 'font-medium text-foreground')}>
@@ -256,7 +256,7 @@ export function NewLeadDialog({ open, onOpenChange, onSaved, customer }: { open:
 
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent viewport="small" className="overflow-y-auto sm:max-w-lg">
         <form onSubmit={submit}>
           <DialogHeader>
             <DialogTitle>New lead{customer ? ` for ${customer.displayName}` : ''}</DialogTitle>
@@ -387,7 +387,7 @@ export function LeadDialog({ lead, onClose }: { lead: Lead; onClose: () => void 
 
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
+      <DialogContent viewport="small" className="overflow-y-auto sm:max-w-lg">
         <DialogHeader className="[overflow-wrap:anywhere]">
           <DialogTitle>{lead.title}</DialogTitle>
           <DialogDescription>

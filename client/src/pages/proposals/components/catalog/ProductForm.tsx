@@ -9,6 +9,7 @@ import { centsToInput, parseUsdToCents } from '@shared/proposals/money';
 import type { Product, ProductInput } from '@shared/proposals/schemas';
 import { errorMessage, ApiError } from '../../lib/api';
 import { useCommand } from '../../lib/workspace';
+import { Button as KitButton } from '@/components/ui/button';
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
 import { CatalogManuals } from './CatalogManuals';
 import { EquipmentIntelligence } from '../../pages/engineering/EquipmentIntelligence';
@@ -301,7 +302,7 @@ export function ProductForm({
         {product && <CatalogManuals product={product} />}
         {product && <EquipmentIntelligence key={product.id} productId={product.id} />}
         {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}
-        <button type="submit" hidden />
+        <KitButton type="submit" hidden className="hidden" />
       </form>
     </Dialog>
     {product && <ConfirmDialog

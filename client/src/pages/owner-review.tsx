@@ -187,7 +187,7 @@ export function ReviewOperations() {
           Owner review
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[88dvh] max-w-lg overflow-y-auto">
+      <DialogContent viewport="compact">
         <DialogHeader>
           <DialogTitle>Owner review</DialogTitle>
           <DialogDescription>

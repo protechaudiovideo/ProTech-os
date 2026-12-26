@@ -236,7 +236,7 @@ function ReviewList({ change }: { change: boolean }) {
             <p className="text-xs text-muted-foreground">{r.waitingFor}</p>
             <div className="flex flex-wrap gap-2">
               {(r.candidates ?? []).map((c) => (
-                <Button key={c.qboId} variant="outline" className="h-auto flex-col items-start whitespace-normal py-1.5 text-left" disabled={!change}
+                <Button key={c.qboId} variant="outline" className="flex-col items-start whitespace-normal text-left" disabled={!change}
                   onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} data-testid={`button-pick-${c.qboId}`}>
                   <span className="font-medium">{c.name}</span>
                   <span className="text-xs text-muted-foreground">{[c.email, c.phone, c.why].filter(Boolean).join(' · ')}</span>
@@ -266,7 +266,7 @@ function SyncLog({ change }: { change: boolean }) {
         }}>
           <TabsList aria-label="Show" className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto max-sm:flex max-sm:w-full">
             {FILTERS.map(([k, label]) => (
-              <TabsTrigger key={k} value={k} className="min-h-7 shrink-0 px-2.5 max-sm:grow max-sm:px-1" data-testid={`filter-${k}`}>
+              <TabsTrigger key={k} value={k} density="compact" className="shrink-0 max-sm:grow" data-testid={`filter-${k}`}>
                 {label}
               </TabsTrigger>
             ))}
@@ -314,7 +314,7 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
       {(r.qboUrl || (change && (r.status === 'failed' || r.status === 'waiting'))) && (
         <div className="mt-1.5 flex flex-wrap items-center gap-2">
           {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
-          {change && (r.status === 'failed' || r.status === 'waiting') && <Button variant="outline" className="h-10" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
+          {change && (r.status === 'failed' || r.status === 'waiting') && <Button variant="outline" size="lg" inset="standard" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
         </div>
       )}
     </li>

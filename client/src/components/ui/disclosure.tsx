@@ -3,18 +3,23 @@ import { ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 type DisclosureSummaryProps = ComponentPropsWithoutRef<'summary'> & {
+  /** Inline follows the surrounding type. Row is for standalone entries in a list. */
+  density?: 'standard' | 'inline' | 'row';
   contentClassName?: string;
   secondary?: ReactNode;
 };
 
 /** Use as the first child of <details>. The native element owns focus, activation
  *  and expanded state. Only the immediate parent controls this indicator. */
-export function DisclosureSummary({ children, className, contentClassName, secondary, ...props }: DisclosureSummaryProps) {
+export function DisclosureSummary({ children, className, contentClassName, secondary, density = 'standard', ...props }: DisclosureSummaryProps) {
   return (
     <summary
       data-slot="disclosure-summary"
       className={cn(
-        'flex min-w-0 cursor-pointer list-none flex-col justify-center gap-0.5 rounded-md py-1.5 text-sm font-medium leading-5 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden',
+        'flex min-w-0 cursor-pointer list-none flex-col justify-center gap-0.5 rounded-md [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-brand [&::-webkit-details-marker]:hidden',
+        density !== 'inline' && 'text-sm font-medium leading-5',
+        density === 'standard' && 'py-1.5',
+        density === 'row' && 'min-h-control-row py-2.5',
         className,
       )}
       {...props}

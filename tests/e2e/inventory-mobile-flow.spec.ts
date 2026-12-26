@@ -108,8 +108,11 @@ test('the shared dock tracks the visual viewport and clears the keyboard on dism
   await page.evaluate(() => {
     document.documentElement.style.setProperty('--vv-height', 'calc(100dvh - 300px)');
   });
-  await expect.poll(() => gap(page)).toBe(314);
+  // The floating dock sits 8px above an open keyboard, 14px at rest.
+  await expect.poll(() => gap(page)).toBe(300 + 8);
   await field.blur();
+  // WebKit can report the old visual viewport briefly after blur.
+  await expect.poll(() => gap(page)).toBe(14);
   await page.evaluate(() => document.documentElement.style.removeProperty('--vv-height'));
   await expect.poll(() => gap(page)).toBe(14);
 });

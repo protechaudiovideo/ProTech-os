@@ -24,11 +24,6 @@
   font-family: var(--app-font-heading);
   font-weight: 600;
 }
-.fl-root .page-head h1 {
-  font-size: 1.5rem;
-  letter-spacing: -0.015em;
-  line-height: 1.25;
-}
 .fl-root .eyebrow,
 .fl-root .stat-label,
 .fl-root .catalog-kicker {
@@ -41,17 +36,10 @@
 }
 
 
-/* Preserve the large drag handle and row-link targets without resizing shared controls. */
+/* Preserve the large drag handle without resizing shared controls. */
 @media (pointer: coarse) {
   .fl-root.fl-root .le-handle {
     min-width: 40px;
-  }
-  .fl-root.fl-root .table a.rowlink,
-  .fl-root.fl-root .table td > a:first-child {
-    display: inline-flex;
-    align-items: center;
-    column-gap: 0.3em;
-    min-height: 40px;
   }
 }
 @media (max-width: 767px) {

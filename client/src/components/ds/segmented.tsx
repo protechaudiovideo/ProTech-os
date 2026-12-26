@@ -10,6 +10,8 @@ export interface SegmentedOption<T extends string = string> {
   ariaLabel?: string;
   count?: number;
   disabled?: boolean;
+  /** Explicit focus stops for button groups in WebKit dialogs. */
+  tabIndex?: number;
   testId?: string;
 }
 
@@ -20,8 +22,8 @@ export interface SegmentedProps<T extends string = string> {
   'aria-label': string;
   /** Full width on phones (default); false keeps the natural label widths. */
   fill?: boolean;
-  /** Compact for dense filters, icon for a pair of view controls. */
-  size?: 'default' | 'compact' | 'icon';
+  /** Counted filters stack totals under their labels on phones. Icon sizes for view switches, including dense folder toolbars. */
+  size?: 'default' | 'compact' | 'counted' | 'icon' | 'icon-compact';
   className?: string;
   testId?: string;
 }
@@ -43,7 +45,8 @@ export function Segmented<T extends string = string>({
       aria-label={rest['aria-label']}
       className={cn(
         'relative isolate inline-flex max-w-full overflow-x-auto no-scrollbar', choiceTrack,
-        fill && 'max-md:flex max-md:w-full', className,
+        fill && 'max-md:flex max-md:w-full',
+        size === 'counted' && 'min-w-0 flex-wrap overflow-visible', className,
       )}
       data-testid={testId}
       data-slot="segmented"
@@ -56,16 +59,19 @@ export function Segmented<T extends string = string>({
             type="button"
             aria-pressed={on}
             aria-label={o.ariaLabel}
-            title={size === 'icon' ? o.ariaLabel : undefined}
+            title={size === 'icon' || size === 'icon-compact' ? o.ariaLabel : undefined}
             disabled={o.disabled}
+            tabIndex={o.tabIndex}
             onClick={() => onChange(o.value)}
             data-testid={o.testId}
             className={cn(
               'relative inline-flex min-h-8 items-center justify-center py-0', choiceLabel,
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50',
-              size === 'icon' ? 'size-10 shrink-0 sm:size-8' : 'flex-auto',
+              size === 'icon' ? 'size-10 shrink-0 sm:size-8' :
+                size === 'icon-compact' ? 'size-control-standard shrink-0 sm:size-7 sm:min-h-7' : 'flex-auto',
               size === 'default' && 'px-2.5 max-[360px]:px-1.5',
               size === 'compact' && 'px-2 max-[360px]:px-1',
+              size === 'counted' && 'px-0.5 max-sm:min-h-control-standard sm:px-2',
               on ? 'text-ink' : 'text-ink-muted hover:text-ink',
             )}
           >
@@ -74,9 +80,12 @@ export function Segmented<T extends string = string>({
               data-glass-highlight={on ? '' : undefined}
               className={cn('pointer-events-none absolute inset-0 rounded-[inherit]', choiceMarker, !on && 'invisible')}
             />
-            <span className="relative z-20 inline-flex items-center justify-center gap-1.5 [&>svg]:size-4 [&>svg]:shrink-0">
+            <span className={cn(
+              'relative z-20 inline-flex items-center justify-center gap-1.5 [&>svg]:size-4 [&>svg]:shrink-0',
+              size === 'counted' && 'max-sm:flex-col max-sm:gap-0 max-sm:leading-4',
+            )}>
               {o.label}
-              {o.count != null && <span className="tabular-nums">{o.count}</span>}
+              {o.count != null && <span className={cn('tabular-nums', size === 'counted' && 'text-label leading-3.5')}>{o.count}</span>}
             </span>
           </button>
         );

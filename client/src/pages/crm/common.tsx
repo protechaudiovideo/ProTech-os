@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
 import { ModuleTabs, TabStripNav, type ModuleTab } from '@/components/page-chrome';
-import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { actionSurfaceClass } from '@/components/ui/action-surface';
+import { choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { cn } from '@/lib/utils';
 
@@ -146,8 +147,7 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
   }, [current, phone, track, visible.length]);
   const rest = phone ? visible.slice(2) : [];
   const active = rest.find(t => t.key === current);
-  const control = cn(choiceLabel, 'relative inline-flex min-h-8 items-center justify-center gap-1 px-1.5 text-ink-muted hover:text-ink aria-[current=page]:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-    phone ? 'min-w-0 whitespace-normal px-1' : 'flex-auto');
+  const layout = phone ? 'min-w-0 whitespace-normal' : 'flex-auto';
   const marker = (selected: boolean) => (
     <span aria-hidden data-glass-highlight={selected ? '' : undefined}
       className={cn('pointer-events-none absolute inset-0 rounded-[inherit]', choiceMarker, !selected && 'invisible')} />
@@ -162,18 +162,18 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
       <div ref={setTrack} className={cn('relative isolate', choiceTrack,
         !phone ? 'flex w-max min-w-full' : rest.length ? 'grid grid-cols-3' : 'grid grid-flow-col auto-cols-fr')}>
         {(phone ? visible.slice(0, 2) : visible).map((t, index) => (
-          <button key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
-            className={cn(control, !!rest.length && 'z-10 row-start-1 self-start', !!rest.length && (index === 0 ? 'col-start-1' : 'col-start-2'))}
+          <Button surface="section-tab" key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
+            className={cn(layout, !!rest.length && 'z-10 row-start-1 self-start', !!rest.length && (index === 0 ? 'col-start-1' : 'col-start-2'))}
             data-testid={prefix + t.key} onClick={() => choose(t.key)}>
             {marker(current === t.key)}
             {name(t)}
-          </button>
+          </Button>
         ))}
         {/* WebKit keeps the anonymous details content in one grid cell. Span
             the disclosure itself across the row and align just its trigger. */}
         {!!rest.length && (
           <details className="group col-span-full row-start-1 min-w-0">
-            <summary data-testid="crm-more-sections" className={cn(control, 'ml-auto flex w-1/3 cursor-pointer text-center [&::-webkit-details-marker]:hidden')}
+            <summary data-testid="crm-more-sections" className={cn(actionSurfaceClass('section-tab'), layout, 'ml-auto flex w-1/3 cursor-pointer text-center [&::-webkit-details-marker]:hidden')}
               aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
               {marker(!!active)}
               <span className="relative z-20">{active?.label ?? 'More'}</span>
@@ -182,7 +182,7 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
             <div className="grid grid-cols-2 gap-1 p-1">
               {rest.map(t => (
                 <Button key={t.key} type="button" variant={current === t.key ? 'outline' : 'ghost'}
-                  className="min-w-0 whitespace-normal px-1" aria-current={current === t.key ? 'page' : undefined}
+                  inset="tight" className="min-w-0 whitespace-normal" aria-current={current === t.key ? 'page' : undefined}
                   data-testid={prefix + t.key} onClick={event => {
                     const panel = event.currentTarget.closest('details');
                     if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }

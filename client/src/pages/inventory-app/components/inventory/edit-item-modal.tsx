@@ -219,7 +219,7 @@ export function EditItemModal({ open, onOpenChange, item }: EditItemModalProps) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
+      <DialogContent viewport="dynamic" className="sm:max-w-lg overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit Item</DialogTitle>
         </DialogHeader>

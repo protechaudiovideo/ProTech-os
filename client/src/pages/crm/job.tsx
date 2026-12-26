@@ -250,7 +250,7 @@ function FlagNeeded({ itemId, name }: { itemId: string; name: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <Button
-      type="button" size="sm" variant="link" disabled={busy} className="px-0" data-testid={`button-flag-needed-${itemId}`}
+      type="button" size="sm" variant="link" disabled={busy} inset="flush" data-testid={`button-flag-needed-${itemId}`}
       aria-label={`Flag ${name} as needed`}
       onClick={async () => {
         setBusy(true);
