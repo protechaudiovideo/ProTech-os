@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
+import { pullSchedule, splitPair } from './prewire-schedule';
 import { agreedWallHdmi, reconcileCommitments, terminatedDrop, withdrawnCommitment } from './prewire-commitments';
 import { installedSpeakerAnchor, inspectedSpeakerRuns } from './prewire-existing-speakers';
 import { matchesRouteRoom, reconcileSubwooferRows, routeRoom } from './prewire-locations';
@@ -1220,7 +1221,6 @@ export function verifyPrewire(
   requirements: WireRequirement[] = [],
 ): PrewireRoute[] {
   const result: PrewireRoute[] = [];
-  const cancelled = cancellations(transcript);
   const seen = new Map<string, Set<string>>();
   const covered = new Set<WireRequirement>();
   const named = new Map<PrewireRoute, string>();
@@ -1231,6 +1231,14 @@ export function verifyPrewire(
   const delegated = delegatedDrops(routes, safe, transcript, requirements);
   const tested = testedGroup(routes, requirements, safe, transcript);
   const independent = independentPulls(routes, requirements, safe, transcript);
+  const recorded = { raw: transcript, safe, requirements };
+  const scheduled = pullSchedule(routes, recorded);
+  const pairedVisit = routes.length === 1 && splitPair(routes[0], recorded);
+  // Cancelling a previously discussed third cable does not revoke the
+  // confirmed pair. Keep every other word for the usual withdrawal checks.
+  const cancelled = cancellations(pairedVisit
+    ? transcript.map(s => s.replace(/^(?:cancel|skip|omit) (?:the )?(?:third|3rd) (?:one|line|cable|wire)\b/i, ''))
+    : transcript);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -1340,11 +1348,13 @@ export function verifyPrewire(
       }
     }
     if (r.status === 'new' && /\b(?:one|1) (?:wire|cable|drop|run) each[:,]\s/i.test(q)) r.status = 'unknown';
-    if (valid && !revoked && independent.has(input)) {
+    if (valid && !revoked && (independent.has(input) || scheduled || pairedVisit)) {
       r.status = 'new';
       r.locations = input.locations;
       r.cablesPerLocation = input.cablesPerLocation;
-      r.path = '';
+      // A shared cable bundle is one destination. Distinct stations with
+      // individual first-pull budgets must never share the same trunk key.
+      if (!pairedVisit) r.path = '';
     } else if (valid && tested.has(input)) {
       r.status = 'reuse';
       r.locations = r.cablesPerLocation = 1;
@@ -1401,7 +1411,7 @@ export function verifyPrewire(
     )
       r.status = 'unknown';
     const context = [q, ...proof];
-    const pathConfirmed =
+    const pathConfirmed = pairedVisit ||
       shared.test(q) ||
       proof.some((s) => shared.test(s) && !reject(s) && /\b(?:path|pull|pulling|chase|conduit|route|riser)\b/i.test(s));
     if (
@@ -1423,14 +1433,14 @@ export function verifyPrewire(
       (['attic', 'basement'].includes(r.access) && context.some((s) => access.blocked.test(s)))
     )
       r.access = 'unknown';
-    if (
+    if (!pairedVisit &&
       r.transition &&
       !/\b(?:wall.*ceiling|ceiling.*wall|between floors|upstairs|downstairs|through the floor|floor to floor|riser)\b/i.test(
         q,
       )
     )
       r.transition = false;
-    if (r.status === 'new' && (bundle?.cuts || (valid && openingMinutes(input, transcript, ids)))) {
+    if (r.status === 'new' && (pairedVisit || bundle?.cuts || (valid && openingMinutes(input, transcript, ids)))) {
       r.cuts = true;
     } else if (
       r.cuts &&

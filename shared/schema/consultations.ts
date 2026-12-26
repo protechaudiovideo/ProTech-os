@@ -55,6 +55,8 @@ export interface DraftPlan {
   estimateTaxBps?:number;
   /** Calendar-only site window. Never contributes to billing or payroll. */
   schedulingReserveHours?: number;
+  /** Separate, server-verified price for an additional AP on retained wiring. Excluded from base work. */
+  laborOption?: { room:string; hours:number };
   title: string;
   summary: string;
   scope: string;

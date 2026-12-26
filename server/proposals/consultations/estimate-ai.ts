@@ -10,6 +10,8 @@ import {
   spokenMeasures,
   withdrawnPurchase,
 } from './installation-ownership';
+import { zoneOrder } from './installation-zone-order';
+import { namesProTurret } from './design-camera-family';
 import { addInstallationLinks, linkSkus } from './installation-links';
 import { fulfillsRequest } from './estimate-requests';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
@@ -872,7 +874,7 @@ async function verifyEstimate(
   }
   const alternatives = [...options];
   const designed = (!!draft.requirements?.length || plan.lines.some(audioSpeaker) || !!installations.length ||
-    (!!draft.requirements && !!routes.length) || hasCablePackRequest(opts.transcript)) && !correction;
+    (!!draft.requirements && !!routes.length) || transcript.some(namesProTurret) || hasCablePackRequest(opts.transcript)) && !correction;
   if (designed) {
     // Separate exact lookup from the specialty shortlist. Rank and spelling
     // cannot displace a standard part. Re-read eligibility and current pricing.
@@ -914,7 +916,9 @@ async function verifyEstimate(
         imageUrl: p.image,
       });
     }
-    if (!wiringOnly(transcript)) {
+    const zones = !wire && !correction && zoneOrder(plan, draft.requirements ?? [], installations, inventory,
+      new Map([...rows, ...current]), transcript, evidence, held);
+    if (!wire && !zones) {
       addClientInstallations(plan, installations.filter(i => !limits.prewire(i.room) &&
         !limits.declinedPart(i.room,current.get(i.productId) ?? {})),
         inventory.filter(p => originals.some(o => p.productId === o.id)), transcript, evidence);
@@ -924,7 +928,10 @@ async function verifyEstimate(
     const owned = plan.lines.filter(l => l.clientSupplied);
     const ownedProof = evidence.filter(e => owned.some(l => l.key === e.lineKey));
     plan.lines = plan.lines.filter(l => !l.clientSupplied);
-    compileDesign(plan, draft.requirements ?? [], inventory, opts.transcript, evidence, alternatives, origin, owned);
+    const needs = draft.requirements ?? [];
+    compileDesign(plan, zones ? needs.filter(r => r.role !== 'ceilingSpeaker') : needs,
+      inventory, opts.transcript, evidence, alternatives, origin, owned);
+    if (zones) zones();
     if (plan.lines.length + owned.length <= 100) {
       plan.lines.push(...owned);
       for (const l of owned) if (!plan.rooms.includes(l.room)) plan.rooms.push(l.room);

@@ -452,3 +452,26 @@ it('does not mistake the cable category for the number of runs', () => {
   expect(p.scope).toContain('Route Cat 6 cable');
   expect(p.openQuestions.join(' ')).not.toContain('Reconcile unpriced wiring');
 });
+
+describe('full rack assembly is separate from fitting components',()=>{
+  it.each(['Amplifier Rack Kit', 'Rack Battery Backup (2U)','Battery Backup for Rack','Rack Amplifier','1U Rack Digital Mixer','X2 Rack Encoder','Control 1 Rack Kit (1U)','Rack-mount receiver','Vertical Patch Panel Rack','Wall Rack Fan','Rack Vented Panel','Rack Screws','Rack Door','Shelf for 27U Rack'])(
+    'keeps only its own device time for %s',name=>{
+      const p=plan([part(name,1,.25)]);
+      estimateLabor(p,history,'');
+      expect(p.labor.filter(l=>l.key==='task-rack')).toEqual([]);
+      expect(p.lines[0].laborHoursPerUnit).toBe(.25);
+    });
+  it.each(['12U Equipment Rack','24U Floor Rack with Fans', '24U Wall Mount Rack','6U Open Wall Rack','Slide-out Rack','Wall Rack System'])(
+    'allows assembly of %s',name=>{
+      const p=plan([part(name,1,.25),part('Rack Battery Backup',1,.5)]);
+      estimateLabor(p,history,'');
+      expect(p.labor.filter(l=>l.key==='task-rack')).toMatchObject([{hours:1.75}]);
+    });
+  it('raises a pricing check on a mount with full assembly hours without deleting its allowance',()=>{
+    const p=plan([part('Amp Rack Mount',2,4)]);
+    estimateLabor(p,history,'');
+    expect(p.labor).toHaveLength(0);
+    expect(p.lines[0].laborHoursPerUnit).toBe(4);
+    expect(p.openQuestions.join(' ')).toContain('does not duplicate rack assembly');
+  });
+});

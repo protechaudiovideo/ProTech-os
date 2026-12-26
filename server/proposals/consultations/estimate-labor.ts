@@ -1,5 +1,6 @@
 // Local planning allowances in crew hours, never technician timecards or dollars.
 // The task floors are provisional estimates, not company-approved production rates.
+import {buildsRack} from './installation-rack';
 import {
   bulkWire,
   networkCable as cable,
@@ -503,14 +504,12 @@ export function estimateLabor(
     add(service.key, service.task, service.target, parts, service.credit, service.basis, { room: service.room });
   }
 
-  const racks = lines.filter(
-    (l) =>
-      /\bracks?\b/i.test(l.name) &&
-      !/\brack[ -]mount(?:ed|able)?\b/i.test(l.name) &&
-      !/\b(?:shelf|shelves|plate|hardware|screw|blank|panel|bar|rail|fan|mount kit|adapter|pdu|power|switch|patch|vent|cable|drawer|tray|strip)s?\b/i.test(
-        l.name,
-      ),
-  );
+  const racks = lines.filter(buildsRack);
+  for(const l of lines){
+    if(l.laborHoursPerUnit>=2 && /\brack[ -](?:kit|mount)(?!ed|able)\b/i.test(l.name) && !buildsRack(l))
+      ask('Confirm labor coverage for '+l.name+'. A mounting accessory carries '+l.laborHoursPerUnit+
+          ' hours per unit. Verify that it does not duplicate rack assembly.');
+  }
   const trim = lines.filter(
     (l) => !racks.includes(l) && /\b(?:lacing bars?|vented panels?|cable bars?)\b/i.test(l.name),
   );

@@ -52,12 +52,84 @@ it('merges aliases, gaps, adjacent and overlapping intervals with distinct concu
   const result = await jobCrewTime(db, jobId);
   expect(result).toMatchObject({
     linkedProjects: 2, archivedLinks: 1, sameWorkerOverlapHours: 1,
-    onSite: { valid: 7, outsideDates: 0, completedBreakMinutes: 30, sources: { clock: 4, manual: 2, admin_edit: 1 } },
+    conflicts: { entries: 0, personHours: 0 },
+    onSite: { valid: 7, auditEditedEntries: 1, outsideDates: 0, completedBreakMinutes: 30, sources: { clock: 4, manual: 2, admin_edit: 1 } },
     coverage: { hours: 6, one: 4, two: 1, threePlus: 1, personHours: 9.5 },
     clockOnly: { hours: 5, one: 3, two: 2, threePlus: 0, personHours: 7 },
     daily: [{ date: '2026-02-10', hours: 6, clockOnlyHours: 5 }],
   });
   expect(JSON.stringify(result)).not.toMatch(/private|address|salary|hourly|wage|cost|price|edited"/);
+});
+
+it('counts the union of overlapping outside activities per person without changing this job', async () => {
+  await db.insert(timeEntries).values([
+    shift('a', '08:00', '11:00'),
+    shift('a', '09:00', '10:00', { projectId: 'old' }),
+    shift('b', '08:00', '11:00'),
+    // The second and third conflicts for a overlap each other and the alias.
+    // The union for a is 08:00–08:15 and 08:30–10:00. Another hour belongs to b.
+    shift('a', '07:00', '08:15', { projectId: null, locationType: 'drive' }),
+    shift('a', '08:30', '09:30', { projectId: jobId }),
+    shift('a', '09:15', '10:00', { projectId: 'unlinked', locationType: 'consultation' }),
+    shift('b', '09:00', '10:00', { locationType: 'drive' }),
+    shift('c', '08:00', '11:00', { projectId: jobId }),
+  ]);
+  const result = await jobCrewTime(db, jobId);
+  expect(result).toMatchObject({
+    onSite: { valid: 3 },
+    coverage: { hours: 3, two: 3, personHours: 6 }, sameWorkerOverlapHours: 1,
+    conflicts: { entries: 3, personHours: 2.75 },
+  });
+  expect(result.daily).toHaveLength(1);
+  expect(JSON.stringify(result)).not.toMatch(/unlinked|private|09:15|09:30|user_id/);
+  expect(JSON.stringify(result)).not.toContain(jobId);
+});
+
+it('ignores adjacent, open, invalid and unrelated shifts and skips invalid site sources', async () => {
+  const elsewhere = { projectId: 'unlinked' };
+  await db.insert(timeEntries).values([
+    shift('a', '09:00', '13:00'),
+    shift('a', '08:00', '09:00', elsewhere), shift('a', '13:00', '14:00', elsewhere),
+    shift('a', '09:15', null, elsewhere), shift('a', '10:00', '09:30', elsewhere),
+    shift('a', '09:15', '10:15', { ...elsewhere, breakStartTime: at('09:30') }),
+    shift('a', '09:15', '10:15', { ...elsewhere, breakMinutes: 60 }),
+    shift('a', '10:15', '11:15', { ...elsewhere, breakMinutes: -5 }),
+    shift('a', '11:00', '11:00:08', elsewhere),
+    shift('a', '11:00', '2026-02-11T12:00', elsewhere),
+    shift('b', '10:00', '11:00', elsewhere),
+    shift('b', '10:00', '10:01', { breakMinutes: 2 }),
+  ]);
+  expect(await jobCrewTime(db, jobId)).toMatchObject({
+    coverage: { hours: 4 }, onSite: { valid: 1, invalid: 1 }, conflicts: { entries: 0, personHours: 0 },
+  });
+});
+
+it('retains a conflict when the overlap rounds to zero hours', async () => {
+  await db.insert(timeEntries).values([
+    shift('a', '08:00', '09:00:01'),
+    shift('a', '09:00', '09:10', { projectId: null, locationType: 'drive' }),
+  ]);
+  expect((await jobCrewTime(db, jobId)).conflicts).toEqual({ entries: 1, personHours: 0 });
+});
+
+it('counts audited edits independently of the latest source and never reports each edit as a separate entry', async () => {
+  await db.insert(timeEntries).values([
+    shift('a','08:00','09:00', { id:'reviewed' }),
+    shift('b','08:00','09:00', { id:'manual', isManual:true }),
+    shift('c','08:00','09:00', { id:'ordinary' }),
+  ]);
+  const audit = (timeEntryId:string, hour:number, role:string, action='updated') => ({
+    key: 'time-change-audit:' + hour, value: JSON.stringify({ event:{
+      timeEntryId, action, occurredAt:'2026-02-10T' + hour + ':00:00Z', actor:{ role },
+    } }),
+  });
+  await db.insert(appSettings).values([
+    audit('reviewed',11,'admin'), audit('reviewed',12,'technician'),
+    audit('manual',13,'technician'), audit('ordinary',14,'technician','created'),
+  ]);
+  const result = await jobCrewTime(db, jobId);
+  expect(result.onSite).toMatchObject({ auditEditedEntries:2, sources:{clock:2, manual:1, admin_edit:0} });
+  expect(result.clockOnly?.personHours).toBe(2);
 });
 
 it('counts gaps in evidence without charging breaks, open clocks, service calls or invalid records as installation', async () => {
@@ -150,6 +222,7 @@ it('requires the existing labor scopes and role in discovery, MCP and API withou
   await db.insert(timeEntries).values([
     shift('a', '08:00', '11:00', { breakMinutes: 30 }), shift('b', '08:00', '11:00'),
     shift('c', '11:00', '12:00', { locationType: 'service-call' }),
+    shift('a', '09:00', '10:12', { projectId: 'unlinked' }),
   ]);
   const previous = async () => (await office.post('/api/agent/tools/money_job_labor').send({ jobId }).expect(200)).body.result;
   const before = await previous();
@@ -157,7 +230,8 @@ it('requires the existing labor scopes and role in discovery, MCP and API withou
   const read = await rpc(granted, 'tools/call', { name, arguments: { jobId } });
   const result = JSON.parse(read.content[0].text);
   expect(result).toMatchObject({ jobId, coverage: { hours: 3, two: 3, personHours: 6 }, onSite: { completedBreakMinutes: 30 } });
-  expect(JSON.stringify(result)).not.toMatch(/private|wage|rate|budget|notes|bill|price|expense|cost|salary|address/i);
+  expect(result.conflicts).toEqual({ entries:1, personHours:1.2 });
+  expect(JSON.stringify(result)).not.toMatch(/unlinked|10:12|private|wage|rate|budget|notes|bill|price|expense|cost|salary|address/i);
   expect((await office.post(url).send({ jobId }).expect(200)).body.result).toEqual(result);
   expect(await previous()).toEqual(before);
   expect((await db.execute(sql`select 1 from core.job_budgets`)).rows).toEqual([]);

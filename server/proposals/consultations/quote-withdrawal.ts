@@ -63,5 +63,12 @@ export function quoteWithdrawalReason(transcript: string, operatorNotes?: string
       }
     }
   }
-  return withdrawn ? reason : null;
+  if (!withdrawn) return null;
+  // Only describe an advice visit after a full withdrawal. Advice alone
+  // cannot cancel a quote or waive a fee.
+  const dialogue = transcript.toLowerCase().replace(/[’‘]/g,"'").replace(/\s+/g,' ');
+  const advice = /\b(?:buyer|client|homeowner|owner|customer):[^:]{0,230}\b(?:only (?:wanted|needed|looking for) (?:some |your )?advice|help me (?:think about|decide) what to ask)\b/.test(dialogue);
+  const declined = /\b(?:do i owe you|should i pay you|what do i owe you)\b[^?]{0,50}\?\s*(?:\[[\d:]+\] )?(?:ben|installer|protech): (?:no,? you're good|no charge|nothing)\b/.test(dialogue);
+  return advice && declined && !/\b(?:invoice|agreed fee|consultation fee|charge (?:for|you)|i'll pay|send a bill)\b/.test(dialogue)
+    ? reason + ' The client asked for advice only. The installer declined payment for the visit.' : reason;
 }

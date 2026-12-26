@@ -511,7 +511,7 @@ function wiringHandoff(plan: DraftPlan) {
  * Private owner summary only. Keep the full review, completeness and engineering
  * findings on the report. Never use a shorter list to infer readiness or pricing.
  */
-export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allReview: string[]): string[] {
+export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allReview: string[], suppliedJob=false): string[] {
   const completeness = report.completeness;
   const holds = new Set(completeness?.blockers ?? []);
   const review = new Set([...holds, ...allReview]);
@@ -538,7 +538,7 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   let unpriced = false;
   let detail = false;
   const laborOnly = 'Labor only. Confirm who supplies equipment and materials before quoting.';
-  const ownedVisit = verifiedOwnedPlayerVisit(plan, report.hours);
+  const ownedVisit = verifiedOwnedPlayerVisit(plan, report.hours) || suppliedJob;
   const wireOnly =
     !plan.lines.length &&
     report.hours > 0 &&
@@ -579,6 +579,10 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     if (!text || warnings.has(text)) continue;
     const q = text.replace(design, '');
     if (wireOnly && q === laborOnly) continue;
+    // A verified split visit with an explicit separate line answers this
+    // base/option count question. Preserve it in technicalReview for audit.
+    if (suppliedJob && plan.laborOption && plan.labor.some(l=>l.key==='task-owned-network' && l.hours>0) &&
+      /^does the labor-only estimate count\b/i.test(q) && /\bcrew hours\b.*\bpriced separately\?$/i.test(q)) continue;
     if (labor.test(q) && !holds.has(raw) && !routine.test(q)) {
       beforePresenting.add(/\b(?:owner|client|customer)\b/i.test(q) ? 'labor on client equipment' : 'labor coverage');
     }
@@ -697,7 +701,16 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     routes = (wiring || 'Wiring by others') + ' · Confirm ' + (plans ? plans + ' and ' : '') + handoff + '.';
   } else if (wiring || unpriced || plans) {
     const label = unpriced ? 'Unpriced wiring' + wiring.replace(/^(?:Provisional wiring|Wiring)/, '') : wiring;
-    const scope = [plans, ...(wiring || unpriced ? ['access', 'cable counts', 'who pulls each run'] : [])].filter(
+    const pull=report.laborTasks?.find(t=>t.newRuns && t.hours>0 && !t.provisionalRuns);
+    const agreedCount=pull?.newRuns && pull.newRuns===completeness?.wiring?.runs &&
+      !unpriced && !completeness.wiring.unresolved && !wiring.startsWith('Provisional') &&
+      plan.prewire?.every(r=>['reuse','new'].includes(r.status) && !r.provisional && r.endpoint==='data') &&
+      plan.prewire.filter(r=>r.status==='new').reduce((n,r)=>n+(r.locations??0)*(r.cablesPerLocation??0),0)===pull.newRuns &&
+      (suppliedJob||/Installer schedule for separate pulls/.test(pull.basis) ||
+       plan.pendingProducts?.some(p=>p.name==='Individual data jack'));
+    const routeChecks=agreedCount ? ['access', 'measured lengths for '+pull!.newRuns+' agreed run'+(pull!.newRuns===1?'':'s')] :
+       ['access', 'cable counts', 'who pulls each run'];
+    const scope = [plans, ...(wiring || unpriced ? routeChecks : [])].filter(
       Boolean,
     );
     routes = (label ? label + ' · ' : '') + 'Confirm ' + list.format(scope) + '.';

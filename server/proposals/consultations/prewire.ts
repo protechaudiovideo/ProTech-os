@@ -5,6 +5,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
 import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
+import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
 
 type Part = Pick<DraftLine, 'name' | 'category' | 'quantity'> & Partial<Pick<DraftLine, 'sku' | 'model'>>;
 type Route = Omit<PrewireRoute, 'evidence'> & { evidence?: string };
@@ -710,6 +711,12 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
   const records = new Map<string, number>();
   const visit = /\b(?:return|come back|be back|separate visit|second visit|trim visit)\b/i;
   if (!visit.test(transcript)) return { returns, records };
+  // A finished retrofit can require a second visit after the owner's
+  // repairs. Apply the same physical trim increment as an open-wall job.
+  if (routes.length === 1 && routes[0].cuts && splitPair(routes[0], recordedProof(transcript))) {
+    returns.set(roomKey(routes[0].room), finalBranch);
+    return { returns, records };
+  }
   const finish = /\b(?:jacks?|plates?|faceplates?|keystones?|terminat\w*|punch[ -]?down)\b/i;
   const later = /\b(?:(?:after|once|when)\b.{0,35}\b(?:drywall|sheetrock|paint(?:ing|ed)?|walls? (?:close|are closed|are up))|(?:separate|second) visit)\b/i;
   const photo = /\b(?:(?:take|give|send|provide|record|get)\b.{0,40}\b(?:pictures?|photos?)|photograph)\b/i;
@@ -960,6 +967,29 @@ export function prewireAllowance(
   const branches = round(locations * finalBranch);
   const finish = round(runs * cableFinish);
   let target = round(pathHours + branches + finish);
+  // A complete station schedule replaces only this pull block. Its first
+  // cables and same-path additions include all ends, numbering and tests.
+  // Bound specific jack credits to their corresponding room allowance.
+  let schedule = !staged.returns.size && !retained.hours && !provisional && routes.length > 1 &&
+    /\bfirst (?:wire|cable|run|pull)\b/i.test(transcript)
+    ? pullSchedule(routes, recordedProof(transcript)) : undefined;
+  if (schedule && (schedule.extra < cableFinish * 30 || schedule.extra > cableFinish * 120 ||
+      [...schedule.first.values()].some(v => v < (finalBranch + cableFinish) * 60 || v > tiers.finished * 120))) {
+    ask('Review the unusual first-pull or additional cable timing against the standard routing allowance.');
+    schedule = undefined;
+  }
+  if (schedule) {
+    let minutes = 0;
+    for (const r of routes) {
+      const area = roomKey(r.room);
+      const n = r.cablesPerLocation!;
+      const next = minutes + schedule.first.get(area)! + (n - 1) * schedule.extra;
+      byRoom.set(area, round(round(next / 60) - round(minutes / 60)));
+      dataFinishes.set(area, round(n * Math.min(cableFinish, schedule.extra / 60)));
+      minutes = next;
+    }
+    target = round(minutes / 60);
+  }
   const sample = history.wiring;
   // Historic per-run pricing does not describe shared paths, mixed ownership
   // or additional cables. Apply only to comparable basic network pulls.
@@ -985,7 +1015,12 @@ export function prewireAllowance(
     ' location' +
     (locations === 1 ? '' : 's') +
     '. ';
-  if (
+  if (schedule) {
+    basis += 'Installer schedule for separate pulls. ' + round(schedule.firstMinutes / 60) +
+      ' crew h for the first cable on each of ' + schedule.first.size + ' paths combined, plus ' +
+      schedule.additional + ' additional cables at ' + schedule.extra + ' minutes each. ' +
+      'Includes both ends, labeling and test results. ';
+  } else if (
     simple &&
     sample &&
     sample.samples >= 2 &&
@@ -1072,7 +1107,7 @@ export function prewireAllowance(
     basis += ' ' + assumption;
     if (!plan.assumptions.includes(assumption)) plan.assumptions.push(assumption);
   }
-  if (runs > locations)
+  if (runs > locations && !schedule)
     basis +=
       ' Each extra cable pulled to the same location adds 15 minutes for handling, terminating both ends, labeling and testing.';
   ask(
