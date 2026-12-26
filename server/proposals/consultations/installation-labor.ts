@@ -1,5 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
 import { retainedRoutingLabor } from './installation-retained-routes';
+import { videoSources } from './installation-video-sources';
 import { retainedSources } from './installation-sources';
 import { listeningLesson } from './installation-listening';
 import { spokenMeasures } from './installation-ownership';
@@ -775,6 +776,13 @@ function audioLesson(hardware: DraftPlan['lines'], scope: string[], source: stri
   );
 }
 
+export function videoInputTask(video: { disc: boolean; camera: boolean }) {
+  const devices =
+    video.disc && video.camera ? 'disc player and document camera' : video.disc ? 'disc player' : 'document camera';
+  return 'Reconnect the existing ' + devices + ' and check input switching';
+}
+export const videoLessonTask = 'Practice selecting sources and using the TV controls with the owner';
+
 export function installationLabor(
   plan: DraftPlan,
   transcript: string,
@@ -1498,6 +1506,58 @@ export function installationLabor(
         'a hands-on multiroom lesson beyond routine device setup and playback checks',
         lesson,
       );
+  }
+
+  if (
+    display &&
+    !control &&
+    !excludedRooms.length &&
+    !plan.pendingProducts?.length &&
+    !services.some((s) => /(?:reconnect|switching|training|^retained-sources)/.test(s.key))
+  ) {
+    const video = videoSources(plan.lines, transcript, originalScope);
+    if (video?.switching) {
+      const inputs = Number(video.disc) + Number(video.camera);
+      const inputCredit =
+        /\b(?:(?:existing|retained) (?:video )?(?:sources?|inputs?)|(?:video |hdmi )?(?:source|input) (?:setup|switching|connections?|testing|configuration|labeling)|disc player|blu[ -]?ray|dvd|document camera|visuali[sz]er)\b/i;
+      const trainingCredit = /\b(?:training|lesson|practice|walkthrough|user (?:guide|instruction)|handover)\b/i;
+      const lesson = video.practice && (video.card || video.mirroring || video.captions);
+      // Existing combined or generic service time cannot be apportioned
+      // safely. Do not bill extra until the overlap has been checked.
+      const conflict = plan.lines.some(
+        (l) =>
+          l.quantity > 0 &&
+          l.laborHoursPerUnit > 0 &&
+          (!l.room.trim() || l.room.trim().toLowerCase() === video.room.toLowerCase()) &&
+          /\b(?:service|training|programming|labor)\b/i.test(l.category + ' ' + l.name) &&
+          ((lesson && inputCredit.test(l.name) && trainingCredit.test(l.name)) ||
+            (!inputCredit.test(l.name) && !trainingCredit.test(l.name))),
+      );
+      if (conflict) {
+        ask('Verify whether the existing service covers video input setup and instruction before adding time.');
+      } else {
+        // The TV and streamer have catalog setup time. Use the retained
+        // audio pair's per-input allowance for the additional players only.
+        services.push({
+          key: 'video-inputs',
+          room: video.room,
+          task: videoInputTask(video),
+          target: 0.25 * inputs,
+          basis:
+            'Provisional 0.25 crew h per additional video source including input checks. TV, streaming player, cable fitting and any wall work excluded.',
+          credit: inputCredit,
+        });
+        if (lesson)
+          services.push({
+            key: 'video-training',
+            room: video.room,
+            task: videoLessonTask,
+            target: 0.5,
+            basis: 'Provisional 0.5 crew h for guided practice beyond the standard demonstration and connection tests.',
+            credit: trainingCredit,
+          });
+      }
+    }
   }
 
   services.push(...retainedRoutingLabor(plan, transcript, originalScope, excludedRooms));

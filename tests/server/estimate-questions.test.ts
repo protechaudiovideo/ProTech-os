@@ -482,3 +482,51 @@ it('cautions about a priced speaker pair only for the same family, location and 
     expect(text()).not.toContain('before sourcing');
   }
 });
+
+it('keeps unresolved retained input wiring under review and flags setup time without assuming new runs', () => {
+  const { plan, report } = fixture();
+  const check = 'Wiring incomplete in Office. Confirm who pulls each route, locations, cables per location and access.';
+  plan.labor = [
+    {
+      key: 'task-video-inputs',
+      description: 'Reconnect the existing disc player',
+      room: 'Office',
+      hours: 0.25,
+      note: '',
+    },
+  ];
+  plan.prewire = [
+    {
+      room: 'Office',
+      endpoint: 'display',
+      status: 'unknown',
+      locations: 1,
+      cablesPerLocation: null,
+      path: '',
+      access: 'unknown',
+      transition: false,
+      cuts: false,
+      evidence: 'Installed cable',
+    },
+  ];
+  const read = () => ownerConfirmations(plan, report, [check]).join(' ');
+  expect(read()).toContain(
+    'Check access, cable counts and connections for each input. Verify setup time and who handles any new runs.',
+  );
+  plan.labor.push({ key: 'task-video-training', description: 'Guided practice', room: 'Office', hours: 0.5, note: '' });
+  expect(read()).toContain('setup and practice time');
+  const before = plan.prewire;
+  for (const change of [
+    { room: 'Garage' },
+    { status: 'new' as const },
+    { cuts: true },
+    { transition: true },
+    { access: 'blocked' as const },
+  ]) {
+    plan.prewire = [{ ...before[0], ...change }];
+    expect(read()).toContain('who pulls each run');
+    plan.prewire = before;
+  }
+  report.completeness!.wiring.runs = 1;
+  expect(read()).toContain('who pulls each run');
+});
