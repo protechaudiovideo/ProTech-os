@@ -1,0 +1,259 @@
+import type { EstimateReport } from '@shared/estimating';
+import type { DraftPlan, PrewireRoute } from '@shared/schema/consultations';
+
+type Reading = PrewireRoute & { cites?: number[] };
+const roomKey = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\b(?:at|in|the)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+const seller = /^(?:ben(?:jamin)?(?: longjohn)?|installer|pro\s?tech(?: av)?|integrator|technician):/i;
+function spokenByInstaller(sentences: string[], index: number) {
+  for (let i = index; i >= 0; i--) {
+    if (!sentences[i]) return false;
+    if (/^[^:]{1,32}:/.test(sentences[i])) return seller.test(sentences[i]);
+  }
+  return false;
+}
+const uncertain =
+  /\b(?:scratch|skip|hold off|instead|cancel\w*|ignore|omit|actually|maybe|might|possibly|option\w*|if|unless|except|failed|damaged|bad|doesn['’]t work|no longer|not sure|more than|by others|leave out|change that|make that|don['’]t|won['’]t|not going to|wait|defer\w*|later|retract\w*|hypothetical)\b/i;
+
+// One independently named destination per cited sentence. A common pull
+// instruction is not evidence for a second room without the independent
+// room list, the same total and an explicit one-to-one connection.
+export function confirmedDeviceRooms(rows: Reading[], safe: string[], number: (s: string) => number) {
+  const members = new Map<Reading, string>();
+  const seen = new Set<number>();
+  for (const endpoint of ['ap', 'camera'] as const) {
+    const group = rows.filter((r) => r.endpoint === endpoint && r.status === 'new');
+    if (group.length < 2) continue;
+    const proof = group[0].evidence;
+    const kind = endpoint === 'ap' ? '(?:wi[- ]?fi )?(?:access point|wap|ap)' : '(?:poe )?camera';
+    const each = new RegExp(
+      '\\b(?:one|1|a) (?:dedicated )?(?:cable|run|drop|home run) (?:per|(?:to|for|at) each) ' + kind + '\\b',
+      'i',
+    );
+    const total =
+      /\b(?:we['’]ll|i['’]ll|we will|i will|protech will) (?:run|pull|install) (\w+) (?:new |separate |dedicated )*(?:cat[ -]?(?:6a?|six)|data|ethernet|network) (?:home[ -]?)?(?:runs|cables|drops)\b/i.exec(
+        proof,
+      );
+    if (
+      !total ||
+      number(total[1]) !== group.length ||
+      !each.test(proof) ||
+      uncertain.test(proof) ||
+      !/\b(?:separate|independent|individual|dedicated) (?:paths|routes|pulls|home runs)\b/i.test(proof) ||
+      /\?|\b(?:shared|together|same path|two per|another|additional|extra|not|never)\b/i.test(proof)
+    )
+      continue;
+    const at = safe.findIndex((s) => s.includes(total[0]));
+    if (
+      at < 0 ||
+      !spokenByInstaller(safe, at) ||
+      !safe
+        .slice(at, at + 5)
+        .join(' ')
+        .includes(proof)
+    )
+      continue;
+    const after = safe.slice(at);
+    const repeat =
+      /\b(\w+) (?:separate |new |more |extra |additional |cat[ -]?6 |data |network )*(?:home[ -]?)?(?:runs|cables|drops|routes)\b/gi;
+    if (
+      after.some((s) =>
+        [...s.matchAll(repeat)].some(
+          (m) =>
+            /^(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen)$/i.test(
+              m[1],
+            ) && number(m[1]) !== group.length,
+        ),
+      )
+    )
+      continue;
+    if (
+      after.some(
+        (s) =>
+          uncertain.test(s) ||
+          /\b(?:electrician|builder|client|owner|contractor) (?:will |can |is going to )?(?:pull|wire|run|install)|\b(?:no new|already wired|reus\w* (?:the )?(?:wires|cables|drops|runs)|reduce|increase|different count|correction|rather than)\b/i.test(
+            s,
+          ),
+      )
+    )
+      continue;
+    const keys = group.map((r) => roomKey(r.room));
+    if (keys.some((k) => !k) || new Set(keys).size !== group.length) continue;
+    const positions: number[] = [];
+    for (const row of group) {
+      if (
+        row.evidence !== proof ||
+        row.locations !== 1 ||
+        row.cablesPerLocation !== 1 ||
+        !row.cites?.includes(at + 1) ||
+        row.cites.some((n) => !safe[n - 1]) ||
+        row.path ||
+        row.transition ||
+        row.cuts
+      )
+        break;
+      const key = roomKey(row.room);
+      const ids = row.cites
+        .map((n) => n - 1)
+        .filter(
+          (i) =>
+            i < at &&
+            at - i <= group.length + 15 &&
+            spokenByInstaller(safe, i) &&
+            !uncertain.test(safe[i]) &&
+            !/\?|\b(?:not|no|two|both|spare|instead|existing|other|second|previous)\b/i.test(safe[i]) &&
+            /\b(?:one|1|an?)\b/i.test(safe[i]) &&
+            (' ' + roomKey(safe[i]) + ' ').includes(' ' + key + ' '),
+        );
+      if (ids.length !== 1 || seen.has(ids[0])) break;
+      positions.push(ids[0]);
+    }
+    if (positions.length !== group.length || new Set(positions).size !== group.length) continue;
+    const list = safe.slice(Math.min(...positions), at);
+    const tally = new RegExp('\\b(\\w+) (?:[\\w-]+ ){0,5}' + kind + 's\\b', 'ig');
+    if (
+      !list.some((s) => [...s.matchAll(tally)].some((m) => m[0].split(' ').some((w) => number(w) === group.length))) ||
+      list.some((s) => uncertain.test(s))
+    )
+      continue;
+    for (const [i, r] of group.entries()) {
+      seen.add(positions[i]);
+      members.set(r, endpoint + '/' + keys[i]);
+    }
+  }
+  return members;
+}
+
+// A negative list like "no rack work or new wiring" is not a pull.
+// Match only an unqualified, closed list with a confirmed reuse instruction.
+export function negativeList(sentence: string, routes: PrewireRoute[]) {
+  return (
+    routes.some((r) => r.status === 'reuse') &&
+    /^no (?:other )?(?:rack work|rooms?|devices?|equipment|lighting devices?|additional equipment|wall openings?|drywall work|cutting|drilling)(?:, (?:lighting devices?|rooms?|devices?|equipment|cutting|drilling))?,? (?:or|and) (?:any )?new (?:wiring|cabling|cables?|runs?|drops?)(?: to (?:supply|pull|run|install))?[.!]?$/i.test(
+      sentence.trim(),
+    ) &&
+    !/\b(?:but|then|need|add|want|pull|install|run|instead|except|extra)\b/i.test(
+      sentence.replace(/ to (supply|pull|run|install)[.!]?$/i, ''),
+    )
+  );
+}
+
+export function testedReuse(r: PrewireRoute, transcript: string[]) {
+  if (r.status !== 'reuse' || !r.evidence || r.cuts || r.transition || r.path) return false;
+  const proof = r.evidence;
+  const i = transcript.findIndex((s) => s.includes(proof.split(/[.!?]/)[0]));
+  return (
+    i >= 0 &&
+    spokenByInstaller(transcript, i) &&
+    transcript
+      .slice(i, i + 5)
+      .join(' ')
+      .includes(proof) &&
+    /\b(?:all|existing|already)\b/i.test(proof) &&
+    /\b(?:cables?|leads?|wires?|wiring)\b/i.test(proof) &&
+    /\b(?:tested|verified|checked)\b/i.test(proof) &&
+    /\b(?:reuse|reusing|good to use)\b/i.test(proof) &&
+    !/\?|\b(?:not|cannot|unable|never|no|without|unsure|except|couldn['’]t)\b/i.test(proof) &&
+    !transcript
+      .slice(i)
+      .some(
+        (s) =>
+          uncertain.test(s) ||
+          /\b(?:replac\w*|repair|new pull|new drop|reterminate)\b.{0,28}\b(?:wiring|cable|run|wire|lead)s?\b/i.test(s),
+      )
+  );
+}
+
+// Only retire our own standard prompts after the priced routes match the
+// verified scope. A supply/rating check is separate from who pulls the cable.
+export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tasks: EstimateReport['laborTasks']) {
+  const routes = plan.prewire ?? [];
+  if (
+    !routes.length ||
+    plan.openQuestions.some(
+      (q) =>
+        q.startsWith('Reconcile unpriced wiring') ||
+        q.startsWith('Reconcile existing standalone labor') ||
+        q.includes('after a change of instructions'),
+    ) ||
+    routes.some((r) => r.status === 'unknown' || r.provisional || r.status === 'others' || !r.evidence)
+  )
+    return;
+
+  const reuseChecks = new Set(
+    routes
+      .filter((r) => r.endpoint === 'data' && testedReuse(r, transcript))
+      .map(
+        (r) =>
+          'Verify existing or separately supplied dataWire in ' + r.room + ' and any contracted installation labor.',
+      ),
+  );
+  const pulled = routes.filter((r) => r.status === 'new');
+  const count = pulled.reduce((sum, r) => sum + (r.locations ?? 0) * (r.cablesPerLocation ?? 0), 0);
+  const work = tasks?.find((t) => t.newRuns);
+  const settled =
+    !transcript.some((s) =>
+      /\b(?:actually|wait|instead|cancel\w*|change that|hold off|scratch|correction|no longer|by others|double check|uncertain|not sure)\b/i.test(
+        s,
+      ),
+    ) &&
+    count > 0 &&
+    work?.newRuns === count &&
+    !work.provisionalRuns &&
+    work.hours + work.credit > 0 &&
+    pulled.every((r) => {
+      if (!r.locations || !r.cablesPerLocation || !['open', 'finished', 'attic', 'basement'].includes(r.access))
+        return false;
+      const i = transcript.findIndex((s) => s.includes(r.evidence.split(/[.!?]/)[0]));
+      if (
+        i < 0 ||
+        !spokenByInstaller(transcript, i) ||
+        !transcript
+          .slice(i, i + 6)
+          .join(' ')
+          .includes(r.evidence)
+      )
+        return false;
+      const related = transcript.slice(i, i + 6);
+      const end = related.findIndex((s, j) => j > 0 && /^[^:]{1,32}:/.test(s));
+      const statement = related.slice(0, end > 0 ? end : undefined).join(' ');
+      return (
+        /\b(?:we|i)(?:['’]ll| will) (?:run|pull|install)\b/i.test(r.evidence) &&
+        !uncertain.test(statement) &&
+        !/\?|\b(?:not|never|by the electrician|no access)\b/i.test(statement) &&
+        /\b(?:terminat\w*|finish both ends|punch down)\b/i.test(statement) &&
+        /\btest\w*\b/i.test(statement) &&
+        (count === 1 || /\b(?:separate|independent|individual|dedicated|together|shared|same path)\b/i.test(r.evidence))
+      );
+    });
+  const check =
+    'Verify the ' +
+    count +
+    ' new cable run' +
+    (count === 1 ? '' : 's') +
+    ', shared pulls, access and terminations before presentation.';
+  const stock =
+    'Design review · Measure ' +
+    count +
+    ' data runs and service loops. Verify cable rating and stock quantity before quoting.';
+  const detailed = plan.openQuestions.some(
+    (q) =>
+      q.startsWith('Design review · Measure ' + count + ' data run') &&
+      q.includes('including slack.') &&
+      q.includes('Verify jacket rating'),
+  );
+  plan.openQuestions = plan.openQuestions.filter(
+    (q) =>
+      !reuseChecks.has(q) &&
+      !(
+        settled &&
+        (q === check ||
+          (q === stock && detailed) ||
+          q === 'Confirm cable quantities, route access and who pulls the data runs.')
+      ),
+  );
+}

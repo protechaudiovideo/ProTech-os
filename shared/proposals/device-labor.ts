@@ -1,3 +1,4 @@
+import { reviewedMinutes } from './reviewed-minutes';
 import { catalogMinutes } from './device-minutes';
 import { isBulkWire } from './bulk-wire';
 
@@ -5,26 +6,15 @@ type Part = { id?: string; name?: string; manufacturer?: string; model?: string;
 const normalize = (v = '') => v.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 const partKey = (p: Part) => [p.manufacturer,p.sku || p.model || p.name].map(normalize).join('|');
 
-// Unrated parts only. Exact-model prior installations or like-for-like
-// product family allowances. Never apply a speculative price by name search.
-const provisional: Record<string, readonly [number, number]> = {
-  'control4|bond bridge driver': [0,20],
-  'control4|epson universal projector driver': [0,20],
-  'control4|blackwire deisgns': [0,20],
-  'control4|sony universal projector driver': [0,20],
-  'control4|tuya driver': [0,20],
-  'unifi|uvc-g6-dome-w': [45,0],
-  'unifi|up-siren-poe': [15,0],
-  'ring|7g-b0f7tfnld1': [45,0],
-  'ring|retrofit kit with 5-piece alarm bundle': [60,0],
-  'dsc|powerg wireless magnetic contact, 915mhz': [5,0],
-  'honeywell|5800rp wireless repeater': [30,0],
-  'hitron|moca 2.5 adapter (2-pack)': [30,0],
-  'kiwee|moca 2.5 adapter kit with 2.5g ethernet port and poe+ 30w for ethernet over coax': [15,0],
-};
+// A zero in the source list is different from an explicit zero on
+// a reviewed quote. Look up defaults only for a new catalog selection.
+export function reviewedDeviceMinutes(product: Part) {
+  return reviewedMinutes[partKey(product)];
+}
 
-export function unpricedDeviceMinutes(product: Part) {
-  return provisional[partKey(product)];
+export function defaultCatalogHours(product: Part, hours: number) {
+  const value = hours === 0 && reviewedDeviceMinutes(product);
+  return value ? Math.round((value[0] + value[1]) * 100 / 60) / 100 : hours;
 }
 
 // The catalog owns the total. Use a role split only on a matching part and
@@ -36,7 +26,7 @@ export function deviceDefaults(product: Part, hours: number, preserveZero = fals
   // Preserve sub-minute placeholders and unusual manual entries exactly.
   if (Math.abs(hours * 60 - minutes) > 0.301) return;
   const key = partKey(product);
-  const missing = provisional[key];
+  const missing = reviewedMinutes[key];
   if (!hours && !preserveZero && missing)
     return { installMinutes: missing[0], programmingMinutes: missing[1] };
   const split = catalogMinutes[key] ?? missing;
