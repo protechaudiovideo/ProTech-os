@@ -3,6 +3,8 @@ import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './pre
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
+import { cameraAlertScope } from './installation-camera-alerts';
+import { guidedPhonePlayback } from './installation-listening';
 import { siteResponsibilities } from './installation-site-scope';
 import { retainedAudioDetails, sourcePlayback } from './installation-retained-audio';
 import { takeoverDetails, takeoverHdmi } from './installation-takeover-scope';
@@ -1024,7 +1026,9 @@ function handoverDetails(
       sourcePlayback(setup.retainedSources, transcript, service) ??
         (setup.turntable && setup.twoPhones
           ? 'You’ll sign in on your own phones. Together we’ll group the rooms, play a record and check the timing and volume in each room. Then you’ll practice separating the rooms to stream music in one while the record keeps playing in the other.'
-          : 'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.'),
+          : guidedPhonePlayback(transcript)
+            ? 'You’ll each practice on your own phone. We’ll start music in one room, add the others, then adjust the volume and stop playback in just one room while the music continues elsewhere.'
+            : 'You’ll practice playing music in one room, grouping rooms and separating them again. We’ll check the volume in each room together.'),
     );
     if (
       match(musicZones, /\bSonos Move\b/i) &&
@@ -1312,7 +1316,14 @@ function handoverDetails(
           'Before recording, we’ll check whether we can keep the desks out of view. If the angle won’t allow it, we’ll agree on a different position with you first.',
         );
     }
+    const alerts =
+      service('camera-training') &&
+      ((has('recorder') && has('drive')) || (!has('recorder') && /\b(?:recorder|nvr|unvr)\b/i.test(transcript)))
+        ? cameraAlertScope(transcript, rooms(select('camera')))
+        : [];
+    for (const detail of alerts) add('Camera Views', detail);
     if (
+      !alerts.some((line) => line.includes('glare')) &&
       accepted(
         /\b(?:we'll|we will)\b.{0,70}\b(?:check|make sure|adjust|test)\b.{0,60}\bglare\b/,
         /\b(?:skip|ignore)\b.{0,20}\bglare\b/,
@@ -1853,6 +1864,11 @@ export function installationScope(
     const music = goals.indexOf('balance the sound across your listening areas');
     if (music >= 0)
       goals[music] = 'connect your turntable and set up music you can play together or separately in each room';
+  } else if (!pendingAudio && service('audio-training') && guidedPhonePlayback(transcript)) {
+    const music = goals.indexOf('balance the sound across your listening areas');
+    if (music >= 0)
+      goals[music] =
+        'set up music you can play together or separately, with room-by-room volume control from either phone';
   }
   if (move && !work.supply && !work.wiringOnly)
     goals.push('get your existing TV working in ' + places([location(move.room)]));

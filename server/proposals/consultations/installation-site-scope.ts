@@ -21,7 +21,10 @@ export function siteResponsibilities(rows: Work[], add: Section, service: Servic
   const tv = paired('tv', 'mount') || (service('owned-screen') && rows.some((r) => r.role === 'mount'));
   const panel = paired('patch', 'wallRack');
   const wiring = service('cable');
-  if (!tv && !(wiring && (panel || paired('projector', 'projectorMount')))) return;
+  const pulls = wiring && rows.some((r) => r.role === 'wire');
+  const network =
+    (service('network') || service('radio-tuning')) && rows.some((r) => ['ap', 'router', 'switch'].includes(r.role));
+  if (!tv && !network && !pulls && !(wiring && (panel || paired('projector', 'projectorMount')))) return;
 
   const source = transcript
     .toLowerCase()
@@ -48,7 +51,9 @@ export function siteResponsibilities(rows: Work[], add: Section, service: Servic
           topic.test(s) &&
           (reversed.test(s) ||
             reassigned.test(s) ||
-            /\b(?:keep|leave) (?:the |our |that |your )?(?:mirror|furniture|clock|outlets?|board)\b/.test(s)),
+            /\b(?:keep|leave) (?:the |our |that |your )?(?:mirror|furniture|bench|cabinet|dresser|clock|outlets?|board)\b/.test(
+              s,
+            )),
       );
   const stated = (topic: RegExp, action: RegExp, corroborate?: (i: number) => boolean) =>
     turns.some(
@@ -62,6 +67,110 @@ export function siteResponsibilities(rows: Work[], add: Section, service: Servic
 
   const installer = (i: number) =>
     !!turns[i] && !owner.test(turns[i]) && !/^(?:builder|contractor|electrician):/.test(turns[i]);
+  let speaker = '';
+  const speakers = turns.map((_, i) => (speaker = label(i) ?? speaker));
+  const ourTurn = (i: number) =>
+    !!turns[i] &&
+    !/^(?:owners?|clients?|customers?|homeowners?|builder|contractor|electrician|provider|isp)$/.test(speakers[i]);
+  const yes = /^(?:[^:]+: )?(?:yes|yeah|yep|okay|sure|absolutely)\b/;
+
+  // Keep the agreement to coordinate. An owner's requested lead time is not a guaranteed window.
+  const outage = /\b(?:notice|downtime|outage|interruption|changeover|internet down|maintenance window)\b/;
+  const notice = /\b(?:give|send) (?:me|us)\b.{0,32}\bnotice\b/;
+  if (
+    network &&
+    !/\b(?:no (?:advance )?notice|notice (?:is )?(?:unnecessary|optional)|no outage|(?:provider|isp) (?:will|to) (?:notify|coordinate|handle))\b/.test(
+      source,
+    ) &&
+    stated(outage, notice, (i) => {
+      const start = Math.max(0, i - 5);
+      const response = yes.test(turns[i]) ? turns[i] : (turns[i - 1] ?? '');
+      return (
+        yes.test(response) &&
+        !uncertain.test(response) &&
+        !reversed.test(response) &&
+        /\b(?:internet|network|wi[ -]?fi)\b.{0,24}\b(?:down|offline|interruption|outage|downtime)\b/.test(
+          near(i, -6, 0),
+        ) &&
+        !/^(?:installer|protech|builder|electrician|contractor|provider|isp)$/.test(speakers[i]) &&
+        turns
+          .slice(start, i)
+          .some(
+            (s, j) =>
+              /\b(?:we|i)(?:'ll| will|'d (?:like|want) to) (?:coordinate|plan|schedule)\b.{0,40}\bwith you\b/.test(s) &&
+              ourTurn(start + j) &&
+              (!speakers[i] || speakers[i] !== speakers[start + j]) &&
+              !uncertain.test(s) &&
+              !reversed.test(s) &&
+              stands(outage, start + j),
+          )
+      );
+    })
+  ) {
+    const requests = turns.filter((s) => outage.test(s) && /\bnotice\b/.test(s));
+    const lead =
+      requests.length === 1 &&
+      /\b(?:give|send) (?:me|us) (a couple(?: of)?|one|two|three|four|five|six|seven) days?'? notice$/.exec(
+        requests[0],
+      );
+    const days = lead && (lead[1].startsWith('a couple') ? 'a couple of' : lead[1]);
+    write(
+      'We’ll coordinate any planned internet interruption with you in advance.' +
+        (days ? ' We’ve noted your request for ' + days + (days === 'one' ? ' day’s notice.' : ' days’ notice.') : ''),
+    );
+  }
+
+  // Require the same area in the builder's request and our rough-in instructions.
+  const priority = /\b(?:priority|early wiring|close[- ]?in|(?:pre)?wir(?:e|ing) first|low[- ]voltage)\b/;
+  const close = /\b(?:get with|coordinate with|check with)\b.{1,40}\bbefore\b.{0,18}\bclose (?:up|in)\b/;
+  if (
+    pulls &&
+    !/\b(?:electrician|builder|contractor|owner) (?:will|to|is)\b.{0,20}\b(?:prewire|wire first|wiring|low[- ]voltage)\b/.test(
+      source,
+    ) &&
+    stated(priority, close, (i) => {
+      const wiring = turns[i - 1] ?? '';
+      if (!ourTurn(i) || speakers[i - 1] !== speakers[i] || uncertain.test(wiring) || reversed.test(wiring))
+        return false;
+      if (
+        !/\bwe(?:'re| are| will|'ll) (?:doing|running|run|pull)\b.{0,32}\b(?:low[- ]voltage|wiring|cables?)\b/.test(
+          wiring,
+        )
+      )
+        return false;
+      return turns.slice(0, i).some((s, j) => {
+        const area =
+          /\b(?:need|want)\b.{0,48}?\b((?:above|over|below|in|near|behind) (?:the )?[a-z ]{3,35}) before the rest\b/.exec(
+            s,
+          )?.[1];
+        const response = turns[j + 1];
+        return (
+          !!area &&
+          turns[i].endsWith(' ' + area) &&
+          !uncertain.test(s) &&
+          !reversed.test(s) &&
+          ourTurn(j + 1) &&
+          yes.test(response) &&
+          !uncertain.test(response) &&
+          !reversed.test(response) &&
+          stands(priority, j)
+        );
+      });
+    })
+  ) {
+    const named = turns.filter((s) => close.test(s));
+    const area =
+      named.length === 1 &&
+      /\b((?:above|over|below|in|near|behind) the (?:garage|workshop|studio|attic|basement|kitchen|loft))$/.exec(
+        named[0],
+      );
+    write(
+      area
+        ? 'We’ll prioritize the wiring ' + area[1] + ' before that section closes.'
+        : 'We’ll prioritize wiring in the section that closes first.',
+    );
+  }
+
   const electrical = /\b(?:electrician|electrical contractor|power|outlets?)\b/;
   const backing = /\b(?:backing|blocking|plywood|builder|mark[- ]?up|electrician|power|outlets?)\b/;
   const power = stated(electrical, tradePower);
@@ -163,6 +272,33 @@ export function siteResponsibilities(rows: Work[], add: Section, service: Servic
     write(
       'Please move the ' + new Intl.ListFormat('en-US').format(prep) + ' clear of the mounting area before our visit.',
     );
+  const arms = rows.filter((r) => r.role === 'mount' && /full[- ]motion|articulating/i.test(r.line.name));
+  const displays = rows.filter((r) => r.role === 'tv' && r.room === arms[0]?.room);
+  if (
+    prep.includes('furniture') &&
+    arms.length === 1 &&
+    arms[0].units === 1 &&
+    displays.length === 1 &&
+    displays[0].units === 1 &&
+    stated(
+      /\b(?:clearance|turn the (?:tv|screen)|arm travel|full[- ]motion|swivel)\b/,
+      /\b(?:have|need) to (?:come|pull|bring)\b.{0,18}\bout\b.{0,25}\bbefore\b.{0,26}\b(?:turn|swivel) the (?:tv|screen)\b/,
+      (i) => ourTurn(i) && /\b(?:wood|furniture|cabinet|shelf|shelving|trim)\b/.test(near(i, 0, 1)),
+    )
+  ) {
+    const bench = turns.some(
+      (s, i) =>
+        /\b(?:do the swap|swap them)\b/.test(s) &&
+        /\bbench\b/.test(near(i, -16, 0)) &&
+        /\bunder\b/.test(near(i, 0, 1)) &&
+        stands(furniture, i),
+    );
+    write(
+      'With the ' +
+        (bench ? 'bench' : 'furniture') +
+        ' in its final position, we’ll check that the TV can fold back, extend and turn clear of the furniture.',
+    );
+  }
 
   if (
     !disputed &&

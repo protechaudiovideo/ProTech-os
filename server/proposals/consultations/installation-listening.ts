@@ -25,21 +25,26 @@ const uncertain =
 const unrelated = /\b(?:shades?|lights?|lighting|alarm|security|cameras?|blinds?|garage door|thermostat)\b/;
 const firm = (s: string) => !unsafe.test(s) && !decline.test(s) && !uncertain.test(s) && !unrelated.test(s);
 
+function declinedLesson(s: string) {
+  if (
+    /\b(?:(?:equipment|supply|delivery)[ -]only|no (?:labor|install(?:ation)?)|installation by others|never mind|hold off|(?:skip|cancel|forget|scratch|defer|don't do|do not do) (?:it|this|that)(?!'s))\b/.test(
+      s,
+    )
+  )
+    return true;
+  if (
+    /\b(?:just me|only me|only one (?:phone|user|person|account|login|of us)|(?:do|handle|learn|set|figure|teach)\b.{0,40}\b(?:myself|ourselves))\b/.test(
+      s,
+    )
+  )
+    return true;
+  return false;
+}
+
 function veto(s: string) {
+  if (declinedLesson(s)) return true;
   if (
-    /\b(?:(?:equipment|supply|delivery)[ -]only|no (?:labor|install(?:ation)?)|installation by others|never mind|hold off|(?:skip|cancel|forget|scratch|defer|don't do|do not do) (?:it|this|that))\b/.test(
-      s,
-    )
-  )
-    return true;
-  if (
-    /\b(?:just me|only me|only one (?:phone|user|person|account|login|of us)|shared (?:account|login)|(?:do|handle|learn|set|figure|teach)\b.{0,40}\b(?:myself|ourselves))\b/.test(
-      s,
-    )
-  )
-    return true;
-  if (
-    /\b(?:no (?:phono )?preamp|phono[ -]only|no line (?:out|output)|digital[ -]only|ignore .{0,30}instructions|off the record)\b/.test(
+    /\b(?:shared (?:account|login)|no (?:phono )?preamp|phono[ -]only|no line (?:out|output)|digital[ -]only|ignore .{0,30}instructions|off the record)\b/.test(
       s,
     )
   )
@@ -61,6 +66,102 @@ function veto(s: string) {
   );
 }
 
+const supervise =
+  /\b(?:we|i)(?:'ll| will) (?:have|let|watch|guide|help) (?:both of |each of )?you\b.{0,30}\b(?:do it|try|practice|group|play|take turns)\b/;
+function participants(source: string[]) {
+  let speaker = '';
+  return source.map((line) => {
+    const label = /^([a-z][\w '-]{0,35}):\s*/.exec(line);
+    if (label) speaker = label[1];
+    return { speaker, s: line.slice(label?.[0].length ?? 0) };
+  });
+}
+
+const onPhones = (s: string) => phones.test(s) || /\bboth of (?:you|us)\b.{0,45}\bphones\b/.test(s);
+const phoneExercise = (s: string) =>
+  /\b(?:start(?:ing)?|play(?:ing)?)\b/.test(s) &&
+  (group.test(s) || /\b(?:add(?:ing)?|bring(?:ing)? .{1,45} in)\b/.test(s)) &&
+  /\b(?:(?:only|just|individual|separate|each)\b.{0,35}\bvolume|(?:volume|down|up)\b.{0,22}\b(?:independently|separately|by itself|on its own))\b/.test(
+    s,
+  ) &&
+  (split.test(s) || /\btake .{1,25} off and stop\b/.test(s));
+const phoneHold = (s: string) =>
+  declinedLesson(s) ||
+  /\b(?:(?:we|i)(?:'ll| will| can) teach (?:them|him|her)|(?:we|he|she) (?:won't|cannot|can't) (?:attend|be there|join))\b/.test(
+    s,
+  ) ||
+  (/\b(?:lesson|training|practice|walkthrough|group\w*|ungroup\w*|phones?|instruction)\b/.test(s) &&
+    (decline.test(s) ||
+      unsafe.test(s) ||
+      /\b(?:optional|instead|next phase|later|by others|broken|offline|unavailable|(?:owner|customer|client|someone else) (?:will|to|handles?)|(?:we|i)(?:'ll| will| can) (?:handle|figure out|learn))\b/.test(
+        s,
+      )));
+
+// A conditional offer to work with two phones needs the customer's explicit
+// confirmation. The installer must separately commit to supervised practice.
+export function guidedPhonePlayback(transcript: string | string[]) {
+  const source =
+    typeof transcript === 'string'
+      ? transcript
+          .toLowerCase()
+          .replace(/[’‘]/g, "'")
+          .replace(/\[(?:\d+:)*\d+\]\s*/g, '')
+          .split(/[.!;\n]|(?<=\?)\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : transcript;
+  if (source.some(phoneHold)) return false;
+  const turns = participants(source);
+  return turns.some(({ speaker, s }, i) => {
+    if (
+      !speaker ||
+      unsafe.test(speaker) ||
+      /\b(?:owner|customer|client|homeowner|builder|electrician)\b/.test(speaker) ||
+      !firm(s) ||
+      !supervise.test(s)
+    )
+      return false;
+    const block = turns.slice(Math.max(0, i - 3), i + 1);
+    const boundary = block.findLastIndex((t) => t.speaker !== speaker || !firm(t.s));
+    const steps = block
+      .slice(boundary + 1)
+      .map((t) => t.s)
+      .join(' ');
+    if (!phoneExercise(steps)) return false;
+    const nearby = turns.slice(Math.max(0, i - 12), i + 1).filter((t) => t.speaker === speaker);
+    const attendance =
+      /^if (?:he's|she's|you're both|both of you are) (?:here|there|available|present)(?: at the end)?[, ]+/;
+    const devices = nearby.some(({ s }) => onPhones(s) && firm(s.replace(attendance, '')));
+    if (!devices || !nearby.some((t) => firm(t.s) && /\b(?:music|song|playback|playing together)\b/.test(t.s)))
+      return false;
+    const confirmed =
+      /\b(?:(?:we'll|we will|we're|we are) both|both of us will) (?:come|attend|join|practice|(?:be )?(?:here|there|present|around|available))\b/;
+    return turns
+      .slice(i + 1)
+      .some(
+        (t) =>
+          t.speaker !== speaker &&
+          !unsafe.test(t.speaker) &&
+          firm(t.s) &&
+          confirmed.test(t.s) &&
+          /\bphones?\b/.test(t.s) &&
+          /\b(?:practice|training|walkthrough|lesson)\b/.test(t.s),
+      );
+  });
+}
+
+function phoneLesson(scope: string[], source: string[]) {
+  return (
+    !scope.some(phoneHold) &&
+    scope.some((s, i) => {
+      if (!onPhones(s) || !firm(s) || !/\b(?:walk|show|guide|teach|practice)\b/.test(s)) return false;
+      const steps = scope.slice(i, i + 3).join(' ');
+      return firm(steps) && practice.test(steps) && /\bmusic\b/.test(steps) && phoneExercise(steps);
+    }) &&
+    guidedPhonePlayback(source)
+  );
+}
+
 // The caller has already validated paid Sonos endpoints in distinct rooms.
 // A normal playback check or signing into an app does not establish a lesson.
 export function listeningLesson(
@@ -68,11 +169,9 @@ export function listeningLesson(
   scope: string[],
   source: string[],
 ): boolean {
-  if (
-    !hardware.some((l) => /\bsonos (?:amp|port|five)\b/i.test(l.name)) ||
-    hardware.some((l) => veto(l.note.toLowerCase())) ||
-    [...scope, ...source].some(veto)
-  )
+  if (hardware.some((l) => veto(l.note.toLowerCase()))) return false;
+  if (phoneLesson(scope, source)) return true;
+  if (!hardware.some((l) => /\bsonos (?:amp|port|five)\b/i.test(l.name)) || [...scope, ...source].some(veto))
     return false;
   const work = scope.filter(firm);
   const lineLevel = /\b(?:preamp|line[ -]?(?:level|in(?:put)?|out(?:put)?s?)|set to line|analog(?:ue)? outputs?)\b/;
@@ -92,16 +191,9 @@ export function listeningLesson(
   });
   if (!exercise) return false;
 
-  let speaker = '';
-  const turns = source.map((line) => {
-    const label = /^([a-z][\w '-]{0,35}):\s*/.exec(line);
-    if (label) speaker = label[1];
-    return { speaker, s: line.slice(label?.[0].length ?? 0) };
-  });
+  const turns = participants(source);
   const request = /\b(?:(?:teach|show|guide|walk) (?:me|us|both of us)|(?:i|we)(?:'d like| want) to see you)\b/;
   const action = /\b(?:play\w*|listen|hear|group\w*|select|switch|share|put on|use|send|stream)\b/;
-  const supervise =
-    /\b(?:we|i)(?:'ll| will) (?:have|let|watch|guide|help) (?:both of |each of )?you\b.{0,30}\b(?:do it|try|practice|group|play|take turns)\b/;
   return turns.some(({ s, speaker: user }, i) => {
     if (
       !user ||

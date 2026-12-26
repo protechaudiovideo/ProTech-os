@@ -40,6 +40,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       const tool = body.find((item:{name:string}) => item.name === name);
       expect(tool.description).toContain('each confirmed source and its cable separately');
       expect(tool.description).toContain('cut lengths');
+      expect(tool.description).toContain('hands-on phone training');
+      expect(tool.description).toContain('camera alerts');
     }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)
