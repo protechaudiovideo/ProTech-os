@@ -20,7 +20,7 @@ registerTool({
     hasScope(p, 'proposals', 'manage') &&
     hasScope(p, 'crm', 'view'),
   description:
-    'Admin only. Preview removal of a duplicate internal test opportunity generated solely by one consultation. Provide every quote ID and revision oldest first, and the separate D-Tools quote to keep for this customer. Only pass confirmDelete:true after explicit owner authorization to permanently delete the listed drafts. Preserves recording, CRM, D-Tools, activity and usage receipts. Never sends.',
+    'Admin only. Preview removal of a duplicate internal test opportunity generated solely by one consultation. Provide every quote ID and revision oldest first, and the separate D-Tools quote to keep for this customer. Only pass confirmDelete:true after explicit owner authorization to permanently delete the listed drafts. Automatically computed network snapshots are discarded with drafts. Applied plans are protected. Preserves recording, CRM, D-Tools, activity and usage receipts. Never sends.',
   input: {
     opportunityId: id,
     consultationId: z.string().uuid(),
@@ -90,12 +90,17 @@ registerTool({
        or exists(select from proposals.job_handoffs where quote_id in (${list}))
        or exists(select from core.client_documents where kind='proposal' and ref_id in (${list}))
        or exists(select from core.proposal_conversations where quote_id in (${list}))
-       or exists(select from core.engineering_tests where quote_id in (${list}))
-       or exists(select from core.network_plans where quote_id in (${list})) as blocked`)
+       or exists(select from core.engineering_material_links where quote_id in (${list})) as blocked,
+       exists(select from core.engineering_tests where quote_id in (${list})) as bench,
+       exists(select from core.network_plans where quote_id in (${list}) and (applied or stale)) as planned,
+       (select count(*) from core.network_plans where quote_id in (${list})) as snapshots`)
       ).rows[0];
+      if (holds?.bench) throw conflict('Engineering bench tasks are linked to the drafts.');
+      if (holds?.planned) throw conflict('An applied or stale network plan must be preserved.');
       if (!holds || holds.blocked || Number(holds.drafts) !== ids.length)
         throw conflict('Linked work or missing consultation provenance prevents deletion.');
       const summary = {
+        automaticNetworkSnapshots: Number(holds.snapshots),
         opportunityId: op,
         consultationId: c,
         keepQuoteId: keep,
