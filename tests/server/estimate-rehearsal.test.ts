@@ -46,6 +46,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('retained video inputs');
       expect(tool.description).toContain('split visits');
       expect(tool.description).toContain('optional and selected');
+      expect(tool.description).toContain('report.timeChecks');
     }
   }
   const call = (body:object,token=manager) => request(app).post('/api/agent/tools/'+name)
@@ -78,6 +79,32 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   expect(JSON.stringify(start)).not.toMatch(/12345|costCents|priceCents|authorization/i);
   for (const extra of [{ options:undefined }, { priceCents:1 }])
     await call({ ...input, readings:[JSON.stringify({...reading,...extra})] }).expect(400);
+  expect(start.request.text.format.schema.required).toContain('laborEvidence');
+  const baseline = (await call({...input,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
+  expect(baseline.report.hours).toBe(3.3); // One hour on devices plus two provisional feeds.
+  const labor = { ...input, transcript:transcript+'\nSpeaker 1: We will allocate five crew hours total for the installation.' };
+  const cite = {kind:'total', cite:3};
+  for (const bad of [{...cite, hours:7},{...cite,cite:0},{...cite,kind:'rate'}])
+    await call({...labor,readings:[JSON.stringify({...reading,laborEvidence:[bad]})]}).expect(400);
+  const reviewed = (await call({...labor, readings:[JSON.stringify({...reading, laborEvidence:[cite]})]}).expect(200)).body.result;
+  expect(reviewed.report.hours).toBe(baseline.report.hours);
+  expect(reviewed.report.timeChecks).toEqual([{...cite, statedHours:5,comparedHours:baseline.report.hours,status:'review'}]);
+  expect(reviewed.report.completeness.blockers).toContainEqual(expect.stringContaining('walkthrough mentions 5 h'));
+  expect(JSON.stringify(reviewed.proposal)).not.toMatch(/timeChecks|walkthrough mentions|laborEvidence/);
+  const numbered = { ...input, transcript:transcript+'\nInstaller: Two technicians together start to finish. Quote five crew hours total for this job.' };
+  const current = {...reading, clientInstallations:[],laborEvidence:[{kind:'total',cite:4}]};
+  const confirmed = (await call({...numbered,readings:[JSON.stringify(current)]}).expect(200)).body.result;
+  expect(confirmed.report.hours).toBe(5);
+  expect(confirmed.report.timeChecks).toEqual([{kind:'total',cite:4,comparedHours:5,statedHours:5,status:'matches',crewSize:2,personHours:10}]);
+  expect(JSON.stringify(confirmed.proposal)).not.toMatch(/crewSize|personHours|timeChecks/);
+  const cancellation = {...input, transcript:transcript+"\nClient: Skip the network cable in the Loft because of the price."};
+  const held = (await call({...cancellation,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
+  expect(held.report.completeness.wiring.runs).toBe(0);
+  expect(held.report.completeness.blockers).toContainEqual(expect.stringContaining('after a change of instructions'));
+  expect(held.report.hours).toBe(1);
+  const fictional = (await call({...input, readings:[JSON.stringify({...reading, laborEvidence:[cite,{...cite,cite:1}]})]}).expect(200)).body.result;
+  expect(fictional.report.timeChecks).toBeUndefined();
+  expect(fictional.report.hours).toBe(baseline.report.hours);
   const answer = { ...input, readings:[JSON.stringify(reading)] };
   const result = (await call(answer).expect(200)).body.result;
   expect(result).toMatchObject({status:'review', paidRunStarted:false, saved:false, passes:1,

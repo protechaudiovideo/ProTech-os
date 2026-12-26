@@ -2,12 +2,15 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
 import { hoursToHundredths, laborHundredths } from '@shared/proposals/money';
 
+import { changedWire } from './prewire-review';
+import { creditSimpleSwap, visitBudget, revokeVisit, revokedWiring, tentativeTime } from './crew-visit-budget';
+import { ownedDisplay } from './installation-owned-display';
 import { ownedPlayerVisit } from './owned-setup';
 import { elapsedParts, oneDuration } from './crew-duration';
 import { addVisit, type VisitResult } from './crew-visits';
 
 type Tasks = NonNullable<EstimateReport['laborTasks']>;
-type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number };
+type Commitment = { type: 'project' | 'lesson' | 'wire'; units: number; index: number; runs?: number; visit?: boolean };
 const pastOrUncertain = /\?|\b(?:if|maybe|past|might|guess|about|approximately|up to|probably|possibly|roughly|around|could|perhaps|optional|tentative|assuming|would|previous\w*|last|paid|ticket|already spent|took|billed|invoice[ds]?|yesterday|example|elsewhere|historic\w*|had been|was|were|instead of|used to|ago|before today|not|never|don’t|don't|skip|cancel\w*|no more|declin\w*)\b/;
 const notElapsed = /\b(?:per|each|person[- ]?hours?|man[- ]?hours?|labor[- ]?hours? per|workers?'? time|tech(?:nician)?[- ]?hours?|billing minimum|total across|combined (?:staff|tech\w*|payroll)|overtime|timecards?|payroll|appointment|availability|window|drive time|driving|travel|breaks?|time and materials|t\s*&\s*m|procurement|ordering|project management|mobilization|close[- ]?out|trash|load[- ]?(?:in|out)|(?:un)?loading|clean(?:ing)?[- ]?up|sales call|monthly|annual(?:ly)?|monitoring|service plan|calendar|warranty|non[- ]?billable|at no charge|no charge|no cost|for free)\b/;
 const partial = /\b(?:(?:only|just) (?:for|the|to|on)|(?:job|project|installation|install) (?:of|in|for|on) (?!this (?:proposal|estimate|quote)|the (?:proposal|estimate|quote)|total\b)|plus|except|exclud\w*|without|separate from|to be added|apiece|a piece|another (?:job|project)|from (?:a|the) (?:past|other|last|prior))\b/;
@@ -53,7 +56,7 @@ function instructions(source: string) {
   const turns = spokenTurns(source);
   const candidates: Commitment[] = [];
   for (const [index, turn] of turns.entries()) {
-    if (!turn.seller) continue;
+    if (!turn.seller || tentativeTime.test(turn.text) || /\b(?:off the record|private|confidential)\b/.test(turn.text)) continue;
     const context = turns.slice(Math.max(0, index - 2), index + 3).map(t => t.text).join(' ');
     for (const s of sentences(turn.text)) {
       const clock = oneDuration(s);
@@ -61,7 +64,10 @@ function instructions(source: string) {
         /\b(?:to|or|through|between)\s+(?:\d+|[a-z]+)(?: crew)?[ -](?:hours?|minutes?)\b|\d\s*[-–]\s*\d/.test(s)) continue;
       const {units, crew} = clock;
       if (!units || /\b(?:unbilled|buffer|reserve|slack|calendar|no charge|off the (?:bill|quote)|scheduling only|no extra cost)\b/.test(s)) continue;
-      if (wiring.test(s) && !project.test(s) && !partial.test(s) && !extra.test(s) && (crew || /\b(?:total|all[- ]in|altogether)\b/.test(s)) &&
+      const visit = visitBudget(s, turn.text);
+      if (visit) {
+        candidates.push({ ...visit, units, index, visit: true });
+      } else if (wiring.test(s) && !project.test(s) && !partial.test(s) && !extra.test(s) && (crew || /\b(?:total|all[- ]in|altogether)\b/.test(s)) &&
         quotation.test(turn.text) && !/\b(?:pull(?:ing)? only|plus|except|excluding|before termination|excavat\w*|burial|materials?|boxes?|reels?)\b/.test(s)) {
         candidates.push({ type: 'wire', units, index });
       } else if (/\b(?:i'm|we're|i am|we are) (?:figuring|allowing|budgeting) \b/.test(s) &&
@@ -83,17 +89,34 @@ function instructions(source: string) {
       }
     }
   }
+  // Bound the number of competing instructions before comparing later
+  // corrections, even on a long or duplicated transcript.
+  if (candidates.length > 30) return {claims:candidates,conflict:true,revoked:false};
   // Scope changes only revoke the affected commitment. A statement about
   // keeping the existing wiring cannot cancel an unrelated agreed crew total
   // in a different sentence of the same turn.
-  return candidates.filter(c => !withdrawn.test(turns[c.index + 1]?.text ?? '') && !turns.slice(c.index).some(t =>
+  const claims = candidates.filter(c => !withdrawn.test(turns[c.index + 1]?.text ?? '') && !turns.slice(c.index).some(t =>
     sentences(t.text).some(s => {
-      if (!cancel.test(s)) return false;
-      return (c.type === 'wire' ? /\b(?:total|hours?|crew|time|cables?|cabling|wir\w*|pull\w*|prewire)\b/.test(s)
-        : c.type === 'project' ? /\b(?:total|hours?|crew|time|install\w*|proposal|job|project|quote|estimate)\b/.test(s)
+      // “One data drop” names the work. “Drop the run” revokes it.
+      if (c.type === 'wire' && revokedWiring(s)) return true;
+      if (revokeVisit(s) && (c.type === 'project' || /\b(?:everything|whole project|entire job)\b/.test(s) || !/\b(?:access points?|cameras?|wireless installation|router|switch|speakers?|bracket|television|tv)\b/.test(s))) return true;
+      const decision = s.replace(/\b(?:data|network|cable|ethernet|one|a|cat ?[56]a?) drop\b/g, '');
+      if (!cancel.test(decision)) return false;
+      return (c.type === 'wire' ? /\b(?:total|hours?|crew|time|cables?|cabling|wir\w*|pull\w*|prewire|visit|runs?|drops?|lines?)\b/.test(s)
+        : c.type === 'project' ? /\b(?:total|hours?|crew|time|visit|install\w*|proposal|job|project|quote|estimate)\b/.test(s)
         : practice.test(s) || /\b(?:extra|additional|minutes?)\b/.test(s)) ||
         /\b(?:skip|scratch|cancel|forget|drop|remove|ignore|leave out|disregard) (?:it|that|this|that part)\b/.test(s);
     })));
+  // A replacement duration may lack a second explicit quote instruction.
+  // Keep existing product hours on a conflict, never silently pick a total.
+  const conflict = claims.some(c=>turns.slice(c.index+1).some(t=>t.seller && sentences(t.text).some(s=>{
+    if (pastOrUncertain.test(s) || notElapsed.test(s) || /\b(?:outage|offline|calendar|buffer|unbilled|included in|of those|within that)\b/.test(s))return false;
+    const d=oneDuration(s);
+    return !!d?.units && d.units!==c.units && (c.type==='project'?
+      /\b(?:total|for (?:it all|everything)|all[- ]in|crew|whole|entire|confirmed|altogether)\b/.test(s):
+      c.type==='wire'?/\b(?:pulls?|drops?|wiring|cables?|lines?|pair)\b/.test(s):practice.test(s));
+  })));
+  return { claims, conflict, revoked: claims.length < candidates.length };
 }
 
 // Preserve an explicit non-billable time block. For an unavoidable live
@@ -137,8 +160,10 @@ export function crewSchedule(plan: DraftPlan, source: string) {
 
 /** An agreed total is inclusive. A separate lesson credits any existing
  * instruction. Neither overwrites product times or adds percentage padding. */
-export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string): VisitResult | undefined {
-  const claims = instructions(source);
+export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: string, allowCatalogSwap = false): VisitResult | undefined {
+  if (plan.openQuestions.includes(changedWire)) return;
+  const { claims, conflict, revoked } = instructions(source);
+  if (revoked) return;
   if (!claims.length) return addVisit(plan,tasks,source,spokenTurns(source));
   const hold = (s: string): undefined => {
     const message = 'Confirm crew size and duration for ' + s;
@@ -147,10 +172,20 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
     return undefined;
   };
   const target = claims[0];
-  if (claims.some(c => c.type !== target.type || c.units !== target.units))
+  if (conflict || claims.some(c => c.type !== target.type || c.units !== target.units || c.runs !== target.runs))
     return hold('conflicting or overlapping installation commitments. No additional hours were assumed.');
   if (!plan.lines.length && !plan.labor.length) {
     if (target.type !== 'project' || target.units > 400 || tasks.length) return;
+    const display = ownedDisplay(plan, source);
+    if (display) {
+      const {room, title, summary, scope, workRoutes} = display;
+      const hours = target.units / 100;
+      const task = 'Install customer-supplied TV and reconnect player';
+      plan.prewire = workRoutes;
+      plan.labor.push({key:'task-owned-display', description:task, room, hours, note:''});
+      tasks.push({task,hours,credit:0,basis:'Installer confirmed the entire visit on existing backing and a working connection. Supplied display and bracket. Hookup and playback check included.'});
+      return {scope:{title,summary,scope},retained:'display'};
+    }
     const visit = ownedPlayerVisit(plan, source);
     if (!visit) return;
     const hours = target.units / 100;
@@ -163,7 +198,8 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
     // quantities or stack it with already included routing and finish time.
     const allowance = tasks.find(t => t.newRuns && !t.provisionalRuns);
     const line = plan.labor.find(l => l.key === 'task-cable');
-    if (!line || !allowance || plan.labor.some(l => l.key === 'task-burial' || !l.key.startsWith('task-')) ||
+    if (!line || !allowance || (target.runs && (allowance.newRuns !== target.runs ||
+        plan.prewire?.some(r => r.provisional || r.status === 'unknown'))) || plan.labor.some(l => l.key === 'task-burial' || !l.key.startsWith('task-')) ||
       target.units > 16000 || /held for/i.test(allowance.basis))
       return hold('the stated wiring time against the verified routes and existing work.');
     const covered = hoursToHundredths(allowance.hours) + hoursToHundredths(allowance.credit);
@@ -186,6 +222,8 @@ export function applyCrewCommitments(plan: DraftPlan, tasks: Tasks, source: stri
   const lessonLines = plan.lines.filter(l => bench.test(l.name) && /\b(?:training|labor|service|programming)\b/i.test(l.category));
   const credit = inclusive ? existing : taught.reduce((s,l) => s + hoursToHundredths(l.hours), 0) +
     lessonLines.reduce((s,l) => s + laborHundredths(l.quantity, l.laborHoursPerUnit), 0);
+  if (inclusive && target.visit && target.units < credit && allowCatalogSwap && claims.length === 1 &&
+      creditSimpleSwap(plan,tasks,spokenTurns(source)[target.index].text,target.units,credit)) return;
   if (target.units < credit)
     return hold('the stated ' + target.units / 100 + ' hours. Identified work already needs ' + credit / 100 + ' hours.');
   if (target.units === credit) return;

@@ -66,7 +66,17 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
   const count = Number(requested.match(/\b(\d+)[ -]*ports?\b/i)?.[1] ?? requested.match(/^(16|24|48)$/)?.[1] ?? 0);
   if (!exact && (/\bnon[ -]?poe\b/i.test(requested) || /\b(?:AN-\d+-SW-|USW-)/i.test(requested)))
     issues.add('Verify the specified switch before substitution.');
-  const candidates = mainModels
+  // Keep automatic sizing at 16+ ports. Only an explicit, powered Araknis
+  // compact model can enter the same load, uplink and headroom checks, and
+  // only with a single priced catalog match (the SKU can be a verified alias).
+  const compact =
+    exact?.brand === 'Araknis' &&
+    exact.kind === 'switch' &&
+    exact.feed === 'AC' &&
+    exact.ports?.filter((p) => p.media === 'copper').length === 8 &&
+    exact.ports.some((p) => p.watts > 0) &&
+    options.catalog?.filter((p) => hardwareFor(p.sku) === exact).length === 1;
+  const candidates = (compact ? [exact] : mainModels)
     .filter(
       (h) =>
         h.brand === brand &&

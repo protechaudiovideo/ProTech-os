@@ -2,6 +2,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { cleanTranscript, laborOnlyRoom, suppliedEquipmentOnly, type Requirement } from './design';
 import { installationWork, wiringDemand } from './estimate-labor';
 import { spokenMeasures } from './installation-ownership';
+import { cableStockAllocation } from './installation-stock-delivery';
 import { bulkWire, networkCable, plannedRoutes, routeCableType } from './prewire';
 
 const parts = 'Parts & Materials';
@@ -11,6 +12,7 @@ const cords = ['Patch Cables Cat6 0.5ft (24 Pack)', 'UACC-Cable-Patch-EL-0.15M-W
 const jacks = '352-V2710/WH/25';
 const brush = 'ZX-120817X';
 const dataStock = ['NST-CAT6-1000-BLU', 'NST-CAT6PL-1000-WHT', 'SP-CAT6-DB-1000-BLK', 'SP-CAT6A-1000-BLU'];
+const deliverySystem = 'Cable Delivery';
 const speakerStock: Record<string, string> = {
   '14/2': 'SP-142-500-WHT',
   '14/4': 'SP-144-500-WHT',
@@ -262,12 +264,38 @@ export function ownerSuppliedDataCable(transcript: string): boolean {
   return ownerDataStock(transcript) === 'confirmed';
 }
 
+// Only the accepted, priced delivery line can authorize a customer-facing
+// delivery statement. Do not promise a missing, edited or provisional sale.
+export function confirmedCableDelivery(
+  plan: Pick<DraftPlan, 'lines'>,
+  transcript: string,
+): { boxes: number; fromStock: boolean } | undefined {
+  const lines = plan.lines.filter((line) => sameFamily(line, 'data'));
+  if (lines.length !== 1 || lines[0].system !== deliverySystem) return;
+  const line = lines[0];
+  const { delivery, fromStock } = cableStockAllocation(transcript);
+  if (
+    delivery &&
+    equal(line.sku, dataStock[0]) &&
+    line.productId &&
+    !line.clientSupplied &&
+    line.priceCents > 0 &&
+    line.laborHoursPerUnit === 0 &&
+    line.quantity === delivery.boxes &&
+    line.room === delivery.room
+  )
+    return { boxes: delivery.boxes, fromStock: fromStock === true };
+}
+
 // A stock purchase can stand alone, including when another trade pulls it.
 // This is only a reason to look up the catalog. It never authorizes a sale.
 export function hasCablePackRequest(transcript: string) {
-  return transcript
-    .split(sentences)
-    .some((s) => packCandidate(s) && Object.values(topics).some((topic) => topic.test(normalized(s))));
+  return (
+    transcript
+      .split(sentences)
+      .some((s) => packCandidate(s) && Object.values(topics).some((topic) => topic.test(normalized(s)))) ||
+    cableStockAllocation(transcript).delivery !== undefined
+  );
 }
 
 function acceptedPackQuestion(raw: string, quote: string) {
@@ -696,10 +724,10 @@ export function addInstallationMaterials(
   };
   // Only ungroup thousands immediately attached to a length. Never parse a
   // price as a dimension or use a rewritten statement as a source citation.
-  const lengths = transcript.replace(/\b(\d{1,2}),(\d{3})(?=\s*(?:ft|feet)\b)/gi, '$1$2');
-  const specs = (lengths === transcript ? clauses : cleanTranscript(lengths).filter((s) => !unsafe.test(s))).map(
-    normalized,
-  );
+  const ungroupLength = (s: string) => s.replace(/\b(\d{1,2}),(\d{3})(?=[ -]?(?:ft|feet|foot)\b)/gi, '$1$2');
+  const lengths = ungroupLength(transcript);
+  const lengthProof = lengths === transcript ? clauses : cleanTranscript(lengths).filter((s) => !unsafe.test(s));
+  const specs = lengthProof.map(normalized);
   // A scoped cancellation of a spare wire is not a blanket stock veto.
   // Keep any third-party cable ownership independent from termination work.
   const allWireSupplied = globalVetoes.some(
@@ -739,11 +767,13 @@ export function addInstallationMaterials(
       return [q];
     });
   };
+  const allocation = cableStockAllocation(transcript);
   let dataSku: string | undefined;
   for (const kind of ['data', 'speaker', 'alarm'] as const) {
     const capacity = kind === 'data' ? 1000 : 500;
     const purchase = packOrder(transcript, source, kind, capacity);
-    if (noInstallation && purchase === undefined) continue;
+    const delivery = kind === 'data' ? allocation.delivery : undefined;
+    if (noInstallation && purchase === undefined && delivery === undefined) continue;
     const routes = group(kind);
     const runs =
       kind === 'data' ? networkRuns : (kind === 'speaker' ? speakers : routes).reduce((n, r) => n + quantity(r), 0);
@@ -763,7 +793,7 @@ export function addInstallationMaterials(
     const ownership = kind === 'data' && ownerDataStock(transcript);
     if (ownership) {
       dropGenerated();
-      if (ownership === 'uncertain' || purchase || stock.some((l) => plan.lines.includes(l) && l.priceCents > 0))
+      if (ownership === 'uncertain' || delivery || purchase || stock.some((l) => plan.lines.includes(l) && l.priceCents > 0))
         review('Confirm the data cable order, quantity and supplier before charging for whole boxes.');
       else settledDataStock();
       continue;
@@ -771,8 +801,8 @@ export function addInstallationMaterials(
     const excluded =
       suppliedMaterials ||
       allWireSupplied ||
-      (kind === 'data' && dataBlocked && (!purchase || delegated.some((r) => r.state !== 'others'))) ||
-      (!purchase && !runs && plan.prewire?.some((r) => stockKind(r) === kind && supplied(r))) ||
+      (kind === 'data' && dataBlocked && ((!purchase && !delivery) || delegated.some((r) => r.state !== 'others'))) ||
+      (!purchase && !delivery && !runs && plan.prewire?.some((r) => stockKind(r) === kind && supplied(r))) ||
       globalVetoes.some((s) => wireVeto(s, kind));
     if (excluded) {
       dropGenerated();
@@ -782,6 +812,45 @@ export function addInstallationMaterials(
             kind +
             ' cable. Allow only contracted terminations and testing on supplied wiring.',
         );
+      continue;
+    }
+    // An unopened delivery is not an allowance for installation. Resolve it
+    // independently of every route, length and provisional stock quantity.
+    if (kind === 'data' && (delivery !== undefined || (allocation.fromStock !== undefined && purchase === undefined))) {
+      dropGenerated();
+      const other = stock.some((l) => plan.lines.includes(l) || !equal(l.sku, dataStock[0]));
+      if (
+        other ||
+        delivery === null ||
+        (delivery &&
+          (!verified(delivery.quote) ||
+            (!verified(delivery.product) && !lengthProof.some((s) => s.includes(ungroupLength(delivery.product)))) ||
+            purchase))
+      ) {
+        review('Confirm the separate cable delivery, quantity and specification before charging for unopened stock.');
+      } else if (delivery) {
+        add(dataStock[0], delivery.boxes, delivery.room, deliverySystem, delivery.quote);
+        const item = withSku(dataStock[0])[0];
+        if (item) {
+          item.laborHoursPerUnit = 0;
+          plan.openQuestions = plan.openQuestions.filter(
+            (q) => q !== 'Design review · Verify application of ' + item.name + ' before adding it.',
+          );
+          if (delivery.riser && !/\b(?:riser|cmr)\b/i.test(item.name + ' ' + item.model))
+            review('Verify the riser marking on the unopened Cat 6 cable before delivery.');
+        }
+      }
+      if (runs || allocation.fromStock !== undefined) {
+        plan.openQuestions = plan.openQuestions.filter(
+          (q) =>
+            q !== 'Design review · Measure ' + runs + ' data runs and service loops. Verify cable rating and stock quantity before quoting.',
+        );
+        review(
+          allocation.fromStock
+            ? 'Confirm how to bill cut cable from our stock after checking the jacket and measuring the runs with service loops.'
+            : 'Confirm the source, measured length and billing unit for the installed cable separately from any delivery.',
+        );
+      }
       continue;
     }
     if (purchase === null) {

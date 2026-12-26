@@ -2,6 +2,7 @@ import { isBulkWire, networkCable } from '@shared/proposals/bulk-wire';
 import { hardwareFor } from '@shared/network-hardware';
 import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
+import { changedWire } from './prewire-review';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { matchesRouteRoom } from './prewire-locations';
 import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
@@ -603,6 +604,9 @@ export function plannedRoutes(
     seen.add(key);
     return true;
   });
+  // A reversal in a redacted sentence must not immediately reappear as
+  // an inferred drop on each endpoint. Keep verified unrelated routes.
+  if (plan.openQuestions?.includes(changedWire)) return routes;
   return audioRoutes(plan, provisionNetwork(routes, devices, text, ask), text, ask);
 }
 

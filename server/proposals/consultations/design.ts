@@ -481,6 +481,31 @@ export function compileDesign(
       ask('Check the source reference for ' + r.role + ' in ' + r.room + '.');
       return [];
     }
+    // Reuse only a server-verified point-to-point route, with the same
+    // destination, device count and verbatim anchor as this requirement.
+    const routes =
+      anchor && r.state === 'include' && !r.model && (r.role === 'dataWire' || r.role === 'faceplate')
+        ? (plan.prewire?.filter((route) => same(route.room, r.room)) ?? [])
+        : [];
+    const route = routes.length === 1 ? routes[0] : undefined;
+    const routeProof =
+      route &&
+      route.status === 'new' &&
+      !route.provisional &&
+      route.locations === 1 &&
+      route.access !== 'blocked' &&
+      route.evidence.toLowerCase().includes(anchor!.toLowerCase()) &&
+      citations.find((s) => s.includes(route.evidence) && anchors.dataWire.test(s) && !withheld.test(s));
+    if (
+      routeProof &&
+      r.role === 'faceplate' &&
+      r.quantity === 1 &&
+      route?.endpoint === 'data' &&
+      route.cablesPerLocation === 2 &&
+      /\b(?:one|1|single) (?:wall |face)?plate\b/i.test(routeProof) &&
+      !citations.some((s) => /\b(?:rack|wattbox|power strip|managed power)\b/i.test(s))
+    )
+      return [];
     // Data wall plates belong to the wiring allowance. A request for jacks
     // at a desk is never proof of a display for a rack power unit.
     if (
@@ -528,6 +553,23 @@ export function compileDesign(
     }
     const asserted = citations.filter((c) => affirmative(c, r.role));
     if (choice) asserted.push(choice.quote);
+    if (
+      routeProof &&
+      r.role === 'dataWire' &&
+      route?.endpoint === 'ap' &&
+      r.quantity === 1 &&
+      route.cablesPerLocation === r.quantity &&
+      /\bcould (?:run|pull)\b/i.test(routeProof) &&
+      positiveClause(routeProof.replace(/\bcould\b/i, '')) &&
+      citations.some(
+        (s) =>
+          s !== routeProof &&
+          positiveClause(s) &&
+          verifiedLocation(r.room, s) &&
+          /\b(?:finish\w*|terminat\w*)\b.{0,18}\bboth ends\b/i.test(s),
+      )
+    )
+      asserted.push(routeProof);
     const quote =
       choice?.quote ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
@@ -1395,7 +1437,38 @@ export function compileDesign(
         (!sw || same(l.room, sw.room)) && /network switch|poe\+? switch|AN-220-SW|USW-/i.test(l.sku + ' ' + l.name),
     )
   ) {
-    const requested = sw && switchRequest(sw.text, sw.model);
+    let requested = sw && switchRequest(sw.text, sw.model);
+    // Only a new powered order can opt into a compact Araknis model.
+    // Keep the standard rear-port family when no exact series was specified.
+    const named = requested && hardwareFor(requested);
+    if (
+      sw &&
+      !unifi &&
+      (requested === '8 ports' ||
+        (named && named.brand === 'Araknis' && named.ports?.filter((p) => p.media === 'copper').length === 8))
+    ) {
+      const orders = sw.cites
+        .map((n) => sentences[n - 1])
+        .filter(
+          (s) =>
+            affirmative(s, 'switch') &&
+            /\b(?:araknis|AN-\d+-SW-)\b/i.test(s) &&
+            /(?:^|:\s*|\b(?:we|i)(?:'d| would|'ll| will| need to| want to) | and )(?:please )?(?:install|supply|replace|add|put in|use|provide|quote)\b/i.test(
+              s,
+            ) &&
+            ((named && key(s).includes(named.sku)) ||
+              (/\b(?:eight|8)[ -]ports?\b/i.test(s) &&
+                /\b(?:poe|power over ethernet|power (?:to|for) (?:the )?(?:wireless|aps?|access points?))\b/i.test(s))) &&
+            !/\?|\b(?:if|old|own|have|using|used|usually|already|instead|or|optional|unmanaged|non[ -]?poe)\b/i.test(s),
+        );
+      const ambiguous = !named && /\b(?:front|multi[ -]?gig|compact|stackable)\b|poe\+\+/i.test(sw.text);
+      const held =
+        /\b(?:keep|retain|reuse|hold off|defer|skip|cancel|leave out|do not|don't|owner[ -]supplied|client[ -]supplied)\b[^.!?\n]{0,44}\bswitch\b/i.test(
+          transcript,
+        );
+      requested =
+        !held && !ambiguous && orders.length === 1 ? ((named || hardwareFor('AN-220-SW-R-8-POE'))?.sku ?? null) : null;
+    }
     const brand = unifi ? 'UniFi' : 'Araknis';
     const exact = requested && hardwareFor(requested);
     if (requested === null || (exact && exact.brand !== brand)) {

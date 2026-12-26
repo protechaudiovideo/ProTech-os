@@ -25,6 +25,18 @@ function hundredths(found: RegExpMatchArray) {
 }
 
 export function elapsedParts(source: string) {
+  // Never read the tail of a grouped, negative, mixed-day, currency
+  // or malformed number as a positive crew allowance.
+  if (
+    /(?:\d\s*,\s*|[−–—$£€]|(?:^|\s)[-+]\s*|\b(?:minus|negative)\s+)\d+(?:\.\d+)?(?: (?:crew|extra|additional))?[ -](?:hours?|minutes?|hrs?|mins?)\b/.test(
+      source,
+    ) ||
+    /\b(?:\d+|one|two|three|four|five|six|seven|a) (?:work ?)?days?(?:\s+|,\s*)(?:and )?(?:\d+|\w+)(?: crew)?[ -](?:hours?|minutes?)\b/.test(
+      source,
+    ) ||
+    /\b(?:hours?|minutes?|hrs?|mins?) (?:max|tops|maximum|minimum|or less|or more)\b/.test(source)
+  )
+    return [];
   // Restrict number guards to actual time phrases. AV terms like "five
   // point one" or a 3/4-inch conduit can occur alongside legitimate hours.
   if (
@@ -33,7 +45,18 @@ export function elapsedParts(source: string) {
     )
   )
     return [];
+  // “Four hours and a half” is not four hours. Normalize an
+  // unambiguous trailing fraction, reject incomplete qualifiers below.
   const s = source
+    .replace(
+      /\b((?!another\b|additional\b|extra\b)[a-z]+|\d+) (crew )?hours? and (a half|a quarter|three quarters)\b/g,
+      (_, n: string, crew: string, f: string) => (n === 'an' ? 'one' : n) + ' and ' + f + ' ' + (crew ?? '') + 'hours',
+    )
+    .replace(
+      /\b(another|additional|extra) hour and (?:a |one )?(quarter|half)\b/g,
+      (_, word: string, f: string) => word + (f === 'quarter' ? ' 1.25 hours' : ' 1.5 hours'),
+    )
+    .replace(/\b(another|extra|additional) hour\b/g, '$1 1 hour')
     .replace(/\b(?:one|an) hour and (?:a |one )?(quarter|half)\b/g, (_, f: string) =>
       f === 'quarter' ? '1.25 hours' : '1.5 hours',
     )
@@ -54,8 +77,33 @@ export function elapsedParts(source: string) {
 }
 
 export function oneDuration(text: string) {
+  // A written range often has a time unit on its upper bound only.
+  if (
+    /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:\s+(?:to|or|through)\s+|\s*[—–-]\s*)(?:\d+(?:\.\d+)?|[a-z]+)(?:[- ][a-z]+)?(?: crew)?[- ](?:hours?|minutes?|hrs?|mins?)\b/.test(
+      text.replace(
+        /\b(twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)-(one|two|three|four|five|six|seven|eight|nine)\b/g,
+        '$1 $2',
+      ),
+    )
+  )
+    return;
   const matches = elapsedParts(text);
   const [a, b] = matches;
+  if (
+    matches.some(
+      (m) =>
+        /\b(?:to|or|through|versus)\s*$|\d\s*[–—-]\s*$/.test(m.before) ||
+        /^\s+(?:and |plus )?(?:half|a half|one half|a quarter|one quarter|three quarters|[¼½¾])\b/.test(m.after),
+    )
+  )
+    return;
+  if (
+    matches.length === 1 &&
+    /^\s+(?:and|plus)\s+(?:[0-9]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|twenty|thirty|forty|fifty)(?=$|[.,;!?]|\s+(?:in total|total|for|on site|altogether))/.test(
+      a.after,
+    )
+  )
+    return;
   if (
     matches.length === 1 &&
     /\b(?:or|through|to) (?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/.test(a.after)

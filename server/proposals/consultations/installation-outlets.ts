@@ -1,5 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
+import { pairedPanel } from './installation-panel-routing';
 import { dataFittings } from './installation-visit-scope';
 
 // An allowance for termination time does not buy the parts. The supplier
@@ -12,6 +13,8 @@ export function sourceOutletParts(
 ) {
   const confirmed = dataFittings(plan, transcript, tasks);
   if (confirmed) holdOutletParts(plan, confirmed);
+  else if (tasks.some(t => t.newRuns === 2 && !t.provisionalRuns) && pairedPanel(plan, transcript))
+    holdOutletParts(plan, {jacks:2, plates:1, boxes:0});
 }
 
 export function holdOutletParts(plan: DraftPlan, counts: { jacks: number; plates: number; boxes: number }) {
