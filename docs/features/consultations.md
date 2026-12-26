@@ -187,6 +187,15 @@ The default monthly limits are $25 overall, $20 for research and $5 for tests. T
 
 ### Estimator sandbox
 
-Use `proposals_sandbox_estimate` for tests, comparisons and replays. Pass a consultation ID and a fresh request UUID. Without `confirmPaid: true` this checks readiness only. Reuse the request UUID on retries. Read results with `proposals_sandbox_result` and the returned sandbox ID. Test receipts share the database and provider limits, but use separate blind keys and never enter the live sales draft worker. Live agent drafts require `confirmLive: true` and explicit approval for real sales work.
+Use `proposals_sandbox_estimate` for tests of a saved consultation. Pass a consultation ID and a fresh request UUID. Without `confirmPaid: true` this checks readiness only. Reuse the request UUID on retries. Read results with `proposals_sandbox_result` and the returned sandbox ID. Test receipts share the database and provider limits, but use separate blind keys and never enter the live sales draft worker. Live agent drafts require `confirmLive: true` and explicit approval for real sales work.
+
+For a fictional walkthrough, an administrator with Proposals management access can choose between two tests.
+
+- `proposals_rehearse_estimate` builds the estimator request and checks supplied readings without calling a paid model. This verifies the calculation on known inputs.
+- `proposals_sandbox_fictional` tests the Sales OpenAI model as well. Provide `synthetic: true`, an invented `transcript` (30–150,000 characters), an optional `recorderSummary` (up to 60,000 characters), and a fresh UUID in `requestId`. Keep actual client and site details out. Never include an answer sheet, estimate, or expected total. The default call checks whether the Sales key is enabled and returns `sandboxId`. This check does not make an API request or reserve a run.
+
+Only with explicit approval for paid usage, repeat the fictional request with `confirmPaid: true`. Use the same ID and text for retries. The first paid claim binds that ID to the input even if the model fails. A changed test or a new attempt after failure requires new approval and a fresh ID. Poll `proposals_sandbox_result` with `sandboxId` for status, equipment, crew hours, charges estimated from token usage, and review findings. A failed test can still incur API charges. The product research limits above apply to a different service.
+
+A full withdrawal stops the test without a model call. The sandbox uses the ordinary estimating and correction prompts, catalog, engineering and labor rules. It skips customer matching, project history, address lookup and external product research. It stores a private test report, usage and audit receipts. It never creates a sales recording, client, proposal, order or delivery.
 
 Only an admin may use `proposals_discard_test_opportunity` for a verified internal test chain with a separate D-Tools original. Preview the complete list in version order with current revisions. Explicit owner approval is required for permanent deletion. Preserve the consultation as notes and retain run accounting.

@@ -10,7 +10,8 @@ import { catalog } from './openai-draft';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { getBusinessRule } from '../../rules/store';
-import { designSkus } from './design';
+import { cleanTranscript, designSkus } from './design';
+import { ESTIMATE_MODEL } from './estimate-ai';
 import { createHash } from 'node:crypto';
 import type { Db } from '../../db';
 import { sql } from 'drizzle-orm';
@@ -22,7 +23,7 @@ import { consultationForQuote, getConsultationRow } from './views';
 import { transcriptFromSegments } from './intake';
 import { registerTool, type ToolDef } from '../../platform/mcp';
 import { currentPrincipal, requireModule, hasScope } from '../../access/middleware';
-import { badRequest, forbidden, parseBody } from '../../lib/http';
+import { badRequest, conflict, forbidden, parseBody } from '../../lib/http';
 import { audit } from '../../core/audit';
 import { rateLimit } from '../../lib/rate-limit';
 import { os } from '../os/context';
@@ -73,10 +74,32 @@ async function priorWithdrawnRun(db: Db, transcript: string, key: string, reques
   throw badRequest(reason, 'quote_withdrawn');
 }
 
+// The fictional sandbox binds each paid request to one set of inputs. A
+// corrected transcript or summary needs a new approval, even after a failure.
+// Use the original UUID so the tool audit and the estimate receipt agree.
+async function priorFictionalRequest(db: Db, key: string, requestId: string) {
+  const previous = await db.execute(sql`select source_id from proposals.estimate_runs
+    where tenant_id=${PROTECH_TENANT} and kind='studio' and source_id like 'blind:sandbox:%'
+      and request_id=${requestId}::uuid`);
+  if (previous.rows.some(r => r.source_id !== key))
+    throw conflict('This request ID already belongs to another sandbox test. Use a new ID only with new paid approval.', 'sandbox_conflict');
+  return previous.rows.length > 0;
+}
+
+async function claimFictionalRequest(db: Db, key: string, requestId: string) {
+  // Two changed inputs would otherwise have different source IDs and could
+  // each spend on the same approval. Release this lock before calling OpenAI.
+  return db.transaction(async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('fictional-sandbox'),hashtext(${requestId}))`);
+    if (await priorFictionalRequest(tx, key, requestId)) return;
+    return claimEstimate(tx, 'studio', key, requestId);
+  });
+}
+
 async function runBlindEstimate(
   db: Db,
   req: Request,
-  inputs: { transcript: string; recorderSummary: string | null; requestId: string; sandboxId?: string },
+  inputs: { transcript: string; recorderSummary: string | null; requestId: string; sandboxId?: string; fictional?: true },
 ) {
   const { transcript, recorderSummary, requestId } = inputs;
   const privateInput = recorderSummary === null ? transcript : 'plaud-preview-v1:' + JSON.stringify([transcript, recorderSummary]);
@@ -91,7 +114,7 @@ async function runBlindEstimate(
   const apiKey = await salesKey(db);
   if (!apiKey) throw badRequest('Test the Sales OpenAI connection before estimating.');
   await os();
-  const claim = await claimEstimate(db, 'studio', key, requestId);
+  const claim = inputs.fictional ? await claimFictionalRequest(db, key, requestId) : await claimEstimate(db, 'studio', key, requestId);
   if (claim) {
     await schedule(async () => {
       try {
@@ -100,7 +123,7 @@ async function runBlindEstimate(
           action: inputs.sandboxId ? 'estimating.sandbox' : 'estimating.blind',
           entity: 'estimate',
           entityId: claim,
-          after: { digest },
+          after: inputs.fictional ? { digest, synthetic: true, model: ESTIMATE_MODEL } : { digest },
         });
         const { report } = await estimate(db, {
           id: claim,
@@ -126,7 +149,7 @@ async function runBlindEstimate(
       }
     });
   }
-  return { digest, run: await latestEstimate(db, 'studio', key, true) };
+  return { digest, run: await latestEstimate(db, 'studio', key, true), ...(inputs.fictional && { paidRunStarted: Boolean(claim) }) };
 }
 
 registerTool({
@@ -177,13 +200,51 @@ registerTool({
   },
 });
 
+// This takes invented dialogue directly. There is no consultation ID, CRM
+// match, expected answer, precomputed reading or destination for a live draft.
+const recordReference = /[\x00-\x08\x0b\x0c\x0e-\x1f]|https?:\/\/|@|\b\d{10,}\b|\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b|\b\d{3}[-. )]{1,2}\d{3}[-. ]\d{4}\b/i;
+registerTool({
+  name: 'proposals_sandbox_fictional',
+  module: 'proposals',
+  access: 'write',
+  strictInput: true,
+  permitted: p => p.via !== 'device' && calibrationAdmin(p),
+  description: 'Admin with Proposals manage. Fictional transcript and optional recorder summary only, never real client details. Default checks Sales OpenAI readiness only. With express paid approval for this test and confirmPaid:true, run the same OpenAI estimator in isolation. Reuse requestId on retries. A new UUID starts a separately billed test. Poll proposals_sandbox_result with sandboxId. No CRM matching, history, product research, catalog edits, sales drafts or sends. Use proposals_rehearse_estimate for free local checks.',
+  input: {
+    synthetic: z.literal(true).describe('I am submitting a fictional walkthrough without client, contact or site identifiers.'),
+    requestId: z.string().uuid().describe('One new UUID per authorized test. Retry with identical text and ID.'),
+    transcript: z.string().max(150_000).trim().min(30),
+    recorderSummary: z.string().max(60_000).trim().min(1).optional(),
+    confirmPaid: z.literal(true).optional().describe('Only after explicit approval of paid OpenAI usage. Omit for free readiness.'),
+  },
+  async handler({ requestId, transcript, recorderSummary = null, confirmPaid }, { db, req, principal }) {
+    if (recordReference.test(transcript) || (recorderSummary && recordReference.test(recorderSummary)))
+      throw badRequest('Remove links, identifiers and contact details from this fictional test.');
+    if (!cleanTranscript(transcript).length) throw badRequest('Provide usable fictional dialogue.');
+    const id = requestId.toLowerCase();
+    const sandboxId = createHash('sha256')
+      .update(JSON.stringify(['fictional-v1', principal.userId, id, transcript, recorderSummary])).digest('hex');
+    const info = { sandboxId, model: ESTIMATE_MODEL, synthetic: true, hasSummary: Boolean(recorderSummary), paidRunStarted: false };
+    const key = 'blind:sandbox:' + sandboxId;
+    if (await priorFictionalRequest(db, key, id))
+      return { ...info, status: (await latestEstimate(db, 'studio', key, true))?.status ?? null };
+    const reason = quoteWithdrawalReason(transcript);
+    if (reason) return { ...info, status: 'withdrawn', reason };
+    if (!confirmPaid) return { ...info, status: (await salesKey(db)) ? 'ready' : 'provider_disabled' };
+    const result = await runBlindEstimate(db, req, {
+      transcript, recorderSummary, requestId: id, sandboxId, fictional: true,
+    });
+    return { ...info, status: result.run?.status ?? null, paidRunStarted: 'paidRunStarted' in result && result.paidRunStarted === true };
+  },
+});
+
 registerTool({
   name: 'proposals_sandbox_result',
   module: 'proposals',
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  description: 'Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),

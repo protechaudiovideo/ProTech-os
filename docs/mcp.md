@@ -43,6 +43,23 @@ invoice, deposit and settlement archive remains a point-in-time copy accessible 
 `balances_dtools_archive`. No tool returns raw source documents or payment links.
 Retired cutover and historical import routes remain disabled.
 
+Use `dtools_labor_records` with the same administrator scopes to read the latest sealed
+refresh. Choose `quote`, `project` or `changeOrder`. Use the exact source key or parent
+key from `dtools_sync_records`. Follow `nextOffset` with the same `runId` across pages and
+kinds. Restart if the refresh changes. A partial run may omit records.
+
+`reportedSeconds` sums each distinct labor type's `totalTimeInSeconds` before conversion
+to hours. `byTypeSeconds` groups recognizable installation and programming types and
+keeps other or combined types under `other`. A missing or invalid total stays null.
+`itemTimeMatch` checks whether signed line quantities and unit labor reconcile to the
+source in seconds or minutes. Net zero alone cannot identify a unit. When the unit
+is confirmed, `removedSeconds` is a positive magnitude subtracted from `addedSeconds`.
+Only use `acceptedDeltaSeconds` for an accepted, linked, reconciled change. A null
+delta means the change is unapproved, unclear or needs review. Never add a project
+snapshot to its quotes or changes. Select one accepted version for each original scope.
+These are planned durations. No employee records, prices, financial adjustments or
+new D-Tools calls enter this comparison.
+
 ### Deleting a duplicate or accidental opportunity
 
 An administrator with Proposals manage access can preview `proposals_delete_opportunity`

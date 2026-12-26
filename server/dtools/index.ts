@@ -1,3 +1,4 @@
+import './labor-records';
 import { z } from 'zod';
 import { registerTool } from '../platform/mcp';
 import { registerJob } from '../platform/jobs';
