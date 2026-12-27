@@ -303,6 +303,7 @@ describe('PUR-050..062 GrokBot connector: claim, report, mismatch detection', ()
     expect(ready.json.orders[0]).toMatchObject({ orderId: order.id, vendor: 'Snap One Partner Store', poName: 'Emil Smith', shipTo: { label: 'NextFab' } });
     expect(ready.json.orders[0].lines[0]).toMatchObject({ partNumber: 'AN-310-SW-R-24', quantity: 2, expectedUnitPrice: 300 });
     expect(ready.json.rules.join(' ')).toMatch(/Never substitute/);
+    expect(ready.json.rules.join(' ')).toContain('confirmedNotSubmitted=true');
 
     const claimed = await mcp(grok, 'purchasing_order_claim', { orderId: order.id });
     expect(claimed.json.status).toBe('claimed');
@@ -390,10 +391,49 @@ describe('PUR-050..062 GrokBot connector: claim, report, mismatch detection', ()
 
     await db.update(purchaseOrders).set({ status: 'approved' }).where(eq(purchaseOrders.id, order.id));
     await mcp(grok, 'purchasing_order_claim', { orderId: order.id });
-    const failed = await mcp(grok, 'purchasing_order_report_failed', { orderId: order.id, reason: 'Partner Store login asked for a code' });
-    expect(failed.json.status).toBe('failed');
+    const failed = await mcp(grok, 'purchasing_order_report_failed', {
+      orderId: order.id, reason: 'Partner Store login asked for a code', confirmedNotSubmitted: true,
+    });
+    expect(failed.json).toMatchObject({ status: 'failed', uncertain: false });
     const retried = await asMike.post(`/api/purchasing/orders/${order.id}/retry`);
     expect(retried.body.status).toBe('approved');
+  });
+
+  it.each([
+    { reason: 'Missing supplier receipt' },
+    { reason: 'Unexpected page', uncertain: false },
+    { reason: 'Unexpected page', uncertain: true, confirmedNotSubmitted: true },
+    { reason: 'Vendor timed out', confirmedNotSubmitted: true },
+    { reason: 'Missing supplier receipt', confirmedNotSubmitted: true },
+  ])('holds a failed checkout pending verification for %j', async (report) => {
+    const { asMike, order, grok } = await approvedOrder();
+    const key = { orderId: order.id };
+    await mcp(grok, 'purchasing_order_claim', key);
+    const result = await mcp(grok, 'purchasing_order_report_failed', { ...key, ...report });
+    expect(result.json).toMatchObject({ status: 'claimed', uncertain: true });
+    const replay = await mcp(grok, 'purchasing_order_report_failed', {
+      ...key, reason: 'New account login required', confirmedNotSubmitted: true,
+    });
+    expect(replay.json).toMatchObject({ status: 'claimed', uncertain: true });
+    expect((await mcp(grok, 'purchasing_order_get', key)).json).toMatchObject({ checkoutHeld: true, uncertain: true });
+    expect((await mcp(grok, 'purchasing_orders_ready')).json.orders).toHaveLength(0);
+    expect((await mcp(grok, 'purchasing_order_claim', key)).isError).toBe(true);
+    await asMike.post(`/api/purchasing/orders/${order.id}/retry`).send({}).expect(409);
+    const [saved] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, order.id));
+    expect(saved).toMatchObject({ uncertainReason: report.reason, placedAt: null, vendorOrderNumber: null });
+  });
+
+  it('checks the literal confirmation and preserves a late checkout hold through the tool mirror', async () => {
+    const { asBen, order } = await approvedOrder();
+    const key = { orderId: order.id };
+    const failed = '/api/agent/tools/purchasing_order_report_failed';
+    await asBen.post('/api/agent/tools/purchasing_order_claim').send(key).expect(200);
+    const stopped = { ...key, reason: 'Login required before checkout' };
+    await asBen.post(failed).send({ ...stopped, confirmedNotSubmitted: 'true' }).expect(400);
+    await db.update(purchaseOrders).set({ claimExpiresAt: new Date(0) }).where(eq(purchaseOrders.id, order.id));
+    const late = await asBen.post(failed).send({ ...stopped, confirmedNotSubmitted: true }).expect(200);
+    expect(late.body.result).toMatchObject({ status: 'claimed', uncertain: true });
+    await asBen.post(`/api/purchasing/orders/${order.id}/retry`).send({}).expect(409);
   });
 
   it('bot token scopes: no purchasing scope, no tools; a technician token never sees them; a PM token works', async () => {

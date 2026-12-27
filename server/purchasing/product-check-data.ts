@@ -1,10 +1,16 @@
-import { and, desc, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { purchaseOrderEvents } from '@shared/schema/purchasing';
 import { productChecks as checks, type ProductCheckRecord } from '@shared/schema/product-checks';
 import type { ProductCheck } from '@shared/product-checks';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
 import type { JobContext } from './context';
-import type { Material } from './fulfillment-data';
+import type { Material, Room } from './fulfillment-data';
+
+export const modelKey = (value?: string | null) => (value ?? '').replace(/\s/g, '').toLowerCase();
+export type ModelDifference = { lineId: string; expected: string; observed: string; quantity: number };
+export type ReportLink = { checkId: string; lineId: string; quantity: number; ownerReview: boolean };
+type CheckState = ProductCheckRecord & { reports?: ReportLink[] };
 
 // Each flag is attached to the materials line, not a name, supplier or guessed
 // PO link. If a list is reassigned the hold remains but the prior evidence
@@ -18,14 +24,27 @@ export async function openProductChecks(db: Db, itemIds?: string[]) {
   return new Map(rows.map((r) => [r.item, r.due]));
 }
 
-export async function latestProductChecks(db: Db, itemIds: string[]) {
-  if (!itemIds.length) return new Map<string, ProductCheckRecord>();
+export async function latestProductChecks(db: Db, itemIds: string[], withReports = false) {
+  if (!itemIds.length) return new Map<string, CheckState>();
   const rows = await db
     .selectDistinctOn([checks.itemId])
     .from(checks)
     .where(inArray(checks.itemId, itemIds))
     .orderBy(checks.itemId, desc(checks.sequence));
-  return new Map(rows.map((r) => [r.itemId, r]));
+  const latest = new Map<string, CheckState>(rows.map((r) => [r.itemId, r]));
+  const open = rows.filter(r => !r.resolvedAt);
+  if (withReports && open.length) {
+    const byCheck = new Map(open.map(r => [r.id, latest.get(r.itemId)!]));
+    const linked = await db.select({ data: purchaseOrderEvents.data }).from(purchaseOrderEvents)
+      .where(and(eq(purchaseOrderEvents.kind, 'product_check'),
+        inArray(sql<string>`${purchaseOrderEvents.data}->>'checkId'`, [...byCheck.keys()])))
+      .orderBy(purchaseOrderEvents.id);
+    for (const { data } of linked) {
+      const link = data as ReportLink;
+      (byCheck.get(link.checkId)!.reports ??= []).push(link);
+    }
+  }
+  return latest;
 }
 
 export function productScope(job: JobContext, m: Material) {
@@ -50,9 +69,12 @@ export function productScope(job: JobContext, m: Material) {
   );
 }
 
-export function checkFields(job: JobContext, m: Material, row?: ProductCheckRecord) {
+export function checkFields(job: JobContext, m: Material, row?: CheckState, rooms: Room[] = []) {
   const scope = productScope(job, m);
-  const checkVersion = sha256(JSON.stringify([scope, row?.id, row?.resolutionId]));
+  // A verification must refer to the cartons the person actually reviewed.
+  const lots = rooms.flatMap(r => r.lots.map(l => [l.id, l.revision]));
+  const checkVersion = sha256(JSON.stringify([scope, row?.id, row?.resolutionId,
+    ...(lots.length ? [lots] : []), ...(row?.reports ?? [])]));
   const scopeChanged = !!row && row.scope !== scope;
   const productCheck: ProductCheck | null =
     !row || (row.resolution && scopeChanged)

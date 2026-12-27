@@ -30,6 +30,8 @@ import { blockingGates, firstNameOf, getPurchasingSettings, loadJob, todayLocal,
 import { isAllowance, remainingRequest } from './shortage';
 import { linkedDemand, requestChecks } from './queue-reads';
 import { productCheckHold } from '@shared/product-checks';
+import { modelKey, type ModelDifference } from './product-check-data';
+import { holdReportedModels } from './reported-models';
 import { paymentNoteFor, poNameFor, routeLine, shipToFor, stockOnlyHold, vendorDef } from './vendors';
 
 const norm = (s: unknown) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -349,10 +351,10 @@ async function decidePurchaseApprovalLocked(db: Db, orderId: string, decision: '
 
 // ---------- GrokBot: claim and report ----------
 
-export interface Claimant { key: string; name: string }
+export interface Claimant { key: string; name: string; userId?: string }
 
 export function claimantOf(p: Principal): Claimant {
-  return { key: p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`, name: p.tokenName ?? p.name };
+  return { key: p.tokenId ? `token:${p.tokenId}` : `user:${p.userId}`, name: p.tokenName ?? p.name, userId: p.userId };
 }
 
 // A claim grants exactly one checkout attempt. Expiry, including expiry
@@ -395,7 +397,7 @@ function requireClaim(order: PurchaseOrder, claimant: Claimant) {
   }
 }
 
-export interface ReportedLine { partNumber?: string | null; name: string; quantity: number; unitPriceCents?: number | null; substituteFor?: string | null }
+export interface ReportedLine { lineId?: string; partNumber?: string | null; name: string; quantity: number; unitPriceCents?: number | null; substituteFor?: string | null }
 
 export interface PlacedReport {
   vendorOrderNumber: string;
@@ -411,27 +413,87 @@ export interface PlacedReport {
 const COURIER_RE = /courier|will ?call|pick ?up|pickup|branch/i;
 const EXPEDITED_RE = /overnight|next[- ]day|2nd[- ]day|second[- ]day|two[- ]day|express|priority|air/i;
 
+// Match structured evidence before any legacy text-based accounting. Reserve
+// explicit IDs first, then exact, unique original SKUs. Infer one remaining
+// pair only on a complete, unambiguous receipt. Never use display names here.
+function receiptLinks(lines: Pick<PurchaseOrderLine, 'id' | 'partNumber' | 'quantity'>[], report: Pick<PlacedReport, 'lines' | 'totalCents'>) {
+  const links = new Map<ReportedLine, string>();
+  const reserved = new Set<string>();
+  for (const r of report.lines) {
+    if (!r.lineId) continue;
+    reserved.add(r.lineId);
+    if (report.lines.filter(other => other.lineId === r.lineId).length === 1 && lines.some(l => l.id === r.lineId))
+      links.set(r, r.lineId);
+  }
+  const candidates = report.lines.filter(r => !r.lineId);
+  const sku = (r: ReportedLine) => modelKey(r.substituteFor || r.partNumber);
+  for (const r of candidates) {
+    const code = sku(r);
+    if (!code || candidates.filter(other => sku(other) === code).length !== 1) continue;
+    const matched = lines.filter(l => !reserved.has(l.id) && modelKey(l.partNumber) === code);
+    if (matched.length !== 1) continue;
+    links.set(r, matched[0]!.id);
+    reserved.add(matched[0]!.id);
+  }
+  const left = lines.filter(l => !reserved.has(l.id));
+  const unknown = report.lines.filter(r => !links.has(r));
+  if (left.length === 1 && unknown.length === 1 && lines.length === report.lines.length) {
+    const row = unknown[0]!;
+    const line = left[0]!;
+    if (!row.lineId && modelKey(line.partNumber) && modelKey(row.partNumber) &&
+        row.quantity > 0 && (row.unitPriceCents ?? report.totalCents) > 0 &&
+        (lines.length === 1 || report.lines.every(r => {
+          const target = r === row ? line : lines.find(l => l.id === links.get(r));
+          return target && r.quantity === target.quantity && (r.lineId ||
+            report.lines.filter(other => modelKey(other.partNumber) === modelKey(r.partNumber)).length === 1);
+        }))) {
+      links.set(row, line.id);
+      reserved.add(line.id);
+    }
+  }
+  return {links, reserved};
+}
+
 /** Compares GrokBot's report with the approved order (PUR-052). Money differences carry money: true. */
 export function compareReport(order: Pick<PurchaseOrder, 'courier' | 'approvedTotalCents'>, lines: Array<Pick<PurchaseOrderLine, 'id' | 'itemName' | 'partNumber' | 'quantity' | 'unitCostCents'>>, report: Pick<PlacedReport, 'lines' | 'shipMethod' | 'totalCents'>, tolerancePercent: number):
-  { mismatches: OrderMismatch[]; placed: Map<string, { quantity: number; unitPriceCents: number | null }> } {
+  { mismatches: OrderMismatch[]; placed: Map<string, { quantity: number; unitPriceCents: number | null }>; models: ModelDifference[] } {
   const mismatches: OrderMismatch[] = [];
+  const models: ModelDifference[] = [];
   const placed = new Map<string, { quantity: number; unitPriceCents: number | null }>();
   const remaining = [...lines];
   const key = (s: unknown) => norm(s).replace(/[^a-z0-9]/g, '');
+  const {links, reserved} = receiptLinks(lines, report);
   for (const r of report.lines) {
     if (r.substituteFor) {
       mismatches.push({ kind: 'substitution', message: `Substitution: ${r.name} instead of ${r.substituteFor}. Substitutions need Ben.` });
     }
-    const byModel = r.partNumber ? remaining.findIndex(l=>l.partNumber && norm(l.partNumber)===norm(r.partNumber)) : -1;
-    const idx = byModel >= 0 ? byModel : remaining.findIndex((l) => (r.substituteFor && (key(l.partNumber) === key(r.substituteFor) || key(l.itemName) === key(r.substituteFor)))
+    const reported = modelKey(r.partNumber);
+    const linked = links.get(r);
+    // A partial receipt can contain one of two identical items in different
+    // rooms. Keep its evidence on the order and never put it on the first
+    // available project line just because it sorted first.
+    const available = linked || r.lineId ? [] : remaining.filter(l => !reserved.has(l.id));
+    const byModel = reported ? available.filter(l => modelKey(l.partNumber) === reported) : [];
+    const possible = byModel.length ? byModel : available.filter(l =>
+      (r.substituteFor && (key(l.partNumber) === key(r.substituteFor) || key(l.itemName) === key(r.substituteFor)))
       || key(l.itemName) === key(r.name));
+    const idx = linked ? remaining.findIndex(l => l.id === linked)
+      : possible.length === 1 ? remaining.indexOf(possible[0]!) : -1;
     if (idx < 0) {
       mismatches.push({ kind: 'extra_line', message: `Extra line not on the approved order: ${r.quantity} × ${r.name}${r.partNumber ? ` (${r.partNumber})` : ''}.` });
       continue;
     }
     const line = remaining.splice(idx, 1)[0]!;
-    if (!r.substituteFor && r.partNumber && line.partNumber && norm(r.partNumber)!==norm(line.partNumber))
-      mismatches.push({kind:'substitution', message:`${line.itemName} has a different model. Review ${r.partNumber} against ${line.partNumber}.`});
+    if (r.lineId && !reported && modelKey(line.partNumber)) {
+      mismatches.push({kind:'other',message:`Check the supplier model for ${line.itemName}. The receipt did not include it.`});
+    }
+    if (reported && modelKey(line.partNumber) && reported !== modelKey(line.partNumber)) {
+      if (!r.substituteFor) mismatches.push({kind:'substitution', message:`${line.itemName} has a different model. Review ${r.partNumber} against ${line.partNumber}.`});
+      // Legacy names are useful for financial review but never evidence of
+      // which project's carton is wrong.
+      if (linked && r.quantity > 0)
+        models.push({lineId: line.id, expected: line.partNumber!, observed: r.partNumber!, quantity: r.quantity});
+    }
     placed.set(line.id, { quantity: r.quantity, unitPriceCents: r.unitPriceCents ?? null });
     if (r.quantity !== line.quantity) mismatches.push({ kind: 'quantity', message: `${line.itemName}: ${r.quantity} placed, ${line.quantity} approved.` });
     if (r.unitPriceCents != null && line.unitCostCents != null && r.unitPriceCents > line.unitCostCents) {
@@ -447,7 +509,7 @@ export function compareReport(order: Pick<PurchaseOrder, 'courier' | 'approvedTo
   if (order.approvedTotalCents && order.approvedTotalCents > 0 && report.totalCents > order.approvedTotalCents * (1 + tolerancePercent / 100)) {
     mismatches.push({ kind: 'total', money: true, message: `Placed total ${dollars(report.totalCents)} is over the approved ${dollars(order.approvedTotalCents)} by more than ${tolerancePercent}%.` });
   }
-  return { mismatches, placed };
+  return { mismatches, placed, models };
 }
 
 export async function reportPlaced(db: Db, orderId: string, claimant: Claimant, report: PlacedReport): Promise<{ order: PurchaseOrder; mismatches: OrderMismatch[] }> {
@@ -460,12 +522,17 @@ export async function reportPlaced(db: Db, orderId: string, claimant: Claimant, 
 // Only a signed-in owner can attach an already-confirmed receipt to an
 // uncertain claim if the original claimant cannot report. The same row lock,
 // one-time placement checks and mismatch review apply. This cannot send a cart.
-export async function recordExistingReceipt(db:Db,orderId:string,principal:Principal,report:PlacedReport) {
+export async function recordExistingReceipt(db:Db,orderId:string,principal:Principal,report:PlacedReport,expectedUpdatedAt?:string) {
   await lockOrder(db,orderId);
   await requirePurchaseOwner(db,principal);
   const order=await getOrderRow(db,orderId);
   if (order.status!=='claimed' || (!order.uncertainAt && order.claimExpiresAt && order.claimExpiresAt>new Date()))
     throw conflict('Only an uncertain purchase can be reconciled with a receipt.');
+  const linked = report.lines.flatMap(l => l.lineId ? [l.lineId] : []);
+  if ((expectedUpdatedAt && order.updatedAt.getTime() !== Date.parse(expectedUpdatedAt)) ||
+      new Set(linked).size !== linked.length ||
+      (linked.length && (await orderLines(db, orderId)).filter(l => linked.includes(l.id)).length !== linked.length))
+    throw conflict('The order or receipt line changed. Reopen the order and check the receipt again.', 'stale');
   return placeLocked(db,orderId,{key:order.claimedBy??'',name:principal.name},report,actorOf(principal));
 }
 
@@ -477,9 +544,9 @@ async function placeLocked(db:Db,orderId:string,claimant:Claimant,report:PlacedR
   }
   const settings = await getPurchasingSettings(db);
   const lines = await orderLines(db, orderId);
-  const { mismatches, placed } = compareReport(order, lines, report, settings.totalTolerancePercent);
+  const { mismatches, placed, models } = compareReport(order, lines, report, settings.totalTolerancePercent);
   // Evidence must still be recorded when a gate closes after external submission.
-  const {holds}=await claimChecks(db,order,lines);
+  const {holds}=await claimChecks(db,order,lines,models.length>0);
   if (holds.length || order.uncertainAt || !order.claimExpiresAt || order.claimExpiresAt<=new Date())
     mismatches.push({kind:'other',message:'Reconcile this vendor result. Clearance or the claim changed before confirmation.'});
   const now = new Date();
@@ -499,6 +566,7 @@ async function placeLocked(db:Db,orderId:string,claimant:Claimant,report:PlacedR
   });
   // The job's equipment lines: ordered quantity and status (never Staged or Installed).
   await applyToProjectLines(db, row!, lines.map((l) => ({ line: l, qty: placed.get(l.id)?.quantity ?? 0 })), order.courier ? 'Couriered' : 'Ordered', actor, { addOrdered: true });
+  await holdReportedModels(db, order, lines, models, recorder?.userId ?? claimant.userId);
   if (mismatches.length) await flagMismatches(db, row!, mismatches);
   // Items outside the job's accepted scope go on the job's rolling change-order draft (plan 5.5): once per order
   // line, unpriced (the client price is set on the change order), never sundries.
@@ -518,18 +586,26 @@ async function placeLocked(db:Db,orderId:string,claimant:Claimant,report:PlacedR
   return { order: await getOrderRow(db, orderId), mismatches };
 }
 
-export async function reportFailed(db: Db, orderId: string, claimant: Claimant, reason: string, uncertain=false): Promise<PurchaseOrder> {
-  return db.transaction(async tx=>{
-    await lockOrder(tx,orderId);
-    return failLocked(tx,orderId,claimant,reason,uncertain);
+type CheckoutFailure = { reason: string; uncertain: boolean; confirmedNotSubmitted?: true };
+
+export async function reportFailed(
+  db: Db, orderId: string, claimant: Claimant, reason: string, uncertain = false, confirmedNotSubmitted?: true,
+): Promise<PurchaseOrder> {
+  return db.transaction(async tx => {
+    await lockOrder(tx, orderId);
+    return failLocked(tx, orderId, claimant, { reason, uncertain, confirmedNotSubmitted });
   });
 }
-async function failLocked(db:Db,orderId:string,claimant:Claimant,reason:string,uncertain:boolean) {
+async function failLocked(db: Db, orderId: string, claimant: Claimant, report: CheckoutFailure) {
   const order = await getOrderRow(db, orderId);
   requireClaim(order, claimant);
+  const { reason, uncertain, confirmedNotSubmitted } = report;
   const now = new Date();
-  if (order.uncertainAt || uncertain || !order.claimExpiresAt || order.claimExpiresAt<=now ||
-      /timed? ?out|unknown|uncertain|unclear|lost (?:the )?connection|after submit|no response/i.test(reason)) {
+  // A missing result cannot establish that submission never happened. Even an
+  // explicit confirmation cannot clear a timeout, expired claim or prior hold.
+  const ambiguous = /timed? ?out|unknown|uncertain|unclear|lost (?:the )?connection|after submit|no response/i.test(reason)
+    || /\b(?:missing|no|lost) (?:vendor |supplier |order )?(?:confirmation|receipt)\b|\b(?:receipt|confirmation) (?:is )?(?:missing|lost|not received)\b/i.test(reason);
+  if (confirmedNotSubmitted !== true || order.uncertainAt || uncertain || !order.claimExpiresAt || order.claimExpiresAt <= now || ambiguous) {
     if (order.uncertainAt) return order;
     const [held]=await db.update(purchaseOrders).set({uncertainAt:now,uncertainReason:reason,updatedAt:now}).where(eq(purchaseOrders.id,orderId)).returning();
     await addEvent(db,orderId,'checkout_unknown',{name:claimant.name,kind:'bot'},'Vendor submission uncertain. Reconcile before another checkout.');
@@ -539,7 +615,7 @@ async function failLocked(db:Db,orderId:string,claimant:Claimant,reason:string,u
     return held!;
   }
   const [row] = await db.update(purchaseOrders).set({ status: 'failed', failureReason: reason, claimExpiresAt: null, updatedAt: now }).where(eq(purchaseOrders.id, orderId)).returning();
-  await addEvent(db, orderId, 'failed', { name: claimant.name, kind: 'bot' }, `Could not place it: ${reason}`);
+  await addEvent(db, orderId, 'failed', { name: claimant.name, kind: 'bot' }, 'Buyer confirmed no submission to the vendor.', { confirmedNotSubmitted: true });
   // Failure text can include checkout prices or private vendor links. The
   // detailed reason remains on the order behind its line visibility checks.
   await notify(db, {

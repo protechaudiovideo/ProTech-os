@@ -1,7 +1,7 @@
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type FormEvent } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation } from 'wouter';
 import { Boxes, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { post } from '@/lib/api';
+import { ApiError, post } from '@/lib/api';
 import { day, errorText, money, useAct, type Meta, type Order, type Request } from './common';
 
 const path = '/api/purchasing/review';
@@ -413,19 +413,33 @@ export function ReviewStatus({ order, check, canEdit }: { order: Order; check: O
 
 function RecordReceipt({ order }: { order: Order }) {
   const act = useAct();
-  const [open, setOpen] = useState(false);
+  const qc = useQueryClient();
+  const [snapshot, setSnapshot] = useState<Order | null>(null);
   const [saving, setSaving] = useState(false);
-  const [count, setCount] = useState(order.lines?.length || 1);
+  const [conflict, setConflict] = useState(false);
+  const [count, setCount] = useState(0);
+  const stale = conflict || (snapshot && (snapshot.id !== order.id || snapshot.updatedAt !== order.updatedAt));
+
+  function start() {
+    // Freeze approved references alongside the uncontrolled inputs, even if a refetch reorders the lines.
+    setSnapshot(structuredClone(order));
+    setCount(order.lines?.length || 1);
+    setConflict(false);
+  }
+
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!snapshot || stale || saving) return;
     const form = new FormData(e.currentTarget);
     const lines = Array.from({ length: count }, (_, i) => ({
+      lineId: snapshot.lines?.[i]?.id,
       name: form.get('name' + i),
       partNumber: form.get('part' + i) || null,
       quantity: Number(form.get('quantity' + i)),
       unitPriceCents: cents(form.get('price' + i)),
     }));
     const receipt = {
+      expectedUpdatedAt: snapshot.updatedAt,
       vendorOrderNumber: form.get('number'),
       shipMethod: form.get('method'),
       confirmationText: form.get('confirmation'),
@@ -435,24 +449,34 @@ function RecordReceipt({ order }: { order: Order }) {
     };
     setSaving(true);
     const result = await act(
-      () => post(path + '/orders/' + order.id + '/receipt', receipt),
+      async () => {
+        try {
+          return await post(path + '/orders/' + snapshot.id + '/receipt', receipt);
+        } catch (err) {
+          if (err instanceof ApiError && err.status === 409) {
+            setConflict(true);
+            await qc.invalidateQueries({ queryKey: ['/api/purchasing/orders/' + snapshot.id] });
+          }
+          throw err;
+        }
+      },
       'Existing receipt recorded for review',
     );
     setSaving(false);
-    if (result) setOpen(false);
+    if (result) setSnapshot(null);
   }
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)}>
+      <Button size="sm" onClick={start} disabled={saving}>
         Record vendor receipt
       </Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={!!snapshot} onOpenChange={(next) => { if (!next) setSnapshot(null); }}>
         <DialogContent viewport="compact">
           <DialogHeader>
             <DialogTitle>Record an existing purchase</DialogTitle>
             <DialogDescription>
-              Copy the actual {order.vendor} confirmation. Correct any line that differs from the prepared order. Saving
-              records the receipt locally for review.
+              Copy the {snapshot?.vendor} receipt for local review. Edit the matching line for a substitution.
+              Add a new line for each extra item.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="grid gap-3 text-sm">
@@ -465,16 +489,23 @@ function RecordReceipt({ order }: { order: Order }) {
               <Input name="method" minLength={3} maxLength={120} required />
             </label>
             {Array.from({ length: count }, (_, i) => {
-              const line = order.lines?.[i];
+              const line = snapshot?.lines?.[i];
               return (
-                <fieldset key={i} className="grid min-w-0 grid-cols-2 gap-2 rounded-lg border p-3">
-                  <legend className="px-1 font-medium">Receipt line {i + 1}</legend>
+                <fieldset key={line?.id ?? 'extra-' + i} className="grid min-w-0 grid-cols-2 gap-2 rounded-lg border p-3">
+                  <legend className="px-1 font-medium">{line ? 'Receipt line' : 'Extra item'} {i + 1}</legend>
                   <label className={field + ' col-span-2'}>
                     Item
                     <Input name={'name' + i} defaultValue={line?.itemName} maxLength={300} required />
                   </label>
                   <label className={field + ' col-span-2'}>
-                    Model
+                    <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                      <span className="shrink-0">Actual model</span>
+                      {line && (
+                        <span className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                          Approved · {line.partNumber || line.itemName}
+                        </span>
+                      )}
+                    </span>
                     <Input name={'part' + i} defaultValue={line?.partNumber ?? ''} maxLength={180} />
                   </label>
                   <label className={field}>
@@ -512,7 +543,7 @@ function RecordReceipt({ order }: { order: Order }) {
                 disabled={count >= 200}
                 onClick={() => setCount((n) => n + 1)}
               >
-                Add line
+                {count < (snapshot?.lines?.length ?? 0) ? 'Restore line ' + (count + 1) : 'Add line'}
               </Button>
               <Button
                 type="button"
@@ -543,11 +574,12 @@ function RecordReceipt({ order }: { order: Order }) {
               <Checkbox className="mt-1" name="confirmed" required />I verified that this order was already
               placed and these are the actual charges.
             </label>
+            {stale && <p role="alert">This order changed. Close and reopen the receipt to check the latest lines.</p>}
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
+              <Button type="button" variant="ghost" onClick={() => setSnapshot(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !!stale}>
                 Record receipt
               </Button>
             </DialogFooter>

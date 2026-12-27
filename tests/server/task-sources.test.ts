@@ -63,6 +63,9 @@ it('returns task-specific navigation to administrators only, using current setti
   const r = await rpc(allowed, 'tools/call', { name, arguments: args });
   expect(JSON.parse(r.content[0].text)).toEqual((await rest(allowed, args).expect(200)).body.result);
   const buying = (await rest(allowed, { task: 'purchasing' }).expect(200)).body.result;
+  expect(buying.authorizesAction).toBe(false);
+  expect(buying.verify).toMatch(/supplier history.*missing receipt.*confirmedNotSubmitted.*before submission/);
+  expect(buying.verify).toMatch(/lineId.*actual supplier model.*warehouse check/);
   expect(buying.softwareSettings).toContainEqual({
     section: 'purchaseApproval', tool: 'business_rules_get', updatedAt: null, usesDefault: true,
   });

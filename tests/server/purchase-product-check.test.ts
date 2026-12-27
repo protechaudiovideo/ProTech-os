@@ -6,9 +6,10 @@ import { productCheckHold } from '@shared/product-checks';
 import { jobFlags, projects as jobs, purchaseOrders, purchaseRequests } from '@shared/schema';
 import { folders, items as inventory, locations } from '@shared/schema/inventory';
 import { productChecks } from '@shared/schema/product-checks';
-import { items, projects } from '@shared/schema/projects';
+import { featureSettings, items, projects } from '@shared/schema/projects';
 import type { Db } from '../../server/db';
 import { loadJob } from '../../server/purchasing/context';
+import { compareReport, type ReportedLine } from '../../server/purchasing/orders';
 import { loadMaterials, lockItem } from '../../server/purchasing/fulfillment-data';
 import { productScope } from '../../server/purchasing/product-check-data';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
@@ -216,13 +217,150 @@ it.each(['direct', 'uncertain'])('holds checkout after claim but records the rec
   expect(await f.records()).toMatchObject([{ id: saved.id, orderId: order.id, status: 'on_order' }]);
 });
 
+it('uses only structured receipt evidence for a model hold, even with identical names, reordered rows or a partial report', () => {
+  const a = { id: 'a', partNumber: 'OS60W', quantity: 1, unitCostCents: 4500, itemName: label };
+  const b = { ...a, id: 'b', partNumber: 'B-10' };
+  const wrong = { name: label, partNumber: 'OS60B', quantity: 1 };
+  const right = { name: label, partNumber: 'b-10', quantity: 1 };
+  const compare = (lines: ReportedLine[], original = [a,b]) =>
+    compareReport({ courier: false, approvedTotalCents: 9000 }, original,
+      { lines, shipMethod: 'Ground', totalCents: 8000 }, 3);
+  const difference = [{ lineId: 'a', expected: 'OS60W', observed: 'OS60B', quantity: 1 }];
+  expect(compare([wrong], [a]).models).toEqual(difference);
+  expect(compare([wrong, right]).models).toEqual(difference);
+  expect(compare([right, wrong]).models).toEqual(difference);
+  expect(compare([{ ...wrong, lineId: 'a' }]).models).toEqual(difference);
+  expect(compare([{ ...wrong, substituteFor: 'os 60 W' }]).models).toEqual(difference);
+  expect(compare([{ ...wrong, partNumber: 'os 60 w', unitPriceCents: 2500 }, right]).mismatches).toEqual([]);
+  expect(compare([{ ...right, lineId: 'a' }, right]).models).toMatchObject([{ lineId: 'a', observed: 'b-10' }]);
+  expect(compare([{ ...wrong, partNumber: 'OS-60W' }], [a]).models).toHaveLength(1);
+  for (const rows of [[wrong], [wrong, wrong], [{ ...wrong, substituteFor: label }],
+    [{ ...wrong, lineId: 'missing' }], [{ ...wrong, lineId: 'a' }, { ...wrong, lineId: 'a' }]]) {
+    expect(compare(rows).models).toEqual([]);
+    expect(compare(rows).mismatches.length).toBeGreaterThan(0);
+  }
+  expect(compare([wrong, right], [a, { ...a, id: 'b' }]).models).toEqual([]);
+  expect(compare([{ ...wrong, quantity: 0 }], [a]).models).toEqual([]);
+  expect(compare([{ ...wrong, partNumber: null }], [a]).models).toEqual([]);
+  expect(compare([{ ...wrong, unitPriceCents: 0 }], [a]).models).toEqual([]);
+  expect(compare([wrong], [{ ...a, partNumber: '' }]).models).toEqual([]);
+});
+
+it('keeps ambiguous partial receipts off both job lines and flags a missing actual model on a linked supplier line', () => {
+  const a = { id: 'a', partNumber: 'OS60W', quantity: 1, unitCostCents: 4500, itemName: label };
+  const receipt = { name: label, partNumber: 'OS60B', quantity: 1, unitPriceCents: 4400 };
+  const compare = (lines: ReportedLine[], original = [a, { ...a, id: 'b' }]) =>
+    compareReport({ courier: false, approvedTotalCents: 9000 }, original,
+      { lines, shipMethod: 'Ground', totalCents: 4400 }, 3);
+
+  for (const result of [
+    compare([receipt]),
+    compare([{...receipt, partNumber: a.partNumber}]),
+    compare([receipt], [a, {...a, id:'b', partNumber:'OS50W'}]),
+  ]) {
+    expect([...result.placed.keys()]).toEqual([]);
+    expect(result.models).toEqual([]);
+    expect(result.mismatches.length).toBeGreaterThan(0);
+  }
+  const linked = compare([{...receipt, lineId: 'b'}]);
+  expect([...linked.placed.keys()]).toEqual(['b']);
+  expect(linked.models).toEqual([{lineId:'b', expected:'OS60W', observed:'OS60B', quantity:1}]);
+  const blank = compare([{ ...receipt, lineId:'a', partNumber:null }], [a]);
+  expect(blank.mismatches).toContainEqual(expect.objectContaining({kind:'other', message:expect.stringMatching(/supplier model/i)}));
+  expect(blank.models).toEqual([]);
+  expect(blank.placed.get('a')?.quantity).toBe(1);
+});
+
+it.each(['claimant', 'owner'])('holds only the linked model after receipt, independently of purchase acceptance (%s)', async flow => {
+  const f = await fixture();
+  await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true });
+  const other = await f.add('B');
+  const requestIds = (await f.board()).requests.map((r: {id: string}) => r.id);
+  const [order] = (await f.user.post(api + 'orders/prepare').send({ requestIds }).expect(201)).body.orders;
+  const id = { orderId: order.id };
+  await f.tool('order_claim', id).expect(200);
+  const line = (itemId: string) => ({
+    lineId: order.lines.find((l: {projectItemId: string}) => l.projectItemId === itemId).id,
+    name: label, partNumber: itemId === other ? sku : 'KEY-6B', quantity: 1,
+  });
+  const lines = [line(other), line(f.itemId)];
+  const receipt = { vendorOrderNumber: 'TEST-MODEL', shipMethod: 'Ground', confirmationText: 'Test receipt' };
+  if (flow === 'owner') {
+    await f.tool('order_report_failed', { ...id, reason: 'No receipt' }).expect(200);
+    const current = (await f.user.get(api + 'orders/' + order.id).expect(200)).body;
+    const post = (patch: object = {}) => f.user.post(api + 'review/orders/' + order.id + '/receipt').send({
+      ...receipt, confirmedPurchased: true, totalCents: 9000, expectedUpdatedAt: current.updatedAt,
+      lines: lines.map(l => ({ ...l, unitPriceCents: 4500 })), ...patch,
+    });
+    await post({expectedUpdatedAt: new Date(0).toISOString()}).expect(409);
+    for (const lineId of [randomUUID(), lines[0]!.lineId])
+      await post({lines: lines.map((l,i) => ({...l, unitPriceCents: 4500, lineId: i ? lineId : l.lineId}))}).expect(409);
+    expect(await db.select().from(productChecks)).toEqual([]);
+    await post().expect(200);
+    await post().expect(409);
+  } else {
+    await f.tool('order_report_placed', { ...id, ...receipt, total: 90, lines }).expect(200);
+  }
+  const route = api + 'orders/' + order.id;
+  expect((await f.user.get(route).expect(200)).body.mismatchStatus).toBe('open');
+  await f.user.post(route + '/resolve-differences').send({note: 'Reviewed purchase only'}).expect(200);
+  expect(await db.select().from(productChecks)).toMatchObject([
+    { itemId: f.itemId, expected: sku, observed: 'KEY-6B', kind: 'model', resolution: null },
+  ]);
+  const staging = '/api/inventory/staging';
+  const board = (await f.user.get(staging).query({projectId:f.projectId}).expect(200)).body.items;
+  const held = board.find((m: {itemId: string}) => m.itemId === f.itemId);
+  expect(held.hold).toBe(productCheckHold);
+  expect(board.find((m: {itemId: string}) => m.itemId === other).productCheck).toBeNull();
+  await f.user.post(staging+'/check').send({
+    action:'verify', eventId:randomUUID(), projectId:f.projectId, itemId:f.itemId,
+    version:held.checkVersion, checkId:held.productCheck.id, confirmed:sku, proof:'Typed original model',
+  }).expect(409);
+  if (flow === 'owner') {
+    await f.user.post(staging+'/check').send({
+      action:'dismiss', eventId:randomUUID(), projectId:f.projectId, itemId:f.itemId,
+      version:held.checkVersion, checkId:held.productCheck.id, proof:'Owner confirmed original label was misread',
+    }).expect(200);
+    expect(await db.select().from(productChecks)).toMatchObject([
+      { observed:'KEY-6B', resolution:'dismiss', confirmed:null },
+    ]);
+  }
+  expect(await db.select().from(items)).toMatchObject([{modelPartSku:sku}, {modelPartSku:sku}]);
+});
+
+it('retains an existing manual check and invalidates an older review when a conflicting report arrives', async () => {
+  const f = await fixture();
+  await db.insert(featureSettings).values({ id: 'inventory_app', enabled: true });
+  const [saved] = (await f.board()).requests;
+  const [order] = (await f.prepare(saved.id).expect(201)).body.orders;
+  await f.tool('order_claim', { orderId: order.id }).expect(200);
+  await f.flag();
+  const staging = '/api/inventory/staging';
+  const current = async () => (await f.user.get(staging).query({projectId:f.projectId}).expect(200)).body.items[0];
+  const old = await current();
+  await f.tool('order_report_placed', {
+    orderId: order.id, vendorOrderNumber:'TEST-DIFFERENCE', shipMethod:'Ground', total:45,
+    confirmationText:'Supplier receipt', lines:[{ name:label, partNumber:'KEY-6B', quantity:1 }],
+  }).expect(200);
+  const fresh = await current();
+  expect(fresh.checkVersion).not.toBe(old.checkVersion);
+  expect(fresh.productCheck).toEqual(old.productCheck);
+  const verify = (version: string) => f.user.post(staging+'/check').send({
+    action:'verify', eventId:randomUUID(), projectId:f.projectId, itemId:f.itemId,
+    version, checkId:old.productCheck.id, confirmed:'Bone', proof:'Reviewed finish',
+  }).expect(409);
+  expect((await verify(old.checkVersion)).body.code).toBe('stale');
+  expect((await verify(fresh.checkVersion)).body.error).toMatch(/owner/);
+  expect(await db.select().from(productChecks)).toMatchObject([{ expected:'Bone', observed:'Ivory', resolution:null }]);
+});
+
 it('requires fresh approval before retrying a failed checkout after a product correction', async () => {
   const f = await fixture();
   const [saved] = (await f.board()).requests;
   const [order] = (await f.prepare(saved.id).expect(201)).body.orders;
   const id = { orderId: order.id };
   await f.tool('order_claim', id).expect(200);
-  await f.tool('order_report_failed', { ...id, reason: 'Confirmed no submission' }).expect(200);
+  await f.tool('order_report_failed', { ...id, reason: 'Confirmed no submission', confirmedNotSubmitted: true }).expect(200);
   const verify = await f.flag();
   await verify();
   const retry = await f.user.post(api + 'orders/' + order.id + '/retry').send({}).expect(200);

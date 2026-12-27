@@ -22,7 +22,8 @@ const RULES = [
   'Place exactly the approved lines and quantities at the named vendor. If an item is missing there, try the fallbacks in order, and report it with purchasing_order_report_changed before buying anywhere else.',
   'Never substitute, never buy a backordered item, never buy an item showing "Call" instead of a price, never add extra parts: report it with purchasing_order_report_changed and stop. Ben decides.',
   'Use the PO name, ship-to address and ship method given. Courier orders are Will Call pickups (never FedEx/UPS by default).',
-  'Report within 5 minutes of finishing: purchasing_order_report_placed with the vendor order number, the total, the ship method, the cart lines you placed and proof (confirmation text, link or file). If you cannot place it, purchasing_order_report_failed with the reason.',
+  'Within 5 minutes use purchasing_order_report_placed for the vendor number, total, ship method, cart lines and proof. Return each original lineId with the actual supplier partNumber. Never guess an ID from a similar name.',
+  'For purchasing_order_report_failed give the reason. Set confirmedNotSubmitted=true only if you verified that checkout stopped before submission. A missing receipt, timeout or possible submission requires uncertain=true. Stop for reconciliation. Never retry a held checkout.',
 ];
 
 const money = (c: number | null | undefined) => (c == null ? null : Math.round(c) / 100);
@@ -83,14 +84,14 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_report_placed', module: 'purchasing', access: 'write',
-  description: 'Report a claimed order as placed, with proof. Required: vendorOrderNumber, total (dollars, what the vendor charged), shipMethod, lines (the cart exactly as placed: name, partNumber, quantity, unitPrice in dollars; substituteFor when an item replaced another) and at least one proof: confirmationText (paste the confirmation), confirmationUrl, or an attachment (base64). Optional tracking numbers. ProTech OS compares it with the approved order and flags every difference for Ben (extra or missing lines, quantities, substitutions, ship method, a total more than the allowed % over).',
+  description: 'Report a claimed order as placed with vendorOrderNumber, total in dollars, shipMethod, lines and proof (confirmationText, confirmationUrl or a base64 attachment). Optional tracking numbers. For each line send its original claim lineId when known, actual name, actual partNumber, quantity, unitPrice in dollars and substituteFor if different. Never infer IDs from names or copy an approved model over the actual one. Differences go to Ben. A different model on an identified item also opens a separate equipment check. Never retry or approve a substitution.',
   input: {
     orderId,
     vendorOrderNumber: z.string().trim().min(2).max(80),
     total: dollars,
     shipMethod: z.string().trim().min(2).max(120),
     lines: z.array(z.object({
-      name: z.string().trim().min(1).max(300), partNumber: z.string().trim().max(120).optional(), quantity: z.number().int().min(0).max(10_000),
+      lineId: z.string().uuid().optional(), name: z.string().trim().min(1).max(300), partNumber: z.string().trim().max(120).optional(), quantity: z.number().int().min(0).max(10_000),
       unitPrice: dollars.optional(), substituteFor: z.string().trim().max(300).optional(),
     })).min(1).max(200),
     confirmationText: z.string().max(20_000).optional(),
@@ -112,7 +113,7 @@ registerTool({
     }
     const out = await reportPlaced(db, args.orderId, claimantOf(principal), {
       vendorOrderNumber: args.vendorOrderNumber, totalCents: Math.round(args.total * 100), shipMethod: args.shipMethod,
-      lines: args.lines.map((l) => ({ name: l.name, partNumber: l.partNumber ?? null, quantity: l.quantity, unitPriceCents: l.unitPrice != null ? Math.round(l.unitPrice * 100) : null, substituteFor: l.substituteFor ?? null })),
+      lines: args.lines.map((l) => ({ lineId: l.lineId, name: l.name, partNumber: l.partNumber ?? null, quantity: l.quantity, unitPriceCents: l.unitPrice != null ? Math.round(l.unitPrice * 100) : null, substituteFor: l.substituteFor ?? null })),
       confirmationText: args.confirmationText ?? null, confirmationUrl: args.confirmationUrl ?? null, confirmationFileId: fileId,
       tracking: args.tracking?.map((t) => ({ number: t.number, carrier: t.carrier ?? null })),
     });
@@ -127,10 +128,15 @@ registerTool({
 
 registerTool({
   name: 'purchasing_order_report_failed', module: 'purchasing', access: 'write',strictInput:true,
-  description: 'Report a confirmed pre-submission failure. Set uncertain=true on any possible submission, timeout or ambiguous response to hold for reconciliation. Never retry an uncertain purchase.',
-  input: { orderId, reason: z.string().trim().min(3).max(2000),uncertain:z.boolean().optional() },
+  description: 'Report a checkout failure. Only pass confirmedNotSubmitted=true for a verified failure before vendor submission. Omission or uncertain=false alone holds the claim. For any possible submission, missing receipt or timeout set uncertain=true and stop. A hold requires reconciliation before retry.',
+  input: {
+    orderId,
+    reason: z.string().trim().min(3).max(2000),
+    uncertain: z.boolean().optional(),
+    confirmedNotSubmitted: z.literal(true).optional().describe('Only when you have verified that the order was never submitted to the vendor.'),
+  },
   async handler(args, { db, principal }) {
-    const o = await reportFailed(db, args.orderId, claimantOf(principal), args.reason,args.uncertain);
+    const o = await reportFailed(db, args.orderId, claimantOf(principal), args.reason, args.uncertain, args.confirmedNotSubmitted);
     return { status: o.status, uncertain:!!o.uncertainAt, message:o.uncertainAt ? 'Stop. Verify the vendor result before any retry.' : 'Recorded. Purchasing was notified.' };
   },
 });
