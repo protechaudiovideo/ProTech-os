@@ -43,7 +43,10 @@ export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
     s
       .toLowerCase()
       .replace(/\brack[ -]?mount(?:ed)?\b/g, 'rack mount')
-      .replace(/\b(?:honeywell resideo|resideo honeywell)\b/g, 'resideo')
+      .replace(/\b(?:honeywell (?:home )?resideo|resideo honeywell(?: home)?)\b/g, 'resideo')
+      .replace(/\b(?:u[ -]?biquiti uni[ -]?fi|uni[ -]?fi u[ -]?biquiti)\b/g, 'unifi')
+      .replace(/\bpro[ -]series\b/g, 'proseries')
+      .replace(/\bsound[ -]bar\b/g, 'soundbar')
       .replace(/\b(flood) sensor\b/g, '$1 detector')
       .replace(/\b(?:transmitter receiver|wireless|hdmi) (?=kit|flood|indoor|4k)/g, '')
       .replace(/\b(?:speakers|mounts|stakes)\b/g, (w) => w.slice(0, -1))

@@ -8,10 +8,11 @@ import { excerpts } from './openai-draft';
 import { dataDrops } from '../../engineering/network-map';
 import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
+import { localPowerCamera } from '@shared/network-coverage';
 import { localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
 import { accessPointChoice, countedRadios, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
-import { namesProTurret, proTurretFor, proTurretModel, type ProTurret } from './design-camera-family';
+import { namesProTurret, proTurretFor, proTurretModel, specialtyCamera, specialtySku, type ProTurret } from './design-camera-family';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
 import { bulkWire } from './prewire';
@@ -36,7 +37,7 @@ const anchors = {
   ap: /\b(?:aps?|waps?|wi[ -]?fi|access points?|wireless (?:internet|coverage|network))\b/i,
   outdoorAP: /\b(?:aps?|waps?|wi[ -]?fi|access points?|wireless (?:internet|coverage|network))\b/i,
   network: /\b(?:network\w*|internet|router|wi[ -]?fi|access points?)\b/i,
-  switch: /\b(?:switch(?:es)?|poe|power over ethernet)\b/i,
+  switch: /\b(?:switch(?:es)?|usw[ -]flex|poe|power over ethernet)\b/i,
   router: /\b(?:routers?|gateway|dream machine|udm)\b/i,
   camera: /\b(?:surveillance|cameras?|turrets?|cctv|video security)\b/i,
   recorder: /\b(?:record\w*|[unm]+vr|video storage|retention|hard drive)\b/i,
@@ -125,6 +126,7 @@ export const designSkus = [
     'SR-WMS-18U',
     ...floorFrames.map((f) => f.sku),
     'UVC-G6-Pro-Turret',
+    'UVC-G6-INS-W',
     'UACC-Camera-JB-B',
     'Wired Doorbell Pro',
     'D87',
@@ -243,7 +245,7 @@ const sensitive =
 const outside = /\b(?:outdoors?|outside|exterior|deck|porch|patio|back ?yard|pool|garden|terrace|driveway)\b/i;
 const notStandard = {
   network: /\b(?:eero|omada|mesh|meraki|ruckus)\b/i,
-  camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|theta|black|dome|bullet)\b/i,
+  camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|theta|black|dome|bullet|instant|wireless|wi[ -]?fi camera)\b/i,
   alarm: /\b(?:qolsys|dsc|simplisafe|adt|ring(?! (?:video )?(?:door ?bell|camera))|vivint)\b/i,
 };
 // Spoken product families can be decisive even when the SKU itself is
@@ -251,17 +253,37 @@ const notStandard = {
 function dreamMachine(text: string, citations: string[], fallback: string | null = 'UDM-Pro') {
   // An installed unit can be cited for transfer context. Only discount a
   // positively identified existing unit when there is an independent order.
-  const existing = /\b(?:already (?:have|own)|existing|current|installed|it['’]s in|connected to|plugged into) (?:the |our |your |my |a )?(?:unifi )?(?:dream machine|udm)\b/i;
-  const order = /\b(?:let['’]s (?:do|use|get)|please (?:install|add|order)|buy|purchase|supply|order|upgrade to|replace it with) (?:a |an |the |new )*(?:unifi )?(?:dream machine|udm)\b/i;
-  if (citations.some(s => order.test(s) && positiveClause(s) && !/\?|\b(?:or|if|example|unless)\b/i.test(s))) {
-    text = citations.filter(s => !existing.test(s) || order.test(s) ||
-      /\?|\b(?:keep|reuse|instead|don't|not|no|retain|use|stick with|or|only)\b/i.test(s) ||
-      (s.match(/\b(?:dream machine|udm)\b/gi) ?? []).length !== 1).join(' ');
+  const existing = /\b(?:(?:we|i|you|they) (?:already )?(?:have|own)|already (?:have|own)|existing|current|installed|it['’]s in|connected to|plugged into|(?:my|our|your|their) (?:own )?)(?: (?:the|our|your|my|a|an))? *(?:unifi )?(?:dream machine|udm)\b/i;
+  const order = /\b(?:let['’]s (?:do|use|get)|install|add|include|buy|purchase|supply|order|quote|provide|want|need|upgrade to|replace it with) (?:a |an |the |new )*(?:uni[ -]?fi )?(?:dream machine|udm)\b/i;
+  const hold = /\?|\b(?:or|if|example|unless|keep|reuse|retain|stick with|cancel|scratch|supplied|provided by|we['’]ll buy|i['’]ll buy)\b/i;
+  const named = citations.filter(s => /\b(?:dream machine|udm)\b/i.test(s));
+  if (named.length) {
+    const confirmed = named.filter(s => order.test(s) && positiveClause(s) && !hold.test(s) && !existing.test(s));
+    if (!confirmed.length || named.some(s => hold.test(s))) return null;
+    text = named.filter(s => !existing.test(s) || order.test(s) ||
+      /\b(?:instead|don't|not|no|use|only)\b/i.test(s) || (s.match(/\b(?:dream machine|udm)\b/gi) ?? []).length !== 1).join(' ');
   }
   const models = [...text.matchAll(/\b(?:dream machine|udm)[ -](pro[ -]max|pro|beast|se|special edition)\b/gi)]
     .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
   if (new Set(models).size > 1) return null;
   return models.length ? 'UDM-' + models[0] : fallback;
+}
+
+// A remote switch has one upstream port and a feed-dependent power
+// budget. It cannot fulfill the order for a main rack switch.
+const smallSwitch = /\b(?:(?:five|5)[ -]port (?:uni[ -]?fi |poe |ethernet |network )*switch(?:es)?|usw[ -]flex(?![ -](?:mini|2\.5g)))\b/i;
+const roomSwitch = (sku: string) => {
+  const spec = hardwareFor(sku);
+  return spec?.kind === 'switch' && spec.feed !== 'AC' && spec.ports?.some(p => p.input) &&
+    spec.ports.filter(p => p.media === 'copper').length === 5 && spec.ports.some(p => !p.input && p.watts > 0);
+};
+function roomSwitchOrder(room: string, source: string, transcript: string) {
+  return smallSwitch.test(source) && affirmative(source, 'switch') &&
+    /\b(?:add|install|include|supply|provide|put in|order|quote|want to do|let['’]s (?:use|do|get)) (?:like )?(?:a |one |1 |the )?(?:new )?(?:uni[ -]?fi )?(?:five[ -]port|5[ -]port|usw[ -]flex)\b/i.test(source) &&
+    !/\?|\b(?:if|or|unless|already|instead|only|our|own|non[ -]?poe|unmanaged|example|flex[ -]?mini|netgear|tplink|tp-link|araknis|multi[ -]?gig|2\.5g|10g)\b/i.test(source) &&
+    (verifiedLocation(room, source) || /\b(?:here|there)[.!]?$/i.test(source.trim())) &&
+    !transcript.split(/[.!?\n]/).some(s => smallSwitch.test(s) &&
+      (!positiveClause(s) || /\b(?:keep|retain|cancel|scratch|already|owned|our|supplied|provided|instead|flex[ -]?mini)\b/i.test(s)));
 }
 
 // A discarded alternative is not the chosen alarm platform. Only clear
@@ -462,6 +484,17 @@ export function compileDesign(
   const access = approvedAccessExtension(input, sentences, plan.prewire ?? []);
   // The single verified ceiling feed is the AP location, not a second data outlet.
   if (access && plan.prewire?.length === 1) plan.prewire[0].room = access.room;
+  // A named catalog item and its functional requirement share a single proof
+  // and pricing path. Never turn a duplicated suggestion into a second sale.
+  for (const line of plan.lines) {
+    const role = specialtySku(line.sku) ? 'camera' : /^UDM-/i.test(line.sku) ? 'router' : null;
+    if (!role || line.clientSupplied || input.some(r => r.role === role && (role === 'router' || same(line.room, r.room)))) continue;
+    const quote = proofOf(line)?.trim();
+    if (!quote || quote.length < 4) continue;
+    const cites = sentences.flatMap((s, i) => s.includes(quote) ? [i + 1] : []);
+    if (cites.length !== 1) continue;
+    input = [...input, { role, state: 'include', room: line.room, quantity: line.quantity, model: line.sku, cites }];
+  }
   const recovered = recoverOmissions(sentences, input, plan);
   const rows = [...input, ...recovered].flatMap((raw) => {
     if (replacements.alternatives.has(raw)) return [];
@@ -479,6 +512,21 @@ export function compileDesign(
       const words = anchor.toLowerCase();
       const matches = sentences.flatMap((s, i) => (s.toLowerCase().includes(words) ? [i + 1] : []));
       if (matches.length === 1) ids.add(matches[0]);
+    }
+    // A speaker may name the rack location, list its contents, then
+    // specify the enclosure. Keep those details with the single order.
+    // Preserve all cited constraints and opposing sizes for rackRequest.
+    if (r.role === 'rack' && r.state === 'include' && input.filter((a) => a.role === 'rack').length === 1) {
+      for (const n of [...ids]) {
+        if (!affirmative(sentences[n - 1], 'rack')) continue;
+        for (let j = n; j < Math.min(n + 3, sentences.length); j++) {
+          const next = sentences[j];
+          if (!anchors.rack.test(next)) continue;
+          if (/\b(?:another|second|elsewhere|other room|separate|upstairs|downstairs|in (?:the|a) \w+)\b/i.test(next) &&
+              !verifiedLocation(r.room, next)) break;
+          ids.add(j + 1);
+        }
+      }
     }
     if (r.role === 'shadeWire' && (r.state === 'include' || r.state === 'unknown')) {
       // Recover a bounded quantity from a consecutive walkthrough only when
@@ -602,7 +650,9 @@ export function compileDesign(
       }
     }
     const extension = access?.ap === raw && choice === undefined ? access : undefined;
+    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog) : undefined;
     const asserted = citations.filter((c) => affirmative(c, r.role));
+    if (camera) asserted.push(camera.quote);
     if (extension) asserted.push(extension.quote);
     if (choice) asserted.push(choice.quote);
     if (
@@ -623,8 +673,10 @@ export function compileDesign(
     )
       asserted.push(routeProof);
     const quote =
+      camera?.quote ??
       choice?.quote ??
       extension?.quote ??
+      (r.role === 'rack' ? asserted.find((c) => rackRequest(c, '')?.sku) : undefined) ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
       citations.find((c) => anchors[r.role].test(c));
@@ -699,6 +751,10 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (camera === null)
+        return held('Confirm the requested camera model, view and connection in ' + r.room + '. No standard substitution.');
+      if (r.role === 'rack' && citations.some(c => anchors.rack.test(c) && withheld.test(c)))
+        return held('Resolve conditional or excluded rack in ' + r.room + '.');
       if (choice === null || (choice && r.model && !same(choice.sku, r.model)))
         return held('Verify the access point model, rating and placement in ' + r.room + ' before pricing.');
       if (singular.has(r.role) && (r.quantity ?? 1) > 1)
@@ -734,16 +790,18 @@ export function compileDesign(
       // The reader may return a SKU for a spoken product name. If our
       // own resolver independently reaches the same SKU, use the ordinary
       // spoken-order path. Never use a default as proof of a model.
-      if (r.model && !normalize(text).includes(normalize(r.model)) &&
+      if (r.model && !camera && !normalize(text).includes(normalize(r.model)) &&
           !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text))) {
         const resolved = choice?.sku ??
           (r.role === 'router' ? dreamMachine(text, citations, null) :
-           r.role === 'switch' ? switchRequest(text, '') :
+           r.role === 'switch' ? (roomSwitch(r.model) && smallSwitch.test(text) ? r.model : switchRequest(text, '')) :
            r.role === 'rack' ? rackRequest(text, '')?.sku : null);
-        if (!resolved || !same(resolved, r.model))
+        const alias = r.role === 'router' && resolved && hardwareFor(resolved);
+        if (!resolved || (!same(resolved, r.model) && (!alias || alias !== hardwareFor(r.model))))
           return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
         r = { ...r, model: '' };
       }
+      if (camera) r = { ...r, model: camera.sku };
       if (choice) r = { ...r, model: choice.sku };
       if (extension)
         ask('Confirm the standard indoor access point for ' + r.room + ' matches the installed network before ordering.');
@@ -939,6 +997,28 @@ export function compileDesign(
     evidence.splice(0);
     return;
   }
+  // A site-wide camera count is a recap, not an additional location.
+  // Debit only verified room orders of the same type from an explicit total.
+  // Doorbells are distinct, and unnamed positions stay at the quoted scope.
+  const recaps = selected.filter(r =>
+    r.role === 'camera' && /^(?:site|project|whole (?:home|house)|all)$/i.test(r.room) &&
+    /\b(?:total of|in total|altogether|in all)\b/i.test(r.quote) &&
+    /\b(?:install|provide|include|supply|quote|order|we want)\b/i.test(r.quote) &&
+    !/\?|\b(?:including|door ?bell|think|probably|or|if|already|reuse|additional|more)\b/i.test(r.quote));
+  if (recaps.length === 1) {
+    const total = recaps[0];
+    const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
+    const qty = total.quote.match(/\b(\d+|\w+) (?:new |wired |security |ip |poe )*cameras\b/i)?.[1]?.toLowerCase();
+    const placed = selected.filter(r => r.role === 'camera' && r !== total);
+    if (qty && total.quantity === (Number(qty) || words.indexOf(qty)) && placed.length &&
+        placed.every(r => same(r.model, total.model) && verifiedLocation(r.room, r.text)) &&
+        new Set(placed.map(r => key(r.room))).size === placed.length) {
+      const remaining = total.quantity - placed.reduce((n, r) => n + (r.quantity ?? 0), 0);
+      if (remaining <= 0) selected.splice(selected.indexOf(total), 1);
+      else total.quantity = remaining;
+      if (remaining) ask('Reconcile the remaining camera locations against the confirmed total.');
+    }
+  }
   // A specialty plug-in camera can arrive as an item while the same
   // view also arrives as a functional request. Hold both alternatives
   // before the default turret generates a box, cable and installation.
@@ -1021,12 +1101,21 @@ export function compileDesign(
     });
     plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
   }
-  const expansions: DraftLine[] = [];
+  const expansions: { sku: string; room: string; quote: string }[] = [];
+  const edgeOrders = selected.filter(r => r.role === 'switch' && smallSwitch.test(r.text));
+  for (const r of edgeOrders) {
+    const parts = catalog.filter(p => roomSwitch(p.sku));
+    const orders = r.cites.map(n => sentences[n - 1]).filter(s => roomSwitchOrder(r.room, s, transcript));
+    if (orders.length === 1 && parts.length === 1 && !same(r.room, rackRoom) &&
+        (!r.model || hardwareFor(parts[0].sku) === hardwareFor(r.model)))
+      expansions.push({ sku: parts[0].sku, room: r.room, quote: orders[0] });
+  }
   // Machine suggestions must never displace an assembly component. An explicit
   // nonstandard product stays on its own catalog/evidence path.
   if (input.length) {
     plan.lines = plan.lines.filter((l) => {
       if (!protectedPart(l)) return true;
+      if (specialtySku(l.sku) || /^UDM-/i.test(l.sku)) return !!l.clientSupplied;
       // A UPS is independent of the rack's managed power strip. Keep a
       // specifically ordered form factor, never infer runtime or capacity.
       const source = proofOf(l) ?? '';
@@ -1038,6 +1127,13 @@ export function compileDesign(
         ask('Check battery runtime, protected outlets, power draw, rack space and load before confirming the backup.');
         return true;
       }
+      if (roomSwitch(l.sku)) {
+        if (!edgeOrders.length && !l.clientSupplied && l.quantity === 1 && !same(l.room, rackRoom) &&
+            !blocked('switch', l.room) && roomSwitchOrder(l.room, source, transcript) &&
+            plan.lines.filter(p => hardwareFor(p.sku)?.kind === 'switch' && same(p.room, l.room)).length === 1)
+          expansions.push({ sku: l.sku, room: l.room, quote: source });
+        return false;
+      }
       const named = normalize(l.sku).length >= 4 && normalize(proofOf(l) ?? '').includes(normalize(l.sku));
       if (
         named &&
@@ -1047,19 +1143,6 @@ export function compileDesign(
         )
       )
         return true;
-      // Keep a directly ordered, reader-matched expansion separate from
-      // automatic rack sizing. Port count proves size, not power capacity.
-      const edge = hardwareFor(l.sku);
-      if (edge?.kind === 'switch' && edge.feed !== 'AC' && !l.clientSupplied && l.quantity === 1 &&
-          !same(l.room, rackRoom) && !blocked('switch', l.room) && affirmative(source, 'switch') &&
-          /\b(?:add|install|include|supply|we want to do) (?:like )?(?:a|one|1) (?:new )?(?:unifi )?(?:five|5)[ -]port (?:poe )?switch\b/i.test(source) &&
-          !/\?|\b(?:if|or|unless|already|instead|only|our|own|non[ -]?poe|unmanaged|example)\b/i.test(source) &&
-          (verifiedLocation(l.room, source) || /\b(?:here|there)[.!]?$/i.test(source.trim())) &&
-          switchRequest(source, '') === edge.ports?.filter(p => p.media === 'copper').length + ' ports' &&
-          !transcript.split(/[.!?\n]/).some(s => /\b(?:five|5)[ -]port (?:poe )?switch\b/i.test(s) &&
-            (!positiveClause(s) || /\b(?:keep|retain|cancel|scratch|already|owned|our|supplied|provided|instead)\b/i.test(s))) &&
-          plan.lines.filter(p => hardwareFor(p.sku)?.kind === 'switch' && same(p.room, l.room)).length === 1)
-        expansions.push(l);
       if (ampSkus.some(sku => same(sku,l.sku)) && !heldPart(l.room,l)) {
         // A suggested amplifier is not a verified load calculation. Keep
         // its identity for the calculator even when the proposal omits it.
@@ -1201,7 +1284,7 @@ export function compileDesign(
         !/\b(?:if|maybe|could|would|example|other job|previous|not|never|avoid)\b/i.test(s),
     )
     .join(' ');
-  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM\b|USW-|U[67]-)/i.test(lanText + ' ' + preference);
+  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM\b|USW[ -]|U[67]-)/i.test(lanText + ' ' + preference);
   const wantsAraknis = /\b(?:araknis|an-\d+-)/i.test(lanText + ' ' + preference);
   const commercial = sentences.some(
     (s) =>
@@ -1239,7 +1322,7 @@ export function compileDesign(
     );
   for (const r of selected) {
     const { role, text, quote, room } = r;
-    if (role === 'network' || role === 'dataWire' || role === 'shadeWire') continue;
+    if (role === 'network' || role === 'dataWire' || role === 'shadeWire' || edgeOrders.includes(r)) continue;
 
     if (
       accessPointRole(role) &&
@@ -1369,7 +1452,10 @@ export function compileDesign(
       ask('Verify display size, VESA pattern, combined weight and movement clearance in ' + room + '.');
     if (unifi) {
       if (role === 'router') {
-        const gateway = dreamMachine(text, r.cites.map(n => sentences[n - 1]));
+        const revoked = sentences.slice(r.cites[0]).some(s =>
+          /\b(?:dream machine|udm|router|gateway)\b/i.test(s) &&
+          /\b(?:skip|omit|cancel|keep|retain|reuse|defer|hold off|scratch|don't (?:want|order|add|install)|do not (?:order|add|install)|owner[ -]supplied)\b/i.test(s));
+        const gateway = revoked ? null : dreamMachine(text, r.cites.map(n => sentences[n - 1]));
         if (!gateway || (r.model && hardwareFor(r.model) !== hardwareFor(gateway) && /\b(?:dream machine|udm)[ -](?:pro|beast|se|special edition)\b/i.test(text))) {
           ask('Resolve competing Dream Machine models before pricing.');
           continue;
@@ -1384,7 +1470,9 @@ export function compileDesign(
       if (role === 'ap' || role === 'outdoorAP')
         sku = role === 'outdoorAP' || outside.test(room) ? 'U7-Outdoor' : 'U7-PRO';
     }
-    const turret = role === 'camera' ? proTurretFor(r, sentences, selected) : undefined;
+    const specialty = role === 'camera' && specialtySku(r.model);
+    if (specialty) sku = r.model;
+    const turret = role === 'camera' && !specialty ? proTurretFor(r, sentences, selected) : undefined;
     if (turret === null || (turret && incompatibleVideo)) {
       const family = namesProTurret(text) ? 'G6 Pro Turret' : 'camera';
       ask('Confirm the requested ' + family + ' model, location and finish in ' + room + '. No standard substitution.');
@@ -1394,9 +1482,9 @@ export function compileDesign(
     const conflict =
       (['ap', 'outdoorAP', 'router', 'switch'].includes(role) && unsafeNetwork) ||
       (alarmRoles.includes(role) && alarmConflict) ||
-      (role === 'camera' && !turret && notStandard.camera.test(text)) ||
+      (role === 'camera' && !turret && !specialty && notStandard.camera.test(text)) ||
       (incompatibleVideo && ['camera', 'doorbell', 'recorder'].includes(role));
-    if (conflict && (!r.model || accessPointRole(role))) {
+    if (conflict && (!r.model || accessPointRole(role) || role === 'camera')) {
       ask('Verify the requested ' + role + ' family in ' + room + '. No standard substitution.');
       continue;
     }
@@ -1496,7 +1584,7 @@ export function compileDesign(
         'AT&T LTE is the standard PROA7 communicator. Activation and monitoring enrollment are separate.',
       );
   }
-  const cameras = plan.lines.filter((l) => /^UVC-G6-(?:Pro-Turret|Turret-W)$/i.test(l.sku));
+  const cameras = plan.lines.filter((l) => specialtySku(l.sku) || /^UVC-G6-(?:Pro-Turret|Turret-W)$/i.test(l.sku));
   // Entry coverage discussed independently from perimeter cameras must
   // not disappear if the extractor skipped the doorbell row. Pending
   // options are kept out of the bill and all downstream PoE/storage totals.
@@ -1520,6 +1608,12 @@ export function compileDesign(
     }
   }
   for (const cam of cameras) {
+    if (specialtySku(cam.sku)) {
+      ask(localPowerCamera(cam.sku)
+        ? 'Confirm Wi-Fi coverage and local USB power for the camera in ' + cam.room + '.'
+        : 'Verify camera view, finish and mounting hardware in ' + cam.room + '.');
+      continue;
+    }
     if (blocked('junction', cam.room)) continue;
     const mount = selected.find((r) => r.role === 'junction' && same(r.room, cam.room));
     const spec = proCameras.get(cam.key);
@@ -1627,7 +1721,7 @@ export function compileDesign(
     add(unifi ? 'UDM-Pro' : 'AN-220-RT', 1, rackRoom, 'Network', find('network')!.quote);
   const power = find('power');
   const wantsPower = !!(rack || power) && !heldElsewhere('power', rackRoom);
-  const sw = find('switch');
+  const sw = selected.find(r => r.role === 'switch' && !edgeOrders.includes(r));
   // Scope-aware room limits handle named cancellations. A later, unqualified
   // "skip the switch" also holds the default switch on a full network order.
   const holdSwitch = sentences.some((s) =>
@@ -1636,9 +1730,10 @@ export function compileDesign(
   // A single confirmed room extension is not an alternative to the
   // equipment-room switch. Never infer its brand or upstream capabilities.
   const expansion = expansions.length === 1 && !holdSwitch && wantsUniFi && !unsafeNetwork &&
-    !selected.some(r => r.role === 'switch' && same(r.room, expansions[0].room)) &&
+    edgeOrders.length <= 1 && !(sw && same(sw.room, expansions[0].room)) &&
     hardwareFor(expansions[0].sku)?.brand === 'UniFi'
     ? expansions[0] : undefined;
+  if (!expansion && edgeOrders.length) ask('Verify the room switch model, location and PoE source before pricing.');
   if (
     (full || sw) &&
     !heldElsewhere('switch', sw?.room ?? rackRoom) &&
@@ -1730,7 +1825,7 @@ export function compileDesign(
     }
   }
   if (expansion) {
-    add(expansion.sku, 1, expansion.room, 'Network', proofOf(expansion));
+    add(expansion.sku, 1, expansion.room, 'Network', expansion.quote);
     ask('Verify room switch placement, uplink power and downstream PoE load in ' + expansion.room + ' before ordering.');
   }
   const activeRack = plan.lines.filter(
@@ -1775,32 +1870,39 @@ export function compileDesign(
       {
         customPanel: withPanel,
         existingPower: rows.some((r) => r.role === 'power' && r.state === 'existing' && same(r.room, rackRoom)),
-        requested: choice?.floor ? undefined : choice?.sku,
+        requested: choice?.enclosed && !choice.u ? undefined : choice?.sku,
+        enclosed: choice?.enclosed,
         useTwoUnitVents: candidates.get('SR-VENT-2U')?.length === 1,
       },
     );
-    if (rack && choice && !choice.floor) {
-      calculations.push(layout.summary);
-      if ('locking' in choice && choice.locking)
-        ask('Verify wall support, swing clearance and mounting depth for the proposed lockable Strong 12U wall rack.');
-    }
+    if (rack && choice) calculations.push(layout.summary);
     for (const issue of layout.issues)
-      if (!(choice?.floor || existingRack) || !issue.startsWith('Need at least ')) ask(issue);
+      if (!existingRack || !issue.startsWith('Need at least ')) ask(issue);
     if (rack && !choice) ask('Verify rack count and enclosure type against equipment space.');
-    else if (rack && choice && !existing(/^(?:0E-WMR|SR-WM|SR-FS-SYSTEM)|\b(?:wall|floor) (?:mount )?rack\b/i)) {
-      if (choice.floor && choice.u) {
-        if (layout.occupied > Math.floor(choice.u * 0.8)) ask('The specified floor rack lacks 20% free space.');
-        else {
-          add(choice.sku, 1, rackRoom, 'Rack', rack.quote);
-          ask(
-            'Verify shelves, ventilation and mounting depth in the ' +
-              choice.u +
-              'U floor rack. Keep at least ' +
-              Math.ceil(choice.u * 0.2) +
-              'U free after fitting all devices.',
-          );
-        }
-      } else if (layout.sku) add(layout.sku, 1, rackRoom, 'Rack', rack.quote);
+    else if (rack && choice && layout.sku && !existingRack &&
+             !existing(/^(?:0E-WMR|SR-WM|SR-FS-SYSTEM)|\b(?:wall|floor) (?:mount )?rack\b/i)) {
+      add(layout.sku, 1, rackRoom, 'Rack', rack.quote);
+      if (choice.floor && choice.u)
+        ask(
+          'Verify shelves, ventilation and mounting depth in the ' +
+            choice.u +
+            'U floor rack. Keep at least ' +
+            Math.ceil(choice.u * 0.2) +
+            'U free after fitting all devices.',
+        );
+      if (!choice.floor && (choice.enclosed || layout.shelves))
+        ask('Verify wall support, swing clearance and mounting depth for the proposed ' + layout.sku + '.');
+      // Only complete a new rack. Retained equipment, included kit parts
+      // and shelves already used by Rack Builder are not extra purchases.
+      if (has(layout.sku) && layout.shelves) {
+        const shelfHeld = sentences.some(s =>
+          /\b(?:shelf|shelves)\b/i.test(s) &&
+          (!positiveClause(s) || /\b(?:own|supplied|provided|already|included|retain|keep)\b/i.test(s)),
+        );
+        if (shelfHeld || has('SR-SHELF-2U'))
+          ask('Confirm the remaining receiver shelf supply in ' + rackRoom + '.');
+        else add('SR-SHELF-2U', layout.shelves, rackRoom, 'Rack', rack.quote);
+      }
     }
     if (existingRack)
       ask('Verify rail depth, power, ventilation and 20% free space in the existing rack at ' + rackRoom + '.');

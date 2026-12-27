@@ -336,7 +336,10 @@ export function checkDependencies(
   const count = (pattern: RegExp, except?: RegExp) =>
     parts.reduce((n, p) => (pattern.test(p.label) && !except?.test(p.label) ? n + p.qty : n), 0);
   const has = (pattern: RegExp, except?: RegExp) => count(pattern, except) > 0;
+  // A diarization label is not a loudspeaker request. Remove only the
+  // label and timestamp at the start of a turn, before splitting clauses.
   const clauses = transcript
+    .replace(/^[ \t]*(?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?[ \t]*)?speaker[ _-]*\d+\s*:[ \t]*/gim, '')
     .replace(/(^|\n)installer clarification\.\s*/gi, '$1Installer clarification: ')
     .split(
       /[.?!;\n]+|\b(?:but|instead|however|then)\b|(?:,| and )\s*(?=(?:add|install|provide|supply|we|no|new|keep|reuse|existing)\b)/i,

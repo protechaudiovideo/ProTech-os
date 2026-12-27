@@ -1,9 +1,11 @@
 import { isBulkWire, networkCable } from '@shared/proposals/bulk-wire';
 import { hardwareFor } from '@shared/network-hardware';
+import { localPowerCamera } from '@shared/network-coverage';
 import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { changedWire } from './prewire-review';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
+import { completedNetworkFeeds } from './prewire-confirmed';
 import { matchesRouteRoom } from './prewire-locations';
 import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
@@ -301,7 +303,8 @@ export function networkFamily(line: Part) {
     return;
   }
 }
-export const cameraEndpoint = (line: Part) => networkCamera.test(line.name) || networkFamily(line) === 'camera';
+export const cameraEndpoint = (line: Part) =>
+  !localPowerCamera(line.sku || line.model) && (networkCamera.test(line.name) || networkFamily(line) === 'camera');
 
 function provisionNetwork(
   verified: PrewireRoute[],
@@ -356,6 +359,8 @@ function provisionNetwork(
       count -= n;
     }
   }
+  const completed = completedNetworkFeeds(text, verified);
+  for (const slot of slots) if (completed.has(slot.endpoint)) slot.left = 0;
   if (!slots.some((d) => d.left)) return verified;
   const clauses = text
     .split(

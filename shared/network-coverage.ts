@@ -4,12 +4,18 @@ import { stream } from './network-retention';
 type Identity = { sku: string; model?: string; name?: string; manufacturer?: string; category?: string };
 export const inWallT5 = (sku: string) => /^C4-T5IW\d{1,2}(?:-(?:WH|BL))?$/i.test(sku);
 
+// The G6 Instant ships with a USB supply and uses Wi-Fi. A separately ordered
+// PoE adapter or a dedicated cable must be planned on its own evidence.
+// https://techspecs.ui.com/unifi/physical-security/uvc-g6-ins
+export const localPowerCamera = (sku?: string) => /^UVC-G6-INS(?:-[WB])?$/i.test(sku?.trim() ?? '');
+
 // Only a known profile can certify a load. The patterns below route unmatched equipment
 // into Engineering for review. A product name alone cannot prove a zero draw.
 export function networkSku(raw: string, name = '', manufacturer = '', category = '') {
   const sku = raw.trim();
   const spec = hardwareFor(sku);
   if (spec) return spec.sku;
+  if (localPowerCamera(sku)) return null;
   if (
     /^(?:C4-CORE(?:1|3|5|-LITE-(?:TS-)?V-BL)|1588447|1588466|PROA\d+\.\d+|SONOS-(?:AMP|PORT)|OVRC-300-PRO|WB-800-IPVM-(?:6|12))$/i.test(
       sku,

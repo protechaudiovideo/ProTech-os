@@ -9,7 +9,7 @@ import { isExcluded } from '../services/catalogExclusions';
 import { getTenant } from '../services/repo';
 import { executeMutation } from '../services/workspace';
 import { cleanTranscript, wiringOnly, suppliedEquipmentOnly } from './design';
-import { isStandardEstimatePart, sourcingEvidence, verifySpecialtyMatches, type EstimateOptions, type EstimatePass } from './estimate-ai';
+import { followupQuantity, isStandardEstimatePart, sourcingEvidence, verifySpecialtyMatches, type EstimateOptions, type EstimatePass } from './estimate-ai';
 import { searchEstimateCatalog } from './estimate-search';
 
 type Identity = { manufacturer: string; sku: string; name?: string };
@@ -36,7 +36,7 @@ const applications: { spoken: RegExp; request: Request }[] = [
   { spoken: /\b(?:dual[ -](?:dome|sensor|lens)|multi[ -]?sensor) cameras?\b/i,
     request: { manufacturer: 'UniFi', domain: 'ui.com', sku: '', query: 'UniFi dual sensor camera',
       candidate: /\b(?:dual[ -](?:dome|sensor|lens)|multi[ -]?sensor)\b/i } },
-  { spoken: /\b(?:mantel[ -]?mount)\b/i,
+  { spoken: /\b(?:mant(?:el|le)[ -]?mount)\b/i,
     request: { manufacturer: 'MantelMount', domain: 'mantelmount.com', sku: '', query: 'MantelMount manual pull down TV mount',
       candidate: /\b(?:manual|pull[ -]?down)\b/i } },
   { spoken: /\bmonitor (?:wall (?:mount )?)?arms?\b/i,
@@ -166,9 +166,21 @@ async function lookup(request: Request, db: EstimateOptions['db'], estimateId: s
       const haloSheet = request.sku === 'C4-HALO-BL' &&
         /^(?:www|docs)\.control4\.com$/.test(url.hostname) &&
         /^\/docs\/product\/halo-remote\/data-sheet\/english\/(?:latest|revision\/[ab])(?:\/halo-remote-data-sheet-rev-[ab]\.pdf)?\/?$/i.test(url.pathname);
+      // Some official pages append a description after the model. Only
+      // accept such slugs for unpriced suggestions and require the entire
+      // descriptive suffix to be present in the returned public name.
+      const namedPage = request.candidate && url.pathname.split('/').some(segment => {
+        const prefix = result.sku.toLowerCase() + '-';
+        const slug = segment.toLowerCase();
+        if (!slug.startsWith(prefix) || prefix.length < 5) return false;
+        const words = slug.slice(prefix.length).split('-');
+        const name: string[] = result.name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+        return words.length >= 2 && words.every(w => /^[a-z]{3,}$/.test(w) && name.includes(w)) &&
+          !words.some(w => /^(?:pro|max|mini|plus|black|white|bundle|kit|replacement|accessory|outdoor|xl)$/.test(w));
+      });
       return s.length <= 2048 && url.protocol === 'https:' && !url.username && !url.password &&
         (url.hostname === request.domain || url.hostname.endsWith('.' + request.domain)) &&
-        (haloSheet || url.pathname.split('/').some(segment => compact(segment.replace(/\.pdf$/i, '')) === compact(result.sku)));
+        (haloSheet || namedPage || url.pathname.split('/').some(segment => compact(segment.replace(/\.pdf$/i, '')) === compact(result.sku)));
     } catch { return false; }
   });
   if (!sourceUrl) return;
@@ -221,13 +233,9 @@ export function collectRequests(opts: EstimateOptions, draft: EstimatePass) {
     const existing = pending.find(p => match.test(p.query));
     const item: PendingProduct = existing || { query, name: query, status: 'needs_match' };
     if (!item.evidence) item.evidence = evidence;
-    if (/theta/i.test(query) && !item.quantity) {
-      const next = sentences[index + 1];
-      if (/\b(?:two|2)\s+(?:of (?:the |those )?)?(?:unifi |ai )?theta/i.test(evidence)) item.quantity = 2;
-      else if (next && sourcingEvidence(next) && /^(?:two|2) of those\b/i.test(next) && (evidence + ' ' + next).length <= 400) {
-        item.quantity = 2;
-        item.evidence = evidence + ' ' + next;
-      }
+    if (!item.quantity && item.evidence === evidence) {
+      const n = followupQuantity(evidence, sentences[index + 1]);
+      if (n) item.quantity = n;
     }
     if (!existing && pending.length < 20) pending.push(item);
   }

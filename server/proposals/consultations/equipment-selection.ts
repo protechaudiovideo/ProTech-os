@@ -13,7 +13,7 @@ const applications: [RegExp, RegExp][] = [
   [/\bprojector/, /\bprojector\b/],
   [/\b(?:sonos|wireless sub|sound ?bar)/, /\bsonos (?:sub|amp|port|arc|beam|era)\b/],
   [/\b(?:control ?4|halo remote|core [135])\b/, /\bcontrol4 (?:core|halo|t[45])/],
-  [/\b(?:theta|dual[ -](?:lens|sensor|dome)|panoramic)/, /\b(?:theta|dual[ -](?:lens|sensor|dome)|panoramic)/],
+  [/\b(?:theta|dual[ -](?:lens|sensor|dome)|multi[ -]?sensor|panoramic|g6[ -]180|180[° -]+(?:degree )?camera)/, /\b(?:theta|dual[ -](?:lens|sensor|dome)|multi[ -]?sensor|panoramic|g6[ -]180|180[° -]+(?:degree )?camera)/],
   [/\b(?:outdoor|patio|deck|pool)\b/, /\boutdoor speakers?\b/],
   [/\b(?:projection|projector|theat(?:er|re)|cinema)/, /\b(?:projection screen|fixed frame|projector mount)\b/],
 ];
@@ -22,11 +22,18 @@ export function catalogPriorities(speech: string) {
   const text = spokenMeasures(speech);
   const active = applications.filter(([pattern]) => pattern.test(text));
   const sizes = new Set([...text.matchAll(/\b(\d{2,3})(?:[ -]?inch(?:es)?\b|"| (?:(?:samsung|sony|lg) )?(?:tv|television)\b)/g)].map(m => m[1]));
+  // Walkthroughs often discuss a diagonal without saying "inch" each
+  // time. Rank the matching sizes, while leaving the order to its evidence.
+  const mentions = new Map<string, number>();
+  if (/\b(?:television|tv|display)s?\b/.test(text)) {
+    for (const [n] of text.matchAll(/\b\d{2,3}\b(?![- ]?(?:ft|feet|ports?|volt|watt|hz|gb|tb|minutes?|hours?)\b)/g))
+      mentions.set(n, 1 + (mentions.get(n) ?? 0));
+  }
   return (name: string) => {
     const label = name.toLowerCase();
     if (/\b(?:brackets?|drivers?|adapters?|cases?|cables?|covers?|kits?|straps?|stands?)\b/.test(label)) return 0;
     const size = /\b(\d{2,3})(?:[ -]?inch(?:es)?\b|")/.exec(label)?.[1];
-    if (size && sizes.has(size) && /\b(?:tv|oled|qled|television)\b/.test(label) &&
+    if (size && (sizes.has(size) || (mentions.get(size) ?? 0) >= 2) && /\b(?:tv|oled|qled|television)\b/.test(label) &&
         !/\b(?:mount|frame kit|bracket|bezel)\b/.test(label)) return 185;
     return active.some(([, match]) => match.test(label)) ? 125 : 0;
   };

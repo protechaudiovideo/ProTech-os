@@ -284,6 +284,16 @@ may lack this snapshot. Only admins with management scope can read
 `proposals_blind_result`. For v40+ blind and sandbox runs compare report.selection (model, pass count, standard roles, catalog decisions and lookup count) with final items, pendingProducts and technicalReview. A verified candidate can still be credited or held by design checks. Each lookup is a request, never a purchase. From v41, review speech versus recommendation option holds, floor-level radio placement, enclosure fit, and coax power checks in selection and technicalReview. Private historical calibration with raw source text stays outside MCP to keep the transcript and original recorder summary out of tool logs. Admins with Proposals management use the authenticated blind endpoint with a stable request ID, transcript and optional recorderSummary after approval for paid testing. Keep the two inputs separate. Poll with the returned digest. Never supply reference proposals, customer matches or later notes.
 From v43, rehearse a firm display order with a separate tentative quality tier. Verify the base display stays on the quote and a withdrawal after that tier comment still removes it.
 
+From estimator v44, private `report.selection.requirements[].cites` and
+`report.selection.items[].cites` list one-based transcript references in the original
+reading. A verbatim excerpt may have no numeric reference. No raw quotes are added
+to the decision list. When present, `repeatedRows` counts merged duplicates and
+`sizeCorrections` gives the original and resolved display SKUs.
+Compare the final product IDs and quantities with the purchase,
+including cancellations, ownership, package sizes and installation location.
+Use `proposals_rehearse_estimate` for repeatable fictional readings without model charges.
+A rehearsal tests the local decisions. It does not test the model's comprehension.
+
 For estimator v42 and later, `report.selection.passes` counts model readings, including focused corrections. A local catalog lookup does not count as a model reading. For a focused correction in `proposals_rehearse_estimate`, return only items in the requested schema. Use the one-based position in requests and the original numbered sentence references. Never renumber the excerpts. Blind tests and rehearsals do not research products online or change the catalog. On a live estimate, a verified exact catalog match can be priced locally. For `pendingProducts`, check the model, room, quantity, manufacturer source, and price status before presentation. A proposed model or public reference price is not a verified selling price.
 
 `proposals_handoff` includes a read-only comparison of accepted scope with the

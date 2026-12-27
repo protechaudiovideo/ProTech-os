@@ -90,6 +90,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   expect(baseline.report.selection).toMatchObject({
     model:'gpt-6.3-astra', passes:1, requirements:[{role:'ap', state:'include', quantity:2}],
   });
+  expect(baseline.report.selection.requirements[0].cites).toEqual([2]);
   expect(JSON.stringify(baseline.report.selection)).not.toContain('Loft');
   expect(baseline.proposal.selection).toBeUndefined();
   expect(baseline.report.hours).toBe(3.55); // Two APs, one shared Wi-Fi setup and two provisional feeds.

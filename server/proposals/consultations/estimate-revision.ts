@@ -78,7 +78,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   let stalled = false;
   async function repair(round: number, feedback: string[]) {
     const dependencies = review();
-    const specialtyOnly = Boolean(first.designed);
+    const specialtyOnly = Boolean(first.designed || localOnly);
     const requested = searchPhrases(
       specialtyOnly ? draft.searches.filter(q => !draft.plan.pendingProducts?.some(p => p.query === q) ||
         draft.plan.pendingProducts.some(p => p.query === q && p.evidence && !p.productId && !p.sourceUrl)) : [
@@ -176,6 +176,11 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   // Local SKU recovery uses the same verified prices and speech checks in
   // production, private replays and rehearsals. It never needs a web key.
   // Only an opted-in live run can request external research or stage products.
+  // Remove filled requests before searching or calling a provider. A pending
+  // lookup in another room, quantity or variant still needs its own match.
+  const requested = draft.searches;
+  reconcileRequests(undefined, draft);
+  draft.searches = requested.filter(q => draft.searches.includes(q));
   const recover = opts.db && (!first.designed || first.specialtyRecovery);
   const research = Boolean(recover && !opts.blind && await isResearchEnabled(opts.db).catch(() => false));
   if (research) collectRequests(opts, draft);
@@ -191,7 +196,12 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   }
   // Research may resolve only some products. A live design can still use
   // the short, request-only match pass for its remaining catalog candidates.
-  const focused = first.designed && first.specialtyRecovery && draft.searches.length && (!sourcing || opts.standards);
+  // A specialty-only job may not have standard assemblies. Resolve its
+  // precise open requests with the short input as long as no other system
+  // was missed. The original evidence checks still run on the full text.
+  const localOnly = !first.designed && !!opts.standards && grounded && draft.searches.length > 0 &&
+    !review().some(g => g.key.startsWith('scope.') && g.critical);
+  const focused = localOnly || first.designed && first.specialtyRecovery && draft.searches.length && (!sourcing || opts.standards);
   if (focused || (!sourcing && !first.designed)) {
     await repair(1, first.designed ? [] : designFeedback(draft.plan));
   }
@@ -201,7 +211,7 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline, opts.blind);
   const unresolved = engineering.findings.filter((f) => f.startsWith('Critical'));
   const critical = unresolved.flatMap((f) => excerpts(f)).slice(0, 15);
-  if (!sourcing && !first.designed && !stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
+  if (!sourcing && !first.designed && !localOnly && !stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
     credits.push(...creditIncludedParts(draft, opts.transcript));
     const updated = await reviewEstimate(opts.db, randomUUID(), draft.plan, deadline, opts.blind);
     engineering = {
