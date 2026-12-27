@@ -737,6 +737,14 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
       Boolean,
     );
     routes = (label ? label + ' · ' : '') + budget + 'Confirm ' + list.format(scope) + '.';
+    // A priced lead does not establish that its installation was allowed.
+    // Keep the route review, and point out a concrete gap on that line.
+    const missingTime = report.items.filter(item =>
+      !item.clientSupplied && item.equipmentCents > 0 && item.installMinutes === 0 && !item.hours &&
+      /\bin[ -]wall hdmi\b/i.test(item.name) && /\bcable\b/i.test(item.name) &&
+      plan.prewire?.some(r => r.status === 'unknown' && r.endpoint === 'display' && r.room === item.room));
+    if (wiring && !unpriced && !plans && !completeness?.wiring?.runs && missingTime.length === 1)
+      routes += ' The in-wall HDMI line has no installation time. Check that pulling and testing it are covered.';
     // A confirmed multi-input setup may only need verification of the
     // installed paths. Retain the wiring hold without assuming a new pull.
     const video = plan.labor.find((t) => t.key === 'task-video-inputs' && t.hours > 0);

@@ -180,6 +180,10 @@ export function reconcileWiringScope(
     normalizeWords(pair.room);
   const promised = (s: string) => {
     const work = s
+      // A third party supplying its own cabling is not our promise. Strip
+      // only that verb, keeping any separate installation in this sentence.
+      .replace(/^\s*(?:the |your |our )?(?:video |network |cabling )?contractor provides?\b/i,
+        verb => plan.prewire?.some(r => r.status === 'others' && /\bcontractor\b.*\bcabling\b/i.test(r.evidence)) ? '' : verb)
       // Installing a device at a working outlet is not a new cable pull.
       // Keep every other promise in this sentence subject to review.
       .replace(/\b(?:at|on|using) (?:the |our |your )?(?:verified|tested|working) (?:network |ethernet |data |poe )?(?:drops?|feeds?|lines?)\b/gi, '')

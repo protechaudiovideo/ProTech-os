@@ -305,3 +305,22 @@ it('distinguishes unresolved rows in different rooms even when the device name r
   report.pendingProducts = Array.from({length:11},(_,i) => ({...pending,room:'Room '+(i+1)}));
   expect(ownerConfirmations(plan,report,[]).join(' ')).toContain('11 pending requests');
 });
+
+it('calls out missing installation time only on an unresolved, priced in-wall display cable in the same room', () => {
+  const { plan, report } = fixture();
+  plan.prewire = [{
+    room: 'Studio', endpoint: 'display', status: 'unknown', locations: null, cablesPerLocation: null,
+    access: 'unknown', cuts: false, transition: false, path: '', evidence: 'Through the existing pipe.',
+  }];
+  report.completeness!.wiring = { runs: 0, unresolved: 1, crewHours: 0, bulkCable: false };
+  report.completeness!.blockers = [routing('Studio').replace('Confirm provisional wiring allowance','Wiring incomplete')];
+  const lead = { ...wire, name: 'In-wall HDMI cable', installMinutes: 0 };
+  report.items = [lead];
+  const result = ownerConfirmations(plan, report, []).join(' ');
+  expect(result).toContain('no installation time');
+  expect(result).toContain('who pulls each run');
+  for (const change of [{room: 'Bedroom'}, {installMinutes: 10}, {equipmentCents: 0}, {name: 'HDMI cable'}]) {
+    report.items = [{ ...lead, ...change }];
+    expect(ownerConfirmations(plan, report, []).join(' ')).not.toContain('no installation time');
+  }
+});

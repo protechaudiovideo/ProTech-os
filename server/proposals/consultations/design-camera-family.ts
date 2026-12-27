@@ -284,9 +284,18 @@ export function reuseCameraBox(camera: DraftLine, sentences: string[]) {
 // A separately ordered box in an independent room can still be priced.
 export function suppliedCameraBoxes(transcript: string, cameras: readonly DraftLine[]) {
   const rooms = [...new Set(cameras.map(c => c.room))];
-  const speech = transcript.split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean).map(clean);
+  const turns = transcript.split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean);
+  const speech = turns.map(clean);
+  // General installation supplies cover inferred hardware only. A separate
+  // box order still stands unless the boxes themselves are spoken for.
+  const exception = /\bexcept (?:the )?(?:camera |junction |mounting )*box(?:es)?\b/;
+  const remaining = speech.filter((s, i) =>
+    !/^(?:installer|consultant|integrator|technician|protech):/i.test(turns[i]) &&
+    /\b(?:(?:i|we|they)(?:'ve|'ll| will| have)? (?:got|have|own|supply|provide)|(?:owner|builder|contractor|client) (?:will |is )?(?:has|suppl\w+|provid\w+))\b/.test(s) &&
+    /\b(?:all (?:other |remaining )?(?:installation|mounting|camera) (?:hardware|materials|supplies)|(?:anything|everything) else (?:that )?(?:you|your (?:crew|team|installers?)) (?:will )?need)\b/.test(s) &&
+    !exception.test(s) && !/\?|\b(?:if|might|unless|don't|not|can't)\b/.test(s));
   const supplied = speech.flatMap((s, i) => {
-    if (!/\b(?:camera|mounting|junction) box(?:es)?\b/.test(s) ||
+    if (exception.test(s) || !/\b(?:camera|mounting|junction) box(?:es)?\b/.test(s) ||
         /\b(?:tv|television|speaker|keypad|electrical) (?:mounting|junction) box(?:es)?\b/.test(s)) return [];
     const assigned = /\b(?:electrician|contractor|builder|owner|client|customer) (?:already |will |is )?(?:has|have|owns?|suppl\w+|provid\w+|bring\w*|bought)\b/.test(s);
     const retained = /\b(?:(?:i|we) (?:already )?(?:own|have|bought)|(?:supplied|provided) by|(?:owner|client|customer)[ -]supplied|by others)\b/.test(s);
@@ -299,8 +308,32 @@ export function suppliedCameraBoxes(transcript: string, cameras: readonly DraftL
     const prior = rooms.filter(room => verifiedLocation(room, speech[i - 1] ?? ''));
     return [{ named, prior, otherInventory, all: /\b(?:all|every|throughout)\b/.test(s) }];
   });
-  return (room: string, ordered: boolean) => supplied.some(({ named, prior, otherInventory, all }) =>
-    named.length ? named.includes(room) : all || !ordered || (!otherInventory && (!prior.length || prior.includes(room))));
+  return (room: string, ordered: boolean) =>
+    (!ordered && remaining.some(s => verifiedLocation(room, s) ||
+      (!rooms.some(r => verifiedLocation(r, s)) && !/\b(?:hardware|materials|supplies|need) (?:in|at|for) (?!(?:the )?(?:job|project|site|installation)\b)/.test(s)))) ||
+    supplied.some(({ named, prior, otherInventory, all }) =>
+      named.length ? named.includes(room) : all || !ordered || (!otherInventory && (!prior.length || prior.includes(room))));
+}
+
+// A counted item with a placement can continue a purchase list in the
+// same room. Require a direct instruction or an uninterrupted continuation,
+// not an inventory, a mounting accessory, or a count borrowed from a view.
+function placedCamera(row: Requirement, n: number, s: string, speech: readonly string[], raw: string) {
+  const item = shape.exec(s);
+  if (!item || orderVeto(s) || uncertain.test(s) || withdrawn.test(s)) return false;
+  const prefix = spokenMeasures(s.slice(0, item.index));
+  const request = /^(?:(?:please )?(give (?:us|me)) )?(\d+|a(?: single)?) (?:of the )?(?:standard |regular |new |white |black |uni[ -]?fi )*$/.exec(prefix);
+  if (!request || (Number(request[2]) || 1) !== row.quantity) return false;
+  const tail = s.slice(item.index + item[0].length).replace(/^(?: cameras?)?[, ]*/, '').replace(/[.! ]+$/, '');
+  if (!/^(?:(?:one|1) )?(?:here|(?:above|over|under|near|behind|on|in|at|by|for) .+)$/.test(tail) ||
+      /\b(?:and|but|or|ours|my|our|their|existing|instead|another|black|white|supplied|provided|bought|owned)\b/.test(tail)) return false;
+  const site = row.cites.some(i => i <= n && verifiedLocation(row.room, speech[i - 1]));
+  if (!site || (/\b(?:in|at|for) /.test(tail) && !verifiedLocation(row.room, tail))) return false;
+  if (request[1]) return verifiedLocation(row.room, tail) || /\bhere$/.test(tail);
+  const prior = speech[n - 2];
+  return !!prior && verifiedLocation(row.room, prior) && !orderVeto(prior) &&
+    /^(?:(?:i|we) (?:want|need)(?! to)|(?:please )?(?:supply|order|include|add|install|provide)) /.test(clean(prior)) &&
+    !/^[^:]{1,32}:/.test(speech[n - 1]) && raw.includes(prior + ' ' + speech[n - 1]);
 }
 
 // "Get the G6 Dome" can finish a placement instruction. Require the
@@ -381,7 +414,8 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   const proposals = specs.filter(({s}) => panorama.test(s) || independent.test(s));
   const offer = proposals.length === 1 && dualView && row.quantity === 1 ? proposals[0] : undefined;
   const answer = !named && specs.length === 1 && cameraAnswer(row, specs[0], sentences, transcript) ? specs[0] : undefined;
-  const decision = named ?? answer ?? (offer && dual.test(offer.s) && !withdrawn.test(offer.s) &&
+  const placed = !named && specs.length === 1 && placedCamera(row, specs[0].n, specs[0].s, sentences, transcript) ? specs[0] : undefined;
+  const decision = named ?? answer ?? placed ?? (offer && dual.test(offer.s) && !withdrawn.test(offer.s) &&
     !uncertain.test(offer.s.replace(/\bcould\b/,'')) && !/\b(?:old|previous|own|supplied)\b/.test(offer.s)
     ? cited.find(({ n, s }) => n > offer.n && n - offer.n <= 8 && dual.test(s) &&
         /\b(?:one|single|1|the dual)\b/.test(s) && (order(s) ||
@@ -396,15 +430,17 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
     : undefined);
   if (!decision) return null;
   // Two images or two lenses do not establish two physical cameras.
-  if (row.quantity && row.quantity > 1) {
+  if (!placed && row.quantity && row.quantity > 1) {
     const word = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ')[row.quantity];
     const count = new RegExp('\\b(?:' + row.quantity + '|' + (word ?? row.quantity) +
       ') (?:new |white |black |uni[ -]?fi |wireless |wi[ -]?fi |panoramic |security |dual[ -]lens )*(?:cameras?|g[56]|ai multi|180[ -]degree)\\b');
     if (!count.test(decision.s)) return null;
   }
-  const direct = !!answer || /^(?:please )?get\b/.test(decision.s);
-  const requestedShape = shape.exec(decision.s)?.[0];
-  const retracted = (raw: string, offset: number) => {
+  const direct = !!answer || !!placed || /^(?:please )?get\b/.test(decision.s);
+  const requested = shape.exec(decision.s);
+  const requestedShape = requested?.[0];
+  const kind = requested?.[2].split(/[ -]/).at(-1);
+  const retracted = (raw: string, offset: number, later: string[]) => {
     const s = clean(raw);
     // "I don't know how the camera works" is not a withdrawal. A bare
     // "cancel that" can only refer to the immediate topic.
@@ -414,18 +450,19 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
     if (/^(?:we|i) (?:don't|do not) want (?:(?:anyone|anybody)(?: else| but (?:us|me))|others) (?:seeing|viewing|watching|accessing) (?:the|that|this) [\w -]{0,40}(?:view|feed|footage|video|stream)(?: in the app)?[.! ]*$/.test(s) &&
         !/\b(?:cancel|drop|skip|omit|remove|hold|instead|and)\b/.test(s)) return false;
     if (onlyCameraHardware(s)) return false;
-    if (answer) {
+    if (answer || placed) {
       // A later change naming another position does not retract this answer.
-      if (!inRoom(s, row.room) && rooms.some(room => inRoom(s, room)) &&
+      const site = /\bthere\b/.test(s) && offset ? later[offset - 1] : s;
+      if (!inRoom(s, row.room) && !inRoom(site, row.room) && rooms.some(room => inRoom(site, room)) &&
           !/\b(?:any|all|every|both|everything)\b/.test(s)) return false;
       const statement = s.replace(/\?/g, '').replace(/\b(?:skipping|omitting|cancell?ing|dropping)\b/g, 'skip');
       const refers = /\b(?:the|these|those|our|all|no more) cameras\b/.test(s) ||
         (/\bcameras\b/.test(s) && verifiedLocation(row.room, s));
-      if (refers && orderVeto(statement)) return true;
+      if ((refers || (kind && s.includes(kind + ' camera'))) && orderVeto(statement)) return true;
       if (!offset && !isBox.test(s)) {
         const correction = /\b(?:make|change|replace|swap|switch) (?:it|that|them|those|these|both) (?:to |with )?(.+)/.exec(spokenMeasures(s));
         if (correction) return true;
-        if (immediateVeto(statement)) return true;
+        if (immediateVeto(statement) || /\b(?:supplied|provided) (?:them|those|it)\b/.test(statement)) return true;
       }
     }
     if (direct && orderVeto(s)) {
@@ -457,7 +494,7 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   });
   if (options.length !== 1) return null;
   const sku = options[0].sku;
-  const designation = answer ? decision.s.replace(/\b(bullet|dome)s\b/g, '$1') : decision.s;
+  const designation = direct ? decision.s.replace(/\b(bullet|dome)s\b/g, '$1') : decision.s;
   if (row.model && row.model.toUpperCase() !== family && !matchesDesignation(row.model, options[0], designation)) return null;
   return { sku, quote,
     acceptedOffer: !named && offer ? sentences[offer.n - 1] : undefined };

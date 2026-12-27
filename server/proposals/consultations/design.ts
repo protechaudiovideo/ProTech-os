@@ -826,8 +826,8 @@ export function compileDesign(
     let choice = radio
       ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)))
       : undefined;
-    if (radio && choice === undefined && !citations.some(c => affirmative(c, r.role)))
-      choice = namedRadioOrder(r, sentences, transcript);
+    if (radio && choice === undefined)
+      choice = namedRadioOrder(r, sentences, transcript, citations.some(c => affirmative(c, r.role)));
     // A statement about coverage is not an order. Require an independent
     // instruction to install at this location plus matching recap totals.
     const installation = radio && radioRecap && r.cites.includes(radioRecap.index + 2)
@@ -2169,7 +2169,7 @@ export function compileDesign(
     const diskCount = !several ? 1 : host && disk &&
       !plan.lines.some(l => l !== host && (separateDrive(l) || /^UNVR/i.test(l.sku))) &&
       !installed.some(l => separateDrive(l) || /^UNVR/i.test(l.sku)) &&
-      orderedDrives(host, rows, transcript, spokenDrive(disk.text));
+      orderedDrives(host, rows, transcript, spokenDrive(disk.text), sentences);
     const [capacity] = driveCapacities(disk?.model || disk?.text || '');
     const references = sentences.filter(
       (s) =>

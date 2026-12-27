@@ -1,3 +1,4 @@
+import { inPlace, networkHandoff } from './prewire-handoff';
 import { changedWire } from './prewire-review';
 import { verifiedLocation } from './room-evidence';
 import { confirmedDeviceRooms, negativeList, testedReuse } from './prewire-confirmed';
@@ -1289,6 +1290,7 @@ export function verifyPrewire(
   const cancelled = cancellations(pairedVisit
     ? transcript.map(s => s.replace(/^(?:cancel|skip|omit) (?:the )?(?:third|3rd) (?:one|line|cable|wire)\b/i, ''))
     : outlets?.refusals.size ? transcript.map((s,i) => outlets.refusals.has(i) ? '' : s) : transcript, questions, routes);
+  const handoff = networkHandoff(safe);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -1486,6 +1488,15 @@ export function verifyPrewire(
           r.endpoint = 'data';
       }
     }
+    const retained = r.status === 'unknown' && !outlets && !inspected && valid && !revoked && bundle !== null &&
+      !restricted.test(source) && !conditionalLead(transcript, sourceIndex) &&
+      inPlace(input, source, sourceIndex, safe, transcript, handoff);
+    if (retained === 'local') continue;
+    if (retained) {
+      r.status = input.status;
+      r.path = '';
+      r.locations = r.cablesPerLocation = retained === 'single' ? 1 : null;
+    }
     const member = deviceRooms.get(input);
     if (member && valid && !revoked && input.status==='new' && r.status==='new' && !conditionalLead(transcript, sourceIndex))
       named.set(r,member);
@@ -1548,14 +1559,14 @@ export function verifyPrewire(
     const retainedAccess = reuse ||
       r.status === 'reuse' && (site.has(input) ||
         (inspected && (input.access === 'finished' || (installed && input.access === 'attic'))));
-    if (
+    if (!retained && (
       r.status === 'unknown' ||
       r.locations !== input.locations ||
       r.cablesPerLocation !== input.cablesPerLocation ||
       (!((inspected || site.has(input)) && r.status === 'reuse') && (r.path !== input.path || r.transition !== input.transition)) ||
       (r.access !== input.access && !retainedAccess) ||
       r.cuts !== input.cuts
-    )
+    ))
       questions.add(question);
     // A recap can label the same network outlet with its parent room
     // or a device suffix. Do not reuse a full count for a second charge.
@@ -1571,7 +1582,10 @@ export function verifyPrewire(
       r.locations * r.cablesPerLocation === requirement.quantity
         ? requirement
         : undefined;
-    const key = JSON.stringify([r.room.toLowerCase(), r.endpoint, r.status, r.path.toLowerCase()]);
+    // Independent, uncounted observations (for example, a receiver lead
+    // and a speaker pair) may share a room. Counted routes still deduplicate.
+    const observation = retained && !r.locations ? sourceIndex : null;
+    const key = JSON.stringify([r.room.toLowerCase(), r.endpoint, r.status, r.path.toLowerCase(), observation]);
     // A display can have a network feed and a separate HDMI run, even
     // without a path name. Only two distinct, explicit cable types may
     // share this destination. A generic or mixed recap cannot add a pull.
@@ -1929,7 +1943,8 @@ export function completeRoutes(routes: PrewireRoute[], transcript: string[], que
   for (const r of routes) {
     if (r.status !== 'unknown' || !r.evidence) continue;
     const match = locate(r.evidence, transcript, []);
-    if (match && cancelled(match.index, r.room, match.end, r.endpoint)) questions.add(changedWire);
+    if (match && (wiring.test(match.source) || newWork.test(match.source)) && cancelled(match.index, r.room, match.end, r.endpoint))
+      questions.add(changedWire);
   }
   const customer = customerPulls(transcript);
   // A second count for the same endpoint may be a correction. Hold

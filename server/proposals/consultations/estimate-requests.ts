@@ -1,7 +1,8 @@
 import type { PendingProduct } from '@shared/estimating';
 import type { DraftLine } from '@shared/schema/consultations';
 import type { EstimatePass } from './estimate-ai';
-import { contradictsPurchase } from './installation-ownership';
+import { contradictsPurchase, spokenMeasures } from './installation-ownership';
+import { normalizePart } from '@shared/proposals/catalogIdentity';
 
 const fold = (value?: string) => (value || '').toLowerCase().replace(/[^a-z0-9+]/g, '');
 
@@ -13,8 +14,8 @@ export function quotedToOrder(item: Pick<PendingProduct, 'evidence'>) {
 
 // Keep conflicting counts and separately quoted work distinct at intake
 // and after a correction. Repetition alone never authorizes another sale.
-export function requestKey(item: PendingProduct) {
-  return [fold(item.query), fold(item.room), item.quantity, quotedToOrder(item)].join(':');
+export function requestKey(item: Pick<PendingProduct, 'query' | 'room' | 'quantity' | 'evidence'>) {
+  return JSON.stringify([normalizePart(item.query), normalizePart(item.room), item.quantity, quotedToOrder(item)]);
 }
 
 const words = (s: string): string[] =>
@@ -43,6 +44,45 @@ export function purchaseLookup(item: Pick<PendingProduct, 'evidence'>) {
     !/\?|\b(?:either|or|compare|comparing|alternatives?|undecided|deciding between|if|unless|until|hold|pending|rejected|current)\b/i.test(item.evidence);
 }
 
+// A catalog title can locate stock even when wording is incomplete. Only
+// an independent purchase instruction for that entire title can price it.
+// Preserve punctuation such as + and - and reject extra model qualifiers.
+export function titleCount(item: Pick<PendingProduct, 'room' | 'evidence' | 'query'>) {
+  if (!item.evidence || !item.room || !purchaseLookup(item)) return;
+  const text = normalizePart(item.evidence);
+  const title = normalizePart(item.query);
+  if (!title.includes(' ') || !/[a-z]/.test(title)) return;
+  const [before, after, ...rest] = text.split(title);
+  if (after == null || rest.length || !/\s$/.test(before) || !/^(?:\s|[.!]?$)/.test(after)) return;
+  const prefix = before.replace(/^[\w '-]{1,32}:\s*/, '');
+  const room = normalizePart(item.room);
+  const location = /^(?:in|for|at|to) (?:the )?(.+)$/;
+  // The destination can come before the instruction or after the product.
+  const end = after.replace(/[.!]$/, '').trim();
+  const parts = prefix.split(/,\s*/);
+  if (parts.length > 2 || (parts.length === 2 && end) ||
+      location.exec(parts.length === 2 ? parts[0] : end)?.[1] !== room) return;
+  const order = spokenMeasures(parts.at(-1)!).trim();
+  const match = /^(?:please )?(?:order|supply|provide|add|buy|include|install|quote)(?: (an?|the|\d+))?(?: new)?$/.exec(order);
+  if (match) return /^\d+$/.test(match[1]) ? Number(match[1]) : 1;
+}
+
+export function orderedTitle(item: PendingProduct) {
+  return !!item.quantity && titleCount(item) === item.quantity;
+}
+
+// Partial-word matches can refer to a different model (X9 vs X90, V2 vs V2+).
+export function mentionsTitle(item: Pick<PendingProduct, 'query' | 'evidence'>) {
+  const title = normalizePart(item.query);
+  const text = normalizePart(item.evidence);
+  if (!title) return false;
+  const [before, after, ...rest] = text.split(title);
+  return after != null && !rest.length && (!before || /[\s:,]$/.test(before)) &&
+    /^(?:$|\s|[.!?,](?:\s|$))/.test(after);
+}
+
+const finishes = new Set(['white', 'black', 'silver', 'grey', 'gray', 'brown', 'oak', 'walnut', 'graphite', 'red', 'blue', 'green']);
+
 // Stock numbers can repeat across brands. Check the qualifiers the buyer
 // actually said. Never infer a model from a prefix or a similar family name.
 export function compatibleLookup(
@@ -50,6 +90,8 @@ export function compatibleLookup(
   product: { manufacturer: string; sku: string; name?: string; model?: string; category?: string },
 ) {
   if (!item.evidence || !purchaseLookup(item)) return false;
+  if (normalizePart(item.query) === normalizePart(product.name) &&
+      normalizePart(item.evidence).includes(normalizePart(item.query)) && !mentionsTitle(item)) return false;
   const label = [product.manufacturer, product.sku, product.model, product.name, product.category].join(' ');
   const codes = (text: string) => (text.toLowerCase().match(/\b[a-z][a-z0-9+-]*\d[a-z0-9+-]*\b/g) ?? [])
     .map(fold).filter(t => t.length >= 4);
@@ -61,12 +103,36 @@ export function compatibleLookup(
   if (named.some(t => !models.has(t))) return false;
   const said = new Set(words(item.evidence));
   const terms = new Set(words(label));
+  // A finish may appear only in the distributor code. An explicit finish
+  // in the title or model always beats an abbreviated SKU suffix.
+  const offered = new Set(words([product.name, product.model].join(' ')).filter(t => finishes.has(t)));
+  if (!offered.size) {
+    if (/[-_](?:WH|WHT)$/i.test(product.sku)) offered.add('white');
+    if (/[-_](?:BK|BLK)$/i.test(product.sku)) offered.add('black');
+  }
+  for (const t of offered) terms.add(t);
+  // The lookup can omit a finish from a simple spoken order. Do not
+  // accidentally accept the opposing color as a focused correction.
+  const colors = [...said].filter(t => finishes.has(t));
+  if (colors.length === 1 && offered.size && !offered.has(colors[0]) &&
+      !/[,;]|\b(?:and|plus|with|next to|beside|above|below)\b/i.test(item.evidence)) return false;
   return words(item.query).every(t => !said.has(t) || terms.has(t) || terms.has(t + 's'));
 }
+
+const allowanceTerms = new Set(['av','installation','install','miscellaneous','small','parts','materials','consumables','and','allowance']);
 
 // This only reconciles an outstanding lookup with *already verified* equipment.
 // A search by itself is never a reason to add a device, infer a count or price it.
 export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
+  // S29/S30 covers a single installation allowance for the whole job.
+  // It cannot satisfy a request for an individual accessory or a second fee.
+  if (!item.room && item.quantity === 1 && item.evidence && purchaseLookup(item) &&
+      line.sku === 'Parts & Materials' && line.quantity === 1 && !line.clientSupplied && line.priceCents > 0 &&
+      /\b(?:whole|entire|once|single)\b/i.test(item.evidence) &&
+      /\b(?:small|miscellaneous|installation) (?:installation )?parts\b/i.test(item.evidence) &&
+      /\bparts\b/i.test(item.query) && /\ballowance\b/i.test(item.query) &&
+      !/\b(?:second|additional|separate|extra|optional|by others|own|existing|supplied|waive|skip|without|cancel|omit|no|not)\b/i.test(item.evidence) &&
+      item.query.toLowerCase().trim().split(/[\s&]+/).every(t => allowanceTerms.has(t))) return true;
   const pair = /\(pair\)/i.test(line.name) && /\bpair of\b/i.test(item.evidence ?? '');
   if (
     quotedToOrder(item) || line.clientSupplied ||
@@ -134,9 +200,17 @@ export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
 export function reconcileRequests(previous: PendingProduct[] | undefined, current: EstimatePass) {
   if (!previous?.length && !current.plan.pendingProducts?.length) return;
   const open = new Map<string, PendingProduct>();
+  const priced = new Set(current.plan.lines.filter(l => !l.clientSupplied && l.priceCents > 0).map(l => l.key));
+  const resolved = new Set<string>();
+  for (const e of current.evidence) {
+    if (!e.lookup) continue;
+    if (priced.has(e.lineKey)) resolved.add(e.lookup);
+    delete e.lookup;
+  }
   for (const item of [...(previous ?? []), ...(current.plan.pendingProducts ?? [])]) {
-    if (current.plan.lines.some((line) => fulfillsRequest(item, line))) continue;
     const key = requestKey(item);
+    if ((previous?.includes(item) && !item.productId && !item.sourceUrl && resolved.has(key)) ||
+        current.plan.lines.some((line) => fulfillsRequest(item, line))) continue;
     const old = open.get(key);
     if (!old || (!old.evidence && item.evidence)) open.set(key, item);
   }

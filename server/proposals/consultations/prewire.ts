@@ -1,3 +1,4 @@
+import { networkHandoff } from './prewire-handoff';
 import { isBulkWire, networkCable } from '@shared/proposals/bulk-wire';
 import { hardwareFor } from '@shared/network-hardware';
 import { localPowerCamera } from '@shared/network-coverage';
@@ -192,7 +193,7 @@ function inferredRoutes(
 // "other" can mean shade control or another dedicated low-voltage circuit.
 // It must never consume a network device slot or fund a Cat6 allowance.
 const nonNetwork =
-  /\b(?:shades?|curtains?|blinds?|drapes?|speakers?|subwoofers?|receiver|coax|hdmi|electrical wiring|alarm wiring|televisions?|tvs?|displays?|power (?:wire|lead|cable)|(?:provider|internet) service|their line)\b/i;
+  /\b(?:shades?|curtains?|blinds?|drapes?|speakers?|subwoofers?|receiver|coax|hdmi|electrical wiring|(?:mains|line[ -]voltage) connections?|volume control (?:cable|wire)|alarm wiring|televisions?|tvs?|displays?|power (?:wire|lead|cable)|(?:provider|internet) service|their line)\b/i;
 const apMention = /\b(?:access points?|w?aps?)\b/i;
 const cameraMention = /\b(?:cameras?|doorbells?|video entry)\b/i;
 const routeText = (r: Route) => r.room + ' ' + (r.evidence ?? '');
@@ -220,7 +221,7 @@ const networkRoute = (r: Route) =>
 const dedicatedOutlet = (r: Route) =>
   ['display', 'touchscreen'].includes(r.endpoint) ||
   (r.endpoint === 'data' &&
-    /\b(?:tvs?|displays?|screens?|desks?|registers?|computers?|printers?|workstations?|consoles?|processors?|jacks?)\b/i.test(
+    /\b(?:tvs?|displays?|screens?|desks?|registers?|computers?|printers?|workstations?|consoles?|processors?|jacks?|network (?:ports?|cords?))\b/i.test(
       routeText(r),
     ) &&
     !apMention.test(r.evidence ?? '') &&
@@ -250,6 +251,9 @@ function noPull(sentence: string) {
   // A comment about ease of future access isn't a decision to defer the work.
   // Remove only the feasibility phrase so an explicit exclusion still wins.
   const c = sentence
+    // "Owner: Your network team will run..." identifies the addressee.
+    // The speaker label by itself does not assign the pull to the owner.
+    .replace(/^\s*(?:owner|client|customer|homeowner):\s+(?=your (?:network |cabling |it )?(?:crew|team|installer)\b)/i, '')
     .replace(/\b(wire|cable|drop|line)['’]s\b/gi, '$1 is')
     .replace(/\bcat(?:egory)?[ -]?six\b/gi, 'Cat6')
     .replace(
@@ -359,6 +363,12 @@ function provisionNetwork(
       d.left -= n;
       count -= n;
     }
+  }
+  const handoff = networkHandoff(recordedProof(text).safe);
+  if (handoff) {
+    if (handoff.status === 'unknown' && !verified.some(r => r.status === 'unknown'))
+      ask('Confirm responsibility for any additional network cable runs before pricing them.');
+    return verified;
   }
   const completed = completedNetworkFeeds(text, verified, slots);
   for (const slot of slots) if (completed.has(slot.endpoint)) slot.left = 0;
