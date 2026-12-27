@@ -87,6 +87,9 @@ export function ReviewTab({
   const current = pubs.data?.current ?? null;
   const engineeringHold = pubs.data?.engineeringHold;
   const estimate = pubs.data?.estimateReview;
+  const confirmHome = pubs.data?.confirmExistingHome;
+  const termsPath = '/quotes/' + quote.id + '?tab=terms';
+  const engineeringPath = '/quotes/' + quote.id + '?tab=engineering';
   const preventPresentation = !!draft.pendingProducts?.length || !!engineeringHold || pubs.isError || pubs.isFetching || estimate === 'pending' || estimate === 'required';
   const previewDoc = dirty || !current ? localDoc : { ...current.document, allowances: current.allowances };
   const publications = pubs.data?.publications ?? [];
@@ -100,7 +103,7 @@ export function ReviewTab({
     setReviewMessage(null);
     const result = await pubs.refetch();
     if (result.isSuccess && result.data.estimateReview === 'pending') {
-      setReviewMessage('Still waiting for a proposal manager.');
+      setReviewMessage(result.data.confirmExistingHome ? 'Still waiting for home confirmation.' : 'Still waiting for a proposal manager.');
     }
   };
 
@@ -208,8 +211,21 @@ export function ReviewTab({
           ) : estimate === 'required' ? (
             <>
               <div className="small">
-                A manager needs to review this estimate before you present it.
-                {canEdit && <> <Link to={'/quotes/' + quote.id + '?tab=engineering'}>View engineering checks</Link></>}
+                {confirmHome ? (
+                  <>
+                    {canEdit ? 'Standard terms assume an existing home.' : 'A manager must confirm this is an existing home.'}
+                    {canEdit && (
+                      <div>
+                        <Link to={termsPath}>New build? Edit schedule</Link> · <Link to={engineeringPath}>Engineering</Link>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    A manager needs to review this estimate before you present it.
+                    {canEdit && <> <Link to={engineeringPath}>View engineering checks</Link></>}
+                  </>
+                )}
               </div>
               {canEdit && (
                 <Button size="s" variant="primary" disabled={!current || pubs.isFetching || !!busy} pending={busy === 'review'} onClick={() => void requestReview()}>
@@ -221,7 +237,8 @@ export function ReviewTab({
           ) : estimate === 'pending' ? (
             <div role="status" className="small">
               <strong>Review requested in Inbox</strong>
-              <div>{reviewMessage ?? 'Waiting for a proposal manager.'}</div>
+              {confirmHome && canEdit && <> · <Link to={termsPath}>Edit terms</Link></>}
+              <div>{reviewMessage ?? (confirmHome ? 'Awaiting existing home confirmation.' : 'Waiting for a proposal manager.')}</div>
               <div className="row mt-1">
                 {pubs.data?.reviewInboxItemId && (
                   <ButtonLink size="s"><a href={'/inbox?item=' + pubs.data.reviewInboxItemId} target="_blank" rel="noopener noreferrer">

@@ -1,11 +1,21 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { login } from './login';
 import { reviewEstimate } from './estimate-review';
 
-test('project fees stay separate from catalog equipment in editor and client summary', async ({ page, browser, baseURL }, info) => {
-  test.setTimeout(90_000);
-  await login(page, 'admin@e2e.test');
-  const run = info.project.name + '-' + Date.now().toString(36);
+// Four $252 cameras and four $295 crew hours plus 4% of the base and 13% of labor.
+// Keep independent dollar expectations for the staff preview and the actual client link.
+async function checkSummary(table: Locator, itemized: boolean) {
+  const rows = table.locator('.pdoc-summary-row');
+  const labels = itemized
+    ? ['Project Management & Coordination (4%)', 'Project Mobilization, Logistics & Closeout (13%)']
+    : ['Project Management & Coordination · Project Mobilization, Logistics & Closeout'];
+  await expect(rows.locator('th')).toHaveText(['Equipment', 'Installation & labor', ...labels]);
+  await expect(rows.locator('td')).toHaveText(['$1,008.00', '$1,180.00', ...(itemized ? ['$87.52', '$153.40'] : ['$240.92'])]);
+  await expect(table.getByTestId('text-total')).toHaveText('$2,428.92');
+  if (!itemized) await expect(table).not.toContainText(/\(4%\)|\(13%\)|\$87\.52|\$153\.40/);
+}
+
+async function prepareQuote(page: Page, run: string, itemized: boolean) {
   const created = await page.request.post('/api/crm/customers', {
     data: {
       displayName: 'Home network ' + run,
@@ -62,10 +72,11 @@ test('project fees stay separate from catalog equipment in editor and client sum
       msrpCents: null,
     },
   ];
+  const patch = itemized ? { lines, presentation: { showItemPrices: true } } : { lines };
   const saved = await page.request.post('/api/proposals/workspace', {
     data: {
       revision,
-      command: { type: 'quote.save', quoteId, patch: { lines } },
+      command: { type: 'quote.save', quoteId, patch },
     },
   });
   expect(saved.status(), await saved.text()).toBe(200);
@@ -88,28 +99,33 @@ test('project fees stay separate from catalog equipment in editor and client sum
   await expect(fees).toContainText('$87.52');
   await expect(fees).toContainText('$153.40');
   await expect(page.locator('.qe-aside')).toContainText('$2,428.92');
-  await page.goto('/proposals/quotes/' + quoteId + '/preview');
-  await expect(page.locator('.pdoc-totals')).toBeAttached();
-  await expect(page.locator('.pdoc-totals')).toContainText('Project Management & Coordination (4%)');
-  await expect(page.locator('.pdoc-totals')).toContainText('Project Mobilization, Logistics & Closeout (13%)');
-  await expect(page.locator('.pdoc-totals')).toContainText('$2,428.92');
-  await page.goto('/proposals/quotes/' + quoteId + '?tab=review');
-  await reviewEstimate(page, browser, baseURL, quoteId, 'network capacity and checked quantities, fees and labor for all four fixture cameras.');
-  const link = await page.request.post('/api/client-portal/proposals/' + quoteId + '/link', { data: {} });
-  expect(link.ok(), await link.text()).toBe(true);
-  await page.goto(new URL((await link.json()).url).pathname);
-  const total = page.getByTestId('text-total');
-  await expect(total).toBeAttached();
-  await expect(total).toHaveText('$2,428.92');
-  // The $2,188 base is itemized into equipment and installation, separate from both fees.
-  const summary = page.getByTestId('card-investment');
-  await expect(summary.getByRole('row', { name: /^Equipment/ })).toContainText('$1,008.00');
-  await expect(summary.getByRole('row', { name: /^Installation & labor/ })).toContainText('$1,180.00');
-  await expect(summary.getByRole('row', { name: /Project Management/ })).toContainText('$87.52');
-  await expect(summary.getByRole('row', { name: /Project Mobilization/ })).toContainText('$153.40');
-  await expect(page.getByTestId('card-included')).not.toContainText('Project Mobilization');
-  await expect(page.getByText('Project Mobilization, Logistics & Closeout (13%)')).toBeVisible();
-  expect(
-    await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
-  ).toBeLessThanOrEqual(1);
-});
+  return quoteId as string;
+}
+
+for (const itemized of [false, true]) {
+  const mode = itemized ? 'item prices shown' : 'item prices hidden by default';
+  test(`project fees stay separate from catalog equipment in editor and client summary (${mode})`, async ({ page, browser, baseURL }, info) => {
+    test.setTimeout(90_000);
+    await login(page, 'admin@e2e.test');
+    const run = info.project.name + '-' + Date.now().toString(36);
+    const quoteId = await prepareQuote(page, run, itemized);
+    await page.goto('/proposals/quotes/' + quoteId + '/preview');
+    await checkSummary(page.locator('.pdoc-totals'), itemized);
+    await page.goto('/proposals/quotes/' + quoteId + '?tab=review');
+    await reviewEstimate(page, browser, baseURL, quoteId, 'network capacity and checked quantities, fees and labor for all four fixture cameras.');
+    const link = await page.request.post('/api/client-portal/proposals/' + quoteId + '/link', { data: {} });
+    expect(link.ok(), await link.text()).toBe(true);
+    const { url, sends } = await link.json();
+    expect(sends).toEqual([]);
+    await page.context().clearCookies();
+    await page.goto(new URL(url).pathname);
+    const summary = page.getByTestId('card-investment');
+    await checkSummary(summary.locator('.pdoc-totals'), itemized);
+    await expect(summary.getByRole('row', { name: /Project Mobilization/ })).toBeVisible();
+    await expect(page.getByTestId('card-included')).toContainText('UniFi G6 Turret Camera');
+    await expect(page.getByTestId('card-included')).not.toContainText(/Project Management|Project Mobilization/);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    ).toBeLessThanOrEqual(1);
+  });
+}

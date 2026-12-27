@@ -170,13 +170,14 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_history',
-  description: 'Read currentError (including blocked previews for unresolved products), engineeringHold (a null hold is not proof of review), the incomplete estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
+  description: 'Read currentError (including blocked previews for unresolved products), engineeringHold (a null hold is not proof of review), the estimate review state (required, pending, reviewed or null), stored snapshots and recorded acceptance events for one proposal id from proposals_workspace. When confirmExistingHome is true, a signed-in proposal manager must verify the existing home in Inbox or correct Payment schedule for a new build before presentation. Never answer for the manager. With CRM read permission, original identifies the archived quote amount and local metadata. An archived status alone does not establish a signature or delivery. Use proposals_snapshot for details. Does not import historical records.',
   input: { quoteId: recordId },
   handler: ({ quoteId }, { principal }) => readProposal(async () => {
     const { ctx, tenantId } = source();
     const result = await listPublications(ctx, tenantId, quoteId, canRead(principal, 'crm'));
     return {
       quoteId, quoteStatus: result.quoteStatus, currentError: result.currentError, estimateReview: result.estimateReview, engineeringHold: result.engineeringHold, original: result.original, revision: result.revision,
+      ...(result.confirmExistingHome ? { confirmExistingHome: true } : {}),
       publications: result.publications.map(p => snapshot(p, result.current?.fingerprint)),
     };
   }),

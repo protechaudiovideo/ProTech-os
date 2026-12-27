@@ -23,6 +23,7 @@ async function token(userId: string, scope: string) {
 const send = (key: string, body: object) => request(app).post('/api/agent/tools/' + name)
   .set('Authorization', 'Bearer ' + key).send(body);
 const trace = async (sourceId: string, key = reader) => (await send(key, { sourceId }).expect(200)).body.result;
+const byEvent = async (eventId: string) => (await send(reader, { eventId }).expect(200)).body.result;
 const voicemail = (sid = 'CA_1', id = '00571', datetime = date) => handleJustCall(db, {
   type: 'call.voicemail', data: { call_sid: sid, id, contact_number: '6105550199', contact_name: 'Private caller', datetime,
     call_info: { direction: 'Incoming', type: 'voicemail', voicemail_transcription: 'Private message',
@@ -61,12 +62,60 @@ it('traces one held call through later attachment without exposing the other cal
   const eventId = before[2].find(e => e.sourceRef === receipt)!.id;
   const expected = { ...initial, status: 'filed', timeline: { eventId, customerId: client!.id, recordedAt: date } };
   expect(await trace('00571')).toEqual(expected);
+  expect(await byEvent(eventId)).toEqual(expected);
   const result = await request(app).post('/mcp').set('Authorization', 'Bearer ' + reader)
     .set('Accept', 'application/json, text/event-stream').send({ jsonrpc: '2.0', id: 1,
       method: 'tools/call', params: { name, arguments: { sourceId: 'CA_1' } } }).expect(200);
   expect(JSON.parse(result.body.result.content[0].text)).toEqual(expected);
   expect(await records()).toEqual(before);
   expect(network).not.toHaveBeenCalled();
+});
+
+it('traces a pre-alias receipt by exact visible event ID without returning the SID or guessing a numeric link', async () => {
+  const [client] = await db.insert(customers).values({ displayName: 'Private fixture', phone: '6105550199' }).returning();
+  await voicemail();
+  await db.update(integrationEvents).set({ data: null });
+  const before = await records();
+  const eventId = before[2][0]!.id;
+  const network = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No provider access'));
+  expect(await trace('00571')).toEqual({ status: 'not_found' });
+  const result = await request(app).post('/mcp').set('Authorization', 'Bearer ' + reader)
+    .set('Accept', 'application/json, text/event-stream').send({ jsonrpc: '2.0', id: 1,
+      method: 'tools/call', params: { name, arguments: { eventId } } }).expect(200);
+  const exact = JSON.parse(result.body.result.content[0].text);
+  expect(exact).toEqual({ status: 'filed', receiptAt: before[0][0]!.createdAt.toISOString(),
+    timeline: { eventId, customerId: client!.id, recordedAt: date }, inquiry: null });
+  expect(await trace('CA_1')).toEqual(exact);
+  expect(await records()).toEqual(before);
+  expect(network).not.toHaveBeenCalled();
+});
+
+it('keeps an unclaimed local entry separate from receipts, aliases, inquiries and unrelated event types', async () => {
+  const [client] = await db.insert(customers).values({ displayName: 'Private fixture' }).returning();
+  const base = { customerId: client!.id, module: 'import:justcall', kind: 'call', occurredAt: new Date(date),
+    title: 'Private', body: 'Sensitive', sourceRef: 'justcall:call:00571' };
+  const [local, ...wrong] = await db.insert(timelineEvents).values([
+    base, { ...base, module: 'crm' }, { ...base, kind: 'text', sourceRef: receipt },
+    { ...base, sourceRef: 'justcall:sms:00571' }, { ...base, sourceRef: 'justcall:call:00571:extra' },
+    { ...base, sourceRef: null }, { ...base, customerId: null, sourceRef: 'justcall:call:orphan' },
+  ]).returning();
+  expect(await byEvent(local!.id)).toEqual({ status: 'timeline_only', receiptAt: null, inquiry: null,
+    timeline: { eventId: local!.id, customerId: client!.id, recordedAt: date } });
+  expect(await trace('00571')).toEqual({ status: 'not_found' });
+  for (const id of [randomUUID(), ...wrong.map(e => e.id)]) expect(await byEvent(id)).toEqual({ status: 'not_found' });
+  await db.insert(salesInquiries).values({ origin: 'justcall', channel: 'missed_call', sourceId: '00571', sourceKey: base.sourceRef,
+    state: 'review', receivedAt: new Date(date), reason: 'Private', facts: { name: 'Private' } });
+  expect(await byEvent(local!.id)).toEqual({ status: 'ambiguous' });
+  await db.delete(salesInquiries);
+  await db.insert(integrationEvents).values({ integration: 'justcall', kind: 'call', status: 'filed', externalId: 'call:CA_other',
+    data: { numericId: '00571' }, summary: 'Private' });
+  expect(await byEvent(local!.id)).toEqual({ status: 'ambiguous' });
+  await db.insert(integrationEvents).values({ integration: 'justcall', kind: 'call', status: 'filed',
+    externalId: 'call:00571', summary: 'Private' });
+  expect(await byEvent(local!.id)).toEqual({ status: 'ambiguous' });
+  await db.delete(integrationEvents);
+  await db.update(customers).set({ removedAt: new Date() }).where(eq(customers.id, client!.id));
+  expect(await byEvent(local!.id)).toEqual({ status: 'not_found' });
 });
 
 it('distinguishes exact provider intake from a staff submission, another channel, and conflicting or hidden clients', async () => {
@@ -84,13 +133,18 @@ it('distinguishes exact provider intake from a staff submission, another channel
     ...base, origin: 'justcall', channel: 'missed_call', sourceKey: receipt, customerId: client!.id,
   }).returning();
   expect((await trace('00571')).inquiry).toEqual({ inquiryId: inquiry!.id, receivedAt: date, state: 'review' });
+  const [event] = await db.select().from(timelineEvents);
+  expect(await byEvent(event!.id)).toEqual(await trace('CA_1'));
   await db.update(salesInquiries).set({ customerId: other!.id }).where(eq(salesInquiries.id, inquiry!.id));
   expect(await trace('00571')).toEqual({ status: 'ambiguous' });
+  expect(await byEvent(event!.id)).toEqual({ status: 'ambiguous' });
   await db.update(salesInquiries).set({ customerId: client!.id }).where(eq(salesInquiries.id, inquiry!.id));
   await db.update(customers).set({ removedAt: new Date() }).where(eq(customers.id, client!.id));
   expect(await trace('CA_1')).toEqual({ status: 'not_found' });
+  expect(await byEvent(event!.id)).toEqual({ status: 'not_found' });
   await db.update(customers).set({ removedAt: null, mergedIntoId: other!.id }).where(eq(customers.id, client!.id));
   expect(await trace('00571')).toEqual({ status: 'not_found' });
+  expect(await byEvent(event!.id)).toEqual({ status: 'not_found' });
 });
 
 it('rejects numeric aliases shared by calls, duplicate reviews and unclaimed records', async () => {
@@ -130,8 +184,11 @@ it('enforces admin, manage level, scope, device and strict single-ID boundaries 
   for (const key of [await token(pm.id, 'crm:write'), await token(admin, 'core:read')]) {
     expect((await listTools(key)).some(t => t.name === name)).toBe(false);
     await send(key, { sourceId: 'CA_1' }).expect(403);
+    await send(key, { eventId: randomUUID() }).expect(403);
   }
   expect((await listTools(reader)).some(t => t.name === name)).toBe(true);
+  for (const args of [{}, { eventId: 'CA_1' }, { eventId: randomUUID(), sourceId: 'CA_1' },
+    { eventId: [randomUUID()] }, { eventId: randomUUID(), includeRaw: true }]) await send(reader, args).expect(400);
   for (const sourceId of ['', 'a'.repeat(161), ' CA_1', 'call:CA_1', 'CA_1%', 571, ['CA_1']]) {
     await send(reader, { sourceId }).expect(400);
   }

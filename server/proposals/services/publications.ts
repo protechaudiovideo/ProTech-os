@@ -1,4 +1,4 @@
-import { estimateReview, openEstimateReview, requireEstimateReview, requestEstimateReview } from '../consultations/presentation-review';
+import { estimateReview, expireConstructionReview, openEstimateReview, requireEstimateReview, requestEstimateReview } from '../consultations/presentation-review';
 import { withOriginals } from '../os/originals';
 import { holdCategory, quoteGate } from '../../engineering/design-holds';
 import { z } from 'zod';
@@ -220,6 +220,7 @@ export async function listPublications(ctx: AppContext, tenantId: string, quoteI
     currentError: liveError,
     engineeringHold: live && quote.status !== 'accepted' ? holdCategory(await quoteGate(ctx.db, quote.id)) : null,
     estimateReview: review?.status ?? null,
+    ...(review?.confirmExistingHome && review.status !== 'reviewed' ? { confirmExistingHome: true as const } : {}),
     ...(canReadInbox && review?.inboxItemId ? { reviewInboxItemId: review.inboxItemId } : {}),
     publications: rows.map((r) => summarize(r, events.get(r.id) ?? [])),
     limit: LIMITS.snapshotsPerQuote,
@@ -303,7 +304,7 @@ export async function requestManagerReview(ctx: AppContext, principal: Principal
     if (fingerprint !== expectedFingerprint) throw revisionConflict(currentRevision, 'This proposal');
     const review = await estimateReview(ctx, env.tenantId, quote, fingerprint);
     if (!review || review.status !== 'required') return null;
-    return { quote, tenant: env.tenantId, requestedBy: principal.userId, key: review.key, reductions: review.reductions };
+    return { quote, tenant: env.tenantId, requestedBy: principal.userId, review };
   });
   if (request) await openEstimateReview(request);
   return { requested: !!request };
@@ -371,7 +372,10 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown, cl
     if (action === 'present' && quote.status !== 'presented') {
       const { totals } = validateContentOrThrow(contentOf(quote));
       await writeQuote(env, { ...quote, status: 'presented' }, totals);
-      if (!approvedOptions) await trackPerformance(env, quote, undefined, true);
+      if (!approvedOptions) {
+        await trackPerformance(env, quote, undefined, true);
+        await expireConstructionReview(ctx, env.tenantId, quote);
+      }
       if (opp.stage !== 'proposal') {
         await ctx.db.prepare("UPDATE opportunities SET stage = 'proposal', rev = ?, updated_at = ? WHERE tenant_id = ? AND id = ?").run(env.newRevision, env.now, env.tenantId, opp.id);
       }

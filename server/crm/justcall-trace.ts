@@ -5,6 +5,7 @@ import { inquiryStates } from '@shared/inquiries';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
+import { badRequest } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { timelineVisibility } from './timeline';
 import { visibleCustomer } from './visible';
@@ -13,7 +14,7 @@ const identifier = /^[A-Za-z0-9_-]{1,160}$/;
 const missing = { status: 'not_found' };
 const ambiguous = { status: 'ambiguous' };
 
-async function trace(db: Db, p: Principal, sourceId: string) {
+async function trace(db: Db, p: Principal, sourceId: string, eventId?: string) {
   // A numeric provider ID can also be another call's primary key. Never
   // prefer one match over another or treat a phone number as a fallback.
   const [receipt, other] = await db.select({
@@ -22,10 +23,14 @@ async function trace(db: Db, p: Principal, sourceId: string) {
     or(eq(receipts.externalId, 'call:' + sourceId), /^\d{1,20}$/.test(sourceId)
       ? sql`${receipts.data}->>'numericId' = ${sourceId}` : undefined))).limit(2);
   if (other) return ambiguous;
-  if (!receipt?.key?.startsWith('call:')) return missing;
-  const canonical = receipt.key.slice(5);
+  if (!receipt && !eventId) return missing;
+  if (receipt && !receipt.key?.startsWith('call:')) return missing;
+  const canonical = receipt?.key?.slice(5) ?? sourceId;
   if (!identifier.test(canonical)) return missing;
-  const ref = 'justcall:' + receipt.key;
+  // An event reference names a primary key. A different call's numeric
+  // alias must never substitute for that key, even when it is the only hit.
+  if (eventId && canonical !== sourceId) return ambiguous;
+  const ref = 'justcall:call:' + canonical;
 
   // The original receipt stays in review after attachment. Use the exact
   // current event and guard against hidden records before returning any IDs.
@@ -33,7 +38,7 @@ async function trace(db: Db, p: Principal, sourceId: string) {
     eventId: timelineEvents.id, customerId: timelineEvents.customerId, recordedAt: timelineEvents.occurredAt,
   }).from(timelineEvents).where(and(eq(timelineEvents.module, 'import:justcall'), eq(timelineEvents.sourceRef, ref),
     eq(timelineEvents.kind, 'call'), timelineVisibility(p)));
-  if (event && !event.customerId) return missing;
+  if ((event && !event.customerId) || (eventId && event?.eventId !== eventId)) return missing;
 
   // Only test membership of this one call. Never load the group's details,
   // neighboring calls, candidate customers or transcript into the result.
@@ -50,6 +55,13 @@ async function trace(db: Db, p: Principal, sourceId: string) {
     receivedAt: salesInquiries.receivedAt,
   }).from(salesInquiries).where(and(eq(salesInquiries.sourceKey, ref), eq(salesInquiries.origin, 'justcall'),
     eq(salesInquiries.sourceId, canonical), eq(salesInquiries.channel, 'missed_call')));
+  // Only a visible, explicitly selected timeline event can stand alone.
+  // Its local label is not a provider receipt or a link to an inquiry.
+  if (!receipt) {
+    if (!event || !eventId) return missing;
+    if (review || inquiry) return ambiguous;
+    return { status: 'timeline_only', receiptAt: null, timeline: event, inquiry: null };
+  }
   const ids = new Set([receipt.customerId, event?.customerId, review?.customerId, inquiry?.customerId].filter(Boolean));
   if (ids.size > 1) return ambiguous;
   const [id] = ids;
@@ -79,11 +91,22 @@ async function trace(db: Db, p: Principal, sourceId: string) {
 registerTool({
   name: 'crm_justcall_trace', module: 'crm', access: 'read', strictInput: true,
   permitted: p => p.isAdmin && p.access.crm === 'manage' && p.via !== 'device' && p.roleKey !== 'technician',
-  description: 'Admin with CRM manage and crm:read. Trace one exact JustCall call SID or numeric ID as a string. Local receipt, visible timeline and optional missed-call inquiry only. Held means originally held without a visible filing. Only crm:write can distinguish a dismissal. Timeline time can be receipt time. A miss is inconclusive and no result proves identity, a booking or attendance. No phone search, media, provider request, import or replay.',
-  input: { sourceId: z.string().regex(identifier) },
-  async handler({ sourceId }, { db, principal }) {
+  description: 'Admin with CRM manage and crm:read. Give exactly one sourceId (JustCall SID or numeric ID as a string) or eventId (visible call from crm_timeline, useful for older calls). timeline_only confirms a local entry without provider proof. Held means originally held without a visible filing. Only crm:write can distinguish a dismissal. Timeline time can be receipt time. A miss is inconclusive and no result proves identity, a booking or attendance. No phone search, media, provider request, import or replay.',
+  input: { sourceId: z.string().regex(identifier).optional(), eventId: z.uuid().optional() },
+  async handler({ sourceId, eventId }, { db, principal }) {
+    if (!!sourceId === !!eventId) throw badRequest('Give exactly one sourceId or eventId.');
     try {
-      return await db.transaction(tx => trace(tx, principal, sourceId), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+      return await db.transaction(async tx => {
+        if (sourceId) return trace(tx, principal, sourceId);
+        // Older receipts can carry a SID without a numeric alias. Read the
+        // exact key privately, using the same visibility rules as call detail.
+        const [selected] = await tx.select({ id: timelineEvents.id, ref: timelineEvents.sourceRef })
+          .from(timelineEvents).innerJoin(customers, eq(customers.id, timelineEvents.customerId))
+          .where(and(eq(timelineEvents.id, eventId!), eq(timelineEvents.module, 'import:justcall'),
+            eq(timelineEvents.kind, 'call'), visibleCustomer(), timelineVisibility(principal)));
+        const id = selected?.ref?.match(/^justcall:call:([A-Za-z0-9_-]{1,160})$/)?.[1];
+        return id && selected ? trace(tx, principal, id, selected.id) : missing;
+      }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
     } catch {
       // Database errors may contain private query parameters.
       return { status: 'unavailable' };
