@@ -24,6 +24,9 @@ export const iosMotion = {
   ...timings,
   easeOut: previewEase,
   easeIn: previewEase,
+  // Keep the incoming page distinguishable through the middle of the reveal.
+  routeEase: 'cubic-bezier(.32, 0, .24, 1)',
+  routeOffset: 'var(--spacing, .25rem)',
   // The preview drawer uses 1 - (1 - t)^3 when released from rest.
   drawerEase: 'cubic-bezier(.333333, 1, .666667, 1)',
 } as const;

@@ -20,7 +20,7 @@ Read this with [DESIGN.md](DESIGN.md) and the [component guide](docs/design-syst
 | Drawer | BarMotion samples the drawer position. All covered bars fade as one. | A drag follows the finger. Only the remaining distance settles on release. |
 | Press and focus | Button and field feedback comes from clear-control.css and motion.css. Scale only the icon to .94, tint the surface, and keep the caret and focus outline immediate. | Drag handles, drawing and media actions keep their gesture owners. |
 | Selection | SlidingHighlight remeasures the moving marker on a second tap. Switches, checks, radios and labels have named visual roles. | Stop travel when Reduce Motion changes. Keep four-plus separate mobile choices distinct. |
-| Routes | AppShell calls useRouteReveal for pathname changes, waits for lazy content and cancels on interruption. | Leave query changes and native browser transitions alone. Never translate the container of fixed controls. |
+| Routes | AppShell owns pathname changes, detail query parameters and local page sections. Wait for the destination router, lazy imports and initial data. | Leave search, sort, filters and native browser transitions alone. Never translate the container of fixed controls. |
 | Overlays | Shared menus and sheet content inherit motion variables through portals. Keep both overlay and content mounted for dismissal. | A native picker, session transition or conditional unmount can close immediately. Preserve focus and business behavior. |
 | Materials | Navigation and search can use Liquid Glass. Keep actions and menus flat. | Do not add a renderer to individual rows or buttons. |
 
@@ -33,9 +33,15 @@ Read this with [DESIGN.md](DESIGN.md) and the [component guide](docs/design-syst
 5. Direct manipulation follows the finger exactly. A second action interrupts the first at its current position. On cancellation, restore the prior state, focus, scroll and selection.
 6. Motion can reinforce meaning. The resting label, checked state, progress, error or confirmation must stand on its own.
 
+## Adding a destination
+
+- The signed-in shell watches the pathname. If a query parameter opens a page, include its identity in pageKey alongside the matching back route. If a page section changes in local state, call useRouteSection with its stable key in the persistent section component. Do not attach it to filters, dialogs or the child that remounts.
+- Use RouteData once inside a nested query provider. Only initial active loads defer the body reveal. A nested router that updates separately declares data-route-path on its content. AppOpening continues to mark lazy imports. Keep all controls interactive throughout. Stop waiting after four seconds so a stalled request cannot flash the page later.
+- Verify actual taps on both layouts. In Purchasing open a client and return. In Rack Builder hold the Devices response beyond the entrance duration. Check the rows mid-animation, then check their settled positions. In Proposals open Projects from Opportunities and verify that Projects is on screen when the reveal starts. In Catalog open Manufacturer library. Confirm exactly one reveal per destination, immediate interruption and no replay on search or reduced motion.
+
 ## Timing and ownership
 
-All times below are final milliseconds. The shared curve is cubic-bezier(.18, .76, .26, 1). The sidebar uses the equivalent of the preview’s cubic-out progress with velocity-aware release. Native gestures keep their own timing. Centered confirmations keep their existing 360/240 clock since the sample demonstrated a sliding sheet. Use the component that matches the interaction.
+All times below are final milliseconds. The shared curve is cubic-bezier(.18, .76, .26, 1). The page reveal uses the slower start of iosMotion.routeEase so users can see the arriving screen. The sidebar uses the equivalent of the preview’s cubic-out progress with velocity-aware release. Native gestures keep their own timing. Centered confirmations keep their existing 360/240 clock since the sample demonstrated a sliding sheet. Use the component that matches the interaction.
 
 | Role | Enter / exit | Use |
 | --- | --- | --- |
@@ -76,7 +82,7 @@ Extend the timing object for a genuinely new role. installMotionTokens automatic
 | 3 · Switches, checks and radios | Thumb translation in 330 ms, track fill in parallel. Check or radio mark appears in 240 ms. | White thumb, visible focus and immediate logical state. Respect disabled and mixed values. Preview Automations and role editor. |
 | 3 · Select, suggestions, popovers and menus | Anchor to the trigger. Fade and scale once. Keep the selected mark aligned. Change active row tint within 180 ms. | Support arrows, Escape and return focus. Keep section-menu dismissal immediate where menu-surface.css protects WebKit from catching the next tap. Never animate an OS-native picker. |
 | 3 · Accordion and sidebar categories | Rotate only the disclosure icon. Reveal short, known sections in 320 ms. Place focus on the header before hiding focused descendants. | For long dynamic regions change layout once and fade content. No large max-height tween. Preview sidebar, tracking review and proposal scope. |
-| 4 · App switch and nested detail | Cross-app changes reveal only the incoming main content. Opacity rises from .25 on forward navigation and .35 on back. Keep fixed controls in place. | Use an explicit route identity and navigation direction. Ignore query-only changes, pagination, saves and hash jumps. Keep header, search and fixed controls outside transformed ancestors. |
+| 4 · App switch and nested detail | Reveal the new heading with a short directional movement and fade the destination content from .12 to full opacity. Keep actions and fixed controls in place. | Include detail changes on the same pathname. Ignore search, sort, pagination, saves and hash jumps. Keep header, search and fixed controls outside transformed ancestors. |
 | 4 · History and gestures | While dragging, use the existing gesture owner. On release, preserve velocity and distance. Return to the prior anchor on cancellation. | No second animation after a native back swipe. Respect unsaved edits, sheets, carousels, browser history and drawer-at-root behavior. Preview Projects → job → Back. |
 | 4 · Sheets, dialogs and stacked pickers | Use panel or centered timing. Dim the backdrop with its parent. Keep the outgoing content until its exit completes. | No flicker of blank fields or double backdrop. Transfer focus once, release scroll lock once. Verify New rack → job picker, Add event and confirmation. |
 | 5 · Loading, filtering, refresh and pagination | Reserve final geometry. Reveal new results together once. Keep current rows readable on background refresh. | Skip shimmer loops. Search text, clear and scroll take effect immediately. Test offline retry, empty and stale results. |

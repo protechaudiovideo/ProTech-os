@@ -1,3 +1,4 @@
+import { RouteData } from '@/shell/RouteData';
 import { AppOpening, loadApp } from '@/shell/AppOpening';
 // Inventory module (the Replit "ProTech Inventory" app) inside ProTech OS: the app's own App.tsx, with its
 // providers and animated pages, under the /inventory base path and inside the ProTech OS shell. ProTech OS
@@ -138,6 +139,7 @@ export default function InventoryApp() {
           </EditModalProvider>
         </AuthProvider>
       </TooltipProvider>
+      <RouteData />
     </QueryClientProvider>
   );
 }

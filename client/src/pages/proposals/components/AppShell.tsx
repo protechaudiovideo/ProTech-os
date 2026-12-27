@@ -180,7 +180,7 @@ export function AppShell() {
       />}
       <div className="shell">
         <div className="main-col">
-          <main id="main" className="main" tabIndex={-1}>
+          <main id="main" data-route-path={`/proposals${location.pathname}`} className="main" tabIndex={-1}>
             {ws.data?.sampleData && !pilot && location.pathname !== '/overview' && <TestBadge>Fictional sample data</TestBadge>}
             {ready && ws.isRefetchError && (
               <div className="row" role="status">

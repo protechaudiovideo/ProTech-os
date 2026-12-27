@@ -1,3 +1,4 @@
+import { RouteData } from '@/shell/RouteData';
 // Auto SMS module (the Replit "Auto SMS" app) inside ProTech OS: the app's own pages under /auto-sms. The app's
 // sidebar (Operations: Dashboard, Templates · Messaging: Messages, Conversations · System: Settings) becomes the
 // section tabs below, and its footer send-state indicator (SMS-058) sits below the tabs. ProTech OS's
@@ -91,6 +92,7 @@ export default function AutoSmsApp() {
             </Switch>
           </Layout>
         </WouterRouter>
+        <RouteData />
       </QueryClientProvider>
     </div>
   );
