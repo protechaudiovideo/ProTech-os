@@ -196,3 +196,45 @@ test('owner-only decisions show the saved answer and outstanding destinations se
   await expect(page.getByTestId('inbox-item-one').getByRole('button')).toHaveCount(0);
   expect(hit).toBe(1);
 });
+
+test('a private write-in keeps the full prompt, privacy note and draft on a rejected save', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const group = 'Sample residence';
+  const body = 'Which room should the team start in? ' + 'Check the drawing. '.repeat(27) + 'Confirm the date first.';
+  const item = {
+    id: 'note', group, source: 'owner-register', type: 'decision', typeLabel: 'Decision',
+    title: 'Walkthrough', status: 'open', statusLabel: 'Waiting', options: [], body,
+    questionVersion: 'b'.repeat(64), ownerFollowUp: ['register'], createdAt: new Date().toISOString(),
+  };
+  const answer = 'First floor after the walkthrough.';
+  const requests: unknown[] = [];
+  let saved = false;
+  await page.route(/\/api\/inbox(\?.*)?$/, route => {
+    const items = saved ? [] : [item];
+    return route.fulfill({ json: { items, groups: saved ? [] : [{ group, items }], open: items.length } });
+  });
+  await page.route('**/api/inbox/note/answer', route => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) return route.fulfill({ status: 400, json: { message: 'Review your answer.' } });
+    saved = true;
+    return route.fulfill({ json: { already: false, item: { ...item, status: 'answered', answer } } });
+  });
+  await page.goto('/inbox');
+  const card = page.getByTestId('inbox-item-note');
+  await expect(card.getByText('Private · Saves your decision here.')).toBeVisible();
+  await expect(card.locator('[data-testid^="button-answer-"]')).toHaveCount(0);
+  const more = card.getByRole('button', { name: 'More' });
+  await more.click();
+  await expect(card.getByText(body)).toBeVisible();
+  const input = card.getByLabel('Your answer');
+  const save = card.getByRole('button', { name: 'Save answer' });
+  await input.fill(' ');
+  await expect(save).toBeDisabled();
+  await input.fill(answer);
+  await input.press('Enter');
+  await expect(page.getByText('Not saved', { exact: true })).toBeVisible();
+  await expect(input).toHaveValue(answer);
+  await save.click();
+  await expect(page.getByTestId('text-inbox-empty')).toBeVisible();
+  expect(requests).toEqual(Array(2).fill({ answer, questionVersion: item.questionVersion }));
+});

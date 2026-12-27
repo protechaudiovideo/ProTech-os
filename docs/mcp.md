@@ -917,6 +917,7 @@ an unsupported installation or a pending technical check.
 ## Owner questions and source evidence
 
 For a private decision, see [the exact-page workflow](features/today-inbox.md#private-owner-questions).
+Use a stable short title and the complete prompt in `body`. For an open-ended question pass an empty array in `choices`. “Typed answer” is a prompt and cannot be used as the decision. The shared Mission Control question format still requires choices.
 The owner-issued connection uses Mission Control read access for `inbox_owner_status` and write access for `inbox_owner_question` and `inbox_owner_readback`. The existing signed-in Inbox records the answer. Public board tools and `inbox_answer` cannot submit private replies. A claimed readback cannot substitute for the original evidence.
 
 `crm_call_detail` may return no transcript when the call identifiers or available contact evidence disagree. Preserve the stored recording on a delayed event. Refer to [recording intake](features/consultations.md#recording-intake) before requesting a live PLAUD or Zapier draft. The receiver needs the separate transcript and summary for the same recording.

@@ -292,21 +292,21 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
             </div>
           ) : (
             <div className="space-y-2">
+              {(item.ownerFollowUp || item.options.length > 0) && (
+                <p role="status" className="text-xs text-muted-foreground">
+                  {item.ownerFollowUp ? (answer.isPending ? 'Saving…' : 'Private · Saves your decision here.')
+                    : answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
+                </p>
+              )}
               {item.options.length > 0 && (
-                <div className="space-y-2">
-                  <p role="status" className="text-xs text-muted-foreground">
-                    {item.ownerFollowUp ? (answer.isPending ? 'Saving…' : 'Private · Saves your decision here.')
-                      : answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
-                  </p>
-                  <div className={cn(item.options.length <= 2 ? peerRow('fit') : peerRow('commands'), 'w-fit max-w-full auto-rows-fr gap-2')}>
-                    {item.options.map((o, i) => (
-                      <Button key={o} size={item.options.length > 2 ? 'sm' : 'default'} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'}
-                        className={cn(peerLabel, 'min-w-0 text-center')} onClick={() => answer.mutate({ answer: o })}
-                        disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
-                        {o}
-                      </Button>
-                    ))}
-                  </div>
+                <div className={cn(item.options.length <= 2 ? peerRow('fit') : peerRow('commands'), 'w-fit max-w-full auto-rows-fr gap-2')}>
+                  {item.options.map((o, i) => (
+                    <Button key={o} size={item.options.length > 2 ? 'sm' : 'default'} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'}
+                      className={cn(peerLabel, 'min-w-0 text-center')} onClick={() => answer.mutate({ answer: o })}
+                      disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                      {o}
+                    </Button>
+                  ))}
                 </div>
               )}
               <ReplyField
