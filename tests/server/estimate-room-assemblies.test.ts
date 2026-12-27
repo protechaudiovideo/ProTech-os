@@ -130,6 +130,20 @@ describe('location and evidence boundaries', () => {
     }
   });
 
+  it('requires evidence of a physical destination for unfamiliar labor-only areas', () => {
+    const restriction = 'Labor only in the conservatory. ';
+    expect(suppliedEquipmentOnly(restriction)).toBe(true);
+    expect(suppliedEquipmentOnly(restriction + 'Put that in the proposal.')).toBe(true);
+    const text = restriction + 'Install the existing TV in the conservatory. Include a new display in the studio.';
+    const result = compile(text, [], {
+      lines: [product('Display', 'Conservatory', 'TV'), product('Display', 'Studio', 'TV')],
+    });
+    expect(result.lines('Display')).toEqual([['Studio', 1]]);
+    expect(laborOnlyRoom(text, 'Conservatory TV Wall')).toBe(true);
+    expect(laborOnlyRoom(text, 'Studio')).toBe(false);
+    expect(suppliedEquipmentOnly('Labor only in the project. Include this in the project.')).toBe(true);
+  });
+
   it('does not turn a speaker label, explicit negative or answered question into a global hold', () => {
     const text = '[00:00:01] Ben: The Den is labor only.';
     expect(suppliedEquipmentOnly(text)).toBe(false);

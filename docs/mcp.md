@@ -381,6 +381,17 @@ out of the base. A name in a generated option note is insufficient. Check
 mixed or missing assignments and approval changes before presenting.
 This does not create a second quote or send anything.
 
+When checking equipment coverage, test a device with an included accessory
+alongside a separate accessory for the same device. Removing the complete
+device should still surface a gap when the accessory remains.
+
+In v61, test the same order with a labor-only instruction in one room,
+then with a whole-job restriction. Omit the product from the fictional
+reading and check the actual bill and pending products. An exact order
+in a separate room can still be recovered from the recording without
+another model call. Unclear or global supply instructions still hold
+purchases for review. The recording and original receipt stay unchanged.
+
 For v60, the rehearsal, blind result and sandbox result tools describe the
 current checks together. Use a short fictional order and its original
 references. Repeat with a new supplier, an installation-only instruction

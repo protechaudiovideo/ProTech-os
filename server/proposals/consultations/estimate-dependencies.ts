@@ -166,6 +166,19 @@ const coverage: [string, RegExp][] = [
   ['equipment racks', /\b(?:sr wms? \d+u|0e wmr\w+|(?:floor|wall|equipment|rolling) rack)\b/],
   ['custom panels', /\b(?:rp1u blank ce|custom (?:rack )?panel)\b/],
 ];
+// A descriptive SKU or model can repeat "speaker with bracket".
+// Remove the included part only when the main product is itself a
+// device. A bracket for a speaker is still a bracket.
+function deviceIdentity(name: string, sku: string, model = '') {
+  const code = (value: string) => {
+    const [main, included] = (value || '').split(/\s+with\s+(.+)/i);
+    if (!included || !attachment.test(normalize(included))) return value;
+    const label = normalize(main);
+    return coverage.some(([role, pattern]) => matchesDevice(role, pattern, label)) ? main : value;
+  };
+  return normalize([name?.split(/\s+with\s+/i)[0], code(model), code(sku)].join(' '));
+}
+
 // Compare by function, allowing substitutions. Only return controlled names
 // and numbers to the manager Inbox, never product or consultation text.
 export function reducedCoverage(before: Part[], after: Part[]) {
@@ -173,7 +186,7 @@ export function reducedCoverage(before: Part[], after: Part[]) {
     const totals = new Map<string, number>();
     for (const item of items) {
       if (!item || typeof item.name !== 'string' || !Number.isFinite(item.quantity) || item.quantity <= 0) continue;
-      const label = normalize(item.name.split(/\s+with\s+/i)[0] + ' ' + (item.sku || ''));
+      const label = deviceIdentity(item.name, item.sku);
       for (const [name, product] of coverage) {
         const units = deviceCount(name, product, label, item.quantity);
         if (units) totals.set(name, (totals.get(name) ?? 0) + units);
@@ -458,9 +471,7 @@ export function checkDependencies(
     .map((l) => ({
       label: normalize([l.name, l.model, l.sku, l.manufacturer].join(' ')),
       room: l.room?.trim().toLowerCase(),
-      // "Outdoor Cam Plus with PoE Mount" is still a camera. A standalone
-      // "mount for Outdoor Cam Plus" is an accessory.
-      device: normalize([l.name?.split(/\s+with\s+/i)[0], l.model, l.sku].join(' ')),
+      device: deviceIdentity(l.name, l.sku, l.model),
       qty: l.quantity,
     }));
   const count = (pattern: RegExp, except?: RegExp) =>

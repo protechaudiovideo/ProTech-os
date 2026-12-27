@@ -1,8 +1,8 @@
 import { acceptedOffer } from './design-agreement';
 import { roomPowerOrder, roomPowerSkus, separatePower } from './design-room-power';
-import { confirmsNetworkModel, namedRadioOrder, rackBackup, rackBackupOrder, rackPurchase, recordedExchange } from './design-named-network';
-import { matchesSpeakerOrder } from './speaker-order';
-import { dialogue, immediateVeto, orderVeto, selfApproval, turnId, turnPrefix } from './order-veto';
+import { confirmsNetworkModel, namedRadioOrder, namedRackPower, priorRadioInventory, rackDistributor, rackBackup, rackBackupOrder, rackPurchase, recordedExchange } from './design-named-network';
+import { acceptedSpeakerCount, matchesSpeakerOrder } from './speaker-order';
+import { adjacentReply, dialogue, differentJob, immediateVeto, orderVeto, replyText, selfApproval, spokenTurn, turnId, turnPrefix, withdrawnReply } from './order-veto';
 import { packagedQuantity } from './order-units';
 import { dataSwitchOrder, agreedSwitch, edgeFeedFits, priorSwitchInventory, settledRackOrder, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
@@ -234,13 +234,23 @@ const laborOnlyLanguage =
 const roomName =
   '((?:(?:main|upstairs|downstairs|front|back|upper|lower|primary|master|guest|home|exercise|family|living|great|dining|media|movie|equipment|conference|meeting|training|game|bonus|music|laundry) )?(?:room|bedroom|office|theat(?:er|re)|gym|kitchen|study|studio|garage|den|loft|library|patio|porch|shop|workshop|showroom|hallway|basement|lounge|lobby))';
 const afterLabor = new RegExp(
-  '^(?:labor only|owner supplies all (?:equipment|materials)) (?:in|at|for) (?:the )?' + roomName + '(?: only)?$',
+  '^(?:labor only|(?:the )?owner supplies all (?:equipment|materials)) (?:in|at|for) (?:the )?' + roomName + '(?: only)?$',
   'i',
 );
 const beforeLabor = new RegExp(
   '^(?:(?:in|at|for) )?(?:the )?' + roomName + '(?:[:, -]+)(?:(?:is|will be|gets) )?labor only$',
   'i',
 );
+// Unfamiliar destinations need a separate statement placing work there.
+// Never take free text from an indefinite area or a contract term as a room.
+function corroboratedArea(clause: string, clauses: string[]) {
+  const name = /^(?:labor only|(?:the )?owner supplies all (?:equipment|materials)) (?:in|at) the ([a-z0-9]+(?: [a-z0-9]+){0,2}?)$/.exec(clause)?.[1];
+  if (!name || !verifiedLocation(name,name) ||
+      /\b(?:all|every|whole|entire|both|several|other|common|any|and|or|area|areas|room|rooms|scope|contract|estimate|price|proposal|job|order|quote|site|house|building|property|home)\b/.test(name)) return;
+  const placement = new RegExp('\\b(?:in|inside|at|into) the ' + name + '$');
+  return clauses.some(s => !laborOnlyLanguage.test(s) && !differentJob.test(s) &&
+    /\b(?:install|rehang|mount|relocate|move|connect|place|set up|wire|add|include|put)\b/.test(s) && placement.test(s)) ? name : undefined;
+}
 function suppliedScope(transcript: string) {
   const local = new Set<string>();
   if (laborScopeOnly(transcript)) return { global:true, local };
@@ -271,9 +281,15 @@ function suppliedScope(transcript: string) {
         /\b(?:include|provide|supply|quote|add|buy)\b.{0,40}\b(?:equipment|products?|materials?)\b/.test(reply)
       )
         continue;
+      // A description of previous work is not an instruction for this site.
+      const other = differentJob.exec(clause);
+      if (other && /^,? (?:(?:i|we|you|they|it|that) )?(?:did|was|were|had) (?:just )?labor only$/.test(
+        clause.slice(other.index + other[0].length),
+      ) && other.index === 0) continue;
       const match = beforeLabor.exec(raw) ?? beforeLabor.exec(clause) ?? afterLabor.exec(clause);
-      if (!match || match[1] === 'room') return { global: true, local };
-      local.add(match[1]);
+      const area = match?.[1] ?? corroboratedArea(clause, clauses);
+      if (!area || area === 'room') return { global: true, local };
+      local.add(area);
     }
   }
   return { global: false, local };
@@ -298,6 +314,7 @@ export function laborOnlyRoom(transcript: string, room: string) {
 
 const withheld =
   /\b(?:(?:electrician|owner|client|builder|contractor|homeowner) (?:will )?(?:supply|supplies|provides?|purchas\w*|buys?|handles?|installs?|brings?)|do not|don't|skip|no need for|exclude|not doing|not installing|opt(?:ionally|ional)|as an option|quote separately|owner[- ]supplied|by others|already (?:have|own)|reuse|maybe later|next phase|defer\w*)\b/i;
+const directOrder = /^(?:[\w '-]{1,32}: )?(?:and |then )?(?:please |let['’]s )?(?:install|include|order|add|use|supply|provide)\b/i;
 // Keep the full citation for proof. A benefit such as "so you're not relying
 // on Wi-Fi" does not negate an affirmative communicator instruction.
 function affirmative(text: string, role: Role) {
@@ -307,6 +324,14 @@ function affirmative(text: string, role: Role) {
   }
   if (role === 'switch') return anchors.switch.test(text) && positiveClause(switchInstruction(text));
   if (role === 'rack') return anchors.rack.test(text) && positiveClause(rackInstruction(text));
+  // An order may explain a benefit ("so we can work without leaving").
+  // Only test the order itself when the trailing action is independent
+  // of purchase, ownership or any other device.
+  const purpose = /\bso (?:that )?(?:i|we|they|you) can [a-z ]+ without [a-z]+ing(?: [a-z]+){0,4}[.!]?$/i.exec(text);
+  if (purpose && directOrder.test(text) &&
+      !/\b(?:my|our|your|their|old|original|spare)\b/i.test(text.split(anchors[role])[0]) &&
+      !orderVeto(text) && !/\b(?:buy|purchas|pay|order|includ|install|add|provid|suppl|charg|quot)\w*\b/i.test(purpose[0]) &&
+      !Object.values(anchors).some(subject => subject.test(purpose[0]))) text = text.slice(0,purpose.index);
   const clause =
     role === 'cellular'
       ? text.split(/\bso (?:you|we|they)(?:'re| are| won't| don't)\b/i)[0]
@@ -691,6 +716,15 @@ export function compileDesign(
         return labels.every(w => /^(?:all|both|each|of|a|an|the|our|my|their|own|that|those|this|these|new|\d+)$/.test(w) || context.has(w));
       }));
   }
+  function withdrawnDirectOrder(quote: string) {
+    if (!directOrder.test(quote)) return false;
+    const reply = adjacentReply(transcript, sentences, quote);
+    if (!reply || !immediateVeto(reply)) return false;
+    // Named subjects go through the location and product checks below.
+    const bare = spokenTurn(reply).replace(/^[\w .'-]{1,30}:\s*/, '');
+    return withdrawnReply(replyText(bare)) ||
+      supplyClaim(reply, transcript, true)?.items.some(item => /^(?:it|them|that|those|this|these)$/.test(item));
+  }
   const limits = roomLimits(transcript);
   const heldPart = (room: string, part: DraftLine) =>
     (limits.prewire(room) && !passiveWiringPart(part)) || limits.declinedPart(room, part);
@@ -1021,11 +1055,14 @@ export function compileDesign(
     if (confirmedSwitch) asserted.push(confirmedSwitch);
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
     const mountOffer = confirmedCameraBox(r, input, sentences, transcript);
-    const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript,input) : undefined;
-    const localPower = r.role === 'power' && r.state === 'include' && backup === undefined
+    const powerOrder = r.role === 'power' && r.state === 'include';
+    const namedPower = powerOrder ? namedRackPower(r, input, sentences, transcript) : undefined;
+    const backup = powerOrder && namedPower === undefined ? rackBackupOrder(r,sentences,transcript,input) : undefined;
+    const localPower = powerOrder && namedPower === undefined && backup === undefined
       ? roomPowerOrder(r, citations, sentences, transcript, catalog, input) : undefined;
     let quote =
       mountOffer?.quote ??
+      namedPower?.quote ??
       localPower?.quote ??
       backup ??
       confirmedSwitch ??
@@ -1067,6 +1104,7 @@ export function compileDesign(
       !['dataWire', 'shadeWire'].includes(r.role) &&
       (limits.prewire(r.room) ||
         limits.declined(r.room, r.role) ||
+        withdrawnDirectOrder(quote) ||
         (radio && withdrawnAccessPoint(transcript, r.room, outdoor, choice?.sku, quote)))
     )
       return [{ ...r, quote, text, state: 'exclude' as const }];
@@ -1114,12 +1152,19 @@ export function compileDesign(
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
       if (mountOffer) return [{ ...r, quote, text, model: mountOffer.sku }];
+      if (namedPower !== undefined) {
+        const [part, other] = namedPower ? catalog.filter(p => hardwareFor(p.sku) === namedPower.selected) : [];
+        if (!part || other || !/^(?:UniFi|Ubiquiti)$/i.test(part.manufacturer))
+          return held('Confirm the selected rack power equipment before pricing.');
+        return [{ ...r, quote, text, model: part.sku }];
+      }
       if (localPower !== undefined) {
         if (!localPower || !positiveClause(quote)) return held('Verify the room power model, outlet count and order in ' + r.room + '.');
         return [{ ...r, quote, text, model: localPower.sku }];
       }
       if (backup !== undefined) {
-        if (!backup || input.filter(t => t.role === 'power' && t.state === 'include').length !== 1)
+        if (!backup || input.some(t => t !== raw && t.role === 'power' && t.state === 'include' &&
+          !namedRackPower(t, input, sentences, transcript)?.selected))
           return held('Confirm the battery backup model and rack before pricing.');
         return [{ ...r, quote, text, model:rackBackup }];
       }
@@ -1283,7 +1328,8 @@ export function compileDesign(
           const product = candidates.get(sku);
           const single = input.filter(other => other.role === 'ceilingSpeaker' && other.state === 'include').length === 1;
           const order = product?.length === 1 && asserted.find(s =>
-            spokenCeiling(s).includes(sku) && matchesSpeakerOrder(s, product[0], r.quantity, r.room, single));
+            spokenCeiling(s).includes(sku) && (matchesSpeakerOrder(s, product[0], r.quantity, r.room, single) ||
+              (single && acceptedSpeakerCount(r, sku, s, sentences, transcript))));
           const pos = order ? transcript.indexOf(order) : -1;
           const after = order && pos>=0 ? transcript.slice(pos+order.length).trim().split(/\r?\n|(?<=[.!?])\s+/) : [];
           if (!order || pos<0 || pos!==transcript.lastIndexOf(order) || product?.length!==1 ||
@@ -1380,6 +1426,7 @@ export function compileDesign(
         applies(r, room) &&
         !separateVideoSwitch(r, room) &&
         !(role === 'switch' && room && same(r.room,room) && fresh.some(o => priorSwitchInventory(r,o,sentences))) &&
+        !priorRadioInventory(r, rows, room, sentences, catalog) &&
         !separatePower(r, rows, room) &&
         !futureExpansion(r, room) &&
         !separateCameraPosition(r, rows, room, sentences, transcript) &&
@@ -1918,6 +1965,7 @@ export function compileDesign(
       ask('Resolve conflicting access point selections in ' + room + '.');
       continue;
     }
+    if (role === 'power' && (hardwareFor(r.model) === hardwareFor(rackBackup) || rackDistributor(r.model))) continue;
     const id = role + '|' + key(room);
     if (roomRoles.has(id) || (singular.has(role) && slots.has(role))) {
       ask('Reconcile duplicate ' + role + ' requirements in ' + room + '.');
@@ -1925,7 +1973,6 @@ export function compileDesign(
     }
     roomRoles.add(id);
     slots.add(role);
-    if (role === 'power' && r.model === rackBackup) continue;
     const [defaultSku, system] = mapping[role];
     let sku = defaultSku;
     if (role === 'recorder' && /\b(?:dream machine|udm)\b/i.test(text) && !/\b(?:unvr|separate recorder|separate nvr)\b/i.test(text)) {
@@ -2403,16 +2450,22 @@ export function compileDesign(
     !existing(/\b(?:router|gateway|dream machine|AN-220-RT)\b/i)
   )
     add(unifi ? 'UDM-Pro' : 'AN-220-RT', 1, rackRoom, 'Network', find('network')!.quote);
-  const backup = find('power')?.model === rackBackup ? find('power') : undefined;
+  const battery = (r: Requirement) => hardwareFor(r.model) === hardwareFor(rackBackup);
+  const backup = selected.find(r => r.role === 'power' && battery(r));
   if (backup) {
-    const product = candidates.get(key(rackBackup));
+    const product = candidates.get(key(backup.model));
     if ((existingRack || rack) && same(backup.room,rackRoom) && product?.length === 1 &&
         /^(?:UniFi|Ubiquiti)$/i.test(product[0].manufacturer) && !plan.lines.some(l=>/\b(?:ups|battery backup)\b/i.test(l.name)))
-      add(rackBackup,1,rackRoom,'Rack',backup.quote);
+      add(backup.model,1,rackRoom,'Rack',backup.quote);
     ask('Verify the rack battery backup, space, protected outlets, connected load and runtime before ordering.');
   }
-  const power = backup ? undefined : find('power');
-  const wantsPower = !!(rack || power) && !heldElsewhere('power', rackRoom);
+  const power = selected.find(r => r.role === 'power' && !battery(r));
+  const distributor = power && rackDistributor(power.model);
+  if (power && distributor) {
+    if ((existingRack || rack) && same(power.room,rackRoom)) add(power.model,1,rackRoom,'Rack',power.quote);
+    ask('Verify rack power distribution, outlet count and connected load before ordering.');
+  }
+  const wantsPower = !distributor && !!(rack || power) && !heldElsewhere('power', rackRoom);
   // Client-owned endpoints still occupy ports but do not represent sales.
   const networkLines = multiple ? [...plan.lines, ...installed.filter(l => l.clientSupplied)] : plan.lines;
   const sites = multiple ? rackSwitchOrders(rackSwitches, sentences, rackRoom, transcript).filter(s =>
@@ -2751,7 +2804,8 @@ export function compileDesign(
   if (unsafeNetwork && full) ask('Confirm the requested network platform, controller, switching and PoE budget.');
   for (const role of ['switch', 'power', 'junction', 'drive'] as const) {
     const req = find(role);
-    if (req && !plan.lines.some((l) => same(l.sku, mapping[role][0]) || anchors[role].test(l.name)))
+    if (req && !plan.lines.some((l) => same(l.sku, mapping[role][0]) || anchors[role].test(l.name) ||
+        (role === 'power' && same(l.sku,req.model) && same(l.room,req.room))))
       ask('Verify ' + role + ' selection in ' + req.room + '.');
   }
   if (selected.length && !plan.lines.length) ask('No verified parts cover the requested work.');

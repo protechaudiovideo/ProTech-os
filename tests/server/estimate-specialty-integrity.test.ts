@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import { estimateAI, type EstimateOptions } from '../../server/proposals/consultations/estimate-ai';
@@ -706,4 +706,132 @@ it('does not include placement directions in the destination name',async()=>{
   const text='Order a Bluebell Link in the Attic where it reaches the cable.';
   const {plan}=await readWords(text,[sale(bridge.id,'Attic')]);
   expect(plan.lines).toMatchObject([{productId:bridge.id,room:'Attic'}]);
+});
+
+describe('local labor scope for exact purchases', () => {
+  it.each([
+    'The den is labor only.',
+    'The owner supplies all equipment in the den.',
+    'The owner supplies all materials in the workshop.',
+    'On our last project, you did labor only.',
+    'This is not labor only.',
+    'Labor only in the playhouse. Rehang the old display in the playhouse.',
+  ])('keeps the independent order after "%s" even when the reader missed the order', async scope => {
+    const {plan, requests} = await run(scope + ' ' + office, []);
+    expect(requests).toEqual([]);
+    expect(plan.lines.map(l => [l.sku, l.room.toLowerCase(), l.quantity])).toEqual([['AM-700', 'office', 1]]);
+  });
+
+  it.each([
+    'Labor only in the office.',
+    'The owner supplies all equipment in the office.',
+    'This is labor only like on our last project.',
+    'Like we did on our last project, labor only.',
+    'Labor only in the office. Add one more speaker in the den.',
+    'In our previous home we did labor only here too.',
+    'The last project was labor only. This one is labor only too.',
+    'Labor only in the whole building.',
+    'Is this labor only?',
+    'Labor only in the proposal.',
+    'The owner supplies all equipment.',
+    'Labor only in the area.',
+  ])('protects a withheld order after "%s"', async scope => {
+    for (const proposed of [false,true]) {
+      const order = scope + ' ' + office;
+      const {plan} = await run(order, [], requested, undefined,
+        proposed ? [sale(requested.id,'Office',scope.split(/[.?!]/).length === 3 ? '[3]' : '[2]')] : []);
+      expect(plan.lines).toHaveLength(0);
+    }
+  });
+});
+
+
+describe('orders with a separate statement about the job', () => {
+  const hub = { ...amplifier('Linden','D12'), name:'Linden D12 media hub' };
+  const keypad = { ...amplifier('Harbor','H6'), name:'Harbor bedside keypad' };
+  const contact = { ...amplifier('West','CW-X'), name:'West Exterior Contact' };
+  async function purchase(stock: typeof hub, text: string, quantity: number, refs: number[]) {
+    const suggestion = { ...sale(stock.id), quantity, citations: refs.map(r => '[' + r + ']') };
+    const {plan} = await run(text, [], stock, undefined, [suggestion]);
+    return plan.lines.filter(l => l.priceCents > 0).map(l => [l.sku,l.quantity]);
+  }
+  it.each([
+    'Then order both bedside keypads.',
+    'Get them both a bedside keypad.',
+    'Please supply both bedside keypads.',
+  ])('grounds a directly counted order in the item itself, %s', async text => {
+    const order = 'Installer: The Harbor bedside keypad fits the den. Customer: ' + text;
+    expect(await purchase(keypad,order,2,[2,1])).toEqual([[keypad.sku,2]]);
+  });
+  it.each([
+    'Order both bedside keypads if the price drops.',
+    'Order both bedside keypads later.',
+    'Order both bedside keypads to be confirmed.',
+    'Order both bedside keypads by the electrician.',
+    'Order both bedside keypads. I meant just one.',
+    'Order both bedside keypads. We are using our own.',
+    'Order both bedside keypads. Actually one.',
+    'Order both bedside keypads. Not for this job.',
+    'Order both bedside keypads. For the other house.',
+    'Order both bedside keypads. But only as an option.',
+    'Order both bedside keypads. Do not order.',
+    'Order both bedside keypads. For the kitchen instead.',
+    'Order both bedside keypads? No.',
+    'Order both bedside keypads. Cancel that.',
+    'Order both bedside keypads. Make it one.',
+    'Get both rooms ready for a bedside keypad.',
+    'Order a bedside keypad for both rooms to share.',
+    'We own both bedside keypads.',
+    'Buy both bedside keypad brackets.',
+    'Buy both bedside keypads for the studio.',
+  ])('does not infer a sale of two from %s', async text => {
+    const order = 'Installer: The Harbor bedside keypad fits the den. Customer: ' + text;
+    expect(await purchase(keypad,order,2,[2,1])).toEqual([]);
+  });
+  it('does not accept a second installer as the approving buyer',async()=>{
+    const order = 'Installer: The Harbor bedside keypad fits the den. Contractor: Order both bedside keypads.';
+    expect(await purchase(keypad,order,2,[2,1])).toEqual([]);
+  });
+  const offer = "Installer: The Linden D12 will fit in the den, so you won't need a separate shelf.";
+  it('keeps the accepted model and omits the unneeded accessory', async()=>{
+    expect(await purchase(hub,offer+' Customer: Order that.',1,[1,2])).toEqual([[hub.sku,1]]);
+  });
+  it.each([
+    'Installer: Order that.',
+    'Customer: Order that if it fits.',
+    'Customer: Skip that.',
+    'Customer: No. Order that.',
+    'Customer: Order that. Actually cancel that.',
+  ])('does not promote a comparison with no firm acceptance, %s',async reply=>{
+    expect(await purchase(hub,offer+' '+reply,1,[1,2])).toEqual([]);
+  });
+  it.each([
+    'a separate shelf if you get it yourself',
+    'a separate shelf or the hub',
+    'a separate shelf and you supply the hub',
+    'another hub',
+  ])('keeps a qualified or conflicting offer on hold, %s', async text=>{
+    const order = offer.replace('a separate shelf',text) + ' Customer: Order that.';
+    expect(await purchase(hub,order,1,[1,2])).toEqual([]);
+  });
+  const condition = "Client: There's an existing contact at both doors. ";
+  const suggestion = "Technician: I'd get a West Exterior Contact and a recessed contact.";
+  it('keeps a confirmed purchase separate from a generic description of an old item', async()=>{
+    expect(await purchase(contact,condition+suggestion+' Client: Buy both contacts.',1,[1,2,3])).toEqual([[contact.sku,1]]);
+    const aside = ' Is the patio door in the other estimate?';
+    const neutral = ' Is the front door locked?';
+    expect(await purchase(contact,condition+suggestion+neutral+' Client: Buy both contacts.',1,[1,2,4])).toEqual([[contact.sku,1]]);
+    expect(await purchase(contact,condition+suggestion+aside+' Client: Buy both contacts.',1,[1,2,4])).toEqual([]);
+  });
+  it.each([
+    'Technician: Buy both contacts.',
+    'Technician: That is for a different project. Client: Buy both contacts.',
+    'Client: I will supply them. Client: Buy both contacts.',
+    'Client: I own both contacts.',
+    'Client: Buy both if you cannot reuse them.',
+    'Client: Buy both contacts. Cancel that.',
+    'Client: Buy both brackets.',
+  ])('keeps inventory off the price without an independent purchase, %s',async reply=>{
+    expect(await purchase(contact,condition+suggestion+' '+reply,1,[1,2,3])).toEqual([]);
+  });
 });

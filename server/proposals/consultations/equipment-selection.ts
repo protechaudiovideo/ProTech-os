@@ -2,7 +2,7 @@
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
 import { conditionalPurchase, spokenMeasures, displayTierComment, separatePackageOrder, orderReply, withdrawnLater } from './installation-ownership';
-import { adjacentTurns, immediateVeto, orderVeto, selfApproval, spokenTurn } from './order-veto';
+import { adjacentReply, adjacentTurns, immediateVeto, orderVeto, selfApproval, sellerInstruction, spokenTurn } from './order-veto';
 import { verifiedLocation } from './room-evidence';
 import type { DraftLine } from '@shared/schema/consultations';
 import { fractionalLengths, withoutDimensions } from './order-units';
@@ -244,18 +244,35 @@ export function pairedOrder(
   // A technician's offer still needs an independent acceptance. Leave
   // customer-supply statements and conditional language intact.
   const offer = /^(?:installer|consultant|integrator|technician|protech): (?:we|i) (?:can|could|will|would) (?:supply|provide|order|include) /i;
-  if (!sources.length || sources.some(s => conditionalPurchase.test(s) || orderVeto(s.replace(offer,'')))) return false;
+  if (!sources.length) return false;
   const wrongRoom = (text:string) => {
     const place = /\b(?:in|at|for) the ([a-z][a-z -]*)$/.exec(text);
     return place && !verifiedLocation(room, text) && !/\b(?:end|rack|wall|ceiling|front|rear|corner|side)s?\b/.test(place[1]);
   };
   const tokens = (s:string) => (words(s).match(/[a-z0-9]+/g) ?? []).map(w => w.replace(/s$/, ''));
   const names = new Set(tokens(product.name + ' ' + product.model));
-  const matches = (phrase:string) => {
-    const terms = tokens(phrase.split(/[,;]|\b(?:in|at|on|by|and|with|for|to|from)\b/)[0])
+  const matches = (phrase:string, entire=false) => {
+    const terms = tokens(entire ? phrase : phrase.split(/[,;]|\b(?:in|at|on|by|and|with|for|to|from)\b/)[0])
       .filter(t => !/^(?:a|the|new|smart|white|black)$/.test(t));
     return terms.length >= 2 && terms.every(t => names.has(t));
   };
+  // "Order both ceiling speakers" counts two units. An earlier offer
+  // or question is context. The order itself must name the product,
+  // survive corrections and refer to individual units rather than kits.
+  const explicit = sources.some(quote => {
+    const s = words(quote);
+    const at = raw.indexOf(quote);
+    if (at < 0 || at !== raw.lastIndexOf(quote) || sellerInstruction(raw,at,quote) || orderVeto(s) || conditionalPurchase.test(s) || wrongRoom(s)) return false;
+    const target = /^(?:and |then )?(?:please )?(?:order|include|buy|supply|provide|add|get) (?:(?:us|them) )?both (?:of (?:the|those|these) )?([a-z0-9 -]+?)(?:,? please)?$/.exec(s)?.[1];
+    if (!target || !matches(target,true) || /\b(?:and|or|with|for|in|instead|except|plus|per|each|share|between|extra|additional|kit|bundle|set)\b/.test(target)) return false;
+    const preceding = raw.slice(0,at).trim().split(/\n|(?<=[.!?])\s+/).at(-1) ?? '';
+    if (conditionalPurchase.test(preceding) || wrongRoom(words(preceding)) || immediateVeto(preceding)) return false;
+    const after = raw.slice(at+quote.length).trim();
+    return !immediateVeto(adjacentReply(raw,transcript,quote) ?? after.split(/\n|(?<=[.!?])\s+/)[0]) &&
+      !revisedOrder(after, tokens(target).at(-1)!, room, 2);
+  });
+  if (explicit) return true;
+  if (sources.some(s => conditionalPurchase.test(s) || orderVeto(s.replace(offer,'')))) return false;
   for (const quote of sources) {
     const s = words(quote);
     const at = transcript.indexOf(quote);
