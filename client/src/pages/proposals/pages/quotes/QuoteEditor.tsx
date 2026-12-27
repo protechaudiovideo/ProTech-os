@@ -30,6 +30,8 @@ import {
 import { lazy, useEffect, useMemo, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router';
 import { compareDateOnly, formatDateOnly } from '@shared/proposals/dates';
+import { minutesSummary } from '@shared/proposals/minutes-summary';
+import { isMonitoring } from '@shared/proposals/service-plans';
 import { formatCents } from '@shared/proposals/money';
 import { PendingProducts } from '../../components/quote/PendingProducts';
 import { LineEditor } from '../../components/quote/LineEditor';
@@ -61,6 +63,11 @@ const TABS: { id: TabId; label: string }[] = [
   { id: 'protech', label: 'Rules & sharing' },
   { id: 'engineering', label: 'Engineering' },
 ];
+
+function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  return minutes % 60 ? (hours ? hours + 'h ' : '') + (minutes % 60) + 'm' : hours + 'h';
+}
 
 export default function QuoteEditor() {
   const { quoteId = '' } = useParams();
@@ -120,6 +127,9 @@ function Editor({ quoteId }: { quoteId: string }) {
   const locked = imported || quote.status !== 'open' || opportunity?.stage === 'won' || opportunity?.stage === 'lost';
   const expired = !!quote.expiresOn && compareDateOnly(quote.expiresOn, ws.today) < 0;
   const totals = validation.totals;
+  const reviewTime = tab === 'review' && ws.canRelease && !locked && totals?.includedLineCount &&
+    !draft.pendingProducts?.length && !validation.issues.length ? minutesSummary(draft.lines, totals, draft.crewPlan) : null;
+  const recommendation = draft.supportPlans.find(p => !isMonitoring(p) && (p.recommended ?? p.selected));
 
   // Unsaved-changes guard: in-app navigation and browser unload.
   const blocker = useBlocker(({ currentLocation, nextLocation }) => dirty && currentLocation.pathname !== nextLocation.pathname);
@@ -370,6 +380,18 @@ function Editor({ quoteId }: { quoteId: string }) {
             ),
           }))}
         />
+        {reviewTime && totals && (
+          <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-end gap-x-3 text-right text-small tabular-nums"
+            data-testid="proposal-review-summary">
+            <Link data-tap="inline" replace to="?tab=overview" title="Review labor in Overview">
+              Install {duration(reviewTime.installation)} · Program {duration(reviewTime.programming)}
+            </Link>
+            <Link data-tap="inline" replace to="?tab=plans" title="Review recommended service plan">
+              {recommendation ? 'Plan · ' + recommendation.name : 'No plan'}
+            </Link>
+            <strong>{formatCents(totals.totalCents)}</strong>
+          </div>
+        )}
         {!quote.original && tab !== 'review' && (!phone || !hasPending) && previewActions()}
       </div>
 

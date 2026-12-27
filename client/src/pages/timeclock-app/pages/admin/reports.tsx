@@ -50,6 +50,7 @@ function street(address?: string | null) {
 }
 
 function displayStreet(entry: TimeEntryWithProject) {
+  if (entry.locationType === "remote") return street(entry.address);
   const check = entry.projectCheck;
   if (check?.status === "outside") return street(check.detectedAddress || check.address);
   return street(check?.address || entry.address || entry.project?.address);
@@ -62,6 +63,7 @@ function invoiceLabel(entry: TimeEntryWithProject) {
 
 function pinLabel(entry: TimeEntryWithProject) {
   if (invoiceLabel(entry)) return "Invoice hours · No GPS recorded";
+  if (entry.locationType === "remote") return "Remote work";
   switch (entry.projectCheck?.status) {
     case "near": return "Within 0.25 mile of project";
     case "outside": return "Over 0.25 mile from project";
@@ -93,7 +95,7 @@ function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entri
   const miles = check?.distanceMiles;
   const gps = !entry.isManual && entry.latitude != null && entry.longitude != null &&
     Math.abs(entry.latitude) <= 90 && Math.abs(entry.longitude) <= 180 && !!(entry.latitude || entry.longitude);
-  const detected = street(check?.detectedAddress || (!entry.projectId ? entry.address : null));
+  const detected = street(check?.detectedAddress || (!entry.projectId || entry.locationType === "remote" ? entry.address : null));
   const site = street(check?.status === "near" ? check.address : entry.project?.address);
   const location = gps ? `${entry.latitude},${entry.longitude}` : null;
   return (
@@ -212,7 +214,7 @@ function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithPro
 
   const locationsByUser = entries.reduce((acc, entry) => {
     if (!acc[entry.userId]) acc[entry.userId] = [];
-    const address = entry.projectCheck?.status === "outside" ? entry.projectCheck.address : entry.projectCheck?.address || entry.address || entry.project?.address;
+    const address = entry.projectCheck?.status === "outside" ? entry.projectCheck.address : entry.projectCheck?.address || entry.address || (entry.locationType === "remote" ? null : entry.project?.address);
     if (address && street(address)) {
       const projectName = entry.project?.name;
       const locationType = entry.locationType;
@@ -402,7 +404,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   // Keep the original address for editing. The optional lookup never blocks the timesheet.
   const { data: checks } = useQuery<Record<string, ProjectCheck>>({
     queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "locations", dataUpdatedAt],
-    enabled: !!selectedUser && recorded.some(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null),
+    enabled: !!selectedUser && recorded.some(e => e.locationType !== "remote" && e.projectId && !e.isManual && e.latitude != null && e.longitude != null),
     queryFn: async ({ signal }) => {
       const res = await timeclockFetch(`/api/admin/time-entries?weekStart=${periodStart.toISOString()}&periodDays=14&locations=1`, { signal });
       if (!res.ok) throw new Error("Location check unavailable");
@@ -410,7 +412,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     },
     retry: false,
   });
-  const entries = recorded.map(entry => entry.projectId
+  const entries = recorded.map(entry => entry.locationType !== "remote" && entry.projectId
     ? { ...entry, projectCheck: checks?.[entry.id] ?? { status: "unknown" as const, address: entry.address || entry.project?.address || null } }
     : entry);
 
@@ -1473,7 +1475,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                   value={editProjectId || undefined}
                   selectedProject={editEntry.projectId === editProjectId ? editEntry.project : undefined}
                   onValueChange={(projectId, project) => {
-                    if (projectId !== editProjectId) setEditAddress(project?.address || "");
+                    if (projectId !== editProjectId && editLocationType !== "remote") setEditAddress(project?.address || "");
                     setEditProjectId(projectId);
                   }}
                   allowClear

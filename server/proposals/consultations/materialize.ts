@@ -14,6 +14,7 @@ import { isMonitoring, monitoringPlans, standardOffers } from '@shared/proposals
 import type { DraftPlan } from '@shared/schema/consultations';
 import type { Principal as CorePrincipal } from '../../access/permissions';
 import type { Db } from '../../db';
+import { startPerformance } from '../feedback/performance';
 import { executeMutation } from '../services/workspace';
 import { getOpportunity, getQuote, getTenant } from '../services/repo';
 import { newId, sha256Hex } from '../ids';
@@ -173,5 +174,8 @@ async function writeDraft(db: Db, input: DraftInput): Promise<MaterializeResult>
     revision: saved.revision,
     ...(!newVersion && { crew: NEW_PROPOSAL_CREW, paymentTermsKey: termsForConstruction(construction ?? 'existing') }),
   });
+  const priced = await getQuote(ctx.db, tenantId, quoteId);
+  if (!priced) throw new MaterializeError('The priced draft could not be loaded.');
+  await startPerformance(ctx.db, priced, tenantId);
   return { quoteId, opportunityId, newVersion, changes: applied.changes };
 }

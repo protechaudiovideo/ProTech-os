@@ -1,3 +1,4 @@
+import { type WorkType, withWorkType, workType } from "@shared/timeclock/work-type";
 import crypto from "node:crypto";
 import { runs } from "./pay-run-store";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
@@ -296,11 +297,14 @@ export async function createTimeEntry(data: InsertTimeEntry, source = "mcp") {
   return auditedCreateTimeEntry(GROKBOT_ACTOR, { ...data, isManual: true }, source);
 }
 
-export async function updateTimeEntry(id: string, data: Partial<InsertTimeEntry>, expectedSnapshot?: string, source = "mcp") {
+export async function updateTimeEntry(id: string, data: Partial<InsertTimeEntry>, expectedSnapshot?: string, source = "mcp", type?: WorkType | null) {
   const current = await storage.getTimeEntry(id); if (!current) throw new Error("Time entry not found");
   const snapshot = JSON.stringify({ clockInTime: current.clockInTime, clockOutTime: current.clockOutTime, breakMinutes: current.breakMinutes, breakStartTime: current.breakStartTime, locationType: current.locationType, projectId: current.projectId, notes: current.notes, address: current.address });
   if (expectedSnapshot && expectedSnapshot !== snapshot) throw new Error("Time entry changed since it was read; refresh and retry");
   const patch = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as Partial<InsertTimeEntry>;
+  if (type !== undefined) patch.notes = withWorkType(data.notes === undefined ? current.notes : data.notes, type) || null;
+  else if (data.notes && !workType(data.notes) && workType(current.notes))
+    patch.notes = withWorkType(data.notes, workType(current.notes));
   const merged = { ...current, ...patch };
   validateEntryData(merged);
   await ensureOutsideFinalizedPayroll(current.userId, new Date(current.clockInTime));

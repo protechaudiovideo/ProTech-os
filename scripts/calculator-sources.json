@@ -45,6 +45,7 @@
     "shared/proposals/bulk-wire.ts"
   ],
   "Labor": [
+    "shared/proposals/minutes-summary.ts",
     "server/proposals/consultations/programming.ts",
     "shared/proposals/device-labor.ts",
     "shared/proposals/device-minutes.ts",
@@ -91,7 +92,12 @@
     "server/proposals/consultations/quote-withdrawal.ts",
     "server/proposals/consultations/estimate-dependencies.ts",
     "server/proposals/consultations/estimate-questions.ts",
-    "server/proposals/consultations/estimate-completeness.ts"
+    "server/proposals/consultations/estimate-completeness.ts",
+    "server/proposals/consultations/design-review.ts",
+    "server/proposals/consultations/room-evidence.ts",
+    "server/proposals/consultations/estimate-revision.ts",
+    "server/proposals/consultations/estimate-ai.ts",
+    "server/proposals/consultations/standards-checks.ts"
   ],
   "Power": [
     "shared/network-power.ts"

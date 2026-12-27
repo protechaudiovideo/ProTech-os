@@ -194,6 +194,8 @@ export function reconcileWiringScope(
         '',
       )
       .replace(/\bfor (?:a |the |your )?future\b/gi, 'for')
+      // A spare run installed now may serve equipment added later.
+      .replace(/\bfuture[- ]use (?=(?:cables?|wire|wiring|drops?|runs?)\b)/gi, 'spare ')
       .replace(/\bin[ -]wall hdmi\b/gi, 'cable')
       .replace(/\b(?:speaker|alarm|network|data) wires?\b/gi, 'wiring');
     return pullPromise.test(work) && !retained.test(work);

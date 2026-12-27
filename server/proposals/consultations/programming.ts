@@ -1,8 +1,6 @@
 import type { DraftPlan } from '@shared/schema/consultations';
 import type { EstimateReport } from '@shared/estimating';
-import type { QuoteLine } from '@shared/proposals/schemas';
-import type { QuoteTotals } from '@shared/proposals/calc';
-import { PROGRAMMING_RATE_CENTS, deviceHours } from '@shared/proposals/crew-plan';
+import { deviceHours } from '@shared/proposals/crew-plan';
 import { deviceDefaults } from '@shared/proposals/device-labor';
 import { hubProgramming } from '@shared/proposals/hub-labor';
 import { spokenTurns } from './crew-blocks';
@@ -61,18 +59,4 @@ export function customProgramming(plan: DraftPlan, source: string, tasks: NonNul
   tasks.push({task, hours, credit:0, basis:'The installer specified this additional programming time beyond setup and the customer agreed. Counted once at the programming rate.'});
 }
 
-export function minutesSummary(lines: QuoteLine[], totals: QuoteTotals): NonNullable<EstimateReport['laborMinutes']> {
-  let installation = 0, programming = 0, hubs = 0;
-  for (const line of lines) {
-    const t = totals.lines[line.id];
-    if (!t?.included) continue;
-    if (line.kind === 'labor' && line.laborType === 'Programming') programming += line.quantity * 60;
-    else if (t.installMinutes != null) {
-      installation += t.installMinutes;
-      programming += t.programmingMinutes ?? 0;
-      hubs += t.hubMinutes ?? 0;
-    } else installation += t.laborHundredths * .6;
-  }
-  return { installation: Math.round(installation), programming: Math.round(programming),
-    hubs, programmingRateCents: PROGRAMMING_RATE_CENTS };
-}
+export { minutesSummary } from '@shared/proposals/minutes-summary';

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftPlan } from '@shared/schema/consultations';
+import { installationScope } from '../../server/proposals/consultations/installation-scope';
 import { applyPrewireScope, reconcileWiringScope } from '../../server/proposals/consultations/prewire-scope';
 
 function draft(): DraftPlan {
@@ -148,4 +149,32 @@ describe('prewire scope and client repairs', () => {
     applyPrewireScope(plan, 'Use existing cables.', { newRuns: false, cutsPossible: true });
     expect(plan).toEqual(original);
   });
+});
+
+it('holds unpriced routing promises even when spare cables serve future equipment', () => {
+  const plan = draft();
+  plan.labor = [];
+  plan.scope = 'Pull new wiring now and protect the future-use cables. Install the network.';
+  plan.summary = 'Wire the renovated home.';
+  plan.prewire = [{ room: 'Hall', status: 'unknown', endpoint: 'data', path: '', access: 'finished',
+    cuts: false, transition: false, evidence: 'Confirm the hall on the floor plan.', locations: 1, cablesPerLocation: 1 }];
+  reconcileWiringScope(plan, undefined, false, q => plan.openQuestions.push(q));
+  expect(plan.scope).toBe('Install the network.');
+  expect(plan.openQuestions).toEqual([expect.stringContaining('Reconcile unpriced wiring')]);
+  installationScope(plan, 'Confirm the hall on the floor plan.');
+  expect(plan.scope).toContain('unpriced');
+  expect(plan.summary).toContain('pending');
+  expect(plan.finished).toBe(false);
+  expect(plan.prewire).toHaveLength(1);
+  expect(plan.labor).toEqual([]);
+});
+
+it('keeps the confirmed part of a mixed wiring job and leaves future work deferred', () => {
+  const plan = draft();
+  plan.scope = 'Pull two data cables now for future use. Future wiring to the shed is deferred.';
+  const messages: string[] = [];
+  reconcileWiringScope(plan, { newRuns: 2 }, false, q => messages.push(q));
+  expect(plan.scope).toContain('Pull two data cables');
+  expect(plan.scope).toContain('deferred');
+  expect(messages).toEqual([]);
 });

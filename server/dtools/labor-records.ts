@@ -178,7 +178,7 @@ function reconcile(raw: Detail, kind: Kind, reported: number | null) {
 
 // These tokens allow matching identical identifiers inside a known job.
 // A match alone does not establish that a change was accepted or priced.
-function linkRef(domain: 'line' | 'catalog', value: unknown) {
+export function linkRef(domain: 'line' | 'catalog', value: unknown) {
   if (!(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(value) || integer(value))) return null;
   if (String(value) === '0') return null;
   return createHash('sha256').update(domain + '\0' + String(value)).digest('hex').slice(0, 24);

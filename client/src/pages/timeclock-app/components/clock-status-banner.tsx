@@ -13,7 +13,7 @@ export function ClockStatusBanner({ activeShift }: ClockStatusBannerProps) {
   const [breakElapsed, setBreakElapsed] = useState(0);
   
   const isOnBreak = !!activeShift.breakStartTime;
-  const address = activeShift.address || activeShift.project?.address;
+  const address = activeShift.address || (activeShift.locationType === "remote" ? null : activeShift.project?.address);
   const projectName = activeShift.project?.name;
 
   useEffect(() => {

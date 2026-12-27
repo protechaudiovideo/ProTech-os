@@ -1,3 +1,4 @@
+import { checkFinalDesign } from './design-review';
 import { reconcileWiringChecks } from './prewire-confirmed';
 import { calculatorVersions } from './calculator-revisions';
 import { loadCatalog } from '../../origin/catalog';
@@ -119,6 +120,7 @@ export async function estimate(
     engineering,
     revisions,
     gaps: draftGaps,
+    credits,
     laborEvidence,
     options: alternatives,
   } = await reviseEstimate(options, id, deadline, first);
@@ -256,6 +258,12 @@ export async function estimate(
   const timeChecks = reviewCrewTime(plan, laborTasks, transcript, totals.hours, laborEvidence);
   const staffingEstimate = estimateStaffing(plan, transcript, totals.hours, timeChecks);
   reconcileWiringChecks(plan, cleanTranscript(transcript), laborTasks);
+  // Local checks on the final installed configuration. Never let the paid
+  // reviewer or a correction pass clear a demonstrable capacity shortfall.
+  const { gaps: finalChecks, ...designReview } = checkFinalDesign(plan, transcript, origin.amps, credits);
+  if (finalChecks.some(g => g.key === 'design.network'))
+    gaps = gaps.filter(g => g.key !== 'network.capacity' && g.key !== 'network.power');
+  gaps.push(...finalChecks);
   const completeness = estimateCompleteness(plan, {
     laborTasks,
     checks,
@@ -269,6 +277,7 @@ export async function estimate(
     hours: totals.hours,
   });
   const report: EstimateReport = {
+    designReview,
     commercial: {
       construction,
       scheduleBps: content.paymentSchedule.map(m => m.basisPoints),

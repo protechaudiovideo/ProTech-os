@@ -465,6 +465,9 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
     .update('plaud-preview-v1:' + JSON.stringify([body.transcript, recorderSummary])).digest('hex'));
   expect(withNotes.run.status).toBe('completed');
   expect(fetch.mock.calls[1][1]?.body).toContain(recorderSummary);
+  const instructions = JSON.parse(String(fetch.mock.calls[1][1]?.body)).instructions;
+  expect(instructions).toContain('An old unit being removed');
+  expect(instructions).toContain('separate camera and network platform decisions');
   expect(JSON.stringify(withNotes.run)).not.toContain(recorderSummary);
   expect((await admin.post(path).send(full).expect(200)).body.run.id).toBe(withNotes.run.id);
   expect(fetch).toHaveBeenCalledTimes(2);

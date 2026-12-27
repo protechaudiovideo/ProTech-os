@@ -83,11 +83,60 @@ export function tiltApplication(text: string, citations: string[]) {
   );
 }
 
+// Normalize only equipment context, never proof or speech. A camera make in
+// the same cited recap as a switch does not set the network platform.
+export function lanEvidence(text: string) {
+  return text
+    .replace(
+      /\barachn(?:is|os)\b(?=[^.!?]{0,62}\b(?:switch(?:es)?|poe|routers?|wi[ -]?fi|aps?|access points?|network)\b)/gi,
+      'Araknis',
+    )
+    .replace(
+      /\b(?:uni[ -]?fi(?:ed)?|unify|ubiquiti)\b (?:for (?:the |our )?)?(?:protect )?(?:video |ai |g6 )?(?:cameras?|turrets?|theta|doorbells?|surveillance|protect)\b(?! (?:and (?:the |our )?)?(?:network|switch(?:es)?|router|gateway)\b)/gi,
+      '',
+    );
+}
+
+// A comparison to the old Eero discs is not an order for another Eero.
+// Only clear this vendor when every reference describes the retired gear,
+// and the installer explicitly proposes a different wired system.
+export function retiredEero(sentences: string[]) {
+  const speech = sentences.map((s) => s.toLowerCase().replace(/’/g, "'").replace(/\bdoes not work\b/g, "doesn't work"));
+  const words = speech.join(' ');
+  if (
+    !/\beero\b/.test(words) ||
+    /\b(?:omada|mesh|meraki|ruckus|eero pro|eero max)\b/.test(words) ||
+    !/\bhard[ -]?wir(?:e|ed|ing) (?:the |those |our )?(?:wireless )?(?:access points?|aps?)\b/.test(words) ||
+    /\b(?:reuse|keep|retain|back to|stick with|do not replace|don't replace|cancel|skip|hold off on) (?:the |our |that |your )?(?:existing |old |new )?(?:system|network|router|switch|access points?|aps?)\b/.test(words)
+  ) return false;
+  let replacement = false;
+  for (const [i, line] of speech.entries()) {
+    if (!/\beeros?\b/.test(line)) continue;
+    if ((line.match(/\beeros?\b/g) ?? []).length !== 1) return false;
+    if (/\blike (?:the )?eeros? (?:that )?(?:you|we) (?:were using|used to use)[.!]?$/.test(line)) continue;
+    // Recorder punctuation occasionally separates "with" from its object.
+    const joined = /\bwith\.$/.test(line) && speech[i + 1] ? line.slice(0, -1) + ' ' + speech[i + 1] : line;
+    if (/\?|\b(?:if|unless|maybe|might|could|may|would|optional|later|not|don't|never|or|instead of|example|only)\b/.test(joined))
+      return false;
+    const incompatible =
+      /\beero (?:doesn't work|won't work)(?: well)? with (?:the |your |that )?(?:coax(?:ial)?|existing wiring)\b[^.!?]{0,35}\bso we(?:'ll| will)? (?:get|install|use|supply) (?:you )?a different (?:network|system)\b/.test(joined);
+    const explicit =
+      /\bwe(?:'ll| will) replace (?:your |the )?(?:old |existing )?eero(?: system)? with (?:a |the )?(?:new )?(?:hard[ -]?)?wired (?:network|system)\b/.test(joined);
+    if (!incompatible && !explicit) return false;
+    replacement = true;
+  }
+  return replacement;
+}
+
 export function switchRequest(text: string, model: string) {
   if (model) return hardwareFor(model)?.kind === 'switch' ? model : null;
-  const spoken = dimensions(text);
-  const ports = counts(text, /\b(\d+)\s*(?:ports?\b|poe\b)/g);
+  const spoken = dimensions(lanEvidence(text)).replace(/\baraknis (\d) hundred (?:and )?(\d\d)\b/g, 'araknis $1$2');
+  // A six-port WattBox on the same rack list is a separate power item.
+  // Keep every other count, including an unspecified second device.
+  const switchText = spoken.replace(/\b\d+ ports? (?:\d+ )?(?:watt ?box|power strip)\b/g, '');
+  const ports = counts(switchText, /\b(\d+)\s*(?:ports?\b|poe\b)/g);
   if (ports.length > 1 || /\b(?:non poe|unmanaged)\b/.test(spoken)) return null;
+  if (switchText !== spoken && (!ports.length || /\b(?:or|rather than|instead of|unless|if)\b/.test(spoken))) return null;
   const [n] = ports;
   // A Pro Max is not interchangeable with a Pro of the same port count.
   // Resolve through the verified hardware profiles, including catalog aliases.
@@ -145,7 +194,15 @@ export function retentionDays(recording: string[]) {
       return [];
     return [
       ...text.matchAll(/\b(\d+)\s*(days?|weeks?|months?|years?)\b(?!\s+(?:from now|ago|later|old|warranty))/g),
-    ].map((m) => Number(m[1]) * ({ d: 1, w: 7, m: 31, y: 366 }[m[2][0]] ?? 1));
+    ].filter(m => {
+      // "Add cameras in five years" describes an installation date, even
+      // when the next clause requests two months of recorded footage.
+      const before = text.slice(0, m.index);
+      const after = text.slice(m.index + m[0].length);
+      if (/^\s+(?:of )?(?:recordings?|retention|storage|footage|motion|video|history)\b/.test(after)) return true;
+      if (/\b(?:in|within|after|over the next|in the next)(?: about| another| roughly)?\s*$/.test(before)) return false;
+      return /\b(?:record\w*|retention|storage|history|sav(?:e|ing)|keep|retain|footage|motion|hold|store|look back|go back|playback|hard drive|video)\b/.test(text);
+    }).map((m) => Number(m[1]) * ({ d: 1, w: 7, m: 31, y: 366 }[m[2][0]] ?? 1));
   });
   return Math.max(62, ...periods);
 }

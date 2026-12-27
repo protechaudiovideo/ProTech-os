@@ -18,6 +18,7 @@ import { invoiceViews, listInvoices } from './invoices';
 import { invoiceLedger } from './settlement';
 import { jobLabor } from './labor';
 import { jobCrewTime } from './crew-time';
+import { fieldReconciliation } from './field-reconciliation';
 import { checkMilestone, loadMilestone, milestoneViews } from './milestones';
 import { listPayments, paymentDetail } from './payments';
 import { qboStatus } from './qbo';
@@ -131,9 +132,17 @@ registerTool({
 });
 
 registerTool({
+  ...jobRead, name: 'money_field_reconciliation',
+  permitted: p => p.isAdmin && agent.labor(p),
+  description: 'Admin labor comparison for completed jobs. Compare the original accepted hours with elapsed installation, prewire and training plus explicitly tagged programming. Only signed changes count. Separate crew and technician units. onSiteHours is gross presence. personHours and byWorkType include linked site and remote work after breaks. Null means no evidence or held. Review issues before drawing conclusions. No notes, payroll, edits or repricing.',
+  input: { limit: z.number().int().min(1).max(50).optional(), offset: filters.offset },
+  handler: ({ limit, offset }, { db }) => fieldReconciliation(db, limit, offset),
+});
+
+registerTool({
   ...jobRead, name: 'money_job_labor',
   permitted: agent.labor,
-  description: 'Compare the budget with summed person-hours across all linked closed Timeclock entries after recorded breaks. Open entries are counted separately. Use money_job_crew_time for elapsed on-site hours. No staff breakdown, wages or billing amounts.',
+  description: 'Compare the budget with summed person-hours across all linked closed Timeclock entries after recorded breaks. Open entries are counted separately. Use money_job_crew_time for elapsed on-site hours or money_field_reconciliation for completed jobs and programming. No staff breakdown, wages or billing amounts.',
   input: { jobId: id },
   async handler({ jobId }, { db }) {
     await jobOr404(db, jobId);

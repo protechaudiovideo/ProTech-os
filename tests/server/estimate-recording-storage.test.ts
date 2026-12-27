@@ -1,3 +1,4 @@
+import { retentionDays } from '../../server/proposals/consultations/room-evidence';
 import { describe, expect, it } from 'vitest';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { compileDesign, type Requirement } from '../../server/proposals/consultations/design';
@@ -162,6 +163,7 @@ describe('single recorder with a rejected computer backup disk in the same room'
 
   it('keeps calculated storage when a later explanation describes future expansion', () => {
     for (const explanation of [
+      'In five years we could put up cameras by the pool. Keep two months of footage.',
       "You can add storage here. It's not like you have to replace the recorder to expand later.",
       'There is room for another drive. It does not change the size of the cabinet.',
       'You can add storage later. That does not require buying another recorder.',
@@ -213,4 +215,11 @@ describe('single recorder with a rejected computer backup disk in the same room'
       expect(result.plan.openQuestions.join(' ')).toMatch(/Identify the cameras|unavailable|falls short|array/);
     }
   });
+});
+
+it('separates a camera expansion date from the time recordings are kept', () => {
+  expect(retentionDays(['In five years we can add cameras.'])).toBe(62);
+  expect(retentionDays(['Add cameras in five years and keep 90 days of footage.'])).toBe(90);
+  expect(retentionDays(['Keep the camera recordings for five years.'])).toBe(1830);
+  expect(retentionDays(['We need 4 months of video.'])).toBe(124);
 });

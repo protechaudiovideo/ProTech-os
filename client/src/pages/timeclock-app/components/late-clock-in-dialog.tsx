@@ -1,3 +1,5 @@
+import { WorkTypeField } from "./work-type-field";
+import { withWorkType, type WorkType } from "@shared/timeclock/work-type";
 import { Input } from '@/components/ui/input';
 import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
@@ -44,6 +46,7 @@ const requestFormSchema = z.object({
 type RequestFormInput = z.infer<typeof requestFormSchema>;
 
 export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }: LateClockInDialogProps) {
+  const [category, setCategory] = useState<WorkType | null>(null);
   const remoteOnly = userRole === "manager";
   const { toast } = useToast();
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
@@ -88,6 +91,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
   useEffect(() => {
     if (open) {
       requestGpsLocation();
+      setCategory(null);
       form.reset({
         locationType: remoteOnly ? "remote" : undefined,
         projectId: undefined,
@@ -105,8 +109,8 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
       const res = await apiRequest("POST", "/api/clock-in-requests", {
         requestedClockInTime: requestedClockInTime.toISOString(),
         locationType: remoteOnly ? "remote" : data.locationType,
-        projectId: remoteOnly ? null : data.projectId || null,
-        notes: data.notes || null,
+        projectId: data.projectId || null,
+        notes: data.projectId && category ? withWorkType(data.notes, category) : data.notes || null,
         latitude: gpsCoords?.latitude || null,
         longitude: gpsCoords?.longitude || null,
         address: userRole === "admin" ? data.address || resolvedAddress || null
@@ -139,7 +143,7 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
   });
 
   const handleSubmit = (data: RequestFormInput) => {
-    if (requiresProject && !selectedProject) {
+    if ((requiresProject || data.projectId) && !selectedProject) {
       form.setError("projectId", { message: "Please select a project" });
       return;
     }
@@ -231,8 +235,11 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                         label={option.label}
                         selected={field.value === option.type}
                         onClick={() => {
+                          if (field.value === option.type) return;
+                          setCategory(null);
                           field.onChange(option.type);
-                          if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
+                          if (field.value === "remote" ||
+                              !["on-site", "service-call", "consultation"].includes(option.type)) {
                             form.setValue("projectId", undefined);
                             form.setValue("address", "");
                           }
@@ -246,22 +253,26 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
               )}
             />
 
-            {requiresProject && (
+            {(requiresProject || (!timeEntryId && selectedType === "remote")) && (
               <FormField
                 control={form.control}
                 name="projectId"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel className="font-semibold">
-                      Select Project/Job <span className="text-destructive">*</span>
+                      {requiresProject ? <>Select Project/Job <span className="text-destructive">*</span></> : "Project (optional)"}
                     </FormLabel>
                     <ProjectSelector
                       projects={projects}
                       value={field.value}
                       onValueChange={(projectId, project) => {
-                        field.onChange(projectId);
-                        form.setValue("address", project?.address || "");
+                        if (projectId !== field.value) setCategory(null);
+                        field.onChange(projectId || undefined);
+                        if (requiresProject) form.setValue("address", project?.address || "");
                       }}
+                      compact={!requiresProject}
+                      placeholder="No project"
+                      allowClear={!requiresProject}
                       resetKey={open}
                       testIdPrefix="button-request-project"
                       searchTestId="input-request-project-search"
@@ -270,6 +281,10 @@ export function LateClockInDialog({ open, onOpenChange, timeEntryId, userRole }:
                   </FormItem>
                 )}
               />
+            )}
+
+            {!timeEntryId && selectedProject && (
+              <WorkTypeField id="request-work-type" value={category} onChange={setCategory} />
             )}
 
             <FormField

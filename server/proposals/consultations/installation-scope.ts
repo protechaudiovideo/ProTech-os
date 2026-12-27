@@ -1795,7 +1795,17 @@ export function installationScope(
     return equipmentVisit?.verifiedAmpReuse ? 'verified-amp-reuse' : undefined;
   }
   const delegatedOnly = finishingByOthers(plan.prewire ?? [], tasks) > 0;
-  if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) return;
+  if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) {
+    // Never carry a model-written promise of installation into an empty
+    // renovation estimate. Keep the route evidence for the reviewer.
+    if (!plan.lines.length && !tasks.some(t => (t.hours ?? 0) > 0) && !plan.labor.some(l => l.hours > 0) &&
+        plan.prewire?.some(r => r.status === 'new' || r.status === 'unknown')) {
+      plan.summary = 'Wiring layout pending review.';
+      plan.scope = 'Wiring materials and installation are unpriced until the routes and cable quantities are confirmed.';
+      plan.finished = false;
+    }
+    return;
+  }
   // A tilt mount can already carry the full installation allowance. The
   // customer still needs the agreed work in scope when the top-up is zero.
   const coveredDisplay = sum(choose(jobs, 'mount')) === 1 && tasks.some(t =>
