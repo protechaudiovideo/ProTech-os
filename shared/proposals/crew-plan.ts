@@ -83,17 +83,19 @@ export function summarizeCrew(draft: QuoteContent, totals: QuoteTotals) {
   for (const line of draft.lines) {
     const amount = totals.lines[line.id];
     if (!amount?.included) continue;
+    const sellRate = line.laborRateCents ?? line.changeOrderCrewRateCents ?? draft.laborRateCents;
     if (amount.installMinutes != null && amount.programmingMinutes != null) {
       // The calculator already scaled and validated the source quantity.
       const install = Math.round(amount.installMinutes * UNITS_PER_MINUTE);
       const programming = Math.round(amount.programmingMinutes * UNITS_PER_MINUTE);
       devices += install + programming;
-      grouped += install + (draft.laborRateCents === PROGRAMMING_RATE_CENTS ? programming : 0);
+      if (sellRate === draft.laborRateCents) grouped += install;
+      if (draft.laborRateCents === PROGRAMMING_RATE_CENTS) grouped += programming;
       continue;
     }
     if (wireStock(line) || wiringWork(line)) wiring += amount.laborHundredths;
     else if (line.kind === 'equipment') devices += amount.laborHundredths * UNITS_PER_HUNDREDTH;
-    if (line.kind !== 'labor' && (line.laborRateCents ?? draft.laborRateCents) === draft.laborRateCents)
+    if (line.kind !== 'labor' && sellRate === draft.laborRateCents)
       grouped += amount.laborHundredths * UNITS_PER_HUNDREDTH;
   }
   const deviceHundredths = mulDivRound(devices, 1, UNITS_PER_HUNDREDTH);

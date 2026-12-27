@@ -119,7 +119,7 @@ export function calculateQuote(input: PricingInput, hubContext: readonly QuoteLi
         if (line.taxable) taxableStandaloneLabor += lt.extendedCents;
       }
     } else {
-      const sellRate = line.laborRateCents ?? input.laborRateCents;
+      const sellRate = line.laborRateCents ?? line.changeOrderCrewRateCents ?? input.laborRateCents;
       const costRate = line.laborCostCents ?? input.laborCostCents;
       lt.extendedCents = extendCents(line.quantity, line.priceCents);
       lt.extendedCostCents = extendCents(line.quantity, line.costCents);

@@ -61,7 +61,8 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
   await call('history', { quoteId }, other).expect(403);
   await call('history', { quoteId, accept: true }).expect(400);
   await call('history', { quoteId: 'missing' }).expect(404);
-  expect(await read('pricing_check', { quoteId })).toMatchObject({ checked: true, quoteStatus: 'open' });
+  expect(await read('pricing_check', { quoteId })).toMatchObject({ checked: true, quoteStatus: 'open',
+    newChangeOrder: { rateCents: 15_000, laborUnit: 'elapsed_crew_hour' } });
   expect((await read('history', { quoteId })).publications).toEqual([]);
   const expectedFingerprint = (await session.get('/api/proposals/proposals?quoteId=' + quoteId).expect(200)).body.current.fingerprint;
   const publicationId = (await session.post('/api/proposals/proposals')

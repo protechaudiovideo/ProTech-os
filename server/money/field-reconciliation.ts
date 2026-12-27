@@ -91,8 +91,8 @@ function originalProposal(job: Job, offers: Offer[], valid: boolean, issues: Set
   }
 }
 
-// Field changes are crew-minutes before billing minimums. Office changes are
-// technician-hours. Don't turn a technician-hour, monetary credit, pending
+// Field changes use minutes before minimums. New office changes use elapsed crew time.
+// Only legacy office changes use technician-hours. Don't turn a technician-hour, monetary credit, pending
 // approval or a legacy import into an assumed crew-hour.
 function changesFor(job: Job, rows: Change[], issues: Set<string>) {
   const crew = rows.filter(r => r.verified && !r.unclear && r.minutes != null && r.minutes <= 60000);
@@ -330,16 +330,19 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0, jobId?
           and d.accepted_total_cents is not null and (d.signing_total_cents is null or d.signing_total_cents=d.accepted_total_cents)
           and (o.reviewed_site is null or o.reviewed_site=jsonb_build_object('customerId',j.customer_id,'propertyId',j.property_id))
           and count(*) over (partition by o.id)=1) is true as verified,
-        case when jsonb_typeof(o.field->'minutes')='number' and o.field->>'minutes' ~ '^[0-9]{1,5}$'
+        case when o.field is null and o.labor_unit='elapsed_crew_hour' then t.crew_minutes
+          when jsonb_typeof(o.field->'minutes')='number' and o.field->>'minutes' ~ '^[0-9]{1,5}$'
           and o.field->>'kind' in ('addition','extension') then (o.field->>'minutes')::int end as minutes,
-        case when o.field is null then t.technician_hours end as "technicianHours",
+        case when o.field is null and o.labor_unit is distinct from 'elapsed_crew_hour' then t.technician_hours end as "technicianHours",
         (o.field is null and t.missing or t.credit) as unclear
       from core.change_orders o join core.projects j on j.id=o.job_id
       left join core.client_documents d on d.kind='change_order' and d.change_order_id=o.id
       cross join lateral (
-        select sum(i.hours*i.technicians) filter(where i.kind='labor')::float8 technician_hours,
+        select sum(i.hours*60) filter(where i.kind='labor')::float8 crew_minutes,
+          sum(i.hours*i.technicians) filter(where i.kind='labor')::float8 technician_hours,
           coalesce(bool_or(i.kind='credit'),false) credit,
-          coalesce(bool_or(i.job_id<>o.job_id or (i.kind='labor' and (i.hours is null or i.technicians is null or i.technicians<=0 or i.hours<=0))),true) missing
+          coalesce(bool_or(i.job_id<>o.job_id or (i.kind='labor' and (i.hours is null or i.hours<=0 or
+            (o.labor_unit is distinct from 'elapsed_crew_hour' and (i.technicians is null or i.technicians<=0))))),true) missing
         from core.change_order_items i where i.change_order_id=o.id and i.removed_at is null and i.kind<>'note'
       ) t
       where o.job_id in (${list}) and o.status not in ('declined','courtesy') and o.field->>'kind' is distinct from 'courtesy'

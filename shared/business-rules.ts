@@ -1,3 +1,4 @@
+import { CHANGE_ORDER_CREW_RATE_CENTS } from './field-change';
 import { standardPlanRules } from './proposals/service-plans';
 // The business rules (plan 4.2 and Phase 7, SPN-030): one typed settings store that replaces the rules copied
 // across dozens of Notion pages and bot prompts. Each section is validated with zod and has a default taken
@@ -17,7 +18,9 @@ export const laborRatesSchema = z.object({
   /** Project labor when Alman is on the project (D-40: most projects). */
   withAlmanCents: money,
   withAlmanLabel: text(200),
-  /** Change-order labor, per technician per hour (D-41). */
+  /** Shared with the field calculator. Old stored settings have no crew rate. */
+  changeOrderCrewCents: z.literal(CHANGE_ORDER_CREW_RATE_CENTS).default(CHANGE_ORDER_CREW_RATE_CENTS),
+  /** Service fallback and legacy office orders only. */
   changeOrderPerTechCents: money,
   notes: optText(1000),
 });
@@ -160,7 +163,7 @@ export function isBusinessRuleKey(v: unknown): v is BusinessRuleKey {
 
 /** Plain-language titles for the admin page. */
 export const BUSINESS_RULE_TITLES: Record<BusinessRuleKey, { title: string; description: string }> = {
-  laborRates: { title: 'Labor rates', description: 'Hourly project labor and change-order labor.' },
+  laborRates: { title: 'Labor rates', description: 'Project, change-order and service labor.' },
   paymentTerms: { title: 'Payment terms', description: 'New construction includes prewire. Existing homes use standard terms regardless of size. Signed terms stay in effect.' },
   shipTo: { title: 'Ship-to', description: 'Where orders are delivered.' },
   poNaming: { title: 'PO naming', description: 'What goes in the PO name field.' },
@@ -182,8 +185,9 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     standardLabel: 'Mike and Jules',
     withAlmanCents: 29_500,
     withAlmanLabel: 'With Alman on the project (most projects)',
+    changeOrderCrewCents: CHANGE_ORDER_CREW_RATE_CENTS,
     changeOrderPerTechCents: 12_500,
-    notes: 'Change-order labor is billed per technician per hour (D-41).',
+    notes: 'New change orders use elapsed crew time once, regardless of crew size.',
   },
   paymentTerms: {
     standard: {

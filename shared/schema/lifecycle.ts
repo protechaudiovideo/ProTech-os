@@ -100,7 +100,9 @@ export const changeOrders = core.table(
     field: jsonb('field').$type<FieldChangeInput>(),
     reviewedSite: jsonb('reviewed_site').$type<{ customerId:string; propertyId:string|null }>(),
     fieldCosts: jsonb('field_costs').$type<Array<{ productId: string; quantity: number; unitCostCents: number | null }>>(),
-    /** Office technician-hour or field crew-hour rate at lock, in cents. */
+    /** Pre-policy rows have no unit. They are technician hours in the office and crew hours in the field. */
+    laborUnit: text('labor_unit').$type<'elapsed_crew_hour' | 'technician_hour'>(),
+    /** Rate locked at creation for new orders, at submission for legacy office work. */
     laborRateCents: integer('labor_rate_cents'),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
@@ -124,7 +126,7 @@ export const changeOrderItems = core.table(
     quantity: numeric('quantity', { precision: 12, scale: 2, mode: 'number' }).notNull().default(1),
     /** Equipment price each (cents); null until someone prices it. */
     unitPriceCents: integer('unit_price_cents'),
-    /** Labor: technicians × hours at the change-order rate. */
+    /** Crew time is elapsed. Headcount multiplies hours only on legacy office orders. */
     technicians: integer('technicians'),
     hours: numeric('hours', { precision: 8, scale: 2, mode: 'number' }),
     /** Credits: the amount (cents, positive) and the recorded promise behind it. */

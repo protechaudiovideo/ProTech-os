@@ -252,6 +252,8 @@ export const quoteLineSchema = z.object({
   optionGroup: text(LIMITS.group).default(''),
   laborType: text(LIMITS.group).default(''),
   laborRateCents: centsSchema.nullable().default(null),
+  /** Added equipment keeps the change rate and exact device minutes without overriding contract labor. */
+  changeOrderCrewRateCents: centsSchema.optional(),
   laborCostCents: centsSchema.nullable().default(null),
   imageUrl: imageUrlSchema.default(''),
   manufacturer: text(LIMITS.name).default(''),

@@ -294,7 +294,7 @@ describe('SPN-030..034 business rules', () => {
   it('defaults come from the decisions; admins edit with an audit entry; others cannot; field roles see scope sections only', async () => {
     const { ben, mike, jules, tech, admin } = await people();
     const rules = await getBusinessRules(db);
-    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderPerTechCents: 12_500 });
+    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderCrewCents: 15_000, changeOrderPerTechCents: 12_500 });
     expect(rules.paymentTerms.standard.milestones.map((m) => m.percent)).toEqual([50, 40, 10]);
     expect(rules.paymentTerms.wholeHome.milestones.map((m) => m.percent)).toEqual([30, 30, 30, 10]);
     expect(rules.shipTo.primary).toMatchObject({ name: 'NextFab', line1: '1800 N American St', city: 'Philadelphia' });

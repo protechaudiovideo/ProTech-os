@@ -78,10 +78,10 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await expect(dialog.getByRole('button', { name: 'Review price' })).toBeDisabled();
   await dialog.locator('#field-schedule').fill('During today’s visit');
   await dialog.getByRole('button', { name: 'Review price' }).click();
-  await expect(dialog).toContainText('$1,199.00');
+  await expect(dialog).toContainText('$999.00');
   await fits(page);
   await dialog.getByRole('button', { name: 'Create change order' }).click();
-  await expect(page.getByTestId('total-change-order-1')).toContainText('$1,199.00');
+  await expect(page.getByTestId('total-change-order-1')).toContainText('$999.00');
   await expect(page.getByTestId('button-extend-change-order-1')).toHaveCount(0);
 
   // Copy only. A separate, unauthenticated browser signs without sending mail or paying.
@@ -90,13 +90,13 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   try {
     if (isMobile) await client.setViewportSize({ width: 320, height: 700 });
     await client.goto(link);
-    await expect(client.getByTestId('text-co-total')).toContainText('$1,199.00');
+    await expect(client.getByTestId('text-co-total')).toContainText('$999.00');
     const scope = client.getByTestId('card-co-lines');
     await expect(scope).toContainText('Install amplifier for the patio speakers');
     await expect(scope).toContainText('During today’s visit');
     await expect(scope).toContainText('Sonos Amp');
     await expect(client.getByTestId('card-co-contract')).toHaveCount(0);
-    await expect(scope).not.toContainText(/\$699|\$500|\$250|105 min|2 hours/i);
+    await expect(scope).not.toContainText(/\$699|\$300|\$150|105 min|2 hours/i);
     await fits(client);
     await client.getByTestId('input-signer-name').fill('Taylor Reed');
     await client.getByTestId('button-add-signature').click();
@@ -125,17 +125,17 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await dialog.locator('#field-reason').fill('Office courtesy discount');
   await dialog.getByRole('button', { name: 'Review price' }).click();
   await expect(dialog).not.toContainText('Office courtesy discount');
-  await expect(dialog.getByTestId('field-fixed-price')).toHaveText('$225.00');
+  await expect(dialog.getByTestId('field-fixed-price')).toHaveText('$125.00');
   await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
   await expect(page.getByTestId('status-change-order-2')).toHaveText('Ready for Ben');
   await expect(page.getByTestId('button-send-client-change-order-2')).toHaveCount(0);
   await approve(browser, page, 2);
-  await expect(page.getByTestId('total-change-order-2')).toContainText('$225.00');
+  await expect(page.getByTestId('total-change-order-2')).toContainText('$125.00');
   const extraLink = await copyLink(page, 2);
   const reviewer = await browser.newPage({ viewport: page.viewportSize(), isMobile, hasTouch: isMobile });
   try {
     await reviewer.goto(extraLink);
-    await expect(reviewer.getByTestId('text-co-total')).toContainText('$225.00');
+    await expect(reviewer.getByTestId('text-co-total')).toContainText('$125.00');
     await expect(reviewer.locator('body')).not.toContainText('Office courtesy discount');
     await reviewer.getByTestId('button-decline-co').click();
     await reviewer.getByTestId('input-decline-reason').fill('Leave the original wiring');
@@ -158,7 +158,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await expect(page.getByTestId('card-change-order-2')).toContainText('A newer revision is on this job');
   await expect(page.getByTestId('button-send-client-change-order-3')).toHaveCount(0);
   await expect(page.getByTestId('client-status-change-order-1')).toContainText('Accepted by Taylor Reed');
-  await expect(page.getByTestId('total-change-order-1')).toContainText('$1,199.00');
+  await expect(page.getByTestId('total-change-order-1')).toContainText('$999.00');
 });
 
 test('a courtesy needs a decision, stays private and cannot be sent or billed', async ({ page, browser }) => {

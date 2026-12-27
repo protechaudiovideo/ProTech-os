@@ -107,9 +107,9 @@ function ProjectLine({ item }: { item: Project }) {
         <p>Programming · {hours(item.quotedProgrammingHours)} quoted · {hours(item.programmingHours)} logged</p>
         <p>On site · {hours(item.onSiteHours)} elapsed</p>
         <p>Total labor · {hours(item.personHours)} across all staff · {hours(item.remoteHours)} remote</p>
-        {item.signedTechnicianHours != null && <p>Office changes · {hours(item.signedTechnicianHours)} across all staff</p>}
+        {item.signedTechnicianHours != null && <p>Legacy changes · {hours(item.signedTechnicianHours)} across all staff</p>}
         {(item.signedFieldHours != null || item.signedTechnicianHours == null) && (
-          <p>Field changes · {hours(item.signedFieldHours ?? item.approvedChangeHours)} crew time</p>
+          <p>Change orders · {hours(item.signedFieldHours ?? item.approvedChangeHours)} crew time</p>
         )}
         <p>Additions · {hours(item.additionHours)} across all staff</p>
         <a className="justify-self-start text-primary hover:underline" href={'/projects/' + encodeURIComponent(item.jobId)}>View project</a>

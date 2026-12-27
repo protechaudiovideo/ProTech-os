@@ -34,10 +34,10 @@ registerTool({
     jobId: z.string().uuid().describe('The CRM job (project) id'),
     description: z.string().min(1).max(500).describe('What changed, e.g. "Add 2 in-ceiling speakers in the den"'),
     review: changeReviewSchema.optional(),
-    kind: z.enum(['scope', 'equipment', 'labor', 'note']).optional().describe('scope (default), equipment, labor (give technicians and hours) or note'),
+    kind: z.enum(['scope', 'equipment', 'labor', 'note']).optional().describe('scope (default), equipment, labor (give elapsed crew hours once on new orders, headcount optional) or note'),
     quantity: z.number().positive().max(10_000).optional(),
     technicians: z.number().int().min(1).max(20).optional(),
-    hours: z.number().positive().max(500).optional(),
+    hours: z.number().positive().max(500).optional().describe('Elapsed hours once for crew pricing. Use hours per technician only on a legacy technician_hour draft.'),
     note: z.string().max(2000).optional().describe('Where it came from, e.g. "Call with client 12/3"'),
     sourceRef: z.string().max(200).optional().describe('An id for the source (call or message id): the same id is added only once'),
   },
@@ -129,7 +129,7 @@ registerTool({
 
 registerTool({
   name: 'change_order_list', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. Labor lines label laborUnit. Use elapsed_crew_hour once for a field change and technician_hour for the office calculation. These are calculation units only. Check signed scope and resolve conflicts before quoting. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
+  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. Labor lines label laborUnit. Use elapsed_crew_hour once regardless of headcount for new office and field work. Only older office changes use technician_hour. These are calculation units only. Check signed scope and resolve conflicts before quoting. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
   input: {
     jobId: z.string().uuid(), changeOrderId: z.string().uuid().optional(), lineId: z.string().uuid().optional(),
     fixedPrice: z.boolean().optional().describe('True for field changes only, false for ordinary office change orders.'),
@@ -157,12 +157,12 @@ registerTool({
       ? await deliveryStates(db, 'change_order', result.changeOrders.map(order => order.id), job.id) : null;
     return {
       jobId: job.id, jobName: job.name, ...result,
-      changeOrders: result.changeOrders.map(({ id, seq, status, readyAt, decidedAt, sentAt, lines, fixedPrice, courtesy, clientSigned, clientDeclined, scopeAccepted, sourceItemId, revisedById }) => ({
+      changeOrders: result.changeOrders.map(({ id, seq, status, readyAt, decidedAt, sentAt, lines, laborUnit, fixedPrice, courtesy, clientSigned, clientDeclined, scopeAccepted, sourceItemId, revisedById }) => ({
         ...(delivery && { delivery: delivery.get(id) }),
         id, number: seq, status, readyAt, decidedAt, sentAt, fixedPrice, courtesy, clientSigned, clientDeclined, scopeAccepted, sourceItemId, revisedById,
         lines: lines.map(({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete }) =>
           ({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete,
-            ...(kind === 'labor' && { laborUnit: fixedPrice ? 'elapsed_crew_hour' : 'technician_hour' }),
+            ...(kind === 'labor' && { laborUnit }),
           })),
       })),
     };
@@ -217,7 +217,7 @@ registerTool({
 registerTool({
   permitted: canPreviewField,
   name: 'change_order_field_preview', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Preview fixed field labor for a manager. Enter estimated elapsed crew minutes once, regardless of headcount. Returns laborUnit elapsed_crew_hour. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
+  description: 'Preview fixed field labor for a manager. New office changes share the crew rate but use entered hours without field rounding. Enter estimated elapsed crew minutes once, regardless of headcount. Returns laborUnit elapsed_crew_hour. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
   input: { minutes: z.number().int().min(0).max(60000), separateTrip: z.boolean() },
   async handler(args, { principal }) {
     if (!canPreviewField(principal)) throw forbidden();
