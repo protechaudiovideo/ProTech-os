@@ -87,7 +87,10 @@ test("manager active shift offers only remote activity and remote self requests"
 
 test("project_manager retains all location choices for clock-in, activity and requests", async ({ page }) => {
   await mockDashboard(page, "project_manager");
+  await expect(page.getByTestId("button-clock-in")).toHaveAccessibleName("Start Drive");
+  await page.getByTestId("other-start").click();
   await expectLocations(page, "button-location", false);
+  await page.getByTestId("button-location-on-site").click();
   await expect(page.getByTestId("button-clock-in")).toBeDisabled();
   await page.getByTestId("button-time-change-menu").click();
   await page.getByTestId("menu-item-late-clock-in").click();

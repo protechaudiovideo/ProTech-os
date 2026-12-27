@@ -473,7 +473,7 @@ describe('Timeclock module', () => {
     expect((await tech.put('/api/timeclock/settings/reminder-times').send({ clockInReminderTime: '07:00' })).status).toBe(403);
   });
 
-  it('reminders: daily, follow-up with in-app snooze / day off by signed POST, drive alert (TCK-150..155, A-TCK-18)', async () => {
+  it('reminders: no fixed sends, existing in-app snooze / day off by signed POST, drive alert (TCK-150..155, A-TCK-18)', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     await createUser({ email: 'tech@example.com', role: 'technician', name: 'Terry Tech' });
     const admin = await loggedIn('admin@example.com');
@@ -481,26 +481,18 @@ describe('Timeclock module', () => {
     const techWorker = await worker('tech@example.com');
     await db.update(workers).set({ followUpReminders: true }).where(eq(workers.id, techWorker.id));
 
-    // Monday 2026-12-07 09:00 Eastern = 14:00 UTC: the daily reminder, once.
-    await runReminderTick(new Date('2026-12-07T14:00:30Z'));
-    await runReminderTick(new Date('2026-12-07T14:01:30Z'));
-    const daily = (await notesFor('tech@example.com')).filter((n) => n.kind === 'daily-clock-in-reminder');
-    expect(daily).toHaveLength(1);
-    expect(daily[0]!.title).toBe("Good morning! It's 9:00 AM — please remember to clock in for the day.");
-    // Saturday: nothing.
+    // No confirmed arrival. Neither the old company time nor a subsequent tick sends anything.
+    for (const time of ['14:00', '14:01', '14:05']) {
+      await runReminderTick(new Date(`2026-12-07T${time}:30Z`));
+    }
+    expect(await notesFor('tech@example.com')).toHaveLength(0);
+    expect(await notesFor('admin@example.com')).toHaveLength(0);
     expect(await runReminderTick(new Date('2026-12-05T14:00:30Z'))).toEqual([]);
 
-    // 09:05: the follow-up goes to the technician and the managers, with the reminder page link.
-    await runReminderTick(new Date('2026-12-07T14:05:10Z'));
-    const follow = (await notesFor('tech@example.com')).find((n) => n.kind === 'follow-up-clock-in')!;
-    expect(follow.title).toMatch(/^Reminder: Terry Tech has still not clocked in as of \d+:\d\d [AP]M\. Please clock in or contact your manager\.$/);
-    expect(follow.url).toMatch(/^\/timeclock\/reminder\?kind=clock-in&userId=/);
-    expect((await notesFor('admin@example.com')).some((n) => n.kind === 'follow-up-clock-in')).toBe(true);
-
     const tech = await loggedIn('tech@example.com');
-    const params = new URL(`http://x${follow.url}`).searchParams;
+    const snooze = await reminderActionToken('snooze-clock-in', techWorker.id);
     // A token for one action does not work for another, and a bad token is refused.
-    expect((await tech.post('/api/timeclock/reminder-actions/day-off').send({ userId: techWorker.id, token: params.get('snooze') })).status).toBe(403);
+    expect((await tech.post('/api/timeclock/reminder-actions/day-off').send({ userId: techWorker.id, token: snooze })).status).toBe(403);
     expect((await tech.post('/api/timeclock/reminder-actions/snooze-clock-in').send({ userId: techWorker.id, token: 'x'.repeat(40) })).status).toBe(403);
     // Tokens made today stop working tomorrow (end of the Eastern day).
     const yesterday = await reminderActionToken('snooze-clock-in', techWorker.id, new Date(Date.now() - 2 * 86_400_000));

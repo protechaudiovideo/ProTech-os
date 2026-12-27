@@ -2,11 +2,17 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock } from "lucide-react";
+import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, Plus } from "lucide-react";
 import { format, parseISO, isSameDay, addDays, addWeeks, startOfWeek } from "date-fns";
 import { useState } from "react";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import type { User } from "@shared/schema/timeclock";
+import type { DispatchPlan, DispatchStop } from "@shared/timeclock/dispatch";
+import { PageHeader } from "@/components/page-chrome";
+import { EditIcon } from "@/components/ds/edit-icon";
+import { arrivalLabel, DispatchEditor } from "./dispatch-editor";
+import { apiRequest } from "../lib/queryClient";
 import { Segmented } from "@/components/ds/segmented";
 
 interface CalendarEvent {
@@ -25,19 +31,22 @@ type ViewMode = "weekly" | "daily";
 // Leave is a date on the Eastern payroll calendar, not an instant in the viewer's time zone.
 const easternToday = () => parseISO(getPayrollDateKey(new Date()));
 
-export function CalendarWeekView({ googleConnected }: { googleConnected: boolean }) {
+export function CalendarWeekView({ user, googleConnected }: { user: User; googleConnected: boolean }) {
+  const team = user.role === "admin";
+  const [editor, setEditor] = useState<{ day: string; stop?: DispatchStop }>();
   const [viewMode, setViewMode] = useState<ViewMode>("weekly");
   const [selectedDay, setSelectedDay] = useState(easternToday);
   const calendarWeekStart = startOfWeek(selectedDay, { weekStartsOn: 0 });
 
   const google = useQuery<CalendarEvent[]>({
     queryKey: ["/api/calendar/events", calendarWeekStart.toISOString()],
-    enabled: googleConnected,
+    enabled: team && googleConnected,
     staleTime: 0,
     gcTime: 0,
   });
 
   const leave = useQuery<CalendarEvent[]>({
+    enabled: team,
     queryKey: ["/api/calendar/leave", format(calendarWeekStart, "yyyy-MM-dd")],
     staleTime: 0,
     gcTime: 0,
@@ -45,14 +54,24 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
     refetchInterval: 60_000,
   });
 
-  // Show absences first, including on busy days with a limited number of visible events.
-  const events = [...(leave.data ?? []), ...(googleConnected ? google.data ?? [] : [])];
+  const from = format(calendarWeekStart, "yyyy-MM-dd");
+  const to = format(addDays(calendarWeekStart, 6), "yyyy-MM-dd");
+  const plan = useQuery<DispatchPlan>({
+    queryKey: ["/api/dispatch", user.id, team, from, to],
+    queryFn: async () => (await apiRequest("GET", `/api/dispatch?from=${from}&to=${to}&mine=${!team}`)).json(),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: 30_000,
+  });
+  const events = [...(team ? leave.data ?? [] : []), ...(team && googleConnected ? google.data ?? [] : [])];
+  const stopsFor = (day: Date) => (plan.data?.stops ?? []).filter(stop => stop.date === format(day, "yyyy-MM-dd"));
   const handleDayClick = (day: Date) => {
     setSelectedDay(day);
     setViewMode("daily");
   };
 
-  if (leave.isLoading && !google.data) {
+  if (team && leave.isLoading && !google.data) {
     return <Skeleton className="h-40" />;
   }
 
@@ -66,14 +85,26 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
   };
 
   const today = easternToday();
+  const selectedStops = stopsFor(selectedDay);
+  const selectedEvents = getEventsForDay(selectedDay);
 
   return (
+    <>
+    <PageHeader className="mb-0" title="Calendar" description="Planned arrivals in Eastern time" actions={team && (
+      <Button size="sm" data-testid="add-stop" onClick={() => setEditor({ day: format(selectedDay < today ? today : selectedDay, "yyyy-MM-dd") })}>
+        <Plus />Add stop
+      </Button>
+    )} />
+    {team && editor && <DispatchEditor {...editor} close={() => setEditor(undefined)} saved={stop => {
+      setEditor(undefined);
+      handleDayClick(parseISO(stop.date));
+    }} />}
     <Card className="p-3 md:p-6" data-testid="card-calendar">
       {/* D-48 clean-up: one row with the title and a small Week / Day segmented control, one slim row to move. */}
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5">
           <Calendar className="h-4 w-4 shrink-0 text-brand" />
-          <h2 className="truncate text-[15px] font-semibold leading-5">{googleConnected ? "Team schedule" : "Team leave"}</h2>
+          <h2 className="truncate text-[15px] font-semibold leading-5">{team ? "Crew plan" : "My stops"}</h2>
         </div>
         <Segmented<ViewMode>
           aria-label="Calendar view"
@@ -89,12 +120,14 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
         />
       </div>
 
-      {(leave.isError || (googleConnected && google.isError)) && (
+      {(plan.isError || (team && leave.isError) || (googleConnected && google.isError)) && (
         <p role="alert" className="mb-2 text-sm text-destructive" data-testid="card-calendar-error">
-          {leave.isError && "Couldn’t load team leave. "}
+          {plan.isError && (plan.data ? "Stops may be out of date. " : "Couldn’t load stops. ")}
+          {team && leave.isError && "Couldn’t load team leave. "}
           {googleConnected && google.isError && "Couldn’t load Google Calendar events. "}
           <Button type="button" variant="link" size="inline" onClick={() => {
-            if (leave.isError) void leave.refetch();
+            if (team && leave.isError) void leave.refetch();
+            if (plan.isError) void plan.refetch();
             if (googleConnected && google.isError) void google.refetch();
           }}>Try again</Button>
         </p>
@@ -129,6 +162,7 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
         )}
       </div>
 
+      {plan.isLoading && <p role="status" className="mb-2 text-small text-ink-muted">Loading stops…</p>}
       {googleConnected && google.isLoading && (
         <p role="status" className="mb-2 text-sm text-muted-foreground">Loading Google Calendar…</p>
       )}
@@ -138,44 +172,49 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
           <div className="hidden md:grid grid-cols-7 gap-2">
             {days.map((day) => {
               const dayEvents = getEventsForDay(day);
+              const stops = stopsFor(day);
               const isToday = isSameDay(day, today);
               const isSelected = isSameDay(day, selectedDay);
-              
+
               return (
-                <div 
-                  key={day.toISOString()} 
-                  className={`min-h-24 p-2 rounded-md border cursor-pointer transition-colors hover-elevate ${
+                <div key={day.toISOString()}
+                  className={`grid min-h-24 min-w-0 rounded-md border transition-colors hover-elevate ${
                     isToday ? 'bg-primary/5 border-primary/20' : 
                     isSelected ? 'bg-accent/50 border-accent' : 
                     'bg-muted/30 border-transparent'
-                  }`}
-                  onClick={() => handleDayClick(day)}
-                  data-testid={`calendar-day-${format(day, 'yyyy-MM-dd')}`}
-                >
-                  <div className="text-xs font-medium text-muted-foreground mb-1">
-                    {format(day, 'EEE')}
-                  </div>
-                  <div className={`text-sm font-semibold mb-2 ${isToday ? 'text-primary' : ''}`}>
-                    {format(day, 'd')}
-                  </div>
-                  
-                  <div className="space-y-1">
-                    {dayEvents.slice(0, 3).map((event) => (
-                      <div 
-                        key={event.id}
-                        className={event.id.startsWith("leave-") ? "text-xs p-1 rounded bg-brand-soft text-brand [overflow-wrap:anywhere]" : "text-xs p-1 rounded bg-accent/50 truncate"}
-                        title={event.title}
-                        data-testid={`calendar-event-${event.id}`}
-                      >
-                        <span className="font-medium">{event.title}</span>
+                  }`}>
+                  <Button surface="line" className="flex flex-col items-start"
+                    onClick={() => handleDayClick(day)}
+                    data-testid={`calendar-day-${format(day, 'yyyy-MM-dd')}`}
+                  >
+                    <div className="w-full p-2">
+                      <div className="text-xs font-medium text-muted-foreground mb-1">
+                        {format(day, 'EEE')}
                       </div>
-                    ))}
-                    {dayEvents.length > 3 && (
-                      <div className="text-xs text-muted-foreground">
-                        +{dayEvents.length - 3} more
+                      <div className={`text-sm font-semibold mb-2 ${isToday ? 'text-primary' : ''}`}>
+                        {format(day, 'd')}
                       </div>
-                    )}
-                  </div>
+
+                      <div className="w-full space-y-1">
+                        <StopSummary stops={stops} team={team} />
+                        {dayEvents.slice(0, 3).map((event) => (
+                          <div
+                            key={event.id}
+                            className={event.id.startsWith("leave-") ? "text-xs p-1 rounded bg-brand-soft text-brand [overflow-wrap:anywhere]" : "text-xs p-1 rounded bg-accent/50 truncate"}
+                            title={event.title}
+                            data-testid={`calendar-event-${event.id}`}
+                          >
+                            <span className="font-medium">{event.title}</span>
+                          </div>
+                        ))}
+                        {dayEvents.length > 3 && (
+                          <div className="text-xs text-muted-foreground">
+                            +{dayEvents.length - 3} more
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </Button>
                 </div>
               );
             })}
@@ -184,62 +223,114 @@ export function CalendarWeekView({ googleConnected }: { googleConnected: boolean
           <div className="md:hidden -mx-3 -mb-3 overflow-hidden border-t border-line">
             {days.map((day) => {
               const dayEvents = getEventsForDay(day);
+              const stops = stopsFor(day);
               const isToday = isSameDay(day, today);
-              
+
               return (
-                <div 
-                  key={day.toISOString()} 
-                  className={`flex cursor-pointer items-center gap-3 overflow-hidden border-b border-line px-3 py-2 transition-colors last:border-b-0 hover:bg-surface-sunk ${
+                <div key={day.toISOString()}
+                  className={`overflow-hidden border-b border-line transition-colors last:border-b-0 hover:bg-surface-sunk ${
                     isToday ? 'bg-brand-soft/60' : ''
-                  }`}
-                  onClick={() => handleDayClick(day)}
-                  data-testid={`calendar-day-mobile-${format(day, 'yyyy-MM-dd')}`}
-                >
-                  <div className={`w-9 flex-shrink-0 text-center ${isToday ? 'text-brand' : 'text-ink'}`}>
-                    <div className="text-[11px] font-medium leading-4 text-ink-muted">
-                      {format(day, 'EEE')}
-                    </div>
-                    <div className="text-[17px] font-semibold leading-[22px]">
-                      {format(day, 'd')}
-                    </div>
-                  </div>
-                  <div className="min-w-0 flex-1 overflow-hidden">
-                    {dayEvents.length > 0 ? (
-                      <div className="space-y-0.5">
-                        {dayEvents.slice(0, 2).map((event) => (
-                          <div key={event.id} className="truncate text-[14px] leading-5">
-                            {!event.allDay && (
-                              <span className="mr-1 text-[12px] tabular-nums text-ink-muted">
-                                {format(parseISO(event.start), 'h:mma')}
-                              </span>
-                            )}
-                            <span className="font-medium text-ink">{event.title}</span>
-                          </div>
-                        ))}
-                        {dayEvents.length > 2 && (
-                          <div className="text-[12px] text-ink-muted">
-                            +{dayEvents.length - 2} more
-                          </div>
-                        )}
+                  }`}>
+                  <Button surface="detail-row" className="gap-3"
+                    onClick={() => handleDayClick(day)}
+                    data-testid={`calendar-day-mobile-${format(day, 'yyyy-MM-dd')}`}
+                  >
+                    <div className={`w-9 flex-shrink-0 text-center ${isToday ? 'text-brand' : 'text-ink'}`}>
+                      <div className="text-[11px] font-medium leading-4 text-ink-muted">
+                        {format(day, 'EEE')}
                       </div>
-                    ) : (
-                      <span className="text-[13px] text-ink-muted">No events</span>
-                    )}
-                  </div>
-                  <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" />
+                      <div className="text-[17px] font-semibold leading-[22px]">
+                        {format(day, 'd')}
+                      </div>
+                    </div>
+                    <div className="min-w-0 flex-1 overflow-hidden">
+                      <StopSummary stops={stops} team={team} />
+                      {dayEvents.length > 0 ? (
+                        <div className="space-y-0.5">
+                          {dayEvents.slice(0, 2).map((event) => (
+                            <div key={event.id} className="truncate text-[14px] leading-5">
+                              {!event.allDay && (
+                                <span className="mr-1 text-[12px] tabular-nums text-ink-muted">
+                                  {format(parseISO(event.start), 'h:mma')}
+                                </span>
+                              )}
+                              <span className="font-medium text-ink">{event.title}</span>
+                            </div>
+                          ))}
+                          {dayEvents.length > 2 && (
+                            <div className="text-[12px] text-ink-muted">
+                              +{dayEvents.length - 2} more
+                            </div>
+                          )}
+                        </div>
+                      ) : !stops.length && (
+                        <span className="text-[13px] text-ink-muted">{plan.isLoading ? "" : plan.isError ? "Stops unavailable" : team ? "No events" : "No stops"}</span>
+                      )}
+                    </div>
+                    <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" />
+                  </Button>
                 </div>
               );
             })}
           </div>
         </>
       ) : (
-        <DailyView day={selectedDay} events={getEventsForDay(selectedDay)} />
+        <>
+          <div className="divide-y divide-line">
+            {selectedStops.map(stop => (
+              <div key={stop.id} className="flex items-center gap-2 py-2" data-testid="daily-stop">
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <p className="text-row font-semibold">{team && stop.workerName + " · "}{stop.projectName}</p>
+                  <p className="text-small">
+                    {stop.status === "cancelled" ? <span className="text-warn">Cancelled · </span> : "Arrive by "}
+                    <span className="tabular-nums">{arrivalLabel(stop.arrival)} ET</span>
+                  </p>
+                  <p className="text-small text-ink-muted">
+                    {{ben: "Ben", mike: "Mike", admin: "Admin"}[stop.changedBy]}
+                    {" · " + {sms: "Text", slack: "Slack", call: "Call", email: "Email", manual: "Timeclock"}[stop.source]}
+                    {" · " + new Date(stop.issuedAt).toLocaleString("en-US", {
+                      month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York",
+                    }) + " ET"}
+                  </p>
+                </div>
+                {team && stop.date >= getPayrollDateKey(new Date()) && (
+                  <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Edit stop for ${stop.workerName} at ${stop.projectName}`}
+                    onClick={() => setEditor({day: stop.date, stop})} data-testid="edit-stop"><EditIcon /></Button>
+                )}
+              </div>
+            ))}
+          </div>
+          {(selectedEvents.length > 0 || (!selectedStops.length && plan.isSuccess && !(team && leave.isError) && !(googleConnected && google.isError))) && (
+            <DailyView events={selectedEvents} />
+          )}
+        </>
       )}
     </Card>
+    </>
   );
 }
 
-function DailyView({ day, events }: { day: Date; events: CalendarEvent[] }) {
+function StopSummary({stops, team}: {stops: DispatchStop[]; team: boolean}) {
+  if (!stops.length) return null;
+  // Keep crew plans separate from leave and synced events. Open the day for the source and latest change.
+  return (
+    <div className="text-small text-brand-ink md:space-y-1">
+      {stops.slice(0, 2).map(stop => (
+        <div key={stop.id} className="truncate" data-testid="planned-stop">
+          <span className={stop.status === "cancelled" ? "text-warn" : "font-medium tabular-nums"}>
+            {stop.status === "cancelled" && <span className="md:max-xl:block">Cancelled </span>}
+            {arrivalLabel(stop.arrival)}
+          </span>
+          {team && <span className="md:block md:truncate"> {stop.workerName}</span>}
+          <span className="md:block md:truncate md:text-ink">{team && <span className="md:hidden"> · </span>} {stop.projectName}</span>
+        </div>
+      ))}
+      {stops.length > 2 && <span>+{stops.length - 2} more stops</span>}
+    </div>
+  );
+}
+
+function DailyView({ events }: { events: CalendarEvent[] }) {
   return (
     <div className="overflow-hidden rounded-lg border border-line" data-testid="calendar-daily-view">
       {events.length === 0 ? (

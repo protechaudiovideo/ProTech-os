@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery } from "@tanstack/react-query";
-import { MapPin, Loader2, CalendarPlus } from "lucide-react";
+import { MapPin, Loader2, CalendarPlus, Car, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,17 +27,19 @@ const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
 export function ClockInForm({ projects, onClockIn, isLoading, footerAction, userRole, onOpenLeave }: ClockInFormProps) {
   const remoteOnly = userRole === "manager";
+  const fieldCrew = userRole === "technician" || userRole === "project_manager";
+  const [expanded, setExpanded] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
   const [gpsCoords, setGpsCoords] = useState<{ latitude: number; longitude: number } | null>(null);
-  const [gpsError, setGpsError] = useState<string | null>(null);
+  const [, setGpsError] = useState<string | null>(null);
   const [resolvedAddress, setResolvedAddress] = useState<string | null>(null);
   const [addressLoading, setAddressLoading] = useState(false);
 
   const form = useForm<ClockInInput>({
     resolver: zodResolver(clockInSchema),
     defaultValues: {
-      locationType: remoteOnly ? "remote" : undefined,
+      locationType: remoteOnly ? "remote" : fieldCrew ? "drive" : undefined,
       projectId: undefined,
       notes: "",
     },
@@ -51,6 +53,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
   }, [remoteOnly, form]);
 
   const selectedType = form.watch("locationType");
+  const quickDrive = fieldCrew && selectedType === "drive";
   const isJobType = !remoteOnly && (selectedType === "on-site" || selectedType === "service-call" || selectedType === "consultation");
   // Company setting (default on, MNY-054): job clock-ins need a project so hours count toward the job's labor.
   const { data: projectSetting } = useQuery<{ requireProject: boolean }>({ queryKey: ["/api/settings/require-project"] });
@@ -100,78 +103,72 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
     onClockIn(payload);
   };
 
-  const getGpsStatusDisplay = () => {
-    switch (gpsStatus) {
-      case "loading":
-        return (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            <span>Getting location...</span>
-          </div>
-        );
-      case "success":
-        return (
-          <div className="flex items-start gap-2 text-sm text-green-600 dark:text-green-500 max-w-full">
-            <MapPin className="h-4 w-4 shrink-0 mt-0.5" />
-            {addressLoading ? (
-              <span>Getting address...</span>
-            ) : resolvedAddress ? (
-              <span className="break-words" title={resolvedAddress}>{resolvedAddress}</span>
-            ) : (
-              <span>Location captured</span>
-            )}
-          </div>
-        );
-      case "denied":
-        return (
-          <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
-            <MapPin className="h-4 w-4" />
-            <span>Location access denied</span>
-            <Button 
-              type="button" 
-              variant="ghost" 
-              size="sm"
-              onClick={requestGpsLocation}
-              inset="compact"
-            >
-              Retry
-            </Button>
-          </div>
-        );
-      case "error":
-        return (
-          <div className="flex items-center gap-2 text-sm text-amber-600 dark:text-amber-500">
-            <MapPin className="h-4 w-4" />
-            <span>{gpsError}</span>
-            <Button 
-              type="button" 
-              variant="ghost" 
-              size="sm"
-              onClick={requestGpsLocation}
-              inset="compact"
-            >
-              Retry
-            </Button>
-          </div>
-        );
-      default:
-        return null;
-    }
-  };
+  const submit = (
+    <div className="space-y-1.5">
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full"
+        disabled={isLoading || (!remoteOnly && !selectedType) || needsSelection}
+        data-testid="button-clock-in"
+      >
+        {isLoading ? "Clocking In…" : !remoteOnly && !selectedType ? "Choose a location to clock in" : needsSelection ? "Choose a project to clock in" : quickDrive ? <><Car aria-hidden />Start Drive</> : "Clock In"}
+      </Button>
 
-  // D-47 clean-up: one flat surface (no card-in-card), small section labels, the location buttons, the
-  // job list, a notes row, one Clock In button, the GPS note in small muted text, then PTO / Sick and Time Change.
+      {gpsStatus === "success" && gpsCoords && (
+        <p className="flex max-w-full items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
+          <MapPin className="mt-px h-3 w-3 shrink-0 text-ok" />
+          {addressLoading ? (
+            "Looking up address..."
+          ) : resolvedAddress ? (
+            <span className="min-w-0 break-words" title={resolvedAddress}>
+              {resolvedAddress}
+            </span>
+          ) : (
+            "Location captured"
+          )}
+        </p>
+      )}
+      {(gpsStatus === "denied" || gpsStatus === "error") && (
+        <p className="flex items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
+          <MapPin className="mt-px h-3 w-3 shrink-0 text-warn" />
+          GPS unavailable · You can still clock in
+        </p>
+      )}
+      {gpsStatus === "loading" && (
+        <p className="flex items-center justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
+          <Loader2 className="h-3 w-3 animate-spin" />
+          Waiting for GPS location...
+        </p>
+      )}
+    </div>
+  );
+
   return (
     <div className="rounded-xl border border-line bg-surface p-4 shadow-card" data-testid="card-clock-in">
         <Form {...form}>
           <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-3 [@media(max-height:680px)]:space-y-2">
-            <FormField
+            {quickDrive && submit}
+            {quickDrive && (
+              <Button
+                type="button"
+                variant="outline"
+                className="w-full"
+                data-testid="other-start"
+                aria-expanded={expanded}
+                onClick={() => setExpanded(open => !open)}
+              >
+                Start somewhere else
+                <ChevronDown aria-hidden className={expanded ? "rotate-180" : ""} />
+              </Button>
+            )}
+            {(!quickDrive || expanded) && <FormField
               control={form.control}
               name="locationType"
               render={({ field }) => (
                 <FormItem className="gap-y-0">
                   <FormLabel className="mb-1.5 block text-[12px] font-medium leading-4 text-ink-muted">
-                    Location Type <span className="text-destructive">*</span>
+                    {fieldCrew ? "Starting activity" : "Location Type"} <span className="text-destructive">*</span>
                   </FormLabel>
                   <LocationChoices label="Location type">
                     {locationOptions.filter(option => !remoteOnly || option.type === "remote").map((option) => (
@@ -182,6 +179,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                         selected={field.value === option.type}
                         onClick={() => {
                           field.onChange(option.type);
+                          if (option.type === "drive") setExpanded(false);
                           if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
                             form.setValue("projectId", undefined);
                           }
@@ -193,7 +191,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                   <FormMessage className="mt-1" />
                 </FormItem>
               )}
-            />
+            />}
 
             {isJobType && (
               <FormField
@@ -253,44 +251,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               />}
             </div>
 
-            <div className="space-y-1.5">
-              <Button
-                type="submit"
-                size="lg"
-                className="w-full"
-                disabled={isLoading || (!remoteOnly && !selectedType) || needsSelection}
-                data-testid="button-clock-in"
-              >
-                {isLoading ? "Clocking In…" : !remoteOnly && !selectedType ? "Choose a location to clock in" : needsSelection ? "Choose a project to clock in" : "Clock In"}
-              </Button>
-
-              {gpsStatus === "success" && gpsCoords && (
-                <p className="flex max-w-full items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
-                  <MapPin className="mt-px h-3 w-3 shrink-0 text-ok" />
-                  {addressLoading ? (
-                    "Looking up address..."
-                  ) : resolvedAddress ? (
-                    <span className="min-w-0 break-words" title={resolvedAddress}>
-                      {resolvedAddress}
-                    </span>
-                  ) : (
-                    `${gpsCoords.latitude.toFixed(4)}, ${gpsCoords.longitude.toFixed(4)}`
-                  )}
-                </p>
-              )}
-              {(gpsStatus === "denied" || gpsStatus === "error") && (
-                <p className="flex items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
-                  <MapPin className="mt-px h-3 w-3 shrink-0 text-warn" />
-                  GPS unavailable · Time will be saved without coordinates.
-                </p>
-              )}
-              {gpsStatus === "loading" && (
-                <p className="flex items-center justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
-                  <Loader2 className="h-3 w-3 animate-spin" />
-                  Waiting for GPS location...
-                </p>
-              )}
-            </div>
+            {!quickDrive && submit}
           </form>
         </Form>
 

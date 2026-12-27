@@ -257,7 +257,7 @@ export default function AdminUsers() {
           </Badge>
         </TableCell>
         <TableCell className="text-center">
-          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive ? (
+          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager" || user.role === "project_manager") && !inactive ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <div className="inline-flex items-center gap-2">
@@ -266,14 +266,14 @@ export default function AdminUsers() {
                     onCheckedChange={(checked) =>
                       toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
                     }
-                    aria-label={`Follow-up reminders for ${workerName(user)}`}
+                    aria-label={`Shift reminders for ${workerName(user)}`}
                     data-testid={`switch-follow-up-reminders-${user.id}`}
                   />
                   <BellRing className={cn("h-4 w-4", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
                 </div>
               </TooltipTrigger>
               <TooltipContent>
-                {user.followUpReminders ? "Follow-up reminders ON" : "Follow-up reminders OFF"}
+                {user.followUpReminders ? "Shift reminders ON" : "Shift reminders OFF"}
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -281,7 +281,7 @@ export default function AdminUsers() {
           )}
         </TableCell>
         <TableCell className="text-center">
-          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive ? (
+          {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager" || user.role === "project_manager") && !inactive ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <div className="inline-flex items-center gap-2">
@@ -304,7 +304,7 @@ export default function AdminUsers() {
               <TooltipContent>
                 {user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date()
                   ? "Reminders muted for today"
-                  : "Reminders active"}
+                  : "Not muted"}
               </TooltipContent>
             </Tooltip>
           ) : (
@@ -386,31 +386,20 @@ export default function AdminUsers() {
             {isSubcontractor(user) ? "Tracking only" : roleLabel(user.role)}
           </Badge>
         </div>
-        {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager") && !inactive && (
-          <>
-            <div className="flex min-h-11 items-center justify-between mt-2 border-t border-line">
-              <div className="flex items-center gap-2 text-[13px]">
-                <BellRing className={cn("h-3.5 w-3.5", user.followUpReminders ? "text-primary" : "text-muted-foreground/40")} />
-                <span className="text-muted-foreground">Follow-up Reminders</span>
-              </div>
+        {!isSubcontractor(user) && (user.role === "technician" || user.role === "manager" || user.role === "project_manager") && !inactive && (
+          <div className="mt-2 grid grid-cols-2 gap-3 border-t border-line">
+            <div className="flex min-h-11 items-center justify-between gap-1">
+              <span className="text-xs text-ink-muted">Reminders</span>
               <Switch
                 checked={!!user.followUpReminders}
                 onCheckedChange={(checked) =>
                   toggleRemindersMutation.mutate({ id: user.id, enabled: checked })
                 }
-                aria-label={`Follow-up reminders for ${workerName(user)}`} data-testid={`switch-follow-up-reminders-mobile-${user.id}`}
+                aria-label={`Shift reminders for ${workerName(user)}`} data-testid={`switch-follow-up-reminders-mobile-${user.id}`}
               />
             </div>
-            <div className="flex min-h-11 items-center justify-between border-t border-line">
-              <div className="flex items-center gap-2 text-[13px]">
-                <BellOff className={cn(
-                  "h-3.5 w-3.5",
-                  user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date()
-                    ? "text-destructive"
-                    : "text-muted-foreground/40"
-                )} />
-                <span className="text-muted-foreground">Day Off (mute today)</span>
-              </div>
+            <div className="flex min-h-11 items-center justify-between gap-1">
+              <span className="text-xs text-ink-muted">Mute today</span>
               <Switch
                 checked={!!(user.remindersMutedUntil && new Date(user.remindersMutedUntil) > new Date())}
                 onCheckedChange={(checked) =>
@@ -419,7 +408,7 @@ export default function AdminUsers() {
                 aria-label={`Mute reminders today for ${workerName(user)}`} data-testid={`switch-mute-reminders-mobile-${user.id}`}
               />
             </div>
-          </>
+          </div>
         )}
         <div className="mt-1 flex flex-wrap justify-end gap-2 border-t border-line pt-2 [&_button]:min-h-10 [&_svg]:size-3.5">
           {!inactive && !isSubcontractor(user) && <Button variant="outline" size="sm" onClick={() => setLeaveUser(user)} data-testid={`button-user-leave-mobile-${user.id}`}>Leave</Button>}
@@ -648,7 +637,7 @@ export default function AdminUsers() {
                   <TableHead className="font-semibold">User</TableHead>
                   <TableHead className="font-semibold">Sign-in</TableHead>
                   <TableHead className="font-semibold w-24">Role</TableHead>
-                  <TableHead className="font-semibold w-36 text-center">Follow-up Reminders</TableHead>
+                  <TableHead className="font-semibold w-36 text-center">Shift reminders</TableHead>
                   <TableHead className="font-semibold w-28 text-center">Day Off</TableHead>
                   <TableHead className="font-semibold w-28 text-right">Actions</TableHead>
                 </TableRow>

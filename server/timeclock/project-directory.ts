@@ -130,8 +130,7 @@ export async function syncProjectDirectory() {
   });
 }
 
-async function snapshot(admin: boolean) {
-  const db = getDb();
+async function snapshot(admin: boolean, db: Db = getDb()) {
   const directory = await clients(db, admin);
   const jobs = await accepted(db,directory);
   const saved = await db.select().from(projects).orderBy(projects.id);
@@ -156,12 +155,12 @@ async function snapshot(admin: boolean) {
   return { rows, jobs, directory, saved };
 }
 
-export async function projectDirectory(admin: boolean) {
-  const { rows } = await snapshot(admin);
+export async function projectDirectory(admin: boolean, db?: Db) {
+  const { rows } = await snapshot(admin, db);
   return admin ? rows : rows.filter(p => p.selectable);
 }
-export async function selectableProject(id: string) {
-  return (await projectDirectory(false)).find(p => p.id === id);
+export async function selectableProject(id: string, db?: Db) {
+  return (await projectDirectory(false, db)).find(p => p.id === id);
 }
 
 // Both review formats cover active rows and accepted jobs without an active directory entry.

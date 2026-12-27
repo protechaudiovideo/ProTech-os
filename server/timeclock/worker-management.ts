@@ -31,7 +31,7 @@ export const workerUpdateFields = {
   password: z.string().min(6).max(200).optional(),
   driveTimeAllowance: z.number().int().min(0).max(240).optional(),
   remindersMutedUntil: z.coerce.date().nullable().optional(),
-  followUpReminders: z.boolean().optional(),
+  followUpReminders: z.boolean().optional().describe("Opt an employee into at most one clock-in and one clock-out reminder per weekday, subject to notification settings."),
 };
 
 /**

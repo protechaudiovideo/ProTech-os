@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FloatingNav } from "@/pages/timeclock-app/components/floating-nav";
+import { FieldDayReview } from "../../components/field-day-review";
 import { InvoiceHours } from "../../components/invoice-hours";
 import { ReportWorkerPicker } from "../../components/report-workers";
 import { ManualEntryDialog } from "@/pages/timeclock-app/components/manual-entry-dialog";
@@ -822,12 +823,17 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   return (
     <div ref={reportsPage} tabIndex={-1} className="w-full min-w-0 px-4 pt-3 md:p-6 space-y-3 md:space-y-4" data-testid="reports-page">
       <div className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <PageHeader title="Reports" />
-            <p className="text-muted-foreground text-xs md:text-sm mt-0.5">
-              View and export time reports
-            </p>
+            {currentUser.role === "admin" ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <FieldDayReview />
+                <Button asChild variant="link" size="inline">
+                  <Link href="/admin/paychecks" aria-label="Review payroll in Paychecks">Paychecks</Link>
+                </Button>
+              </div>
+            ) : <p className="text-muted-foreground text-xs md:text-sm mt-0.5">View and export time reports</p>}
           </div>
           <div className="flex flex-wrap gap-2">
             {currentUser.role === "admin" && <InvoiceHours workers={activeWorkers} selected={selectedUser} projects={projects}
@@ -865,7 +871,6 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           </div>
         </div>
 
-        {currentUser.role === "admin" && <Button asChild variant="link" size="inline" className="inline"><Link href="/admin/paychecks">Review payroll in Paychecks</Link></Button>}
         <div className="flex min-w-0 flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1 sm:gap-2">
             <Button

@@ -98,9 +98,10 @@ workerRead("my_leave", "Read your annual PTO and sick balances in minutes and da
   return { year, pto: balance(rows.balances), sick: balance(rows.sickBalances), offset, total: rows.requests.length, data };
 });
 
-workerRead("clock_settings", "Read company reminder times, notification switches, project requirement and default drive allowance in minutes. Individual overrides may differ.", {}, async () => {
+workerRead("clock_settings", "Read company notification switches, project requirement and drive allowance in minutes. notifyReminders gates worker opt-in weekday prompts. Clock-in uses first scheduled arrival only (clockInReminderTime is legacy). clockOutReminderTime is the earliest Eastern alert after 10 hours worked if still clocked in.", {}, async () => {
   const c = await getCompanySettings();
   return {
+    clockInRule: "first_scheduled_arrival", clockOutMinimumWorkedHours: 10,
     clockInReminderTime: c.clockInReminderTime, clockOutReminderTime: c.clockOutReminderTime,
     requireProject: c.requireProjectForJobs, driveTimeAllowance: c.driveTimeAllowance,
     notifyClockEvents: c.notifyClockEvents, notifyReminders: c.notifyReminders, notifyApprovals: c.notifyApprovals,

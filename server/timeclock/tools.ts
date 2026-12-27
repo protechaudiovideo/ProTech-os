@@ -10,6 +10,8 @@
 //  - get_payroll_hours_summary uses the one overtime rule (D-11, D-12).
 // Self-service reads have separate worker checks and log access without storing the result.
 import "./worker-tools";
+import "./dispatch-api";
+import "./field-days";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
@@ -211,14 +213,14 @@ tool("create_user", "write", "Create an employee worker record or a tracking-onl
     return createUserForAdmin(fields);
   }, { type: "user" }));
 
-tool("update_user", "write", "Update an employee or tracking-only subcontractor: displayName, optional email, vendorCompany, hourlyRate, endDate, driveTimeAllowance, reminders. Employment type cannot be changed. Subcontractors cannot receive login, permission roles or employee reminders. Passwords and roles are managed in ProTech OS. Use deactivate_user to archive.",
+tool("update_user", "write", "Update an employee or tracking-only subcontractor: displayName, optional email, vendorCompany, hourlyRate, endDate, driveTimeAllowance, reminders. Set followUpReminders=true to opt an employee into at most one clock-in and one clock-out reminder per weekday, subject to notification settings. Clock-in prompts depend on the first scheduled arrival. Employment type cannot be changed. Subcontractors cannot receive login, permission roles or employee reminders. Passwords and roles are managed in ProTech OS. Use deactivate_user to archive.",
   { ...mutationFields, userId: z.string(), ...mcpWorkerUpdateFields },
   (input, ctx) => mutate(ctx, "update_user", input, () => {
     const { reason: _reason, idempotencyKey: _key, userId, ...fields } = input;
     return updateUserForAdmin(userId, fields);
   }, { type: "user", id: input.userId }, () => getUserForAdmin(input.userId)));
 
-tool("list_projects", "read", "List projects and their status.", {}, (_input, ctx) => run(ctx, "list_projects", {}, listProjects));
+tool("list_projects", "read", "List Timeclock project IDs and status. Only selectable=true projects can receive planned visits and clock-ins.", {}, (_input, ctx) => run(ctx, "list_projects", {}, listProjects));
 
 tool("list_time_entries", "read", "List time entries for at most 31 days. Coordinates are redacted.",
   { start: isoDate, end: isoDate, userId: z.string().optional() },
