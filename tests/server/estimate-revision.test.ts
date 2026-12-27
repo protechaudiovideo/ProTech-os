@@ -103,3 +103,19 @@ it('skips specialty buying when the design is for prewire only', async () => {
   expect(searchEstimateCatalog).not.toHaveBeenCalled();
   expect(estimateAI).not.toHaveBeenCalled();
 });
+
+it('keeps a bespoke product for pricing without a second stock search and retains other sales', async () => {
+  vi.clearAllMocks();
+  const text = 'Supply one made-to-order soundbar in the hall.';
+  const request = {name:'Custom soundbar',query:'Custom soundbar',room:'Hall',quantity:1,evidence:text,status:'needs_price' as const};
+  const original = pass(['Studio receiver'],[request.query]);
+  original.plan.pendingProducts = [request];
+  vi.mocked(reviewEstimate).mockResolvedValueOnce({status:'completed',findings:[],searches:0,costCents:0});
+  const result = await reviseEstimate({...opts,transcript:text},'special',Date.now()+180000,original);
+  expect(result.plan.lines.map(p=>p.name)).toEqual(['Studio receiver']);
+  expect(result.plan.pendingProducts).toEqual([request]);
+  expect(result.plan.finished).toBe(false);
+  expect(result.gaps.some(g=>g.key==='scope.soundbars')).toBe(true);
+  expect(estimateAI).not.toHaveBeenCalled();
+  expect(searchEstimateCatalog).not.toHaveBeenCalled();
+});

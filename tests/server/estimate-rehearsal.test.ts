@@ -39,6 +39,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     if (token === manager) {
       const tool = body.find((item:{name:string}) => item.name === name);
       expect(tool.description).toContain('each confirmed source and its cable separately');
+      expect(tool.description).toContain('reviewRanges');
+      expect(tool.description).toContain('made-to-order pricing');
       expect(tool.description).toContain('cut lengths');
       expect(tool.description).toContain('routes[].accessDetail');
       expect(tool.description).toContain('hands-on phone training');

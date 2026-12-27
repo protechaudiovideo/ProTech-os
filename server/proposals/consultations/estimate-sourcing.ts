@@ -1,6 +1,7 @@
 import { makerSites } from '../../engineering/manufacturers';
 import { randomUUID } from 'node:crypto';
 import type { PendingProduct } from '@shared/estimating';
+import { quotedToOrder } from './estimate-requests';
 import { normalizePart, partKey } from '@shared/proposals/catalogIdentity';
 import { researchProduct } from '../../openrouter/research';
 import { os, systemPrincipal } from '../os/context';
@@ -253,11 +254,12 @@ export async function sourceProducts(
   const revision = { round: 1, searches: 0, added, notes };
   const pending = draft.plan.pendingProducts;
   if (!pending?.length || deadline - Date.now() < 15000) return revision;
-  const requests = pending.map(item => ({ item, request: publicRequest(item) }));
+  const requests = pending.filter(item => !quotedToOrder(item)).map(item => ({ item, request: publicRequest(item) }));
+  if (!requests.length) return revision;
   const searches = requests.map(({ item, request }) => request?.sku || item.query);
   const products = await searchEstimateCatalog(opts.db, searches, opts.rulesText, new Set());
   revision.searches = new Set(searches).size;
-  const remaining: PendingProduct[] = [];
+  const remaining: PendingProduct[] = pending.filter(quotedToOrder);
   const items: Parameters<typeof verifySpecialtyMatches>[3] = [];
   const lookups = new Map<string, Awaited<ReturnType<typeof lookup>>>();
   const seen = new Set<string>();
@@ -308,7 +310,7 @@ export async function sourceProducts(
   draft.plan.pendingProducts = unresolved.length ? unresolved : undefined;
   // A design hold is not a model search. Local recovery can retire searches,
   // never turn an internal hold into another paid correction.
-  draft.searches = research ? unresolved.map(item => item.query) :
+  draft.searches = research ? unresolved.filter(p => !quotedToOrder(p)).map(item => item.query) :
     draft.searches.filter(q => !pending.some(p => p.query === q) || unresolved.some(p => p.query === q));
   if (added.length) notes.push('Recovered exact matches at verified catalog prices.');
   if (unresolved.some(p => p.sourceUrl)) notes.push('Sourced products need review. Public prices are excluded from totals.');

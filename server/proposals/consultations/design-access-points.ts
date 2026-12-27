@@ -1,6 +1,7 @@
 import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
 import { roomLimits, verifiedLocation } from './room-evidence';
+import { unitsForRoom } from './design-standard-orders';
 
 // Distinguish a direction to use a particular product from a description
 // of what the customer uses now. A placement can follow a withdrawal.
@@ -303,6 +304,7 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
 
   const start = at + (recap ? 2 : 1);
   const counts = new Map<number, { n: number; cite: number }>();
+  const standby = new Set<Requirement>();
   let previous = -1;
   let relative = false;
   let last = -1;
@@ -310,7 +312,19 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
     const clause = countPhrase(sentences[i]).replace(/\bone\b/g, '1').split(/,? and (?:then )?(?=(?:an? |the )?(?:alarm|camera|speaker|switch|shade)\b)/)[0];
     if (otherEquipment.test(clause)) break;
     // An extra unit on standby is never part of the base count.
-    if (/\b(?:spare|another|extra)\b/.test(clause) && /\b(?:in case|if needed|if necessary|as a spare)\b/.test(clause)) continue;
+    if (/\b(?:spare|another|extra)\b/.test(clause) && /\b(?:in case|if needed|if necessary|as a spare)\b/.test(clause)) {
+      // A spare can share the base unit's room. Separate it only when
+      // independently cited after an explicit count for that very floor.
+      const floor = floorNumber(clause);
+      if (counts.has(floor) && !changedOrder.test(clause)) {
+        for (const extra of input) {
+          if (extra.role === 'ap' && extra.state === 'optional' && extra.quantity === 1 && extra.cites.includes(i + 1) &&
+              floorNumber(extra.room) === floor && !extra.cites.includes(counts.get(floor)!.cite) &&
+              allocation.get(floor)?.some(r => place(r.room) === place(extra.room))) standby.add(extra);
+        }
+      }
+      continue;
+    }
     const placements = [...clause.matchAll(floorCount)];
     if (!placements.length) continue;
     if (/\?|\b(?:if|maybe|could|or|might|option\w*|pending|later|already|existing|reuse|future|no|not|wire|cable)\b/.test(clause) ||
@@ -336,7 +350,7 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
   const ownership = /\b(?:(?:owner|client|customer|homeowner|builder|electrician)(?: will| is| has|'ll)? (?:buy|install|supply|supplie[ds]|provid\w*|bring|purchas\w*)|(?:i|we)(?:'ll| will| can) (?:buy|provide|purchase|supply|bring|order)|already (?:have|bought|own|ordered)|own (?:the|our)|owner[- ]supplied|provided by|reus\w*|provided elsewhere|by others)\b/i;
   if (transcript.split(/[.!?\n]/).some(s => /\b(?:w?aps?|access points?|indoor ones?|outdoor ones?|outside ones?)\b/i.test(s) && ownership.test(s))) return input;
   if (sentences.slice(at, last + 1).some(s => namedAP.test(s) && changedOrder.test(s))) return input;
-  const held = input.filter(r => radio(r) && r.state !== 'include');
+  const held = input.filter(r => radio(r) && r.state !== 'include' && !standby.has(r));
   if (orders.some(r => limits.prewire(r.room) || limits.declined(r.room, r.role) ||
       held.some(h => h.role === r.role && (place(h.room) === place(r.room) || /^(?:whole home|whole house|all|site|project)$/i.test(h.room))) ||
       withdrawnAccessPoint(transcript, r.room, r.role === 'outdoorAP',
@@ -357,7 +371,7 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
       model: '', anchor: sentences[at], cites: [...cites, cite] });
   }
   if (outdoor.length) grouped.push({ ...outdoor[0], room: 'Exterior', anchor: sentences[at], cites });
-  return [...input.filter(r => !orders.includes(r)), ...grouped];
+  return [...input.filter(r => !orders.includes(r) && !standby.has(r)), ...grouped];
 }
 
 // undefined leaves an unnamed AP with the existing platform defaults. Null
@@ -401,12 +415,30 @@ export function accessPointChoice(
   // A later, explicit model and location are stronger proof than the earlier
   // product description. A bare model on an existing unit is not an order.
   const model = new RegExp('\\b' + series + '\\b');
-  const order = (s: string) => (positive(s) && !uncertain.test(s) ? orderClause(s) : undefined);
+  const order = (s: string) => (positive(s) && !uncertain.test(s) && !/^(?:i|we) recommend\b/.test(instruction(s))
+    ? orderClause(s) : undefined);
   const selected = citations.findLast((s) => {
     const target = order(s);
     return !!target && verifiedLocation(room, target) && model.test(target);
   });
-  if (selected) return { sku, quote: selected };
+  // The quantity attached to the model wins over any other count in
+  // a compound instruction. A survey can also be accepted in the next
+  // sentence ("order those two"), without repeating the entire model.
+  const units = (s: string) => unitsForRoom(countPhrase(s).replace(/\bone\b/g, '1'), room,
+    /\b(\d+|an?) (?:new |more |additional |indoor |outdoor )*(?:araknis |an[ -])\d{3}\b/g, model);
+  if (selected) {
+    const n = units(selected);
+    return n === null || (n !== undefined && quantity !== n) ? null : { sku, quote: selected };
+  }
+  for (let i = 0; i + 1 < citations.length; i++) {
+    const current = citations[i], next = citations[i + 1];
+    if (requirement.cites[i + 1] !== requirement.cites[i] + 1 || !order(next) || !quantity ||
+        !verifiedLocation(room, current) || !namedAP.test(current) || units(current) !== quantity ||
+        !positive(current) || uncertain.test(current) || !model.test(spoken(current)) ||
+        !/\b(?:recommend|propos\w*|calls? for|specif\w*|plan for|suggest)\b/i.test(current)) continue;
+    const approval = /^(?:install|order|include|supply|add|provide|quote) (?:those |these |the )?(\d+)(?: (?:indoor |outdoor )?(?:w?aps?|access points?))?(?:$|[,;]| (?:and|please)\b)/.exec(countPhrase(next));
+    if (approval && Number(approval[1]) === quantity && /\b(?:those|these|both)\b/i.test(next)) return { sku, quote: current };
+  }
 
   // A model can be followed by "put that in the ..." or repeated in a
   // counted recap naming all the rooms after the individual placements.

@@ -218,6 +218,121 @@ describe('ProTech Estimating', () => {
     }
   });
 
+  it('supplies a closed list of product IDs and flags room recaps without authorizing sales', async () => {
+    const opts = fixture({...draft,items:[]},[equipment]);
+    opts.transcript = [
+      'Let us recap the plans for the lodge.', 'Keep that TV.', 'Reuse our speakers.',
+      'Leave the soundbar in place.', 'The doorbell belongs to the landlord.',
+      ...Array.from({length:28},()=> 'There was also a discussion about a porch.'),
+      'Here is the total.', 'Add a receiver and speakers.', 'Please order a new display.', 'We need a bracket for the TV.',
+    ].join('\n');
+    const result = await estimateAI({...opts,standards:{text:'',skus:[],topics:[],hold:false}});
+    const body = JSON.parse(String(opts.fetch.mock.calls[0][1]?.body));
+    const input = JSON.parse(body.input);
+    expect(input.reviewRanges).toHaveLength(2);
+    expect(input.transcript.length).toBe(37);
+    expect(input.reviewRanges[1].through).toBe(37);
+    const schema = body.text.format.schema;
+    expect(schema.properties.searches.items.properties.evidence).toEqual({
+      type:'string', pattern:String.raw`^\[[1-9][0-9]{0,5}\]$`,
+    });
+    expect(schema.$defs.catalogId.enum).toEqual(input.products.map((p:{id:string}) => p.id));
+    for (const list of ['items','clientInstallations'])
+      expect(schema.properties[list].items.properties.productId).toEqual({$ref:'#/$defs/catalogId'});
+    expect(result.plan.lines).toEqual([]);
+  });
+
+  it('keeps the cited occurrence of an unresolved order and its own follow-up count', async () => {
+    const order = 'Order the Studio garden lantern for the patio.';
+    const searches = [{query:'Studio garden lantern',room:'Patio',quantity:3,evidence:'[3]'}];
+    const opts = fixture({...draft,items:[],searches}, [{...equipment,name:'Studio patio speaker'}]);
+    opts.transcript = [order, 'Two of those.', order, 'Three of those.'].join('\n');
+    const { plan } = await estimateAI({...opts, standards:{text:'',skus:[],topics:[],hold:false}});
+    expect(plan.pendingProducts).toMatchObject([{ room:'Patio', quantity:3, evidence:order, status:'needs_match' }]);
+    expect(plan.lines).toHaveLength(0);
+  });
+
+  it('follows a revised order only with a matching family, room, unit count and one unambiguous alternative', async () => {
+    const tv = (n:number,series='Cove Plus') => ({...equipment,id:String(n),manufacturer:'North',
+      name:'North '+n+'" '+series+' TV',model:'Outdoor '+n,sku:'CO-'+n,category:'Displays'});
+    const initial = 'Order one North 55 inch Cove Plus TV for the studio.';
+    const revised = 'Make it one North 65 inch Cove Plus TV in the studio instead.';
+    const cancel = 'Scratch the 55 inch TV in the studio.';
+    for (const [withdraw,change,expected] of [
+      [cancel,revised,'65'],
+      [cancel,revised.replace('one','two'),''],
+      [cancel,revised.replace('65','77'),''],
+      [cancel,revised.replace('studio','loft'),''],
+      [cancel,revised.replace('Cove Plus','Cove'),''],
+      [cancel,revised+' Cancel that television.',''],
+      [cancel,'Maybe order one North 65 inch Cove Plus TV for the studio.',''],
+      [cancel.replace('studio','loft'),revised,'55'],
+      [cancel.replace('55','42'),revised,'55'],
+      [cancel.replace('TV','TV bracket'),revised,'55'],
+      ['If we scratch the 55 inch TV in the studio we could lower the cost.',revised,'55'],
+    ]) {
+      const opts = fixture({...draft,items:[{...item,productId:'55',room:'Studio',quantity:1,citations:[initial]}]},[tv(55),tv(65)]);
+      opts.transcript = ['Buyer: '+initial,'We should check wall width.','Buyer: '+withdraw,'Buyer: '+change].join('\n');
+      const selection:NonNullable<EstimateOptions['selection']> = {model:'test',passes:0,lookups:0,items:[],requirements:[]};
+      const result = await estimateAI({...opts,selection,standards:{text:'',skus:[],topics:[],hold:false}});
+      expect(result.plan.lines.map(l=>l.productId),withdraw+' '+change).toEqual(expected ? [expected] : []);
+      if (expected === '65') {
+        expect(result.evidence[0].quote).toContain(revised);
+        expect(selection.items[0].cites).toEqual([4]);
+      }
+    }
+  });
+
+  it('respects a later explicit removal across turns while protecting unrelated orders',async () => {
+    const part = {...equipment,name:'Studio Edge receiver',model:'Edge',sku:'S-R1',category:'AV Receivers'};
+    const first = 'Include one Studio Edge receiver in the kitchen.';
+    for (const [last,expected] of [
+      ['Take the receiver off this quote and keep my current receiver in the kitchen.',0],
+      ['Take the receiver off this quote in the office.',1],
+      ['Remove the receiver in the kitchen.',0],
+      ['Cancel that.',1],
+      ['Can you remove the receiver in the kitchen?',1],
+      ['Do not remove the receiver from this order.',1],
+      ['Cancel the speakers in the kitchen.',1],
+    ] as const) {
+      const opts=fixture({...draft,items:[{...item,room:'Kitchen',quantity:1,citations:[first]}]},[part]);
+      opts.transcript=first+' There is enough ventilation. '+last;
+      expect((await estimateAI(opts)).plan.lines,last).toHaveLength(expected);
+    }
+  });
+
+  it('separates an explicitly ordered accessory from its retained host',async () => {
+    const kit = {...equipment,name:'Studio R10 rack kit',model:'R10',sku:'ST-R10',category:'Accessories'};
+    for (const [text,count] of [
+      ['Order one Studio R10 rack kit to install in the existing cabinet.',1],
+      ['Do not order one Studio R10 rack kit for the existing rack.',0],
+      ['Keep the existing Studio R10 rack kit in the cabinet.',0],
+      ['Order one Studio R10 rack kit if it fits in the existing cabinet.',0],
+    ] as const) {
+      const opts=fixture({...draft,items:[{...item,quantity:1,citations:[text]}]},[kit]);
+      opts.transcript=text;
+      expect((await estimateAI(opts)).plan.lines,text).toHaveLength(count);
+    }
+  });
+
+  it('combines split purchases only when an explicit same-room total resolves the repeated rows',async () => {
+    const product={...equipment,name:'Studio Connect',model:'Connect',sku:'ST-C1',category:'Players'};
+    const first='Supply one Studio Connect in the hub for the library.';
+    const second='Include another Studio Connect in the hub for the lounge.';
+    const final='Order two Studio Connects in total for the hub.';
+    for (const [end,expected] of [
+      [final,2],[final.replace('two','three'),0],[final.replace('hub','office'),0],
+      ['Order two in total.',0],['Maybe order two Studio Connects in total for the hub.',0],
+      ['Order two Studio Connects in total including the existing one for the hub.',0],
+    ] as const) {
+      const items=[first,second].map(x=>({...item,quantity:1,room:'Hub',citations:[x,end]}));
+      const opts=fixture({...draft,items},[product]);
+      opts.transcript=[first,second,end].join('\n');
+      const {plan}=await estimateAI({...opts,standards:{text:'',skus:[],topics:[],hold:false}});
+      expect(plan.lines.map(l=>l.quantity),end).toEqual(expected ? [expected] : []);
+    }
+  });
+
   it('connects split references with approved preferences and uses current local pricing', async () => {
     const options = fixture(draft, [equipment], [{ ...equipment, priceCents: 42000 }]);
     const { plan, evidence } = await estimateAI(options);

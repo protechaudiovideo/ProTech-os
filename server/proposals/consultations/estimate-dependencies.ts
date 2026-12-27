@@ -188,10 +188,15 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
   let declined = false;
   let provisional = false;
   const placed = new Map<string, number>();
-  for (const clause of clauses) {
+  for (const [index,clause] of clauses.entries()) {
     const clean = name === 'cameras' ? clause.replace(/\b(?:door ?bell cameras?|camera door ?bells?)\b/g, '') : clause;
     const match = phrase.exec(clean);
     if (!match || attachment.test(clause) || infrastructure.test(clause)) continue;
+    // A direct “skip that speaker” retracts only the preceding turn.
+    // Do not clear orders placed earlier for unrelated locations.
+    const next = clauses[index+1] ?? '';
+    if (/^(?:[a-z]+: )?(?:actually[, ]+)?(?:skip|omit|cancel|remove) (?:that|those|this|these) /.test(next) &&
+        phrase.test(next) && !/\b(?:in|on|for|unless|if|except|instead|but|and)\b/.test(next)) continue;
     // Only an instruction directed at this device can revoke its earlier count.
     // "No, the cameras are license free" answers a different question.
     const prefix = clean.slice(0, match.index).trimEnd();
@@ -200,6 +205,10 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       /\b(?:unless|if (?:you|they|i) (?:ever |later )?(?:want|decide|choose|need|call)|what if|down the road)\b/.test(prefix)
     )
       continue;
+    // "Leave it off the order" is a withdrawal. The word "order"
+    // in the object of this sentence isn't a purchase verb.
+    if (/\b(?:take|leave|remove|drop)\b/.test(prefix) &&
+        /\b(?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)\b/.test(clean.slice(match.index))) continue;
     const cancel = /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel|remove|leave out)(?: (?:the|any|new|those|all|outdoor|indoor|video|security|wired|wireless|monitored|supplemental|\d+))*$/.test(prefix);
     if ((cancel || excluded.test(clause)) && !replace.test(clause)) {
       if (cancel && !/\b(?:more|extra|additional|other)\b/.test(clause)) {
@@ -219,7 +228,10 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     const before = clean.slice(0, match.index);
     const pair = name === 'speakers' && /\bpairs? of $/.test(before);
     const unitsBefore = pair ? before.replace(/\bpairs? of $/, '') : before;
-    const qty =
+    // In "a Model 2 speaker" the singular article fixes the quantity.
+    const oneModel = /\b(?:a|an|1) (?:[a-z][a-z0-9-]* ){1,4}\d{1,2} $/.test(unitsBefore) &&
+      !/\b(?:plus|and|also|another|additional|with|more)\b/.test(unitsBefore);
+    const qty = oneModel ? null :
       /\b([1-9]\d?) (?:new |wired |hardwired |hard wired |outdoor |indoor |exterior |in |additional |more |unifi |poe |wireless )*$/.exec(
         unitsBefore,
       );

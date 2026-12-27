@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { DraftPlan, DraftLine } from '@shared/schema/consultations';
-import { compileDesign, designSkus, type Requirement } from '../../server/proposals/consultations/design';
+import { cleanTranscript, wiringOnly, compileDesign, designSkus, type Requirement } from '../../server/proposals/consultations/design';
 import { selectStandards } from '../../server/proposals/consultations/standards-library';
 
 const product = (sku: string): DraftLine => ({
@@ -372,5 +372,24 @@ describe('independent consultation reconciliation', () => {
     expect(build(scope + 'Use UniFi for the network.', rows).parts).toContain('UDM-Pro');
     expect(build(scope + 'Use UniFi for the cameras.', rows).parts).toContain('AN-220-RT');
     expect(build(scope + 'Use UniFi for the network. Install a rack.', rows).parts).toContain('RP1U-BLANK-CE');
+  });
+});
+
+describe('one proposal now and a separate equipment installation later', () => {
+  const order = 'Include a camera at the gate. I can send a quote for rough-in. That is phase one. We decide on equipment later.';
+  it('keeps the planned system out of the wiring quote',()=>{
+    expect(wiringOnly(cleanTranscript(order))).toBe(true);
+    const result = build(order,[requirement('camera',1)]);
+    expect(result.parts).toEqual([]);
+  });
+  it('recognizes the current scope without mistaking an ordinary construction sequence for a separate proposal',()=>{
+    expect(wiringOnly(cleanTranscript('We will send a proposal for pre-wire. That is the first phase. Then we can discuss a date for installation.'))).toBe(true);
+    for(const speech of [
+      'This is phase one. We can install the hardware later.',
+      'Run the wiring first. Then install all the equipment.',
+      'We can send a quote for wiring. Include the cameras on it.',
+      'Do not send a quote for pre-wire. That is phase one. Then we install the devices.',
+      order+' Please include the equipment on this quote as well.',
+    ]) expect(wiringOnly(cleanTranscript(speech)),speech).toBe(false);
   });
 });
