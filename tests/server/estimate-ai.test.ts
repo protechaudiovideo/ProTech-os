@@ -74,6 +74,35 @@ describe('ProTech Estimating', () => {
     expect(ids[0]).toBe(first);
   });
 
+  it('finds a late plain-language stock name among similar row names without growing the prompt or billing it',async () => {
+    const rows = Array.from({length:190}, (_,i) =>
+      ({...speaker('mount-'+i,'Amplifier '+i),name:'Amplifier wall mount for Studio monitor '+i}));
+    const target = {...speaker('stock','Solar'),name:'Solace hollow wall bracket',manufacturer:'Solace'};
+    const first = Array.from({length:205}, (_,i) => 'filler'+String.fromCharCode(97+Math.floor(i/26),97+i%26)).join(' ');
+    const speech = 'Our old Studio monitor has an amplifier wall mount. '+first+'. '+first+'. Include one Solace hollow wall bracket.';
+    const options = fixture({...draft,items:[]},[...rows,target]);
+    options.transcript = speech;
+    const { plan } = await estimateAI(options);
+    const statement = vi.mocked(options.db.execute).mock.calls[0][0];
+    if (typeof statement === 'string') throw new Error('Expected a parameterized catalog query.');
+    expect(new PgDialect().sqlToQuery(statement.getSQL()).params).toContain('%solace%');
+    const {products} = JSON.parse(JSON.parse(String(options.fetch.mock.calls[0][1]?.body)).input);
+    expect(products).toHaveLength(160);
+    expect(products[0].id).toBe('stock');
+    expect(plan.lines).toEqual([]);
+    expect(options.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps multiple finishes available when the spoken product name leaves the finish open',async () => {
+    const rows = Array.from({length:180}, (_,i) => ({
+      ...speaker('accessory-'+i,'Mini accessory '+i),name:'Wave Mini enclosure for Studio audio speakers '+i,
+    }));
+    const models = ['Bronze','Pearl'].map((finish,i) => ({...speaker('choice-'+i,'VX-1'+i),
+      manufacturer:'Anise',name:'Anise Wave Mini ('+finish+')'}));
+    const ids = await shortlisted('The Studio audio speakers are already installed. Order one Wave Mini.',[...rows,...models]);
+    expect(ids.slice(0,2).sort()).toEqual(['choice-0','choice-1']);
+  });
+
   it('searches for a late separated model despite the transcript token limit', async () => {
     const options = fixture({ ...draft, items: [] }, [speaker('alto', 'Alto-350 | White')]);
     options.transcript = Array.from({ length: 210 }, (_, n) => 'word' + n).join(' ') + '. Try Alto three hundred and fifty.';

@@ -80,6 +80,8 @@ export interface EstimateReport {
     passes: number;
     lookups: number;
     repeatedRows?: number;
+    /** Indexes into the original speech for final report.items and pendingProducts, in order. */
+    sources?: { items: (number | null)[]; pendingProducts: (number | null)[] };
     sizeCorrections?: {from:string; to:string}[];
     requirements: {role: string; state: string; quantity: number | null; cites?: number[]}[];
     items: {pass: number; sku: string | null; quantity: number; decision: string; cites?: number[]}[];

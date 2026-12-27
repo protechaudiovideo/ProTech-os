@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { os } from '../../server/proposals/os/context';
 import { setProposalsContext } from '../../server/proposals';
+import { selectionSources } from '../../server/proposals/consultations/estimate';
 import { ESTIMATE_VERSION } from '../../server/proposals/consultations/estimate-store';
 
 const name = 'proposals_rehearse_estimate';
@@ -40,6 +41,11 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       const tool = body.find((item:{name:string}) => item.name === name);
       expect(tool.description).toContain('each confirmed source and its cable separately');
       expect(tool.description).toContain('reviewRanges');
+      expect(tool.description).toContain('separate rack switches');
+      expect(tool.description).toContain('catalog selling units');
+      expect(tool.description).toContain('selection.sources');
+      expect(tool.description).toContain('citation from ordered');
+      expect(tool.description).toContain('timestamped turns');
       expect(tool.description).toContain('made-to-order pricing');
       expect(tool.description).toContain('cut lengths');
       expect(tool.description).toContain('routes[].accessDetail');
@@ -93,6 +99,10 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     model:'gpt-6.3-astra', passes:1, requirements:[{role:'ap', state:'include', quantity:2}],
   });
   expect(baseline.report.selection.requirements[0].cites).toEqual([2]);
+  const refs = baseline.report.selection.sources;
+  expect(refs.items).toHaveLength(baseline.report.items.length);
+  expect(refs.items[baseline.report.items.findIndex((p:{sku:string}) => p.sku === 'AN-520-AP-I')]).toBe(2);
+  expect(refs.pendingProducts).toEqual([]);
   expect(JSON.stringify(baseline.report.selection)).not.toContain('Loft');
   expect(baseline.proposal.selection).toBeUndefined();
   expect(baseline.report.hours).toBe(3.55); // Two APs, one shared Wi-Fi setup and two provisional feeds.
@@ -145,4 +155,10 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   for (const table of ['estimate_runs','opportunities','quotes','clients'])
     expect((await db.execute(sql`select count(*)::int n from proposals.${sql.identifier(table)}`)).rows[0].n).toBe(0);
   expect((await db.execute(sql`select count(*)::int n from proposals.products`)).rows[0].n).toBe(1);
+});
+
+it('preserves row positions and leaves ambiguous or missing source references blank', () => {
+  const speech = ['Use the old one.', 'Order a white panel.', 'Use the old one.', 'Get a quote on a rack.', 'Repair the screen.'];
+  expect(selectionSources(speech,[{evidence:speech[0]}, {evidence:'white panel'}, {}, {evidence:'a'}, {evidence:'ceiling unit'}, {evidence:'pair'}, {evidence:'scree'}],
+    [{evidence:speech[3]}, {evidence:'Use the old one.'}])).toEqual({items:[null,2,null,null,null,null,null], pendingProducts:[4,null]});
 });

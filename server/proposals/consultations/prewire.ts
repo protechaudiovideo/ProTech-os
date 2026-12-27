@@ -7,7 +7,7 @@ import { changedWire } from './prewire-review';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { completedNetworkFeeds } from './prewire-confirmed';
 import { matchesRouteRoom } from './prewire-locations';
-import { openingMinutes, testedFeeds, verifiedFinish } from './prewire-bundle';
+import { openingMinutes, passedFeed, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
 import { surfaceAccess } from './prewire-surface';
 import { unresolvedFeed } from './prewire-evidence-locations';
@@ -464,7 +464,7 @@ function provisionNetwork(
     // price a replacement just because ownership or usability is unclear.
     const inspected = partial.some(
       (r) => r.status === 'unknown' && r.endpoint === d.endpoint && roomKey(r.room) === d.key &&
-        (terminatedDrop(r) || unresolvedFeed(r.evidence)),
+        (terminatedDrop(r) || unresolvedFeed(r.evidence) || passedFeed.test(r.evidence)),
     );
     if (inspected || (route && (noPull(route.evidence) || testedFeeds(route.evidence, d.endpoint)))) {
       excluded.add(d);

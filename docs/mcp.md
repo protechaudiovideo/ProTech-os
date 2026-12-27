@@ -341,6 +341,48 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+In v46, check each separately ordered rack switch against its own site,
+attached equipment, available ports, PoE and uplink. Owner equipment uses
+power and data connections without becoming another purchase. A recap or
+an alias for the same physical location cannot authorize another switch.
+Review the route map before ordering. In the private rehearsal, check that
+a wiring-only quote defers devices and that a combined order still includes
+them. Background references to other equipment do not order it.
+
+Private reports now provide `selection.sources.items` and
+`selection.sources.pendingProducts` in the same order as the final rows.
+Use those one-based transcript references to trace a decision from the
+first reading to the priced list or the unpriced queue. A null entry has
+no single matching source. A reference can support an accessory through
+its parent device. It does not establish a separate purchase instruction.
+
+Use the catalog selling unit when comparing a spoken count with the
+proposal. A pair of speakers sold together is one purchased pair. A shared
+request split across rooms needs separate allocations before a second
+pack can be billed. Use a direct sales instruction as a positive control.
+Adding an existing product to an app, conditional choices, and withdrawn
+requests should not trigger a missing-purchase warning. Match
+changes in model and size to the final instruction for that room. A
+separate order for a rack vent reserves space without buying it twice.
+
+An empty reading with explicit holds can still miss a shopping list.
+When two or more additional purchase cues appear in a recap, the private
+rehearsal can request a short second reading with `items` only. Cite a
+listed purchase by its original number in `ordered`. This reading has no
+`request` field. Only offered products can be returned. The original scope
+and decisions remain intact. A live model pass counts toward usage. The
+rehearsal stays offline and cannot create a proposal or authorize a sale.
+
+The candidate search includes words from purchase instructions as well
+as frequent terms. It prefers full catalog titles even without a model
+number. Rehearse a late request after unrelated discussion. The limit
+remains 160 candidates and a catalog hit alone cannot create a purchase.
+
+In numbered readings, an exact duplicate timestamped turn in the recorder
+notes can use a reference to its unique position in the supplied transcript.
+The original summary count remains in the receipt. Ambiguous matches and
+changed wording remain separate. Only transcript statements supply evidence.
+
 For estimator v42 and later, `report.selection.passes` counts model readings, including focused corrections. A local catalog lookup does not count as a model reading. For a focused correction in `proposals_rehearse_estimate`, return only items in the requested schema. Use the one-based position in requests and the original numbered sentence references. Never renumber the excerpts. Blind tests and rehearsals do not research products online or change the catalog. On a live estimate, a verified exact catalog match can be priced locally. For `pendingProducts`, check the model, room, quantity, manufacturer source, and price status before presentation. A proposed model or public reference price is not a verified selling price.
 
 `proposals_handoff` includes a read-only comparison of accepted scope with the

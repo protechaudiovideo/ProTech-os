@@ -7,8 +7,12 @@ import { verifiedLocation } from './room-evidence';
 const words = (s: string) => spokenMeasures(s)
   .replace(/\b(uni|wi)[ -]fi\b/g, '$1fi')
   .replace(/\bpro[ -]series\b/g, 'proseries')
+  .replace(/\bpro[ -]?a[ -]?7[ -]?(?:plus\b|\+)/g, 'proa7plus')
+  .replace(/\bat(?:&| and )t\b/g, 'att')
+  .replace(/\btouch[ -]?screen\b/g, 'touch')
+  .replace(/\bglass[ -]?breaks?\b/g, 'glassbreak')
   .replace(/\bg[ -]([456])\b/g, 'g$1')
-  .replace(/\b(outlet|sensor|camera|point|detector)s\b/g, '$1')
+  .replace(/\b(outlet|sensor|camera|point|detector|contact|turret|speaker|panel)s\b/g, '$1')
   .match(/[a-z0-9]+/g) ?? [];
 
 // A reader may put the manufacturer's spoken description in the model
@@ -18,7 +22,14 @@ export function matchesDesignation(model: string, product: DraftLine, quote: str
   if (!model || model.toUpperCase() === product.sku.toUpperCase()) return true;
   const spec = hardwareFor(product.sku);
   const label = new Set(words([product.manufacturer, product.name, product.model, spec?.name, spec?.brand].join(' ')));
+  // Internal distributor codes often contain the only copy of the model.
+  // Match entire model tokens, never a number inside a longer designation.
+  for (const token of words(product.sku)) if (/[a-z]/.test(token) && /\d/.test(token)) label.add(token);
   const said = new Set(words(quote));
+  // "D87s" can be the plural of D87 in a speaker order. Do not strip
+  // an S from the requested model itself or from a catalog variant.
+  if (label.has('speaker'))
+    for (const token of said) if (/^[a-z]+\d+s$/.test(token)) said.add(token.slice(0, -1));
   const terms = words(model);
   return terms.length > 0 && terms.every(t => said.has(t) && label.has(t));
 }
@@ -38,51 +49,135 @@ export function unitsForRoom(text: string, room: string, pattern: RegExp, subjec
 }
 
 const device = {
+  alarm: /\b(?:alarm (?:panel|system)|pro[ -]?a[ -]?7(?:plus)?|proseries panel)\b/,
+  cellular: /\b(?:cellular|lte|communicator)\b/,
+  keypad: /\b(?:keypads?|wireless (?:touch[ -]?screen )?panel|prowl(?:touch)?)\b/,
   motion: /\b(?:motion (?:sensor|detector)s?|pir)\b/,
   contact: /\b(?:contacts?|(?:door|window) sensors?)\b/,
   glass: /\bglass[ -]?breaks?\b/,
   power: /\bwatt[ -]?box\b/,
   camera: /\b(?:cameras?|turrets?)\b/,
+  junction: /\b(?:junction|camera) box(?:es)?\b/,
 };
 const plain = (s: string) => spokenMeasures(s.replace(/^[^:]{1,32}:\s*/, '').trim());
 const veto = /\?|\b(?:if|unless|maybe|might|could|would|optional|pending|later|or|example|no|not|skip|cancel|don't|do not|won't|reuse|owner[ -]supplied|by others|already|my|our own|supplied by|provided by)\b/;
-const withdrawn = /\b(?:skip|omit|cancel|scratch|defer|remove|exclude|drop|leave out|hold off|don't (?:need|want|include|buy|install)|do not (?:buy|add|install|order)|i'll buy|we'll supply|owner[ -]supplied)\b/;
+const withdrawn = /\b(?:skip|omit|cancel|scratch|defer|remove|exclude|drop|leave out|hold off|don't (?:need|want|include|buy|install)|do not (?:buy|add|install|order)|i'll buy|(?:we|i)(?:'ll| will) (?:supply|provide)|owner[ -]supplied)\b/;
+const retained = /\b(?:keep|retain|existing|current|purchased|bought|(?:install|use|mount) (?:our|their)|(?:i|we) (?:have|own|use|get|ordered|will buy|will order)|(?:customer|owner|client) supplies)\b/;
+const revised = /\b(?:make (?:that|it)|change (?:that|it) to|correct (?:that|it) to) (\d{1,2})\b/;
 
-// Only an explicit order establishes a sale in the stated room. A model
-// hint, a retained unit, or a superseded count is insufficient.
-export function standardPurchase(row: Requirement, product: DraftLine, quote: string, sentences: string[]) {
-  if (!Object.hasOwn(device, row.role) || !matchesDesignation(row.model, product, quote)) return false;
+// A color must belong to the box, not a wall, door or camera in the room.
+export function junctionSku(text: string) {
+  const s = plain(text);
+  if (veto.test(s) || retained.test(s) || withdrawn.test(s) || /\b(?:compact|mini|reader|door ?bell|direct mount)\b/.test(s)) return null;
+  if (/\bwhite\b/.test(s) && /\bblack\b/.test(s)) return null;
+  const codes = [...s.matchAll(/\buacc[ -]camera[ -]jb[ -]([wb])\b/g)].map(m => m[1]);
+  if (codes.length) {
+    if (new Set(codes).size !== 1 || (codes[0] === 'b' ? /\bwhite\b/ : /\bblack\b/).test(s)) return null;
+    return 'UACC-Camera-JB-' + codes[0].toUpperCase();
+  }
+  const color = /\b(black|white) (?:full[ -]size |uni[ -]?fi |camera )*(?:junction |camera )box(?:es)?\b/.exec(s)?.[1];
+  return color ? 'UACC-Camera-JB-' + color[0].toUpperCase() : null;
+}
+
+// Distributive wording ("one above each of four doors") describes four
+// purchases. A view covering four doors or a camera's generation does not.
+function orderCount(order: string, row: Requirement, subject: RegExp) {
+  const count = unitsForRoom(order, row.room,
+    /\b(an?|\d{1,2}) (?:new |replacement |wireless |black |white |full[ -]size )*(?:uni[ -]?fi|g6|watt[ -]?box|resideo|honeywell|pro[ -]?series|prosix\w*)\b/g,
+    subject);
+  if (count === null || !['camera', 'contact', 'junction'].includes(row.role)) return count;
+  const each = /\b(?:at|over|above|in|on|by|outside|inside|behind|under|for|next to) each of (?:the |our |these |those )?(\d{1,2}) (?:\w+ ){0,2}(?:bays|doors|windows|entrances|openings|gates|cameras)\b/.exec(order);
+  const both = row.role === 'junction' && /\b(?:at|for|on) both (?:\w+ ){0,3}cameras\b/.test(order);
+  if (!each && !both) return count;
+  if (count !== undefined && count !== 1) return null;
+  return each ? Number(each[1]) : 2;
+}
+
+// A monitoring goal can depend on an event. Only separate the reason
+// from a following direct command. Keep conditions on the purchase itself.
+export function cameraInstruction(text: string) {
+  const s = text.replace(/^[^:]{1,32}:\s*/, '').trim();
+  const event = /^(if .{2,95}\b(?:i|we) (?:need|want) to (?:see|record|capture|watch)\b.{0,42}\bso )((?:put|install|add|supply|place) .+)$/i.exec(s);
+  if (!event || /\?|\b(?:budget|cost|price|approv\w*|permission|depends?|power|wiring|available|possible|works?|can|fits?|camera|turret)\b/i.test(event[1])) return text;
+  return event[2];
+}
+
+function purchase(row: Requirement, product: DraftLine, quote: string, sentences: string[]) {
+  if (!Object.hasOwn(device, row.role)) return;
   const subject = device[row.role as keyof typeof device];
-  const speech = plain(quote);
+  const speech = plain(row.role === 'camera' ? cameraInstruction(quote) : quote);
   const atRack = row.role === 'power' && /^rack$/i.test(row.room) && /\brack\b/.test(speech);
-  if (!subject.test(speech) || (!atRack && !verifiedLocation(row.room, quote)) || veto.test(speech) ||
-      withdrawnPurchase(product, [quote], row.room, sentences)) return false;
+  if (!subject.test(speech) || (!atRack && !verifiedLocation(row.room, speech)) || veto.test(speech) ||
+      withdrawnPurchase(product, [quote], row.room, sentences)) return;
   const replacement = /\breplace\b[^.!?]*?\bwith (.+)/.exec(speech);
   const order = replacement?.[1] ?? speech;
-  if (/\b(?:keep|retain|existing|use my|our current|we have|we own|customer supplies)\b/.test(order)) return false;
-  if (!replacement && !/\b(?:install|supply|put|provide|include|order|add|need|want|quote)\b/.test(speech)) return false;
+  if (retained.test(order) || withdrawn.test(order)) return;
+  if (row.role === 'alarm' && /\bpro[ -]?a[ -]?7\b(?![ -]?(?:plus\b|\+))/.test(order)) return;
+  if (!replacement && !revised.test(order) && !/\b(?:install|supply|put|provide|include|order|add|need|want|quote|get|use|place)\b/.test(speech)) return;
   const i = sentences.indexOf(quote);
-  if (i < 0) return false;
-  if (/\bcan\b/.test(speech)) {
+  if (i < 0) return;
+  // "We can supply ..." needs assent. A reason following a direct
+  // order ("... so I can see the door") is not a tentative offer.
+  if (/\bcan\b/.test(speech.split(/\bso (?:that )?(?:i|we|they|you) can\b/)[0])) {
     const next = plain(sentences[i + 1] ?? '');
     if (!row.cites.includes(i + 2) || !/^(?:yes|agreed|approved|go ahead)\b/.test(next) ||
-        !subject.test(next) || veto.test(next)) return false;
+        !subject.test(next) || veto.test(next)) return;
   }
+  let model = row.model;
   if (row.role === 'camera') {
-    if (!/\bg[ -]?6[ -]turrets?\b/.test(order) || /\b(?:pro|black|bullet|dome|ring|instant)\b/.test(order)) return false;
+    if (!/\bg[ -]?6[ -]turrets?\b/.test(order) || /\b(?:pro|black|bullet|dome|ring|instant)\b/.test(order)) return;
+  } else if (row.role === 'junction') {
+    if (junctionSku(order) !== product.sku) return;
+    // The full-size camera box is the standard part, distinct from a Mini.
+    if (/\bfull[ -]size\b/.test(order)) model = model.replace(/\bfull[ -]size\b/i, '');
   } else if (row.role === 'power') {
     const series = /\bwatt[ -]?box (?:series )?(\d{3})\b/.exec(order);
-    if (!/\b(?:6|12)[ -]outlets?\b/.test(order) || (series && series[1] !== '800')) return false;
-  } else if (!/\b(?:resideo|honeywell|pro[ -]?series|prosix\w*)\b/.test(order) ||
-      /\b(?:wired|recessed|outdoor|qolsys|ring|dsc|adt)\b/.test(order)) return false;
-  const count = unitsForRoom(order, row.room,
-    /\b(an?|\d{1,2}) (?:new |replacement |wireless |black |white )*(?:uni[ -]?fi|g6|watt[ -]?box|resideo|honeywell|pro[ -]?series|prosix\w*)\b/g,
-    subject);
-  if (count === null || (count ?? 1) !== (row.quantity ?? 1)) return false;
-  return !sentences.slice(i + 1).some((s, offset) => {
+    const outlets = /\b(6|12)[ -]outlets?\b/.exec(order)?.[1];
+    if (!outlets || !product.sku.endsWith('-' + outlets) || (series && series[1] !== '800')) return;
+  } else if (row.role === 'cellular') {
+    if (!/\b(?:at&t|prolte-a2)\b/.test(order) || /\b(?:verizon|t-mobile|poor|prolte-v)\b/.test(order)) return;
+  } else if (!/\b(?:resideo|honeywell|pro[ -]?series|pro[ -]?a[ -]?7(?:plus)?|prosix\w*)\b/.test(order) ||
+      /\b(?:wired|recessed|outdoor|qolsys|ring|dsc|adt)\b/.test(order)) return;
+  if (!matchesDesignation(model, product, order)) return;
+  const count = orderCount(order, row, subject);
+  if (count === null || count === 0) return;
+  const change = revised.exec(order);
+  if (change) {
+    const target = order.slice(change.index);
+    if (count !== Number(change[1]) || !subject.test(target) || !verifiedLocation(row.room, target) ||
+        /\b(?:and|plus|another|additional|more|instead of)\b/.test(target)) return;
+  }
+  if (sentences.slice(i + 1).some((s, offset) => {
     const tail = plain(s);
     if (!offset && /\b(?:scratch that|never mind|cancel that|leave (?:it|those) out)\b/.test(tail)) return true;
-    if (!withdrawn.test(tail) || !subject.test(tail)) return false;
+    if ((!withdrawn.test(tail) && !revised.test(tail)) || !subject.test(tail)) return false;
     return verifiedLocation(row.room, s) || !/\b(?:in|at|for|by) (?:the )?\w+/.test(tail);
-  });
+  })) return;
+  return { quote, count };
+}
+
+// A count change must name the device and its room in the revised order.
+// The model's count alone can neither authorize nor override a purchase.
+export function standardOrder(row: Requirement, product: DraftLine, asserted: string[], sentences: string[]) {
+  if (row.state !== 'include' || !Object.hasOwn(device, row.role)) return;
+  const subject = device[row.role as keyof typeof device];
+  const candidates = new Set(asserted);
+  // A citation may end at the first takeoff. One later explicit revision
+  // of this device in this room can supersede it, even when uncited.
+  const start = sentences.findIndex(s => candidates.has(s) && subject.test(plain(s)));
+  if (start < 0) return;
+  const changes = sentences.slice(start + 1).filter(s =>
+    revised.test(plain(s)) && subject.test(plain(s)) && verifiedLocation(row.room, s));
+  if (changes.length > 1) return;
+  if (changes.length) {
+    const after = sentences.slice(sentences.lastIndexOf(changes[0]) + 1);
+    if (after.some(s => subject.test(plain(s)) && verifiedLocation(row.room, s) &&
+      /\b(?:order|add|include|provide|supply|install|quote|keep|reuse|instead)\b/.test(plain(s)))) return;
+    candidates.add(changes[0]);
+  }
+  const orders = [...candidates].map(quote => purchase(row, product, quote, sentences)).filter(o => !!o);
+  if (orders.length !== 1) return;
+  const { quote, count } = orders[0];
+  if (count && revised.test(plain(quote))) return { quote, quantity: count };
+  if ((count ?? 1) === (row.quantity ?? 1)) return { quote, quantity: row.quantity };
 }

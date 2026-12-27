@@ -62,6 +62,18 @@ const key = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 
+export const passedFeed = /\b(?:cat(?:egory)?[ -]?(?:six|[5-8][ae]?)|ethernet|network|data) (?:lines?|cables?|runs?|drops?|feeds?) (?:have |has |both |all )?(?:passed|tested (?:fine|good|ok|working|successfully))\b/i;
+
+// A stock source describes where the piece comes from. Neither the
+// package nor the wire on it counts as an additional pull or a new box.
+export const stockSource = new RegExp(
+  /\b(?:using|with|off(?: of)?|from|out of) (?:the )?(?:(?:one|1|rest|remainder) of )?/.source +
+  '(?:' + /(?:cable|wire|cat[ -]?6a?) (?:that )?(?:i|we|you) (?:already )?have (?:left )?(?:on|in) (?:my|our|your|the)/.source + '|' +
+  /my|our|your|their|(?:customer|owner|client)['’]s|(?:owner|customer|client)[ -](?:supplied|provided)/.source + ') ' +
+  /(?:(?:own|leftover|remaining|open|bulk|cat[ -]?6a?|wire|cable|shop|truck|van) )*(?:spools?|box(?:es)?|reels?|rolls?|stock|cable|wire|cat[ -]?6a?)\b/.source,
+  'i',
+);
+
 // A passed, already terminated line has neither a pull nor any end work.
 // The count must describe the leads themselves, not the number of devices.
 const tested = new RegExp(
