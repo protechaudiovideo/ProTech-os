@@ -45,7 +45,12 @@ async function fixture() {
 describe("Timeclock internal dispatch", () => {
   it("supports MCP discovery, minimal lookups and dry runs without copying message contents", async () => {
     const { token, event, mint, employee } = await fixture();
-    expect((await rpc(token, "tools/list")).result.tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining([
+    const tools = (await rpc(token, "tools/list")).result.tools;
+    expect(tools).toContainEqual(expect.objectContaining({
+      name: "timeclock_list_dispatch",
+      description: expect.stringMatching(/Neither timestamp proves delivery.*Agents cannot acknowledge.*Do not poll/),
+    }));
+    expect(tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining([
       "timeclock_dispatch_options", "timeclock_list_dispatch", "timeclock_update_dispatch",
     ]));
     const options = (await rpc(token, "tools/call", { name: "timeclock_dispatch_options", arguments: {} })).result;

@@ -46,6 +46,10 @@ it('reports physical stock separately from project demand, guards both permissio
   await enable(false);
   expect((await call(both, 'project_reserved_notes', ids).expect(200)).body.result).toEqual({ connected: false, items: [] });
   await enable(true);
+  expect(await listTools(both)).toContainEqual(expect.objectContaining({
+    name: 'inventory_project_reserved_notes',
+    description: expect.stringMatching(/Missing or withheld.*mismatched refresh.*physical stock/),
+  }));
   expect(await names(only)).not.toContain('inventory_project_reserved_notes');
   await call(only, 'project_reserved_notes', ids).expect(403);
   await call(only, 'reservation_overview', { projectId: 'job' }).expect(403);

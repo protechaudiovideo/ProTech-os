@@ -60,7 +60,9 @@ export async function syncInventoryReservedNotes(itemIds?: string[], given: Opti
       text += decoder.decode();
       const result = JSON.parse(text);
       if (!result || !result.notes || typeof result.notes !== "object" || Array.isArray(result.notes)) return;
-      if (Object.values(result.notes).some(note => !validInventoryNote(note, batch))) return;
+      // A reply for a different batch cannot establish that a requested
+      // line has no reservation. Leave the entire previous result intact.
+      if (Object.entries(result.notes).some(([id, note]) => !batch.includes(id) || !validInventoryNote(note, batch))) return;
       for (const id of batch) {
         notes.set(id, Object.prototype.hasOwnProperty.call(result.notes, id) ? result.notes[id] : null);
       }

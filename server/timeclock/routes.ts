@@ -274,8 +274,11 @@ export async function registerRoutes(
       return res.status(401).json({ message: "Not authenticated" });
     }
 
-    const activeShift = await storage.getActiveShiftForUser(user.id);
-    res.json(activeShift);
+    const p = (req as unknown as { principal: Principal }).principal;
+    const { shift, signal } = await storage.activeShiftStatus(user.id, p.via === "session" ? p.userId : undefined);
+    res.set("Cache-Control", "private, no-store");
+    if (signal) res.set("X-Crew-Signal", signal);
+    res.json(shift);
   });
 
   // @mcp skip Only a signed-in worker can clock in. Admin time corrections use separate audited tools.

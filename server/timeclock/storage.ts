@@ -9,6 +9,7 @@ import {
   users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import { crewSignal } from "./crew-signal";
 import { lockActivePunch } from "./punches";
 import { canChooseWorkType, leadingWorkTag, type WorkTypeChange } from "@shared/timeclock/work-type";
 import { badRequest, conflict } from "../lib/http";
@@ -363,17 +364,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getActiveShiftForUser(userId: string): Promise<TimeEntryWithProject | null> {
-    const [entry] = await db.select().from(timeEntries).where(
-      and(
-        eq(timeEntries.userId, userId),
-        isNull(timeEntries.clockOutTime)
-      )
-    );
-    
-    if (!entry) return null;
-    
-    const enriched = await this.enrichTimeEntries([entry]);
-    return enriched[0] || null;
+    return (await this.activeShiftStatus(userId)).shift;
+  }
+
+  // Anchor on the worker so a signed-in employee also gets the hint while
+  // clocked out. A shift and its optional marker share one database read.
+  async activeShiftStatus(userId: string, sessionUserId?: string) {
+    const [row] = await db.select({
+      entry: timeEntries, signal: sessionUserId ? crewSignal(sessionUserId) : sql<null>`null`,
+    }).from(users).leftJoin(timeEntries, and(
+      eq(timeEntries.userId, users.id), isNull(timeEntries.clockOutTime),
+    )).where(eq(users.id, userId)).limit(1);
+    const shift = row?.entry ? (await this.enrichTimeEntries([row.entry]))[0] : null;
+    return { shift: shift ?? null, signal: row?.signal };
   }
 
   async startShift(values: Omit<InsertTimeEntry, "clockInTime" | "clockOutTime">): Promise<TimeEntry> {

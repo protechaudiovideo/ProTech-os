@@ -1,6 +1,6 @@
 import { useState, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest, clockAction, clockActionMessage, OfflineClockAction, useClockBusy } from "@/pages/timeclock-app/lib/queryClient";
+import { queryClient, apiRequest, timeclockFetch, clockAction, clockActionMessage, OfflineClockAction, useClockBusy } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { TodayStops } from "@/pages/timeclock-app/components/today-stops";
 import { ClockInForm } from "@/pages/timeclock-app/components/clock-in-form";
@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Clock, LogIn, LogOut, CalendarPlus } from "lucide-react";
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { getWeekStart } from "@/pages/timeclock-app/lib/utils";
 import type { TimeEntryWithProject, Project, ClockInInput, User, ClockInRequest, ManualEntryInput } from "@shared/schema/timeclock";
 import { useRecordDay } from "@/pages/timeclock-app/hooks/use-record-day";
@@ -40,8 +41,28 @@ export default function Dashboard({ user }: DashboardProps) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const canRequestLeave = user.role === "technician" && user.employmentType === "employee";
 
+  // Null unmounts the personal plan and its receipt controls after access
+  // is denied. A missing header keeps the normal bell-only fallback.
+  const [crewHint, setCrewHint] = useState<{ value: string } | null>();
   const { data: activeShift, isLoading: activeLoading, isError: shiftUnavailable, refetch: retryShift } = useQuery<TimeEntryWithProject | null>({
     queryKey: ["/api/time-entries/active"],
+    queryFn: async context => {
+      const response = await timeclockFetch("/api/time-entries/active", { credentials: "include" });
+      if (!response.ok) {
+        if ((response.status === 401 || response.status === 403) && !context.signal.aborted) {
+          setCrewHint(null);
+          // Drop any in-flight answer too, even if access comes back before it finishes.
+          queryClient.removeQueries({ queryKey: ["/api/dispatch", user.id, getPayrollDateKey(new Date())], exact: true });
+        }
+        throw new Error(`${response.status}: ${(await response.text()) || response.statusText}`);
+      }
+      const shift = await response.json();
+      const value = response.headers.get("X-Crew-Signal");
+      // Read signal only after the response. Subscribing to cancellation
+      // at mount would restart the shared shift request on a quick remount.
+      if (!context.signal.aborted) setCrewHint(value ? { value } : undefined);
+      return shift;
+    },
     refetchInterval: 10000,
   });
 
@@ -112,7 +133,7 @@ export default function Dashboard({ user }: DashboardProps) {
       )}
 
       <div className="w-full max-w-md space-y-3">
-        <TodayStops workerId={user.id} />
+        {crewHint !== null && <TodayStops workerId={user.id} crewHint={crewHint} />}
         {pendingRequests.length > 0 && (
           <div className="flex items-center gap-2.5 rounded-xl bg-warn-soft px-3 py-2" data-testid="banner-pending-request">
             <Clock className="h-4 w-4 shrink-0 text-warn" />

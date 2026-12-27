@@ -31,26 +31,33 @@ async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMo
   return { path: new URL(url).pathname, quoteId: quoteId as string };
 }
 
-async function openSentLink(browser: Browser, page: Page, run: string) {
-  // Each reader journey pays for a cold glass shader compile on the software GPU.
+async function openSentLink(browser: Browser, page: Page, run: string, render: 'glass' | 'default') {
   test.setTimeout(90_000);
   const staff = await browser.newPage({ viewport: page.viewportSize()! });
   try {
     await login(staff, 'admin@e2e.test');
     const { path } = await publish(staff, run);
-    await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
+    // Exercise the lens explicitly in visual checks. In transaction checks let
+    // the production GPU detection choose the renderer, including its fallback.
+    if (render === 'glass') await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
     await page.goto(path);
   } finally { await staff.close(); }
   const cover = page.getByTestId('section-cover');
   await expect(cover).toBeVisible({ timeout: 45_000 });
   const capsule = page.locator('[data-proposal-review]');
-  await expect(capsule).toHaveAttribute('data-glass-host', '');
-  await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+  await expect(capsule).toBeVisible();
+  await expect(capsule.getByTestId('button-review-sign')).toBeEnabled();
+  if (render === 'glass') {
+    await expect(capsule).toHaveAttribute('data-glass-host', '');
+    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+  } else {
+    expect(await page.evaluate(() => localStorage.getItem('protech-glass'))).toBeNull();
+  }
   return { cover, capsule };
 }
 
 test('a sent link shows the review capsule and adapts to forced colors', async ({ browser, page }, info) => {
-  const { cover, capsule } = await openSentLink(browser, page, info.project.name);
+  const { cover, capsule } = await openSentLink(browser, page, info.project.name, 'glass');
   // A short scope is already readable in full, including its imported heading.
   const scope = page.locator('[data-chapter=scope]');
   await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();
@@ -81,8 +88,22 @@ test('a sent link shows the review capsule and adapts to forced colors', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('the glass review bar stays usable over both products and pricing', async ({ browser, page }, info) => {
+  const { capsule } = await openSentLink(browser, page, 'glass-sections-' + info.project.name, 'glass');
+  await page.evaluate(() => document.fonts.ready);
+  for (const [id, name] of [['card-included', 'products'], ['card-investment', 'pricing']]) {
+    const section = page.getByTestId(id);
+    await section.evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+    await expect(section).toBeInViewport();
+    await expect(capsule).toBeInViewport({ ratio: 1 });
+    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+    await capsule.getByTestId('button-review-sign').click({ trial: true });
+    await page.screenshot({path: info.outputPath(name + '.png'), animations:'disabled', scale:'css'});
+  }
+});
+
 test('a sent link reprices the selected products and restores the original room total', async ({ browser, page }, info) => {
-  await openSentLink(browser, page, 'products-' + info.project.name);
+  await openSentLink(browser, page, 'products-' + info.project.name, 'default');
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('card-included')).not.toContainText(/Mobilization|Project management/i);
   await page.getByTestId('card-included').evaluate(el=>el.scrollIntoView());
@@ -116,7 +137,7 @@ test('a sent link reprices the selected products and restores the original room 
 });
 
 test('a sent link scrolls from the cover to pricing and updates support billing', async ({ browser, page }, info) => {
-  await openSentLink(browser, page, 'pricing-' + info.project.name);
+  await openSentLink(browser, page, 'pricing-' + info.project.name, 'default');
   await page.evaluate(() => document.fonts.ready);
   const viewPricing = page.getByRole('button', { name: 'View pricing' });
   if (info.project.use.hasTouch) await viewPricing.tap();
@@ -142,13 +163,26 @@ test('a sent link scrolls from the cover to pricing and updates support billing'
   const priority = page.getByTestId('plan-p1');
   const none = page.getByTestId('plan-none');
   const frequency = page.getByLabel('Support billing frequency');
+  // Both billing frequencies use the same confirmation marker. First require a fresh
+  // response for this selection, then verify what the customer actually sees.
+  async function verifyPriority(cadence: 'annual' | 'monthly', choose: () => Promise<unknown>) {
+    const [price] = await Promise.all([
+      page.waitForResponse(response => {
+        if (response.request().method() !== 'POST' || !new URL(response.url()).pathname.endsWith('/price')) return false;
+        const choices = response.request().postDataJSON().choices;
+        return choices?.plan === 'p1' && choices.cadence === cadence;
+      }, { timeout: 20_000 }),
+      choose(),
+    ]);
+    expect(price.status()).toBe(200);
+    expect((await price.json()).supportMonthlyCents).toBe(16_900);
+    await expect(frequency).toHaveValue(cadence);
+    await expect(priced).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('summary-plan')).toContainText(cadence === 'annual' ? '$1,825.20/year' : '$169.00/month');
+  }
   await expect(none).toHaveAttribute('tabindex', '0');
-  await priority.click();
-  await expect(priced).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('summary-plan')).toContainText('$1,825.20/year');
-  await frequency.selectOption('monthly');
-  await expect(priced).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('summary-plan')).toContainText('$169.00/month');
+  await verifyPriority('annual', () => priority.click());
+  await verifyPriority('monthly', () => frequency.selectOption('monthly'));
   await priority.press('Space');
   await expect(frequency).toHaveValue('monthly');
   await priority.click();
@@ -159,12 +193,10 @@ test('a sent link scrolls from the cover to pricing and updates support billing'
   await expect(frequency).toBeHidden();
   await none.press('ArrowDown');
   await expect(page.getByTestId('plan-p0')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await verifyPriority('annual', () => page.keyboard.press('ArrowRight'));
   await expect(priority).toBeFocused();
   await expect(priority).toHaveAttribute('aria-checked', 'true');
   await expect(none).toHaveAttribute('tabindex', '-1');
-  await expect(frequency).toHaveValue('annual');
-  await expect(priced).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('text-total')).toHaveText(total);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

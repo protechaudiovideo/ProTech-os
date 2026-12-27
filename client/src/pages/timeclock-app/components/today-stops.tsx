@@ -14,8 +14,8 @@ export function arrivalLabel(value: string) {
 
 const time = (stop: DispatchStop) => arrivalLabel(stop.arrival) + (stop.end ? " – " + arrivalLabel(stop.end) : "") + " ET";
 
-export function TodayStops({ workerId }: { workerId: string }) {
-  return <CrewStops plan={useCrewPlan(workerId)} />;
+export function TodayStops({ workerId, crewHint }: { workerId: string; crewHint?: { value: string } }) {
+  return <CrewStops plan={useCrewPlan(workerId, undefined, crewHint)} />;
 }
 
 export function CrewStops({ plan, compact = false, more }: {
