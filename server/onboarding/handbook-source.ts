@@ -7,12 +7,12 @@ import { notionPageReader } from '../platform/notion-reader';
 import { matchingRulesPage } from '../proposals/consultations/settings';
 import { safeText } from './content';
 
-// Current PM handoff, purchasing rules and My Day references. Never accept a URL,
+// The three crew guides under On the job. Never accept a URL,
 // page, token or proposed text from a caller. Never traverse other Notion pages.
 const pages: Record<ProcedureTopic, string> = {
-  kickoff: '3f7ef63881a681d98a49e9ba2304c37a',
-  equipment: '419ef63881a6812ab3a1db6e5102ba94',
-  daily_report: '43cef63881a681f1a1d9cab82643ebc7',
+  kickoff: '443ef63881a681e2a6d4c5ff4c9677d1',
+  equipment: '443ef63881a68159b69ad666ab4ce487',
+  daily_report: '443ef63881a6816dbd88d0f53a1acd7f',
 };
 const normalized = (id: string) => id.replaceAll('-', '').toLowerCase();
 const date = z.iso.datetime({ offset: true });

@@ -4,11 +4,17 @@ New in ProTech OS, wave 4A (decision **D-43**, Dec 12: *"Transfer everything fro
 
 Status: built. `S` = server test `tests/server/dtools-move.test.ts` (a fake D-Tools from `tests/server/fixtures/dtools-move.ts`; nothing reaches the real API); `B` = browser test `tests/e2e/dtools-move.spec.ts` (desktop and phone).
 
-**D-51 (Ben, Dec 14 2026): D-Tools is no longer used.** The move-out was finished and is out of the OS: the Admin → Data move tab, the every-minute job `dtools-move` and its Vercel cron, the MCP tools `dtools_move_status` and `dtools_move_quote_check`, and the preview build's quote re-import and checks are gone; `POST …/start`, `…/tick` and `…/undo-cut-over` answer 410. What the move brought over stays (tables, records, provenance): imported proposals are read-only history and Revise makes a ProTech OS version (DTM-020…029, DTM-024/025), and the catalog is edited in ProTech OS (DTM-040/041). Rows marked **Removed (D-51)** are not counted.
+**Use ProTech OS for new proposals.** For an existing job, verify the signed original, the source version and any approved changes. The ProTech OS version counter can differ from the original version. Keep the older agreement intact.
+
+The current D-Tools refresh is separate from the retired move-out. Check `dtools_sync_status` for the last completed run and `dtools_sync_records` for the affected record. Check a partial result against the original before acting. An unmatched record does not authorize a deletion, a new job or a repeated import.
+
+**Historical decision D-51 · Dec 14, 2026.** The move-out was finished and is out of the OS: the Admin → Data move tab, the every-minute job `dtools-move` and its Vercel cron, the MCP tools `dtools_move_status` and `dtools_move_quote_check`, and the preview build's quote re-import and checks are gone; `POST …/start`, `…/tick` and `…/undo-cut-over` answer 410. What the move brought over stays (tables, records, provenance): imported proposals are read-only history and Revise makes a ProTech OS version (DTM-020…029, DTM-024/025), and the catalog is edited in ProTech OS (DTM-040/041). Rows marked **Removed (D-51)** are not counted.
 
 **Read-only on D-Tools.** Only GET calls through the one D-Tools client (`server/integrations/dtools.ts`: paced about 3 calls a second, 429/503 retried with Retry-After). Nothing is created, changed or deleted in D-Tools, and nothing in ProTech OS is deleted either. Imported history never starts automation: no jobs, milestones, purchase requests, shortages, readiness alerts or inbox items.
 
-## How Ben uses it
+## Historical move-out process
+
+The following screens and steps document the original transfer. Do not use them as current instructions or restart the importer.
 
 1. Open **Admin → Data move → D-Tools move-out** on the preview (it has the D-Tools keys; this sandbox and the e2e server do not).
 2. **Dry run**: reads a little of everything (page 1 of each list, two jobs with their change orders, three quotes) and shows the totals in D-Tools, what is already here, the field names D-Tools really sends, new fields, and how D-Tools counts labor time. Nothing is written.
