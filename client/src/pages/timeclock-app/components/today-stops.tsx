@@ -18,7 +18,11 @@ export function TodayStops({ workerId }: { workerId: string }) {
   return <CrewStops plan={useCrewPlan(workerId)} />;
 }
 
-export function CrewStops({ plan, compact = false }: { plan: ReturnType<typeof useCrewPlan>; compact?: boolean }) {
+export function CrewStops({ plan, compact = false, more }: {
+  plan: ReturnType<typeof useCrewPlan>;
+  compact?: boolean;
+  more?: { open: boolean; onChange: (open: boolean) => void };
+}) {
   const visits = (plan.data?.stops ?? []).filter(stop => stop.date === plan.data?.today);
   if (!plan.isError && !visits.length) return null;
   const [first, ...later] = visits.filter(stop => stop.status === "scheduled");
@@ -74,7 +78,7 @@ export function CrewStops({ plan, compact = false }: { plan: ReturnType<typeof u
           <StopReceipt plan={plan} stop={stop} />
         </LayoutRow>)}
         {(!compact || plan.offline) && rest.length > 0 && (
-          <details className="text-small">
+          <details className="text-small" open={more?.open} onToggle={event => more?.onChange(event.currentTarget.open)}>
             <DisclosureSummary density="inline" className="w-fit text-brand">
               {compactStop || <>{rest.length} more {rest.length === 1 ? "stop" : "stops"} today</>}
             </DisclosureSummary>

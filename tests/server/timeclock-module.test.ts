@@ -507,7 +507,7 @@ describe('Timeclock module', () => {
     // Drive alert: 3+ hours of drive today, once per day; "Clock Out Now" closes the drive through the audited path.
     await db.update(workers).set({ remindersMutedUntil: null }).where(eq(workers.id, techWorker.id));
     const now = new Date();
-    await db.insert(timeEntries).values({ userId: techWorker.id, clockInTime: new Date(now.getTime() - 200 * 60_000), clockOutTime: null, locationType: 'drive' });
+    const [active] = await db.insert(timeEntries).values({ userId: techWorker.id, clockInTime: new Date(now.getTime() - 200 * 60_000), clockOutTime: null, locationType: 'drive' }).returning();
     await runReminderTick(now);
     await runReminderTick(now);
     const drive = (await notesFor('tech@example.com')).filter((n) => n.kind === 'drive-time-alert');
@@ -515,7 +515,9 @@ describe('Timeclock module', () => {
       expect(drive).toHaveLength(1);
       expect(drive[0]!.title).toMatch(/Drive Time Alert: Terry Tech has been clocked in as "Drive"/);
     }
-    const clockOut = await tech.post('/api/timeclock/reminder-actions/drive-clock-out').send({ userId: techWorker.id, token: await reminderActionToken('drive-clock-out', techWorker.id) });
+    const token = await reminderActionToken('drive-clock-out', techWorker.id, now, active!.id);
+    if (drive.length) expect(new URL(drive[0]!.url!, 'https://example.test').searchParams.get('clockOut')).toBe(token);
+    const clockOut = await tech.post('/api/timeclock/reminder-actions/drive-clock-out').send({ userId: techWorker.id, token });
     expect(clockOut.body.title).toBe('Clocked Out Successfully');
     const [closed] = await db.select().from(timeEntries).where(eq(timeEntries.userId, techWorker.id));
     expect(closed!.clockOutTime).toBeTruthy();

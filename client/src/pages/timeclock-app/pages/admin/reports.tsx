@@ -24,8 +24,8 @@ import { ProjectSelector } from "@/pages/timeclock-app/components/project-select
 import { Download, FileBarChart, Users, Building2, Laptop, HardHat, Wrench, Car, Clock, MapPin, ExternalLink, DollarSign, ChevronLeft, ChevronRight, ChevronDown, Calendar as CalendarIcon, Plus, X, Trash2 } from "lucide-react";
 import { displayAddress } from "@shared/timeclock/location-address";
 import { nearbyEntries } from "@shared/timeclock/nearby-entries";
-import { getLocationLabel, formatTime, formatDate, formatHours, formatDuration, calculateDuration, getWeekStart, getWeekEnd, cn } from "@/pages/timeclock-app/lib/utils";
-import { apiRequest, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
+import { getLocationLabel, formatDate, formatHours, formatDuration, calculateDuration, cn } from "@/pages/timeclock-app/lib/utils";
+import { apiRequest, clockAction, queryClient, timeclockFetch } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { TimeEntryWithProject as Entry, User, ManualEntryInput, Project } from "@shared/schema/timeclock";
 import { computeDriveExclusions } from "@shared/timeclock/drive-time";
@@ -39,7 +39,7 @@ type ProjectCheck = {
   distanceMiles?: number | null;
   detectedAddress?: string | null;
 };
-type TimeEntryWithProject = Entry & { projectCheck?: ProjectCheck };
+type TimeEntryWithProject = Entry & { projectCheck?: ProjectCheck; reportVersion?: string };
 
 function addressTone(status?: ProjectCheck["status"]) {
   if (status === "outside") return "text-yellow-700 dark:text-yellow-400";
@@ -71,6 +71,13 @@ function pinLabel(entry: TimeEntryWithProject) {
   }
 }
 
+// These rows and the lunch wall times use the same payroll clock. The edit
+// form still works in device-local time and sends its original ISO instants.
+const easternClock = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", timeStyle: "short" });
+const reportTime = (value: Date | string) => easternClock.format(new Date(value));
+const reportDate = (value: Date | string) => formatDate(keyDate(getPayrollDateKey(value)));
+const editingOutsideEastern = Intl.DateTimeFormat().resolvedOptions().timeZone !== "America/New_York";
+
 function ReportAddress({ entry, mobile, onOpen }: {
   entry: TimeEntryWithProject; mobile?: boolean; onOpen: (id: string) => void;
 }) {
@@ -78,7 +85,7 @@ function ReportAddress({ entry, mobile, onOpen }: {
   const label = pinLabel(entry);
   return (
     <Button surface="cell" type="button" onClick={() => onOpen(entry.id)} aria-haspopup="dialog"
-      aria-label={`Clock-in details at ${formatTime(entry.clockInTime)} · ${label}`} title={label}
+      aria-label={`Clock-in details at ${reportTime(entry.clockInTime)} · ${label}`} title={label}
       className={cn("inline-flex shrink-0 items-center justify-center rounded-lg align-middle hover:bg-muted focus-visible:ring-2",
         mobile ? "size-11 -mr-2 -my-2" : "min-h-9 max-w-full gap-1.5 text-left text-sm hover:underline",
         addressTone(entry.projectCheck?.status))}
@@ -102,10 +109,10 @@ function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entri
     <DialogContent className="w-[calc(100vw-2rem)] max-w-sm max-h-[85dvh] overflow-y-auto rounded-xl p-5 grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere]">
       <DialogHeader className="text-left pr-6">
         <DialogTitle>Clock-in details</DialogTitle>
-        <DialogDescription>{workerLabel(entry.user)} · {formatDate(entry.clockInTime)}</DialogDescription>
+        <DialogDescription>{workerLabel(entry.user)} · {reportDate(entry.clockInTime)} · Eastern time</DialogDescription>
       </DialogHeader>
       <section className="space-y-1 rounded-lg bg-muted/60 p-3">
-        <div className="text-lg font-semibold tabular-nums">{formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "Active"}</div>
+        <div className="text-lg font-semibold tabular-nums">{reportTime(entry.clockInTime)} – {entry.clockOutTime ? reportTime(entry.clockOutTime) : "Active"}</div>
         <p className="text-sm">{entry.project?.name || getLocationLabel(entry.locationType)}{entry.isManual && " · Manual entry"}</p>
         <div className={cn("flex items-center gap-1.5 text-sm font-medium", addressTone(check?.status))}>
           <MapPin className="size-4 shrink-0" />
@@ -130,8 +137,8 @@ function ClockInDetails({ entry, entries }: { entry: TimeEntryWithProject; entri
           <div key={other.id} className="text-sm">
             <p className="font-medium">{other.project?.name || getLocationLabel(other.locationType)}</p>
             <p className="text-xs tabular-nums text-muted-foreground">
-              {formatDate(other.clockInTime) !== formatDate(entry.clockInTime) && formatDate(other.clockInTime) + " · "}
-              {formatTime(other.clockInTime)} – {other.clockOutTime ? formatTime(other.clockOutTime) : "Active"}
+              {reportDate(other.clockInTime) !== reportDate(entry.clockInTime) && reportDate(other.clockInTime) + " · "}
+              {reportTime(other.clockInTime)} – {other.clockOutTime ? reportTime(other.clockOutTime) : "Active"}
               {displayStreet(other) && " · " + displayStreet(other)}
             </p>
             <p className="mt-0.5 text-xs">{kind === "overlap" ? "Times overlap" : kind === "switch"
@@ -181,11 +188,9 @@ type DayGroup = {
 function groupEntriesByDay(entries: TimeEntryWithProject[], durations: Map<string, number>): DayGroup[] {
   const days: Record<string, DayGroup> = {};
   entries.forEach((entry) => {
-    const d = new Date(entry.clockInTime);
-    const date = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    const key = date.toISOString();
+    const key = getPayrollDateKey(entry.clockInTime);
     if (!days[key]) {
-      days[key] = { key, date, entries: [], totalMinutes: 0, activeCount: 0 };
+      days[key] = { key, date: keyDate(key), entries: [], totalMinutes: 0, activeCount: 0 };
     }
     days[key].entries.push(entry);
     if (entry.clockOutTime) {
@@ -205,6 +210,24 @@ function toLocalDatetimeString(d: Date | string): string {
   const h = String(date.getHours()).padStart(2, "0");
   const min = String(date.getMinutes()).padStart(2, "0");
   return `${y}-${m}-${day}T${h}:${min}`;
+}
+
+// The controls show minutes, but a saved punch may include seconds and can
+// be in the second occurrence of a repeated hour. Preserve untouched values.
+function editInstant(value: string, original: Date | string | null) {
+  if (!value) return null;
+  if (original && value === toLocalDatetimeString(original)) return new Date(original);
+  const parsed = new Date(value);
+  // A local time in the spring-forward gap silently rolls forward in JS.
+  if (!Number.isFinite(+parsed) || toLocalDatetimeString(parsed) !== value) return null;
+  if (original) {
+    const offsetChange = new Date(original).getTimezoneOffset() - parsed.getTimezoneOffset();
+    if (offsetChange) {
+      const sameOffset = new Date(+parsed + offsetChange * 60_000);
+      if (toLocalDatetimeString(sameOffset) === value) return sameOffset;
+    }
+  }
+  return parsed;
 }
 
 function TechnicianLocationsCard({ entries, users }: { entries: TimeEntryWithProject[]; users: ReportUser[] }) {
@@ -389,18 +412,26 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     previousDeleteConfirm.current = deleteConfirm;
   }, [deleteConfirm, editEntry]);
 
-  const periodEndFriday = getAnchoredPayrollPeriod(periodStart).end;
-  const lunches = useLunches(getPayrollDateKey(periodStart), getPayrollDateKey(periodEndFriday),
+  // Query with Eastern instants. The calendar and date labels use local
+  // dates made from those Eastern keys, so they never cross a day boundary.
+  const periodEnd = getAnchoredPayrollPeriod(periodStart).end;
+  const startKey = getPayrollDateKey(periodStart), endKey = getPayrollDateKey(periodEnd);
+  const calendarStart = keyDate(startKey), calendarEnd = keyDate(endKey);
+  const lunches = useLunches(startKey, endKey,
     true, currentUser.role === "admin" && !!selectedUser);
   const lunchFor = (entry: Entry, day: DayGroup) => {
     if (currentUser.role !== "admin") return null;
-    const date = getPayrollDateKey(entry.clockInTime);
-    const saved = lunches.data?.find(row => row.workerId === entry.userId && row.date === date);
+    const saved = lunches.data?.find(row => row.workerId === entry.userId && row.date === day.key);
     if (!saved && !lunches.isError) return null;
-    const start = saved?.start && easternDateTime(date, saved.start);
-    const row = day.entries.find(item => item.userId === entry.userId && (!start ||
+    const start = saved?.start && easternDateTime(day.key, saved.start);
+    // A correction can leave no entry covering a saved lunch. Show the
+    // warning once on the first visible row for this worker and payroll day.
+    const row = day.entries.find(item => item.userId === entry.userId && (saved?.lunchNeedsReview || !start ||
       (new Date(item.clockInTime) <= start && item.clockOutTime && new Date(item.clockOutTime) > start)));
     if (row !== entry) return null;
+    if (saved?.lunchNeedsReview && start) {
+      return <span className="block text-label text-warn">Check lunch · {reportTime(start)} · {saved.minutes} min</span>;
+    }
     return <span className="block text-label font-normal text-ink-muted">{saved ? lunchSummary(saved) : "Lunch unavailable"}</span>;
   };
 
@@ -447,10 +478,16 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     queryKey: ["/api/projects"],
   });
 
+  function refreshEntries() {
+    void queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+    void queryClient.invalidateQueries({ queryKey: ["/api/paid-lunch", startKey, endKey, true] });
+  }
+
   const manualEntryMutation = useMutation({
+    ...clockAction,
     mutationFn: (data: ManualEntryInput) => apiRequest("POST", "/api/time-entries/manual", data),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      refreshEntries();
       toast({ title: "Time entry added successfully" });
     },
     onError: (error: Error) => {
@@ -491,10 +528,12 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   };
 
   const editMutation = useMutation({
-    mutationFn: async (data: { id: string; clockInTime: string; clockOutTime: string; breakMinutes: number; address: string; locationType: string; projectId: string | null; notes: string | null }) => {
+    ...clockAction,
+    mutationFn: async (data: { id: string; reportVersion?: string; clockInTime: Date; clockOutTime: Date | null; breakMinutes: number; address: string; locationType: string; projectId: string | null; notes: string | null }) => {
       return apiRequest("PUT", `/api/admin/time-entries/${data.id}`, {
-        clockInTime: new Date(data.clockInTime).toISOString(),
-        clockOutTime: data.clockOutTime ? new Date(data.clockOutTime).toISOString() : null,
+        reportVersion: data.reportVersion,
+        clockInTime: data.clockInTime.toISOString(),
+        clockOutTime: data.clockOutTime?.toISOString() ?? null,
         breakMinutes: data.breakMinutes,
         address: data.address || null,
         locationType: data.locationType,
@@ -503,7 +542,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      refreshEntries();
       requestInFlight.current = null;
       setEditError("");
       setEditEntry(null);
@@ -511,14 +550,16 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     },
     onError: (error: Error) => {
       requestInFlight.current = null;
-      setEditError(error.message || "Failed to update the time entry.");
+      setEditError(reportError(error, "Failed to update the time entry."));
     },
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: string) => apiRequest("DELETE", `/api/time-entries/${id}`),
+    ...clockAction,
+    mutationFn: async ({ id, reportVersion }: TimeEntryWithProject) =>
+      apiRequest("DELETE", `/api/time-entries/${id}`, reportVersion ? { reportVersion } : undefined),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/time-entries"] });
+      refreshEntries();
       requestInFlight.current = null;
       setDeleteError("");
       // The edit button belongs to the row being removed; return focus to the report instead.
@@ -529,19 +570,30 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     },
     onError: (error: Error) => {
       requestInFlight.current = null;
-      setDeleteError(error.message || "Failed to delete the time entry.");
+      setDeleteError(reportError(error, "Failed to delete the time entry."));
     },
   });
+
+  function reportError(error: Error, fallback: string) {
+    if (error.message.startsWith("409:")) {
+      refreshEntries();
+      if (/already has an open shift|More than one shift is open/i.test(error.message)) {
+        return "Check the worker’s open shift first.";
+      }
+      return "Shift changed. Reopen this entry.";
+    }
+    return error.message || fallback;
+  }
 
   const handleEditSave = () => {
     if (!editEntry || deleteConfirm || requestInFlight.current) return;
     setEditError("");
     const editClockIn = editClockInDate && editClockInTime ? `${editClockInDate}T${editClockInTime}` : "";
     const editClockOut = editClockOutDate && editClockOutTime ? `${editClockOutDate}T${editClockOutTime}` : "";
-    const start = editClockIn ? new Date(editClockIn) : null;
-    const end = editClockOut ? new Date(editClockOut) : null;
+    const start = editInstant(editClockIn, editEntry.clockInTime);
+    const end = editInstant(editClockOut, editEntry.clockOutTime);
     const breakMinutes = Number(editBreakMinutes);
-    if (!start || Number.isNaN(start.getTime()) || (editClockOutDate || editClockOutTime) && (!end || Number.isNaN(end.getTime()))) {
+    if (!start || ((editClockOutDate || editClockOutTime) && !end)) {
       setEditError("Enter a valid clock-in time and, if provided, a valid clock-out time.");
       return;
     }
@@ -564,8 +616,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     requestInFlight.current = "save";
     editMutation.mutate({
       id: editEntry.id,
-      clockInTime: editClockIn,
-      clockOutTime: editClockOut,
+      reportVersion: editEntry.reportVersion,
+      clockInTime: start,
+      clockOutTime: end,
       breakMinutes,
       address: editAddress,
       locationType: editLocationType,
@@ -575,11 +628,11 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   };
 
   const handlePreviousPeriod = () => {
-    setPeriodStart(getPeriodStart(new Date(periodStart.getTime() - 86400000)));
+    setPeriodStart(getPeriodStart(new Date(periodStart.getTime() - 1)));
   };
 
   const handleNextPeriod = () => {
-    setPeriodStart(getPeriodStart(new Date(periodStart.getTime() + 15 * 86400000)));
+    setPeriodStart(getPeriodStart(new Date(periodEnd.getTime() + 1)));
   };
 
   const handleToday = () => {
@@ -588,7 +641,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
 
   const handleDateSelect = (date: Date | undefined) => {
     if (date) {
-      setPeriodStart(getPeriodStart(date));
+      // DayPicker returns local midnight. Interpret the chosen date, not
+      // that instant, which can still be Saturday in New York.
+      setPeriodStart(getPeriodStart(easternDateTime(toLocalDatetimeString(date).slice(0, 10), "12:00")));
       setCalendarOpen(false);
     }
   };
@@ -705,9 +760,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
       return [
         workerLabel(entry.user || users.find(u => u.id === entry.userId)),
         isSubcontractor(entry.user || users.find(u => u.id === entry.userId)) ? "Subcontractor" : "Employee",
-        formatDate(entry.clockInTime),
-        formatTime(entry.clockInTime),
-        entry.clockOutTime ? formatTime(entry.clockOutTime) : "",
+        reportDate(entry.clockInTime),
+        reportTime(entry.clockInTime),
+        entry.clockOutTime ? reportTime(entry.clockOutTime) : "",
         formatHours(duration),
         entry.locationType,
         entry.project?.name || "",
@@ -740,7 +795,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `time-report-${formatDate(periodStart)}.csv`;
+    a.download = `time-report-${formatDate(calendarStart)}.csv`;
     a.click();
   };
 
@@ -855,7 +910,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 setPeriodStart(getPeriodStart(new Date(date+"T12:00:00Z")));
                 setSelectedUser(worker); setWorkerType("all"); setSelectedLocationType("all"); setSelectedProject("all");
                 setExpandedDays(new Set());
-                void queryClient.invalidateQueries({ queryKey:["/api/admin/time-entries"] });
+                refreshEntries();
                 toast({ title: `Added ${count} invoice ${count === 1 ? "entry" : "entries"}`, description: "Showing the period containing the first line." });
               }} />}
             {currentUser.role === "admin" && <ManualEntryDialog
@@ -904,21 +959,22 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                   variant="outline"
                   size="sm"
                   inset="compact" className="w-full min-w-0 justify-center gap-1.5 tabular-nums"
-                  aria-label={'From ' + formatDate(periodStart) + ' through ' + formatDate(periodEndFriday)}
+                  aria-label={'From ' + formatDate(calendarStart) + ' through ' + formatDate(calendarEnd)}
                   data-testid="button-date-picker"
                 >
                   <CalendarIcon />
                   <span className="min-w-0 whitespace-normal font-medium">
-                    {formatDate(periodStart)} — {formatDate(periodEndFriday)}
+                    {formatDate(calendarStart)} — {formatDate(calendarEnd)}
                   </span>
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-auto p-0" align="center">
                 <Calendar
                   mode="single"
-                  selected={periodStart}
-                  defaultMonth={periodStart}
-                  modifiers={{ period: { from: periodStart, to: periodEndFriday } }}
+                  selected={calendarStart}
+                  defaultMonth={calendarStart}
+                  today={keyDate(getPayrollDateKey(new Date()))}
+                  modifiers={{ period: { from: calendarStart, to: calendarEnd } }}
                   modifiersClassNames={{ period: 'bg-brand-soft text-brand-ink' }}
                   onSelect={handleDateSelect}
                   initialFocus
@@ -1089,7 +1145,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 return (
                   <div key={weekIdx} data-testid={`section-week-${weekIdx}`}>
                     <div className="mb-2 md:mb-3">
-                      <h3 className="mb-1.5 px-1 text-[13px] font-semibold leading-[18px] md:text-base md:mb-2">Week {weekIdx + 1}: {weekLabel}</h3>
+                      <h3 className="mb-1.5 px-1 text-[13px] font-semibold leading-[18px] md:text-base md:mb-2">Week {weekIdx + 1}: {weekLabel} · ET</h3>
                       <div className="grid grid-cols-2 overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-4 [&>div]:min-w-0 [&>div]:flex [&>div]:flex-wrap [&>div]:items-baseline [&>div]:justify-between [&>div]:gap-x-2 [&>div>div:nth-child(n+3)]:w-full sm:[&>div]:block [&>div:nth-child(even)]:border-l [&>div:nth-child(n+3)]:border-t [&>div]:border-line sm:[&>div:nth-child(n+2)]:border-l sm:[&>div:nth-child(n+3)]:border-t-0" data-testid={`week-summary-${weekIdx}`}>
                         <div className="px-3 py-1.5 md:p-2.5">
                           <div className="text-[11px] leading-4 font-medium text-muted-foreground">Total</div>
@@ -1168,7 +1224,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
                                           </span>
                                           <span className="block text-xs text-muted-foreground tabular-nums">
-                                            {formatTime(entry.clockInTime)} – {entry.clockOutTime ? formatTime(entry.clockOutTime) : "now"}
+                                            {reportTime(entry.clockInTime)} – {entry.clockOutTime ? reportTime(entry.clockOutTime) : "now"}
                                           </span>
                                         </span>
                                         <span className="font-bold text-sm tabular-nums shrink-0">
@@ -1226,9 +1282,9 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                               className="max-w-full flex-wrap whitespace-normal [&>span]:min-w-0 [&>span]:[overflow-wrap:anywhere]"
                                             />
                                           </TableCell>
-                                          <TableCell className="whitespace-nowrap tabular-nums">{formatTime(entry.clockInTime)}</TableCell>
+                                          <TableCell className="whitespace-nowrap tabular-nums">{reportTime(entry.clockInTime)}</TableCell>
                                           <TableCell className="whitespace-nowrap tabular-nums">
-                                            {entry.clockOutTime ? formatTime(entry.clockOutTime) : "—"}
+                                            {entry.clockOutTime ? reportTime(entry.clockOutTime) : "—"}
                                           </TableCell>
                                           <TableCell className="text-right tabular-nums font-medium">
                                             {entry.clockOutTime
@@ -1415,7 +1471,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                     if (!editEntry || requestInFlight.current) return;
                     requestInFlight.current = "delete";
                     setDeleteError("");
-                    deleteMutation.mutate(editEntry.id);
+                    deleteMutation.mutate(editEntry);
                   }}
                   disabled={deleteMutation.isPending || editMutation.isPending}
                   className="w-full sm:w-auto bg-destructive text-destructive-foreground hover:bg-destructive/90"
@@ -1434,7 +1490,8 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
           {editEntry && (
             <div className="min-w-0 space-y-4">
               <div className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
-                {workerLabel(editEntry.user || users.find(u => u.id === editEntry.userId))}
+                <span>{workerLabel(editEntry.user || users.find(u => u.id === editEntry.userId))}</span>
+                {editingOutsideEastern && " · Editing in local time"}
               </div>
               {/* D-51: Clock In and Clock Out are two rows, each a date and a time side by side, so the native date and
                   time fields fit a 393px phone (two columns of two pickers ran off the right edge on iPhone). */}

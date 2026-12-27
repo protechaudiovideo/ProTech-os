@@ -15,11 +15,12 @@ const options = [
   { type: "consultation", label: "Consultation", icon: Users },
 ] as const;
 
-export function SwitchActivity({ activeShift, projects, disabled, switching, onSwitch, userRole }: {
+export function SwitchActivity({ activeShift, projects, disabled, switching, offlineMessage, onSwitch, userRole }: {
   activeShift: TimeEntryWithProject;
   projects: Project[];
   disabled: boolean;
   switching: boolean;
+  offlineMessage?: string;
   onSwitch: (data: ClockInInput) => void;
   userRole?: string | null;
 }) {
@@ -52,10 +53,13 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
 
   const chooseLocation = (locationType: LocationType) => {
     if (remoteOnly && locationType !== "remote") return;
-    setTarget(locationType);
     setProjectId("");
     if (!["on-site", "service-call", "consultation"].includes(locationType)) {
+      // Keep the saved activity highlighted if the immediate switch fails.
+      setTarget(undefined);
       onSwitch({ locationType, ...coords });
+    } else {
+      setTarget(locationType);
     }
   };
   const requiresProject = !remoteOnly && target && ["on-site", "service-call", "consultation"].includes(target);
@@ -67,7 +71,8 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
       <legend className="mb-1.5 flex w-full flex-wrap items-baseline justify-between gap-x-2 text-[12px] leading-4">
         <span className="font-medium text-ink-muted">Switch activity</span>
         <span className="text-ink-muted/80">
-          Ends this entry and starts the next automatically.
+          {offlineMessage ? <span role="alert" className="text-danger">{offlineMessage}</span> :
+            "Ends this entry and starts the next automatically."}
           {activeShift.breakStartTime && " Switching also ends your break."}
         </span>
       </legend>

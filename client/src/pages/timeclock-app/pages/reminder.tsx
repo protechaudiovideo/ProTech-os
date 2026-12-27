@@ -7,7 +7,7 @@ import { useMutation } from "@tanstack/react-query";
 import { AlarmClock, Loader2, Palmtree, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
+import { apiRequest, queryClient, clockAction, OfflineClockAction, useClockBusy } from "@/pages/timeclock-app/lib/queryClient";
 
 type Result = { title: string; message: string };
 
@@ -17,17 +17,22 @@ export default function ReminderAction() {
   const userId = params.get("userId") ?? "";
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const busy = useClockBusy();
 
   const action = useMutation({
+    ...clockAction,
     mutationFn: async ({ name, token }: { name: string; token: string }) => {
       const res = await apiRequest("POST", `/api/reminder-actions/${name}`, { userId, token });
       return res.json() as Promise<Result>;
     },
-    onSuccess: (data) => {
-      setResult(data);
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
+    onSuccess: setResult,
+    onSettled: () => {
+      if (kind !== "drive") return;
+      void queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
+      void queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
     },
     onError: (e: Error) => {
+      if (!/^4\d\d:/.test(e.message)) return;
       const text = e.message.replace(/^\d+:\s*/, "");
       try { setError(JSON.parse(text).message); } catch { setError(text); }
     },
@@ -40,6 +45,9 @@ export default function ReminderAction() {
         { name: "day-off", token: params.get("dayOff"), label: "Day Off", icon: Palmtree, variant: "outline" as const },
       ];
   const heading = kind === "drive" ? "Drive Time Alert" : kind === "clock-out" ? "Clock-Out Reminder" : "Clock-In Reminder";
+  const notice = action.error instanceof OfflineClockAction
+    ? kind === "drive" ? action.error.message : "Nothing sent while offline. Reconnect before trying again."
+    : kind === "drive" ? "Couldn’t confirm clock-out. Check your connection and timesheet." : "Couldn’t confirm this action. Check your connection.";
 
   return (
     <div className="container max-w-md mx-auto p-6">
@@ -47,7 +55,9 @@ export default function ReminderAction() {
         <CardHeader className="text-center">
           <CardTitle>{result ? result.title : error ? "Invalid or expired link" : heading}</CardTitle>
           <CardDescription data-testid="text-reminder-result">
-            {result ? result.message : error ? error : "Choose an action for this reminder."}
+            {result ? result.message : error ? error : action.isError
+              ? <span role="alert" className="text-danger">{notice}</span>
+              : "Choose an action for this reminder."}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
@@ -55,7 +65,7 @@ export default function ReminderAction() {
             <Button
               key={b.name}
               variant={b.variant}
-              disabled={!b.token || action.isPending}
+              disabled={!b.token || busy}
               onClick={() => b.token && action.mutate({ name: b.name, token: b.token })}
               data-testid={`button-reminder-${b.name}`}
             >

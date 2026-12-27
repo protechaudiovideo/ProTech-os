@@ -7,6 +7,7 @@ import { signingSecret } from "./signing";
 import { db } from "./db";
 import { projectDirectory, saveManualProject, selectableProject } from "./project-directory";
 import { storage } from "./storage";
+import { entrySnapshot } from "./punches";
 import { managerClockInRequestError } from "./manager-clock-in";
 import {
   mcpAuditEvents,
@@ -298,7 +299,7 @@ export async function createTimeEntry(data: InsertTimeEntry, source = "mcp") {
 
 export async function updateTimeEntry(id: string, data: Partial<InsertTimeEntry>, expectedSnapshot?: string, source = "mcp") {
   const current = await storage.getTimeEntry(id); if (!current) throw new Error("Time entry not found");
-  const snapshot = JSON.stringify({ clockInTime: current.clockInTime, clockOutTime: current.clockOutTime, breakMinutes: current.breakMinutes, breakStartTime: current.breakStartTime, locationType: current.locationType, projectId: current.projectId, notes: current.notes, address: current.address });
+  const snapshot = entrySnapshot(current);
   if (expectedSnapshot && expectedSnapshot !== snapshot) throw new Error("Time entry changed since it was read; refresh and retry");
   const patch = Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) as Partial<InsertTimeEntry>;
   const merged = { ...current, ...patch };
@@ -312,12 +313,12 @@ export async function updateTimeEntry(id: string, data: Partial<InsertTimeEntry>
     clockInTime: new Date(merged.clockInTime),
     clockOutTime: merged.clockOutTime ? new Date(merged.clockOutTime) : null,
   }, id);
-  return auditedUpdateTimeEntry(GROKBOT_ACTOR, id, patch, source);
+  return auditedUpdateTimeEntry(GROKBOT_ACTOR, current, patch, source);
 }
 
 export async function getEntrySnapshot(id: string) {
   const entry = await storage.getTimeEntry(id); if (!entry) return null;
-  return JSON.stringify({ clockInTime: entry.clockInTime, clockOutTime: entry.clockOutTime, breakMinutes: entry.breakMinutes, breakStartTime: entry.breakStartTime, locationType: entry.locationType, projectId: entry.projectId, notes: entry.notes, address: entry.address });
+  return entrySnapshot(entry);
 }
 
 // ProTech OS: signed with Timeclock's own key (signing.ts) instead of SESSION_SECRET.
@@ -325,7 +326,7 @@ const confirmationSecret = () => signingSecret();
 
 export async function previewDeleteTimeEntry(id: string) {
   const entry = await getTimeEntryForAdmin(id);
-  const snapshot = await getEntrySnapshot(id);
+  const snapshot = entrySnapshot(entry);
   const payload = Buffer.from(JSON.stringify({
     action: "delete_time_entry",
     id,
@@ -347,10 +348,10 @@ export async function deleteTimeEntryConfirmed(id: string, confirmationToken: st
   if (decoded.action !== "delete_time_entry" || decoded.id !== id || decoded.expiresAt < Date.now()) throw new Error("Confirmation token is invalid or expired");
   const before = await getTimeEntryForAdmin(id);
   await ensureOutsideFinalizedPayroll(before.userId, new Date(before.clockInTime));
-  if (await getEntrySnapshot(id) !== decoded.snapshot) {
+  if (entrySnapshot(before) !== decoded.snapshot) {
     throw new Error("Time entry changed after preview; preview the deletion again");
   }
-  const deleted = await auditedDeleteTimeEntry(GROKBOT_ACTOR, id, "mcp");
+  const deleted = await auditedDeleteTimeEntry(GROKBOT_ACTOR, before, "mcp");
   if (!deleted) throw new Error("Time entry changed after preview; preview the deletion again");
   return { deleted: true, entry: before };
 }

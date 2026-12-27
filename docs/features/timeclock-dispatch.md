@@ -34,11 +34,21 @@ Refresh the team day view to check the response and Eastern time. If a tap appea
 
 ## During a shift
 
+If the phone loses its connection, check the timesheet after reconnecting. The browser will not submit a missed punch later using the reconnection time. If a response was lost after a tap, the change may already be recorded. Check the current activity and break before trying again. Use a correction for the actual time.
+
+A drive reminder can end only the drive that generated it. If the worker has switched activities, use the current shift. A second open shift or a correction based on an older version is held for review. Timeclock never chooses between competing historical punches.
+
 Start Drive when leaving. Switch activity when arriving or making a stop. If a shift includes different kinds of work, use **Work type** for the on-site or remote activity you are finishing. For example, choose **Project management** while getting the crew set up, then switch when starting installation. The optional choice stays with that activity when switching or clocking out. It preserves notes and never changes the length of a shift. An addition still needs a matching approved change before it can support a labor comparison.
 
 At clock-out, report the start of paid lunch in Eastern time and choose 15, 20, 25 or a custom number of minutes. Choose **No lunch** only if that is what happened. Skip if unsure and correct it from your timesheet. A skipped answer stays unknown. Clocking out saves the punch and any lunch answer together. If a saved answer changed, reopen the day to see it. Use **Unpaid break** only for time that should actually be deducted. Existing deductions are preserved.
 
 ## Private pilot and reminders
+
+Reports uses Eastern time for pay periods, week and day headings, punch details and CSV exports. Selecting a Sunday in the calendar keeps that Sunday even when the device is in a different time zone. The edit form still uses the device’s local time and labels it when the device is set outside Eastern time.
+
+When editing just a note, both original punch times stay exact, including seconds and the repeated hour when daylight saving ends. Reports rejects clock times skipped when daylight saving starts. If another person changes the entry while you have it open, reopen it before saving or deleting. Offline edits are never sent automatically on reconnect.
+
+After a shift correction, check any lunch flagged in Field days. Timeclock checks the saved interval against the employee’s punches for the whole Eastern work date, including drives, other jobs and stops without a job. If it no longer fits, the employee can correct the shift or their lunch answer. The labor report leaves affected task hours and variance blank. The flag never changes pay.
 
 A worker can choose a confirmed day in iPhone test history and share it for review. In Reports → Field days, admins may compare the elapsed interval and recorded hours, flag a discrepancy or mark it reviewed. A match says nothing about which project was worked. The pilot keeps paid lunch in elapsed time and excludes raw GPS and saved pins from the submission. Admin read access is available via `timeclock_list_field_days`. Submission and review require a signed-in human. No review action writes labor, payroll or time entries.
 

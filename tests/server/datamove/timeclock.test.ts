@@ -190,7 +190,10 @@ describe('Timeclock copier', () => {
     expect(await db.$count(tcUsers)).toBe(8);
   });
 
-  it('a rerun updates instead of duplicating (company settings follow the app’s admin); a third run changes nothing', async () => {
+  // This case runs three complete copies and restores the fictional source in
+  // finally. A single 20s limit interrupted cleanup on a loaded runner.
+  // Budget 20s per copy while keeping the same checks and 50-tick limit.
+  it('a rerun updates instead of duplicating (company settings follow the app’s admin); a third run changes nothing', { timeout: 60_000 }, async () => {
     await people();
     await startRun(db, 'timeclock', null);
     await runToEnd();

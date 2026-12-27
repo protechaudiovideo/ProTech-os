@@ -1,6 +1,6 @@
 import { useState, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
+import { queryClient, apiRequest, clockAction, clockActionMessage, OfflineClockAction, useClockBusy } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { TodayStops } from "@/pages/timeclock-app/components/today-stops";
 import { ClockInForm } from "@/pages/timeclock-app/components/clock-in-form";
@@ -65,11 +65,19 @@ export default function Dashboard({ user }: DashboardProps) {
         .sort((a, b) => new Date(b.clockOutTime!).getTime() - new Date(a.clockOutTime!).getTime())[0] || null
     : null;
 
+  const clockBusy = useClockBusy();
   const clockInMutation = useMutation({
-    mutationFn: (data: ClockInInput) => apiRequest("POST", "/api/time-entries/clock-in", data),
-    onSuccess: (_, variables) => {
+    ...clockAction,
+    mutationFn: async (data: ClockInInput): Promise<TimeEntryWithProject> =>
+      (await apiRequest("POST", "/api/time-entries/clock-in", data)).json(),
+    onSuccess: (entry, variables) => {
+      // A slow follow-up read must not offer Start Drive again after a confirmed punch.
+      if (entry?.id && entry.clockInTime) {
+        queryClient.setQueryData(["/api/time-entries/active"], {
+          ...entry, project: projects.find(project => project.id === entry.projectId),
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
       const hasGps = variables.latitude !== undefined && variables.longitude !== undefined;
       toast({ 
         title: "Clocked in successfully!", 
@@ -79,8 +87,10 @@ export default function Dashboard({ user }: DashboardProps) {
       });
     },
     onError: (error: Error) => {
-      toast({ title: "Failed to clock in", description: error.message, variant: "destructive" });
+      if (error instanceof OfflineClockAction) return;
+      toast({ title: "Couldn’t confirm clock-in", description: clockActionMessage(error), variant: "destructive" });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] }),
   });
 
   const recordDayMutation = useRecordDay(user.role);
@@ -143,7 +153,8 @@ export default function Dashboard({ user }: DashboardProps) {
               userRole={user.role}
               onOpenLeave={() => setLeaveOpen(true)}
               onClockIn={(data) => clockInMutation.mutate(data)}
-              isLoading={clockInMutation.isPending}
+              isLoading={clockBusy}
+              offlineMessage={clockInMutation.error instanceof OfflineClockAction ? clockInMutation.error.message : undefined}
               footerAction={
                 <DropdownMenu modal={false}>
                   <DropdownMenuTrigger asChild>

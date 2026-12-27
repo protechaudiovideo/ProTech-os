@@ -9,6 +9,8 @@ import {
   type TimeEntry,
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import { conflict } from "../lib/http";
+import { entrySnapshot, lockActivePunch } from "./punches";
 import { sendTimeclockNotification } from "./notifications";
 
 // ProTech OS: the #timeclock-changes Slack channel (hard-coded channel id in the app) becomes a ProTech OS
@@ -250,6 +252,9 @@ export async function auditedCreateTimeEntry(
   source = "application",
 ): Promise<TimeEntry> {
   const entry = await db.transaction(async tx => {
+    if (values.clockOutTime == null && await lockActivePunch(tx, values.userId)) {
+      throw conflict("This worker already has an open shift. Review the timesheet first.");
+    }
     const [created] = await tx.insert(timeEntries).values(values).returning();
     await enqueueTimeChange(tx, actor, "created", null, created, source);
     return created;
@@ -258,16 +263,45 @@ export async function auditedCreateTimeEntry(
   return entry;
 }
 
+// An earlier reminder must never clock out a replacement drive or site visit.
+// Check and close under the same lock as Switch and the regular clock-out.
+export async function auditedDriveClockOut(actor: TimeChangeActor, userId: string, driveEntryId: string) {
+  await db.transaction(async tx => {
+    const active = await lockActivePunch(tx, userId);
+    if (!active || active.id !== driveEntryId || active.locationType !== "drive") {
+      throw conflict("That drive has ended or changed. Check your current shift.");
+    }
+    const clockOutTime = new Date();
+    const [closed] = await tx.update(timeEntries).set({
+      clockOutTime,
+      ...(active.breakStartTime && {
+        breakMinutes: (active.breakMinutes ?? 0) + Math.max(0, Math.round((+clockOutTime - +active.breakStartTime) / 60000)),
+        breakStartTime: null,
+      }),
+    }).where(eq(timeEntries.id, active.id)).returning();
+    await enqueueTimeChange(tx, actor, "updated", active, closed, "drive_time_alert_clock_out");
+  });
+  triggerTimeChangeAuditDelivery();
+}
+
 export async function auditedUpdateTimeEntry(
   actor: TimeChangeActor,
-  id: string,
+  expected: TimeEntry,
   updates: Partial<InsertTimeEntry>,
   source = "application",
 ): Promise<TimeEntry | undefined> {
   const result = await db.transaction(async tx => {
+    const { id, userId } = expected;
+    // Only reopening an entry can introduce another active shift. Keep a
+    // time-only correction on archived history independent of today's roster.
+    if (updates.clockOutTime === null && expected.clockOutTime && await lockActivePunch(tx, userId)) {
+      throw conflict("This worker already has an open shift. Review the timesheet first.");
+    }
     const [before] = await tx.select().from(timeEntries)
       .where(eq(timeEntries.id, id)).for("update");
-    if (!before) return { entry: undefined, audited: false };
+    if (!before || before.userId !== userId || entrySnapshot(before) !== entrySnapshot(expected)) {
+      throw conflict("Time entry changed since it was read. Refresh and retry.");
+    }
     const [after] = await tx.update(timeEntries).set(updates)
       .where(eq(timeEntries.id, id)).returning();
     const hasChanges = changedTimeEntryFields(canonical(before), canonical(after)).length > 0;
@@ -280,13 +314,16 @@ export async function auditedUpdateTimeEntry(
 
 export async function auditedDeleteTimeEntry(
   actor: TimeChangeActor,
-  id: string,
+  expected: TimeEntry,
   source = "application",
 ): Promise<boolean> {
   const deleted = await db.transaction(async tx => {
+    const { id, userId } = expected;
     const [before] = await tx.select().from(timeEntries)
       .where(eq(timeEntries.id, id)).for("update");
-    if (!before) return false;
+    if (!before || before.userId !== userId || entrySnapshot(before) !== entrySnapshot(expected)) {
+      throw conflict("Time entry changed after preview. Preview the deletion again.");
+    }
     const rows = await tx.delete(timeEntries).where(eq(timeEntries.id, id)).returning();
     if (!rows.length) return false;
     await enqueueTimeChange(tx, actor, "deleted", before, null, source);

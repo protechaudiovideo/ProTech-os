@@ -139,7 +139,14 @@ export function TodaySection() {
   const { user } = useAuth();
   const plan = useCrewPlan(user && user.access.timeclock && user.access.timeclock !== 'none' ? user.id : undefined);
   const hasPlan = !!plan.data?.stops.length;
-  const crew = (hasPlan || plan.isError) && <CrewStops plan={plan} compact />;
+  // The plan can arrive before the Today cards. Preserve the worker’s choice
+  // when it moves from the loading view into the grid or the clock card.
+  const [expandedCrewDay, setExpandedCrewDay] = useState<string | null>(null);
+  const crewDay = user && plan.data ? `${user.id}:${plan.data.today}` : null;
+  const crew = (hasPlan || plan.isError) && <CrewStops plan={plan} compact more={{
+    open: !!crewDay && expandedCrewDay === crewDay,
+    onChange: open => setExpandedCrewDay(open ? crewDay : null),
+  }} />;
   const { data, isLoading, error } = useQuery<TodayView>({ queryKey: ['/api/today'], refetchInterval: 120_000 });
   return (
     <>

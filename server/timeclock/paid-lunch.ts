@@ -1,4 +1,5 @@
-import { and, asc, eq, gte, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { lockActivePunch } from "./punches";
 import type { Request } from "express";
 import type { Express, Request as LegacyRequest, RequestHandler } from "express4";
 import { z } from "zod";
@@ -16,19 +17,22 @@ import { closingNotes } from "./storage";
 import { workTypeChange } from "@shared/timeclock/work-type";
 import { existingWorkerForPrincipal } from "./protech-auth";
 import { accountLink, rosterActive } from "./worker-roster";
+import { lunchCovered, lunchNeedsReview, lunchSpans, type LunchSpan } from "./lunch-coverage";
 
 const columns = sql`worker_id as "workerId", work_date::text as date,
   to_char(start_time, 'HH24:MI') as start, minutes, version`;
 
 async function list({ from, through }: z.infer<typeof lunchDates>, workerId?: string) {
   if (!lunchDates.safeParse({ from, through }).success) throw badRequest("Choose up to 31 consecutive days.");
-  return (await db.execute<LunchRecord>(sql`
-    select ${columns} from timeclock.paid_lunches
+  const { rows } = await db.execute<LunchRecord & { spans: LunchSpan[] | null }>(sql`
+    select ${columns}, ${lunchSpans} as spans from timeclock.paid_lunches l
     join ${users} on ${users.id} = worker_id
     left join core.users as linked_account on ${accountLink}
     where ${rosterActive} and work_date between ${from} and ${through}
     ${workerId ? sql`and worker_id = ${workerId}` : sql``}
-    order by work_date, worker_id`)).rows;
+    order by work_date, worker_id`);
+  return rows.map(({ spans, ...row }) => lunchNeedsReview(row.date, row.start, row.minutes, spans)
+    ? { ...row, lunchNeedsReview: true } : row);
 }
 
 // Match the payroll day of the punch. A lunch can span several contiguous
@@ -38,6 +42,7 @@ async function checkTime(tx: Db, workerId: string, answer: LunchAnswer, unpaidSi
   const day = payrollDateRange(answer.date, answer.date);
   const entries = await tx.select({
     from: timeEntries.clockInTime, through: timeEntries.clockOutTime, unpaid: timeEntries.breakMinutes,
+    onBreak: timeEntries.breakStartTime,
   }).from(timeEntries).where(and(eq(timeEntries.userId, workerId),
     gte(timeEntries.clockInTime, day.start), lte(timeEntries.clockInTime, day.end),
     isNotNull(timeEntries.clockOutTime))).orderBy(asc(timeEntries.clockInTime)).for("update");
@@ -49,15 +54,9 @@ async function checkTime(tx: Db, workerId: string, answer: LunchAnswer, unpaidSi
   const invalid = badRequest("Choose a lunch within your recorded work time, outside unpaid breaks.");
   if (hour * 60 + minute !== Number(answer.start.slice(0, 2)) * 60 + Number(answer.start.slice(3))
     || end > Date.now() || (unpaidSince && end > unpaidSince.getTime())) throw invalid;
-  let covered = start;
-  for (const entry of entries) {
-    const from = entry.from.getTime(), to = entry.through!.getTime();
-    const overlapStart = Math.max(from, start), overlapEnd = Math.min(to, end);
-    if (overlapEnd <= overlapStart) continue;
-    if (overlapStart !== covered || overlapEnd - overlapStart > to - from - (entry.unpaid ?? 0) * 60_000) throw invalid;
-    covered = overlapEnd;
-  }
-  if (covered !== end) throw invalid;
+  if (!lunchCovered(start, end, entries.map(entry => ({
+    from: +entry.from, through: +entry.through!, unpaid: entry.unpaid, onBreak: !!entry.onBreak,
+  })))) throw invalid;
 }
 
 async function save(tx: Db, req: Request, workerId: string, answer: LunchAnswer, unpaidSince?: Date | null) {
@@ -95,8 +94,7 @@ export async function finishShift(request: LegacyRequest, worker: User) {
   if (change && !currentEntryId) throw badRequest("Select the current activity.");
   if ((answer || change) && (req.principal?.via !== "session" || worker.coreUserId !== req.principal.userId)) throw forbidden();
   return db.transaction(async tx => {
-    const [active] = await tx.select().from(timeEntries)
-      .where(and(eq(timeEntries.userId, worker.id), isNull(timeEntries.clockOutTime))).for("update");
+    const active = await lockActivePunch(tx, worker.id);
     if (!active) throw badRequest("Not currently clocked in");
     if (currentEntryId && active.id !== currentEntryId) throw conflict("Activity changed. Check your current shift.");
     if (answer && (!currentEntryId || answer.date !== getPayrollDateKey(active.clockInTime))) {
@@ -145,7 +143,7 @@ export function registerPaidLunch(app: Express, getCurrentUser: (req: LegacyRequ
 
 registerTool({
   name: "timeclock_list_paid_lunches", module: "timeclock", access: "read", strictInput: true,
-  description: "Timeclock manage only. Read official employee lunch answers over up to 31 inclusive Eastern work dates (YYYY-MM-DD). Optional workerId. Start is Eastern HH:MM. Zero minutes means no lunch, a missing row means unanswered. These minutes are already paid. Never add or deduct them or put them in breakMinutes. Excludes iPhone pilot days.",
+  description: "Timeclock manage only. Read official employee lunch answers over up to 31 inclusive Eastern work dates (YYYY-MM-DD). Optional workerId. Start is Eastern HH:MM. Zero minutes means no lunch, a missing row means unanswered. lunchNeedsReview means a saved lunch no longer fits the punches. Check the day with the employee. These minutes are already paid. Never add or deduct them or put them in breakMinutes. Excludes iPhone pilot days.",
   input: { ...lunchDates.shape, workerId: z.string().trim().min(1).max(128).optional() },
   permitted: p => p.access.timeclock === "manage" && p.via !== "device",
   async handler(args, { principal: p }) {

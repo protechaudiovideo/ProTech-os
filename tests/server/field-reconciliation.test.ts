@@ -419,6 +419,56 @@ it('splits one paid lunch over a job switch and merges only the remaining active
   });
 });
 
+it('rechecks corrected lunch coverage across the whole day without changing paid or archived hours', async () => {
+  await attach();
+  const stop = randomUUID();
+  await db.insert(projects).values({ id: stop, status: 'active', name: 'Other property', customerId });
+  await db.insert(clockJobs).values({ id: 'other', coreProjectId: stop, name: 'Other stop' });
+  await db.insert(timeEntries).values([
+    shift('A', '15:00', '17:00', '[installation]'),
+    { ...shift('A', '17:00', '18:00', '[programming]'), projectId: 'other' },
+    shift('B', '15:00', '17:00', '[programming]'),
+  ]);
+  await db.execute(sql`update timeclock.paid_lunches set start_time='11:50', minutes=20 where worker_id='A'`);
+  const exact = async () => (await fieldReconciliation(db, 1, 0, jobId)).items[0]!;
+  const baseline = await exact();
+  expect(baseline).toMatchObject({ linkedPersonHours: 4, employeePersonHours: 4, paidLunchHours: 0.17,
+    disputedLunchEntries: 0, handsOnPersonHours: 1.83, programmingHours: 2, varianceHours: -0.17 });
+  // Only a punch on a different project changes. All time on this job stays put.
+  for (const corrected of ['17:05', '16:55']) {
+    await db.execute(sql`update timeclock.time_entries set clock_in_time=${at(corrected)} where project_id='other'`);
+    const before = (await db.execute(sql`select * from timeclock.time_entries order by id`)).rows;
+    const report = await exact();
+    if (corrected === '17:05') {
+      expect(report).toMatchObject({ linkedPersonHours: 4, employeePersonHours: 4, installationPersonHours: 2,
+        paidLunchHours: null, disputedLunchEntries: 1, missingLunchEntries: 0, ambiguousLunchEntries: 0,
+        handsOnPersonHours: null, installationCrewHours: null, programmingHours: 2, originalHours: null, varianceHours: null });
+      expect(report.issues.join(' ')).toMatch(/saved paid lunch/);
+      expect(await read()).toEqual(report);
+    } else expect(report.issues.join(' ')).toMatch(/Overlapping/);
+    expect(JSON.stringify(report)).not.toMatch(/lunchSpans|Other property|Other stop/);
+    expect((await db.execute(sql`select * from timeclock.time_entries order by id`)).rows).toEqual(before);
+  }
+  // A legitimate switch to an unlinked drive still covers the rest of lunch.
+  await db.execute(sql`update timeclock.time_entries set clock_in_time=${at('17:00')}, project_id=null,
+    location_type='drive' where project_id='other'`);
+  expect(await exact()).toEqual(baseline);
+});
+
+it('does not count a saved lunch that now falls entirely in a gap, even when another employee covers it', async () => {
+  await attach();
+  await db.insert(timeEntries).values([
+    shift('A', '16:00', '17:00', '[programming]'),
+    shift('A', '17:30', '18:30', '[programming]'),
+    shift('B', '16:00', '18:00', '[installation]'),
+  ]);
+  await db.execute(sql`update timeclock.paid_lunches set start_time='12:00', minutes=20 where worker_id='A'`);
+  expect(await read()).toMatchObject({ linkedPersonHours: 4, disputedLunchEntries: 2, programmingHours: null,
+    paidLunchHours: null, handsOnPersonHours: 2, originalHours: null, varianceHours: null });
+  await db.execute(sql`update timeclock.paid_lunches set start_time=null, minutes=0 where worker_id='A'`);
+  expect(await read()).toMatchObject({ paidLunchHours: 0, disputedLunchEntries: 0, varianceHours: 0 });
+});
+
 it('distinguishes unanswered lunch from no lunch and withholds ambiguous unpaid break deductions', async () => {
   await attach();
   await db.insert(timeEntries).values([

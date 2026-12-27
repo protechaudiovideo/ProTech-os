@@ -112,7 +112,12 @@ it("preserves two-minute stops, rejects gaps, ambiguous overlap and invalid answ
   for (const boundary of ["12:59", "13:01"]) {
     await db.update(timeEntries).set({ clockInTime: at(boundary) }).where(eq(timeEntries.id, rows[2].id));
     await worker.put(lunch).send({ ...answer, expectedVersion: 1, minutes: 15 }).expect(400);
+    const stale = (await worker.get(lunch).query(range).expect(200)).body[0];
+    expect(stale).toMatchObject({ version: 1, lunchNeedsReview: true, minutes: answer.minutes });
+    expect(stale).not.toHaveProperty("spans");
   }
+  await db.update(timeEntries).set({ clockInTime: at("13:00") }).where(eq(timeEntries.id, rows[2].id));
+  expect((await worker.get(lunch).query(range).expect(200)).body[0]).not.toHaveProperty("lunchNeedsReview");
   const [active] = await db.insert(timeEntries).values({ ...entry("warehouse", "16:00", null), clockInTime: new Date(Date.now() - 60000) }).returning();
   await worker.post(out).send({ currentEntryId: active.id }).expect(200);
   expect((await worker.get(lunch).query(range).expect(200)).body[0].version).toBe(1);
