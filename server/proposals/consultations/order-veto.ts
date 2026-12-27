@@ -43,7 +43,7 @@ export function withdrawnReply(reply: string) {
   if (/^(?:no(?:[, ]+thank(?:s| you))?|(?:i|we)(?:'ll| will) pass|only as an? (?:option|upgrade|alternative))$/.test(reply)) return true;
   if (/^(?:it|them|that|those|that one)$/.test(declinedObject(reply) ?? '') ||
       /^not (?:it|them|that|those|that one)$/.test(reply)) return true;
-  if (/^(?:never mind|nevermind|i changed my mind)$/.test(reply)) return true;
+  if (/^(?:(?:cancel|stop|wait|hold off|pause)(?: for now)?|never mind|nevermind|i changed my mind)$/.test(reply)) return true;
   if (/^(?:cancel|drop|omit|skip|remove|forget|scratch|hold off on|(?:don't|do not) (?:add|buy|order|include)) (?:it|them|(?:that|those|this|these)(?: (?:ones?|orders?|purchases?|items?|lines?))?)$/.test(reply)) return true;
   return /^(?:(?:take|leave) (?:it|them|that|those) (?:out|off)(?: (?:of )?(?:the|this|our|my) (?:quote|order|estimate|proposal|list))?|(?:make|keep|change) (?:that|it|them|those) (?:(?:as|to) )?(?:optional|(?:labor|installation) only|an? (?:separate )?(?:option|alternative)))$/.test(reply);
 }
@@ -71,7 +71,7 @@ const partial = new RegExp('(?:^| )(?:supply|provide|bring|buy|bought|own|have|o
 // Only a reply to the order can retract it without naming the item again.
 // A different subject ("skip the television") leaves that order intact.
 export function immediateVeto(sentence = '') {
-  const s = sentence.replace(/^\s*(?:\[[\d:.]+\]\s*)?(?:[\w .'-]{1,30}:\s*)?/, '').replace(/[’‘]/g, "'").trim();
+  const s = spokenTurn(sentence).replace(/^\s*(?:[\w .'-]{1,30}:\s*)?/, '').replace(/[’‘]/g, "'").trim();
   if (/^(?:actually[, ]+)?(?:cancel|stop|wait|nevermind|never mind|hold off|no|scratch that|forget it|i changed my mind)[.! ]*$/i.test(s)) return true;
   if (withdrawnReply(replyText(s)) || revised.test(s) || (partial.test(s) && orderVeto(s))) return true;
   const pronoun = /\b(?:them|they|it)\b|\b(?:those|these|both|either|neither|this|that)(?=$|[.!?,]| (?:is|are|were|was|will|would|aren't|isn't|myself|ourselves|ones?|already|instead|after all|any(?:more|way)|please|at|for|by|off|out|as|until|next|if|on|from|fit|in|now|later|of (?:them|those|these))\b)/i;
@@ -80,27 +80,60 @@ export function immediateVeto(sentence = '') {
     (orderVeto(s) || /\b(?:furnished by|supplied by|(?:is|are) (?:mine|ours)|forget|neither|reconsider|changed? my mind|don't need|(?:take care of|decided to) (?:buy|purchas|order)\w*)\b/i.test(s));
 }
 
+// Numbered lines may be a list of device counts. Treat bare identifiers
+// as speakers only when the transcript returns to a previous voice.
+export const turnPrefix = /^(?:speaker *(\d{1,2}) *:|\[speaker *(\d{1,2})\] *:?|\[([a-z]|\d{1,2})\](?=\s|$)|([a-z]):(?=\s|$))\s*/i;
+export function turnId(s: string, conversation = true) {
+  const m = turnPrefix.exec(s.trimStart());
+  const id = m && (m[1] || m[2] || (conversation ? m[3] || m[4] : undefined));
+  return id && (/^\d+$/.test(id) ? String(Number(id)) : id.toUpperCase());
+}
+export function dialogue(raw: string) {
+  const labels = new Set<string>();
+  let last = '';
+  for (const line of raw.split(/\r?\n/)) {
+    const id = turnId(line.replace(clockTag, ''));
+    if (!id || id === last) continue;
+    if (labels.has(id)) return true;
+    labels.add(id);
+    last = id;
+  }
+  return false;
+}
+const clockTag = /^\s*\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*/;
+
+export function spokenTurn(line: string) {
+  return line.trimStart().replace(clockTag, '').replace(turnPrefix, '');
+}
+
+export function voiceAt(raw: string, index: number, sentence: string) {
+  const line = raw.slice(raw.lastIndexOf('\n', index) + 1, index + sentence.length).replace(clockTag, '');
+  const anonymous = turnId(line);
+  if (anonymous && !/[.!?]\s+[\w '-]{1,32}:/.test(line)) return 'speaker '+anonymous;
+  return [...line.matchAll(/(?:^|[.!?]\s+)\s*(?:\[?[\d:.]+\]?\s+)?([\w '-]{1,32}):/g)].at(-1)?.[1].trim().toLowerCase();
+}
+
 // A technician proposing equipment cannot also be its approving voice.
 // Consult the original speaker labels, including numbered transcripts.
-export function selfApproval(raw: string, offer: string, answer: string, requireSpeakers = false) {
+export function selfApproval(raw: string, offer: string, answer: string, requireSpeakers = false, purchase: 'offer' | 'answer' = 'answer') {
   const from = raw.indexOf(offer), to = raw.indexOf(answer);
   if (from < 0 || to <= from || raw.lastIndexOf(answer) !== to) return true;
-  const voice = (index: number, sentence: string) => {
-    const line = raw.slice(raw.lastIndexOf('\n', index) + 1, index + sentence.length);
-    return [...line.matchAll(/(?:^|[.!?]\s+)\s*(?:\[?[\d:.]+\]?\s+)?([\w '-]{1,32}):/g)].at(-1)?.[1].trim().toLowerCase();
-  };
-  const role = voice(to, answer);
-  if (requireSpeakers && (!role || !voice(from, offer))) return true;
-  return !!role && (role === voice(from, offer) ||
-    /\b(?:installer|consultant|designer|integrator|estimator|tech(?:nician)?|sales|salesperson|protech)\b/.test(role));
+  const first = voiceAt(raw, from, offer), last = voiceAt(raw, to, answer);
+  if (requireSpeakers && (!first || !last)) return true;
+  const buyer = purchase === 'answer' ? last : first;
+  const seller = purchase === 'answer' ? first : last;
+  if (purchase === 'offer' && /\b(?:client|owner|customer|homeowner|builder|contractor|electrician)\b/.test(seller ?? '')) return true;
+  return !!buyer && (buyer === seller ||
+    /\b(?:installer|consultant|designer|integrator|estimator|tech(?:nician)?|sales|salesperson|protech|builder|contractor|electrician)\b/.test(buyer));
 }
 
 // A missing or filtered sentence may contradict a proposed price. Only
 // use the raw gap to disqualify it. Speaker markers are not statements.
 export function adjacentTurns(raw: string, earlier: string, later: string) {
   const start = raw.indexOf(earlier), end = raw.indexOf(later, start + earlier.length);
+  const gap = raw.slice(start + earlier.length, end).replace(clockTag,'').trim();
   return start >= 0 && start === raw.lastIndexOf(earlier) && end >= 0 &&
-    /^\s*(?:\[?[\d:.]+\]?\s+)?(?:Speaker\s*\d+\s*:\s*)?$/i.test(raw.slice(start + earlier.length, end));
+    !gap.replace(turnPrefix,'');
 }
 
 // Late changes may be separated from an order by a walkthrough. Avoid

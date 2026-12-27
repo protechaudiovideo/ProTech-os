@@ -74,6 +74,81 @@ function assess(
   return { routes, allowance, verified, questions: [...questions] };
 }
 
+describe('installed endpoints during a walkthrough', () => {
+  const observed = (room: string, evidence: string, endpoint: 'ap' | 'camera' = 'ap') =>
+    route(room, evidence, { endpoint, status: 'unknown', locations: null, cablesPerLocation: null });
+  const panel = route('Closet', 'The network jacks are punched down and numbered.', {
+    status: 'reuse', locations: null, cablesPerLocation: null,
+  });
+  const camera = (room: string, count = 1) => device(room, 'PoE camera', count);
+  function runs(rows: PrewireRoute[], devices: DraftLine[], text = rows.map(r => r.evidence).join(' ')) {
+    const draft = plan(rows, devices);
+    const planned = plannedRoutes(draft, text, devices, () => {});
+    const demand = routeDemand(planned);
+    const allowance = prewireAllowance(draft, history, text, devices, () => {});
+    expect(allowance.runs).toBe(demand.networkRuns);
+    return demand.networkRuns;
+  }
+
+  it('does not infer a cable purchase or pull for a finished outdoor jack, but keeps inspection open', () => {
+    const jack = observed('Gazebo', 'They left a finished network jack under the gazebo roof.');
+    const ap = device('Gazebo');
+    const text = jack.evidence + ' Put one outdoor access point there.';
+    expect(runs([jack], [ap], text)).toBe(0);
+    expect(plannedRoutes(plan([jack]), text, [ap], () => {})).toEqual([jack]);
+    expect(jack.status).toBe('unknown');
+    expect(runs([jack], [ap, device('Garden Cottage')], text)).toBe(1);
+    expect(runs([jack, jack], [ap, ap, camera('Gazebo')], text)).toBe(2);
+    const disputed = observed(jack.room, jack.evidence, 'camera');
+    expect(runs([jack, disputed], [ap, camera('Gazebo')], text)).toBe(2);
+  });
+
+  it('credits numbered drops once and retains separately ordered pulls and unmatched devices', () => {
+    const east = observed('Library', 'The line comes out here.');
+    const west = observed('Office', 'Twenty goes into the office.');
+    const pull = route('Atrium', 'Pull two Cat6 runs to the atrium.', { locations: 2 });
+    const speech = "Where's nineteen? In the library. " + east.evidence + ' ' + west.evidence;
+    const devices = [device('Library'), device('Office'), device('Atrium'), device('Shed')];
+    expect(runs([panel, east, west, pull], devices, [panel.evidence, speech, pull.evidence].join(' '))).toBe(3);
+    expect(runs([east, west], devices, speech)).toBe(4);
+    expect(runs([panel, east], [device('Library')], panel.evidence + ' ' + speech.replace('library', 'den'))).toBe(1);
+  });
+
+  it('uses the number of witnessed camera connections, never the port count or a spare power socket', () => {
+    const tails = observed('Carport Exterior', 'Those two cable tails over the carport have connectors.', 'camera');
+    const plugs = observed('Vestibule', 'In the vestibule look at these two ceiling plugs.', 'camera');
+    const socket = observed('Deck', 'There is space for the plug at the deck.', 'camera');
+    const text = [panel.evidence, tails.evidence, 'Put cameras on the carport exterior.', plugs.evidence, socket.evidence].join(' ');
+    expect(runs([panel, tails, plugs, socket], [camera('Carport Exterior', 3), camera('Vestibule', 2), camera('Deck')], text)).toBe(2);
+    expect(runs([plugs], [camera('Vestibule', 2)])).toBe(2);
+  });
+
+  it('uses one matching camera connection when both locations are identified', () => {
+    const pair = observed('West Terrace', 'Look at these two ceiling plugs on the west terrace.', 'camera');
+    const east = observed('Courtyard', 'Same connection as the terrace, with the plug overhead.', 'camera');
+    const text = [panel.evidence, pair.evidence, 'This is the courtyard.', east.evidence, 'Put the camera in the courtyard.'].join(' ');
+    expect(runs([panel, east, pair], [camera('West Terrace', 2), camera('Courtyard', 2)], text)).toBe(1);
+    expect(runs([panel, east], [camera('Courtyard')], text)).toBe(1);
+    expect(runs([panel, east, pair], [camera('Courtyard')], text.replace('This is the courtyard.', ''))).toBe(1);
+  });
+
+  it.each([
+    'What if there is a finished network jack in the studio?',
+    'There should be a finished network jack in the studio.',
+    'The finished network jack in the studio does not work.',
+    'At our last house we had a finished network jack in the studio.',
+    'They left a finished network jack in the pantry.',
+    'Install a finished network jack in the studio.',
+    'There is a finished network jack for the studio TV.',
+    'The finished network jack in the studio failed.',
+    'The finished network jack in the studio is for the camera.',
+    'They left a finished network jack in the studio. It failed. Pull a new cable.',
+    'They left a finished network jack in the studio. Pull a replacement cable to the studio.',
+  ])('keeps a provisional AP run for unrelated or superseded evidence — %s', text => {
+    expect(runs([observed('Studio', text.split('. ')[0])], [device('Studio')], text)).toBe(1);
+  });
+});
+
 describe('walkthrough route evidence', () => {
   it('takes exact consecutive excerpts, keeps verified evidence and strips sentence numbers', () => {
     const text = ['Pull two Cat6 cables to the TV.', 'Use the same path before drywall.'];

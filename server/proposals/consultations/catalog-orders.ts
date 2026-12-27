@@ -17,7 +17,16 @@ function describes(word:string, allowed:Set<string>) {
     (allowed.has(word.slice(0,-1)) || (/(?:ch|sh|x)es$/.test(word) && allowed.has(word.slice(0,-2)))));
 }
 
+// Letter-only stock numbers need every hyphen and plus. A power rating
+// may be spoken with different unit spacing, but every other word and
+// qualifier must still match the complete title or model.
+const letterPart = /^[a-z]+(?:-[a-z]+)+\+*$/;
+const watts = /(^|[ (])(\d+(?:\.\d+)?)[ -]?(?:w|watts?)(?=[ )]|$)/g;
+const normalizedRating = (s:string) => key(s).replace(watts,'$1$2w');
+const variant = (s:string) => s.replace(/\++$/,'').replace(watts,'$1#w');
 export function articleIndex(products:Article[]) {
+  const literals = new Map<string,Article[]>();
+  const variants = new Set<string>();
   const models = new Map<string,Article[]>();
   const offers = new Map<string,Set<string>>();
   const makers = new Set<string>();
@@ -25,6 +34,16 @@ export function articleIndex(products:Article[]) {
   for (const product of products) {
     const maker = key(product.manufacturer);
     if (maker) makers.add(maker);
+    const sku = key(product.sku);
+    const names = [product.name,product.model].map(normalizedRating)
+      .filter(n=>n.includes(' ') && /(?:^|[ (])\d+(?:\.\d+)?w(?=[ )]|$)/.test(n));
+    if (letterPart.test(sku)) names.push(sku,...(maker ? [maker+' '+sku] : []));
+    for (const name of new Set(names)) {
+      const stock = literals.get(name) ?? [];
+      stock.push(product);
+      literals.set(name,stock);
+      variants.add(variant(name));
+    }
     const ids = new Set([key(product.model),key(product.sku)].filter(id=>id.split(' ').some(w=>identifier.test(w))));
     for (const id of ids) {
       const selected = models.get(id) ?? [];
@@ -46,6 +65,10 @@ export function articleIndex(products:Article[]) {
   // An identifier must be a model or stock number, not just a word in
   // the title. The longest complete identifier wins over its own base.
   return (label:string) => {
+    const exact = normalizedRating(label);
+    // Keep an unavailable variation for review. No dropping a plus,
+    // swapping ratings or substituting the reader's original guess.
+    if (variants.has(variant(exact))) return {code:exact, products:literals.get(exact) ?? []};
     const words = terms(label);
     const subject = words.join(' ');
     const matched = [...models].filter(([id])=>phrase(subject,id));

@@ -14,6 +14,7 @@ import { OpenAIDraftError } from './openai-draft';
 
 // Keep the private rehearsal and both receipt tools in sync.
 export const estimateReviewChecks = [
+  'For v59, check who approved and supplies each item, later revisions, separate options and the final model and count by room. Verify catalog dimensions, pack sizes and physical units. Compare disk, switch and camera orders to approvals and completed jacks to new wiring. A room reference cannot put an option in base. Separate orders and direct withdrawals skip external product research.',
   'For v58, check the final model, room and count, including changes across turns. Compare physical units with unitsPerSale and cable stock with route labor. Check standalone power separately from rack parts, camera finishes, mounts and usable recording capacity.',
   'For v49, check shared wiring, retained systems and new equipment separately.',
   'For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours.',

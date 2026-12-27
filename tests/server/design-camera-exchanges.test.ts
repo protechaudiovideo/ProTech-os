@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
-import { compileDesign, type Requirement } from '../../server/proposals/consultations/design';
+import { cleanTranscript, compileDesign, type Requirement } from '../../server/proposals/consultations/design';
 
 const bullet = 'UVC-G6-Bullet-W', dark = 'UVC-G6-Bullet-B', dome = 'UVC-G6-DOME-W';
 const turret = 'UVC-G6-Turret-W', box = 'UACC-Camera-JB-W', darkBox = 'UACC-Camera-JB-B';
@@ -132,4 +132,102 @@ it('a change of camera, another buyer choice, or a condition between proposal an
     'Or you can use the G5 bullets.', 'The white is backordered.', 'Only if available.']) {
     expect(build([spec,between,answer],[row]).items,between).toEqual([]);
   }
+});
+
+it('keeps an approved placement and one matching box per camera separate from TV controls', () => {
+  const offer = 'Installer: What about three white UniFi G6 Domes at the terrace with a matching white junction box for each camera?';
+  const aim = 'We can aim the last one toward the steps.';
+  const yes = 'Owner: Yes.';
+  const camera = order('Terrace', 3, [1, 3]);
+  const mount = order('Terrace', 3, [1, 3], 'junction');
+  const approved = [offer, aim, yes];
+  const rows = [camera, mount];
+  const expected = [[dome, 'Terrace', 3], [box, 'Terrace', 3]];
+  expect(build(approved, rows).items).toEqual(expected);
+  expect(build(approved, [{ ...camera, model: dome }, { ...mount, model: box }]).items).toEqual(expected);
+  expect(build([...approved, 'You change the channel to watch the cameras.', 'No cameras indoors.'], rows).items).toEqual(expected);
+  for (const change of [
+    { 0: offer.replace('Domes', 'Domes Ultra') }, { 0: offer.replace('three', 'two') },
+    { 0: offer.replace('terrace', 'atrium') }, { 0: offer.replace('white UniFi', 'our white UniFi') },
+    { 0: offer.replace('matching white', 'matching black') }, { 0: offer.replace('white UniFi', '') },
+    { 0: offer.replace('white UniFi', 'white Arlo') }, { 1: 'We can also order a switch.' },
+    { 1: 'Tech: We can aim the last one toward the steps.' }, { 1: 'Can I turn on the TV?' }, { 1: 'We can turn the TV on.' },
+    { 2: 'Installer: Yes.' }, { 2: 'Builder: Yes.' }, { 2: 'Owner: Yes, if it works.' },
+    { 2: 'Owner: Probably.' }, { 2: 'Owner: No.' },
+  ]) expect(build(Object.assign([...approved], change), rows).items, JSON.stringify(change)).toEqual([]);
+  for (const stop of ['Drop the domes.', 'I will supply all the cameras.', 'Scratch that for $2400.',
+    'Just two.', 'But only one.', 'Change the input and cancel those cameras.', 'Never mind.'])
+    expect(build([...approved, stop], rows).items, stop).toEqual([]);
+  for (const second of [{ ...mount, quantity: 2 }, { ...mount, model: darkBox }, { ...mount, room: 'Loading Dock' }])
+    expect(build(approved, [camera, second]).items).toEqual(expected.slice(0, 1));
+  for (const stop of ['The electrician will supply those boxes.', 'Skip the camera boxes.', 'No junction boxes.'])
+    expect(build([...approved, stop], rows).items, stop).toEqual(expected.slice(0, 1));
+  expect(build(approved, [mount]).items).toEqual([]);
+  expect(build(approved, [{ ...camera, model: bullet }, mount]).items).toEqual([]);
+  expect(build([offer, 'I changed my mind for $1234.', yes], rows).items).toEqual([]);
+});
+
+it('requires one supported model and a complete, reconciled purchase for multiple locations', () => {
+  const spec = "Tech: We'll use white G6 turrets under the deck.";
+  const move = 'Can we look at the driveway?';
+  const same = 'Owner: I want the same white turrets there.';
+  const confirmed = 'Please install all five, three at the deck and two in the driveway.';
+  const lines = [spec, move, same, confirmed];
+  const rows = [
+    { ...order('Deck', 3, [1, 4]), model: turret }, { ...order('Driveway', 2, [1, 3, 4]), model: turret },
+    { ...order('Deck', 3, [1, 4], 'junction'), state: 'exclude' as const },
+    { ...order('Driveway', 2, [1, 3, 4], 'junction'), state: 'exclude' as const },
+  ];
+  const chosen = [[turret, 'Deck', 3], [turret, 'Driveway', 2]];
+  expect(build(lines, rows).items).toEqual(chosen);
+  expect(build([...lines, 'No indoor cameras.'], rows).items).toEqual(chosen);
+  for (const change of [
+    { 0: spec.replace('white', 'black') }, { 0: spec.replace('turrets', 'turrets Pro') },
+    { 0: spec.replace('G6', 'G5') }, { 0: spec.replace('G6', 'Arlo G6') }, { 0: spec.replace('turrets', 'turrets Ultra') },
+    { 0: spec.replace('white', 'our existing white') }, { 0: spec.replace('deck', 'garden') },
+    { 1: 'Would you also like the same speakers?' }, { 1: 'We can use those if available.' },
+    { 1: 'I would use three cameras from our stock.' }, { 2: same.replace('Owner', 'Installer') },
+    { 2: same.replace('white', 'black') }, { 2: 'Owner: The electrician will supply those.' },
+    { 3: confirmed.replace('five', 'six') }, { 3: confirmed.replace('two', 'one') },
+    { 3: confirmed.replace('three', 'two').replace('two in', 'three in') }, { 3: confirmed.replace('driveway', 'deck') },
+    { 3: confirmed.replace('all five', 'all five switches') }, { 3: confirmed.replace('.', ' if possible.') },
+  ]) expect(build(Object.assign([...lines], change), rows).items, JSON.stringify(change)).toEqual([]);
+  for (const veto of ['Skip all cameras.', 'Leave out the turrets.', 'Scratch that for $400.', 'Just two.',
+    'Go with the black cameras.', 'Forget the cameras.', 'The owner supplies the cameras.'])
+    expect(build([...lines, veto], rows).items, veto).toEqual([]);
+  expect(build(lines, [rows[0], { ...rows[1], room: 'Garden' }, ...rows.slice(2)]).items).toEqual(chosen.slice(0, 1));
+});
+
+it('carries a single model into separately cited purchases without repeating the product or the room', () => {
+  const model = "I'd put black G6 bullets at the loading dock.";
+  const order = 'Order six bullets, two by the loading dock and four over the courtyard.';
+  const exchange = [
+    '01:02 [A] What about the outside?',
+    '01:13 [B] ' + model + ' Can we see the courtyard?',
+    '01:41 [A] Use the same black bullet there. ' + order,
+  ];
+  const run = (lines: string[], citeApproval = true) => {
+    const source = lines.join('\n');
+    const words = cleanTranscript(source);
+    const base = stock.find(p => p.sku === dark)!;
+    const first = { ...base, key: 'L', room: 'Loading Dock', quantity: 2 };
+    const second = { ...base, key: 'C', room: 'Courtyard', quantity: 4 };
+    const plan: DraftPlan = {
+      title: '', rooms: [], lines: [first, second], labor: [], assumptions: [], openQuestions: [],
+      scope: '', summary: '', finished: false
+    };
+    const proof = [first, second].map(item => ({ lineKey: item.key, quote: model }));
+    const offer = words.indexOf(model) + 1;
+    const answer = words.indexOf(order) + 1;
+    const references = new Map([['L', [offer, answer]], ['C', citeApproval ? [offer, answer - 1, answer] : [offer]]]);
+    compileDesign(plan, [], stock, source, proof, [], undefined, [], references);
+    return plan.lines.map(p => [p.sku, p.room, p.quantity]);
+  };
+  const accepted = [[dark, 'Loading Dock', 2], [dark, 'Courtyard', 4]];
+  expect(run(exchange)).toEqual(accepted);
+  expect(run(exchange, false)).toEqual(accepted.slice(0, 1));
+  expect(run([...exchange, '02:01 [A] Cancel the bullets.'])).toEqual([]);
+  expect(run(['00:54 [C] I am the builder.', ...exchange])).toEqual([]);
+  expect(run([exchange[0], exchange[1], '01:21 [C] Can we see the courtyard?', exchange[2]])).toEqual([]);
+  expect(run([exchange[0], exchange[1], '01:24 [A] Skip them for $790.', exchange[2]])).toEqual([]);
 });

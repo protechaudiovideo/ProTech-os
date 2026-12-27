@@ -157,3 +157,96 @@ it('bases installation on the same three runs when the customer orders different
   });
   expect(labor[0]).toEqual(labor[1]);
 });
+
+const dry = 'SP-142-500-WHT';
+const buried = 'NST-122-DB-500-WH';
+const one = "At the pergola I'll bring a 500-foot reel of Cableworks 12/2 direct burial speaker cable.";
+const two = 'One five-hundred-foot box of white Cableworks fourteen-two speaker wire for the Studio.';
+const transfer = 'Leave us the balance from both reels.';
+function grouped(
+  first=one, second=two, response=transfer, seller='Installer', buyer='Owner',
+  options: { swap?: boolean; missingProof?: boolean; units?: number; missingItem?: boolean } = {},
+) {
+  const plan: DraftPlan = {
+    title: '', summary: '', scope: '', rooms: ['Studio', 'Pergola'], labor: [], assumptions: [],
+    finished: true, prewire: [], openQuestions: [],
+    lines: [
+      { ...product(buried), key:'L1', room:options.swap ? 'Studio' : 'Pergola' },
+      { ...product(dry), key:'L2', quantity:options.units ?? 1, room:options.swap ? 'Pergola' : 'Studio' },
+    ],
+  };
+  const proof = [{lineKey:'L1',quote:first}, {lineKey:'L2',quote:options.missingProof?'':second}];
+  const inventory = options.missingItem ? [product(buried)] : [product(buried),product(dry)];
+  const text = seller+': Here is the order. '+first+' '+second+'\n'+buyer+': '+response;
+  const update = () => addInstallationMaterials(plan, inventory, text, proof);
+  update();
+  return {plan,proof,update};
+}
+
+it.each([
+  [one,two,transfer,'Installer','Client'],
+  [one,two,'Order both full reels.','Technician','Customer'],
+  [one,two,transfer+'\nInstaller: Next is the garage. No need to buy the other radio.','Installer','Client'],
+  [one,two,transfer+' Leave the other screen off the quote.','Installer','Client'],
+  [one,two,'Yes, include both boxes in the proposal.','Estimator','Manager'],
+  [one,two.replace('One five-hundred-foot','A 500 ft'),"Please leave me what's left on both boxes.",'Speaker 1','Speaker 2'],
+  [one,two.replace('five-hundred-foot','five hundred foot'),'Give me the remainder of all rolls.','A','B'],
+])('preserves confirmed wire purchases per destination and gauge without creating a pull • %#', (a,b,accept,seller,buyer) => {
+  const {plan,proof,update} = grouped(a,b,accept,seller,buyer);
+  expect(plan.lines).toMatchObject([
+    {sku:buried,room:'Pergola',quantity:1,laborHoursPerUnit:0},
+    {sku:dry,room:'Studio',quantity:1,laborHoursPerUnit:0},
+  ]);
+  expect(plan.prewire).toEqual([]);
+  expect(proof.map(e=>e.quote)).toEqual([a,b]);
+  const before = structuredClone(plan);
+  update();
+  expect(plan).toEqual(before);
+});
+
+it.each([
+  [one,two,'Good.'], [one,two,'Leave me the rest of the first roll.'],
+  [one,two,'Order both rolls separately.'], [one,two,'Include both reels as an upgrade.'],
+  [one,two,'Maybe leave me the rest from both reels.'], [one,two,'Include both boxes if approved.'],
+  [one,two,'Include both boxes as an option.'], [one,two,'Order both rolls later.'],
+  [one,two,transfer,'Speaker 1','Speaker 1'], [one,two,transfer,'Customer','Installer'],
+  [one,two,transfer,'Builder','Owner'], [one,two,transfer,'Installer','Electrician'],
+  [one.replace('500-foot','750-foot'),two,transfer], [one.replace('Cableworks','Other'),two,transfer],
+  [one,two.replace('white','black'),transfer], [one,two.replace('fourteen-two','sixteen-four'),transfer],
+  [one,two.replace('Studio','Office'),transfer], [one,two.replace('One','Zero'),transfer],
+  [one,two.replace('One','Two'),transfer], [one,two,transfer+' Cancel those.'],
+  [one,two,transfer+' Use our own material.'], [one,two,transfer+' Only if they approve it.'],
+  [one,two,transfer+' Bill by the foot.'], [one,two,transfer+' The owner supplies the speaker wire.'],
+  [one,two,transfer+' Order another box of speaker cable.'],
+  [one,two,transfer+' Never mind.'], [one,two,transfer+' We own the wire.'],
+  [one,two,transfer+' Cancel the order for the cable.'],
+  [one,two,transfer+' Change the wire to the heavier gauge.'],
+  [one,two,transfer+' Swap the quantities please.'], [one,two,transfer+' Make the second one a double.'],
+  [one,two,transfer+' Only bill for what gets used.'], [one,two,transfer+' Quote that stock separately.'],
+  [one,two,transfer+' Actually, we own the rolls.'], [one,two,transfer+' Drop the second one.'],
+  [one,two,transfer+' Quote them separately.'], [one,two,transfer+' Cancel the first one.'],
+  [one,two,transfer+'\nOwner: Please put both on a separate quote.'],
+  [one,two,transfer+' I will supply my wire.'], [one,two,transfer+' Those are already ours.'],
+  [one,two,transfer+' We already have the rolls.'], [one,two,transfer+' Put them in as options.'],
+  [one,two,transfer+' Make that one.'], [one,two,transfer+' The electrician will provide the material.'],
+] as const)('holds an unverified multi-stock order • %#', (...args) => {
+  const {plan,proof} = grouped(...args);
+  expect(plan.lines).toEqual([]);
+  expect(proof).toEqual([]);
+});
+
+it('requires the original proof, quantity, product and location for each stock sale', () => {
+  for (const options of [{missingProof:true}, {missingItem:true}, {swap:true}, {units:3}]) {
+    expect(grouped(one,two,transfer,'Installer','Owner',options).plan.lines).toEqual([]);
+  }
+});
+
+it('respects a black finish when the standard speaker wire itself is sold in black', () => {
+  const sku='NST-164-500-BLK';
+  const plan: DraftPlan = {
+    title:'', summary:'', scope:'', rooms:['Studio'], labor:[], assumptions:[], finished:true,
+    prewire:[], openQuestions:[], lines:[],
+  };
+  addInstallationMaterials(plan,[product(sku)],'Order two 500-foot boxes of black 16/4 speaker wire.',[]);
+  expect(plan.lines).toMatchObject([{sku,quantity:2,laborHoursPerUnit:0}]);
+});

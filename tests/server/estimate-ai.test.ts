@@ -281,6 +281,12 @@ describe('ProTech Estimating', () => {
   it.each([
     ['Actually omit that television.',0],
     ['Never mind.',0],
+    ['Hold off.',0],
+    ['01:03 [B] Hold off for now.',0],
+    ['[B] Cancel that.',0],
+    ['[speaker 2] Please cancel that.',0],
+    ['[B] Hold off on the remote.',1],
+    ['[A] Wait until I tell you about the kitchen.',1],
     ['Please cancel it.',0],
     ['Omit the TV in the garage.',1],
     ['Omit the TV mount.',1],
@@ -685,7 +691,9 @@ describe('ProTech Estimating', () => {
     first.plan.pendingProducts = [{ name:'Cable modem', query:'cable modem', status:'needs_match', evidence:sentence, quantity:1, room:'Office' }];
     const correction = { previous:first, specialtyOnly:true, feedback:[], products:[{ id, manufacturer, sku, name, model, category, preferredFor:[] }] };
     const chosen = { ...item, productId:id, room:'Office', system:'Network', quantity:1, request:1, citations:['[22]'] };
-    for (const [choice, count] of [[chosen,1],[{...chosen, quantity:2},0],[{...chosen,room:'Guest'},0],
+    for (const [choice, count] of [[chosen,1],[{...chosen,citations:['[22],']},1],
+      [{...chosen,citations:['[2],[22]']},0],[{...chosen,citations:['[22]','[200],']},0],
+      [{...chosen,citations:['[22] unclear']},0],[{...chosen, quantity:2},0],[{...chosen,room:'Guest'},0],
       [{...chosen, request:2},0],[{...chosen, citations:['[1]']},0]] as const) {
       const opts = fixture({items:[choice]}, [offer]);
       opts.transcript = 'Unrelated design discussion. ' + 'We enjoy music here. '.repeat(20) + sentence;
@@ -696,6 +704,8 @@ describe('ProTech Estimating', () => {
       expect(body.recorderSummary).toBeUndefined();
       expect(body.requests[0].cites).toEqual([22]);
       expect(Object.keys(request.text.format.schema.properties)).toEqual(['items']);
+      const reference = request.text.format.schema.properties.items.items.properties.citations.items;
+      expect(reference).toEqual({ type:'string', pattern:'^\\[[1-9][0-9]{0,5}\\]$' });
       expect(result.plan.lines).toHaveLength(count);
       expect(result.plan.scope).toBe(first.plan.scope);
     }

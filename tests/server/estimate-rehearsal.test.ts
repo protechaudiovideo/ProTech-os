@@ -53,6 +53,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         expect(result.description).toContain('For v55, check exact catalog orders, package counts and who supplies the wiring.');
         expect(result.description).toContain('For v56, verify the sale unit, approved quantity and destination of each order, including separately retained equipment.');
         expect(result.description).toContain('For v57, compare full product names, quantities and rooms with the final purchase instructions. Check separate packages and who supplies each item.');
+        expect(result.description).toContain('For v59, check who approved and supplies each item, later revisions, separate options and the final model and count by room. Verify catalog dimensions, pack sizes and physical units. Compare disk, switch and camera orders to approvals and completed jacks to new wiring. A room reference cannot put an option in base. Separate orders and direct withdrawals skip external product research.');
         expect(result.description).toContain('For v58, check the final model, room and count, including changes across turns. Compare physical units with unitsPerSale and cable stock with route labor. Check standalone power separately from rack parts, camera finishes, mounts and usable recording capacity.');
         expect(result.description).toContain('can reach pendingProducts with zero readings.');
         expect(result.description).toContain('Compare explicit package assignments with base lines and options.');
@@ -121,6 +122,17 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     model:'gpt-6.3-astra', passes:1, requirements:[{role:'ap', state:'include', quantity:2}],
   });
   expect(baseline.report.selection.requirements[0].cites).toEqual([2]);
+  const plaud = { ...input, transcript: [
+    'Speaker 7 00:00:01', 'This is an existing home.', 'Speaker 9 (00:00:21)',
+    'Dealer margin is 30%.', 'Speaker 3 00:00:24', 'Install two indoor access points in the Loft.',
+  ].join('\n') };
+  const first = (await call(plaud).expect(200)).body.result;
+  expect(JSON.parse(first.request.input)).toMatchObject({ transcript:prompt.transcript, speakerChanges:'1=S7 2=S3' });
+  expect(first.request.input).not.toMatch(/margin|30%|S9\b/i);
+  const timed = (await call({...plaud,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
+  expect(timed.report.selection.sources).toEqual(baseline.report.selection.sources);
+  expect(timed.report.sourceCounts).toEqual(baseline.report.sourceCounts);
+  expect(timed.report.totalCents).toBe(baseline.report.totalCents);
   const refs = baseline.report.selection.sources;
   expect(refs.items).toHaveLength(baseline.report.items.length);
   expect(refs.items[baseline.report.items.findIndex((p:{sku:string}) => p.sku === 'AN-520-AP-I')]).toBe(2);

@@ -4,7 +4,7 @@ import { mentionsTitle, titleOrder } from './estimate-requests';
 import { articleIndex, articleRequest, orderedAnswer, type Article as Stock } from './catalog-orders';
 import { exactDisplay, orderReply, orderWording, spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { citedSpeech } from './equipment-selection';
-import { adjacentTurns, unconfirmedChoice } from './order-veto';
+import { adjacentTurns, orderVeto, unconfirmedChoice } from './order-veto';
 
 type Choice = {
   productId:string; room:string; quantity:number; citations:string[]; system:string; reason:string; lookup?:string;
@@ -39,8 +39,11 @@ function labels(p: Pick<Stock,'manufacturer'|'name'>) {
       // Catalog-generated quantities can append a literal "s".
       // Preserve that spelling alongside normal English inflection.
       const end=noun.index+noun[1].length;
-      for (const suffix of /(?:sh|ch|x)$/.test(noun[1]) ? ['s','es'] : ['s'])
-        forms.push(plain.slice(0,end)+suffix+plain.slice(end));
+      const head=plain.slice(0,end), tail=plain.slice(end);
+      forms.push(head+'s'+tail);
+      if (/(?:sh|ch|x|z)$/.test(noun[1])) forms.push(head+'es'+tail);
+      if (/[^aeiou]y$/.test(noun[1])) forms.push(head.slice(0,-1)+'ies'+tail);
+      if (noun[1]==='shelf') forms.push(head.slice(0,-1)+'ves'+tail);
     }
     for (const form of forms) {
       variants.add(form+(finish?.[0] ?? ''));
@@ -159,6 +162,22 @@ function articleType(p:Stock) {
   }
   const description = label.trim();
   return /(?:^| )[a-z]{3,}$/.test(description) ? description : undefined;
+}
+
+// An adjacent placement list can confirm a separately ordered quantity.
+// Require the full breakdown to agree. A layout alone never places an order.
+function placementTotal(source:string) {
+  if (orderVeto(source)) return;
+  const text=spokenMeasures(source.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
+  const placements=text.split(/,? (?:and then |and |then )|, /);
+  if (placements.length<2) return;
+  let sum=0;
+  for (const part of placements) {
+    const place=/^(?:that )?([1-9]\d?) ((?:at|on|by|above|over|below|under|near|down|along|beside) )?((?:each|either) (?:side|end) of )?(?:the )?(?!(?:each|either|every|all) )[a-z-]+(?: [a-z-]+){0,3}$/.exec(part);
+    if (!place || (!place[2] && !place[3])) return;
+    sum+=Number(place[1])*(place[3]?2:1);
+  }
+  return sum;
 }
 
 export function specifiedOrders(
@@ -292,6 +311,11 @@ export function specifiedOrders(
         }
       }
     }
+    // A whole stock number need not resemble the display title. The
+    // buyer can still withdraw that single order in the very next reply.
+    const next = transcript[index+1];
+    if (found.length===1 && next && adjacentTurns(raw,sentence,next) && typeof orderReply(next,raw)==='string')
+      blocked.add(index);
     orders.set(index,found);
   }
   // Follow a revision of the order, never a request to move an
@@ -344,8 +368,8 @@ export function specifiedOrders(
   // A cited comparison or historical count doesn't place a second
   // order. Keep independent purchases, corrections and restrictions.
   const background = (s:string) => safe(s) && !unconfirmedChoice(s) &&
-    !/[?]|\b(?:order|add|buy|quote|supply|provide|include|approve|install|keep|use|bring|cancel|choose|put|also|instead|except|another|additional|more|want|choose|picked|selected|only|hold|change|confirm)\b/i.test(s) &&
-    /\b(?:saw|seen|looking at|showroom|(?:has|had) (?:an?|one)|at (?:his|her|their) (?:house|place)|used to|thought|expected|assumed|tentatively|talked about|looked at|listened to|mentioned|on (?:the|our) (?:drawing|plan|floor plan))\b/i.test(s);
+    !/[?]|\b(?:order|add|buy|quote|supply|provide|include|approve|install|keep|use|bring|cancel|choose|put|also|instead|except|another|additional|more|want|purchase|agreed|picked|selected|only|hold|change|confirm)\b/i.test(s) &&
+    /\b(?:saw|seen|looking at|showroom|(?:has|had) (?:an?|one)|at (?:his|her|their) (?:house|place)|used to|thought|expected|assumed|(?:i|we) (?:originally |initially |previously )?(?:imagined|figured|wrote down|penciled in)|tentatively|talked about|looked at|listened to|mentioned|on (?:the|our) (?:drawing|plan|floor plan))\b/i.test(s);
   const recap = (item:Choice, at:number) => {
     const s=spokenMeasures(transcript[at] ?? '');
     if (!/\b(?:in total|altogether|total(?: for (?:the|this|our) (?:job|project|house|site))?)\b/.test(s) ||
@@ -390,6 +414,9 @@ export function specifiedOrders(
       const placed = orders.get(n);
       const source = key(transcript[n]);
       if (n<chosen.index && !placed && background(source)) return true;
+      if (!placed && Math.abs(n-chosen.index)===1 && individual(chosen.product) && safe(transcript[n]) &&
+          placementTotal(transcript[n])===chosen.quantity &&
+          adjacentTurns(raw,transcript[Math.min(n,chosen.index)],transcript[Math.max(n,chosen.index)])) return true;
       if (placed?.length===1 && placed[0].product.id!==item.productId && !placed[0].clause &&
           !retired(placed[0]) && !uncertain.has(placed[0])) return true;
       if (!placed && n<chosen.index && /\b(?:have|own|bought)\b/.test(source) &&

@@ -1,3 +1,4 @@
+import { dataSwitchTitle } from './design-switch-sites';
 import { roomPowerSkus } from './design-room-power';
 import { packageSize, packagedQuantity, sharedPackConflicts, withoutDimensions, type PackRounding } from './order-units';
 import { isDeepStrictEqual } from 'node:util';
@@ -48,6 +49,7 @@ import { separatePurchases } from './separate-purchases';
 import { specifiedOrders, spokenOrderCount } from './specified-order';
 import { articleRequest } from './catalog-orders';
 import { orderVeto } from './order-veto';
+import { catalogConflict } from './catalog-integrity';
 import { catalog, publicPartCode, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
 import type { selectStandards } from './standards-library';
 import { completeRoutes, prewireRoutes, providerPrewireRoutes, verifyPrewire } from './prewire-extraction';
@@ -648,6 +650,10 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
   const responseSchema = recap ? recapItems : focus ? matchesOnly : opts.standards ? numberedOutput : providerOutput;
   const { $schema: _, ...schema } = z.toJSONSchema(responseSchema, {
     override({path,jsonSchema}) {
+      // A focused read has only numbered excerpts. Ask for one pointer
+      // per entry, never a comma-separated string or a prose fragment.
+      if ((focus || recap) && path.at(-1) === 'citations')
+        jsonSchema.items = { type:'string', pattern:'^\\[[1-9][0-9]{0,5}\\]$' };
       if (ids.length && path.at(-1) === 'productId') {
         delete jsonSchema.type;
         delete jsonSchema.minLength;
@@ -686,7 +692,11 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
       return { ...recap.draft, items };
     }
     if (!focus) return readOutput.parse(value);
-    const { items } = matchesOnly.parse(value);
+    // A saved response may include a trailing separator inside the
+    // string. Do not infer a reference, join tokens or skip a bad cite.
+    const items = matchesOnly.parse(value).items.map(item => ({
+      ...item, citations:item.citations.map(c => c.replace(/^(\[[1-9]\d{0,5}\]),$/, '$1')),
+    }));
     const allowed = new Set(focus.sentences.map(s => s.split(' ')[0]));
     return keep(items.flatMap(({request, ...item}) => {
       const target = focus.requests[request - 1];
@@ -913,9 +923,15 @@ function repeatedModel(
 
 // The transcript can correct a wrong default of one. Only an explicit,
 // single-item order can do that. All other pricing checks still apply.
-function soldIndividually(product: { name: string; unit: string }) {
-  return /^(ea|each)$/i.test(product.unit) && packageSize(product) === undefined &&
-    !/\b(?:pack|case|pair|set|bundle|kit|carton|box)\b/i.test(product.name);
+const enclosure = /\b(?:junction|back|wall|floor|electrical|outlet|conduit|media|stage|gang)[ -]box(?: \([^)]+\))?$/i;
+function soldIndividually(product: { name: string; unit: string; sku: string; model: string }) {
+  if (!/^(ea|each)$/i.test(product.unit) || packageSize(product) !== undefined ||
+      /\b(?:pack|case|pair|set|bundle|kit|carton)\b/i.test(product.name)) return false;
+  // A junction box is itself a device. A box of goods is a package.
+  if (!/\bbox\b/i.test(product.name)) return true;
+  return enclosure.test(product.name) &&
+    !/\b(?:packs?|cartons?|boxes|box of|cases?|pairs?|sets?|kits?|bundles?|qty|bulk|\d+[ -]?(?:pk|pcs?|pieces?|packs?))\b/i.test(
+      [product.name,product.model,product.sku].join(' '));
 }
 
 function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], priced: DraftLine[], evidence: EstimateEvidence[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string, approved?:string) {
@@ -1016,6 +1032,8 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
       if (!revision) item = { ...item, quantity: order.quantity };
     }
   }
+  if (enclosure.test(product.name) && packageSize(product) === undefined && !soldIndividually(product))
+    return 'package quantity' as const;
   const pack = packagedQuantity(product, item.quantity, full.length ? full : verified,
     byQuote && { room: item.room, byQuote, transcript, raw });
   if (pack === null) return 'package quantity' as const;
@@ -1265,7 +1283,6 @@ async function verifyEstimate(
     ((wire || limits.prewire(room)) && !passiveWiringPart(part));
   const options = new Set([...(prior?.options ?? []), ...(draft.options ?? []).filter((s) => !restricted.test(s))]);
   const separate = separatePurchases(transcript, opts.transcript);
-  const apart = (cites?: number[]) => separate.size > 0 && !!cites?.length && cites.every(n => separate.has(transcript[n - 1]));
   const originalRequirements = draft.requirements;
   const ownedProducts = draft.clientInstallations ?? [];
   let revisedScope = false;
@@ -1275,18 +1292,43 @@ async function verifyEstimate(
     return false;
   };
   if (separate.size) {
+    // An optional order does not become part of the base when the reader
+    // also cites the room or a quantity. Retain a separate base order only
+    // with its own evidence, then run the ordinary checks on those words.
+    const base = (cites: number[], supports: (s: string) => boolean) => {
+      const kept = cites.filter(n => !separate.has(transcript[n - 1]));
+      return kept.length === cites.length || kept.some(n => transcript[n-1] && supports(transcript[n-1])) ? kept : [];
+    };
     draft = { ...draft,
-      // Remove only these explicit assignments before assembly. An optional
-      // role left in this list can suppress a separate order in the same room.
-      requirements: draft.requirements?.filter(r => {
-        if (!apart(r.cites) || (r.state !== 'include' && r.state !== 'optional')) return true;
+      requirements: draft.requirements?.flatMap(r => {
+        if (r.state !== 'include' && r.state !== 'optional') return [r];
+        const cites = base(r.cites, s => {
+          if (!r.anchor || !r.quantity || !sourcingEvidence(s)) return false;
+          const order = /^(?:please )?(?:order|supply|provide|add|buy|include|install|quote)(?: (an?|the|\d+))?(?: new)? (.+?) (?:in|for|at|to) (?:the )?(.+?)[.!]?$/
+            .exec(spokenMeasures(s).replace(/^[\w '-]{1,32}:\s*/,''));
+          return !!order && (/^\d+$/.test(order[1]) ? Number(order[1]) : 1) === r.quantity && compact(order[3]) === compact(r.room) &&
+            lookupLocation(order[2],spokenMeasures(r.anchor));
+        });
+        if (cites.length) return [{...r,cites}];
         if (r.state === 'include') revisedScope = true;
         if (!restricted.test(r.room)) options.add(r.room + ' · ' + r.role);
-        return false;
+        return [];
       }),
-      clientInstallations: draft.clientInstallations?.filter(i => !apart(i.cites) || defer('Installation · ' + i.room)),
-      prewire: draft.prewire?.filter(r => !apart(r.cites) || defer('Wiring · ' + r.room)),
-      laborEvidence: draft.laborEvidence?.filter(l => !apart([l.cite])),
+      clientInstallations: draft.clientInstallations?.flatMap(i => {
+        const product = products.find(p => p.id === i.productId);
+        const cites = base(i.cites, s => !!product && lookupLocation(i.room,s) && suppliedWork(s) &&
+          [product.name,product.sku,product.model].some(name => !!name && lookupLocation(name,s)));
+        if (cites.length) return [{...i,cites}];
+        defer('Installation · ' + i.room);
+        return [];
+      }),
+      prewire: draft.prewire?.flatMap(r => {
+        const cites = base(r.cites ?? [], s => lookupLocation(r.room,s) && s.includes(r.evidence));
+        if (!separate.has(r.evidence) && (!r.cites?.length || cites.length)) return [{...r,cites}];
+        defer('Wiring · ' + r.room);
+        return [];
+      }),
+      laborEvidence: draft.laborEvidence?.filter(l => !separate.has(transcript[l.cite-1])),
     };
   }
   const baseRequest = (p: PendingProduct) => !held(p.room || '', {name:p.query}) &&
@@ -1330,7 +1372,7 @@ async function verifyEstimate(
     raw: opts.transcript,
     recover: !correction && !reread && !limitedPurchase(transcript, opts.transcript),
     requests: pendingProducts,
-    individual: p => soldIndividually({name:p.name,unit:units.get(p.id) ?? ''}),
+    individual: p => soldIndividually({...p,unit:units.get(p.id) ?? ''}),
     eligible: (p,at,room) => !(originalRequirements?.length && isStandardEstimatePart(p.sku)) &&
       !originalRequirements?.some(r => r.cites.includes(at+1) && r.state !== 'include') &&
       !ownedProducts.some(i => i.productId===p.id && (compact(i.room)===compact(room) || i.cites.includes(at+1))),
@@ -1347,20 +1389,27 @@ async function verifyEstimate(
   const seen = new Set<string>();
   const uniqueOrders = (exact?.items ?? draft.items).flatMap(item => {
     const numbered = !!opts.standards && item.citations.every(c => /^\[[1-9]\d{0,5}\]$/.test(c));
+    const selected = proposed.get(item.productId);
+    let sources = citedSpeech(item.citations, transcript, !!opts.standards)?.sources;
+    if (selected && separate.size && sources?.some(s => separate.has(s))) {
+      const base = sources.filter(s => !separate.has(s));
+      const ordered = base.some(evidence => (spokenOrderCount(selected,item.room,evidence) ??
+        titleCount({query:selected.name, room:item.room, evidence})) === item.quantity);
+      if (!numbered || item.basis !== 'requested' || !ordered) {
+        defer(item.quantity + ' × ' + selected.name + ' · ' + item.room);
+        opts.selection?.items.push({pass:opts.selection.passes, sku:selected.sku, quantity:item.quantity,
+          decision:'optional in speech', cites:sources.map(s=>transcript.indexOf(s)+1)});
+        return [];
+      }
+      sources = base;
+      item = {...item,citations:item.citations.filter(c => base.includes(transcript[Number(c.slice(1,-1))-1]))};
+    }
     const signature = numbered && JSON.stringify({ ...item, citations: [...new Set(item.citations)].sort() });
     if (signature && seen.has(signature)) {
       if (opts.selection) opts.selection.repeatedRows = (opts.selection.repeatedRows ?? 0) + 1;
       return [];
     }
     if (signature) seen.add(signature);
-    const selected = proposed.get(item.productId);
-    const sources = citedSpeech(item.citations, transcript, !!opts.standards)?.sources;
-    if (selected && separate.size && sources?.length && sources.every(s => separate.has(s))) {
-      defer(item.quantity + ' × ' + selected.name + ' · ' + item.room);
-      opts.selection?.items.push({pass:opts.selection.passes, sku:selected.sku, quantity:item.quantity,
-        decision:'optional in speech', cites:sources.map(s=>transcript.indexOf(s)+1)});
-      return [];
-    }
     if (opts.standards && selected && item.basis !== 'dependency') {
       if (!sources?.length) return [item];
       const ordinary = item.basis === 'requested' && sources.every(sourcingEvidence);
@@ -1428,6 +1477,9 @@ async function verifyEstimate(
   for (const i of orders) counts.set(pair(i), (counts.get(pair(i)) || 0) + 1);
   const trace = opts.selection;
   const roundedRows = new Map<string, number>();
+  // Server-validated sentences for this reading only. One displayed
+  // quote cannot also carry a remote room, reply and corrected count.
+  const orderedSources = new Map<string, number[]>();
   if (trace) {
     for (const {role, state, quantity, cites} of originalRequirements ?? []) {
       if (!correction) trace.requirements.push({role, state, quantity, cites:cites.filter(n => n <= transcript.length)});
@@ -1489,6 +1541,7 @@ async function verifyEstimate(
       }),
     });
     const price = p ? productLinePrice(p, pricing) : null;
+    const conflict = p && catalogConflict(p);
     const decided = p ? decidedSources(p, contexts.map(scope), transcript, optionalWork) : [];
     const clauses = p && i.basis==='requested' ? separateRoomSupply(p,decided,i.room,opts.transcript) : decided;
     const sources = p && i.basis === 'requested' && i.quantity === 1
@@ -1548,6 +1601,7 @@ async function verifyEstimate(
           fulfillsRequest(request, { ...l, room:i.room, quantity:i.quantity, priceCents:price ?? 0, clientSupplied:undefined }));
       }) ? 'prior line conflict' :
       !unchanged(p) ? 'catalog mismatch' :
+      conflict ? 'conflicting catalog details' :
       p.supplier === CLIENT_SUPPLIED ? 'client supplied' :
       !price || price < 0 || !Number.isSafeInteger(price) ? 'pricing' :
       checked === 'package quantity' ? checked :
@@ -1559,7 +1613,8 @@ async function verifyEstimate(
       questions.add(
         safe
           ? 'Review omitted equipment, evidence and quantity in ' + i.room + (p ? ' (' + p.name + ')' : '') +
-            (blocked === 'package quantity' ? '. Confirm how many complete packs or pairs to buy across rooms.' : '.')
+            (blocked === 'conflicting catalog details' ? '. '+conflict :
+             blocked === 'package quantity' ? '. Confirm how many complete packs or pairs to buy across rooms.' : '.')
           : 'Review a line with invalid location or system text.',
       );
       continue;
@@ -1576,6 +1631,10 @@ async function verifyEstimate(
     let index = plan.lines.length + 1;
     while (evidence.some(e => e.lineKey === 'L' + index) || plan.lines.some(l => l.key === 'L' + index)) index++;
     const key = 'L' + index;
+    if (i.basis === 'requested' && opts.standards && contexts.length > 0 &&
+        contexts.every(s => transcript.includes(s) && transcript.indexOf(s) === transcript.lastIndexOf(s))) {
+      orderedSources.set(key, contexts.map(s => transcript.indexOf(s) + 1));
+    }
     plan.lines.push({
       key,
       source: 'pricelist',
@@ -1689,11 +1748,14 @@ async function verifyEstimate(
     // the default. Load only exact codes mentioned in the relevant evidence.
     const spoken = new Set(draft.requirements?.filter(r => r.role === 'ceilingSpeaker' && r.state === 'include')
       .flatMap(r => r.cites.flatMap(n => transcript[n-1]?.toUpperCase().match(/\b[A-Z][A-Z0-9-]{2,24}\b/g) ?? [])));
+    const namedDataSwitches = draft.requirements?.some(r=>r.role==='switch' && r.state==='include') ||
+      plan.pendingProducts?.some(p=>p.status==='needs_match' && /\bgigabit (?:ethernet )?switch\b/i.test(p.query))
+      ? products.filter(p=>dataSwitchTitle(p.name)).map(p=>p.sku) : [];
     const namedSpeakers = [...spoken].filter(code => /\d/.test(code)).flatMap(code =>
       code.endsWith('S') ? [code, code.slice(0,-1)] : [code]).slice(0, 100);
     const rows = await catalog(
       opts.db,
-      [...new Set([...designSkus, ...roomPowerSkus, ...namedSpeakers, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
+      [...new Set([...designSkus, ...roomPowerSkus, ...namedDataSwitches, ...namedSpeakers, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
       false,
       true,
       true,
@@ -1705,7 +1767,7 @@ async function verifyEstimate(
     });
     for (const p of new Map([...rows.values(), ...originals].map(p => [p.id,p])).values()) {
       const sell = productLinePrice(p, pricing);
-      if (p.supplier === CLIENT_SUPPLIED || !sell || sell < 0) continue;
+      if (p.supplier === CLIENT_SUPPLIED || !sell || sell < 0 || catalogConflict(p)) continue;
       // The design rules count physical devices. A pack needs an
       // independently verified conversion in the direct purchase path.
       if (audioSpeaker(p) && (!/^(?:each|ea)$/i.test(p.unit.trim()) || /\b(?:pair|pack|set of \d+)\b/i.test(p.name))) continue;
@@ -1744,7 +1806,7 @@ async function verifyEstimate(
     plan.lines = plan.lines.filter(l => !l.clientSupplied);
     const needs = draft.requirements ?? [];
     compileDesign(plan, zones ? needs.filter(r => r.role !== 'ceilingSpeaker') : needs,
-      inventory, opts.transcript, evidence, alternatives, origin, owned);
+      inventory, opts.transcript, evidence, alternatives, origin, owned, orderedSources);
     if (zones) zones();
     if (plan.lines.length + owned.length <= 100) {
       plan.lines.push(...owned);

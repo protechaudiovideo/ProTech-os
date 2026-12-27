@@ -1,6 +1,6 @@
 import { NETWORK_HARDWARE, hardwareFor } from '@shared/network-planner';
 import { spokenMeasures } from './installation-ownership';
-import { adjacentTurns, immediateVeto, orderVeto, withdrawnLater } from './order-veto';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
 import { verifiedLocation } from './room-evidence';
 import type { Requirement } from './design';
 
@@ -188,4 +188,61 @@ export function rackBackupOrder(row: Requirement, speech:string[], raw:string, r
       later.some(s => /\brack(?:mount)? (?:version|model|unit)\b/i.test(s) && (!response || response.reply !== words(s)) && orderVeto(s)) ||
       raw.split(/[.!?\n]/).some(s=>backup.test(s) && !s.includes(quote.replace(/[.!?]$/,'')))) return null;
   return quote;
+}
+
+// A buyer may repeat a model or its distinguishing series in the next
+// turn. Resolve the entire model in the offer first. A short reply can
+// confirm a single offer, never select a variant or place two orders.
+export function confirmsNetworkModel(row: Requirement, rows: Requirement[], speech: string[], raw: string,
+  offer: string, resolved: string | null) {
+  const part = resolved && hardwareFor(resolved);
+  if (!part || row.state!=='include' || !['router','switch'].includes(row.role) ||
+      row.quantity !== 1 || !row.model || hardwareFor(row.model) !== part ||
+      part.kind !== (row.role === 'router' ? 'gateway' : 'switch') ||
+      rows.some(r => r!==row && r.role===row.role && r.state==='include') ||
+      !networkRoom(row, rows, speech, offer)) return false;
+  // A planning goal can mention keeping space. Retained equipment
+  // and every other condition still disqualify an offer.
+  const proposal = words(offer).replace(/\bkeep (?:some |enough )?(?:room|space|headroom) for\b/,'allow space for');
+  const name = words(part.name);
+  const at = speech.indexOf(offer);
+  const topic = part.kind==='gateway' ? /\b(?:gateway|router|dream machine|udm)\b/ : /\b(?:switch(?:es)?|usw)\b/;
+  if (!name || at<0 || !row.cites.includes(at+1) || !(' '+proposal+' ').replace(/[.,!]/g,' ').includes(' '+name+' ') ||
+      orderVeto(proposal) || /\b(?:another|either|plus|maybe|upgrade|used|old|example|available|option|additional|[2-9] units?)\b/.test(proposal) ||
+      !topic.test(proposal) || /\b(?:switches|routers|gateways|two|both|additional|another)\b|\b(?:add|put|order|install|use|supply|provide|get) \d+\b/.test(proposal)) return false;
+  const subject = name.replace(/\b(?:dream machine|router|gateway|switch)\b/g,'').trim();
+  for (const n of row.cites) {
+    const reply = speech[n-1];
+    if (n-1<=at || n-1>at+8 || !reply || selfApproval(raw,offer,reply,true)) continue;
+    const action = /^(?:(?:yes|and|ok|so|please|do|let's)[ ,]+)*(?:go with|get|choose|include|order|buy|supply|use|take) (?:the |that )?([a-z0-9 +]+?)(?:,? please)?[.!]?$/.exec(words(reply));
+    if (!action) continue;
+    const ref = action[1].replace(/^(?:unifi|ubiquiti) /,'');
+    const hardware = / (gateway|router|switch)$/.exec(ref);
+    if (hardware && (hardware[1]==='switch') !== (part.kind==='switch')) continue;
+    const label = ref.slice(0,hardware?.index);
+    const short = label!==name;
+    if (short && label!==subject &&
+        !(hardware && part.kind==='switch' && label===subject.replace(/ \d+ poe$/,''))) continue;
+    const span = speech.slice(at,n);
+    if (span.slice(1).some((s,i)=> !adjacentTurns(raw,span[i],s))) continue;
+    // A switch on an appliance is not a second networking offer.
+    const competing = (s:string) => topic.test(words(s)) && !(part.kind==='switch' &&
+      /\b(?:outlet|power|strip)\b.*\b(?:with|has) switches\b/i.test(s) &&
+      !/\b(?:network|poe|uplink|ports?|usw|ethernet)\b/i.test(s));
+    const repeats = (s:string) => (' '+words(s).replace(/[.,!?]/g,' ')+' ').includes(' '+label+' ');
+    // An abbreviated series is ambiguous after competing model offers.
+    // A bare 'Pro' is also ambiguous across different device families.
+    if (span.slice(1,-1).some(s=>competing(s) || repeats(s)) ||
+        (short && speech.slice(0,at).some(s=>repeats(s) && (competing(s) || !hardware)))) continue;
+    const rest = raw.slice(raw.indexOf(reply)+reply.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+    // Treat only a complete noun phrase as a reference back to a
+    // shortened name. A different model may share the same adjective.
+    const referred = (s:string) => {
+      const [start, end] = (' '+words(s)+' ').split(' '+label);
+      return end!==undefined && / (?:the|that|this|our|my)$/.test(start) &&
+        /^(?:[.!?,]|\s*(?:$|(?:off|out|after all|instead|for now|is|was|as|anymore)\b))/.test(end);
+    };
+    if (!immediateVeto(rest[0]) && !rest.some(s => (competing(s) || referred(s)) && orderVeto(s))) return true;
+  }
+  return false;
 }

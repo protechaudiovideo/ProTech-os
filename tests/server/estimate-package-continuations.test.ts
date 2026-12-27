@@ -121,3 +121,32 @@ it('checks the original intervening words and subsequent supply responsibility',
     [declaration, sale, 'Finish this room first.', 'Our electrician will supply all the speakers.'],
   ]) expect(count(speakers, 3, location, speech, [declaration, sale])).toBeNull();
 });
+
+it('distinguishes pack contents from the number of packs the buyer orders', () => {
+  const info = 'Installer: Juniper anchor screws come in an eight pack.';
+  const buy = 'Owner: Order three of those packs for the Shed.';
+  const read = (...speech:string[]) => count(parts,3,'Shed',speech,speech);
+  expect(read(info,buy)).toMatchObject({sales:3,physical:24,quote:buy});
+  expect(read(info.replace('an eight pack','an 8-pack'),buy.replace('those','these')))
+    .toMatchObject({sales:3,physical:24,quote:buy.replace('those','these')});
+  expect(count(parts,1,'Shed',[info],[info])).toBeNull();
+  for (const invalid of [
+    [info.replace('eight','eleven'),buy], [info.replace('Juniper','Another'),buy],
+    [info,buy.replace('Shed','Bedroom')], [info,'Hold off on those.',buy],
+    [info,buy.replace('Owner','Installer')], [info,buy,'Actually, only one.'], [info,buy,'We already bought those.'],
+  ]) expect(read(...invalid),invalid.join(' ')).toBeNull();
+});
+
+it('supports firm pack conversions with a matching physical count, never a suggested purchase alone', () => {
+  const order = "We'll order two pairs in the North Gallery.";
+  const check = (physical: string, from = 'Installer', request = order) => {
+    const text = from+': ' + [physical, declaration, request].join(' ');
+    const speech = cleanTranscript(text);
+    return count(speakers, 2, location, [text], speech);
+  };
+  expect(check('Four fit that room.')).toMatchObject({sales:2, physical:4});
+  expect(check('Four fit that room.', 'Customer', order.replace('order','get'))).toBeNull();
+  expect(check('Five fit that room.')).toBeNull();
+  expect(check('Would four fit that room?')).toBeNull();
+  expect(check('Maybe four.')).toBeNull();
+});

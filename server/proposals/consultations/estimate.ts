@@ -47,6 +47,7 @@ import { currentSalesRules } from './settings';
 import type { EstimateMatch } from './estimate-match';
 import type { FetchLike } from './transcribe';
 import { cleanTranscript } from './design';
+import { estimateTranscript } from './plaud-evidence';
 import { excerpts, OpenAIDraftError } from './openai-draft';
 
 export const SALES_GUIDANCE = `Group confirmed equipment by room. Combine identical products only within the same room.
@@ -101,7 +102,8 @@ export async function estimate(
     captureFictional?: EstimateOptions['captureFictional'];
   },
 ) {
-  const { id, apiKey, transcript, recordedAt, match, deadline, excludeQuoteId } = params;
+  const { id, apiKey, recordedAt, match, deadline, excludeQuoteId } = params;
+  const transcript = estimateTranscript(params.transcript);
   if (params.rehearsal && (!params.blind || apiKey || match.customerId || match.site || excludeQuoteId))
     throw new Error('Rehearsal must be isolated.');
   const rulesText = await currentSalesRules(db, SALES_GUIDANCE);

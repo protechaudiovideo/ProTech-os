@@ -1,6 +1,6 @@
 import type { DraftLine } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
-import { adjacentTurns, immediateVeto, orderVeto } from './order-veto';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval } from './order-veto';
 import type { Requirement } from './design';
 import { verifiedLocation } from './room-evidence';
 import { networkReply, networkRoom } from './design-named-network';
@@ -69,6 +69,25 @@ export function storageVeto(transcript: string, sellerOrder?: string) {
     previousStorage = direct;
   }
   return false;
+}
+
+// A request framed as a question can be confirmed by the other
+// speaker. Require one specific capacity, one disk, an immediate firm
+// commitment and the original, unfiltered sequence of both statements.
+export function confirmedDisk(row: Requirement, speech: string[], raw: string) {
+  if (row.role!=='drive' || row.state!=='include' || row.quantity!==1) return;
+  const request = row.cites.map(n=>speech[n-1]).filter(s=>s && driveCapacities(s).length);
+  if (request.length!==1) return;
+  const source = request[0], at = speech.indexOf(source), reply=speech[at+1];
+  if (!reply || !row.cites.includes(at+2) || !adjacentTurns(raw,source,reply) ||
+      selfApproval(raw,source,reply,true,'offer') || !/^(?:yes[, ]+)?(?:will do|absolutely|we(?:'ll| will) do that|you got it)[.!]*$/i.test(
+        reply.replace(/^[\w '-]{1,32}:\s*/,'').replace(/[’‘]/g,"'"))) return;
+  const ask = normalizedSizes(source).replace(/^[\w '-]{1,32}:\s*/,'').replace(/[’‘]/g,"'")
+    .replace(/^(?:i|we) don't want to (?:be )?(?:swap(?:ping)?|chang(?:e|ing)|replac(?:e|ing)) (?:the )?(?:drives?|disks?)(?: again| right away| soon)?, /,'');
+  if (!/^(?:could|would|can) you (?:please )?(?:include|install|supply|use|get|order) (?:the|a|one|1) (?:unifi |ubiquiti |enterprise )*\d+ TB (?:unifi |ubiquiti |enterprise |surveillance |hard )*(?:drive|disk|hdd)(?: we (?:discussed|looked at))?\?$/i.test(ask)) return;
+  const next = raw.slice(raw.indexOf(reply) + reply.length).trim().split(/\r?\n|(?<=[.!?])\s+/,1)[0];
+  if (storageVeto(raw.replace(source,ask)) || immediateVeto(next)) return;
+  return source;
 }
 
 type Cited = Requirement & { quote: string; text: string };
