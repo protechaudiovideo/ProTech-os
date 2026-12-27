@@ -26,6 +26,8 @@ export interface EstimateHistory {
   notes: string[];
 }
 export interface EstimateItem {
+  /** Original category for consistent scope checks after loading the report. */
+  category?: string;
   installMinutes?: number;
   programmingMinutes?: number;
   hubMinutes?: number;

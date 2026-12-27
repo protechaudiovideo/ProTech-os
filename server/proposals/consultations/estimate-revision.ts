@@ -86,17 +86,16 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
     if (custom.length && !draft.searches.length && !dependencies.some(d => d.searches.length) &&
         !suggestions(draft.plan.openQuestions).length) return false;
     const specialtyOnly = Boolean(first.designed || localOnly);
+    // A site check cannot be answered by re-reading a catalog. Keep all
+    // findings for review. Only look up concrete shortages or actual orders.
+    const shortages = dependencies.filter(d => d.critical);
     const requested = searchPhrases(
       specialtyOnly ? draft.searches.filter(q => !draft.plan.pendingProducts?.some(p => p.query === q) ||
         draft.plan.pendingProducts.some(p => p.query === q && p.evidence && !p.productId && !p.sourceUrl)) : [
-        ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
-        ...dependencies
-          .filter((d) => d.critical)
-          .map((d) => d.searches[0])
-          .filter(Boolean),
+        ...shortages.filter(d => d.key.startsWith('scope.')).flatMap(d => d.searches),
+        ...shortages.map(d => d.searches[0]).filter(Boolean),
         ...draft.searches,
-        ...dependencies.map((d) => d.searches[0]).filter(Boolean),
-        ...dependencies.flatMap((d) => d.searches.slice(1)),
+        ...shortages.flatMap(d => d.searches.slice(1)),
         ...suggestions(draft.plan.openQuestions),
         ...suggestions(feedback),
       ],

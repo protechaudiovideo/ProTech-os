@@ -351,6 +351,16 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v49, check whether each device is retained, supplied, installed or
+purchased. Require evidence for each new sale. An existing system may
+need new components. With confirmed usable cabling, verify that no new
+cable or pulling time was added unless separately ordered. Check that a
+complete kit satisfies its corresponding requirement. Advisory installation
+checks should stay visible without triggering a paid product search.
+During a blind test, the first reading may highlight dense equipment lists
+as well as explicit recaps. Only actual decisions support draft items.
+Use the same result and rehearsal tools and permissions as v48.
+
 For v48, use the same private tools to check short product names in a long
 walkthrough. The first reading can offer up to 160 catalog choices. A
 candidate is never a purchase on its own. Compare the selected product,

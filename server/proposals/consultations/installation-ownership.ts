@@ -204,6 +204,7 @@ function deviceClass(text: string) {
   const matches = equipmentNouns.filter(re => re.test(subject));
   if (matches.length === 1) return matches[0];
 }
+const qualifiedOrder = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
 export function purchaseClause(name: string, sentence: string): string {
   // The existing host is not the new accessory. Only isolate a
   // trailing host preposition after an explicit, independent order.
@@ -239,8 +240,7 @@ export function purchaseClause(name: string, sentence: string): string {
   if (!product && !named(sentence)) return sentence;
   // A reason preceding "so keep…" can describe a scheduling constraint
   // unrelated to the purchase. Both actions must stand alone.
-  const blocked = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
-  if (blocked.test(sentence)) return sentence;
+  if (qualifiedOrder.test(sentence)) return sentence;
   const reason = /^(.{1,90}?)\bso (?=(?:keep|reuse|retain) )/i.exec(sentence);
   const actions = reason && product && !product.test(reason[1]) && !owns.test(reason[1]) &&
     !/\b(?:want|order|supply|buy|need|purchase|add|quote|ask)\b/i.test(reason[1])
@@ -541,6 +541,38 @@ function speakerOrderConflict(
   return false;
 }
 
+// An order can name both the new item and the property it will sit on
+// or connect to. Scope only the ownership check. Keep the entire sentence
+// for pricing evidence, counts, room checks and later withdrawals.
+function ownershipEvidence(p: Product, source: string, room: string) {
+  if (!/\bexisting /i.test(source)) return;
+  const text = statement(source);
+  const place = / (?:on|onto|in|into|inside|above|below|under|behind|beside|for|with|to|through) (?:(?:the|my|our|your|their) )?existing ([a-z0-9 -]+?)(?: (?:in|at) (?:the )?([a-z0-9 -]+))?[.!]?$/.exec(text);
+  if (!place) return;
+  const [, host, location] = place;
+  const family = deviceClass(p.name);
+  if (refersTo(p, host) || family?.test(host) || boundary(p.name, host)) return source;
+  if (location && fold(location) !== fold(room)) return;
+  if (deviceClass(host)?.exec(host)?.[0] !== host &&
+      !/^(?:shelf|shelves|rack|stand|cabinet|desk|table|wall|ceiling|counter|console)$/.test(host)) return;
+
+  const order = text.slice(0, place.index);
+  if (qualifiedOrder.test(order) || owns.test(order) || cancel.test(order) ||
+      /;|\b(?:would|and|but|never|existing|current|already|own|provided|supplied|ours|mine|defer|hold|drop|remove)\b/.test(order)) return;
+  const [request, purpose, more] = spokenMeasures(order).split(' so ');
+  if (more || (purpose && !/^[a-z-]+(?: [a-z-]+){1,5}$/.test(purpose))) return;
+  const action = /^(?:for (?:[a-z-]+ ){0,2}[a-z-]+,? )?(?:please |let's )?(?:supply|provide|order|buy|add|quote|include|put|place|install|mount) (?:an?|[1-9]\d?|new) (?:new )?(.+)$/.exec(request);
+  if (!action) return;
+  const [object, destination, extra] = action[1].split(/ (?:for|in|at) (?:the )?/);
+  if (extra || (destination && fold(destination) !== fold(room))) return;
+  // The ordered object must stand alone. A model inside an accessory
+  // name or a longer variant cannot establish a sale of the base unit.
+  const code = [p.model, p.sku].some(id => /[a-z]/i.test(id) && /\d/.test(id) &&
+    [id, p.manufacturer + ' ' + id].some(label => spokenMeasures(label) === object));
+  if (object === spokenMeasures(p.name) || code ||
+      (family?.exec(object)?.[0] === object && boundary(p.name, object))) return order;
+}
+
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
@@ -554,7 +586,10 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
     const choice = displayOrder(s, room);
     return choice && displayMatches(p, choice.request) ? choice.request : s;
   });
-  const relevant = sources.filter((s) => refersTo(p, s));
+  const relevant = sources.flatMap(s => {
+    const context = ownershipEvidence(p, s, room);
+    return context ? [context] : refersTo(p, s) ? [s] : [];
+  });
   if (
     relevant.some(
       (s) =>

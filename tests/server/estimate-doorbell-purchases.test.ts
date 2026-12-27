@@ -66,6 +66,22 @@ describe('replacement doorbells',()=>{
     'respects later uncited instructions such as %s',v=>{
       expect(quote([...conversation,v]).bells).toEqual([]);
     });
+  it.each(["It's broken.", "The doorbell stopped working.", "Yeah, it doesn't work."])(
+    'uses direct adjacent evidence even when the existing-device citation stops before %s', (failure) => {
+      const speech = [...conversation];
+      speech[2] = failure;
+      expect(quote(speech, [{ ...old, cites:[1,2] }, order, elsewhere]).bells)
+        .toMatchObject([{ sku:ring, room:'Side Door', quantity:1 }]);
+    });
+  it.each(["My porch lamp is broken.", "The intercom failed.", "Maybe it's broken.",
+    "It failed but now it works.", "Our garage doorbell stopped working.", "It isn't broken."])(
+    'does not infer a replacement from an unrelated or uncertain failure %s', (failure) => {
+      const speech = [...conversation];
+      speech[2] = failure;
+      for (const cites of [[1,2], [1,2,3]]) {
+        expect(quote(speech, [{ ...old, cites }, order, elsewhere]).bells).toEqual([]);
+      }
+    });
   it('requires one grounded and available candidate with a matching room',()=>{
     for(const replacement of [{...order,quantity:2},{...order,room:'Garage'},{...order,cites:[1,4]},{...order,model:'Other'}]){
       expect(quote(conversation,[old,replacement,elsewhere]).bells).toEqual([]);

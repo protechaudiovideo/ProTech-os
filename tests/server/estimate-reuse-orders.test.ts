@@ -73,3 +73,23 @@ it.each([
 ])('does not infer universal reuse from limited, invalid or ambiguous statements · %s', text => {
   expect(wiringDemand(plan([ap]), text).networkRuns).toBe(4);
 });
+
+it.each([
+  'The network stays. Do not add any wires.',
+  'Leave our feeds in place and don’t run any more wire.',
+  "Please don't pull extra wires.",
+  'We will use what is already here. Do not add wire.',
+  'No new wires.',
+])('does not infer or bill cable when the customer excludes it · %s', text => {
+  const draft = plan([ap, cameras]);
+  expect(wiringDemand(draft, text).networkRuns).toBe(0);
+  expect(estimateLabor(draft, history, text).some(t => t.newRuns)).toBe(false);
+});
+
+it('applies wire exclusions only to the affected work', () => {
+  expect(wiringDemand(plan([ap,cameras]), 'Do not add any wires for the cameras.').networkRuns).toBe(4);
+  expect(wiringDemand(plan([ap]), "Don't add wireless speakers.").networkRuns).toBe(4);
+  expect(wiringDemand(plan([cameras]), "I don't want to see any exposed wires.").networkRuns).toBe(2);
+  expect(wiringDemand(plan([cameras]), 'Do not add speaker wire.').networkRuns).toBe(2);
+  expect(wiringDemand(plan([ap,cameras],[verified]), 'Do not add wire for wireless access points. '+verified.evidence).networkRuns).toBe(2);
+});

@@ -180,6 +180,9 @@ export function reconcileWiringScope(
     normalizeWords(pair.room);
   const promised = (s: string) => {
     const work = s
+      // Installing a device at a working outlet is not a new cable pull.
+      // Keep every other promise in this sentence subject to review.
+      .replace(/\b(?:at|on|using) (?:the |our |your )?(?:verified|tested|working) (?:network |ethernet |data |poe )?(?:drops?|feeds?|lines?)\b/gi, '')
       // “Supply the amplifier and connect the existing left and right
       // speaker wires” offers the amp, not a pull. Remove just the
       // verified connection so any new wiring remains subject to review.

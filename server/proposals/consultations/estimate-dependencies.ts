@@ -441,7 +441,7 @@ export function holdUnsupportedPromises(plan: DraftPlan, gaps: Gap[]) {
 // Queries use product words and dimensions only. Never return raw speech.
 export function checkDependencies(
   plan: Pick<DraftPlan, 'summary' | 'scope' | 'prewire'> & {
-    lines: (Part & { model?: string; manufacturer?: string; room?: string })[];
+    lines: (Part & { model?: string; manufacturer?: string; room?: string; category?: string })[];
   },
   transcript: string,
 ): Gap[] {
@@ -604,12 +604,16 @@ export function checkDependencies(
     !has(wire, /\b(?:keystone|jack|patch|connector|adapter|coupler|tester|plug)\b/) &&
     intent(wire) >= 0 &&
     intent(/\b(?:pre ?wir\w*|cabl\w*|wir(?:ing|es?)|drops?|runs?)\b/) > 0
-  )
-    gap('network.cabling', 'Confirm cable runs and terminations for the network endpoints.', [
-      'Cat 6 cable',
-      'Cat6 bulk cable',
-      'Cat 6 keystone',
-    ]);
+  ) {
+    // A missing route is a site question. Search for materials only
+    // when the scope also calls for new wiring.
+    const pulling = routes.some(r => r.status === 'new' && !r.provisional) ||
+      clauses.some(s => !excluded.test(s) && !conditional.test(s) &&
+        (/\bpre ?wir\w*\b/.test(s) ||
+         /\b(?:new|additional|install|supply|order|add|pull|run|replace|reroute)\b.{0,48}\b(?:cables?|cabling|cat ?[56]a?|ethernet|data drops?|network drops?|wiring|wires?)\b/.test(s)));
+    gap('network.cabling', 'Confirm cable runs and terminations for the network endpoints.',
+      pulling ? ['Cat 6 cable', 'Cat6 bulk cable', 'Cat 6 keystone'] : []);
+  }
 
   const rackUnit = last(/\b(\d{1,2}) ?u\b/g);
   const rackPresent = has(
@@ -814,6 +818,13 @@ export function checkDependencies(
       continue;
     }
     if (listed) continue;
+    // A complete speaker system can cover a general promise of sound.
+    // Catalog category alone cannot prove that a component is a system
+    // or establish a quantity. Explicit orders were checked above.
+    if (name === 'speakers' && plan.lines.some(l =>
+      l.quantity > 0 && /^(?:loud)?speakers?\b/i.test(l.category ?? '') &&
+      /\bsystem\b/i.test(l.name) && !/\b(?:accessories|parts|kits?|adapters?|mounts?|brackets?|cables?|stands?)\b/i.test(l.category+' '+l.name)
+    )) continue;
     const coverage =
       name === 'access points' &&
       wirelessCoverage &&
