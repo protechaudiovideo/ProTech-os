@@ -1,3 +1,4 @@
+import { RouteData } from '@/shell/RouteData';
 import { AppOpening } from '@/shell/AppOpening';
 // Projects module (the Replit "ProTech Projects" materials checklist) inside ProTech OS. The pages and
 // components are the app's own. This wrapper gives them:
@@ -95,6 +96,7 @@ export default function ProjectsApp() {
             <Routes canSeePhotos={see} />
           </Router>
         </TooltipProvider>
+        <RouteData />
       </QueryClientProvider>
     </div>
   );

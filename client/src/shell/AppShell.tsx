@@ -23,7 +23,8 @@ import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
 import { buildNav, currentModule, isOsPage } from './nav-model';
-import { useRouteReveal } from './useRouteReveal';
+import { RouteData } from './RouteData';
+import { SectionChange, useRouteReveal } from './useRouteReveal';
 import { AppsPanel } from './AppsPanel';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
@@ -35,7 +36,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [location] = useLocation();
   const { data: allModules = [] } = useQuery<ModuleWithLevel[]>({ queryKey: ['/api/modules'] });
-  const pilot = pilotPage(location, useSearch());
+  const search = useSearch();
+  const pilot = pilotPage(location, search);
   const [pilotSlot, setPilotSlot] = useState<HTMLDivElement | null>(null);
   const groups = user ? buildNav(user, allModules) : [];
   const slots = usePageSlots();
@@ -54,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [phone, location]);
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
-  const main = useRouteReveal(location);
+  const { main, changeSection } = useRouteReveal(location, search);
   return (
     <PilotUser.Provider value={user}>
     <AppBackProvider>
@@ -108,7 +110,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             ]} />}
           {pilot && <div className="pilot-slot" ref={setPilotSlot} />}
           <main ref={main} data-shell-main data-project-sections={phone && /^\/jobs(?:\/|$)/.test(location) ? '' : undefined} className="flex-1 p-4 sm:p-6">
-            <PilotSlot.Provider value={pilot ? pilotSlot : null}>{children}</PilotSlot.Provider>
+            <SectionChange.Provider value={changeSection}>
+              <PilotSlot.Provider value={pilot ? pilotSlot : null}>{children}</PilotSlot.Provider>
+            </SectionChange.Provider>
+            <RouteData />
           </main>
         </SidebarInset>
         </PageSlots.Provider>

@@ -1,3 +1,4 @@
+import { RouteData } from '@/shell/RouteData';
 // Proposals module (Fieldline) inside ProTech OS. Fieldline's pages, router and styles are its own
 // (plan §1: layouts stay the same); this wrapper gives them the /proposals base path, a scoped style root
 // and their own query client and toasts, as Fieldline's main.tsx did.
@@ -75,6 +76,7 @@ export default function ProposalsApp({ standalone = false }: { standalone?: bool
         <ToastProvider>
           <RouterProvider router={router} />
         </ToastProvider>
+        <RouteData />
       </QueryClientProvider>
     </div>
   );

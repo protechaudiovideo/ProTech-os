@@ -1,3 +1,4 @@
+import { RouteData } from '@/shell/RouteData';
 import { TemporaryArchiveProvider } from "./contexts/temporary-archive";
 // ProTrack module (the Replit "ProTrack" package tracker) inside ProTech OS: the app's own App.tsx under the
 // /protrack base path and inside the ProTech OS shell. Kept: its pages (dashboard, received photos, settings,
@@ -102,6 +103,7 @@ export default function ProtrackApp() {
           </PhotoDialogProvider>
         </OverlayLayersProvider>
       </TooltipProvider>
+      <RouteData />
     </QueryClientProvider>
   );
 }

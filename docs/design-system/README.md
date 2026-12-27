@@ -175,7 +175,7 @@ Use `SearchAddButton` from `@/components/ds/search-dock` for creating a record b
 
 Use the shared tabs, menus, dialogs and sheets for new screens. They inherit the OS motion settings automatically. At startup, `installMotionTokens` in `client/src/components/ds/motion.ts` publishes the `iosMotion` timings and curves on the document root so overlays rendered in portals inherit them too.
 
-Use the approved Half speed profile. The [motion standard](../../ANIMATIONS.md#timing-and-ownership) explains each role, timing and exception. The values in iosMotion already include the speed choice. Keep press, focus, choice travel, route and overlay durations independent. New pages inherit them through the shared controls and shell.
+Use the approved Half speed profile. The [motion standard](../../ANIMATIONS.md#timing-and-ownership) explains each role, timing and exception. The values in iosMotion already include the speed choice. Keep press, focus, choice travel, route and overlay durations independent. New pages inherit them through the shared controls and shell. Follow [Adding a destination](../../ANIMATIONS.md#adding-a-destination) for local sections, query-driven details and nested query providers. Verify the actual content during the transition on phone and desktop.
 
 For a custom surface, use `motionStyle` to choose the matching timings. Keep the backdrop and content on the same mount and dismissal lifecycle. Let gestures follow the finger and make tapping, typing and scrolling work immediately. Avoid timeouts that delay actions. Use `pt-results-enter` once when results appear and avoid replaying it for every keystroke. Keep transforms off ancestors of fixed controls. Check rapid reversals and test with Reduce Motion enabled.
 

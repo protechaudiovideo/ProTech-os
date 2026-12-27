@@ -1,3 +1,4 @@
+import { useRouteSection } from '@/shell/useRouteReveal';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { Button as KitButton } from '@/components/ui/button';
@@ -74,6 +75,7 @@ export default function Catalog() {
   const ws = useWs();
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<TabId>((params.get('tab') as TabId) || 'products');
+  useRouteSection(tab);
   const [q, setQ] = useState(params.get('q') ?? '');
   const [category, setCategory] = useState('');
   const [pricing, setPricing] = useState<PricingStatus | ''>((params.get('pricing') as PricingStatus) || '');

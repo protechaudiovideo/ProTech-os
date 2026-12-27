@@ -1,3 +1,4 @@
+import { useRouteSection } from '@/shell/useRouteReveal';
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { peerRow } from '@/components/ui/peer-row';
 import { useEffect, useRef, useState } from 'react';
@@ -134,6 +135,7 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
   const more = useRef<HTMLButtonElement>(null);
   const [track, setTrack] = useState<HTMLDivElement | null>(null);
   useSelectionTravel(track, current);
+  useRouteSection(current);
   const visible = tabs.filter(t => t.show);
   // The shared strip follows a phone or touch selection. Also reveal a deep
   // link on a narrow desktop, moving only the row and never the document.
