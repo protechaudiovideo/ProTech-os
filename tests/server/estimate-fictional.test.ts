@@ -80,7 +80,7 @@ it('requires an admin with proposals write scope and genuine opt-in, including o
   expect((await call(args).expect(200)).body.result).toMatchObject({ status:'provider_disabled', paidRunStarted:false });
   await setupProvider();
   for (const invalid of [
-    { synthetic:undefined }, { synthetic:false }, { confirmPaid:'true' }, { confirmPaid:1 }, { requestId:'test' },
+    { keepReadings:'true' }, { keepReadings:1 }, { synthetic:undefined }, { synthetic:false }, { confirmPaid:'true' }, { confirmPaid:1 }, { requestId:'test' },
     { consultationId: randomUUID() }, { customerId: randomUUID() }, { readings:[] }, { history:true },
     { priceCents:1 }, { transcript:' '.repeat(32) }, { transcript:'X'.repeat(150_001) },
     { recorderSummary:'x'.repeat(60_001) }, { recorderSummary:'Email person@example.com' },
@@ -117,6 +117,7 @@ it('sends one explicitly confirmed fictional test through the estimator, tracks 
   expect(prompt.recorderSummary).toContain('The loft ceiling is accessible.');
   expect(requestBody.input).not.toMatch(/12345|costCents|priceCents|requestId/);
   const { run } = (await call({ sandboxId }, manager, 'proposals_sandbox_result').expect(200)).body.result;
+  expect(run.report).not.toHaveProperty('fictionalReadings');
   expect(run).toMatchObject({ inputTokens:500, outputTokens:100, costCents:0.8, status:'completed',
     report:{ version:ESTIMATE_VERSION, customer:null, history:{ eligible:0 }, benchmark:null, rateCents:29500,
       engineering:{ searches:0 }, items:[{ sku:'AN-520-AP-I', quantity:2, hours:1.25, programmingMinutes:15, evidence:'' }] } });
@@ -148,3 +149,47 @@ it('prevents two payloads spending on one ID, even if the provider fails after m
   expect(run).toMatchObject({ inputTokens:100, outputTokens:8, status:'failed', report:null });
   expect(provider).toHaveBeenCalledTimes(1);
 });
+
+it('reuses only explicitly saved fictional answers without a second paid call or a new record', async () => {
+  await setupProvider();
+  const args = { ...input(), keepReadings:true };
+  const exercise = { ...reading, clientInstallations:[], laborEvidence:[] };
+  provider.mockImplementationOnce(async () => Response.json({
+    status:'completed', usage:{ input_tokens:500, output_tokens:100 }, id:'provider-only',
+    output:[{ type:'message', content:[{ type:'output_text', text:JSON.stringify(exercise) }] }],
+  }));
+  const ready = (await call(args).expect(200)).body.result;
+  expect(provider).not.toHaveBeenCalled();
+  const paid = (await call({ ...args, confirmPaid:true }).expect(200)).body.result;
+  expect(paid).toMatchObject({ sandboxId:ready.sandboxId, paidRunStarted:true });
+  const { run } = (await call({ sandboxId:paid.sandboxId }, manager, 'proposals_sandbox_result').expect(200)).body.result;
+  expect(run.report.fictionalReadings.map((s:string) => JSON.parse(s))).toEqual([exercise]);
+  expect(JSON.stringify(run)).not.toMatch(/provider-only|sk-fake|loft ceiling is accessible/i);
+  const again = (await call({
+    synthetic:true, transcript, recorderSummary, readings:run.report.fictionalReadings,
+  }, manager, 'proposals_rehearse_estimate').expect(200)).body.result;
+  expect(again).toMatchObject({ saved:false, paidRunStarted:false, passes:1, status:'review' });
+  expect(again.report.fictionalReadings).toBeUndefined();
+  expect(again.report.totalCents).toBe(run.report.totalCents);
+  expect(again.report.selection).toEqual(run.report.selection);
+  const retry = (await call({ ...args, keepReadings:undefined, confirmPaid:true }).expect(200)).body.result;
+  expect(retry.paidRunStarted).toBe(false);
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect((await db.execute(sql`select id from proposals.estimate_runs`)).rows).toHaveLength(1);
+  await call({ ...args, confirmPaid:true, consultationId:randomUUID() }, manager, 'proposals_sandbox_estimate').expect(400);
+});
+
+it.each(['contact@example.net', 'sk-fake-prohibited-key', 'https://example.invalid/path'])(
+  'omits the entire fictional replay if a reading contains restricted content (%s)', async text => {
+    await setupProvider();
+    provider.mockImplementationOnce(async () => Response.json({
+      status:'completed', usage:{ input_tokens:400, output_tokens:100 },
+      output:[{ type:'message', content:[{ type:'output_text',
+        text:JSON.stringify({ ...reading, clientInstallations:[], laborEvidence:[], options:[text] }) }] }],
+    }));
+    const { sandboxId } = (await call({ ...input(), keepReadings:true, confirmPaid:true }).expect(200)).body.result;
+    const { run } = (await call({ sandboxId }, manager, 'proposals_sandbox_result').expect(200)).body.result;
+    expect(run.status).toBe('completed');
+    expect(run.report).not.toHaveProperty('fictionalReadings');
+    expect(provider).toHaveBeenCalledTimes(1);
+  });

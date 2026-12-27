@@ -361,19 +361,28 @@ function channelIssue(lines: DraftLine[], transcript: string, amps: Catalog['amp
 // cable, gateway, drive, taxes or labor to remove from the total.
 function securityOptions(lines: DraftLine[], options: readonly string[]) {
   const products = lines.filter(l => !l.clientSupplied && l.priceCents > 0 && l.quantity > 0);
-  const camera = products.some(l => !!stream((networkCoverage(l)?.sku ?? l.sku).toUpperCase()));
-  const alarm = products.some(l => /^(?:QC-)?PROA7(?:PLUS)?(?:-|$)/i.test(l.sku));
+  // A package can be partially priced even when its hub, recorder or
+  // controller is missing. Check system membership independently of the SKU.
+  const camera = products.some(l => /^(?:surveillance|video entry|cameras?)$/i.test(l.system.trim()) ||
+    !!stream((networkCoverage(l)?.sku ?? l.sku).toUpperCase()));
+  const alarm = products.some(l => /^(?:alarm|intrusion)$/i.test(l.system.trim()) ||
+    /^(?:QC-)?PROA7(?:PLUS)?(?:-|$)/i.test(l.sku));
   if (!alarm && !camera) return;
   let video = false, intrusion = false;
   for (const option of options) {
     const text = option.trim().split(/[.!?;\n]/, 1)[0].toLowerCase();
     if (/\b(?:no|not|never|don't|don’t|instead of|additional|extra|existing|only the|upgrade to)\b/.test(text)) continue;
-    const packageName = /\b(?:security|surveillance|camera|alarm|intrusion)\s+(?:equipment|hardware|system|package|bundle)\b/;
+    if (/\b(?:monitoring|plans?|subscription|maintenance|support|service|training)\b/.test(text.split(':', 1)[0])) continue;
+    if (!/\b(?:equipment|hardware|system|package|bundle)\b/.test(text)) continue;
     const split = /^(?:a )?separate\b/.test(text) ||
+      /\b(?:separately|independently) (?:selectable|priced|quoted|optional)\b/.test(text) ||
       /^(?:present|price|quote|offer|show|list|provide)\b.{0,150}\b(?:separately|as a separate (?:option|decision|proposal|quote|package))\b/.test(text);
-    if (!split || !packageName.test(text) || /\b(?:monitoring|plans?|subscription|maintenance)\b/.test(text.split(':', 1)[0])) continue;
-    if (camera && /\b(?:cameras?|surveillance|video doorbells?)\b/.test(text)) video = true;
-    if (alarm && /\b(?:alarm|intrusion|proa7\w*|proseries)\b/.test(text)) intrusion = true;
+    if (!split) continue;
+    // An optional alternative to a base system is not an option on the base
+    // itself. Limit the subject to the part before the comparison.
+    const subject = text.split(/\b(?:from|alongside|in addition to|on top of|outside of)\b/, 1)[0];
+    if (camera && /\b(?:cameras?|surveillance|video (?:entry|doorbells?))\b/.test(subject)) video = true;
+    if (alarm && /\b(?:alarm|intrusion|proa7\w*|proseries)\b/.test(subject)) intrusion = true;
   }
   const bundle = video && intrusion ? 'Camera and alarm packages' : video ? 'Camera package' : intrusion ? 'Alarm package' : '';
   if (bundle) return bundle + ' listed separately, but the base price includes related hardware. Confirm what belongs in the base and separate any optional hardware and labor.';

@@ -123,3 +123,30 @@ it('separates a purchased spare from retained hardware only with independent act
     'Keep the bodypack and do not '+buy,
   ]) expect(purchaseClause(mic.name,phrase)).toBe(phrase);
 });
+
+describe('replacing an owned display', () => {
+  const newPanel = 'Please supply a new Vista 42 inch U3 OLED TV for the loft.';
+  const prior = 'We have an old TV in the loft.';
+  const order = {...sale,citations:['[1]','[2]']};
+  it.each([prior,'We own a television in the kitchen.','I have an old display.', 'We have a TV in the hall.'])(
+    'treats an unambiguous new order separately from earlier inventory %s', async line=>{
+      for (const citations of [['[1]','[2]'],['[2]','[1]']]) {
+        const x = await read([line, newPanel, 'Keep the old bracket.'],{...sale,citations});
+        expect(x.bought).toEqual([first.sku]);
+        expect(x.evidence[0].quote).toBe(newPanel);
+      }
+    });
+  it.each(['We have an old display. I will supply the replacement.',
+    'We own a Vista 42 inch U3 OLED TV for the loft.', 'We have the new television in the loft.',
+    'We have an old TV in the loft and will keep it.'])(
+    'holds ownership or competing evidence %s', async line=>{
+      const x=await read([line.replace('. I',', I'),newPanel],order);
+      expect(x.bought).toEqual([]);
+    });
+  it.each(['Only if it fits.', 'We already own that.', 'Skip the TV.', 'Cancel that.',
+    'We will supply that TV.', 'We own the new television in the loft.'])(
+    'honors later uncertainty or withdrawal %s', async reply=>{
+      const x=await read([prior,newPanel,reply],order);
+      expect(x.bought).toEqual([]);
+    });
+});

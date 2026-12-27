@@ -76,6 +76,8 @@ export interface PendingProduct {
 }
 
 export interface EstimateReport {
+  /** Opted-in fictional sandbox only. Replay using the same synthetic transcript and summary. */
+  fictionalReadings?: string[];
   /** Private blind-test decisions. No transcript, room names or raw model output. */
   selection?: {
     model: string;

@@ -11,6 +11,7 @@ import {
   changedDisplay,
   obsoleteDisplayText,
   contradictsPurchase,
+  separateDisplayPurchase,
   exactDisplay,
   purchaseClause,
   speakerPlacementOrder,
@@ -72,6 +73,8 @@ export interface EstimateOptions {
   fetch?: FetchLike;
   /** Isolated readings only. The caller handles any provider credentials and usage. */
   rehearsal?: (request: string) => unknown;
+  /** Validated selections for an explicitly opted-in fictional exercise only. */
+  captureFictional?: (reading: string) => void;
   selection?: NonNullable<import('@shared/estimating').EstimateReport['selection']>;
   onUsage: (usage: { inputTokens: number; outputTokens: number; cachedTokens: number }) => Promise<void>;
 }
@@ -395,7 +398,7 @@ Build one purchase list by room and function.
 - A confirmed function with an open model or price tier needs ONE suitable base recommendation. Put upgrades, separate prices and deferred purchases in options only. Declines, existing gear, prior homes and examples are never base sales. An old unit being removed is different from one to reuse. Track decisions separately by device. An existing mount or cable does not make its new device client supplied. A customer-owned device can have a separately purchased accessory.
 - Determine which work is on this quote first. When the first quote is for wiring and installation follows under a later quote, place future devices in options only. Use the same concise spoken location throughout. Cite only relevant sentences for product, purchase, count and placement, including final changes. Prefer the decisive instruction over an earlier tentative mention. For each ordered function use exactly one path below. Do not let an unmatched product erase other purchases.
 
-1. requirements — standard functions assembled locally. One row per role and location. Give integer cites, including a sentence naming the device even if another sentence says "one here". Anchor must copy 4-100 characters verbatim naming this function, without a sentence number. Prefer the actual decision. When an offer and acceptance are separate, cite both. Leave model empty unless the exact SKU was spoken. Never put an inferred SKU, brand, speed or size there. Record include, existing, others, optional and exclude separately. Use unknown with null quantity for unresolved work. Speech recommending an item for this quote counts as include. Do not add roles based only on catalog or standards.
+1. requirements — standard functions assembled locally. One row per role and location. Give integer cites, including a sentence naming the device even if another sentence says "one here". Anchor must copy 4-100 characters verbatim naming this function, without a sentence number. Prefer the actual decision. When an offer and acceptance are separate, cite both. Leave model empty unless the exact SKU was spoken. Never put an inferred SKU, brand, speed or size there. Record include, existing, others, optional and exclude separately. Use unknown with null quantity for unresolved work. A recommended base purchase counts as include. Apply the package decision to its components, accessories and dedicated wiring. A separately selectable package belongs in options, with optional requirements, even if an installer later lists every part. Move it into base only when the choice changes. Keep shared work ordered independently. Do not add roles based only on catalog or standards.
 - Keep separate camera and network platform decisions. Network means an entire new network. Include each ordered router, switch, indoor ap, outdoorAP, power and rack independently. Record compact remote switches separately from the main switch with port count, PoE, placement and feed evidence. A Dream Machine is a router. List recording drives separately. Use recorder only for separate hardware.
 - For each camera include evidence for family, model, viewing direction, installation location and finish where known. Distinguish panoramic coverage, multiple independent views and standard cameras. A dual imager is one device. Count a video doorbell once. Subtract it from a camera total only if the total includes that view. Preserve the final camera count and separately stated doorbell count. Use junction for mounting boxes. Record unsupported camera types for sourcing instead of a standard turret.
 - Capture alarm, keypad, cellular, contacts, motion, glass and supplemental smoke independently by area. The main panel is not an extra keypad. Keep contractor work separate. Include the enclosure type, requested size and locks in rack evidence. Use ceilingSpeaker for ordinary residential ceilings, tiltMount for a tilt bracket. Local rules choose the standard parts and size amplifiers for supported speaker systems.
@@ -772,7 +775,15 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     const result = envelope.parse(raw);
     const contents = result.output.filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
     if (contents.length !== 1 || contents[0].type !== 'output_text' || !contents[0].text) throw new Error();
-    return resolve(JSON.parse(contents[0].text));
+    const value: unknown = JSON.parse(contents[0].text);
+    const resolved = resolve(value);
+    if (opts.blind && opts.captureFictional) {
+      // Preserve only the validated exercise. Never save the request, headers,
+      // provider envelope, hidden reasoning, or a partial correction sequence.
+      const replay = responseSchema.safeParse(value);
+      if (replay.success) opts.captureFictional(JSON.stringify(replay.data));
+    }
+    return resolved;
   } catch {
     throw new OpenAIDraftError('OpenAI did not return a complete, valid estimate. Review the transcript.');
   }
@@ -1239,7 +1250,9 @@ async function verifyEstimate(
       }),
     });
     const price = p ? productLinePrice(p, pricing) : null;
-    const sources = p ? decidedSources(p, contexts.map(scope), transcript, optionalWork) : [];
+    const clauses = p ? decidedSources(p, contexts.map(scope), transcript, optionalWork) : [];
+    const sources = p && i.basis === 'requested' && i.quantity === 1
+      ? separateDisplayPurchase(p, i.room, clauses, opts.transcript) : clauses;
     const checked = p && evidenceFor(i, p, sources, correction?.specialtyOnly, roomsByProduct.get(i.productId), transcript, opts.transcript);
     const proof = checked === 'package quantity' ? null : checked;
     if (proof) i.quantity = proof.quantity;

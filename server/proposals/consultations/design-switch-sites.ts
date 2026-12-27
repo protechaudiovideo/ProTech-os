@@ -4,6 +4,7 @@ import type { NetworkNode } from '@shared/network-types';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { connectNetwork, dataDrops } from '../../engineering/network-map';
 import { localCoaxKit } from './design-capacity';
+import { immediateVeto, orderVeto } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 import { lanEvidence, switchRequest, verifiedLocation } from './room-evidence';
 import type { Requirement } from './design';
@@ -22,6 +23,53 @@ export function switchInstruction(quote: string) {
     .replace(/\bnon[ -]?poe\b(?:[, ]+(?:actually|or|yes|yeah|i guess|no))*[, ]+(?:we'll|we will|let's) make (?:it|that) poe\b/, 'poe')
     .replace(/\band (?:then )?(?:we'll |we will )?(?:probably |maybe )?(?:just )?(?:run|pull) [^.!?]*\bcables?\b[^.!?]*\.?$/i,
       end => /\b(?:if|unless|switch|instead)\b/i.test(end) ? end : '');
+}
+
+// One firm, location-specific instruction can settle a previous suggestion.
+// Compare the entire product, including manufacturer, size and power type.
+// A proposal or a bare "yes" on its own can never authorize a sale.
+export function switchSubject(room: string, quote: string, proposal = false) {
+  const s = switchInstruction(quote).replace(/(\d+)-port\b/g, '$1 port');
+  const lead = /^(?:(?:i|we) (?:could|can|would)|i'd|we'd|maybe|we might) /;
+  if (proposal !== lead.test(s)) return;
+  const order = /^(?:please )?(?:install|provide|supply|order|quote|add|include|use|put(?: in)?) (?:an? |the |1 )?(?:new )?(.+?) (?:in|for|at) (?:the )?([\w -]+)[.!]?$/.exec(s.replace(lead,''));
+  if (!order || order[2] !== room.trim().toLowerCase() || orderVeto(order[1])) return;
+  if (/^(?:uni[ -]?fi |araknis |ubiquiti )?(?:5 port (?:poe )?switch|(?:16|24|48) port poe switch|usw[ -]flex)$/.test(order[1])) return order[1];
+}
+
+// Use the original wording for reversals only. A missing price or other
+// filtered remark must not turn a later withdrawal into a purchase.
+export function switchReversal(room: string, quote: string, raw: string) {
+  const instruction = switchInstruction(quote);
+  const purchase = instruction.split(/\bswitch\b/)[0].split(/[,;]|\b(?:but|so|then)\b/).at(-1)!;
+  if (/\bswitch\b.{0,44}\b(?:is|was) (?:mine|ours|theirs|supplied|provided|purchased|installed)\b/.test(instruction) ||
+      /\b(?:bought|purchased|ordered|installed|supplied|provided|mine|ours)\b|\b(?:my|your) (?:own |old |new |existing |uni[ -]?fi |araknis |\d+[ -]port |poe |network )*$/.test(purchase) ||
+      (/\b(?:i|we)(?:'ll|'ve| (?:will|already|can|have))? (?:buy|supply|provide|order|own|have(?! to))\b/.test(purchase) &&
+       !/^(?:installer|integrator|protech|technician):/i.test(quote))) return true;
+  const at = raw.lastIndexOf(quote);
+  if (at < 0) return false;
+  const subject = switchSubject(room, quote);
+  const destination = /\b(?:switch|usw[ -]flex) (?:in|for|at) (?:the )?([\w -]+)[.!]?$/.exec(instruction)?.[1];
+  // The enclosure can be named instead of the room. A qualified
+  // location such as "lobby rack" can still conflict with the room.
+  if (destination && !/^(?:rack|cabinet|enclosure)$/.test(destination) &&
+      !/\b(?:in|for|at|to|using|with|so|and)\b/.test(destination) &&
+      destination !== room.trim().toLowerCase() && switchSubject(destination, quote)) return true;
+  const noun = /\b(?:switch(?:es)?|usw[ -]flex|flex mini)\b/i;
+  const next = raw.slice(at + quote.length).trim().split(/\r?\n|(?<=[.!?])\s+/, 1)[0];
+  if (!noun.test(next) && immediateVeto(next) && !/\b(?:maybe|optional) (?:use|order|install|add|include)\b/i.test(next)) return true;
+  return raw.split(/\r?\n|(?<=[.!?])\s+/).some(s => {
+    if (!noun.test(s)) return false;
+    const words = switchInstruction(s);
+    if (words === instruction) return false;
+    if (!identifies(room, s) && !/\b(?:all|both) switches\b/i.test(s) &&
+        !(s === next && /\b(?:the|that|this|a) switch\b/.test(words) && !/\b(?:in|for|at) (?:the )?\w+/.test(words))) return false;
+    if (subject && switchSubject(room, s, true) === subject && raw.lastIndexOf(s) < at) return false;
+    if (veto.test(words) || orderVeto(words) || /\b(?:flex mini|non[ -]?poe)\b/.test(words)) return true;
+    // Never silently choose between different explicit orders for one site.
+    return !!subject && /\b(?:order|supply|provide|add|install|include|use)\b/.test(words) &&
+      switchSubject(room, s) !== subject;
+  });
 }
 
 // A port count is not a number of switches. Require an independent

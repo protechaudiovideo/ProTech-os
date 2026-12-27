@@ -10,15 +10,33 @@ const roomKey = (s: string) =>
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
 const seller = /^(?:ben(?:jamin)?(?: longjohn)?|installer|pro\s?tech(?: av)?|integrator|technician):/i;
-function spokenByInstaller(sentences: string[], index: number) {
+// Numbered voices do not identify the installer. Require the company
+// to take responsibility in this sentence, never by a previous turn.
+const company = '(?:we at )?pro[ -]?tech(?: audio (?:and|&) video)?';
+const pullBy = new RegExp("\\b(?:(?:we|i)(?:['’]ll| will)|" + company + " will) (?:run|pull|install)\\b", 'i');
+const directPull = new RegExp('^' + company + ' will (?:run|pull|install) (?:\\w+ )?(?:new |dedicated |separate )*(?:cat[ -]?(?:6a?|six)|data|ethernet|network|cables?|drops?|runs?)\\b', 'i');
+const directReuse = new RegExp('^' + company + ' (?:tested|verified|checked)\\b', 'i');
+const directFinish = new RegExp('^' + company + ' will (?:terminate|finish both ends|punch down|label|test)\\b', 'i');
+const mixed = /\b(?:and|but|then|while|so|because|that|since|after|before|though)\s+(?:the |our |your )?(?:we|i|you|they|he|she|electrician|builder|client|homeowner|owner|contractor)\b/i;
+function spokenByInstaller(sentences: string[], index: number, explicit: RegExp) {
   for (let i = index; i >= 0; i--) {
     if (!sentences[i]) return false;
     if (/^[^:]{1,32}:/.test(sentences[i])) return seller.test(sentences[i]);
   }
-  return false;
+  return explicit.test(sentences[index]) && !mixed.test(sentences[index]);
 }
 const uncertain =
   /\b(?:scratch|skip|hold off|instead|cancel\w*|ignore|omit|actually|maybe|might|possibly|option\w*|if|unless|except|failed|damaged|bad|doesn['’]t work|no longer|not sure|more than|by others|leave out|change that|make that|don['’]t|won['’]t|not going to|wait|defer\w*|later|retract\w*|hypothetical)\b/i;
+
+// Only a complete, independent product choice can be unrelated. Bare
+// retractions, changed quantities and mixed instructions still need review.
+function separateChoice(sentence: string, routes: PrewireRoute[]) {
+  const device = /\b(?:tv|television|projector|soundbar|remote)\b/i;
+  if (!device.test(sentence) || routes.some((r) => !['ap', 'camera', 'data'].includes(r.endpoint) ||
+      device.test(r.room + ' ' + r.evidence))) return false;
+  return /^(?:(?:speaker \d+|[\w'’-]+(?: [\w'’-]+)?): *)?(?:(?:actually|maybe|instead|later)[, ]+)?(?:(?:we|i)(?:['’]ll| will| might| can) |let['’]s )?(?:skip|omit|buy|get|choose|order|include|add|cancel|hold off on) (?:a |an |the )?(?:(?:new|black|white|larger|smaller|oled|led|4k) )*(?:tv|television|projector|soundbar|remote)(?: instead| later)?[.! ]*$/i.test(sentence);
+}
+const delegated = /\b(?:electrician|builder|client|homeowner|owner|contractor) (?:will |can |is going to )?(?:pull|wire|run|install|test|terminate)\b/i;
 
 // One independently named destination per cited sentence. A common pull
 // instruction is not evidence for a second room without the independent
@@ -31,14 +49,14 @@ export function confirmedDeviceRooms(rows: Reading[], safe: string[], number: (s
     if (group.length < 2) continue;
     const proof = group[0].evidence;
     const kind = endpoint === 'ap' ? '(?:wi[- ]?fi )?(?:access point|wap|ap)' : '(?:poe )?camera';
+    const directDevice = new RegExp('^' + company + ' will install (?:one|an?|1) (?:indoor |outdoor |ceiling )?' + kind + '\\b', 'i');
     const each = new RegExp(
       '\\b(?:one|1|a) (?:dedicated )?(?:cable|run|drop|home run) (?:per|(?:to|for|at) each) ' + kind + '\\b',
       'i',
     );
-    const total =
-      /\b(?:we['’]ll|i['’]ll|we will|i will|protech will) (?:run|pull|install) (\w+) (?:new |separate |dedicated )*(?:cat[ -]?(?:6a?|six)|data|ethernet|network) (?:home[ -]?)?(?:runs|cables|drops)\b/i.exec(
-        proof,
-      );
+    const total = new RegExp(
+      pullBy.source + ' (\\w+) (?:new |separate |dedicated )*(?:cat[ -]?(?:6a?|six)|data|ethernet|network) (?:home[ -]?)?(?:runs|cables|drops)\\b', 'i',
+    ).exec(proof);
     if (
       !total ||
       number(total[1]) !== group.length ||
@@ -51,14 +69,14 @@ export function confirmedDeviceRooms(rows: Reading[], safe: string[], number: (s
     const at = safe.findIndex((s) => s.includes(total[0]));
     if (
       at < 0 ||
-      !spokenByInstaller(safe, at) ||
+      !spokenByInstaller(safe, at, directPull) ||
       !safe
         .slice(at, at + 5)
         .join(' ')
         .includes(proof)
     )
       continue;
-    const after = safe.slice(at);
+    const after = safe.slice(at).filter((s) => !separateChoice(s, rows));
     const repeat =
       /\b(\w+) (?:separate |new |more |extra |additional |cat[ -]?6 |data |network )*(?:home[ -]?)?(?:runs|cables|drops|routes)\b/gi;
     if (
@@ -76,7 +94,7 @@ export function confirmedDeviceRooms(rows: Reading[], safe: string[], number: (s
       after.some(
         (s) =>
           uncertain.test(s) ||
-          /\b(?:electrician|builder|client|owner|contractor) (?:will |can |is going to )?(?:pull|wire|run|install)|\b(?:no new|already wired|reus\w* (?:the )?(?:wires|cables|drops|runs)|reduce|increase|different count|correction|rather than)\b/i.test(
+          delegated.test(s) || /\b(?:no new|already wired|reus\w* (?:the )?(?:wires|cables|drops|runs)|reduce|increase|different count|correction|rather than)\b/i.test(
             s,
           ),
       )
@@ -104,7 +122,7 @@ export function confirmedDeviceRooms(rows: Reading[], safe: string[], number: (s
           (i) =>
             i < at &&
             at - i <= group.length + 15 &&
-            spokenByInstaller(safe, i) &&
+            spokenByInstaller(safe, i, directDevice) &&
             !uncertain.test(safe[i]) &&
             !/\?|\b(?:not|no|two|both|spare|instead|existing|other|second|previous)\b/i.test(safe[i]) &&
             /\b(?:one|1|an?)\b/i.test(safe[i]) &&
@@ -149,7 +167,8 @@ export function testedReuse(r: PrewireRoute, transcript: string[]) {
   const i = transcript.findIndex((s) => s.includes(proof.split(/[.!?]/)[0]));
   return (
     i >= 0 &&
-    spokenByInstaller(transcript, i) &&
+    spokenByInstaller(transcript, i, directReuse) &&
+    (!directReuse.test(transcript[i]) || transcript[i].includes(proof)) &&
     transcript
       .slice(i, i + 5)
       .join(' ')
@@ -161,9 +180,10 @@ export function testedReuse(r: PrewireRoute, transcript: string[]) {
     !/\?|\b(?:not|cannot|unable|never|no|without|unsure|except|couldn['’]t)\b/i.test(proof) &&
     !transcript
       .slice(i)
+      .filter((s) => !separateChoice(s, [r]))
       .some(
         (s) =>
-          uncertain.test(s) ||
+          uncertain.test(s) || delegated.test(s) ||
           /\b(?:replac\w*|repair|new pull|new drop|reterminate)\b.{0,28}\b(?:wiring|cable|run|wire|lead)s?\b/i.test(s),
       )
   );
@@ -197,10 +217,8 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
   const count = pulled.reduce((sum, r) => sum + (r.locations ?? 0) * (r.cablesPerLocation ?? 0), 0);
   const work = tasks?.find((t) => t.newRuns);
   const settled =
-    !transcript.some((s) =>
-      /\b(?:actually|wait|instead|cancel\w*|change that|hold off|scratch|correction|no longer|by others|double check|uncertain|not sure)\b/i.test(
-        s,
-      ),
+    !transcript.some((s) => !separateChoice(s, routes) && (
+      delegated.test(s) || /\b(?:actually|skip|wait|instead|cancel\w*|change that|hold off|scratch|correction|no longer|by others|double check|uncertain|not sure)\b/i.test(s)),
     ) &&
     count > 0 &&
     work?.newRuns === count &&
@@ -212,7 +230,7 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
       const i = transcript.findIndex((s) => s.includes(r.evidence.split(/[.!?]/)[0]));
       if (
         i < 0 ||
-        !spokenByInstaller(transcript, i) ||
+        !spokenByInstaller(transcript, i, directPull) ||
         !transcript
           .slice(i, i + 6)
           .join(' ')
@@ -221,13 +239,17 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
         return false;
       const related = transcript.slice(i, i + 6);
       const end = related.findIndex((s, j) => j > 0 && /^[^:]{1,32}:/.test(s));
-      const statement = related.slice(0, end > 0 ? end : undefined).join(' ');
+      const turn = related.slice(0, end > 0 ? end : undefined);
+      const statement = turn.filter((s) => !separateChoice(s, routes)).join(' ');
+      const finish = directPull.test(related[0])
+        ? turn.filter((s, j) => (!j || directFinish.test(s)) && !mixed.test(s) && r.evidence.includes(s)).join(' ')
+        : statement;
       return (
-        /\b(?:we|i)(?:['’]ll| will) (?:run|pull|install)\b/i.test(r.evidence) &&
+        pullBy.test(r.evidence) &&
         !uncertain.test(statement) &&
         !/\?|\b(?:not|never|by the electrician|no access)\b/i.test(statement) &&
-        /\b(?:terminat\w*|finish both ends|punch down)\b/i.test(statement) &&
-        /\btest\w*\b/i.test(statement) &&
+        /\b(?:terminat\w*|finish both ends|punch down)\b/i.test(finish) &&
+        /\btest\w*\b/i.test(finish) &&
         (count === 1 || /\b(?:separate|independent|individual|dedicated|together|shared|same path)\b/i.test(r.evidence))
       );
     });

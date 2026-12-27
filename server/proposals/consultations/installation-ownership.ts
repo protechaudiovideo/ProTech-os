@@ -1,3 +1,4 @@
+import { immediateVeto, orderVeto } from './order-veto';
 // An existing device is a separate installation, never a discounted sale.
 // Device, location, ownership, work and quantity must be grounded independently.
 // Neither a summary nor a matching product name can supply permission to install.
@@ -355,6 +356,33 @@ function displayOrder(source: string, room: string) {
   const request = order[1].replace(/^(?:(?:a|an|the|1|new) )+/, '');
   if (!/\b\d{2,3}(?:[- ]inch(?:es)?|")/.test(request)) return;
   return { request, previous: replacement?.[2] };
+}
+
+// A plain statement of existing inventory is not a cancellation of a
+// later, independent purchase. Keep the actual instruction as the proof.
+// Never discard a make, model, size, quantity or instruction about supply.
+export function separateDisplayPurchase(p: Product, room: string, sources: string[], raw: string) {
+  if (sources.length < 2 || !display(p)) return sources;
+  const instructions = sources.filter(s => {
+    const words = spokenMeasures(statement(s));
+    const order = /^(?:please )?(?:order|add|include|quote|supply|provide|buy|get) (?:a |the |1 )?(new|replacement) (.+?) (?:in|for|at) (?:the )?([\w -]+)[.!]?$/.exec(words);
+    return order && fold(order[3]) === fold(room) && verifiedLocation(room,s) &&
+      displayMatches(p,order[2]) && !orderVeto(words);
+  });
+  if (instructions.length !== 1) return sources;
+  const [order] = instructions;
+  const offset = raw.indexOf(order);
+  if (offset < 0 || offset !== raw.lastIndexOf(order)) return sources;
+  const after = raw.slice(offset+order.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+  if (immediateVeto(after[0]) || after.some(s => refersTo(p,s) && orderVeto(s))) return sources;
+  return sources.filter(s => {
+    const at = raw.indexOf(s);
+    if (at < 0 || at >= offset || at !== raw.lastIndexOf(s)) return true;
+    const words = statement(s);
+    const inventory = /^(?:i|we) (?:have|own|got) (?:a|an|the) (?:(old|previous|existing|current) )?(?:tv|television|display)(?: in (?:the )?([a-z -]+))?[.!]?$/.exec(words);
+    if (!inventory || /\b(?:and|or|but|will|we|i|with|keep|using|for|not|do|need|so|is|can|want|that|which|if)\b/.test(inventory[2] ?? '')) return true;
+    return !inventory[1] && (!inventory[2] || verifiedLocation(room,words));
+  });
 }
 
 function displayMatches(p: Product, request: string) {
