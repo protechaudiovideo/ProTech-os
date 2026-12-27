@@ -1,3 +1,4 @@
+import { makerSites } from '../engineering/manufacturers';
 // Meeting text, participants, property, price and address stay out of web tools.
 // Only constant public terms and canonical identifiers from this customer's saved catalog lines leave the app.
 import { randomUUID } from 'node:crypto';
@@ -14,34 +15,6 @@ import { sha256 } from '../lib/crypto';
 
 type Input = { customerId: string; quoteId?: string; questions: string[] };
 type Result = { activity: string[]; review: string[] };
-const makerSites: Record<string, string> = {
-  UniFi: 'ui.com',
-  Ubiquiti: 'ui.com',
-  eero: 'eero.com',
-  Araknis: 'snapav.com',
-  'Araknis Networks': 'snapav.com',
-  Episode: 'snapav.com',
-  'Snap One': 'snapav.com',
-  Control4: 'control4.com',
-  Sonos: 'sonos.com',
-  Lutron: 'lutron.com',
-  Samsung: 'samsung.com',
-  Sony: 'sony.com',
-  LG: 'lg.com',
-  Epson: 'epson.com',
-  Denon: 'denon.com',
-  Yamaha: 'yamaha.com',
-  'Origin Acoustics': 'originacoustics.com',
-  KGEAR: 'kgear.it',
-  Resideo: 'resideo.com',
-  'First Alert': 'firstalert.com',
-  Schlage: 'schlage.com',
-  Yale: 'yalehome.com',
-  Sanus: 'sanus.com',
-  Ring: 'ring.com',
-  Binary: 'snapav.com',
-  Axis: 'axis.com',
-};
 const topics: [RegExp, string, string[]][] = [
   [
     /\b(?:smoke|fire alarm|carbon monoxide)\b/i,

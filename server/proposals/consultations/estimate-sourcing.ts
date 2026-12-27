@@ -1,3 +1,4 @@
+import { makerSites } from '../../engineering/manufacturers';
 import { randomUUID } from 'node:crypto';
 import type { PendingProduct } from '@shared/estimating';
 import { normalizePart, partKey } from '@shared/proposals/catalogIdentity';
@@ -11,8 +12,8 @@ import { cleanTranscript, wiringOnly, suppliedEquipmentOnly } from './design';
 import { isStandardEstimatePart, sourcingEvidence, verifySpecialtyMatches, type EstimateOptions, type EstimatePass } from './estimate-ai';
 import { searchEstimateCatalog } from './estimate-search';
 
-type Identity = { manufacturer: string; sku: string };
-type Request = Identity & { query: string; domain: string };
+type Identity = { manufacturer: string; sku: string; name?: string };
+type Request = Identity & { query: string; domain: string; candidate?: RegExp };
 const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9+]/g, '');
 
 // A generated search string can contain arbitrary private text. Rebuild the
@@ -28,10 +29,58 @@ const modelPatterns: [string, string, RegExp][] = [
   ['Araknis Networks', 'snapav.com', /\bAN-\d{3}(?:-[a-z0-9]{1,6}){1,4}\b/i],
 ];
 
+// An application is a request for a suggestion, never an exact SKU. Search
+// only fixed public terms, keep the result in the draft and require review of
+// the model and price. No inferred device is saved to the company catalog.
+const applications: { spoken: RegExp; request: Request }[] = [
+  { spoken: /\b(?:dual[ -](?:dome|sensor|lens)|multi[ -]?sensor) cameras?\b/i,
+    request: { manufacturer: 'UniFi', domain: 'ui.com', sku: '', query: 'UniFi dual sensor camera',
+      candidate: /\b(?:dual[ -](?:dome|sensor|lens)|multi[ -]?sensor)\b/i } },
+  { spoken: /\b(?:mantel[ -]?mount)\b/i,
+    request: { manufacturer: 'MantelMount', domain: 'mantelmount.com', sku: '', query: 'MantelMount manual pull down TV mount',
+      candidate: /\b(?:manual|pull[ -]?down)\b/i } },
+  { spoken: /\bmonitor (?:wall (?:mount )?)?arms?\b/i,
+    request: { manufacturer: 'Ergotron', domain: 'ergotron.com', sku: '', query: 'Ergotron wall mount monitor arm',
+      candidate: /(?=.*\bwall\b)(?=.*\barm\b)/i } },
+];
+
+// A never-stocked model can still have a known maker and purpose.
+// Construct public search terms exclusively from the shared manufacturer
+// list and these product families. Never copy a room or free-form text.
+const deviceTypes = [
+  'outdoor speaker', 'ceiling speaker', 'wall speaker', 'soundbar', 'subwoofer',
+  'audio matrix', 'HDMI matrix', 'amplifier', 'AV receiver', '4K projector',
+  'projector mount', 'video doorbell', 'dimmer', 'smart lock', 'keypad',
+];
+function familyRequest(query: string, speech: string): Request | undefined {
+  const both = (term: string) => {
+    const pattern = new RegExp('\\b' + term.replaceAll(' ', '[ -]') + 's?\\b', 'i');
+    return pattern.test(query) && pattern.test(speech);
+  };
+  const brand = Object.keys(makerSites).filter(both);
+  const types = deviceTypes.filter(both);
+  if (brand.length !== 1 || types.length !== 1) return;
+  const [manufacturer] = brand;
+  const [family] = types;
+  // Do not generalize an explicit model, variant, size or another brand
+  // into a different purchase. The resulting suggestion stays unpriced.
+  if (compact(query) !== compact(manufacturer + family) ||
+      /\b(?:instead|only|except|kit|replacement|existing|matching|provided|supplied)\b/i.test(speech)) return;
+  return { manufacturer, domain: makerSites[manufacturer], sku: '', query: manufacturer + ' ' + family,
+    candidate: new RegExp('\\b' + family.replaceAll(' ', '[ -]') + 's?\\b', 'i') };
+}
+
 function publicRequest(item: PendingProduct): Request | undefined {
   if (!item.evidence) return;
   const both = (pattern: RegExp) => pattern.test(item.query) && pattern.test(item.evidence!);
   const any = (pattern: RegExp) => pattern.test(item.query) || pattern.test(item.evidence!);
+  if (!any(/\b(?:kit|bundle|spare|replacement|accessory|motorized|motorised|powered|desk|ceiling|instead|only|bracket|adapter|cable|cover|case)\b/i)) {
+    const application = applications.find(a => both(a.spoken));
+    if (application && (application.request.manufacturer !== 'Ergotron' || both(/\bwall\b/i)) &&
+        (application.request.manufacturer !== 'UniFi' || any(/\b(?:unifi|ubiquiti)\b/i))) return application.request;
+  }
+  const family = familyRequest(item.query, item.evidence);
+  if (family) return family;
   if (any(/\b(?:lens(?:es)?|hub|mounts?|accessor(?:ies|y)|chargers?|adapters?|brackets?|cables?|bundles?)\b/i)) return;
   for (const [manufacturer, domain, pattern] of modelPatterns) {
     const sku = item.query.match(pattern)?.[0];
@@ -70,7 +119,14 @@ function publicRequest(item: PendingProduct): Request | undefined {
   }
 }
 
+function suggested(application: RegExp, name: string) {
+  return application.test(name) &&
+    !/\b(?:kit|accessory|replacement|cover|adapter|motorized|motorised|powered|desk|ceiling|stand|case|accessories)\b/i.test(name);
+}
+
 function exact(product: Identity, item: PendingProduct, request?: Request) {
+  if (request?.candidate) return partKey(product.manufacturer, '') === partKey(request.manufacturer, '') &&
+    suggested(request.candidate, product.name ?? '');
   if (request && !request.sku)
     return /^UVC-G[0-9]-(?:Pro-)?Turret-B$/i.test(product.sku) &&
       partKey(product.manufacturer, '') === partKey(request.manufacturer, '');
@@ -95,7 +151,11 @@ async function lookup(request: Request, db: EstimateOptions['db'], estimateId: s
   };
   const result = await researchProduct(db, { query: request.query, estimateId, signal });
   if (!result || signal.aborted || partKey(result.manufacturer, '') !== partKey(request.manufacturer, '')) return;
-  if (!request.sku) {
+  if (request.candidate) {
+    if (/\b(?:mount|bracket|adapter|remote|stand|case|cable|cover|kit|lens|lamp)\b/i.test(result.name) &&
+        !/\b(?:mount|arm)\b/i.test(request.query)) return;
+    if (!suggested(request.candidate, result.name) || isExcluded(request.manufacturer, result.sku)) return;
+  } else if (!request.sku) {
     if (!/^UVC-G[0-9]-(?:Pro-)?Turret-B$/i.test(result.sku)) return;
   } else if (normalizePart(result.sku) !== normalizePart(request.sku)) return;
   const sourceUrl = result.sources.find(s => {
@@ -112,7 +172,11 @@ async function lookup(request: Request, db: EstimateOptions['db'], estimateId: s
     } catch { return false; }
   });
   if (!sourceUrl) return;
-  if (!request.sku) return { status: 'needs_review' as const, sourceUrl };
+  if (!request.sku) return {
+    status: 'needs_review' as const, sourceUrl,
+    manufacturer: request.manufacturer, name: result.name, sku: result.sku,
+    ...(result.priceCents !== null ? { referencePriceCents: result.priceCents } : {}),
+  };
   const product = {
     manufacturer: request.manufacturer, sku: result.sku, name: result.name,
     sourceUrl, model: result.sku, description: result.description, pricingStatus: 'needs_price',
@@ -173,12 +237,14 @@ export function collectRequests(opts: EstimateOptions, draft: EstimatePass) {
   }
 }
 
-export async function sourceProducts(opts: EstimateOptions, id: string, deadline: number, draft: EstimatePass) {
+export async function sourceProducts(
+  opts: EstimateOptions, id: string, deadline: number, draft: EstimatePass, research = false,
+) {
   const added: string[] = [];
   const notes: string[] = [];
   const revision = { round: 1, searches: 0, added, notes };
   const pending = draft.plan.pendingProducts;
-  if (opts.blind || !pending?.length || deadline - Date.now() < 15000) return revision;
+  if (!pending?.length || deadline - Date.now() < 15000) return revision;
   const requests = pending.map(item => ({ item, request: publicRequest(item) }));
   const searches = requests.map(({ item, request }) => request?.sku || item.query);
   const products = await searchEstimateCatalog(opts.db, searches, opts.rulesText, new Set());
@@ -193,7 +259,7 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
     const covered = draft.plan.lines.find(l => !l.clientSupplied && matches(l) && item.room &&
       compact(l.room) === compact(item.room));
     if (covered && item.quantity === covered.quantity && request?.sku !== '') continue;
-    const key = [compact(item.room || ''), item.quantity, request ?
+    const key = [compact(item.room || ''), item.quantity, request?.sku ?
       partKey(request.manufacturer, request.sku) : compact(item.query)].join(':');
     if (seen.has(key)) continue;
     seen.add(key);
@@ -201,9 +267,10 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
     const local = products.filter(matches);
     if (local.length || draft.plan.lines.some(matches)) {
       item.status = 'needs_review';
-      if (local.length !== 1 || request?.sku === '') continue;
+      if (local.length !== 1) continue;
       const p = local[0];
       Object.assign(item, { productId: p.id, name: p.name.slice(0, 200), manufacturer: p.manufacturer.slice(0, 100), sku: p.sku.slice(0, 100) });
+      if (request?.sku === '') continue;
       if (!isStandardEstimatePart(p.sku) && !draft.plan.lines.some(l => matches(l) &&
           compact(l.room) === compact(item.room || '')) && item.quantity && item.evidence &&
           item.room && item.evidence.toLowerCase().includes(item.room.toLowerCase())) {
@@ -212,7 +279,7 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
       }
       continue;
     }
-    if (!request || isStandardEstimatePart(request.sku)) continue;
+    if (!research || opts.blind || !request || isStandardEstimatePart(request.sku)) continue;
     const time = Math.min(20000, cutoff - Date.now());
     if (!lookups.has(request.query) && lookups.size < 5 && time > 2000)
       lookups.set(request.query, await lookup(request, opts.db, id, AbortSignal.timeout(time)).catch(() => undefined));
@@ -231,8 +298,11 @@ export async function sourceProducts(opts: EstimateOptions, id: string, deadline
     i.quantity === item.quantity && draft.plan.lines.some(l => !l.clientSupplied && l.quantity === i.quantity &&
       l.productId === i.productId && compact(l.room) === compact(i.room))));
   draft.plan.pendingProducts = unresolved.length ? unresolved : undefined;
-  draft.searches = unresolved.map(item => item.query);
+  // A design hold is not a model search. Local recovery can retire searches,
+  // never turn an internal hold into another paid correction.
+  draft.searches = research ? unresolved.map(item => item.query) :
+    draft.searches.filter(q => !pending.some(p => p.query === q) || unresolved.some(p => p.query === q));
   if (added.length) notes.push('Recovered exact matches at verified catalog prices.');
-  if (unresolved.length) notes.push('Outstanding equipment needs review. Public prices are excluded from totals.');
+  if (unresolved.some(p => p.sourceUrl)) notes.push('Sourced products need review. Public prices are excluded from totals.');
   return revision;
 }

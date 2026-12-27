@@ -256,6 +256,13 @@ export function countedRadios(rows: Requirement[], sentences: string[]) {
   return { index, series, quote: sentences[index] };
 }
 
+// Only the wire is existing. Keep all other caveats and the original evidence.
+export function radioInstruction(s: string) {
+  if (!/\b(?:install|add|put|include|supply|mount)\b/i.test(s) || !namedAP.test(s) ||
+      ownerModel.test(spoken(s)) || /\?|\b(?:if|unless|or|can|already|owned|provided)\b/i.test(s)) return s;
+  return s.replace(/\b(on|using|via|to) (?:the )?existing (?=(?:cables?|wires?|wiring|drops?|feeds?|jacks?)\b)/gi, '$1 ');
+}
+
 const floorNames = ['Basement', 'First Floor', 'Second Floor', 'Third Floor', 'Fourth Floor', 'Fifth Floor'];
 const floorNumber = (room: string) => floorNames.findIndex(name => new RegExp('\\b' + name + '\\b', 'i').test(room));
 const floorCount = /\b([1-9]) (?:in|on|for) (?:the |that )?(basement|(?:first|second|third|fourth|fifth|next|this) floor)\b/g;
@@ -268,9 +275,11 @@ const changedOrder = /\b(?:skip|omit|cancel|leave out|scratch|exclude|defer|not 
 export function reconcileRadioFloors(input: Requirement[], sentences: string[], transcript: string): Requirement[] {
   const radio = (r: Requirement) => r.role === 'ap' || r.role === 'outdoorAP';
   const orders = input.filter(r => radio(r) && r.state === 'include');
-  if (orders.length < 2 || orders.some(r => !r.quantity || r.model)) return input;
+  if (orders.length < 2 || orders.some(r => !r.quantity)) return input;
   if (new Set(orders.map(r => place(r.room))).size !== orders.length) return input;
   const recap = countedRadios(input, sentences);
+  if (orders.some(r => r.model && (!recap || r.model.toUpperCase() !==
+      'AN-' + recap.series + '-AP-' + (r.role === 'ap' ? 'I' : 'O')))) return input;
   const outdoor = orders.filter(r => r.role === 'outdoorAP');
   const indoor = orders.filter(r => r.role === 'ap');
   if (!indoor.length || (!recap && outdoor.length) || outdoor.length > 1) return input;
@@ -288,7 +297,7 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
   const at = recap?.index ?? sentences.findLastIndex(s =>
     /\b(?:install|add|put|include|supply|mount) (?:the |our |new )*(?:access points|aps)\b/i.test(s) &&
     !changedOrder.test(s) && !/\?|\b(?:if|or|maybe|could|existing|only|already|example|reuse|might|later|optional|not|no|never|unless|instead of)\b/i.test(
-      s.replace(/\bcables? already (?:run|installed|pulled)\b/gi, '')));
+      radioInstruction(s).replace(/\bcables? already (?:run|installed|pulled)\b/gi, '')));
   if (at < 0 || (!recap && (!input.some(r => r.role === 'network' && r.state === 'include') ||
     sentences.some(s => models(s).length || /\b(?:wi[ -]?fi (?:7|seven)|unifi|ubiquiti|ruckus|omada|meraki|araknis)\b/i.test(s))))) return input;
 
