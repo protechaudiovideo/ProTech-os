@@ -257,3 +257,32 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
       ),
   );
 }
+
+// A completed site-wide or device-wide test can be the only wiring statement
+// in a device installation. This prevents an inferred pull, never cancels a
+// verified route, supplies a missing count, or resolves a disputed feed.
+export function completedNetworkFeeds(transcript: string, verified: PrewireRoute[]) {
+  const ready = new Set<'ap' | 'camera'>();
+  if (!/\b(?:tested|certified)\b/i.test(transcript)) return ready;
+  const plain = (s: string) => s.trim().toLowerCase()
+    .replace(/^\[?\d{1,2}:\d\d(?::\d\d)?\]?\s*/, '')
+    .replace(/^(?:speaker \d+|[\w'’-]+(?: [\w'’-]+)?):\s*/, '');
+  const sentences = transcript.split(/(?<=[.!?])\s+|\n+/).map(plain);
+  const priced = new Set(verified.filter(r =>
+    r.status === 'new' && !r.provisional && r.locations && r.cablesPerLocation && r.evidence,
+  ).map(r => plain(r.evidence)));
+  const change = /\b(?:except|failed|never mind|ignore that|not working|not ready|no longer works?|doesn['’]t work|not all|was wrong|not true|didn['’]t pass|did not pass|unusable|not usable|unverified|not tested|broken|damaged|dead (?:drop|line|cable)|scratch that|take that back|re-?terminat\w*|re-?pull\w*)\b/;
+  const pull = /\b(?:add|install|pull|run|fish|replace|extend|route|reroute|repair|new|another|extra|additional|replacement) (?:(?:an?|the|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d+|new|dedicated|home|ap|camera|network|data|ethernet|cat[ -]?(?:[56]a?|six)) )*(?:wiring|cabling|cables?|wires?|lines?|runs?|drops?|feeds?|cat[ -]?(?:[56]a?|six)|ethernet)\b/;
+  if (sentences.some(s => change.test(s) || (!priced.has(s) && pull.test(s.replace(/\bno new\b/g, ''))))) return ready;
+  const otherWork = /\b(?:speaker|shade|alarm|hdmi|coax|audio|television|tv) (?:wiring|cabling|cables?|lines?|wires?|runs?|drops?)\b/i.test(transcript);
+  for (const s of sentences) {
+    const match = /^(?:all (?:of )?(?:the |our )?|every (?:single )?)(?:(network|ethernet|cat[ -]?(?:[56]a?|six)|data|camera|access point|wap|ap) )?(?:drops?|lines?|feeds?|cables?|runs?|wiring|cabling) (?:is|are|(?:has|have) (?:already )?been) (?:already )?([\w ,]+)[.!]?$/.exec(s);
+    if (!match || (!match[1] && otherWork)) continue;
+    const state = match[2].replace(/\band (?:are|is) /g, 'and ');
+    if (!/\b(?:tested|certified)\b/.test(state) || !/\b(?:terminated|usable|working|ready|live|passed)\b/.test(state) ||
+        !/^(?:terminated|tested|certified|usable|working|ready(?: to use| for use)?|live|passed|labeled|labelled|and|[, ])+$/.test(state)) continue;
+    if (match[1] !== 'camera') ready.add('ap');
+    if (!/^(?:ap|wap|access point)$/.test(match[1])) ready.add('camera');
+  }
+  return ready;
+}

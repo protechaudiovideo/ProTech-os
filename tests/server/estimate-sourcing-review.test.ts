@@ -138,3 +138,15 @@ it('does not forward arbitrary model text or generalize an explicit model', asyn
   await read('Epson 4K projector ABC55 for Taylor', 'Include the Epson 4K projector ABC55 in the Studio.');
   expect(researchProduct).not.toHaveBeenCalled();
 });
+
+it('accepts descriptive manufacturer pages only for unpriced suggestions with complete part boundaries', async () => {
+  const mount = { name:'Premier Mount Manual Pull Down', manufacturer:'MantelMount', sku:'MM700',
+    description:'Mount', priceCents:28000, sources:['https://www.mantelmount.com/products/mm700-premier-mount'] };
+  for (const slug of ['mm700-premier-mount','mm700a-premier-mount','mm700-pro-premier-mount','mm700-unrelated-product','mm700-b']) {
+    const candidate = {...mount,sources:[mount.sources[0].replace('mm700-premier-mount',slug)]};
+    vi.mocked(researchProduct).mockResolvedValueOnce(candidate);
+    const result = await read('Manual MantelMount', 'Supply one manual mantle mount for the Studio.');
+    expect(result.plan.pendingProducts?.[0].sourceUrl).toBe(slug==='mm700-premier-mount'?candidate.sources[0]:undefined);
+    expect(result.plan.lines).toEqual([]);
+  }
+});

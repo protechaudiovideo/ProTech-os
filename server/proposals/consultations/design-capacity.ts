@@ -1,6 +1,7 @@
+import { floorFrames } from './room-evidence';
 import { proASizes } from './audio-matching';
 import { arrangeRack, placementSpec, PROTECH_SETTINGS } from '@shared/rack-placement';
-import { MAX_HEIGHT_U, rackTotals, type DeviceSpec, type RackDoc } from '@shared/rackbuilder-rules';
+import { MAX_HEIGHT_U, RACK_REFERENCE, rackTotals, type DeviceSpec, type RackDoc } from '@shared/rackbuilder-rules';
 
 import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
 import type { NetworkNode, NetworkPlan } from '@shared/network-types';
@@ -169,6 +170,13 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
 // https://www.snapav.com/shop/en/snapav/sr-lacebar-h-off2
 // https://www.control4.com/docs/product/core-3/data-sheet/english/latest/
 // https://originacoustics.com/product/proa125-4-amplifier/
+// These Denon receivers are 6.6 in tall (antennas horizontal), 13.4 in deep.
+// Rack Builder puts each on a dedicated shelf and reserves ventilation.
+// https://www.denon.com/en-us/product/av-receivers/avr-x2800h/300610.html
+// https://www.denon.com/en-us/product/av-receivers/avr-s970h/300612-01-00-101.html
+// https://www.denon.com/en-us/product/av-receivers/avr-s980h/301130.html
+const receiver = /^(?:DEN-)?AVR-(?:X2800H|S970H|S980H)$/;
+const shelf = 'SR-SHELF-2U';
 const rackUnits = new Map([
   ['AN-220-RT', 1],
   ...NETWORK_HARDWARE.filter((h) => h.kind === 'gateway' || mainModels.includes(h)).flatMap((h) =>
@@ -190,14 +198,24 @@ const frames = new Map([
   ['SR-WMS-12U', 12],
   ['SR-WMS-18U', 18],
 ]);
-type RackOptions = { customPanel?: boolean; existingPower?: boolean; requested?: string; useTwoUnitVents?: boolean };
+type RackOptions = { enclosed?: boolean; customPanel?: boolean; existingPower?: boolean; requested?: string; useTwoUnitVents?: boolean };
 
 export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) {
-  // Simulate a roomy wall rack first. A trial fit in a small rack can silently
+  // Engineering review may provide the selected frame as a priced line.
+  const quoted = lines.filter(l => l.quantity > 0 && floorFrames.some(f => f.sku === key(l)));
+  const requested = options.requested?.trim().toUpperCase() || (quoted.length === 1 ? key(quoted[0]) : undefined);
+  const floor = floorFrames.find((f) => f.sku === requested);
+  // Strong WMS front rail to wall is 19 in, not the 14 in between rails.
+  // Only consider this deeper wall enclosure with a 14.76 in front shelf.
+  // https://www.snapav.com/shop/en/snapav/sr-wms-18u
+  // https://www.snapav.com/shop/en/snapav/sr-shelf-2u
+  const fullDepth = lines.some((l) => l.quantity > 0 && (receiver.test(key(l)) || key(l) === shelf));
+  const depthIn = floor ? RACK_REFERENCE.floor.depthIn : fullDepth ? 19 : RACK_REFERENCE.wall.depthIn;
+  // Simulate a roomy rack first. A trial fit in a small rack can silently
   // collapse optional spaces, so measure the full layout before sizing.
   const doc: RackDoc = {
     version: 1,
-    rack: { id: 'estimate', name: 'Estimate', type: 'wall', heightU: MAX_HEIGHT_U, depthIn: 14 },
+    rack: { id: 'estimate', name: 'Estimate', type: floor ? 'floor' : 'wall', heightU: MAX_HEIGHT_U, depthIn },
     devices: [],
   };
   const specs = new Map<string, DeviceSpec>();
@@ -207,11 +225,11 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     specs.set(sku, {
       id: sku,
       model: sku,
-      manufacturer: null,
+      manufacturer: sku === shelf ? 'Strong' : null,
       ru,
       category: proASizes.has(sku) ? 'amplifier' : null,
       width: /^(?:C4-CORE[13]|PROA125\.4)$/.test(sku) ? 'half' : 'full',
-      depthIn: null,
+      depthIn: sku === shelf ? 14.76 : receiver.test(sku) ? 13.4 : null,
       weightLb: null,
       watts: null,
       btuOverride: null,
@@ -220,7 +238,7 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
       networkPorts: null,
       outletCount: null,
     });
-    devices += n;
+    if (sku !== shelf) devices += n;
     for (let i = 0; i < n && doc.devices.length < MAX_HEIGHT_U; i++)
       doc.devices.push({ id: String(doc.devices.length), modelId: sku, name: sku, uBottom: 1 });
   };
@@ -231,15 +249,17 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     if (line.quantity <= 0) continue;
     const sku = key(line);
     const ru = rackUnits.get(sku);
-    if (ru) {
+    if (receiver.test(sku)) add(sku, 4, line.quantity);
+    else if (sku === shelf) add(sku, 2, line.quantity);
+    else if (ru) {
       add(sku, ru, line.quantity);
       if (isPower(sku)) power += line.quantity;
     } else if (sku === 'WB-800-FP') displays += line.quantity;
     else if (sku === 'RP1U-BLANK-CE') panels += line.quantity;
     else if (
-      /^(?:AN-\d+-(?:RT|SW)|UNVR|WB-\d+-IPVM|C4-CORE|PROA125|AVR-|SR-SHELF)/.test(sku) ||
+      /^(?:AN-\d+-(?:RT|SW)|UNVR|WB-\d+-IPVM|C4-CORE|PROA125|(?:DEN-)?AVR-|SR-SHELF)/.test(sku) ||
       (/\b(?:amplifier|receiver|rack[ -]?mount(?:able)?|rack shelf|patch panel|UPS)\b/i.test(line.name ?? '') &&
-        !frames.has(sku))
+        !frames.has(sku) && !floorFrames.some((f) => f.sku === sku))
     )
       issues.add('Missing rack size or placement for ' + sku + '.');
   }
@@ -258,26 +278,35 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     },
     {},
   );
-  if (layout.unplaced.length || devices > MAX_HEIGHT_U) issues.add('Equipment exceeds one standard wall rack.');
+  if (layout.unplaced.length || devices > MAX_HEIGHT_U) issues.add('Equipment exceeds one standard rack.');
   // Count priced displays independently (power units may outnumber displays).
   let occupied = rackTotals({ ...doc, devices: layout.devices }, specs).ruUsed + displays;
   if (!devices) occupied += Math.max(Number(!!options.customPanel), panels);
   else occupied += Math.max(0, panels - 1);
+  let shelves = 0;
   let vents = 0;
   let vents2 = 0;
   for (const item of layout.devices) {
     const model = placementSpec(specs, item.modelId)?.model;
+    // Only generated 2U shelves remain to be supplied. A quoted shelf
+    // already used by the layout carries its original model id.
+    if (model === 'SR-SHELF-FIXED-2U' && item.modelId !== model) shelves++;
     if (model === 'SR-VENT-1U') vents++;
-    if (model === 'SR-VENT-2U') {
-      if (options.useTwoUnitVents === false) vents += 2;
-      else vents2++;
-    }
+    if (model === 'SR-VENT-2U') vents2++;
   }
   const minU = Math.ceil((occupied * 5) / 4);
-  const requested = options.requested?.trim().toUpperCase();
+  const ventU = vents + 2 * vents2;
+  shelves = Math.max(0, shelves - (floor?.included ?? 0));
+  vents2 = Math.max(0, vents2 - (floor?.included ?? 0));
+  if (options.useTwoUnitVents === false) {
+    vents += vents2 * 2;
+    vents2 = 0;
+  }
   const requestedU = requested?.match(/\b(\d+)\s*U\b/)?.[1];
-  const frame = [...frames].find(
+  const choices = floor ? new Map([[floor.sku, floor.u]]) : frames;
+  const frame = [...choices].find(
     ([sku, u]) =>
+      (floor || !(fullDepth || options.enclosed) || sku.startsWith('SR-WMS-')) &&
       (!requested || requested === sku || (requestedU === String(u) && !requested.includes('-'))) && u >= minU,
   );
   if (!frame)
@@ -286,7 +315,7 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     );
   const selected = issues.size ? null : frame;
   const summary = selected
-    ? `Rack · ${occupied}/${selected[1]}U occupied including ${vents + 2 * vents2}U of vents. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
+    ? `Rack · ${occupied}/${selected[1]}U occupied including ${ventU}U of vents. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
     : `Rack · ${occupied}U known, including ventilation. At least ${minU}U required with 20% empty.`;
-  return { sku: selected?.[0] ?? null, devices, occupied, vents, vents2, summary, issues: [...issues] };
+  return { sku: selected?.[0] ?? null, devices, occupied, shelves, vents, vents2, summary, issues: [...issues] };
 }

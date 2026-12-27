@@ -79,8 +79,10 @@ export interface EstimateReport {
     model: string;
     passes: number;
     lookups: number;
-    requirements: {role: string; state: string; quantity: number | null}[];
-    items: {pass: number; sku: string | null; quantity: number; decision: string}[];
+    repeatedRows?: number;
+    sizeCorrections?: {from:string; to:string}[];
+    requirements: {role: string; state: string; quantity: number | null; cites?: number[]}[];
+    items: {pass: number; sku: string | null; quantity: number; decision: string; cites?: number[]}[];
   };
   /** Private final equipment checks. Empty findings do not certify a topology or authorize presentation. */
   designReview?: { checkedLines: number; corrections: string[]; findings: string[] };

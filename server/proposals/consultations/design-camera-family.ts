@@ -1,3 +1,6 @@
+import { hardwareFor } from '@shared/network-hardware';
+import { localPowerCamera } from '@shared/network-coverage';
+import type { DraftLine } from '@shared/schema/consultations';
 import type { Requirement } from './design';
 
 const pro = /\b(?:uvc[ -])?g(?:[ -]?6| six)[ -]+(?:pro[ -]+turrets?|turrets?[ -]+pro)\b/i;
@@ -230,4 +233,86 @@ export function proTurretFor(
     holdBox: holdBox || (!!mounting && !matching),
     boxQuote: matching ? sentences[matching - 1] : undefined,
   };
+}
+
+// These cameras have different views, power and mounting requirements. A
+// form factor by itself does not establish a generation or a catalog part.
+const panorama = /\b(?:g6[ -]180|panoram(?:a|ic)|(?:180|(?:one )?hundred (?:and )?eighty)[ -]degrees?)\b/i;
+const independent = /\b(?:ai[ -](?:multi[ -]?sensor|ms)[ -](?:2|two)|independently (?:aimed|adjustable|directed|positioned) (?:lenses|views|sensors))\b/i;
+const dual = /\bdual(?:[ -](?:lens|sensor))?\b/i;
+const wireless = /\b(?:wireless|wi[ -]?fi|plug[ -]?in) (?:security )?cameras?\b/i;
+const instant = /\bg6[ -](?:instant|ins)\b/i;
+const shape = /\bg([56])[ -]((?:mini[ -]|pro[ -])?(?:dome|bullet))s?\b/i;
+const unsupported = /\b(?:ring|nest|eufy|blink|arlo|luma|hikvision|reolink|wyze|ptz|theta|fisheye|battery|door ?bell|turrets?)\b/i;
+const special = (text: string) =>
+  panorama.test(text) || independent.test(text) || instant.test(text) || shape.test(text) ||
+  wireless.test(text) || /\bdual[ -](?:cameras?|dome|lens|sensor|view)\b/i.test(text);
+const cameraId = (sku: string) => localPowerCamera(sku) ? 'UVC-G6-INS' : hardwareFor(sku)?.sku;
+export const specialtySku = (sku: string) =>
+  /^UVC-(?:G6-(?:INS|180|(?:Pro-|Mini-)?(?:Bullet|Dome))|G5-Bullet|AI-MS-2)$/i.test(cameraId(sku) ?? '');
+
+// A single panoramic image and two individually aimed views are different
+// orders. Resolve through existing manufacturer profiles, including numeric
+// distributor aliases. Null holds the purchase instead of quoting a turret.
+export function specialtyCamera(row: Requirement, sentences: readonly string[], catalog: readonly DraftLine[]) {
+  const cited = row.cites.map(n => ({ n, s: clean(sentences[n - 1]).replace(/\bg (?:six|6)\b/g, 'g6') }));
+  const specs = cited.filter(c => special(c.s));
+  if (!specs.length) return specialtySku(row.model) ? null : undefined;
+  const text = cited.map(c => c.s).join(' ');
+  if (unsupported.test(text) || /\b(?:for example|other job|provided by|owner[ -]supplied|keep|reuse)\b/.test(text))
+    return null;
+  const families = new Set<string>();
+  if (panorama.test(text)) families.add('UVC-G6-180');
+  if (independent.test(text)) families.add('UVC-AI-MS-2');
+  if (instant.test(text) || (wireless.test(text) && /\b(?:uni[ -]?fi|ubiquiti)\b/.test(text))) {
+    if (/\b(?:ethernet|poe|hard[ -]?wired)\b/.test(text)) return null;
+    families.add('UVC-G6-INS');
+  }
+  for (const { s } of specs) {
+    const form = shape.exec(s);
+    if (form) families.add('UVC-G' + form[1] + '-' + form[2].replace(' ', '-').toUpperCase());
+  }
+  if (families.size !== 1 || (black.test(text) && white.test(text))) return null;
+  const [family] = families;
+  const dualView = family === 'UVC-G6-180' || family === 'UVC-AI-MS-2';
+  if ((dual.test(text) && !dualView) || (wireless.test(text) && family !== 'UVC-G6-INS')) return null;
+  const named = specs.find(({ s }) => order(s) && !/\b(?:how|unless|whether|we have|you have|we own)\b/.test(s));
+  // A comparison can be followed by a clear decision to take one dual
+  // camera. Require both citations and a reference to the chosen format.
+  const decision = named ?? (dualView && row.quantity === 1 && specs.length === 1 && dual.test(specs[0].s) &&
+    !withdrawn.test(specs[0].s) && !/\b(?:existing|already|future|by others|or)\b/.test(specs[0].s)
+    ? cited.find(({ n, s }) => n > specs[0].n && n - specs[0].n <= 8 && dual.test(s) &&
+        /\b(?:one|single|1|the dual)\b/.test(s) && (order(s) ||
+          (/\b(?:yes|yeah|okay|agreed)\b.*\b(?:fine|good|works|approved)\b/.test(s) &&
+            !uncertain.test(s.replace(/\bprobably\b/g, '')) && !withdrawn.test(s))))
+    : undefined);
+  if (!decision) return null;
+  // Two images or two lenses do not establish two physical cameras.
+  if (row.quantity && row.quantity > 1) {
+    const word = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ')[row.quantity];
+    const count = new RegExp('\\b(?:' + row.quantity + '|' + (word ?? row.quantity) +
+      ') (?:new |white |black |uni[ -]?fi |wireless |wi[ -]?fi |panoramic |security |dual[ -]lens )*(?:cameras?|g[56]|ai multi|180[ -]degree)\\b');
+    if (!count.test(decision.s)) return null;
+  }
+  const retracted = (raw: string, offset: number) => {
+    const s = clean(raw);
+    // "I don't know how the camera works" is not a withdrawal. A bare
+    // "cancel that" can only refer to the immediate topic.
+    if (offset < 2 && cancelledOrder.test(s)) return true;
+    if (!(field.test(s) || special(s) || dual.test(s))) return false;
+    if (!(special(s) || dual.test(s) || inRoom(s, row.room) || /\b(?:the|these|those|all|no) cameras?\b/.test(s))) return false;
+    return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|i'll buy|we'll provide|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
+  };
+  if (sentences.slice(decision.n).some(retracted)) return null;
+  const options = catalog.filter(p => {
+    if (cameraId(p.sku)?.toUpperCase() !== family) return false;
+    const name = p.sku + ' ' + p.model + ' ' + p.name;
+    if (black.test(text) && !/\bblack\b|-B\b/i.test(name)) return false;
+    if (white.test(text) && !/\bwhite\b|-W\b/i.test(name)) return false;
+    return true;
+  });
+  if (options.length !== 1) return null;
+  const sku = options[0].sku;
+  if (row.model && row.model.toUpperCase() !== sku.toUpperCase() && row.model.toUpperCase() !== family) return null;
+  return { sku, quote: sentences[decision.n - 1] };
 }

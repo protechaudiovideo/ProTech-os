@@ -2,7 +2,7 @@ import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
-import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
+import { estimateAI, type EstimateOptions } from '../../server/proposals/consultations/estimate-ai';
 import { catalogUpc } from '../../server/proposals/consultations/openai-draft';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
@@ -148,6 +148,74 @@ describe('ProTech Estimating', () => {
     const result = await estimateAI(options);
     expect(result.plan.lines).toHaveLength(expected);
     if (expected) expect(result.evidence[0].quote).toBe(order);
+  });
+
+  it.each([
+    ['Keep our television and supply a new wall bracket.', 'bracket'],
+    ['The customer owns the TV, but please add one wall bracket.', 'bracket'],
+    ['The client will provide the bracket and we will supply a new television.', 'display'],
+    ['Supply a new television and keep the existing bracket.', 'display'],
+    ['The owner supplies the television and wall bracket.', ''],
+    ['If we keep our television and supply a wall bracket, would that work?', ''],
+    ['Keep our television and supply a new wall bracket. Actually omit the bracket.', ''],
+  ])('applies ownership to the device actually named — %s', async (speech, expected) => {
+    const catalog = [
+      { ...equipment, id:'display', name:'LG 65-inch C6 television', manufacturer:'LG', sku:'OLED65C6PUA', model:'OLED65C6PUA',category:'TVs' },
+      { ...equipment, id:'bracket', name:'Wall bracket', manufacturer:'Studio', sku:'WB-ART', model:'ART',category:'Mounts' },
+    ];
+    const citation = speech.split(' Actually')[0];
+    const opts = fixture({...draft, items:catalog.map(p=>({...item,productId:p.id,room:'Den',system:'Video',quantity:1,citations:[citation]}))}, catalog);
+    opts.transcript = speech;
+    const { plan } = await estimateAI(opts);
+    expect(plan.lines.map(l=>l.productId)).toEqual(expected ? [expected] : []);
+  });
+
+  it('collapses identical numbered readings once but holds conflicting amounts or evidence', async () => {
+    const one = { ...item, citations:['[1]'], quantity:1, room:'Music Room' };
+    const part = { ...equipment, name:'Studio digital source', model:'SRC-1', sku:'SRC-1', category:'Sources' };
+    for (const [other, expected] of [[one,1],[{...one, quantity:2},0],[{...one, citations:['[2]']},0]] as const) {
+      const opts = fixture({...draft, items:[one,other]}, [part]);
+      opts.transcript = 'Supply a Studio SRC-1 digital source in the Music Room. Add an SRC-1 in that room.';
+      const selection: NonNullable<EstimateOptions['selection']> =
+        {model:'test',passes:0,lookups:0,items:[],requirements:[]};
+      const result = await estimateAI({...opts,selection,standards:{text:'',skus:[],topics:[],hold:false}});
+      expect(selection.repeatedRows ?? 0).toBe(expected);
+      expect(result.plan.lines.map(l=>l.quantity)).toEqual(expected ? [1] : []);
+    }
+  });
+
+  it('resolves only the explicitly named size within a single offered display series', async () => {
+    const tv = (size:number,series='A80L')=>({...equipment, id:String(size), manufacturer:'Sony',
+      name:'Sony ' + size + '-inch ' + series + ' OLED TV', model:series, sku:'XR-' + size + series, category:'TVs' });
+    const instruction = 'Please order one Sony 77-inch A80L OLED television for the den.';
+    for (const [speech,rows,expected] of [
+      [instruction,[tv(65),tv(77)],'77'],
+      [instruction,[tv(65),tv(77,'A95L')],''],
+      [instruction,[tv(65),tv(77),{...tv(77),id:'alternative',sku:'XR-77A80L-B'}],''],
+      [instruction.replace('A80L ',''),[tv(65),tv(77)],''],
+      [instruction.replace('order','avoid'),[tv(65),tv(77)],''],
+      [instruction+' Actually cancel that TV.',[tv(65),tv(77)],''],
+    ] as const) {
+      const opts = fixture({...draft, items:[{...item,productId:'65',quantity:1,room:'Den',citations:['[1]']}]}, [...rows]);
+      opts.transcript = speech;
+      const selection: NonNullable<EstimateOptions['selection']> =
+        {model:'test',passes:0,lookups:0,items:[],requirements:[]};
+      const result = await estimateAI({...opts,selection,standards:{text:'',skus:[],topics:[],hold:false}});
+      expect(selection.items[0].cites).toEqual([1]);
+      if (expected) expect(selection.sizeCorrections).toEqual([{from:'XR-65A80L',to:'XR-77A80L'}]);
+      expect(result.plan.lines.map(l=>l.productId)).toEqual(expected?[expected]:[]);
+    }
+  });
+
+  it('recognizes a withdrawn device by spoken type even when the product name is only its model', async () => {
+    const speaker = {...equipment,name:'Studio X100', model:'X100',sku:'ST-X100',category:'Speakers'};
+    for(const [last,n] of [['Cancel that speaker.',0],['Omit the speaker in the den.',1],
+      ['Actually skip the bracket.',1],['Can we skip the speaker?',1]] as const) {
+      const speech = 'Add one Studio X100 speaker for the dining room.';
+      const opts = fixture({...draft, items:[{...item,quantity:1,citations:[speech]}]}, [speaker]);
+      opts.transcript = speech+' '+last;
+      expect((await estimateAI(opts)).plan.lines).toHaveLength(n);
+    }
   });
 
   it('connects split references with approved preferences and uses current local pricing', async () => {
@@ -367,4 +435,17 @@ it('allows an explicit labor-only pull with no product matches', async () => {
   expect(plan.lines).toEqual([]);
   expect(plan.prewire).toMatchObject([{ locations: 3, cablesPerLocation: 1, status: 'new' }]);
   expect(plan.openQuestions.join(' ')).toContain('labor-only');
+});
+
+it('keeps a clarified quantity on the unpriced request for any device without selling it', async () => {
+  const sentence = 'For the patio, supply the new Acme landscape lantern.';
+  for(const [next,expected] of [['Twelve of those.',12],['Twelve of those, one for each plant.',12],
+    ['Twelve of those per room.',undefined],['Twelve of those?',undefined],['Twelve of those or nine.',undefined],
+    ['We already have twelve of them.',undefined],['Twelve of those if the wall changes.',undefined]] as const) {
+    const opts = fixture({...draft,items:[],searches:[{query:'Acme landscape lantern',room:'Patio',quantity:12,evidence:sentence}]}, [{...equipment,name:'Studio patio speaker'}]);
+    opts.transcript = sentence + ' ' + next;
+    const {plan} = await estimateAI(opts);
+    expect(plan.pendingProducts?.[0]?.quantity).toBe(expected);
+    expect(plan.lines).toHaveLength(0);
+  }
 });

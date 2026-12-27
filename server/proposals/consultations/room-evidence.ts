@@ -171,35 +171,64 @@ export function managedPower(text: string, model: string, loads: number) {
 
 // Catalog family, distinct from the generic wall-rack sizing policy. Never
 // infer the larger floor unit from a wall-layout estimate or an occupied room.
-export const floorFrames = [15, 21, 27, 42].map((u) => ({ u, sku: 'SR-FS-SYSTEM-DC-' + u + 'U' }));
+// The Strong FS kits supply the same count of 2U shelves and 2U vents.
+// https://www.snapav.com/shop/en/snapav/sr-fs-system-dc-42u
+export const floorFrames = [[15, 2], [21, 3], [27, 5], [42, 8]].map(([u, included]) => ({
+  u, included, sku: 'SR-FS-SYSTEM-DC-' + u + 'U',
+}));
+
 export function rackRequest(text: string, model: string) {
-  // Only interpret the dictation homophone next to a rack measurement.
-  const measured = dimensions(text).replace(/\b(\d{1,2}) you(?= (?:or \d{1,2} (?:you|u) )?(?:rolling |floor |equipment )?rack\b)/g, '$1u');
+  const measured = dimensions(text);
+  if (/\b(?:don't|no|without|optional|reuse|existing|not|by others|skip|omit|cancel|defer)\b/.test(measured)) return null;
+  const frame = resolveRack(measured, model);
+  // A tentative discussion may precede an actual order. The later
+  // sentence must independently specify the same frame. Keep conflicts
+  // and ownership checks on the complete evidence.
+  const parts = measured.split(/(?<=[.!?]) +/);
+  const last = parts.findLastIndex((p) => /\b(?:maybe|might|could|possibly|if needed|if requested)\b/.test(p));
+  if (last < 0 || !frame) return frame;
+  const confirmed = parts.slice(last + 1).some((p) =>
+    !p.includes('?') && /\b(?:supply|install|include|order|buy|add|we['’]ll do|let['’]s do)\b.*\brack\b/.test(p) &&
+    resolveRack(p, '')?.sku === frame.sku,
+  );
+  return confirmed && frame.sku ? frame : null;
+}
+
+function resolveRack(text: string, model: string) {
+  // Keep accessory heights out of the frame measurement. Accept "you"
+  // as a spoken U only in a rack measurement, never as a quantity.
+  const measured = text
+    .replace(/\b(\d{1,2}),? you(?= (?:or \d{1,2} (?:you|u) )?(?:\w+ ){0,3}rack\b)/g, '$1u')
+    .replace(/\b\d+ *(?:r?u|spaces?|rack units?) (?:vent\w*|shel\w*|(?:patch |blank |vented )?panels?|power strip|ups)\b/g, '');
   const heights = counts(measured, /\b(\d+)\s*(?:u|ru|spaces?|rack units?)\b/g);
+  if (/\b\d+ (?:or|to) \d+ *r?u\b/.test(measured)) return null;
   const exact = floorFrames.find((f) => f.sku === model.toUpperCase());
-  const floor = !!exact || /\b(?:floor[ -]?(?:standing|rack|mount)|rolling rack|on (?:wheels|casters))\b/i.test(text);
-  const u = heights[0] ?? exact?.u;
-  const conflict = heights.length > 1 || (exact && u !== exact.u);
-  if (conflict) return null;
-  // Strong SR-WMS 12U has a locking front and side panels. An open
-  // bracket does not meet that request. Still require wall space and fit.
-  // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Mounts/ManualsAndGuides/SR-WMS-10U_12U_16U.pdf
-  const locking = /\b(?:lockable|locking) (?:equipment |wall |front |rack )?(?:rack|door|cabinet)|\brack with a lock\b/i.test(text);
-  if (locking && !floor) {
-    if ((u && u !== 12) || (model && model.toUpperCase() !== 'SR-WMS-12U') ||
-        /\b(?:don't|no|without|maybe|optional|reuse|existing|not|open frame|desktop|tabletop|outdoor|by others|custom|middle atlantic|tripp lite|startech)\b/i.test(text)) return null;
-    return { floor: false, sku: 'SR-WMS-12U', u: 12, locking: true };
+  const modelU = model.match(/-(\d+)U$/i)?.[1];
+  const u = heights[0] ?? (modelU ? Number(modelU) : undefined);
+  if (heights.length > 1 || (modelU && u !== Number(modelU)) || u === 0) return null;
+  const rolling = /\b(?:(?:rolling|mobile) (?:\w+ ){0,3}rack|(?:on|with) (?:wheels|casters)|rack (?:that )?rolls)\b/.test(measured);
+  const floor = !!exact || rolling || /\b(?:floor ?(?:standing|rack|mount)|free ?standing)\b/.test(measured);
+  const wall = /\bwall ?(?:mount\w*|rack)|\bon (?:the )?wall\b/.test(measured);
+  const locking = /\b(?:lockable|locking) (?:\w+ ){0,3}(?:rack|door|cabinet)|\brack (?:with (?:a )?lock|that locks|that (?:we|you) can lock|is lockable)\b/.test(measured);
+  if (/\b(?:open frame|desktop|tabletop|outdoor|custom rack|middle atlantic|tripp lite|startech|slide out rack|pull out rack)\b/.test(measured)) return null;
+  const swing = /\b(?:swing out|hinged)\b/.test(measured);
+  if (/\benclosed\b/.test(measured) && !wall && !floor && !locking) return null;
+  if (floor) {
+    // Never infer a floor size from occupancy, cross brands or silently
+    // substitute a wall unit. Keep larger systems tied to an explicit brand.
+    const frame = floorFrames.find((f) => f.u === u);
+    if (!frame || wall || swing || (model && !exact) || (!exact && !/\bstrong\b/.test(measured) && (!rolling || u === 42)))
+      return null;
+    return { floor, ...frame };
   }
-  if (/\benclosed\b/i.test(text)) return null;
-  if (!floor) return { floor, sku: model || (u ? u + 'U' : ''), u };
-  // Strong FS DC 15/21/27U includes casters. Never infer a floor size
-  // from occupancy or substitute a wall rack when the frame is unknown.
-  // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Racks/ManualsAndGuides/SR-FS-SYSTEM-DC_DataSheet_170321-0836.pdf
-  const rolling = !!u && [15,21,27].includes(u) && /\b(?:rolling rack|on (?:wheels|casters))\b/i.test(text) &&
-    !/\b(?:no|not|maybe|optional|existing|reuse|custom|middle atlantic|tripp lite|startech|open frame|outdoor)\b/i.test(text);
-  if ((model && !exact) || (!exact && !rolling && !/\bstrong\b/i.test(text)) || /\bwall[ -](?:mount|rack)\b/i.test(text)) return null;
-  const frame = floorFrames.find((f) => f.u === u);
-  return frame ? { floor, ...frame } : null;
+  // Only cataloged WMS frames have verified locking doors and swing kits.
+  // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Racks/Cutsheets/StrongWallMountCutSheet.pdf
+  if (locking || swing || /\benclosed\b/.test(measured)) {
+    const sku = 'SR-WMS-' + (u ?? 12) + 'U';
+    if ((u && u !== 12 && u !== 18) || (model && model.toUpperCase() !== sku)) return null;
+    return { floor, sku, u, enclosed: true };
+  }
+  return { floor, sku: model || (u ? u + 'U' : ''), u };
 }
 
 // Retention periods describe recording, not a future support call, a warranty

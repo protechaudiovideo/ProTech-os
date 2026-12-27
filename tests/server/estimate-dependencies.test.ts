@@ -229,3 +229,13 @@ it('keeps counts through unrelated answers, but honors cancellations and correct
   expect(gap('Skip the security cameras.')).toBe(false);
   expect(gap('Actually install two cameras.')).toBe(false);
 });
+
+it('ignores speaker labels even when a timestamp or numeric label precedes a purchase', () => {
+  for (const label of ['Speaker 1:', '[00:04:23.300] Speaker 02:', 'SPEAKER_00:', '02:20 Speaker-3:']) {
+    const signed = 'Speaker 1: What goes here?\n' + label + ' Supply two new cameras on the patio.';
+    const plain = 'What goes here?\nSupply two new cameras on the patio.';
+    expect(check(signed)).toEqual(check(plain));
+    const speakers = signed.replace('cameras', 'speakers');
+    expect(check(speakers).some(g => g.key === 'scope.speakers')).toBe(true);
+  }
+});

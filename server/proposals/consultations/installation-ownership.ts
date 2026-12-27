@@ -115,6 +115,23 @@ function identity(line: Product, text: string) {
   return !!model && raw.split(/[^a-z0-9]+/).includes(model);
 }
 
+// Resolve a display ID only within the selected series, when the buyer
+// explicitly named the brand, series and a single size. A partial series,
+// conflicting sizes and competing variants do not select a product.
+export function exactDisplay<T extends Product>(proposed: T, catalog: T[], sources: string[]) {
+  if (!display(proposed) || !inches(proposed)) return;
+  const speech = spokenMeasures(sources.join(' '));
+  const sizes = new Set([...speech.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].map(m => m[1]));
+  if (sizes.size !== 1 || sizes.has(inches(proposed)!) ||
+      /\?|\b(?:if|or|not|maybe|could|instead|either|other|alternative|example|only if|mount|bracket|stand|adapter|bundle|kit)\b/.test(speech)) return;
+  const family = (p: Product) => fold(p.name.replace(/\b\d{2,3}(?:"|[- ]inch(?:es)?)/i, ''));
+  const choices = catalog.filter(p => p.manufacturer === proposed.manufacturer &&
+    display(p) && family(p) === family(proposed) && sizes.has(inches(p) ?? '') &&
+    sources.some(s => /\b(?:include|order|supply|provide|install|add|purchase|buy|quote)\b/i.test(s) &&
+      identity(p, s) && !ownsDevice(p, s)));
+  if (choices.length === 1) return choices[0];
+}
+
 // "We have a cat" does not establish ownership of a TV. An existing
 // display does not have to exclude a new bracket in the same room.
 function refersTo(p: Product, text: string) {
@@ -134,6 +151,7 @@ function refersTo(p: Product, text: string) {
     'speaker',
     'projector',
     'mount',
+    'bracket',
     'switch',
     'cable',
     'amplifier',
@@ -150,6 +168,44 @@ function ownsDevice(p: Product, text: string) {
   const subject = text.slice(match.index).split(/[,;]|\b(?:and|but|so|then)\b/i)[0];
   return refersTo(p, subject) && !(display(p) && accessory.test(subject));
 }
+// Separate independently stated orders from a different retained device.
+// A shared verb ("supply the TV and mount"), a condition, or a pronoun
+// cannot establish independent ownership. Keep the full context in those cases.
+const equipmentNouns = [
+  /\b(?:mount|bracket|wall arm)s?\b/i,
+  /\b(?:cables?|wiring|wire|runs?)\b/i,
+  /\b(?:tv|television|display|monitor)s?\b/i,
+  /\b(?:loud)?speakers?\b/i,
+  /\b(?:receivers?|amps?|amplifiers?)\b/i,
+  /\b(?:sound ?bars?)\b/i,
+  /\b(?:subwoofers?|subs?)\b/i,
+  /\b(?:projectors?)\b/i,
+  /\b(?:access points?|aps?)\b/i,
+  /\b(?:network |poe )?switch(?:es)?\b/i,
+  /\b(?:routers?|gateways?)\b/i,
+  /\b(?:cameras?|turrets?)\b/i,
+];
+function deviceClass(text: string) {
+  if (/\b(?:apple tv|remote|hub|controller|receiver mount|holder|cover|adapter|kit|bundle|rack|extender|driver)\b/i.test(text)) return;
+  const subject = text.replace(/\b(?:tv|television|display|monitor|speaker|projector|soundbar|camera) (?:wall |ceiling )?(?=mount|bracket|arm)/gi,'');
+  const matches = equipmentNouns.filter(re => re.test(subject));
+  if (matches.length === 1) return matches[0];
+}
+export function purchaseClause(name: string, sentence: string): string {
+  const product = deviceClass(name);
+  if (!product || /\?|\b(?:if|or|unless|until|maybe|might|could|future|next year|later|provided that|before|after|instead|cancel|skip|only|except|don't|never|not|no)\b/i.test(sentence)) return sentence;
+  const clauses = sentence.split(/\s*(?:[,;]\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)/i);
+  if (clauses.length !== 2) return sentence;
+  for (const [i, clause] of clauses.entries()) {
+    const other = clauses[1-i];
+    if (product !== deviceClass(clause) || !deviceClass(other) || product.test(other)) continue;
+    if (!/^(?:please |we(?:'ll| will) |let's )?(?:supply|add|include|order|quote|provide|buy) (?:a |an |one |the |new |\d+ )/i.test(clause)) continue;
+    if (/^(?:keep|reuse|retain) (?:the |our |their |my |your |existing )/i.test(other) ||
+        /^(?:the )?(?:client|owner|customer|homeowner) (?:will )?(?:suppl(?:ies|y)|provides?|owns?|has) /i.test(other)) return clause;
+  }
+  return sentence;
+}
+
 // The model can omit the reversal from its quotations. Look at the next
 // utterance too, stopping at a new subject or a different location.
 export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[]) {
@@ -172,7 +228,11 @@ export function withdrawnPurchase(p: Product, sources: string[], room: string, t
     if (display(p) && accessory.test(target)) return false;
     const place = /\b(?:in|for|by|from|at) (?:the )?([a-z][a-z ]*)[.! ]*$/i.exec(target);
     if (place && !fold(room).includes(fold(place[1])) && !fold(place[1]).includes(fold(room))) return false;
-    return refersTo(p, target);
+    // A catalog label can be just a brand and model. A reference such
+    // as "skip that speaker" still points to the immediately named noun.
+    const subject = deviceClass(target);
+    return refersTo(p, target) || (!!subject && subject === deviceClass(s) &&
+      /^(?:that|those|this|these|the) /i.test(target) && !accessory.test(p.name));
   });
 }
 
