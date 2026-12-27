@@ -530,3 +530,13 @@ it('keeps unresolved retained input wiring under review and flags setup time wit
   report.completeness!.wiring.runs = 1;
   expect(read()).toContain('who pulls each run');
 });
+
+it('asks once for a missing price with the quantity and location, even for a single order', () => {
+  const {plan,report} = fixture();
+  report.pendingProducts = [{name:'Beam XA40', query:'XA40', quantity:2, room:'West hall', status:'needs_price',
+    evidence:'Private installer note', sourceUrl:'https://example.test/private'}];
+  const result = ownerConfirmations(plan,report,['Confirm outstanding equipment for lighting · XA40']);
+  expect(result).toHaveLength(1);
+  expect(result[0]).toContain('2 × Beam XA40 in West hall');
+  expect(result[0]).not.toMatch(/private|https/i);
+});

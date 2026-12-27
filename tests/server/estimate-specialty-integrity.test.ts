@@ -19,7 +19,7 @@ const requested = amplifier('Studio', 'AM-700');
 const den = 'Include one Studio AM-700 amplifier in the den.';
 const office = 'Include one Studio AM-700 amplifier in the office.';
 const custom = 'Include one made-to-order Studio AM-700 amplifier in the den.';
-const lookup = (room = 'Den', evidence = '[1]', quantity = 1, query = requested.name) => ({
+const lookup = (room: string | null = 'Den', evidence = '[1]', quantity: number | null = 1, query = requested.name) => ({
   query, room, quantity, evidence,
 });
 const sale = (productId = requested.id, room = 'Den', evidence = '[1]') => ({
@@ -236,3 +236,153 @@ it('binds only an unambiguous revised count to a confirmed single purchase', asy
     expect((await run(den + ' ' + after,[lookup()])).plan.lines,after).toMatchObject([{room:'Den',quantity:1}]);
   }
 });
+
+it.each(['Order two Studio AM-700 amplifier for the Den.', 'For the Den, include two Studio AM-700 amplifier.'])(
+  'uses the complete order for an omitted count even when a spec contains digits (%s)', async text => {
+    const unlisted = amplifier('Harbor','AM-810');
+    const open = await run(text,[lookup('Den','[1]',null)],unlisted);
+    expect(open.plan.pendingProducts).toMatchObject([{room:'Den', quantity:2}]);
+    const { plan } = await run(text, [lookup('Den','[1]',null)]);
+    expect(plan.lines).toMatchObject([{room:'Den',quantity:2,sku:'AM-700'}]);
+    expect(plan.pendingProducts).toBeUndefined();
+  },
+);
+it('a bad count or room cannot retire the order against a different purchase', async () => {
+  const first = 'Supply two Studio AM-700 amplifier for the Den.';
+  const second = 'Supply two Studio AM-700 amplifier for the Office.';
+  const {plan} = await run(first+' '+second, [lookup('Office','[1]',2)], requested, undefined,
+    [{...sale(requested.id,'Office','[2]'),quantity:2}]);
+  expect(plan.lines).toMatchObject([{room:'Office',quantity:2}]);
+  expect(plan.pendingProducts).toHaveLength(1);
+  expect(plan.pendingProducts![0].room).not.toBe('Office');
+  const absent = amplifier('Other','HD-999');
+  const wrong = await run(first, [lookup('Den','[1]',1)],absent);
+  expect(wrong.plan.pendingProducts).toMatchObject([{room:'Den',quantity:2}]);
+});
+it.each(['Cancel those.', 'Never mind.', 'We will buy those ourselves.'])(
+  'retires a withdrawn search even without the model count (%s)', async reply => {
+    const {plan, requests} = await run('Supply two Studio AM-700 amplifier for the Den. '+reply,
+      [lookup('Den','[1]',null)]);
+    expect(plan.lines).toEqual([]);
+    expect(plan.pendingProducts).toBeUndefined();
+    expect(requests).toEqual([]);
+  },
+);
+it('does not recover a number from a product code, another order, a partial citation or an optional decision',async()=>{
+  for (const text of [
+    'We have two televisions. Would the Studio AM-700 amplifier fit in the Den?',
+    'Supply Studio AM-700 amplifier for the Den.',
+    'Supply two Studio AM-700 amplifier in the Den if it fits.',
+    'Supply two Studio AM-700 amplifier XL for the Den.',
+    'Supply two Studio AM-700 amplifier for the Den and the Office.',
+    'Supply zero Studio AM-700 amplifier for the Den.',
+    'Supply 1200 Studio AM-700 amplifier for the Den.',
+  ]) {
+    const {plan} = await run(text,[lookup('Den',text.startsWith('We have')?'[2]':'[1]',null)]);
+    expect(plan.lines,text).toEqual([]);
+  }
+});
+
+it('reads the quantity from a single exact order even if the suggestion defaults to one', async () => {
+  const phrase = 'Supply three Studio AM-700 amplifier in the Den.';
+  for (const candidates of [[sale()], [{...sale(),quantity:7}]]) {
+    const {plan,requests} = await run(phrase,[],requested,undefined,candidates);
+    expect(plan.lines).toMatchObject([{sku:'AM-700',room:'Den',quantity:3}]);
+    expect(plan.openQuestions).not.toContainEqual(expect.stringMatching(/omitted equipment/));
+    expect(requests).toEqual([]);
+  }
+});
+it('refuses to transfer a direct product row to another room or borrow a later room count', async () => {
+  const phrase = 'Supply two Studio AM-700 amplifier in the Den. Order three Studio AM-700 amplifier for the Office.';
+  const wrong = await run(phrase,[],requested,undefined,[{...sale(requested.id,'Office'),quantity:2}]);
+  expect(wrong.plan.lines).toEqual([]);
+  const same = await run(phrase,[],requested,undefined,[sale(),sale(requested.id,'Office','[2]')]);
+  expect(same.plan.lines).toMatchObject([{room:'Den',quantity:2},{room:'Office',quantity:3}]);
+});
+it('keeps competing orders for the same product in the same room out of the price', async () => {
+  const phrase = 'Supply two Studio AM-700 amplifier in the Den. Order three Studio AM-700 amplifier for the Den.';
+  for (const quantity of [1,2,3]) {
+    const direct = await run(phrase,[],requested,undefined,[{...sale(),quantity}]);
+    expect(direct.plan.lines).toEqual([]);
+    const search = await run(phrase,[lookup('Den','[1]',quantity)]);
+    expect(search.plan.lines).toEqual([]);
+  }
+});
+
+it.each(['Clear Antenna and Receiver Bundle','Kite Radio Installation Kit','Trail Speaker (Pair)'])(
+  'uses the whole named package count and never borrows a conflicting amount for %s', async name => {
+    const bundle = {...requested, name};
+    const order = 'Please supply two '+name+' for the Den.';
+    const {plan} = await run(order, [], bundle, undefined, [sale()]);
+    expect(plan.lines).toMatchObject([{room:'Den',quantity:2}]);
+    const later = await run(order+' Order three '+name+' for the Den.',[],bundle,undefined,[sale()]);
+    expect(later.plan.lines).toEqual([]);
+  },
+);
+
+it('preserves a condition even when a model number resembles a quantity or a citation omits it', async () => {
+  const device = {...amplifier('Quartz','V2'),name:'Quartz 2 Channel Receiver'};
+  for (const condition of ['if the shelves fit', 'unless we move', 'pending approval', 'subject to board approval']) {
+    const order = 'Order a pair of Quartz 2 Channel Receiver for the Den';
+    for (const cite of ['[1]',order]) {
+      const input = [{...sale(device.id,'Den',cite),quantity:2}];
+      const {plan} = await run(order+' '+condition+'.',[],device,undefined,input);
+      expect(plan.lines, condition).toEqual([]);
+    }
+  }
+});
+
+it('grounds an abbreviated model against a unique earlier order in a different room', async () => {
+  const device = {...amplifier('Cedar','BC-420'),name:'Cedar Beacon 420 Receiver'};
+  const first = 'Include one white Beacon 420 receiver in the Den.';
+  const following = 'One more new white 420 in the Office.';
+  const items = [sale(device.id),sale(device.id,'Office','[2]')];
+  const order = (extra:string) => run(first+' '+extra,[],device,undefined,items);
+  const {plan} = await order(following);
+  expect(plan.lines).toMatchObject([{sku:'BC-420',room:'Den'},{sku:'BC-420',room:'Office'}]);
+  for (const invalid of [
+    following.replace('white','black'), following.replace('420','421'),
+    following.replace('Office','Loft'), following.replace('.',' unless it is too big.'),
+    following.replace('.',' for comparison.'), following.replace('new','used'),
+  ]) {
+    const {plan} = await order(invalid);
+    expect(plan.lines.map(x=>x.room),invalid).toEqual(['Den']);
+  }
+  const none = await run(following,[],device,undefined,[sale(device.id,'Office')]);
+  expect(none.plan.lines).toEqual([]);
+});
+
+it('respects a complete catalog designation and never drops a separate refusal',async()=>{
+  const p = {...amplifier('Bay','RV-41'), name:'Bay RV-41 Recorder (No Drive)'};
+  const order = 'Supply two '+p.name+' for the Den.';
+  for(const [text,count] of [
+    [order,2], ['Do not '+order.toLowerCase(),0],
+    [order+' We already own those.',0], [order.replace('.',' unless the cabinet moves.'),0],
+  ] as const) {
+    for(const direct of [true,false]) {
+      const {plan} = await run(text,direct?[]:[lookup('Den','[1]',null,p.name)],p,undefined,direct?[sale(p.id)]:[]);
+      expect(plan.lines.map(x=>x.quantity),text).toEqual(count?[count]:[]);
+    }
+  }
+});
+
+it('keeps explicitly ordered catalog cable without requiring a distributor number',async()=>{
+  const wire = {...amplifier('Bay','WIRE-S6'), name:'Bay Plenum Cat 6 Cable (1000 ft)',category:'Bulk wire',unit:'Box'};
+  const exact = 'Supply two '+wire.name+' for the Den.';
+  const generic = 'Supply two boxes of Cat 6 cable for the Den.';
+  for (const text of [exact, generic, exact+' Actually skip those.']) {
+    const {plan} = await run(text,[],wire,undefined,[{...sale(wire.id),quantity:2}]);
+    expect(plan.lines.map(x=>x.quantity),text).toEqual(text===exact?[2]:[]);
+  }
+});
+
+it.each(['Bay Communications Recorder (No Drive)', 'Bay Indoor Cat 6 Cable (1000 ft)'])(
+  'respects a change to an approved title order for %s',async name=>{
+    const product = {...amplifier('Bay','B-802'),name,unit:'Each'};
+    const order = 'Supply one '+name+' in the Den.';
+    const {plan} = await run(order+' Change that to three.',[],product,undefined,[sale(product.id)]);
+    expect(plan.lines).toMatchObject([{quantity:3}]);
+    const stop = await run(order+' Change that to three. Cancel that.',[],product,undefined,[sale(product.id)]);
+    expect(stop.plan.lines).toEqual([]);
+  },
+);

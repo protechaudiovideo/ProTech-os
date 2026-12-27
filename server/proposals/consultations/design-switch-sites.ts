@@ -7,6 +7,7 @@ import { localCoaxKit } from './design-capacity';
 import { immediateVeto, orderVeto } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 import { lanEvidence, switchRequest, verifiedLocation } from './room-evidence';
+import { networkReply, networkRoom } from './design-named-network';
 import type { Requirement } from './design';
 
 type Order = Requirement & { quote: string; text: string };
@@ -23,6 +24,26 @@ export function switchInstruction(quote: string) {
     .replace(/\bnon[ -]?poe\b(?:[, ]+(?:actually|or|yes|yeah|i guess|no))*[, ]+(?:we'll|we will|let's) make (?:it|that) poe\b/, 'poe')
     .replace(/\band (?:then )?(?:we'll |we will )?(?:probably |maybe )?(?:just )?(?:run|pull) [^.!?]*\bcables?\b[^.!?]*\.?$/i,
       end => /\b(?:if|unless|switch|instead)\b/i.test(end) ? end : '');
+}
+
+// An existing uplink is separate from the new switch feeding the devices.
+// Require one named, powered product, a matching site and buyer approval.
+export function agreedSwitch(row: Requirement, rows: Requirement[], speech: string[], raw: string, quote: string) {
+  const s = switchInstruction(quote).replace(/\b(?:off|via|from|to) (?:the |your |our )?existing (?:gateway|router)\b/, '');
+  const plan = s.replace(/^(?:we|i)(?:'d| would| could| can) /, '');
+  const sku = switchRequest(s, '');
+  const part = sku && hardwareFor(sku);
+  if (!part || part.kind !== 'switch' || !part.budgets?.AC || row.quantity !== 1 ||
+      (row.model && hardwareFor(row.model) && hardwareFor(row.model) !== part) ||
+      !/^(?:install|add|supply|provide|use|get|put in) (?:an?|1) new /.test(plan) ||
+      !/\bpoe\b/.test(plan) || /\b(?:switches|another|mine|ours|my|your|their|cover|bracket|kit|mount)\b|poe(?:\+\+| plus plus)/.test(plan) ||
+      (plan.match(/\bswitch\b/g) ?? []).length !== 1 || veto.test(plan) || conditional.test(plan) || orderVeto(plan) ||
+      !networkRoom(row, rows, speech, quote) || (!identifies(row.room, quote) && !/\bhere\b/.test(plan))) return false;
+  const answer = networkReply(row, speech, raw, quote);
+  return answer && !answer.between.length &&
+    /^(?:yes[, ]+)?(?:do it|go ahead|approved|(?:add|order|include|get|install) (?:the|that) switch)[.!]*$/.test(answer.reply) &&
+    !answer.tail.split(/\r?\n|(?<=[.!?])\s+/).some(s => /\bswitch(?:es)?\b/i.test(s) &&
+      (orderVeto(s) || veto.test(s) || /\b(?:change|ports?|instead|different)\b/i.test(s)));
 }
 
 // One firm, location-specific instruction can settle a previous suggestion.

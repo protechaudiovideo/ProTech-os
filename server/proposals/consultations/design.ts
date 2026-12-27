@@ -1,8 +1,8 @@
-import { namedRadioOrder, rackBackup, rackBackupOrder } from './design-named-network';
+import { namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './design-named-network';
 import { matchesSpeakerOrder } from './speaker-order';
 import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { packagedQuantity } from './order-units';
-import { edgeFeedFits, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
+import { agreedSwitch, edgeFeedFits, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
 import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
@@ -15,9 +15,9 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { localPowerCamera } from '@shared/network-coverage';
 import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
-import { driveCapacities, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
+import { driveCapacities, mirroredOrder, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
 import { accessPointChoice, countedRadios, exteriorPlacement, outside, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
-import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
+import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
 import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
@@ -30,6 +30,7 @@ import {
   roomLimits,
   lanEvidence,
   managedPower,
+  indoorLocation,
   rackInstruction,
   rackRequest,
   retentionDays,
@@ -394,7 +395,7 @@ function driveOrder(row: Requirement, size: number, sentences: string[], raw: st
 // Keep both tentative until the spoken decision is clear. The ordinary
 // model, price and network checks still apply to each component.
 function networkOffers(input: Requirement[], sentences: string[], raw: string) {
-  const propose = /\b(?:(?:we|i) (?:could|can|would)|i['’]d|we['’]d) (?:install|supply|use|put(?: in)?|add|fit|recommend)\b/i;
+  const propose = /\b(?:(?:we|i) (?:could|can|would)|i['’]d|we['’]d) (?:install|supply|use|put(?: in)?|add|fit|recommend|get|provide)\b/i;
   const offers = new Map<Requirement, string | null>();
   const pair = input.flatMap(row => {
     if (row.state !== 'include' || (row.role !== 'router' && row.role !== 'switch')) return [];
@@ -402,6 +403,10 @@ function networkOffers(input: Requirement[], sentences: string[], raw: string) {
     const proposed = row.cites.map(n => sentences[n-1]).filter(s => s && subject.test(s) && propose.test(s));
     if (!proposed.length) return [];
     if (row.role === 'switch' && row.quantity === 1) {
+      if (proposed.length === 1 && agreedSwitch(row, input, sentences, raw, proposed[0])) {
+        offers.set(row, proposed[0]);
+        return [];
+      }
       const item = switchSubject(row.room, proposed[0], true);
       const last = Math.max(...proposed.map(s => sentences.lastIndexOf(s)));
       const order = item && row.cites.find(n => n > last+1 && sentences[n-1] && switchSubject(row.room, sentences[n-1]) === item);
@@ -680,6 +685,7 @@ export function compileDesign(
   }
   input = grouped;
   const radioRecap = countedRadios(input, sentences);
+  const outdoorSite = (room: string) => outside.test(room) && !indoorLocation(room, sentences);
   const replacements = replacementOrder(input, sentences, transcript);
   const access = approvedAccessExtension(input, sentences, plan.prewire ?? []);
   // The single verified ceiling feed is the AP location, not a second data outlet.
@@ -822,12 +828,12 @@ export function compileDesign(
       return [];
     }
     const radio = r.state === 'include' && accessPointRole(r.role);
-    const outdoor = r.role === 'outdoorAP' || outside.test(r.room);
+    const outdoor = r.role === 'outdoorAP' || (radio && outdoorSite(r.room));
     let choice = radio
-      ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)))
+      ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)), input, sentences, transcript)
       : undefined;
     if (radio && choice === undefined)
-      choice = namedRadioOrder(r, sentences, transcript, citations.some(c => affirmative(c, r.role)));
+      choice = namedRadioOrder(r, sentences, transcript, citations.some(c => affirmative(c, r.role)), input);
     // A statement about coverage is not an order. Require an independent
     // instruction to install at this location plus matching recap totals.
     const installation = radio && radioRecap && r.cites.includes(radioRecap.index + 2)
@@ -915,8 +921,9 @@ export function compileDesign(
     const replacement = entry?.order === raw ? entry.proof : undefined;
     if (replacement) asserted.push(replacement);
     const confirmedSwitch = r.role === 'switch' ? offers.get(raw) : undefined;
+    if (confirmedSwitch) asserted.push(confirmedSwitch);
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
-    const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript) : undefined;
+    const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript,input) : undefined;
     let quote =
       backup ??
       confirmedSwitch ??
@@ -1258,7 +1265,9 @@ export function compileDesign(
         r.state !== 'include' &&
         applies(r, room) &&
         !separateVideoSwitch(r, room) &&
+        !retainedStrip(r, rows, room) &&
         !futureExpansion(r, room) &&
+        !separateCameraPosition(r, rows, room, sentences, transcript) &&
         !separateBackupDrive(r, rows, room, sentences),
     );
   const platform = (roles: Role[], pattern: RegExp) =>
@@ -1839,12 +1848,12 @@ export function compileDesign(
         ask('Resolve the specified speaker and count in ' + room + '.');
       continue;
     }
-    if (role === 'ap' && outside.test(room)) sku = mapping.outdoorAP[0];
+    if (role === 'ap' && outdoorSite(room)) sku = mapping.outdoorAP[0];
     if (role === 'outdoorAP' && !outside.test(text + ' ' + room)) {
       ask('Confirm exterior access point location.');
       continue;
     }
-    if (role === 'ap' && /\bwi[ -]?fi (?:7|seven)\b/i.test(text) && !outside.test(room)) sku = 'AN-530-AP-I';
+    if (role === 'ap' && /\bwi[ -]?fi (?:7|seven)\b/i.test(text) && !outdoorSite(room)) sku = 'AN-530-AP-I';
     // The residential in-ceiling preference can fill a confirmed pair
     // in a distributed music list. It cannot convert a discussion, theater,
     // exposed exterior, existing installation or specialty request.
@@ -1872,7 +1881,7 @@ export function compileDesign(
     }
     if (
       role === 'tiltMount' &&
-      (outside.test(room) ||
+      (outdoorSite(room) ||
         !tiltApplication(
           [text,...installed.filter(p=>same(p.room,room) && p.clientSupplied &&
             /\b(?:TV|display|television)\b/i.test(p.name) && !/\b(?:mount|apple tv|bracket)\b/i.test(p.name))
@@ -1903,7 +1912,7 @@ export function compileDesign(
         sku = match[0].sku;
       }
       if (role === 'ap' || role === 'outdoorAP')
-        sku = role === 'outdoorAP' || outside.test(room) ? 'U7-Outdoor' : 'U7-PRO';
+        sku = role === 'outdoorAP' || outdoorSite(room) ? 'U7-Outdoor' : 'U7-PRO';
     }
     const specialty = role === 'camera' && specialtySku(r.model);
     if (specialty) sku = r.model;
@@ -2154,11 +2163,12 @@ export function compileDesign(
           driveCapacities(s).some(tb => tb !== driveCapacities(disk.quote)[0]))))
     ? kept[0] : undefined;
   const storage = host ?? existingHost;
+  const pair = host && disk && mirroredOrder(host, rows, sentences, transcript);
   if (
     storage &&
     !(host && includesStorage(host)) &&
     !heldElsewhere('drive', storage.room) &&
-    !storageVeto(transcript) &&
+    !storageVeto(transcript, pair?.quote) &&
     !plan.lines.some(
       (l) =>
         (!find('drive') || same(l.room, storage.room)) && separateDrive(l),
@@ -2169,7 +2179,7 @@ export function compileDesign(
     const diskCount = !several ? 1 : host && disk &&
       !plan.lines.some(l => l !== host && (separateDrive(l) || /^UNVR/i.test(l.sku))) &&
       !installed.some(l => separateDrive(l) || /^UNVR/i.test(l.sku)) &&
-      orderedDrives(host, rows, transcript, spokenDrive(disk.text), sentences);
+      (pair?.quantity ?? orderedDrives(host, rows, transcript, spokenDrive(disk.text), sentences));
     const [capacity] = driveCapacities(disk?.model || disk?.text || '');
     const references = sentences.filter(
       (s) =>
@@ -2182,20 +2192,21 @@ export function compileDesign(
     if (
       storage.quantity !== 1 ||
       !diskCount ||
-      /\b(?:raid|redundan\w*|mirror\w*)\b/i.test(recording)
+      (!pair && /\b(?:raid|redundan\w*|mirror\w*)\b/i.test(recording))
     ) {
       ask('Design the requested array or multiple recorders for two months of usable retention.');
     } else {
       const sized = sizeRetention(plan.lines, [...candidates.values()].flat(), {
-        requestedTB: capacity,
+        requestedTB: pair?.size ?? capacity,
         motionPercent: continuous ? 100 : undefined,
         days,
       });
       if (sized.note && !several) calculations.push(sized.note);
       if (sized.issue) ask(sized.issue);
-      if (sized.sku) {
-        add(sized.sku, diskCount, storage.room, 'Surveillance', disk?.quote ?? proofOf(host));
-        if (several) ask('Verify recorder layout and usable storage before ordering.');
+      const sku = sized.sku ?? (!cameras.length && pair?.sku);
+      if (sku) {
+        add(sku, diskCount, storage.room, 'Surveillance', pair?.quote ?? disk?.quote ?? proofOf(host));
+        if (several) ask('Verify recorder layout, usable storage and retention before ordering.');
       }
     }
   }
@@ -2262,11 +2273,9 @@ export function compileDesign(
         .map((n) => sentences[n - 1])
         .filter(
           (s) =>
-            affirmative(s, 'switch') &&
             /\b(?:araknis|AN-\d+-SW-)\b/i.test(s) &&
-            /(?:^|:\s*|\b(?:we|i)(?:'d| would|'ll| will| need to| want to) | and )(?:please )?(?:install|supply|replace|add|put in|use|provide|quote)\b/i.test(
-              s,
-            ) &&
+            ((named && [...offers.values()].includes(s)) || (affirmative(s, 'switch') &&
+              /(?:^|:\s*|\b(?:we|i)(?:'d| would|'ll| will| need to| want to) | and )(?:please )?(?:install|supply|replace|add|put in|use|provide|quote)\b/i.test(s))) &&
             ((named && key(s).includes(named.sku)) ||
               (/\b(?:eight|8)[ -]ports?\b/i.test(s) &&
                 /\b(?:poe|power over ethernet|power (?:to|for) (?:the )?(?:wireless|aps?|access points?))\b/i.test(s))) &&

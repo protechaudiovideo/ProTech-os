@@ -83,7 +83,7 @@ export async function searchEstimateCatalog(db: Db, queries: string[], rulesText
     order by priority limit 10
    ) hit order by hit.priority,r.i`);
   const ids = [...new Set(rows.map((r) => r.id))].filter((id) => !existing.has(id)).slice(0, 120);
-  const verified = await catalog(db, ids, true, true);
+  const verified = await catalog(db, ids, true, 'masked-parts');
   const pricing = await getBusinessRule(db, 'proposalPricing');
   const preferred = preferences(rulesText);
   return ids.flatMap((id) => {

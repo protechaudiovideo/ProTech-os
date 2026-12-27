@@ -2,7 +2,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { cleanTranscript, laborOnlyRoom, suppliedEquipmentOnly, type Requirement } from './design';
 import { installationWork, wiringDemand } from './estimate-labor';
 import { spokenMeasures } from './installation-ownership';
-import { ownerDataMaterials } from './installation-owner-materials';
+import { ownerDataMaterials, suppliedIncidentals } from './installation-owner-materials';
 import { installationStockCut } from './installation-stock-cut';
 import { cableStockAllocation } from './installation-stock-delivery';
 import { stockSource } from './prewire-bundle';
@@ -678,6 +678,9 @@ export function addInstallationMaterials(
   const exception =
     noInstallation ||
     (takeover && !expansion) ||
+    (suppliedIncidentals(transcript) &&
+      !plan.prewire?.some((r) => r.status === 'new' || r.status === 'unknown') &&
+      !wiringDemand(plan, transcript).provisional) ||
     /\b(?:change[ -]order|design[ -](?:fee|only)|service (?:call|visit|only)|repairs?[ -](?:only|visit)|takeover[ -]only|troubleshoot(?:ing)? only|time (?:and|&) materials|no (?:extra )?parts|(?:skip|remove|exclude) (?:the )?(?:extra )?(?:parts|materials) allowance)\b/i.test(
       transcript,
     );

@@ -1,9 +1,10 @@
 // Reserve catalog space for the application, including spoken numbers and
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
-import { spokenMeasures, displayTierComment, separatePackageOrder, orderReply } from './installation-ownership';
+import { conditionalPurchase, spokenMeasures, displayTierComment, separatePackageOrder, orderReply } from './installation-ownership';
 import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
 import { verifiedLocation } from './room-evidence';
+import type { DraftLine } from '@shared/schema/consultations';
 import { withoutDimensions } from './order-units';
 
 const applications: [RegExp, RegExp][] = [
@@ -204,6 +205,72 @@ function revisedOrder(later: string, noun: string, room: string) {
 }
 
 const words = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
+
+// Validate a proposed count, never create an item. Two individual units
+// can be ordered as a pair. "Both rooms" or "power at both ends" by
+// itself says nothing about how many devices the customer will buy.
+export function pairedOrder(
+  product: {name:string; model:string}, room:string, sources:string[], transcript:string[], raw:string, priced:DraftLine[],
+) {
+  // A technician's offer still needs an independent acceptance. Leave
+  // customer-supply statements and conditional language intact.
+  const offer = /^(?:installer|consultant|integrator|technician|protech): (?:we|i) (?:can|could|will|would) (?:supply|provide|order|include) /i;
+  if (!sources.length || sources.some(s => conditionalPurchase.test(s) || orderVeto(s.replace(offer,'')))) return false;
+  const wrongRoom = (text:string) => {
+    const place = /\b(?:in|at|for) the ([a-z][a-z -]*)$/.exec(text);
+    return place && !verifiedLocation(room, text) && !/\b(?:end|rack|wall|ceiling|front|rear|corner|side)s?\b/.test(place[1]);
+  };
+  const tokens = (s:string) => (words(s).match(/[a-z0-9]+/g) ?? []).map(w => w.replace(/s$/, ''));
+  const names = new Set(tokens(product.name + ' ' + product.model));
+  const matches = (phrase:string) => {
+    const terms = tokens(phrase.split(/[,;]|\b(?:in|at|on|by|and|with|for|to|from)\b/)[0])
+      .filter(t => !/^(?:a|the|new|smart|white|black)$/.test(t));
+    return terms.length >= 2 && terms.every(t => names.has(t));
+  };
+  for (const quote of sources) {
+    const s = words(quote);
+    const at = transcript.indexOf(quote);
+    if (at < 0 || at !== transcript.lastIndexOf(quote) || wrongRoom(s)) continue;
+    const reply = sources.find(other => transcript.indexOf(other) > at && /^(?:please do|do both|order both|buy both|yes please|let's do both)(?: now)?$/.test(words(other)));
+    const approved = reply && !selfApproval(raw, quote, reply, true) &&
+      transcript.slice(at+1, transcript.indexOf(reply)).every(line => {
+        if (sources.includes(line)) return !orderVeto(line) &&
+          !/\b(?:order|supply|provide|purchase|include|buy|add|instead|another)\b/.test(words(line));
+        // The last question can be about the quantity itself, without
+        // introducing a new article ("one or both?", "try one first?").
+        const q = words(line);
+        return words(reply).includes('both') && transcript[transcript.indexOf(reply)-1] === line &&
+          q.endsWith('?') && /\b(?:1|both)\b/.test(q) &&
+          !q.replace(/\b(?:do|want|you|we|me|to|that|it|or|try|just|1|both|first|now)\b|[\s,?]/g,'');
+      });
+    const end = approved ? transcript.indexOf(reply) : at;
+    if ((!approved && offer.test(quote)) || immediateVeto(transcript[end+1]) ||
+        orderReply(transcript[end+1]) !== undefined) continue;
+    const pair = /\b(?:a|1) pair of (.+)/.exec(s);
+    if (pair && matches(pair[1]) && (approved ||
+        /^(?:please )?(?:order|include|supply|provide|buy|add|install) (?:a|1) pair of /.test(s))) return true;
+    const both = /\bboth (.+)/.exec(s);
+    if (both && matches(both[1]) && approved && /\bboth\b/.test(words(reply))) return true;
+
+    // One accessory per device can be checked against an existing order
+    // for that device. Never multiply a cable by a length, box or room.
+    const part = /\b(?:bring|order|supply|add|include|provide) 1 (?:of (?:those|these|them) )?for each ([a-z]+)(?: in |$)/.exec(s);
+    if (part && verifiedLocation(room, s)) {
+      const noun = part[1] === 'sub' ? 'subwoofer' : part[1];
+      const parents = priced.filter(p => !p.clientSupplied && p.room === room && tokens(p.name).at(-1) === noun);
+      if (parents.length === 1 && parents[0].quantity === 2 && names.has(noun) &&
+          !/\b(?:pack|case|pair|set|bundle|kit|carton|box)\b/i.test(parents[0].name)) return true;
+    }
+    // Each of two retained devices may need a separate new component.
+    const each = /\b(?:supply|include|order|add|provide|install) 1 (.+) for each$/.exec(s);
+    if (each && matches(each[1]) && sources.some(line => {
+      const target = /\bboth ([a-z]+)s\b/.exec(words(line))?.[1];
+      return target && transcript.indexOf(line) >= 0 && transcript.indexOf(line) < at &&
+        !wrongRoom(words(line)) && names.has(target) && target !== tokens(product.name).at(-1);
+    })) return true;
+  }
+  return false;
+}
 
 // A proposed unit at a location can be confirmed across turns. A second
 // placement counts only with a cited answer about the same named product.

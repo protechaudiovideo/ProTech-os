@@ -367,6 +367,21 @@ describe('location and evidence boundaries', () => {
     ]);
   });
 
+  it('uses stated room conditions for a tilt without assuming every outdoor place name is protected', () => {
+    const order = 'Include one Sanus premium tilt mount in the Garden Room.';
+    const rows = [request('tiltMount', 'Garden Room', [1])];
+    for (const scope of ['The Garden Room is climate controlled.', 'Our Garden Room stays air conditioned year-round.']) {
+      const r = compile(order + ' ' + scope, rows);
+      expect(r.lines('SAN-VDLT17-B1')).toEqual([['Garden Room',1]]);
+      expect(r.plan.openQuestions.join(' ')).toMatch(/VESA/);
+    }
+    for (const scope of ['', 'Is the Garden Room air conditioned?', 'The Garden Room may get air conditioning.',
+      'The Garden Room is not indoors.', 'The Garden Room Annex is climate controlled.',
+      'The Garden Room is air conditioned. Mount it on the outside of the Garden Room.',
+      'The Garden Room is indoors if we put windows in.', 'The Garden Room is air conditioned but open to rain.'])
+      expect(compile(order + ' ' + scope, rows).parts,scope).not.toContain('SAN-VDLT17-B1');
+  });
+
   it('requires an actual tilt choice and size to override a rejected arm', () => {
     const rows = [request('tiltMount', 'Gym', [1, 2, 3])];
     const r = compile(

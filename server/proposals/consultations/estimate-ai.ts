@@ -1,6 +1,6 @@
 import { packageSize, packagedQuantity, sharedPackConflicts, withoutDimensions, type PackRounding } from './order-units';
 import { isDeepStrictEqual } from 'node:util';
-import { catalogPriorities, citedSpeech, decidedSources, linkedSupply, conflictsWithCount, verifiedTotals } from './equipment-selection';
+import { catalogPriorities, citedSpeech, decidedSources, linkedSupply, pairedOrder, conflictsWithCount, verifiedTotals } from './equipment-selection';
 import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
@@ -17,6 +17,7 @@ import {
   speakerPlacementOrder,
   spokenMeasures,
   orderReply,
+  orderWording,
   withdrawnPurchase,
   separateAccessoryRequest,
 } from './installation-ownership';
@@ -25,7 +26,7 @@ import { namesProTurret } from './design-camera-family';
 import { addInstallationLinks, linkSkus } from './installation-links';
 import { normalizePart } from '@shared/proposals/catalogIdentity';
 import { searchEstimateCatalog } from './estimate-search';
-import { compatibleLookup, fulfillsRequest, lookupLocation, orderedTitle, titleCount, purchaseLookup, quotedToOrder, requestKey } from './estimate-requests';
+import { compatibleLookup, fulfillsRequest, lookupLocation, orderedTitle, titleCount, titleOrder, purchaseLookup, quotedToOrder, requestKey } from './estimate-requests';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
 // This function cannot create a customer, save a quote, contact a vendor or place an order.
 import { z } from 'zod';
@@ -41,7 +42,7 @@ import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { driveCapacities } from './retention';
-import { catalog, catalogUpc, catalogLabel, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
+import { catalog, publicPartCode, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
 import type { selectStandards } from './standards-library';
 import { completeRoutes, prewireRoutes, providerPrewireRoutes, verifyPrewire } from './prewire-extraction';
 import { bulkWire } from './prewire';
@@ -205,7 +206,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   ]
     .filter(Boolean)
     .map((x) => '%' + x.slice(0, 64).replace(/[\\%_]/g, (c) => '\\' + c) + '%');
-  const rows = await catalog(db, [...new Set(search)], false, true);
+  const rows = await catalog(db, [...new Set(search)], false, 'masked-parts');
   const pricing = await getBusinessRule(db, 'proposalPricing');
   const phrase = (value:string) => value.toLowerCase().replace(/[^a-z0-9+]+/g,' ').trim();
   const labels = transcript.map(s => ' ' + phrase(s) + ' ').join('\n');
@@ -529,7 +530,7 @@ function specialtyInput(transcript: string[], previous: EstimatePass, feedback: 
       selected.add(i + 1);
   });
   const sentences = transcript.flatMap((s, i) => selected.has(i + 1) ? ['[' + (i + 1) + '] ' + s] : []);
-  return { sentences, requests, existing: feedback.existing.map(p => catalogUpc(p.sku) ? { ...p, sku: '' } : p) };
+  return { sentences, requests, existing: feedback.existing };
 }
 
 // A job can have several room summaries long before the final goodbye.
@@ -649,9 +650,9 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
   const recorderSummary = !recap && !focus && opts.recorderSummary ? recorderChecklist(opts.recorderSummary, transcript) : [];
   // Keep arbitrary unit labels and internal pricing out of provider data.
   const offered = products.map(({preferredFor,model,unit,...p}) => ({
-    ...p, sku:catalogUpc(p.sku) ? '' : catalogLabel(p.sku),
+    id:p.id, name:p.name, manufacturer:p.manufacturer, category:p.category, sku:publicPartCode(p.sku),
     ...(unit && { unitsPerSale: packageSize({ name:p.name, unit }) }),
-    ...(model !== p.name && (model !== p.sku || catalogUpc(p.sku)) ? { model:catalogLabel(model) } : {}),
+    ...(model !== p.name && model !== p.sku && publicPartCode(model) ? { model:publicPartCode(model) } : {}),
     ...(preferredFor.length ? { preferredFor } : {}),
   }));
   const keep = (items: VerifiedReading['items']): VerifiedReading => ({
@@ -754,8 +755,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
       ...(recorderSummary.length ? { recorderSummary } : {}),
       products: offered,
       ...(revisit.length ? { reviewRanges:revisit } : {}),
-      feedback: feedback && { ...feedback, existing: feedback.existing.map(p =>
-        /\d{9}/.test(p.sku) ? { ...p, sku: '' } : p) },
+      feedback,
     }),
     text: { format: { type: 'json_schema', name: 'protech_estimate', strict: true, schema } },
   });
@@ -874,7 +874,40 @@ function orderText(s: string) {
   return order && sourcingEvidence(order) && !/\?|\b(?:if|unless|or|except|own|my|our)\b/i.test(order) ? order : '';
 }
 
-function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string) {
+// A number alone is not a model. Check an abbreviated repeat order
+// against an earlier verified sale with the full designation in speech.
+function repeatedModel(
+  product: ReturnType<typeof identity>, room: string, quote: string, transcript: string[],
+  priced: DraftLine[], evidence: EstimateEvidence[],
+) {
+  const more = /^(?:[\w '-]{1,32}:\s*)?(?:one more|another|one additional) (?:new )?(?:([a-z]+) )?([a-z]*\d{3,}[a-z]?)(?: by itself)? (?:in|for|at) (?:the )?([\w -]+?)(?: for [a-z]+)?[.!]?$/i.exec(quote);
+  if (!more || normalizePart(more[3]) !== normalizePart(room) || !sourcingEvidence(quote) ||
+      !compatibleLookup({query:product.name,evidence:quote}, product)) return false;
+  if (/\b(?:except|without|maybe|later|option|instead|up to|trial|testing|return|comparison|display only)\b/i.test(quote)) return false;
+  const code = more[2].toLowerCase();
+  const index = transcript.indexOf(quote);
+  if (index < 1 || index !== transcript.lastIndexOf(quote)) return false;
+  const families = priced.filter(l => normalizePart(l.name).split(' ').includes(code));
+  if (!families.length || families.some(l => l.clientSupplied || l.productId !== product.id || normalizePart(l.room) === normalizePart(room))) return false;
+  return families.some(l => {
+    const full = evidence.find(e => e.lineKey === l.key)?.quote;
+    if (!full || transcript.indexOf(full) < 0 || transcript.indexOf(full) >= index) return false;
+    const label = normalizePart(l.name).split(' ');
+    const series = label[label.indexOf(code)-1];
+    const reference = normalizePart(full).replace(/[,.;!?]/g,' ').split(' ');
+    const id = reference.findIndex((t,i) => (t === code || t === code+'s') && reference[i-1] === series);
+    return series && id > 0 && (!more[1] || reference[id-2] === more[1].toLowerCase());
+  });
+}
+
+// The transcript can correct a wrong default of one. Only an explicit,
+// single-item order can do that. All other pricing checks still apply.
+function soldIndividually(product: { name: string; unit: string }) {
+  return /^(ea|each)$/i.test(product.unit) && packageSize(product) === undefined &&
+    !/\b(?:pack|case|pair|set|bundle|kit|carton|box)\b/i.test(product.name);
+}
+
+function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], priced: DraftLine[], evidence: EstimateEvidence[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string) {
   const verified = item.citations.map(orderText).filter(
     (quote) =>
       quote.length >= 4 &&
@@ -903,7 +936,9 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   );
   // A category fragment (such as “equip” in “Equipment”) cannot identify a product.
   const productWords = [product.name, product.sku, product.model].join(' ').toLowerCase();
-  const matches = named || sameFamily || [...words].some((w) => w.length > 3 && productWords.includes(w.replace(/s$/, '')));
+  const repeat = item.basis === 'requested' && item.quantity === 1 && verified.length === 1 &&
+    transcript && repeatedModel(product, item.room, verified[0], transcript, priced, evidence);
+  const matches = repeat || named || sameFamily || [...words].some((w) => w.length > 3 && productWords.includes(w.replace(/s$/, '')));
   // Accessories may cite their parent device. For a direct request require an actual
   // product anchor, so a line cannot be justified just by citing an unrelated room.
   {
@@ -939,13 +974,30 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     const first = titleCount({ query:product.name, evidence:s, room:item.room });
     const quote = s + ' ' + next;
     if (revision || !first || !n || n > 100 || !raw.includes(quote) ||
-        index !== transcript.lastIndexOf(s) || !sourcingEvidence(s) || restricted.test(next) ||
+        index !== transcript.lastIndexOf(s) || !sourcingEvidence(orderWording(product,s)) || restricted.test(next) ||
         /^(?:\[[\d:.]+\]\s*)?[\w .'-]{1,32}:/.test(next) ||
         (first !== item.quantity && n !== item.quantity) || full.some(q => q !== s && q !== next) ||
-        !/^(ea|each)$/i.test(product.unit) || packageSize(product) !== undefined ||
-        /\b(?:pack|case|pair|set|bundle|kit|carton|box)\b/i.test(product.name) ||
+        !soldIndividually(product) ||
         orderReply(transcript[index+2]) !== undefined || /^(?:installer|protech|consultant|tech(?:nician)?):/i.test(s)) return null;
     revision = {quantity:n,quote};
+  }
+  // A full catalog title names the sale unit, including a complete kit.
+  // Its contents are checked separately by packagedQuantity below.
+  if (transcript && item.basis === 'requested' && full.length === 1 && verified.length === 1 &&
+      full[0] === verified[0] && sourcingEvidence(orderWording(product,full[0]))) {
+    const query = product.name;
+    const order = titleOrder({query, evidence:full[0]});
+    if (order?.explicit && order.room === normalizePart(item.room)) {
+      // A repeated order in a different room is independent. Competing
+      // counts in this room need confirmation even if only one was cited.
+      const name = normalizePart(query);
+      if (transcript.some(s => {
+        if (s === full[0] || !normalizePart(s).includes(name)) return false;
+        const other = titleOrder({query, evidence:s});
+        return other?.explicit && other.room === order.room && other.quantity !== order.quantity;
+      })) return null;
+      if (!revision) item = { ...item, quantity: order.quantity };
+    }
   }
   const pack = packagedQuantity(product, item.quantity, full.length ? full : verified,
     byQuote && { room: item.room, byQuote, transcript, raw });
@@ -956,6 +1008,8 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   if (!supply && !matches && (specialtyOnly || item.basis === 'requested' || !item.reason)) return null;
   if (!supply && !pack && !revision && item.basis !== 'dependency' && conflictsWithCount(product, item, full, raw)) return null;
   const count = !!revision || !!supply || pack !== undefined || amounts.includes(String(item.quantity)) ||
+    (item.quantity === 2 && item.basis === 'requested' && transcript && raw && soldIndividually(product) &&
+      verified.length === item.citations.length && pairedOrder(product, item.room, full, transcript, raw, priced)) ||
     (item.quantity === 2 && /\bone\b[^.!?]{0,70}\band (?:then )?(?:the )?(?:other|another|one)\b/i.test(text));
   // A single unit can follow from a named installation. Inferred quantities have to be
   // explained and surfaced separately. A model cannot present them as an explicit request.
@@ -1058,7 +1112,8 @@ function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searc
     let evidence = excerpt && excerpt.length <= 400 && !restricted.test(excerpt) ? excerpt : null;
     const sentences = !evidence || evidence.length < 4 ? []
       : index === undefined ? transcript.filter(s => s.includes(excerpt!)) : [evidence];
-    if (sentences.some(s => !sourcingEvidence(s))) {
+    if (sentences.some(s => !sourcingEvidence(s) &&
+        !(titleOrder({query,evidence:s}) && sourcingEvidence(orderWording({name:query},s))))) {
       if (sentences.length !== 1 || quantity !== 1 || !room) continue;
       const source = confirmedModelLookup(transcript, sentences[0], query, room);
       if (!source) continue;
@@ -1068,8 +1123,13 @@ function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searc
     if (evidence && sentences.length) {
       item.evidence = evidence;
       if (quotedToOrder(item)) item.status = 'needs_price';
-      if (room && !restricted.test(room) && transcript.some(s => lookupLocation(room, s))) item.room = room;
-      if (quantity) {
+      // A complete order binds the product, destination and count together.
+      // A line sold elsewhere must not retire a request from this sentence.
+      const order = index !== undefined && evidence === transcript[index] ? titleOrder(item) : undefined;
+      if (room && !restricted.test(room) && (order ? order.room === normalizePart(room) :
+          transcript.some(s => lookupLocation(room, s)))) item.room = room;
+      if (order?.explicit) item.quantity = order.quantity;
+      else if (quantity) {
         const words = evidence.toLowerCase().split(/[^a-z0-9]+/);
         const next = sentences.length === 1 ? transcript[(index ?? transcript.indexOf(sentences[0])) + 1] : undefined;
         if (quantity === 1 || quantity === followupQuantity(evidence, next) || words.includes(String(quantity)) || words.includes(smallNumbers[quantity]) ||
@@ -1111,7 +1171,7 @@ export async function estimateAI(
           specialtyOnly: correction.specialtyOnly,
           outstanding: (prior.plan.pendingProducts ?? []).filter(p => !quotedToOrder(p) && !restricted.test(p.query) && !restricted.test(p.room ?? ''))
             .slice(0, 32).map(({ query, room, quantity }) => ({ query, room, quantity })),
-          existing: prior.plan.lines.map(({ sku, name, room, quantity }) => ({ sku:catalogLabel(sku), name, room, quantity })),
+          existing: prior.plan.lines.map(({ sku, name, room, quantity }) => ({ sku:publicPartCode(sku), name, room, quantity })),
           engineering: correction.feedback
             .filter((t) => !restricted.test(t))
             .map((t) => t.slice(0, 400))
@@ -1173,7 +1233,7 @@ async function verifyEstimate(
     const stock = await searchEstimateCatalog(opts.db, named.map(r => r.query), opts.rulesText, new Set());
     for (const r of named) {
       const [p, other] = stock.filter(p => normalizePart(p.name) === normalizePart(r.query));
-      if (!p || other || !r.room || !r.quantity || !r.evidence || !sourcingEvidence(r.evidence)) continue;
+      if (!p || other || !r.room || !r.quantity || !r.evidence || !sourcingEvidence(orderWording(p,r.evidence))) continue;
       const index = transcript.indexOf(r.evidence);
       if (index < 0 || lookups.some(other => other !== r && normalizePart(other.query) === normalizePart(r.query) &&
           normalizePart(other.room) === normalizePart(r.room))) continue;
@@ -1235,7 +1295,7 @@ async function verifyEstimate(
   });
   const orders = opts.standards ? verifiedTotals(uniqueOrders, proposed, transcript, sourcingEvidence) : uniqueOrders;
   const ids = [...new Set([...orders, ...installations].map(i => i.productId).filter(id => proposed.has(id)))];
-  const current = await catalog(opts.db, ids, true, true);
+  const current = await catalog(opts.db, ids, true, 'masked-parts');
   const pricing = await getBusinessRule(opts.db, 'proposalPricing');
   // A subsequent pass only adds lines. It cannot invalidate an earlier
   // omission, change the evidence of surviving lines or clear safety holds.
@@ -1340,7 +1400,7 @@ async function verifyEstimate(
     const clauses = p ? decidedSources(p, contexts.map(scope), transcript, optionalWork) : [];
     const sources = p && i.basis === 'requested' && i.quantity === 1
       ? separateDisplayPurchase(p, i.room, clauses, opts.transcript) : clauses;
-    const checked = p && evidenceFor(i, p, sources, correction?.specialtyOnly, roomsByProduct.get(i.productId), transcript, opts.transcript);
+    const checked = p && evidenceFor(i, p, sources, plan.lines, evidence, correction?.specialtyOnly, roomsByProduct.get(i.productId), transcript, opts.transcript);
     const proof = checked === 'package quantity' ? null : checked;
     if (proof) i.quantity = proof.quantity;
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
@@ -1510,7 +1570,16 @@ async function verifyEstimate(
       )
         return true;
       if (l.sku.length >= 4 && transcript.some((t) => compact(t).includes(compact(l.sku)))) return true;
-      plan.openQuestions.push('Design review · Confirm nonstandard bulk data cable. No brand was requested.');
+      // A customer can name the exact cable without reading out the
+      // vendor code. Its route and installation are still independent.
+      const order = evidence.find(e => e.lineKey === l.key)?.quote;
+      if (order && transcript.some((s,index) => {
+        if (order !== s && order !== s + ' ' + transcript[index + 1]) return false;
+        const amount = titleCount({query:l.name,room:l.room,evidence:s});
+        return !!amount && sourcingEvidence(s) &&
+          (order === s ? amount : orderReply(transcript[index + 1])) === l.quantity;
+      })) return true;
+      plan.openQuestions.push('Design review · Confirm the requested bulk data cable before pricing.');
       plan.finished = false;
       return false;
     });

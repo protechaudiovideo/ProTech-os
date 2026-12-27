@@ -85,6 +85,20 @@ export function catalogUpc(sku: string) {
     [...sku].reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
 }
 
+// Use manufacturer and public name for verified stock whose dedicated
+// part field contains a long vendor number. Never send that field to a
+// model. This also covers punctuated numbers. A code with free text or
+// another privacy flag still disqualifies the entire product.
+const longNumber = /(?:\d[ ().+-]*){9}/;
+function privatePart(value:string) {
+  return catalogUpc(value) || (/^[a-z0-9-]+$/i.test(value) && longNumber.test(value) &&
+    !sensitive.test(value.replace(/\d/g, 'x')));
+}
+
+export function publicPartCode(code:string) {
+  return longNumber.test(code) ? '' : catalogLabel(code);
+}
+
 // "Internal" in this hardware term describes a disk form factor. Send
 // only the shorter label. Never apply this to speech, notes or descriptions.
 export const catalogLabel = (value: string) => value.replace(/\binternal hard drive\b/ig, 'hard drive');
@@ -96,7 +110,7 @@ function specText(value: string) {
 }
 
 // Only the reviewed Proposals catalog is eligible. Linked core products must also be active.
-export async function catalog(db: Db, terms: string[], selected = false, estimating = false, exactSku = false) {
+export async function catalog(db: Db, terms: string[], selected = false, estimating: boolean | 'masked-parts' = false, exactSku = false) {
   if (!terms.length) return new Map<string, Row>();
   const values = sql.join(terms.map(t => sql`${t}`), sql`, `);
   const match = exactSku ? sql`lower(trim(p.sku)) in (${values})` : selected ? sql`p.id in (${values})` : sql`p.search_text like any(array[${values}])`;
@@ -114,6 +128,11 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
     !Object.entries(identity(p)).some(([field, value]) => {
       if (!estimating) return sensitive.test(value);
+      // Only the estimator that projects publicPartCode on every pass
+      // can use a verified name without transmitting its vendor code.
+      // Raw searches and exact-SKU engineering lookups stay unchanged.
+      if (estimating === 'masked-parts' && !exactSku && (field === 'sku' || field === 'model') &&
+          privatePart(value) && /[a-z]/i.test(p.name) && p.manufacturer.trim()) return false;
       if (field === 'sku' && catalogUpc(value) && /[a-z]/i.test(p.model) && p.manufacturer.trim()) return false;
       // Numeric merchant alias for USW-Pro-XG-24. Allow it only in the local exact-SKU
       // calculation. Search results and all other identity fields retain the privacy filter.
