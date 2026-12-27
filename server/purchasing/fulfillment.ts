@@ -540,7 +540,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
     ),
     suppliers(db, ids),
     stockCandidates(db, rules, projectId),
-    latestProductChecks(db, ids),
+    latestProductChecks(db, ids, true),
     ids.length
       ? db
           .select({
@@ -573,7 +573,7 @@ export async function warehouseBoard(db: Db, p: Principal, projectId?: string): 
     const check = held.has(m.itemId) ? productCheckHold : null;
     const hold = check ?? materialBasis(m, review).hold;
     board.items.push({
-      ...checkFields(job, m, latest.get(m.itemId)),
+      ...checkFields(job, m, latest.get(m.itemId), assigned),
       inventoryOnly: candidates.get(m.itemId)?.inventoryOnly,
       countedElsewhere: plan?.countedElsewhere || undefined,
       stockCheck: plan?.check,

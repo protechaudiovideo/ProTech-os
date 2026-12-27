@@ -120,7 +120,7 @@ A reassigned job cannot use another customer's signed agreement, deposit, cleara
 | PUR-050 | MCP `purchasing_orders_ready` returns currently valid, unclaimed approvals only. Expired or uncertain attempts must be reconciled. | D-37 | `tools.ts` | S "lists, claims…" |
 | PUR-051 | MCP `purchasing_order_claim` serializes a single attempt. Check the complete vendor cart using `purchasing_order_check_checkout` immediately before any authorized submission. | Two bots never place an order twice | `claimOrder` | S |
 | PUR-052 | MCP `purchasing_order_report_placed` (write). It requires the vendor order number, total, ship method, the cart lines as placed, and proof (text, link, or a base64 attachment saved as a private file). The app compares it with the approved order and flags extra or missing lines, quantities, substitutions, a ship method that is not courier on a courier order, expedited shipping that was not approved, a line price, or a total more than the tolerance (3%) over the approved total. Differences notify Ben. | §5.4 step 5 | `reportPlaced`, `compareReport` | S "flags extra lines…" |
-| PUR-053 | MCP `purchasing_order_report_failed` distinguishes a confirmed pre-submission failure from an uncertain vendor result. Uncertain claims require reconciliation before retry. | 5-minute failure rule | `reportFailed`, `retryOrder` | S |
+| PUR-053 | MCP `purchasing_order_report_failed` requires `confirmedNotSubmitted: true` for a retryable pre-submission failure. An ambiguous, expired or already held attempt requires owner reconciliation. | 5-minute failure rule | `reportFailed`, `retryOrder` | S |
 | PUR-054 | MCP `purchasing_order_report_changed` (write). Before placing, the order goes back to Ben. After placing (a backorder notice, a price change), the difference is flagged on the order. | | `reportChanged` | S |
 | PUR-055 | MCP `purchasing_order_get` (read) and `purchasing_order_add_tracking` (write) | | `tools.ts` | S |
 | PUR-056 | Token scopes: tools need `purchasing:read` / `purchasing:write` and a user with Purchasing view / edit. A technician's token gets none. Approving needs a signed-in admin, so a bot can't approve even with an admin token. | §4.7 | `platform/mcp.ts`, `assertApprover` | S "bot token scopes…" |
@@ -176,12 +176,12 @@ Paste this into GrokBot's instructions. GrokBot's ProTech OS bot token must have
 >    - `vendorOrderNumber`;
 >    - `total` (dollars charged);
 >    - `shipMethod`;
->    - `lines`: the cart exactly as placed: `name`, `partNumber`, `quantity`, `unitPrice` in dollars, and `substituteFor` if an item replaced another;
+>    - `lines` with each original `lineId`, the actual supplier `name`, `partNumber`, `quantity`, `unitPrice` in dollars and `substituteFor` when applicable. Leave the ID off for genuine extras. Never infer a room from two similar names.
 >    - proof: at least one of `confirmationText` (paste the confirmation), `confirmationUrl`, or `attachmentBase64` + `attachmentName` + `attachmentType` (PDF/PNG/JPEG/text, under 3 MB);
 >    - `tracking: [{ number, carrier }]` if you already have it.
 >
 >    ProTech OS answers with `differences`. Anything listed there was flagged for Ben; don't try to fix it yourself.
-> 6. Report a confirmed failure before submission with **`purchasing_order_report_failed`**. If the result is uncertain, set `uncertain` to true. Preserve the attempt, check the original vendor result and never retry a possible purchase.
+> 6. For **`purchasing_order_report_failed`**, give the reason. Set `confirmedNotSubmitted: true` only after verifying that the attempt stopped before the order went to the vendor. For example, a login challenge blocked access to checkout. If a receipt is missing, submission may have occurred or the page timed out, set `uncertain: true` and stop. The order stays claimed for reconciliation by the signed-in owner. A missing confirmation flag or `uncertain: false` alone also holds the order. Never retry a possible purchase. Check for a verified existing receipt or evidence that the vendor received no order.
 > 7. Later tracking numbers: **`purchasing_order_add_tracking`**. Never process ProTrack packages and never mark anything Staged or Installed; a person does that.
 >
 > **What gets flagged for Ben:** extra lines, missing lines, quantity differences, substitutions, a ship method that isn't courier on a courier order, expedited shipping that wasn't approved, a unit price increase or a total over the configured post-placement tolerance, a vendor email whose order number or total disagrees with your report, and any change you report.

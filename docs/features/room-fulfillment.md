@@ -23,6 +23,12 @@ Open the project in **Receiving and staging** and choose **Flag discrepancy** on
 3. Once the product matches, a signed-in project manager or administrator can **Verify match** with the confirmed value and a verification reference. If a recorded selection differs, the check stays open. If the line or customer has changed, review it again. Previous selection details are hidden on a reassigned line. Only the signed-in owner can **Dismiss error**, with a reason.
 4. Recheck purchasing and the affected visit. A match never approves a substitution, authorizes a purchase, changes a client selection, replaces receipt or commissioning evidence, or sends a message.
 
+For an existing purchase, open **Record vendor receipt**. Compare **Approved** with **Actual model**. Correct a substitution on the original line. Add a line for an additional item. Reopen the receipt if the order changed. Saving a receipt records what the supplier confirmed and does not submit an order.
+
+When a supplier reports a different model on a linked, accepted item, look for the separate check in **Receiving and staging**. Acknowledging a price or receipt difference leaves that check open. If the receipt is ambiguous or the order predates the link, use **Flag discrepancy** on the item after checking the label.
+
+For a wrong carton already in custody, record the return or damage and receive the replacement against the same requirement and order line. Check all affected units before **Verify match**. A new label typed into a form cannot return an original unit. If the original report was mistaken, the owner can document the evidence and dismiss the error.
+
 ## Purchase review
 
 All job purchases require an active accepted project and cleared deposit. A calendar hold, promised payment or PM handoff cannot clear the payment gate. Current unpaid or reversed acceptance installments take precedence over older confirmations. **Review early purchase** lets a signed-in owner review the exact selected requests and record evidence. Changing the approved items, quantities, prices or payment record requires fresh review. The exception leaves field work and the deposit status unchanged.

@@ -186,9 +186,14 @@ test('drilling into a nested folder keeps its breadcrumb and Back usable after s
   }
   await expect(path).toContainText(warehouse.name);
   await expect(path).toHaveAccessibleName([warehouse.name, racks.name, parts.name].join(' › '));
-  await press(path.getByRole('button', { name: 'Parent folders' }));
+  const parents = path.getByRole('button', { name: 'Parent folders' });
+  await press(parents);
   await expect(page.getByRole('menuitem', { name: racks.name })).toBeVisible();
   await page.keyboard.press('Escape');
+  // Escape starts the menu's exit. Its deferred focus return can scroll the
+  // page back to the breadcrumb if we expand and scroll before it finishes.
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(parents).toBeFocused();
   await press(page.getByTestId('button-group-mount-supplies'));
   await checkPinned(page, path, 'parts18');
   const back = page.getByRole('button', { name: 'Go back', exact: true });

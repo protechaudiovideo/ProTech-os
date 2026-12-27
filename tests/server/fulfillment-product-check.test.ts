@@ -110,6 +110,81 @@ it('shows one dated check for an imported ordered line without a PO or room and 
   expect((await computeReadiness(db, jobId)).lines[0]).toMatchObject({ hold: null, inTransit: 1, ready: false });
 });
 
+it('keeps a conflicting carton on hold until a linked replacement is received and reviewed from a fresh view', async () => {
+  const { user, projectId, line, board, plan, record } = await fixture();
+  const pm = await createUser({ role: 'project_manager', email: 'manager@example.test' });
+  const manager = await loggedIn(pm.email);
+  const itemId = await line('Patio', { modelPartSku: 'SP60B', qtyOrdered: 1 });
+  const requirementId = await plan(itemId, 'Patio');
+  const current = async () => (await board(manager)).items[0]!;
+  const receive = async (replacesId?: string) => (await record({
+    action: replacesId ? 'pickup' : 'receive', requirementId, revision: (await current()).rooms[0]!.revision,
+    serial: replacesId ? 'NEW' : 'OLD', quantity: 1, holder: 'Warehouse', proof, keepBox: true, replacesId,
+  })).custodyId as string;
+  const step = async (custodyId: string, action: string, fields: object = {}, status = 200) => {
+    const lot = (await current()).rooms[0]!.lots.find(l => l.id === custodyId)!;
+    return record({ action, custodyId, revision: lot.revision, proof, ...fields }, status);
+  };
+  const original = await receive();
+  const checkId = randomUUID();
+  const endpoint = path + '/check';
+  await user.post(endpoint).send({
+    action: 'flag', eventId: checkId, itemId, projectId, version: (await current()).checkVersion,
+    kind: 'finish', expected: 'SP60W', observed: 'SP60B', proof, dueOn,
+  }).expect(200);
+  const review = async () => ({
+    action: 'verify', checkId, eventId: randomUUID(), itemId, projectId, version: (await current()).checkVersion,
+    confirmed: 'SP60W', proof: 'Verified replacement label',
+  });
+  const before = await review();
+  await manager.post(endpoint).send(before).expect(409);
+  await step(original, 'return');
+  await manager.post(endpoint).send(await review()).expect(409);
+  const replacement = await receive(original);
+  await manager.post(endpoint).send(await review()).expect(409);
+  await step(replacement, 'checkin', { holder: 'Warehouse' });
+  await step(replacement, 'inspect', { keepBox: true }, 409);
+  const after = await review();
+  expect(after.version).not.toBe(before.version);
+  expect((await manager.post(endpoint).send(before).expect(409)).body.code).toBe('stale');
+  await manager.post(endpoint).send(after).expect(200);
+  await step(replacement, 'inspect', { keepBox: true });
+  expect((await current()).rooms[0]!.lots).toMatchObject([
+    { state: 'returned', serial: 'OLD', creditPending: true },
+    { state: 'usable', serial: 'NEW', replacesId: original },
+  ]);
+  expect((await current()).productCheck).toMatchObject({
+    observed: 'SP60B', expected: 'SP60W', confirmed: 'SP60W', resolution: 'verify',
+  });
+});
+
+it('does not clear a returned pair on evidence of only one linked replacement', async () => {
+  const { user, projectId, line, board, plan, record, flag } = await fixture();
+  const itemId = await line('Patio', { qtyRequired: 2, qtyOrdered: 2 });
+  const requirementId = await plan(itemId, 'Patio', 2);
+  const current = async () => (await board()).items[0]!;
+  const receive = async (quantity: number, replacesId?: string) => (await record({
+    action: 'receive', requirementId, revision: (await current()).rooms[0]!.revision,
+    quantity, holder: 'Warehouse', proof, keepBox: true, replacesId,
+  })).custodyId as string;
+  const original = await receive(2);
+  await flag(itemId);
+  const verify = async (status: number) => {
+    const now = await current();
+    await user.post(path + '/check').send({
+      action: 'verify', checkId: now.productCheck!.id, eventId: randomUUID(), itemId, projectId,
+      version: now.checkVersion, confirmed: 'SP60W', proof: 'Reviewed replacement cartons',
+    }).expect(status);
+  };
+  await record({
+    action: 'return', custodyId: original, revision: (await current()).rooms[0]!.lots[0]!.revision, proof,
+  });
+  await receive(1, original);
+  await verify(409);
+  await receive(1, original);
+  await verify(200);
+});
+
 it('keeps the held line out of shelf previews and pulls without suppressing the same product in another room', async () => {
   const { line, flag, board, jobId } = await fixture();
   const held = await line('Patio', { group: 'A' });

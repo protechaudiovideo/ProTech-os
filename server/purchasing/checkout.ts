@@ -295,9 +295,10 @@ export function checkoutRoutes(db: Db) {
   // @mcp skip Only a signed-in owner may attest to a vendor receipt on an uncertain checkout.
   r.post('/review/orders/:id/receipt', edit, requireAdmin, async (req, res) => {
     const orderId = uuid.parse(req.params.id);
-    const { confirmedPurchased, ...report } = parseBody(
+    const { confirmedPurchased, expectedUpdatedAt, ...report } = parseBody(
       z.strictObject({
         confirmedPurchased: z.literal(true),
+        expectedUpdatedAt: z.iso.datetime().optional(),
         vendorOrderNumber: safe(150),
         confirmationText: safe(500),
         shipMethod: safe(120),
@@ -305,6 +306,7 @@ export function checkoutRoutes(db: Db) {
         lines: z
           .array(
             z.strictObject({
+              lineId: uuid.optional(),
               name: z.string().trim().min(1).max(300),
               partNumber: z.string().trim().max(180).nullable(),
               quantity: z.number().int().min(1).max(10000),
@@ -317,7 +319,7 @@ export function checkoutRoutes(db: Db) {
       req,
     );
     const recorded = await db.transaction(async (tx) => {
-      const result = await recordExistingReceipt(tx, orderId, currentPrincipal(req), report);
+      const result = await recordExistingReceipt(tx, orderId, currentPrincipal(req), report, expectedUpdatedAt);
       await addEvent(
         tx,
         orderId,

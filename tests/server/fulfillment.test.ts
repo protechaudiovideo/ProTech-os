@@ -838,9 +838,11 @@ it('keeps a linked technician price out of another vendor’s unexpected cost re
 it('keeps free-form supplier failures in the protected order, outside staff notifications', async () => {
   const p = await job();
   const o = await prepare(p);
-  const reason = 'Supplier wholesale confirmation at https://example.invalid/quoted';
+  const reason = 'Supplier login blocked checkout at https://example.invalid/quoted';
   await claimOrder(db, o.id, claimant);
-  await reportFailed(db, o.id, claimant, reason);
+  await reportFailed(db, o.id, claimant, reason, false, true);
+  const [event] = await db.select().from(purchaseOrderEvents).where(eq(purchaseOrderEvents.kind, 'failed'));
+  expect(event?.data).toMatchObject({ confirmedNotSubmitted: true });
   const detail = '/api/purchasing/orders/' + o.id;
   expect((await owner.get(detail).expect(200)).body.failureReason).toBe(reason);
   expect((await pm.get(detail).expect(200)).text).not.toContain(reason);

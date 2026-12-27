@@ -71,7 +71,7 @@ const routes = {
   purchasing: {
     references: [123, 134, 139, 89, 93, 94, 100, 149, 152, 163, 168],
     sections: ['purchaseApproval', 'orderTiming', 'shipTo', 'vendorRouting', 'cardSplit'],
-    verify: 'Check accepted scope, deposit or exception, reserved stock, exact item and supplier, cart total and approval. Verify any earlier attempt before retrying.',
+    verify: 'Check accepted scope, deposit or exception, reserved stock, exact item and supplier, cart total and approval. Check supplier history for any earlier attempt. A missing receipt needs review. Use confirmedNotSubmitted only after verifying that checkout stopped before submission. Return each approved lineId with the actual supplier model. A different model needs a separate warehouse check.',
   },
   proposal_draft: {
     references: [65, 66, 67, 71, 72, 73, 119, 121, 130, 160, 175, 176, 177],

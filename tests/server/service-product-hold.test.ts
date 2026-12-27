@@ -54,11 +54,17 @@ async function fixture() {
       action: 'flag', itemId, projectId, eventId: checkId, version: await version(), kind: 'finish',
       expected: 'White', observed: 'Black', proof: 'Private packing list', dueOn: today,
     }).expect(200);
-    return async () => {
+    return async (originalLabelCorrection?: string) => {
       await staff.post(staging + '/check').send({
         action: 'verify', itemId, projectId, checkId, eventId: randomUUID(), version: await version(),
         confirmed: 'White', proof: 'Verified label on the actual speaker',
-      }).expect(200);
+      }).expect(originalLabelCorrection ? 409 : 200);
+      if (originalLabelCorrection) {
+        await staff.post(staging + '/check').send({
+          action: 'dismiss', itemId, projectId, checkId, eventId: randomUUID(), version: await version(),
+          proof: originalLabelCorrection,
+        }).expect(200);
+      }
     };
   };
   const guide = '/api/service/guides/' + jobId;
@@ -203,7 +209,7 @@ it('retains installed custody evidence and leaves an identical unit at another p
   const otherGuide = (await f.staff.get('/api/service/guides/' + job!.id).expect(200)).body;
   expect(otherGuide.remaining).not.toContain(productCheckHold);
   expect(otherGuide.guide.equipment).toMatchObject([{ name: 'Ceiling speaker' }]);
-  await verify();
+  await verify('Owner confirmed the original PHYSICAL-1 label was white. The packing list was misread.');
   expect((await f.status()).guide.equipment).toHaveLength(2);
   expect((await db.select().from(siteEquipment).where(eq(siteEquipment.id, installed!.id)))[0]).toEqual(installed);
 });

@@ -68,7 +68,7 @@ registerTool({
   strictInput: true,
   permitted: warehouseEdit,
   description:
-    'Flag an unresolved model, fit or finish for PM follow-up on one accepted materials line. A hold pauses linked orders and staging. From inventory_staging pass the exact projectId, itemId and checkVersion as version, a due date and a short non-sensitive reference as proof. Include only known product values. No messages, credentials, prices or private details. Use a new eventId and reuse it only on an identical retry. Only signed-in staff can verify a match. Never approves a substitution, changes an order or records delivery.',
+    'Flag an unresolved model, fit or finish on one accepted materials line. Holds pause linked orders and staging. From inventory_staging pass the exact projectId, itemId and current checkVersion as version, due date and short proof. Include only known product values. No messages, credentials, prices or private details. Reuse an eventId only for identical retries. Reread after any custody change. A conflicting carton requires linked replacement receipt before in-person verification. Only the signed-in owner may dismiss an incorrect flag with evidence. Never approves a substitution, changes an order or records delivery.',
   input: flagProduct.shape,
   handler: (input, { db, req }) => recordProductCheck(db, req, input),
 });

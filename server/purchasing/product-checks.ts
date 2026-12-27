@@ -1,6 +1,7 @@
 import type { Request } from 'express';
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import type { ProductAction } from '@shared/product-checks';
+import { isActiveLot } from '@shared/fulfillment';
 import { productChecks as checks } from '@shared/schema/product-checks';
 import { currentPrincipal } from '../access/middleware';
 import { audit } from '../core/audit';
@@ -11,12 +12,50 @@ import { getBusinessRules } from '../rules/store';
 import { checkNotes } from '../service/operations';
 import { loadJob } from './context';
 import { canVerifyProduct, warehouseEdit } from './fulfillment';
-import { connected, loadMaterials, lockItem, norm } from './fulfillment-data';
+import { connected, loadMaterials, lockItem, norm, roomRecords, suppliers, type Room } from './fulfillment-data';
 import { requirePurchaseOwner } from './owner';
-import { checkFields, latestProductChecks, productScope } from './product-check-data';
+import { checkFields, latestProductChecks, modelKey, productScope, type ReportLink } from './product-check-data';
 import { isAllowance } from './shortage';
 
 const changed = () => conflict('The equipment or its review changed. Reopen the item before continuing.', 'stale');
+
+// A typed model is an attestation, not a custody transfer. A reported
+// mismatch follows the exact PO line. A manual flag follows only its item.
+async function requireReplacement(
+  tx: Db, itemId: string, rooms: Room[], since: Date, reports: ReportLink[] = [],
+) {
+  if (reports.some(r => r.ownerReview))
+    throw conflict('Have the owner review the existing check and the supplier evidence together.');
+  const lots = rooms.flatMap(r => r.lots);
+  const physical = lots.filter(l => l.state !== 'reserved' && l.state !== 'released');
+  if (!reports.length && !physical.length && !(await suppliers(tx, [itemId])).some(s => s.placed > 0)) return;
+  const missing = () => conflict('Keep this item separate. Record the return or damage and receive the linked replacement before verifying. If the original label was misread, ask the owner to dismiss the check with evidence.');
+  const live = physical.filter(l => isActiveLot(l.state));
+  const replacement = (l: (typeof lots)[number]) => {
+    const original = lots.find(o => o.id === l.replacesId);
+    return l.state !== 'picked_up' && l.createdAt >= since && original &&
+      original.requirementId === l.requirementId && original.orderLineId === l.orderLineId &&
+      (original.state === 'returned' || original.state === 'damaged');
+  };
+  if (reports.length) {
+    for (const report of reports) {
+      const linked = live.filter(l => l.orderLineId === report.lineId);
+      if (linked.some(l => !replacement(l)) || linked.reduce((n, l) => n + l.quantity, 0) < report.quantity)
+        throw missing();
+    }
+    return;
+  }
+  if (!live.length || live.some(l => !replacement(l))) throw missing();
+  // A partial replacement of a multi-unit carton cannot release the rest.
+  // Count actual return/damage events since the flag, never a later credit
+  // against an unrelated old return. Successive exchanges count only once.
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    select distinct custody_id as id from purchasing.custody_events
+    where item_id=${itemId} and action in ('damage','return') and created_at >= ${since}`);
+  const removed = new Set(rows.map(r => r.id));
+  const affected = physical.filter(l => removed.has(l.id) && (!l.replacesId || l.createdAt < since));
+  if (live.reduce((n, l) => n + l.quantity, 0) < affected.reduce((n, l) => n + l.quantity, 0)) throw missing();
+}
 
 // A flag is a stop on the linked item, never a request to change the approved
 // selection. Confirmation requires a person and has no purchasing side effect.
@@ -60,8 +99,9 @@ export async function recordProductCheck(db: Db, req: Request, input: ProductAct
       throw changed();
     if (item.quantity < 1 || item.status === 'returned' || isAllowance(item.item, await getBusinessRules(tx)))
       throw conflict('Select an active equipment line.');
-    const last = (await latestProductChecks(tx, [itemId])).get(itemId);
-    const { checkVersion, productCheck } = checkFields(job, item, last);
+    const last = (await latestProductChecks(tx, [itemId], true)).get(itemId);
+    const rooms = (await roomRecords(tx, [itemId])).filter(r => r.projectId === projectId);
+    const { checkVersion, productCheck } = checkFields(job, item, last, rooms);
     if (checkVersion !== input.version) throw changed();
 
     const checkId = action === 'flag' ? eventId : input.checkId;
@@ -84,8 +124,12 @@ export async function recordProductCheck(db: Db, req: Request, input: ProductAct
       if (!last || last.id !== checkId || last.resolvedAt || !productCheck) throw changed();
       if (action === 'verify') {
         if (productCheck.scopeChanged) throw changed();
-        if (last.expected && norm(last.expected) !== norm(input.confirmed))
+        const key = last.kind === 'model' ? modelKey : norm;
+        if (last.expected && key(last.expected) !== key(input.confirmed))
           throw conflict('The observed value still differs from the approved selection. Keep this item separate.');
+        if (last.reports?.length || (last.kind !== 'fit' && last.expected && last.observed &&
+            key(last.expected) !== key(last.observed)))
+          await requireReplacement(tx, itemId, rooms, last.createdAt, last.reports);
       }
       const [closed] = await tx
         .update(checks)

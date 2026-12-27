@@ -10,7 +10,7 @@ import { getCloseout, mark, saveCloseout } from '../../server/money/closeout';
 import { issue } from '../../server/money/invoices';
 import { createMilestoneSchedule, milestoneEvidence, requireEarned } from '../../server/money/milestones';
 import { loadJob } from '../../server/purchasing/context';
-import { loadMaterials, materialBasis } from '../../server/purchasing/fulfillment-data';
+import { loadMaterials, materialBasis, roomRecords } from '../../server/purchasing/fulfillment-data';
 import { checkFields, latestProductChecks } from '../../server/purchasing/product-check-data';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -39,7 +39,7 @@ async function fixture() {
   const check = async () => {
     const [material] = await loadMaterials(db, { itemIds: [itemId] });
     const latest = (await latestProductChecks(db, [itemId])).get(itemId);
-    const version = checkFields((await loadJob(db, projectId))!, material!, latest).checkVersion;
+    const version = checkFields((await loadJob(db, projectId))!, material!, latest, await roomRecords(db, [itemId])).checkVersion;
     return { projectId, itemId, eventId: randomUUID(), version };
   };
   async function flag() {
@@ -48,9 +48,14 @@ async function fixture() {
       ...event, action: 'flag', kind: 'finish', expected: 'White', observed: 'Graphite',
       proof: 'Finish card 204', dueOn: addDays(today, 2),
     }).expect(200);
-    return async () => manager.post(checkPath).send({
-      ...await check(), action: 'verify', checkId: event.eventId, confirmed: 'White', proof: 'Verified replacement label',
-    }).expect(200);
+    return async (originalLabelCorrection?: string) => {
+      await manager.post(checkPath).send({
+        ...await check(), action: 'verify', checkId: event.eventId, confirmed: 'White', proof: 'Verified replacement label',
+      }).expect(originalLabelCorrection ? 409 : 200);
+      if (originalLabelCorrection) await owner.post(checkPath).send({
+        ...await check(), action: 'dismiss', checkId: event.eventId, proof: originalLabelCorrection,
+      }).expect(200);
+    };
   }
   const base = '/api/money/jobs/' + jobId;
   const install = (id = itemId) => base + '/closeout/lines/' + id + '/installed';
@@ -181,7 +186,7 @@ it('keeps warehouse proof authoritative on tracked lines and keeps ordinary cust
     id: f.itemId, tracked: true, installed: 1, done: false, hold: true, checkProjectId: f.projectId,
   }));
   await f.worker.post(f.install()).send({ installed: false }).expect(409);
-  await clear();
+  await clear('Owner inspected the installed unit and corrected the mistaken finish card.');
   expect((await f.closeout()).lines).toContainEqual(expect.objectContaining({ id: f.itemId, tracked: true, installed: 1, done: true }));
   await db.update(items).set({ itemName: 'Revised speaker' }).where(eq(items.id, f.itemId));
   const revised = (await f.closeout()).lines;
