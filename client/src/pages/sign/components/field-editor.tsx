@@ -10,6 +10,7 @@ import {
 } from "@/pages/sign/lib/api";
 import { Calendar, CheckSquare, Loader2, MousePointer2, PenLine, Plus, Send, Signature, Trash2, Type, UserRound, X, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { peerLabel, peerRow } from "@/components/ui/peer-row";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -276,9 +277,9 @@ export function FieldEditor({ doc }: { doc: Document }) {
                   <>
                     <div className="space-y-2">
                       <Label className="text-xs text-muted-foreground">Placing fields for</Label>
-                      <div className="flex flex-wrap gap-2">
+                      <div className={cn(peerRow("columns"), "auto-rows-auto grid-cols-2 gap-2")}>
                         {draft.recipients.map((r, i) => (
-                          <Button key={r.id} type="button" variant={activeRid === r.id ? "secondary" : "outline"} aria-pressed={activeRid === r.id} onClick={() => setActiveRid(r.id)} size="sm" className="min-w-0 max-w-full gap-2 whitespace-normal [overflow-wrap:anywhere]" data-testid={`chip-recipient-${i}`}>
+                          <Button key={r.id} type="button" variant={activeRid === r.id ? "secondary" : "outline"} aria-pressed={activeRid === r.id} onClick={() => setActiveRid(r.id)} size="sm" inset="compact" className={cn(peerLabel, "min-w-0 gap-2 text-center")} data-testid={`chip-recipient-${i}`}>
                             <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colorFor(i).border }} />{r.name || `Recipient ${i + 1}`}
                           </Button>
                         ))}

@@ -119,11 +119,11 @@ test('dashboard: deployed order, stats, list view, sync, select and bulk delete 
 
   // TRK-017/022: select both, bulk delete with a confirm (long-press on a phone).
   if (info.project.name === 'phone') {
-    await page.getByTestId(`text-location-${pending.id}`).hover();
+    await page.getByTestId(`badge-delivery-location-card-${pending.id}`).hover();
     await page.mouse.down();
     await page.waitForTimeout(900);
     await page.mouse.up();
-    await page.getByTestId(`card-package-${delivered.id}`).getByTestId(`text-location-${delivered.id}`).click();
+    await page.getByTestId(`card-package-${delivered.id}`).getByTestId(`badge-delivery-location-card-${delivered.id}`).click();
     await page.getByTestId('button-bottom-delete').click();
   } else {
     await page.getByTestId('checkbox-select-all-desktop').click();
@@ -156,7 +156,8 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
   const dismiss = saved.getByRole('button', { name: 'Close', exact: true });
   await expect(dismiss).toHaveCount(1);
   await expect(dismiss).toBeFocused();
-  for (const name of ['Camera', 'Gallery', 'Process']) {
+  if (!isMobile) await expect(saved.getByRole('button', { name: 'Camera' })).toHaveCount(0);
+  for (const name of isMobile ? ['Camera', 'Gallery', 'Process'] : ['Gallery', 'Process']) {
     const tile = saved.getByRole('button', { name, exact: true });
     await expect(tile).toBeVisible();
     const box = await tile.boundingBox();
@@ -192,8 +193,7 @@ test('photos are private ProTech OS files: upload on a card, then process the pa
   expect(processed.processedLocation).toBe('locker');
 
   // The Processed tab lists it (TRK-010/011).
-  if (isMobile) await page.getByTestId('button-view-processed').click();
-  else await page.getByTestId('tab-status-processed').click();
+  await page.getByTestId('button-view-processed').click();
   await expect(page.getByTestId(`card-package-${id}`)).toBeVisible();
 });
 
@@ -210,7 +210,9 @@ test('a missing imported photo can be opened and retried after the file arrives'
   await page.goto('/protrack/photos');
   await expect(page.getByTestId('photo-match-dialog')).toHaveCount(0);
   await page.getByTestId('tab-unlinked-photos').click();
-  await page.getByRole('button', { name: 'Unlinked package photo unavailable' }).click();
+  const unlinked = page.getByRole('button', { name: 'View photo 1 of 1' });
+  await expect(unlinked.getByRole('img', { name: 'Unlinked package photo unavailable' })).toBeVisible();
+  await unlinked.click();
   const dialog = page.getByRole('dialog', { name: 'Package photo' });
   await expect(dialog.getByText('Photo unavailable')).toBeVisible();
   imported = true;
@@ -276,14 +278,15 @@ test('labels: add one from a card; an unnamed package takes the label name (TRK-
 });
 
 test('CSV export escapes quotes and formula starts (TRK-018, A-TRK-18)', async ({ page }, info) => {
-  test.skip(info.project.name === 'phone', 'The export button is on the desktop toolbar.');
   await login(page, 'tech@e2e.test');
   await page.goto('/protrack');
   await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups', name: '12" sub', poNumber: 'Quote test' });
   await api(page, 'POST', '/packages', { trackingNumber: tracking(info), carrier: 'ups', name: '=HYPERLINK("x")', poNumber: 'Formula test' });
   await page.reload();
+  const phone = info.project.name === 'phone';
+  if (phone) await page.getByTestId('button-carrier-filter').click();
   const download = page.waitForEvent('download');
-  await page.getByTestId('button-export-csv').click();
+  await page.getByTestId(phone ? 'export-package-csv' : 'button-export-csv').click();
   const file = await download;
   expect(file.suggestedFilename()).toMatch(/^packages-\d{4}-\d{2}-\d{2}\.csv$/);
   const text = await readFile((await file.path())!, 'utf8');

@@ -14,6 +14,7 @@ import type { Principal as CorePrincipal } from '../../access/permissions';
 import { getDb, type Db } from '../../db';
 import type { AppContext } from '../context';
 import { conflict, notFound } from '../http/errors';
+import { productImage } from '../services/product-image';
 import { findExisting, upsertProduct } from '../services/catalog';
 import { runMutation } from '../services/env';
 import { createQuoteRecord, requireOpenOpportunity, requireQuote } from '../services/quotes';
@@ -38,7 +39,7 @@ export async function proposalProductForCore(pctx: AppContext, tenantId: string,
       name: p.name.slice(0, LIMITS.name), sku, manufacturer, model: (p.model ?? '').slice(0, LIMITS.sku), category: (p.category ?? '').slice(0, LIMITS.group),
       costCents: Math.max(0, p.unitCostCents ?? 0), priceCents: Math.max(0, price), laborHours: Math.min(LIMITS.hoursMax, Math.max(0, p.laborHours ?? 0)),
       taxable: p.isTaxable !== false, description: (p.shortDescription ?? p.description ?? '').slice(0, LIMITS.description), supplier: (p.supplier ?? '').slice(0, LIMITS.name),
-      imageUrl: p.imageUrl && /^https:\/\//.test(p.imageUrl) ? p.imageUrl : '',
+      imageUrl: productImage(undefined, p.imageUrl),
       pricingStatus: price > 0 ? ('verified' as const) : ('needs_price' as const),
     };
     const { product } = await upsertProduct(pctx.db, tenantId, input, new Set(Object.keys(input)), pctx.clock.now().toISOString());
@@ -57,9 +58,13 @@ export async function revisedContentFromImport(db: Db, pctx: AppContext, tenantI
   for (const raw of content.lines as Array<QuoteLine & { dtoolsCatalogId?: string | null }>) {
     const { dtoolsCatalogId, ...line } = raw;
     let productId: string | null = null;
+    let coreImage: string | null = null;
     if (dtoolsCatalogId) {
       const [p] = await db.select().from(coreProducts).where(eq(coreProducts.dtoolsId, dtoolsCatalogId));
-      if (p) productId = await proposalProductForCore(pctx, tenantId, p);
+      if (p) {
+        productId = await proposalProductForCore(pctx, tenantId, p);
+        coreImage = p.imageUrl;
+      }
     }
     if (productId) {
       linked++;
@@ -67,7 +72,8 @@ export async function revisedContentFromImport(db: Db, pctx: AppContext, tenantI
       const current = await getProduct(pctx.db, tenantId, productId);
       if (current) Object.assign(line, {
         name: current.name, manufacturer: current.manufacturer, model: current.model,
-        sku: current.sku, description: current.description, imageUrl: current.imageUrl,
+        sku: current.sku, description: current.description,
+        imageUrl: productImage(current.imageUrl, coreImage) || productImage(line.imageUrl),
       });
     } else if (line.kind === 'equipment') {
       custom++;

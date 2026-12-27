@@ -123,9 +123,3 @@
   color: #fffefa;
   border-radius: 999px;
 }
-@media (prefers-reduced-motion:no-preference) {
-  .proposal-accept-bar button {
-    transition: scale .36s cubic-bezier(.22,1.5,.4,1), background-color .24s, color .24s, box-shadow .24s;
-  }
-  .proposal-accept-bar button:active { scale: .94; transition-duration: .12s; }
-}

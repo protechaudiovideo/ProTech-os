@@ -31,6 +31,17 @@ async function exerciseStrip(page: Page, columns: Locator) {
     expect(await tabs.evaluateAll(nodes => nodes.map(node => (node as HTMLElement).tabIndex)))
       .toEqual(Array.from({ length: count }, (_, i) => i === index ? 0 : -1));
     await expect(tab).toBeInViewport({ ratio: 0.98 });
+    if (count > 4 && page.viewportSize()!.width < 768) {
+      await expect.poll(() => list.evaluate(el => {
+        const strip = el.closest('.tab-strip')!.getBoundingClientRect();
+        const left = Math.max(strip.left, 0);
+        const right = Math.min(strip.right, innerWidth);
+        return [...el.querySelectorAll('[role=tab]')].filter(node => {
+          const box = node.getBoundingClientRect();
+          return box.left >= left - 1 && box.right <= right + 1;
+        }).length;
+      })).toBe(4);
+    }
     const section = columns.nth(index);
     await expect(section).toBeVisible();
     await expect(section).toHaveRole('tabpanel');
@@ -61,6 +72,12 @@ test('Pipeline stage keys select a single column and reveal the last optional st
   await page.goto('/pipeline');
   const columns = page.getByTestId('board-pipeline').locator(':scope > section');
   await expect(page.getByTestId('column-lead').getByText(`Audio lead ${tag}`, { exact: true })).toBeVisible();
+  // Compact phone labels must retain the complete spoken stage names.
+  const tabs = stages(page).getByRole('tab');
+  await expect(tabs).toHaveCount(7);
+  await expect(tabs.nth(1)).toHaveAccessibleName(/^Discovery call\s*\d+$/);
+  await expect(tabs.nth(2)).toHaveAccessibleName(/^On-site consultation\s*\d+$/);
+  await expect(tabs.last()).toHaveAccessibleName(/^Other stages\s*\d+$/);
   await exerciseStrip(page, columns);
   const foldedCount = await columns.count();
   await page.setViewportSize({ width: 320, height: 852 });

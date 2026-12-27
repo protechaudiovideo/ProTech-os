@@ -76,13 +76,13 @@ export function SectionTabs<T extends string>(props: SectionPickerProps<T>) {
       <div className="@lg/sections:hidden">
         <SectionPicker {...props} />
       </div>
-      <TabsList aria-label={props.label} className="hidden w-full @lg/sections:flex">
+      <TabsList aria-label={props.label} className="hidden w-full @lg/sections:grid">
         {props.options.map(option => (
           <TabsTrigger
             key={option.value}
             value={option.value}
             data-testid={option.testId}
-            className="min-w-0 flex-1 px-1"
+            className="px-1"
           >
             {option.label}
             {option.suffix}

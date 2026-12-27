@@ -19,7 +19,7 @@
     --space: clamp(30px,4cqi,58px);
     --edge: max(5.4cqi, (100cqi - 1100px) / 2);
   }
-  .proposal-paper .pc-navigation, .proposal-accept-bar.pc-glass { background-color: #191918dc; }
+  .proposal-paper .pc-navigation { background-color: #191918dc; }
   .proposal-paper .pc-navigation {
     width: min(92%,1100px); margin: -27px auto 0; padding: 4px clamp(14px,2.1cqi,28px);
     top: max(8px,env(safe-area-inset-top)); gap: 20px;

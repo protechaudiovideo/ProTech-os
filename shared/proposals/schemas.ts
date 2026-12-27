@@ -289,6 +289,22 @@ export const presentationSchema = z.object({
   groupBy: z.enum(GROUP_BY).default('location'),
   showItemPrices: z.boolean().default(true),
   showLaborHours: z.boolean().default(true),
+  // No defaults here. Serialization of old proposals must remain identical.
+  groupBySystem: z.boolean().optional(),
+  showGroupTotals: z.boolean().optional(),
+  showSystemTotals: z.boolean().optional(),
+  showUnitPrices: z.boolean().optional(),
+  showExtendedPrices: z.boolean().optional(),
+  showOptionalPrices: z.boolean().optional(),
+  showQuantity: z.boolean().optional(),
+  showDescriptions: z.boolean().optional(),
+  showImages: z.boolean().optional(),
+  showModelNumbers: z.boolean().optional(),
+  showDiscount: z.boolean().optional(),
+  discountAsPercent: z.boolean().optional(),
+  showSubtotal: z.boolean().optional(),
+  allowPdfDownload: z.boolean().optional(),
+  separateLabor: z.boolean().optional(),
 });
 export type Presentation = z.infer<typeof presentationSchema>;
 

@@ -9,8 +9,10 @@
   --field-multiline-radius: var(--radius-pane);
   --field-focus: hsl(var(--foreground) / .60);
   --menu-surface-dark: #29292c;
-  --action-blue: #0079cc;
-  --action-label: #fff;
+  /* Keep text links on the theme ink. Filled actions use the logo sky. */
+  --action-blue: hsl(var(--brand-sky));
+  --action-contrast: #096bb4;
+  --action-label: #ffffff;
   --control-face: hsl(var(--foreground) / .07);
   --control-shine: inset 0 1px 1px rgb(255 255 255 / .18), inset 0 0 0 1px hsl(var(--foreground) / .12);
 }
@@ -54,6 +56,7 @@
 :root :is([data-clear-control], .btn-primary) {
   border-color: transparent;
   box-shadow: none;
+  text-shadow: none;
   transition: background-color 130ms ease, color 130ms ease, filter 130ms ease, scale 140ms ease;
 }
 :root :is([data-clear-control=outline],[data-clear-control=select]) {
@@ -73,7 +76,6 @@
   background:var(--action-blue);
   color:var(--action-label);
   font-weight:600;
-  text-shadow:0 1px 2px rgb(0 65 112 / .28);
 }
 :root :is([data-clear-control=default],.btn-primary) svg { color:inherit; }
 :root :is([data-clear-control], [data-clear-menu]) svg.lucide {stroke-width:1.8}
@@ -271,11 +273,11 @@
   :root :is([data-clear-control],.kit-field,.kit-filter) {transition:none}
 }
 @media (prefers-contrast:more) {
-  :root {--action-blue:#096bb4}
-  :root :is([data-clear-control=default],.btn-primary):not(.bg-destructive,.text-destructive) {background:var(--action-blue);color:white;}
+  :root, .light, .dark {--action-blue:var(--action-contrast)}
+  :root :is([data-clear-control=default],.btn-primary):not(.bg-destructive,.text-destructive) {background:var(--action-blue);color:var(--action-label);}
 }
 @media (forced-colors:active) {
-  :root [data-clear-control] {text-shadow:none;outline:1px solid ButtonText}
+  :root :is([data-clear-control], .btn-primary) {outline:1px solid ButtonText}
 }
 
 /* A destructive confirmation must not inherit the standard action fill. */

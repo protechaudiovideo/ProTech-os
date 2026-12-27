@@ -10,6 +10,7 @@ import type { Db } from '../../db';
 import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { PROTECH_TENANT } from '../services/tenants';
+import { productImage } from '../services/product-image';
 import { isExcluded } from '../services/catalogExclusions';
 import type { FetchLike } from './transcribe';
 
@@ -91,10 +92,10 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
   const values = sql.join(terms.map(t => sql`${t}`), sql`, `);
   const match = exactSku ? sql`lower(trim(p.sku)) in (${values})` : selected ? sql`p.id in (${values})` : sql`p.search_text like any(array[${values}])`;
   const rank = selected || exactSku ? sql`p.id` : sql`(select count(*) from unnest(array[${values}]::text[]) t where p.search_text like t) desc, p.id`;
-  const rows = await db.execute<Row>(sql`
+  const rows = await db.execute<Row & { coreImage: string | null }>(sql`
     select p.id, p.name, p.manufacturer, p.sku, p.model, p.category, p.supplier, p.unit,
            p.price_cents::float8 as "priceCents", p.cost_cents::float8 as "costCents",
-           p.labor_hours as labor, p.image_url as image, p.taxable = 1 as taxable, p.pricing_status as "pricingStatus",
+           p.labor_hours as labor, p.image_url as image, c.image_url as "coreImage", p.taxable = 1 as taxable, p.pricing_status as "pricingStatus",
            (p.core_product_id is null or c.is_active is true) as active, c.is_discontinued is true as discontinued
     from proposals.products p left join core.products c on c.id = p.core_product_id
     where p.tenant_id = ${PROTECH_TENANT} and p.pricing_status = 'verified'
@@ -115,7 +116,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
       const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive')
         .replace(/\b(\d+),(\d{3})(?=\s*(?:w|watts?)\b)/ig, '$1$2') : value;
       return sensitive.test(['model','name','sku'].includes(field) ? specText(text) : text);
-    })).map(p => [p.id, p]));
+    })).map(({ coreImage, ...p }) => [p.id, { ...p, image: productImage(p.image, coreImage) }] as const));
 }
 
 const envelope = z.object({

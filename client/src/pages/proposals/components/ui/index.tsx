@@ -440,7 +440,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
             aria-controls={`panel-${t.id}`}
             data-tap="inline"
             density="compact"
-            className="tab flex-auto"
+            className="tab"
           >
             {t.label}
           </TabsTrigger>
@@ -450,16 +450,18 @@ export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs:
   );
 }
 
-/** Filters keep pressed-button semantics and the same moving selection as the rest of the OS. */
-export function Segmented<T extends string>({ options, value, onChange, label, className }: { options: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void; label: string; className?: string }) {
+/** The shared filter owns selection feedback and the mobile layout. */
+export function Segmented<T extends string>({ options, value, onChange, label, className, wrap, mobileSummary }: { mobileSummary?: ReactNode; options: { id: T; label: ReactNode; count?: number; ariaLabel?: string }[]; value: T; onChange: (v: T) => void; label: string; className?: string; wrap?: boolean }) {
   return (
     <KitSegmented
+      wrap={wrap}
+      mobileSummary={mobileSummary}
       aria-label={label}
       value={value}
       onChange={onChange}
       size={options.some(o => o.count != null) ? 'counted' : 'compact'}
       className={className}
-      options={options.map(({ id, label, count }) => ({ value: id, label, count }))}
+      options={options.map(({ id, ...option }) => ({ value: id, ...option }))}
     />
   );
 }

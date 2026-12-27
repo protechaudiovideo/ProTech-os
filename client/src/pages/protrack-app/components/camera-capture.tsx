@@ -2,6 +2,7 @@ import { Input } from '@/components/ui/input';
 import { useRef, useState, useEffect } from "react";
 import { Camera, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { peerRow } from "@/components/ui/peer-row";
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,7 @@ import { useQuery } from "@tanstack/react-query";
 import { PackagePhoto } from "@/pages/protrack-app/components/package-photo";
 
 interface CameraCaptureProps {
+  showCamera: boolean;
   packageId: string;
   packageName: string;
   onPhotoAdded?: (photoUrl: string) => void;
@@ -39,7 +41,7 @@ interface CameraCaptureProps {
   onProcess?: () => void;
 }
 
-export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = "default", photoCount = 0, packageStatus, onProcess }: CameraCaptureProps) {
+export function CameraCapture({ showCamera, packageId, packageName, onPhotoAdded, variant = "default", photoCount = 0, packageStatus, onProcess }: CameraCaptureProps) {
   const [isSaving, setIsSaving] = useState(false);
   const [showTakeAnotherDialog, setShowTakeAnotherDialog] = useState(false);
   const [showGalleryChoiceDialog, setShowGalleryChoiceDialog] = useState(false);
@@ -78,9 +80,6 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Show the "take another" dialog immediately
-    setShowTakeAnotherDialog(true);
-    
     // Clear both inputs right away so user can select the same file again
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -103,9 +102,7 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
         
         onPhotoAdded?.(result.objectPath);
         
-        toast({
-          title: "Photo saved",
-        });
+        setShowTakeAnotherDialog(true);
       }
     } catch (error: any) {
       toast({
@@ -183,15 +180,17 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
   return (
     <>
       {/* Camera input - opens camera on mobile */}
-      <Input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={handleFileChange}
-        hidden
-        data-testid="input-camera-file"
-      />
+      {showCamera && (
+        <Input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileChange}
+          hidden
+          data-testid="input-camera-file"
+        />
+      )}
       
       {/* Gallery input - opens photo picker without camera (specific types to skip iOS camera prompt) */}
       <Input
@@ -213,21 +212,23 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
           </div>
         )}
         {/* Camera button */}
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={handleCameraClick}
-          aria-label={`Take a photo for ${packageName}`}
-          disabled={isUploading || isSaving}
-          className={variant === "card" ? "h-7 w-7" : undefined}
-          data-testid={`button-camera-capture${variant === "card" ? `-${packageId}` : ""}`}
-        >
-          {isUploading || isSaving ? (
-            <Loader2 className={`animate-spin ${variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"}`} />
-          ) : (
-            <Camera className={variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"} />
-          )}
-        </Button>
+        {showCamera && (
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={handleCameraClick}
+            aria-label={`Take a photo for ${packageName}`}
+            disabled={isUploading || isSaving}
+            className={variant === "card" ? "h-7 w-7" : undefined}
+            data-testid={`button-camera-capture${variant === "card" ? `-${packageId}` : ""}`}
+          >
+            {isUploading || isSaving ? (
+              <Loader2 className={`animate-spin ${variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"}`} />
+            ) : (
+              <Camera className={variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"} />
+            )}
+          </Button>
+        )}
         {/* Gallery upload button */}
         <Button
           size="icon"
@@ -238,7 +239,11 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
           className={variant === "card" ? "h-7 w-7" : undefined}
           data-testid={`button-gallery-upload${variant === "card" ? `-${packageId}` : ""}`}
         >
-          <ImagePlus className={variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          {isUploading || isSaving ? (
+            <Loader2 className="size-icon animate-spin" />
+          ) : (
+            <ImagePlus className={variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          )}
         </Button>
       </div>
 
@@ -251,14 +256,16 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-center justify-center gap-2 pt-2 sm:gap-5">
-            <Button type="button"
-              onClick={handleTakeAnother}
-              size="tile"
-              data-testid="button-take-another"
-            >
-              <Camera className="h-6 w-6" />
-              <span>Camera</span>
-            </Button>
+            {showCamera && (
+              <Button type="button"
+                onClick={handleTakeAnother}
+                size="tile"
+                data-testid="button-take-another"
+              >
+                <Camera className="h-6 w-6" />
+                <span>Camera</span>
+              </Button>
+            )}
             <Button type="button" variant="outline"
               onClick={handleUploadAnother}
               size="tile"
@@ -285,20 +292,18 @@ export function CameraCapture({ packageId, packageName, onPhotoAdded, variant = 
       </Dialog>
 
       <Dialog open={showGalleryChoiceDialog} onOpenChange={setShowGalleryChoiceDialog}>
-        <DialogContent className="max-w-[340px] sm:max-w-sm">
+        <DialogContent className="max-w-xs" inset="compact">
           <DialogHeader>
-            <DialogTitle>Add Photo</DialogTitle>
-            <DialogDescription>
-              Where would you like to add a photo from?
-            </DialogDescription>
+            <DialogTitle>Add photo</DialogTitle>
+            <DialogDescription className="sr-only">Choose a photo source.</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-2 pt-2">
-            <Button onClick={handleChooseCameraRoll} className="w-full justify-start" data-testid="button-choose-camera-roll">
-              <Image className="h-4 w-4 mr-3" />
-              Camera Roll
+          <div className={`${peerRow("columns")} w-fit max-w-full grid-cols-1 justify-self-center gap-2`}>
+            <Button onClick={handleChooseCameraRoll} className="whitespace-normal" data-testid="button-choose-camera-roll">
+              <Image aria-hidden />
+              {showCamera ? "Camera Roll" : "Upload from computer"}
             </Button>
-            <Button variant="outline" onClick={handleChooseReceivedPhotos} className="w-full justify-start" data-testid="button-choose-received-photos">
-              <Package className="h-4 w-4 mr-3" />
+            <Button variant="outline" onClick={handleChooseReceivedPhotos} className="whitespace-normal" data-testid="button-choose-received-photos">
+              <Package aria-hidden />
               Received Packages
             </Button>
           </div>

@@ -1,8 +1,10 @@
 import { splitQuoteAssumptions } from './proposal-text';
-import { isDocumentFee, projectFees, type ProjectFees } from './project-fees';
+import { feeRows, isDocumentFee, projectFees, type ProjectFees } from './project-fees';
 import { allocatePayments, type QuoteTotals, calculateQuote, isLineIncluded, supportPlanMonthlyTotal } from './calc';
 import type { GroupBy, LineKind } from './constants';
-import type { ClientIdentity, Company, QuoteContent, ServiceOfferPolicy } from './schemas';
+import { resolvePresentation } from './presentation';
+import { presentationSchema } from './schemas';
+import type { ClientIdentity, Company, Presentation, QuoteContent, ServiceOfferPolicy } from './schemas';
 
 /**
  * The allowlisted customer document. Customer-facing proposal views, fixed
@@ -25,7 +27,7 @@ export interface CustomerDocumentItem {
   optional: boolean;
   included: boolean;
   optionGroup: string;
-  /** Present only when presentation.showItemPrices is true. */
+  /** Customer price fields are omitted individually at the publication boundary. */
   unitPriceCents?: number;
   extendedCents?: number;
   /** Present only when presentation.showLaborHours is true. */
@@ -35,9 +37,24 @@ export interface CustomerDocumentItem {
 export interface CustomerDocumentGroup {
   label: string;
   itemCount: number;
-  /** Present only when item prices are shown. Sum of included equipment/allowance items in the group. */
+  /** Included equipment only. Never derive these in the client from hidden line amounts. */
+  systemTotals?: { label: string; subtotalCents: number }[];
   subtotalCents?: number;
   items: CustomerDocumentItem[];
+}
+
+/** Use the same group boundaries in the customer portal, staff preview and PDF. */
+export function systemRows(group: CustomerDocumentGroup, nested: boolean) {
+  if (!nested) return [{ label: '', items: group.items, amount: undefined }];
+  const systems = new Map<string, CustomerDocumentItem[]>();
+  for (const item of group.items) {
+    const label = item.system.trim() || UNASSIGNED.system;
+    const items = systems.get(label) ?? [];
+    items.push(item);
+    systems.set(label, items);
+  }
+  const totals = new Map(group.systemTotals?.map(s => [s.label, s.subtotalCents]));
+  return Array.from(systems, ([label, items]) => ({ label, items, amount: totals.get(label) }));
 }
 
 export interface SummaryAllowance {
@@ -49,7 +66,7 @@ export interface SummaryAllowance {
 /** Only the extended sell amount is public, even with device prices hidden. */
 export function summaryAllowances(content: QuoteContent, totals: QuoteTotals): SummaryAllowance[] {
   return content.lines.filter(l => l.kind === 'allowance' && !isDocumentFee(l) && isLineIncluded(l))
-    .map(l => ({ name: l.name, description: l.description, amountCents: totals.lines[l.id].extendedCents }));
+    .map(l => ({ name: l.name, description: content.presentation.showDescriptions === false ? '' : l.description, amountCents: totals.lines[l.id].extendedCents }));
 }
 
 /** Read older fixed copies without rewriting their signed data or inventing a price split. */
@@ -91,7 +108,7 @@ export interface CustomerDocument {
   exclusions: string;
   paymentTerms: string;
   serviceTerms: string;
-  presentation: { groupBy: GroupBy; showItemPrices: boolean; showLaborHours: boolean };
+  presentation: Presentation;
   includedItemCount: number;
   groups: CustomerDocumentGroup[];
   allowances?: SummaryAllowance[];
@@ -105,8 +122,8 @@ export interface CustomerDocument {
     allowanceCents: number;
     laborCents: number;
     subtotalCents: number;
-    discountBps: number;
-    discountCents: number;
+    discountBps?: number;
+    discountCents?: number;
     adjustments: { label: string; amountCents: number; taxable: boolean }[];
     adjustmentCents: number;
     equipmentTaxBps: number;
@@ -119,6 +136,31 @@ export interface CustomerDocument {
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
   supportPlans: { recommended?: boolean; policy?:ServiceOfferPolicy; tier?:string; catalog?:string; cadence?:string; clientChoice?:boolean; name: string; description: string; monthlyCents: number; annualCents?: number; selected: boolean; terms: string }[];
   supportMonthlySelectedCents: number;
+}
+
+/** Same additive project rows in the portal, proposal, and downloaded PDF.
+ * Hidden discounts are included in the net price. Keep the scope of fees and
+ * allowances available without adding their amounts to the net price again. */
+export function investmentSummary(doc: CustomerDocument) {
+  const t = doc.totals;
+  const view = resolvePresentation(doc.presentation);
+  const { allowances } = proposalBreakdown(doc);
+  const otherAllowances = t.allowanceCents - (t.projectFeesCents ?? 0);
+  const combined = allowances.some(a => a.amountCents === null) || (!allowances.length && otherAllowances > 0);
+  const net = !view.showDiscount && t.subtotalCents < t.equipmentCents + t.laborCents;
+  const equipment = t.equipmentCents - t.allowanceCents;
+  const rows: { label: string; amountCents: number | null; description?: string }[] = [];
+  if (net) rows.push({ label: 'Project price', amountCents: t.subtotalCents });
+  else if (view.separateLabor) {
+    rows.push({ label: 'Equipment', amountCents: equipment });
+    rows.push({ label: 'Installation & labor', amountCents: t.laborCents });
+  } else rows.push({ label: 'Equipment and installation', amountCents: equipment + t.laborCents });
+  for (const fee of feeRows(t)) rows.push({ label: fee.label, amountCents: net ? null : fee.amountCents });
+  if (combined && !net) rows.push({ label: 'Allowances', amountCents: otherAllowances });
+  for (const a of allowances) rows.push({
+    label: a.name, description: a.description, amountCents: combined || net ? null : a.amountCents,
+  });
+  return rows;
 }
 
 export interface DocumentSource {
@@ -137,23 +179,24 @@ const UNASSIGNED: Record<GroupBy, string> = {
   phase: 'General',
 };
 
-export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
-  const c = src.content;
-  const totals = calculateQuote(c);
+// Locations and systems use separate Maps so equal names in different rooms
+// never merge, and user-supplied names are never object property paths.
+export function documentItems(c: QuoteContent, totals: QuoteTotals) {
   const pres = c.presentation;
-  const showPrices = pres.showItemPrices;
-  const showHours = pres.showLaborHours;
-
+  const view = resolvePresentation(pres);
+  // Historical snapshots retained model fields for matching, but never displayed them.
+  const keepModel = pres.showModelNumbers !== false;
+  const separateAllowances = pres.showGroupTotals !== undefined || view.groupBySystem || pres.showExtendedPrices === false;
   const toItem = (lineIndex: number): CustomerDocumentItem => {
     const l = c.lines[lineIndex];
     const lt = totals.lines[l.id];
     const item: CustomerDocumentItem = {
       name: l.name,
-      manufacturer: l.manufacturer,
-      model: l.model,
-      sku: l.sku,
-      description: l.description,
-      imageUrl: l.imageUrl,
+      manufacturer: keepModel ? l.manufacturer : '',
+      model: keepModel ? l.model : '',
+      sku: keepModel ? l.sku : '',
+      description: view.showDescriptions ? l.description : '',
+      imageUrl: view.showImages ? l.imageUrl : '',
       quantity: l.quantity,
       kind: l.kind,
       location: l.location,
@@ -163,14 +206,14 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
       included: isLineIncluded(l),
       optionGroup: l.optionGroup,
     };
-    if (showPrices) {
-      item.unitPriceCents = l.priceCents;
-      item.extendedCents = lt.extendedCents;
-    }
-    if (showHours) item.laborHours = lt.laborHundredths / 100;
+    const upgrade = l.optional && pres.showOptionalPrices !== undefined;
+    if (!upgrade && view.showUnitPrices) item.unitPriceCents = l.priceCents;
+    if (upgrade ? view.showOptionalPrices : view.showExtendedPrices) item.extendedCents = lt.extendedCents;
+    if (view.showLaborHours) item.laborHours = lt.laborHundredths / 100;
     return item;
   };
 
+  const systemAmounts = new Map<string, Map<string, number>>();
   const groupsMap = new Map<string, CustomerDocumentGroup>();
   const options: CustomerDocumentItem[] = [];
   const services: CustomerDocumentItem[] = [];
@@ -185,17 +228,55 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
       services.push(item);
       return;
     }
+    // The new templates show allowances in Project Summary. Old snapshots
+    // retain their original line representation and canonical fingerprint.
+    if (separateAllowances && l.kind === 'allowance') return;
     const label = (l[pres.groupBy] || '').trim() || UNASSIGNED[pres.groupBy];
     let g = groupsMap.get(label);
     if (!g) {
       g = { label, itemCount: 0, items: [] };
-      if (showPrices) g.subtotalCents = 0;
+      if (view.showGroupTotals) g.subtotalCents = 0;
       groupsMap.set(label, g);
     }
     g.items.push(item);
     g.itemCount++;
-    if (showPrices && g.subtotalCents !== undefined) g.subtotalCents += totals.lines[l.id].extendedCents;
+    const amount = totals.lines[l.id].extendedCents;
+    if (g.subtotalCents !== undefined) g.subtotalCents += amount;
+    if (view.showSystemTotals) {
+      const systems = systemAmounts.get(label) ?? new Map<string, number>();
+      const system = l.system.trim() || UNASSIGNED.system;
+      systems.set(system, (systems.get(system) ?? 0) + amount);
+      systemAmounts.set(label, systems);
+    }
   });
+
+  for (const [label, amounts] of systemAmounts) {
+    groupsMap.get(label)!.systemTotals = Array.from(amounts, ([label, subtotalCents]) => ({ label, subtotalCents }));
+  }
+  return {
+    groups: [...groupsMap.values()], options, services,
+    ...(separateAllowances ? { allowances: summaryAllowances(c, totals) } : {}),
+  };
+}
+
+/** A hidden discount is still applied to the actual selling price. Never
+ * include a separate discount amount or rate in a hidden presentation. */
+export function customerDiscount(c: QuoteContent, totals: QuoteTotals) {
+  const view = resolvePresentation(c.presentation);
+  if (!view.showDiscount) return { subtotalCents: totals.subtotalCents - totals.discountCents };
+  return {
+    subtotalCents: totals.subtotalCents,
+    discountCents: totals.discountCents,
+    ...(view.discountAsPercent ? { discountBps: c.discountBps } : {}),
+  };
+}
+
+export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
+  const c = src.content;
+  const totals = calculateQuote(c);
+  const pres = c.presentation;
+  const showPrices = pres.showItemPrices;
+  const showHours = pres.showLaborHours;
 
   const schedule = allocatePayments(totals.totalCents, c.paymentSchedule).map((m) => ({
     label: m.label,
@@ -225,19 +306,15 @@ export function buildCustomerDocument(src: DocumentSource): CustomerDocument {
     exclusions: c.exclusions,
     paymentTerms: c.terms,
     serviceTerms: c.serviceTerms,
-    presentation: { groupBy: pres.groupBy, showItemPrices: showPrices, showLaborHours: showHours },
+    presentation: presentationSchema.parse(pres),
     includedItemCount: totals.includedLineCount - (fees.projectFees?.length ?? 0),
-    groups: [...groupsMap.values()],
-    options,
-    services,
+    ...documentItems(c, totals),
     totals: {
       ...fees,
       equipmentCents: totals.equipmentCents,
       allowanceCents: totals.allowanceCents,
       laborCents: totals.laborCents,
-      subtotalCents: totals.subtotalCents,
-      discountBps: c.discountBps,
-      discountCents: totals.discountCents,
+      ...customerDiscount(c, totals),
       adjustments: c.adjustments.map((a) => ({ label: a.label, amountCents: a.amountCents, taxable: a.taxable })),
       adjustmentCents: totals.adjustmentCents,
       equipmentTaxBps: c.taxBps,

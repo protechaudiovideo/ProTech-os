@@ -119,15 +119,22 @@ export interface DepositInfo {
   online: boolean;
 }
 
-/** One shared proposal for the client: the fixed copy exactly as presented, its state and the deposit. */
-export async function sharedProposalDetail(db: Db, customerId: string, publicationId: string) {
-  const { ctx, tenantId } = await os();
-  await syncSignatures({ customerId }).catch(() => 0);
+/** Read the exact published copy without triggering signature reconciliation,
+ * notifications or client activity. Personal downloads use the same state gate. */
+export async function readSharedPublication(ctx: AppContext, tenantId: string, customerId: string, publicationId: string) {
   const [r] = await sharedRows(ctx, tenantId, customerId, publicationId);
   if (!r) throw notFound('This proposal is not on your page.');
   const document = JSON.parse(r.document) as CustomerDocument;
   const s = await stateOf(ctx, tenantId, r);
   if (s.state !== 'accepted' && await benchHold(ctx, r.quote_id)) throw conflict('Please ask ProTech for the latest proposal.', 'cannot_view');
+  return { r, document, s };
+}
+
+/** One shared proposal for the client: the fixed copy exactly as presented, its state and the deposit. */
+export async function sharedProposalDetail(db: Db, customerId: string, publicationId: string) {
+  const { ctx, tenantId } = await os();
+  await syncSignatures({ customerId }).catch(() => 0);
+  const { r, document, s } = await readSharedPublication(ctx, tenantId, customerId, publicationId);
   const rules = await getBusinessRules(db);
   const first = document.paymentSchedule.find((m) => milestoneDueEvent({ id: '', label: m.label, due: m.due }) === 'acceptance' && m.amountCents > 0);
   const deposit: DepositInfo | null = first

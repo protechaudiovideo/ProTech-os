@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { Input } from '@/components/ui/input';
 import { IconButton } from '@/components/ds/icon-button';
 import { Segmented } from '@/components/ds/segmented';
@@ -46,6 +47,7 @@ function readSort(): ProjectSort {
 }
 
 export function ProjectsHome({ header }: { header?: (description: string) => React.ReactNode }) {
+  const phone = useIsPhone();
   const access = usePhotoAccess();
   const [text, setText] = useState('');
   const search = useRef<HTMLInputElement>(null);
@@ -88,7 +90,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
     : first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos.';
   return (
     <div data-testid="photo-projects">
-      {header?.(description)}
+      {header?.(phone ? '' : description)}
       <PageTools searchWidth="wide" action={access.take && <TakePhotosDialogButton small />} search={
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
@@ -120,15 +122,16 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       } />
       <Segmented
         aria-label="Which projects"
-        className="mb-3 max-sm:[&>button]:px-1 max-[360px]:[&>button]:px-0.5"
+        mobileSummary={<span className="ml-auto">{description}</span>}
+        className="mb-3"
         size="compact"
         value={scope}
         onChange={setScope}
         options={SCOPES.map(({ value, label }) => ({
           value,
           ariaLabel: label,
-          label: value === 'worked' ? <span>Worked<span className="max-[390px]:hidden"> with</span></span>
-            : value === 'consultations' ? <span>Consult<span className="max-[390px]:hidden">ation</span>s</span>
+          label: value === 'worked' ? <span>Worked<span className="max-sm:hidden"> with</span></span>
+            : value === 'consultations' ? <span>Consult<span className="max-sm:hidden">ation</span>s</span>
             : label,
           testId: `filter-scope-${value}`,
         }))}
@@ -276,6 +279,7 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
   const access = usePhotoAccess();
   const [, navigate] = useLocation();
   const { data: p, error, isLoading } = usePhotoProject(projectKey);
+  const phone = useIsPhone();
   const [album, setAlbum] = useState<string>('');
   const [original, setOriginal] = useState<OriginalProject | null>(null);
   // Preserve an empty selection after a move rather than unexpectedly showing all unassigned photos.
@@ -324,7 +328,17 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
         <OriginalProjectPicker projects={facets?.originalProjects ?? []} selected={current ?? original}
           onChange={next => { setOriginal(next); setAlbum(''); }} />
       )}
-      {(tags.length > 0 || album) && (
+      {phone && tags.length >= 3 ? (
+        <Segmented
+          aria-label="Albums" testId="project-albums" size="counted" className="mb-2"
+          value={album ? `tag:${album}` : 'all'}
+          onChange={value => setAlbum(value === 'all' || value === `tag:${album}` ? '' : value.slice('tag:'.length))}
+          options={[
+            { value: 'all', label: 'All', count: original ? current?.count ?? 0 : p.count, testId: 'album-all' },
+            ...tags.map(t => ({ value: `tag:${t.tag}`, label: t.tag, count: t.count, testId: `album-${t.tag}` })),
+          ]}
+        />
+      ) : (tags.length > 0 || album) && (
         <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="group" aria-label="Albums" data-testid="project-albums">
           <AlbumChip on={!album} onClick={() => setAlbum('')} label="All" count={original ? current?.count ?? 0 : p.count} testId="album-all" />
           {tags.map((t) => <AlbumChip key={t.tag} on={album === t.tag} onClick={() => setAlbum(album === t.tag ? '' : t.tag)} label={t.tag} count={t.count} testId={`album-${t.tag}`} />)}

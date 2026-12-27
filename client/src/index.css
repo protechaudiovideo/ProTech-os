@@ -1,10 +1,11 @@
 /* ProTech OS theme: the design system Ben approved on Dec 14 2026 (D-45, docs/design-system/). Colours come from
    docs/design-system/tokens.json and are mapped onto the shadcn token names (background, card, primary, muted…) that
    every page already uses, so ported pages keep their layout and only the values change. Logo colours: sky #2BA5F7,
-   indigo #4362AC; the action blue is the sky taken darker (#0A6FBE). Type: the device's system font (San Francisco on
+   indigo #4362AC; filled actions use the logo sky and links use the theme ink. Type: the device's system font (San Francisco on
    iPhone and Mac); Poppins is kept only for client-facing proposal documents. */
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import './components/ui/choice-row.css';
 @import '@fontsource/poppins/300.css';
 @import '@fontsource/poppins/400.css';
 @import '@fontsource/poppins/500.css';
@@ -151,12 +152,12 @@
   --control-border: 211.6 8.9% 58.2%; /* #8b949e input edges, 3.1:1 on surface */
   --ink: 210 12.5% 9.4%;              /* #15181b */
   --ink-muted: 211.8 8.7% 38.2%;      /* #59616a */
-  --brand: 206.3 90% 39.2%;           /* #0a6fbe the one action colour */
+  --brand: 206.3 90% 39.2%;           /* #0a6fbe links and focus on light surfaces */
   --brand-hover: 206.5 90.2% 32%;     /* #085a9b */
   --on-brand: 0 0% 100%;              /* #ffffff */
   --brand-soft: 206.4 80.6% 93.9%;    /* #e3f1fc selection, secondary buttons, info badges */
   --brand-ink: 205.9 91.3% 31.4%;     /* #075a99 text on brand-soft */
-  --brand-sky: 204.1 92.7% 56.9%;     /* #2ba5f7 logo sky: identity and charts only */
+  --brand-sky: 204.1 92.7% 56.9%;     /* #2ba5f7 logo sky and primary action fill */
   --brand-indigo: 222.3 43.9% 46.9%;  /* #4362ac logo indigo */
   --brand-grey: 0 0% 56%;
   --ok: 146.5 67.9% 26.9%;            /* #16733f done */
@@ -401,8 +402,8 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
   }
 }
 .topbar-shadow { box-shadow: 0 0.5px 0 var(--hairline), 0 1px 12px -6px hsl(240 10% 10% / .12); }
-.btn-primary { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
-.btn-primary:hover { filter: brightness(1.07); }
+.btn-primary { background: var(--action-blue); color: var(--action-label); }
+.btn-primary:hover { filter: brightness(.96); }
 .btn-primary:active { filter: brightness(.94); }
 .empty-state { border-radius: 14px; border: 1px dashed hsl(var(--border)); background: hsl(var(--card) / .6); }
 .empty-state svg:first-child { box-sizing: content-box; padding: 12px; border-radius: 12px; background: hsl(var(--muted)); color: hsl(var(--muted-foreground)); }

@@ -168,19 +168,19 @@ export default function Catalog() {
         value={tab}
         onChange={setTab}
         tabs={[
-          { id: 'products', label: <><PackageSearch className="max-md:hidden" aria-hidden /> Products</> },
+          { id: 'products', label: <><PackageSearch className="max-lg:hidden" aria-hidden /> Products</> },
           {
             id: 'library',
             label: <>
-              <BookOpen className="max-md:hidden" aria-hidden />
-              <span><span className="max-md:sr-only">Manufacturer </span><span className="max-md:capitalize">library</span></span>
+              <BookOpen className="max-lg:hidden" aria-hidden />
+              <span><span className="max-lg:sr-only">Manufacturer </span><span className="max-lg:capitalize">library</span></span>
             </>,
           },
           {
             id: 'history',
             label: <>
-              <History className="max-md:hidden" aria-hidden />
-              <span><span className="max-md:sr-only">Import </span><span className="max-md:capitalize">history</span></span>
+              <History className="max-lg:hidden" aria-hidden />
+              <span><span className="max-lg:sr-only">Import </span><span className="max-lg:capitalize">history</span></span>
             </>,
           },
         ]}

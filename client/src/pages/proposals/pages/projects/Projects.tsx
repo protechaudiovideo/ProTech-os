@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { Table } from '@/components/ui/table';
 import { PageTools } from '@/shell/PageTools';
 import { DirectorySearch } from '../../components/DirectoryTools';
@@ -21,6 +22,7 @@ import './projects.css';
 type Filter = 'active' | 'planning' | 'in_progress' | 'complete' | 'all';
 
 export default function Projects() {
+  const phone = useIsPhone();
   const ws = useWs();
   const idx = indexWorkspace(ws);
   const [params, setParams] = useSearchParams();
@@ -56,27 +58,32 @@ export default function Projects() {
     .sort((a, b) => compareNames(a.title, b.title) || compareNames(a.subtitle, b.subtitle));
   const count = (f: Filter) => projects.filter(p => matches(p, f)).length;
   const activeContracts = ws.projects.filter(p => matches(p, 'active'));
+  const summary = imported.length
+    ? `${count('active')} active · ${imported.length} from D-Tools`
+    : `${activeContracts.length} active · ${formatCents(activeContracts.reduce((a, p) => a + p.contractCents, 0), { whole: true })} in active contracts`;
 
   return (
     <div className="stack-l">
       <PageTools search={<DirectorySearch label="Search projects" value={q} setValue={setQ} />} />
       <PageHeader
         title="Projects"
-        sub={imported.length
-          ? `${projects.length} projects · ${count('active')} active · ${imported.length} from D-Tools`
-          : `${activeContracts.length} active · ${formatCents(activeContracts.reduce((a, p) => a + p.contractCents, 0), { whole: true })} in active contracts`}
+        sub={phone ? undefined : imported.length ? `${projects.length} projects · ${summary}` : summary}
       />
       <div className="row-between dir-controls">
         <Segmented<Filter>
           className="seg-bar project-filters"
           label="Project status"
+          mobileSummary={<span>{summary}</span>}
           value={filter}
           onChange={setFilter}
           options={[
             { id: 'all', label: 'All', count: count('all') },
             { id: 'active', label: 'Active', count: count('active') },
             { id: 'planning', label: 'Planning', count: count('planning') },
-            { id: 'in_progress', label: 'In progress', count: count('in_progress') },
+            { id: 'in_progress', label: <span>
+              <span className="max-[360px]:sr-only">In progress</span>
+              <span aria-hidden className="min-[360px]:hidden">Ongoing</span>
+            </span>, count: count('in_progress') },
             { id: 'complete', label: 'Complete', count: count('complete') },
           ]}
         />

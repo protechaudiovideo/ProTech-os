@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cleanItemTitle } from "@shared/protrack-titles";
 import { useState } from "react";
@@ -161,15 +162,15 @@ export function TrackingReview({ userId, returns = false, onOpenPackage }: { use
   const alerts = packages.filter(alert =>
     [alert.name, alert.trackingNumber, alert.reason].some(value => value.toLowerCase().includes(query)));
   return (
-    <Collapsible className="overflow-hidden rounded-2xl border border-line bg-card">
-      <CollapsibleTrigger className="group flex min-h-11 w-full items-center gap-2 px-3 text-sm font-semibold">
+    <Collapsible className={returns ? "overflow-hidden rounded-2xl border border-line bg-card" : "contents"}>
+      <CollapsibleTrigger className={returns ? "group flex min-h-11 w-full items-center gap-2 px-3 text-sm font-semibold" : "group flex min-w-0 items-center gap-1.5 text-small font-medium"}>
         {packages.length > 0 ? <PackageSearch aria-hidden="true" className="size-4 text-brand" />
           : <Mail aria-hidden="true" className="size-4 text-brand" />}
         {returns ? "Return tracking review" : packages.length ? "Tracking review" : "Needs tracking"}
         <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
-        <ChevronDown aria-hidden="true" className="ml-auto size-4 text-muted-foreground group-data-[state=open]:rotate-180" />
+        <ChevronDown aria-hidden="true" className={cn(returns && "ml-auto", "size-icon text-muted-foreground group-data-[state=open]:rotate-180")} />
       </CollapsibleTrigger>
-      <CollapsibleContent>
+      <CollapsibleContent className={returns ? undefined : "col-span-full row-start-2 min-w-0 pb-2"}>
         {(count > 1 || search) && (
           <div className="px-3 pb-2">
             <Input type="search" value={search} onChange={event => setSearch(event.target.value)}

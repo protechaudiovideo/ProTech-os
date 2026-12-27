@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { ApiError, get, post } from '@/lib/api';
 import { Segmented } from '@/components/ds/segmented';
 import { Button } from '@/components/ui/button';
+import { peerRow } from '@/components/ui/peer-row';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -121,7 +122,7 @@ function Photos({
   return (
     <section className="space-y-2 rounded-xl border p-3">
       {take && (
-        <div className="flex flex-wrap gap-2">
+        <div className={cn(peerRow('fit'), 'max-w-full gap-2')}>
           <Input
             hidden
             ref={camera}

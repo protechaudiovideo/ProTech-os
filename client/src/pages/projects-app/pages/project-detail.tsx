@@ -16,6 +16,8 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { ChoiceItems } from "@/components/ui/choice-items";
+import { statisticRow } from "@/components/ui/collection-styles";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ds";
 import { Input } from "@/components/ui/input";
@@ -811,6 +813,179 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     && link.recordId === id && project.id === id;
   const photoJob = verified && link.job?.id === link.coreProjectId && z.string().uuid().safeParse(link.coreProjectId).success
     ? link.coreProjectId : null;
+  // A fifth command needs its own full row on small screens.
+  const toolsBesideTotal = phone && packageSyncReady && !packageSyncEnabled;
+  const materialTools = (
+    <div data-tool-captions="" className="flex items-center justify-end gap-1 max-md:flex-1 max-md:[&>button]:flex-1 md:flex-wrap">
+      <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          surface={phone ? "caption" : undefined}
+          variant="ghost"
+          size="sm"
+          iconOnly="always" tone="muted" className="relative"
+          title="Filter item view"
+          aria-label="Filter item view"
+          data-testid="button-item-view-filter"
+        >
+          <Filter className="h-4 w-4" />
+          {statusFilter && (
+            <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
+          )}
+          <span className="md:hidden">Filter</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onClick={() => changeItemView("system")} data-testid="menu-item-view-system">
+          <Check className={`h-4 w-4 mr-2 ${itemView === "system" ? "opacity-100" : "opacity-0"}`} />
+          Room / System
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => changeItemView("devices")} data-testid="menu-item-view-devices">
+          <Check className={`h-4 w-4 mr-2 ${itemView === "devices" ? "opacity-100" : "opacity-0"}`} />
+          All Devices
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Status</DropdownMenuLabel>
+        <DropdownMenuItem onClick={() => setStatusFilter(null)} data-testid="menu-status-all">
+          <Check className={`h-4 w-4 mr-2 ${statusFilter === null ? "opacity-100" : "opacity-0"}`} />
+          All statuses
+        </DropdownMenuItem>
+        {statusOptions.map((option) => (
+          <DropdownMenuItem
+            key={option.id}
+            onClick={() => setStatusFilter(option.value)}
+            data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
+          >
+            <Check className={`h-4 w-4 mr-2 ${statusFilter === option.value ? "opacity-100" : "opacity-0"}`} />
+            {equipmentStatusLabel(option.value)}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+    {(!packageSyncReady || packageSyncEnabled) && (
+      <Button
+        surface={phone ? "caption" : undefined}
+        variant="ghost"
+        size="sm"
+        tone="muted"
+        onClick={() => syncPackagesMutation.mutate()}
+        disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
+        title={
+          featureSettingsLoading
+            ? "Checking Package Tracker sync setting"
+            : packageSyncReady && packageSyncEnabled
+              ? "Sync with Package Tracker"
+              : "Package sync is disabled in Settings"
+        }
+        data-testid="button-sync-packages"
+      >
+        <RefreshCw className={`h-4 w-4 md:mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
+        {phone ? "Sync" : !packageSyncReady
+          ? featureSettingsLoading
+            ? "Checking..."
+            : "Sync Unavailable"
+          : !packageSyncEnabled
+            ? "Sync Disabled"
+          : syncPackagesMutation.isPending
+            ? "Syncing..."
+            : "Sync"}
+      </Button>
+    )}
+    {itemView === "system" && (
+      <Button
+        surface={phone ? "caption" : undefined}
+        variant="ghost"
+        size="sm"
+        iconOnly="always" tone="muted"
+        onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
+        aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
+      >
+        <ChevronsUpDown className="h-4 w-4" />
+        <span className="md:hidden">{expandedGroups.size >= allGroupKeys.length ? "Collapse" : "Expand"}</span>
+      </Button>
+    )}
+    {itemView === "system" && (
+      <Button
+        surface={phone ? "caption" : undefined}
+        variant="ghost"
+        size="sm"
+        iconOnly="always" tone="brand"
+        onClick={() => setIsCreatingItem(true)}
+        aria-label="Add item" data-testid="button-add-item"
+      >
+        <Plus className="text-brand" />
+        <span className="md:hidden text-brand">Add</span>
+      </Button>
+    )}
+    <DropdownMenu onOpenChange={setProjectMenuOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button surface={phone ? "caption" : undefined} variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label="More actions" data-testid="button-project-menu">
+          <MoreHorizontal className="h-4 w-4" />
+          <span className="md:hidden">More</span>
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {project.status !== "Complete" ? (
+          <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
+            <Check className="h-4 w-4 mr-2" />
+            Mark Complete
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onClick={markActive} data-testid="menu-mark-active">
+            <Check className="h-4 w-4 mr-2" />
+            Mark Active
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={exportToCSV}
+          disabled={featureSettingsLoading || !exportsEnabled}
+          title={exportsEnabled ? "Export project items as CSV" : "Exports are disabled in Settings"}
+          data-testid="menu-export-csv"
+        >
+          <FileDown className="h-4 w-4 mr-2" />
+          {exportsEnabled ? "Export to CSV" : "Export · Off in Settings"}
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => syncCalendarMutation.mutate()}
+          disabled={featureSettingsLoading || !calendarSyncEnabled || syncCalendarMutation.isPending}
+          title={calendarSyncEnabled ? "Get client info from Google Calendar" : "Calendar sync is disabled in Settings"}
+          data-testid="menu-sync-calendar"
+        >
+          <CalendarSearch className="h-4 w-4 mr-2" />
+          {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => duplicateProjectMutation.mutate()}
+          disabled={duplicateProjectMutation.isPending}
+          data-testid="menu-duplicate"
+        >
+          <Copy className="h-4 w-4 mr-2" />
+          Duplicate Project
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={archiveProject} data-testid="menu-archive">
+          <Archive className="h-4 w-4 mr-2" />
+          Archive Project
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          tone="destructive"
+          data-testid="menu-delete"
+          onClick={() => {
+            if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
+              deleteProjectMutation.mutate();
+            }
+          }}
+        >
+          <Trash2 className="h-4 w-4 mr-2" />
+          Delete Project
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
@@ -990,201 +1165,34 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         {!itemsLoading && !itemError && projectItems.length > 0 && (
           <ProjectLabor items={projectItems} planned={plannedLabor} onChange={setPlannedLabor} />
         )}
-        <div className="grid grid-cols-4 w-full min-w-0 rounded-xl bg-card divide-x divide-border/60">
-          {stats.map((stat) => (
-            <Button surface="statistic"
-              key={stat.label}
-              type="button"
-              aria-pressed={activeFilter === stat.filter}
-              onClick={() => handleFilterClick(stat.filter)}
-              className={`flex flex-col items-center md:items-start md:px-3 md:py-2 text-left first:rounded-l-xl last:rounded-r-xl ${
-                activeFilter === stat.filter
-                  ? "bg-primary/10"
-                  : "hover:bg-muted/50"
-              }`}
-              data-testid={`button-filter-${stat.filter}`}
-            >
-              <span className="text-base md:text-lg font-semibold leading-tight tabular-nums" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
-                {stat.value}
-              </span>
-              <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                <stat.icon className={`h-3 w-3 shrink-0 max-[385px]:hidden ${stat.color}`} />
-                {stat.label}
-              </span>
-            </Button>
-          ))}
+        <div role="group" aria-label="Materials status" className={`${statisticRow} w-full min-w-0 bg-card divide-border/60`}>
+          <ChoiceItems allIndex={stats.findIndex(s => s.filter === "total")} detail={toolsBesideTotal && materialTools}>
+            {stats.map((stat) => (
+              <Button surface="statistic"
+                key={stat.label}
+                type="button"
+                aria-pressed={activeFilter === stat.filter}
+                onClick={() => handleFilterClick(stat.filter)}
+                className={`flex flex-col items-center md:items-start md:px-3 md:py-2 text-left first:rounded-l-xl last:rounded-r-xl ${
+                  activeFilter === stat.filter
+                    ? "bg-primary/10"
+                    : "hover:bg-muted/50"
+                }`}
+                data-testid={`button-filter-${stat.filter}`}
+              >
+                <span className="text-base md:text-lg font-semibold leading-tight tabular-nums" data-choice-count="" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
+                  {stat.value}
+                </span>
+                <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <stat.icon className={`h-3 w-3 shrink-0 max-[385px]:hidden ${stat.color}`} />
+                  {stat.label}
+                </span>
+              </Button>
+            ))}
+          </ChoiceItems>
         </div>
         <div className="space-y-4">
-          <div className="space-y-2">
-            <div data-tool-captions="" className="flex items-center justify-end gap-1 max-md:[&>button]:flex-1 md:flex-wrap">
-              <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  surface={phone ? "caption" : undefined}
-                  variant="ghost"
-                  size="sm"
-                  iconOnly="always" tone="muted" className="relative"
-                  title="Filter item view"
-                  aria-label="Filter item view"
-                  data-testid="button-item-view-filter"
-                >
-                  <Filter className="h-4 w-4" />
-                  {statusFilter && (
-                    <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
-                  )}
-                  <span className="md:hidden">Filter</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem onClick={() => changeItemView("system")} data-testid="menu-item-view-system">
-                  <Check className={`h-4 w-4 mr-2 ${itemView === "system" ? "opacity-100" : "opacity-0"}`} />
-                  Room / System
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => changeItemView("devices")} data-testid="menu-item-view-devices">
-                  <Check className={`h-4 w-4 mr-2 ${itemView === "devices" ? "opacity-100" : "opacity-0"}`} />
-                  All Devices
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuLabel>Status</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => setStatusFilter(null)} data-testid="menu-status-all">
-                  <Check className={`h-4 w-4 mr-2 ${statusFilter === null ? "opacity-100" : "opacity-0"}`} />
-                  All statuses
-                </DropdownMenuItem>
-                {statusOptions.map((option) => (
-                  <DropdownMenuItem
-                    key={option.id}
-                    onClick={() => setStatusFilter(option.value)}
-                    data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-                  >
-                    <Check className={`h-4 w-4 mr-2 ${statusFilter === option.value ? "opacity-100" : "opacity-0"}`} />
-                    {equipmentStatusLabel(option.value)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {(!packageSyncReady || packageSyncEnabled) && (
-              <Button
-                surface={phone ? "caption" : undefined}
-                variant="ghost"
-                size="sm"
-                tone="muted"
-                onClick={() => syncPackagesMutation.mutate()}
-                disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
-                title={
-                  featureSettingsLoading
-                    ? "Checking Package Tracker sync setting"
-                    : packageSyncReady && packageSyncEnabled
-                      ? "Sync with Package Tracker"
-                      : "Package sync is disabled in Settings"
-                }
-                data-testid="button-sync-packages"
-              >
-                <RefreshCw className={`h-4 w-4 md:mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
-                {phone ? "Sync" : !packageSyncReady
-                  ? featureSettingsLoading
-                    ? "Checking..."
-                    : "Sync Unavailable"
-                  : !packageSyncEnabled
-                    ? "Sync Disabled"
-                  : syncPackagesMutation.isPending
-                    ? "Syncing..."
-                    : "Sync"}
-              </Button>
-            )}
-            {itemView === "system" && (
-              <Button
-                surface={phone ? "caption" : undefined}
-                variant="ghost"
-                size="sm"
-                iconOnly="always" tone="muted"
-                onClick={() => expandedGroups.size >= allGroupKeys.length ? collapseAll() : expandAll()}
-                aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
-              >
-                <ChevronsUpDown className="h-4 w-4" />
-                <span className="md:hidden">{expandedGroups.size >= allGroupKeys.length ? "Collapse" : "Expand"}</span>
-              </Button>
-            )}
-            {itemView === "system" && (
-              <Button
-                surface={phone ? "caption" : undefined}
-                variant="ghost"
-                size="sm"
-                iconOnly="always" tone="brand"
-                onClick={() => setIsCreatingItem(true)}
-                aria-label="Add item" data-testid="button-add-item"
-              >
-                <Plus className="text-brand" />
-                <span className="md:hidden text-brand">Add</span>
-              </Button>
-            )}
-            <DropdownMenu onOpenChange={setProjectMenuOpen}>
-              <DropdownMenuTrigger asChild>
-                <Button surface={phone ? "caption" : undefined} variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label="More actions" data-testid="button-project-menu">
-                  <MoreHorizontal className="h-4 w-4" />
-                  <span className="md:hidden">More</span>
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {project.status !== "Complete" ? (
-                  <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
-                    <Check className="h-4 w-4 mr-2" />
-                    Mark Complete
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onClick={markActive} data-testid="menu-mark-active">
-                    <Check className="h-4 w-4 mr-2" />
-                    Mark Active
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={exportToCSV}
-                  disabled={featureSettingsLoading || !exportsEnabled}
-                  title={exportsEnabled ? "Export project items as CSV" : "Exports are disabled in Settings"}
-                  data-testid="menu-export-csv"
-                >
-                  <FileDown className="h-4 w-4 mr-2" />
-                  {exportsEnabled ? "Export to CSV" : "Export · Off in Settings"}
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => syncCalendarMutation.mutate()}
-                  disabled={featureSettingsLoading || !calendarSyncEnabled || syncCalendarMutation.isPending}
-                  title={calendarSyncEnabled ? "Get client info from Google Calendar" : "Calendar sync is disabled in Settings"}
-                  data-testid="menu-sync-calendar"
-                >
-                  <CalendarSearch className="h-4 w-4 mr-2" />
-                  {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => duplicateProjectMutation.mutate()}
-                  disabled={duplicateProjectMutation.isPending}
-                  data-testid="menu-duplicate"
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  Duplicate Project
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={archiveProject} data-testid="menu-archive">
-                  <Archive className="h-4 w-4 mr-2" />
-                  Archive Project
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  tone="destructive"
-                  data-testid="menu-delete"
-                  onClick={() => {
-                    if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
-                      deleteProjectMutation.mutate();
-                    }
-                  }}
-                >
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Delete Project
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
+          {!toolsBesideTotal && materialTools}
 
           {itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
             <div className="space-y-4">

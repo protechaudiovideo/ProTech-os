@@ -1,4 +1,5 @@
 // Keep meeting reviews separate from actual approvals. Reading a quote and marking a review never send it.
+import { peerLabel, peerRow } from '@/components/ui/peer-row';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, useSearch } from 'wouter';
@@ -142,6 +143,9 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
     onError: (err) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Please try again.', variant: 'destructive' }),
   });
   const approval = item.needsPerson;
+  const approvalChoices = item.type === 'parking_ticket' || (item.type === 'payment_run' && item.options.includes('Paid'))
+    ? cn(peerRow('columns'), 'grid-cols-2 @3xs:grid-cols-3')
+    : peerRow('fit');
   const bodyId = 'inbox-body-' + item.id;
   const long = (item.body?.length ?? 0) > 280;
   const open = item.status === 'open';
@@ -193,7 +197,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
   }
 
   return (
-    <div className={cn('space-y-2.5 px-4 py-3 [overflow-wrap:anywhere]', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
+    <div className={cn('@container space-y-2.5 px-4 py-3 [overflow-wrap:anywhere]', focused && 'bg-brand-soft/40')} data-testid={`inbox-item-${item.id}`}>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] leading-4 text-ink-muted">
           <StatusBadge tone={approval && open ? 'warn' : 'neutral'} dot={false}>{item.typeLabel}</StatusBadge>
           {item.job && <Link href={`/projects/${item.job.id}`} className="inline-flex min-h-8 items-center font-medium text-ink underline-offset-2 hover:underline">{item.job.name}</Link>}
@@ -236,31 +240,35 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         ) : canAnswer ? (
           approval && item.type === 'parking_ticket' ? (
             // A parking ticket (docs/features/parking-tickets.md): pay it, dispute it, or don't pay it.
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => answer.mutate({ answer: 'Approve', outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
-              <Button size="sm" variant="outline" onClick={() => answer.mutate({ answer: 'Dispute', outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-dispute-${item.id}`}>Dispute</Button>
-              <Button size="sm" variant="outline" onClick={() => answer.mutate({ answer: "Don't pay", outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Don’t pay</Button>
+            <div className={cn(approvalChoices, 'w-fit max-w-full gap-2')}>
+              <Button size="sm" inset="compact" className={peerLabel} onClick={() => answer.mutate({ answer: 'Approve', outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
+              <Button size="sm" inset="compact" className={peerLabel} variant="outline" onClick={() => answer.mutate({ answer: 'Dispute', outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-dispute-${item.id}`}>Dispute</Button>
+              <Button size="sm" inset="compact" className={peerLabel} variant="outline" onClick={() => answer.mutate({ answer: "Don't pay", outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Don’t pay</Button>
             </div>
           ) : approval ? (
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => answer.mutate({ outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
-              <Button size="sm" variant="outline" onClick={() => answer.mutate({ outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Decline</Button>
+            <div className={cn(approvalChoices, 'w-fit max-w-full gap-2')}>
+              <Button size="sm" inset="compact" className={peerLabel} onClick={() => answer.mutate({ outcome: 'approved' })} disabled={answer.isPending} data-testid={`button-approve-${item.id}`}><Check /> Approve</Button>
+              <Button size="sm" inset="compact" className={peerLabel} variant="outline" onClick={() => answer.mutate({ outcome: 'declined' })} disabled={answer.isPending} data-testid={`button-decline-${item.id}`}><X /> Decline</Button>
               {item.type === 'payment_run' && item.options.includes('Paid') && (
-                <Button size="sm" variant="outline" onClick={() => answer.mutate({ outcome: 'paid' })} disabled={answer.isPending} data-testid={`button-paid-${item.id}`}>Mark paid</Button>
+                <Button size="sm" inset="compact" className={peerLabel} variant="outline" onClick={() => answer.mutate({ outcome: 'paid' })} disabled={answer.isPending} data-testid={`button-paid-${item.id}`}>Mark paid</Button>
               )}
             </div>
           ) : (
             <div className="space-y-2">
               {item.options.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  <p role="status" className="w-full text-xs text-muted-foreground">
+                <div className="space-y-2">
+                  <p role="status" className="text-xs text-muted-foreground">
                     {answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
                   </p>
-                  {item.options.map((o, i) => (
-                    <Button key={o} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'} className="whitespace-normal text-left" onClick={() => answer.mutate({ answer: o })} disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
-                      {o}
-                    </Button>
-                  ))}
+                  <div className={cn(item.options.length <= 2 ? peerRow('fit') : peerRow('commands'), 'w-fit max-w-full auto-rows-fr gap-2')}>
+                    {item.options.map((o, i) => (
+                      <Button key={o} size={item.options.length > 2 ? 'sm' : 'default'} variant={answer.isPending && answer.variables?.answer === o ? 'default' : 'outline'}
+                        className={cn(peerLabel, 'min-w-0 text-center')} onClick={() => answer.mutate({ answer: o })}
+                        disabled={answer.isPending} data-testid={`button-answer-${item.id}-${i}`}>
+                        {o}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               )}
               <ReplyField

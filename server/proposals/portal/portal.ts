@@ -94,8 +94,12 @@ export async function portalOverview(db: Db, portal: ClientPortal) {
   const shared = proposalDocs.length ? await sharedProposalsFor(proposalDocs[0]!.customerId!) : [];
   const proposals = proposalDocs.flatMap((d) => {
     const ids = byQuote.get(d.refId) ?? [];
-    const accepted = shared.find((s) => ids.includes(s.id) && s.state === 'accepted');
-    const latest = accepted ?? shared.find((s) => s.id === ids[0]);
+    // Re-sharing an older snapshot reuses its original shared_at timestamp.
+    // Prefer the actual accepted or active offer over the most recent timestamp.
+    const offers = shared.filter((s) => ids.includes(s.id));
+    const latest = offers.find(s => s.state === 'accepted')
+      ?? offers.find(s => s.state === 'open' || s.state === 'signing' || s.state === 'expired')
+      ?? offers.find(s => s.id === ids[0]);
     return latest ? [{ ...latest, sentAt: d.firstSentAt?.toISOString() ?? null }] : [];
   });
 

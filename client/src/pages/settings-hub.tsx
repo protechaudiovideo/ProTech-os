@@ -113,7 +113,7 @@ function Appearance() {
       options={[
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
-        { value: 'system', label: 'Match device' },
+        { value: 'system', label: 'System', ariaLabel: 'System (match device)' },
       ]} />
   </div>;
 }

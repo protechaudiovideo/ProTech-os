@@ -42,7 +42,7 @@ for (const tool of AGENT_TOOLS) {
     name: toolName(tool.name),
     module: 'proposals',
     access: tool.annotations.readOnlyHint ? 'read' : 'write',
-    strictInput: tool.name === 'fieldline_edit_proposal' || tool.name === 'fieldline_workspace',
+    strictInput: ['fieldline_edit_proposal', 'fieldline_proposal', 'fieldline_workspace'].includes(tool.name),
     description: tool.description,
     input: (tool.input as unknown as ZodObject<ZodRawShape>).shape,
     async handler(args, { principal: p }) {
@@ -58,7 +58,7 @@ for (const tool of AGENT_TOOLS) {
         return result;
       } catch (error) {
         if (error instanceof AppError && (error.code === 'quote_protected' ||
-            (tool.name === 'fieldline_edit_proposal' && error.status >= 400 && error.status < 500)))
+            (['fieldline_edit_proposal', 'fieldline_proposal'].includes(tool.name) && error.status >= 400 && error.status < 500)))
           throw new HttpError(error.status, error.message, error.code);
         throw error;
       }
@@ -184,7 +184,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_snapshot',
-  description: 'Read a saved snapshot’s recorded acceptance method and dates, proposal status, frozen totals, project fees when available (already included in equipment and allowance), separate service offers and project id. A service choice alone never authorizes billing. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
+  description: 'Read a saved snapshot’s frozen client display settings, expiresOn, recorded acceptance method and dates, proposal status, totals, project fees when available (already included in equipment and allowance), separate service offers and project id. A service choice alone never authorizes billing. matchesCurrent=null means comparison unavailable. Does not record approval or sign.',
   input: { publicationId: recordId },
   handler: ({ publicationId }) => readProposal(async () => {
     const { ctx, tenantId } = source();
@@ -192,6 +192,7 @@ registerTool({
     const { equipmentCents, allowanceCents, laborCents, taxCents, discountCents, adjustmentCents } = p.document.totals;
     return {
       ...snapshot(p, p.currentFingerprint), quoteStatus: p.quoteStatus, projectId: p.projectId,
+      presentation: p.document.presentation, expiresOn: p.document.proposal.expiresOn,
       serviceOffers:(p.document.supportPlans??[]).map(plan=>({
         tier:plan.tier, catalog:plan.catalog, policy:plan.policy, annualCents:plan.annualCents, monthlyCents:plan.monthlyCents,
         explicitChoice:plan.clientChoice===true&&plan.selected, cadence:plan.clientChoice&&plan.selected?plan.cadence:null,

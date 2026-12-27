@@ -49,7 +49,7 @@ const SOLID_MEDIA = '(prefers-reduced-transparency: reduce), (forced-colors: act
 // Test the host itself. A button in a navigation bar is still an ordinary button,
 // and the results next to a search input are still an ordinary menu.
 function isGlassSurface(node: Element): boolean {
-  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search]');
+  return node.matches('[data-tab-bar-pill], [role="tablist"], [data-design-search], [data-proposal-review]');
 }
 
 /**

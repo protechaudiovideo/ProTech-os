@@ -47,7 +47,7 @@ const COLOURS: Array<{ name: string; v: string; note: string; direct?: boolean }
   { name: 'brand', v: '--brand', note: 'Icons and links' },
   { name: 'brand-soft', v: '--brand-soft', note: 'Selection, secondary' },
   { name: 'brand-ink', v: '--brand-ink', note: 'Text on brand-soft' },
-  { name: 'brand-sky', v: '--brand-sky', note: 'Logo, charts only' },
+  { name: 'brand-sky', v: '--brand-sky', note: 'Logo, primary fill, charts' },
   { name: 'brand-indigo', v: '--brand-indigo', note: 'Logo, second series' },
   { name: 'ok', v: '--ok', note: 'Done' },
   { name: 'ok-soft', v: '--ok-soft', note: 'Done badge' },
@@ -94,6 +94,7 @@ export function DesignPage() {
   const [reply, setReply] = useState('');
   const [exampleAnswer, setExampleAnswer] = useState('');
   const [preview, setPreview] = useState<'light' | 'dark'>(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
+  const [projectStatus, setProjectStatus] = useState('all');
   const [status, setStatus] = useState<'active' | 'delivered' | 'returns'>('active');
   const [filter, setFilter] = useState<string | null>(null);
   const [sheet, setSheet] = useState<null | 'deliver' | 'delete'>(null);
@@ -145,7 +146,7 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="buttons" note="Use a light blue primary action with white text and quiet secondary buttons. Keep destructive labels red. Use compact buttons in rows and toolbars.">
+        <Section id="buttons" note="Use flat white labels and icons on ProTech sky blue. Keep destructive labels red. Use compact buttons in rows.">
           <div className="flex flex-wrap items-center gap-2">
             <Button data-testid="design-button-primary" onClick={say('Sample marked delivered')}>Mark delivered</Button>
             <Button data-testid="design-button-row" size="row" variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
@@ -317,7 +318,7 @@ export function DesignPage() {
               description="From vendor and carrier emails · updated 2 min ago"
               primaryAction={{ label: 'Add package', icon: Plus, onClick: say('Add package') }}
               stats={[
-                { value: 4, label: 'Arriving today', onClick: () => setFilter((f) => (f === 'today' ? null : 'today')), active: filter === 'today', testId: 'design-stat-today' },
+                { value: 4, label: 'Today', onClick: () => setFilter((f) => (f === 'today' ? null : 'today')), active: filter === 'today', testId: 'design-stat-today' },
                 { value: 12, label: 'In transit', onClick: () => setFilter((f) => (f === 'transit' ? null : 'transit')), active: filter === 'transit', testId: 'design-stat-transit' },
                 { value: 2, label: 'Exceptions', tone: 'danger', onClick: () => setFilter((f) => (f === 'exceptions' ? null : 'exceptions')), active: filter === 'exceptions', testId: 'design-stat-exceptions' },
               ]}
@@ -326,13 +327,23 @@ export function DesignPage() {
           </div>
         </Section>
 
-        <Section id="segmented" note="Use a single sliding highlight for related options that fit on one line. Switch to a section picker for longer lists.">
-          <Segmented aria-label="Package status" value={status} onChange={setStatus} testId="design-segmented" options={[
+        <Section id="segmented" note="On phones, join up to three choices. Show four separate buttons at a time. Swipe for more.">
+          <Segmented size="counted" aria-label="Package status" value={status} onChange={setStatus} testId="design-segmented" options={[
             { value: 'active', label: 'Active', count: 16, testId: 'design-seg-active' },
             { value: 'delivered', label: 'Delivered', count: 41, testId: 'design-seg-delivered' },
             { value: 'returns', label: 'Returns', count: 2, testId: 'design-seg-returns' },
           ]} />
           <BoardPreview />
+          <div className="mt-3 max-w-md">
+            <h3 className="mb-1 text-sm font-semibold">Filters with All</h3>
+            <p className="mb-2 text-small text-ink-muted">For four or more choices on phones, put All above the stages. Tap it to show every project.</p>
+            <Segmented size="counted" aria-label="Project status" value={projectStatus} onChange={setProjectStatus} testId="design-project-filters" options={[
+              { value: 'all', label: 'All', count: 24 },
+              { value: 'planning', label: 'Planning', count: 4 },
+              { value: 'active', label: 'In progress', count: 13 },
+              { value: 'complete', label: 'Complete', count: 7 },
+            ]} />
+          </div>
         </Section>
 
         <Section id="list" note="Group related records with thin dividers. Use a 14px semibold name, a 12px secondary line and one trailing status or amount.">

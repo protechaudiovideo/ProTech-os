@@ -1,4 +1,6 @@
 import { DisclosureSummary } from '@/components/ui/disclosure';
+import { peerRow } from '@/components/ui/peer-row';
+import { cn } from '@/lib/utils';
 import { Input as KitInput } from '@/components/ui/input';
 import { Download, Lock, Upload } from 'lucide-react';
 import { formatPhoneInput } from '@shared/phone';
@@ -78,7 +80,7 @@ export default function Settings() {
         </Banner>
       )}
 
-      <nav aria-label="Proposal settings" className="row">
+      <nav aria-label="Proposal settings" className={cn(peerRow('fit'), 'max-w-full gap-2')}>
         {([['co-h','Company'],['access-h','Access'],['export-h','Export']] as const).map(([id,name]) =>
           <Button key={id} size="s" variant="ghost" onClick={() => {
             const heading = document.getElementById(id);

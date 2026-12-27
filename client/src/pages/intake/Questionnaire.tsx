@@ -3,6 +3,8 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { peerLabel, peerRow } from '@/components/ui/peer-row';
+import { cn } from '@/lib/utils';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { answerText, EARLIER_ANSWER, isAnswered, QUESTIONS, SECTIONS, SENSITIVE_IDS, sectionCompletion, type Answer, type Answers, type Question, type Section } from '@shared/intake/logic';
@@ -200,6 +202,16 @@ export function SectionsView({ sections, sectionIndex, answers, onAnswer, onSect
   );
 }
 
+// A week is always one row. Longer phrases need fewer columns than equipment names.
+function answerGrid(id: Question['id']) {
+  if (id === 'days_allowed') return peerRow('fill');
+  if (id === 'pets') return peerRow('wrap');
+  if (id === 'floor_construction' || id === 'exterior_material' || id === 'smart_home_platforms') {
+    return cn(peerRow('columns'), 'grid-cols-2 @xs:grid-cols-3 @lg:grid-cols-4', id === 'smart_home_platforms' && '@2xl:grid-cols-5');
+  }
+  return cn(peerRow('columns'), 'grid-cols-2 @md:grid-cols-3 @2xl:grid-cols-4');
+}
+
 function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, readOnly, locked, notesField, showClientNotes }: {
   q: Question; answer?: Answer; answers: Answers; onChange: (patch: Partial<Answer>) => void; notesOpen: boolean; onToggleNotes: () => void;
   readOnly?: boolean; locked?: 'hidden' | 'off'; notesField: 'notes' | 'clientNotes'; showClientNotes?: boolean;
@@ -220,7 +232,7 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
     'data-testid': 'input-' + q.id,
   };
   return (
-    <div className="question" data-testid={`question-${q.id}`}>
+    <div className={cn('question', q.type === 'multi' && '@container')} data-testid={`question-${q.id}`}>
       {q.type === 'multi' || locked
         ? <div id={field.id} className="q-label">{q.label}</div>
         : <label htmlFor={field.id} className="q-label">{q.label}</label>}
@@ -243,9 +255,11 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
             </ChoiceField>
           )}
           {q.type === 'multi' && (
-            <div className="q-multi" role="group" aria-labelledby={field.id} aria-describedby={field['aria-describedby']}>
+            <div className={cn('mt-1 gap-1', answerGrid(q.id))}
+              role="group" aria-labelledby={field.id} aria-describedby={field['aria-describedby']}>
               {q.options?.map((opt) => {
                 const selected = a.values?.includes(opt) ?? false;
+                const weekday = q.id === 'days_allowed';
                 return (
                   <Button
                     key={opt}
@@ -253,7 +267,9 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
                     size="sm"
                     variant={selected ? 'default' : 'outline'}
                     disabled={readOnly}
-                    className="min-h-7 whitespace-normal px-2.5 py-1"
+                    inset={weekday ? 'flush' : 'tight'}
+                    aria-label={weekday ? opt : undefined}
+                    className={peerLabel}
                     role="checkbox"
                     aria-checked={selected}
                     onClick={() => {
@@ -262,7 +278,7 @@ function QuestionView({ q, answer, answers, onChange, notesOpen, onToggleNotes, 
                       onChange({ values: selected ? current.filter((v) => v !== opt) : [...current, opt] });
                     }}
                   >
-                    {opt}
+                    {weekday ? <span>{opt.slice(0, 3)}<span className="hidden @2xl:inline print:inline">{opt.slice(3)}</span></span> : opt}
                   </Button>
                 );
               })}

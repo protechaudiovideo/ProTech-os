@@ -1,0 +1,98 @@
+/* Count visible controls before promoting All. A group that started with
+   four controls keeps three separate peers when its reset moves up. */
+@variant max-md {
+  .pt-choices:has(> :nth-child(4 of :is(button, a):not([hidden]))),
+  .pt-choices:has(> [data-choice-summary]) {
+    @apply rounded-none bg-transparent shadow-none ring-0;
+    padding-inline: var(--choice-inset, 0);
+    column-gap: var(--choice-gap, var(--spacing));
+    @variant max-[350px] { column-gap: var(--choice-gap, calc(.5 * var(--spacing))); }
+    @variant max-sm { --control-text: var(--text-small); }
+
+    & > :is(button, a) {
+      @apply rounded-choice border-0 bg-surface-sunk;
+    }
+    & > :is(button, a):is([aria-pressed=true], [aria-selected=true], [aria-current=true], [aria-current=page]) {
+      @apply bg-brand-soft text-brand-ink;
+      @variant forced-colors { outline: 2px solid Highlight; outline-offset: -2px; }
+    }
+
+    /* Hidden markers have no box, so useSelectionTravel skips the slide. */
+    & > :is(button, a) > [data-glass-highlight],
+    & > [data-choice-summary] > :first-child > [data-glass-highlight] { display: none; }
+  }
+
+  /* B. A short row of separate choices borrows half of each page gutter. */
+  .pt-choices:not(.tab-strip > *, :has(> [data-choice-summary])):has(> :nth-child(4 of :is(button, a):not([hidden]))),
+  .tab-strip:not([data-choice-scroll]):has(> .pt-choices > button:nth-of-type(4)) {
+    margin-inline: calc(-2 * var(--spacing)) !important;
+    width: calc(100% + 4 * var(--spacing));
+    max-width: none;
+  }
+
+  /* C. Keep the reset independent of the scrollable choices below it. */
+  .pt-choices:has(> [data-choice-summary]) {
+    @apply w-full grid-flow-col grid-cols-3 grid-rows-[auto_auto] auto-cols-fr gap-y-2 py-0;
+    &:has(> :nth-child(4 of :is(button, a))) { @apply grid-cols-4; }
+
+    & > :is(button, a) {
+      @apply row-start-2 min-w-0;
+    }
+    & > [data-choice-summary] {
+      @apply col-span-full row-start-1 flex min-w-0 items-center gap-2.5 border-0 text-small text-ink-muted;
+      & > :first-child > [data-choice-count] { order: 1; }
+    }
+    & > [data-choice-summary] > :is(button, a):first-child {
+      @apply inline-flex h-7 min-h-0 flex-none flex-row items-center justify-center gap-1 rounded-pill border-0 bg-surface-sunk px-3 py-0 text-small font-medium whitespace-nowrap text-ink tabular-nums;
+      &:is([aria-pressed=true], [aria-selected=true], [aria-current=true], [aria-current=page]) {
+        @apply bg-brand-soft text-brand-ink;
+      }
+      & > span:not([aria-hidden]) {
+        @apply flex-none flex-row gap-1 text-small font-medium leading-normal tracking-normal text-inherit;
+      }
+      & > span > span { @apply text-inherit; }
+    }
+  }
+
+  /* The containing group retains its original display and breakpoints.
+     In particular, a container-hidden tab list must stay hidden. */
+  .pt-choices:has(> [data-choice-scroll]) {
+    @apply w-full min-w-0 grid-flow-row grid-cols-1 auto-rows-auto overflow-visible rounded-none bg-transparent p-0 shadow-none ring-0;
+    & > [data-choice-scroll] { @apply col-span-full; }
+  }
+
+  /* Four full choices, with just the visible edge of each neighbour fading
+     into the page. Padding on the track lets both end buttons snap in full. */
+  .tab-strip[data-choice-scroll] {
+    --choice-peek: calc(5.5 * var(--spacing));
+    --choice-gap: var(--spacing);
+    --choice-gutter: calc(4 * var(--spacing));
+    @variant max-[350px] { --choice-gap: calc(.75 * var(--spacing)); }
+    container-type: inline-size;
+    margin-inline: calc(-1 * var(--choice-gutter)) !important;
+    width: calc(100% + 2 * var(--choice-gutter));
+    max-width: none;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--choice-peek);
+    --choice-start: black;
+    --choice-end: black;
+    &[data-fade-left] { --choice-start: transparent; }
+    &[data-fade-right] { --choice-end: transparent; }
+    &[data-fade-left], &[data-fade-right] {
+      mask-image: linear-gradient(to right, var(--choice-start), black var(--choice-peek), black calc(100% - var(--choice-peek)), var(--choice-end));
+    }
+
+    & > .pt-choices {
+      @apply w-max grid-flow-col grid-rows-1;
+      grid-auto-columns: calc((100cqi - 2 * var(--choice-peek) - 3 * var(--choice-gap)) / 4);
+      --choice-inset: var(--choice-peek);
+      & > :is(button, a) {
+        @apply min-w-0 whitespace-normal;
+        @variant max-[350px] { @apply tracking-tight; }
+        scroll-snap-align: start;
+        overflow-wrap: anywhere;
+      }
+    }
+  }
+}

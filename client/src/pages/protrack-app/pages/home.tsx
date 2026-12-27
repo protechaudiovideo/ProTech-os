@@ -1,3 +1,4 @@
+import { groupedRows } from "@/components/ui/collection-styles";
 import { Checkbox } from '@/components/ui/checkbox';
 import { Segmented } from "@/components/ds/segmented";
 import { useIsPhone } from "@/components/ds/use-phone";
@@ -30,7 +31,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PackageCard } from "@/pages/protrack-app/components/package-card";
-import { PackageListRow } from "@/pages/protrack-app/components/package-list-row";
 import { PageHeader } from "@/components/page-chrome";
 import { StatsCards } from "@/pages/protrack-app/components/stats-cards";
 import { EmptyState } from "@/pages/protrack-app/components/empty-state";
@@ -41,8 +41,8 @@ import { DESTINATIONS, destination } from "../components/delivery-location";
 import { SkeletonCard, SkeletonStats } from "@/pages/protrack-app/components/skeleton-card";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/pages/protrack-app/lib/queryClient";
-import { 
-  Plus, 
+import {
+  Plus,
   RefreshCw,
   Clock,
   Trash2,
@@ -56,8 +56,8 @@ import {
   Filter,
   Check,
   LayoutGrid,
+  X,
   List,
-  Tags
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PhotoMatchDialog, usePhotoMatchUpload } from "../components/photo-match";
@@ -120,25 +120,21 @@ export default function Home() {
   const [processSelectedLocation, setProcessSelectedLocation] = useState('');
   const [processCustomLocation, setProcessCustomLocation] = useState('');
   const [packageToProcess, setPackageToProcess] = useState<string | null>(null);
-  
-  // View mode (grid = cards, list = rows). As in the standalone ProTrack, phones open on the cards; desktop opens on
-  // the compact list (D-41). Only a choice made on the toggle is remembered (a new key: the old one also held
-  // defaults saved without anyone choosing).
+
+  // Honor an explicit layout across visits. Without one, follow the same breakpoint as the app shell.
   const phone = useIsPhone();
-  const [viewMode, setViewModeState] = useState<'grid' | 'list'>(() => {
-    if (typeof window === 'undefined') return 'list';
+  const [viewChoice, setViewChoice] = useState<'grid' | 'list' | null>(() => {
     try {
       const saved = localStorage.getItem('protrack-view-choice');
       if (saved === 'grid' || saved === 'list') return saved;
-    } catch { /* private mode */ }
-    return window.innerWidth < 640 ? 'grid' : 'list';
+    } catch { /* Storage is optional. */ }
+    return null;
   });
+  const viewMode = viewChoice ?? (phone ? 'grid' : 'list');
   const setViewMode = (mode: 'grid' | 'list') => {
-    setViewModeState(mode);
-    try { localStorage.setItem('protrack-view-choice', mode); } catch { /* private mode */ }
+    setViewChoice(mode);
+    try { localStorage.setItem('protrack-view-choice', mode); } catch { /* Storage is optional. */ }
   };
-
-  const effectiveViewMode = viewMode;
 
   useEffect(() => {
     const timeout = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -195,7 +191,7 @@ export default function Home() {
       title="Last completed email sync (Eastern Time)"
       aria-label={`Last completed email sync: ${lastSyncLabel}`}
     >
-      <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <Clock className="size-3 shrink-0 max-[360px]:hidden" aria-hidden="true" />
       <span>{lastSyncLabel}</span>
     </span>
   );
@@ -314,7 +310,7 @@ export default function Home() {
         // Only close detail and reset selection if something was actually processed
         setDetailOpen(false);
       }
-      
+
       // Then invalidate queries and reset state
       queryClient.invalidateQueries({ queryKey: ["/api/packages"] });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
@@ -410,7 +406,7 @@ export default function Home() {
       in_transit: 2,
       pending: 1,
     };
-    
+
     return matchingPackages
       .filter(pkg => statusFilter === "all"
         ? pkg.status !== "processed" && pkg.status !== "canceled"
@@ -581,348 +577,198 @@ export default function Home() {
     </Button>
   );
 
+  const syncBesideTotal = phone && !activeError && !isActiveLoading;
+  const syncControls = (
+    <div className="col-start-2 row-start-1 ml-auto flex items-center gap-1">
+      {lastSyncIndicator}
+      <Button size="sm" variant="ghost" iconOnly="below-sm" tone="muted"
+        onClick={() => syncMutation.mutate()} disabled={syncMutation.isPending}
+        data-testid={phone ? 'button-sync-mobile' : 'button-sync'} aria-label="Sync">
+        <RefreshCw className={syncMutation.isPending ? "animate-spin" : ""} />
+        <span className="hidden sm:inline">Sync</span>
+      </Button>
+    </div>
+  );
+
   return (
     <div className="min-h-dvh bg-background">
 
-        <main className="@container container mx-auto px-4 pt-4 space-y-3 pb-20">
-          <PageHeader
-            className="mb-3"
-            title="Packages"
-            description="Incoming packages from vendor and carrier emails"
-            actions={phone && addPackage}
-          />
+        <main className="@container mx-auto max-w-screen-2xl px-4 pt-2 pb-20 space-y-2 md:px-6 md:pt-3 md:pb-6">
+          <PageHeader title="Packages" actions={phone && addPackage} />
 
-        {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
-        {countsError && <LoadError label="package counts" error={countsError} retry={() => void retryCounts()} />}
-        {activeError ? (statusFilter === "processed" ? <LoadError label="active packages" error={activeError} retry={() => void retryActive()} /> : null) : isActiveLoading ? (
-          <SkeletonStats />
-        ) : (
-          <StatsCards 
-            totalPackages={stats.total}
-            pending={stats.pending}
-            shipped={stats.shipped}
-            outForDelivery={stats.outForDelivery}
-            deliveredToday={stats.deliveredToday}
-            activeFilter={statusFilter}
-            onFilterChange={setStatusFilter}
-          />
-        )}
-
-        <div className="space-y-3">
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2 sm:justify-end">
-                {!selectionMode && (
-                  <Segmented<PackageStatus | "all">
-                    aria-label="Package view"
-                    size="compact"
-                    fill={false}
-                    className="min-w-0 sm:hidden"
-                    value={statusFilter === "processed" || statusFilter === "canceled" ? statusFilter : "all"}
-                    onChange={setStatusFilter}
-                    options={[
-                      { value: "all", label: "Active", testId: "button-view-active" },
-                      { value: "processed", label: "Processed", testId: "button-view-processed" },
-                    ]}
-                  />
-                )}
-
-                <div className="flex items-center gap-1">
-                  {selectionMode && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleSelectAll}
-                      disabled={filteredPackages.length === 0}
-                      className="sm:hidden"
-                      data-testid="button-select-all"
-                    >
-                      {filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id)) ? 'Deselect All' : 'Select All'}
-                    </Button>
-                  )}
-                  
-                  <Segmented<"grid" | "list">
-                    aria-label="Package layout"
-                    size="icon"
-                    fill={false}
-                    className="[&>button]:size-8"
-                    value={viewMode}
-                    onChange={setViewMode}
-                    options={[
-                      { value: "grid", label: <LayoutGrid />, ariaLabel: "Grid view", testId: "button-view-grid" },
-                      { value: "list", label: <List />, ariaLabel: "List view", testId: "button-view-list" },
-                    ]}
-                  />
-                  
+          <div className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-1 empty:hidden">
+            {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
+            {!syncBesideTotal && syncControls}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            {countsError && <LoadError label="package counts" error={countsError} retry={() => void retryCounts()} />}
+            {activeError ? (statusFilter === "processed" ? <LoadError label="active packages" error={activeError} retry={() => void retryActive()} /> : null) : isActiveLoading ? (
+              <SkeletonStats />
+            ) : (
+              <StatsCards
+                mobileSummary={syncBesideTotal && syncControls}
+                totalPackages={stats.total}
+                pending={stats.pending}
+                shipped={stats.shipped}
+                outForDelivery={stats.outForDelivery}
+                deliveredToday={stats.deliveredToday}
+                activeFilter={statusFilter}
+                onFilterChange={setStatusFilter}
+              />
+            )}
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 @max-4xl:w-full">
+            {!selectionMode && (
+              <Segmented<PackageStatus | "all">
+                aria-label="Package view"
+                size="compact"
+                fill={false}
+                className="min-w-0"
+                value={statusFilter === "processed" || statusFilter === "canceled" || statusFilter === "exception" ? statusFilter : "all"}
+                onChange={setStatusFilter}
+                options={[
+                  { value: "all", label: "Active", testId: "button-view-active" },
+                  { value: "processed", label: "Processed", testId: "button-view-processed" },
+                ]}
+              />
+            )}
+            {selectionMode && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleSelectAll}
+                disabled={filteredPackages.length === 0}
+                className="sm:hidden"
+                data-testid="button-select-all"
+              >
+                {filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id)) ? 'Deselect All' : 'Select All'}
+              </Button>
+            )}
+              <div className="ml-auto flex items-center gap-1">
+              <Segmented<"grid" | "list">
+                aria-label="Package layout"
+                size="icon-compact"
+                fill={false}
+                value={viewMode}
+                onChange={setViewMode}
+                options={[
+                  { value: "grid", label: <LayoutGrid />, ariaLabel: "Grid view", testId: "button-view-grid" },
+                  { value: "list", label: <List />, ariaLabel: "List view", testId: "button-view-list" },
+                ]}
+              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleExportCSV}
-                    disabled={filteredPackages.length === 0 || isExporting}
-                    data-testid="button-export-csv"
-                    title="Export CSV"
-                    iconOnly="always"
+                    variant={activeDestination || carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled" ? "default" : "outline"}
+                    size="sm" iconOnly="below-sm"
+                    aria-label="Filter packages by status, carrier, destination or label"
+                    data-testid={phone ? "button-carrier-filter" : "button-carrier-filter-desktop"}
                   >
-                    <Download />
+                    <Filter /><span className="hidden sm:inline">Filter</span>
                   </Button>
-                  <div className="hidden sm:flex items-center gap-2 pl-1">
-                    {lastSyncIndicator}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending}
-                      data-testid="button-sync"
-                      inset="compact" className="h-8 min-h-0 gap-1 [&_svg]:size-3.5"
-                    >
-                      <RefreshCw className={syncMutation.isPending ? 'animate-spin' : ''} />
-                      Sync
-                    </Button>
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="flex items-baseline gap-1.5 text-[17px] font-semibold tracking-[-0.01em]">
-                  {statusFilter === "processed" ? "Processed" : statusFilter === "canceled" ? "Canceled" : statusFilter === "exception" ? "Exception" : "Active"}
-                  <span className="text-[15px] font-normal tabular-nums text-muted-foreground" data-testid="badge-section-count">
-                    {isLoading || listError ? "—" : statusFilter === "processed" ? processedData?.total ?? 0 : filteredPackages.length}
-                  </span>
-                </h2>
-                <div className="flex items-center gap-1 sm:hidden [&_button]:h-10 [&_button]:w-10 [&_svg]:size-4">
-                  <div className="flex items-center gap-1.5">
-                    {lastSyncIndicator}
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      onClick={() => syncMutation.mutate()}
-                      disabled={syncMutation.isPending}
-                      data-testid="button-sync-mobile"
-                      aria-label="Sync"
-                    >
-                      <RefreshCw className={syncMutation.isPending ? 'animate-spin' : ''} />
-                    </Button>
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button 
-                        variant={activeDestination || carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled" ? "default" : "outline"}
-                        size="icon"
-                        aria-label="Filter packages by status, carrier, destination or label"
-                        data-testid="button-carrier-filter"
-                      >
-                        <Filter className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="overscroll-contain [&_[role=menuitem]]:min-h-11">
-                    {/* Phones don't have the desktop status tabs. Keep the two missing states reachable. */}
-                    {(["exception", "canceled"] as const).map(status => (
-                      <DropdownMenuItem key={status} className="flex min-h-10 justify-between gap-2"
-                        data-testid={`filter-status-${status}`}
-                        onSelect={() => setStatusFilter(statusFilter === status ? "all" : status)}>
-                        {status === "exception" ? "Exception" : "Canceled"}
-                        {statusFilter === status && <Check className="size-4" />}
-                      </DropdownMenuItem>
-                    ))}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="overscroll-contain">
+                  <div className="sm:hidden">
+                    <DropdownMenuItem onSelect={handleExportCSV} disabled={filteredPackages.length === 0 || isExporting} data-testid="export-package-csv">
+                      <Download /> Export CSV
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
-                    {[
-                      { value: "all", label: "All Carriers" },
-                      { value: "fedex", label: "FedEx" },
-                      { value: "ups", label: "UPS" },
-                      { value: "usps", label: "USPS" },
-                      { value: "amazon", label: "Amazon" },
-                      { value: "other", label: "Other" },
-                    ].map((option) => (
-                      <DropdownMenuItem 
-                        key={option.value} 
-                        onClick={() => setCarrierFilter(option.value as Carrier | "all")}
+                  </div>
+
+                {(["exception", "canceled"] as const).map(status => (
+                  <DropdownMenuItem key={status} className="flex justify-between gap-2"
+                    data-testid={`filter-status-${status}`}
+                    onSelect={() => setStatusFilter(statusFilter === status ? "all" : status)}>
+                    {status === "exception" ? "Exception" : "Canceled"}
+                    {statusFilter === status && <Check className="size-4" />}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                {[
+                  { value: "all", label: "All Carriers" },
+                  { value: "fedex", label: "FedEx" },
+                  { value: "ups", label: "UPS" },
+                  { value: "usps", label: "USPS" },
+                  { value: "amazon", label: "Amazon" },
+                  { value: "other", label: "Other" },
+                ].map((option) => (
+                  <DropdownMenuItem
+                    key={option.value}
+                    onClick={() => setCarrierFilter(option.value as Carrier | "all")}
+                    className="flex items-center justify-between gap-2"
+                  >
+                    {option.label}
+                    {carrierFilter === option.value && <Check className="h-4 w-4" />}
+                  </DropdownMenuItem>
+                ))}
+                {destinationFilter}
+                {labels.length > 0 && <>
+                  <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() => setLabelFilter(null)}
+                      className="flex items-center justify-between gap-2"
+                    >
+                      All labels
+                      {!labelFilter && <Check className="h-4 w-4" />}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    {labels.map((label) => (
+                      <DropdownMenuItem
+                        key={label.id}
+                        onClick={() => setLabelFilter(label.id)}
                         className="flex items-center justify-between gap-2"
+                        data-testid={`button-filter-label-${label.id}`}
                       >
-                        {option.label}
-                        {carrierFilter === option.value && <Check className="h-4 w-4" />}
+                        <span className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: label.color }}
+                          />
+                          {label.name}
+                        </span>
+                        {labelFilter === label.id && <Check className="h-4 w-4" />}
                       </DropdownMenuItem>
                     ))}
-                    {destinationFilter}
-                    {labels.length > 0 && <>
-                      <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          onClick={() => setLabelFilter(null)}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          All labels
-                          {!labelFilter && <Check className="h-4 w-4" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {labels.map((label) => (
-                          <DropdownMenuItem
-                            key={label.id}
-                            onClick={() => setLabelFilter(label.id)}
-                            className="flex items-center justify-between gap-2"
-                            data-testid={`button-filter-label-${label.id}`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full"
-                                style={{ backgroundColor: label.color }}
-                              />
-                              {label.name}
-                            </span>
-                            {labelFilter === label.id && <Check className="h-4 w-4" />}
-                          </DropdownMenuItem>
-                        ))}
-                    </>}
-                  </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-                {/* Desktop filters (phones use the icon buttons above). A wrapper hides them: the touch-size rules set
-                    display on buttons themselves. */}
-                <div className="hidden sm:flex items-center gap-1">
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button 
-                        variant={activeDestination || carrierFilter !== "all" ? "default" : "outline"}
-                        size="sm"
-                        data-testid="button-carrier-filter-desktop"
-                        className="hidden sm:inline-flex"
-                      >
-                        <Filter className="h-4 w-4 mr-1" />
-                        {[carrierFilter !== "all" && carrierFilter.toUpperCase(), activeDestination].filter(Boolean).join(" · ") || "Filter"}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      {[
-                        { value: "all", label: "All Carriers" },
-                        { value: "fedex", label: "FedEx" },
-                        { value: "ups", label: "UPS" },
-                        { value: "usps", label: "USPS" },
-                        { value: "amazon", label: "Amazon" },
-                        { value: "other", label: "Other" },
-                      ].map((option) => (
-                        <DropdownMenuItem 
-                          key={option.value} 
-                          onClick={() => setCarrierFilter(option.value as Carrier | "all")}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          {option.label}
-                          {carrierFilter === option.value && <Check className="h-4 w-4" />}
-                        </DropdownMenuItem>
-                      ))}
-                      {destinationFilter}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  {labels.length > 0 && (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant={labelFilter ? "default" : "outline"}
-                          size="sm"
-                          data-testid="button-label-filter-desktop"
-                          className="hidden sm:inline-flex"
-                        >
-                          <Tags className="h-4 w-4 mr-1" />
-                          {labels.find((label) => label.id === labelFilter)?.name ?? "Label"}
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem
-                          onClick={() => setLabelFilter(null)}
-                          className="flex items-center justify-between gap-2"
-                        >
-                          All labels
-                          {!labelFilter && <Check className="h-4 w-4" />}
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        {labels.map((label) => (
-                          <DropdownMenuItem
-                            key={label.id}
-                            onClick={() => setLabelFilter(label.id)}
-                            className="flex items-center justify-between gap-2"
-                            data-testid={`button-filter-label-${label.id}`}
-                          >
-                            <span className="flex items-center gap-2">
-                              <span
-                                className="h-2.5 w-2.5 rounded-full"
-                                style={{ backgroundColor: label.color }}
-                              />
-                              {label.name}
-                            </span>
-                            {labelFilter === label.id && <Check className="h-4 w-4" />}
-                          </DropdownMenuItem>
-                        ))}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  )}
+                </>}
+              </DropdownMenuContent>
+              </DropdownMenu>
+                <div className="hidden sm:block">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleExportCSV}
+                disabled={filteredPackages.length === 0 || isExporting}
+                data-testid="button-export-csv"
+                title="Export CSV" aria-label="Export CSV"
+                iconOnly="always"
+              >
+                <Download />
+              </Button>
                 </div>
               </div>
             </div>
-
-            <div className="hidden sm:flex items-center gap-1 overflow-x-auto pb-1 border-b border-border">
-              <Button
-                variant={statusFilter === "all" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("all")}
-                data-testid="tab-status-all"
-              >
-                All
-              </Button>
-              <Button
-                variant={statusFilter === "pending" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("pending")}
-                data-testid="tab-status-pending"
-              >
-                Pending
-              </Button>
-              <Button
-                variant={statusFilter === "in_transit" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("in_transit")}
-                data-testid="tab-status-in-transit"
-              >
-                In Transit
-              </Button>
-              <Button
-                variant={statusFilter === "out_for_delivery" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("out_for_delivery")}
-                data-testid="tab-status-out-for-delivery"
-              >
-                Out for Delivery
-              </Button>
-              <Button
-                variant={statusFilter === "delivered" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("delivered")}
-                data-testid="tab-status-delivered"
-              >
-                Delivered
-              </Button>
-              <Button
-                variant={statusFilter === "exception" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("exception")}
-                data-testid="tab-status-exception"
-              >
-                Exception
-              </Button>
-              <Button
-                variant={statusFilter === "processed" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("processed")}
-                data-testid="tab-status-processed"
-              >
-                Processed
-              </Button>
-              <Button
-                variant={statusFilter === "canceled" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setStatusFilter("canceled")}
-                data-testid="tab-status-canceled"
-              >
-                Canceled
-              </Button>
+          </div>
+          {(activeDestination || carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled") && (
+            <div className="flex min-w-0 flex-wrap items-center gap-1" aria-label="Applied filters">
+              {(statusFilter === "canceled" || statusFilter === "exception") && (
+                <Button variant="secondary" size="sm" aria-label="Clear status filter" onClick={() => setStatusFilter("all")}>
+                  {statusFilter === "exception" ? "Exception" : "Canceled"} <X />
+                </Button>
+              )}
+              {carrierFilter !== "all" && <Button variant="secondary" size="sm" aria-label={`Clear carrier filter: ${carrierFilter}`} onClick={() => setCarrierFilter("all")}>
+                {carrierFilter.toUpperCase()} <X />
+              </Button>}
+              {activeDestination && <Button variant="secondary" size="sm" aria-label={`Clear destination filter: ${activeDestination}`} onClick={() => setLocationFilter("")}>
+                {activeDestination} <X />
+              </Button>}
+              {labelFilter && <Button variant="secondary" size="sm" aria-label="Clear label filter" onClick={() => setLabelFilter(null)}>
+                {labels.find(label => label.id === labelFilter)?.name ?? "Label"} <X />
+              </Button>}
             </div>
-
+          )}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 max-sm:sr-only">
             {/* Desktop selection is always available without entering mobile long-press mode. */}
-            <div className="hidden sm:flex items-center gap-3 rounded-lg border bg-card px-3 py-2" data-testid="desktop-bulk-toolbar">
+            <div className="hidden sm:flex flex-wrap items-center gap-2" data-testid="desktop-bulk-toolbar">
               <label className="flex items-center gap-2 text-sm cursor-pointer">
                 <Checkbox
                   checked={filteredPackages.length > 0 && filteredPackages.every(pkg => selectedPackages.has(pkg.id))}
@@ -956,7 +802,12 @@ export default function Home() {
                 </>
               )}
             </div>
-
+              <p role="status" className="text-small text-ink-muted">
+                <span className="tabular-nums" data-testid="badge-section-count">
+                  {isLoading || listError ? "—" : statusFilter === "processed" ? processedData?.total ?? 0 : filteredPackages.length}
+                </span> packages
+              </p>
+            </div>
             {listError ? <LoadError label="packages" error={listError} retry={() => void retryList()} /> : isLoading ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {[1, 2, 3, 4].map((i) => (
@@ -966,14 +817,14 @@ export default function Home() {
             ) : (
               // Keep this surface mounted through filters and empty results. Only a view change replays the fade.
               <div
-                key={effectiveViewMode}
+                key={viewMode}
                 ref={results}
-                data-package-results={effectiveViewMode}
+                data-package-results={viewMode}
                 className={cn(
                   "pt-results-enter scroll-mt-2",
-                  filteredPackages.length > 0 && (effectiveViewMode === "list"
-                    ? "bg-card border border-transparent dark:border-border rounded-xl shadow-[0_1px_2px_rgba(0,0,0,0.05)] overflow-hidden"
-                    : "grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3")
+                  filteredPackages.length > 0 && (viewMode === "grid"
+                    ? "grid grid-cols-1 @min-[50rem]:grid-cols-2 gap-2 md:gap-3"
+                    : cn(groupedRows, "@2xl:grid @2xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,.9fr)_auto] @2xl:gap-x-2"))
                 )}
                 onClick={(e) => {
                   const target = e.target as HTMLElement;
@@ -991,17 +842,10 @@ export default function Home() {
                   ) : (
                     <EmptyState type="no-results" />
                   )
-                ) : filteredPackages.map((pkg) => effectiveViewMode === "list" ? (
-                  <PackageListRow
-                    key={pkg.id}
-                    pkg={pkg}
-                    onClick={() => handleOpenDetail(pkg.id)}
-                    isSelected={selectedPackages.has(pkg.id)}
-                    isEditMode={selectionMode}
-                    onSelect={() => handleSelectPackage(pkg.id)}
-                  />
-                ) : (
+                ) : filteredPackages.map(pkg => (
                   <PackageCard
+                    layout={viewMode}
+                    showCamera={phone}
                     key={pkg.id}
                     pkg={pkg}
                     onClick={() => selectionMode ? handleSelectPackage(pkg.id) : handleOpenDetail(pkg.id)}
@@ -1012,7 +856,6 @@ export default function Home() {
                       }
                     }}
                     isSelected={selectedPackages.has(pkg.id)}
-                    isEditMode={selectionMode}
                     onSelect={() => handleSelectPackage(pkg.id)}
                     onProcess={() => handleSingleProcess(pkg.id)}
                     onDelete={() => setActionPackages([pkg])}
@@ -1065,9 +908,9 @@ export default function Home() {
         </div>
         </main>
 
-      <AddPackageForm 
-        open={showAddPackage} 
-        onOpenChange={setShowAddPackage} 
+      <AddPackageForm
+        open={showAddPackage}
+        onOpenChange={setShowAddPackage}
       />
 
       <PackageDetail pkg={selectedPackage} open={detailOpen} onOpenChange={handleCloseDetail} />
@@ -1121,7 +964,7 @@ export default function Home() {
             )}
           </div>
           <AlertDialogFooter>
-            <AlertDialogCancel 
+            <AlertDialogCancel
               onClick={() => {
                 setShowProcessLocationDialog(false);
                 setProcessSelectedLocation('');
@@ -1132,7 +975,7 @@ export default function Home() {
             >
               Cancel
             </AlertDialogCancel>
-            <AlertDialogAction 
+            <AlertDialogAction
               onClick={handleConfirmBulkProcess}
               disabled={!processSelectedLocation || (processSelectedLocation === '__custom' && !processCustomLocation.trim())}
               data-testid="button-process-location-confirm"

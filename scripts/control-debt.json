@@ -30,7 +30,6 @@
   "index.css": [
     ["css :root[data-iphone-app]:not(.dark) body::before","background=linear-gradient(to bottom, rgb(15 18 22 / .76), rgb(15 18 22 / .62) 55%, transparent)","height=var(--top-row-start)"],
     ["css @layer components @media (max-width: 767px) table[data-phone-cards] td a[href]","min-height=36px"],
-    ["css @layer utilities .hover-elevate-2:hover:not(.no-default-hover-elevate)::after, .active-elevate-2:active:not(.no-default-active-elevate)::after","background-color=var(--elevate-2)"],
     ["css @layer utilities .hover-elevate:hover:not(.no-default-hover-elevate)::after, .active-elevate:active:not(.no-default-active-elevate)::after","background-color=var(--elevate-1)"],
     ["css @layer utilities .hover-elevate:not(.no-default-hover-elevate)::after, .active-elevate:not(.no-default-active-elevate)::after, .hover-elevate-2:not(.no-default-hover-elevate)::after, .active-elevate-2:not(.no-default-active-elevate)::after","border-radius=inherit"],
     ["css @media (max-width: 767px) .app-main table","max-width=100%"],
@@ -126,7 +125,6 @@
     ["local FilterSwitch"]
   ],
   "pages/intake/Questionnaire.tsx": [
-    ["QuestionView Button appearance #12a56e68d6ad","min-h-7","px-2.5","py-1"],
     ["QuestionView Textarea appearance #f1c4f5f170f1","min-h-12"]
   ],
   "pages/inventory-app/components/inventory/add-item-modal.tsx": [
@@ -279,8 +277,7 @@
     ["MarkupEditor Textarea appearance #437b4e891d77","max-height='calc(var(--vv-height, 100dvh) - 48px - var(--control-top))'","min-h-0"]
   ],
   "pages/photos/projects.tsx": [
-    ["OriginalProjectPicker PopoverContent appearance","p-1"],
-    ["ProjectsHome Segmented appearance #4782447981e1","max-[360px]:[&>button]:px-0.5","max-sm:[&>button]:px-1"]
+    ["OriginalProjectPicker PopoverContent appearance","p-1"]
   ],
   "pages/photos/tabs.tsx": [
     ["CustomerPhotosTab Segmented appearance #1323f0325112","[&>button]:min-h-6"]
@@ -294,10 +291,6 @@
     ["TagChips Button appearance #bc29836b05ac","hover:bg-black/10","size-5"],
     ["TagChips Input appearance #1dddf3c403c3","h-6","max-width='12rem'","placeholder:text-ink-muted","text-ink","width=`${Math.max(5.5, text.length * 0.6 + 1.5)}rem`"],
     ["module primitive import @radix-ui/react-dialog"]
-  ],
-  "pages/portal/ProposalPage.tsx": [
-    ["ProposalPage Card appearance #7ac6fed36596","bg-amber-50","border-amber-300","dark:bg-amber-950/30"],
-    ["ProposalPage raw role=radiogroup #cd0aa9856147"]
   ],
   "pages/projects-app/components/daily-tasks.tsx": [
     ["Row Button appearance #18ae9eb475d3","px-1","py-2"]
@@ -344,7 +337,6 @@
     ["local PresentButton"]
   ],
   "pages/proposals/components/proposal/ProposalDocument.tsx": [
-    ["ProposalDocument raw role=radiogroup #aaf232064610"],
     ["ServicePlan raw role=radio #310a6a1f0178"]
   ],
   "pages/proposals/components/proposal/docframe.css": [
@@ -379,8 +371,6 @@
     ["css .pdoc.pdoc .pdoc-totals .pdoc-grand td","color=var(--ink)","font=450 clamp(22px,2.6cqi,44px)/1.2 'DM Sans', sans-serif","letter-spacing=-.04em"],
     ["css .pdoc.pdoc .pdoc-totals .pdoc-rule th","font-weight=650"],
     ["css .pdoc.pdoc .pdoc-totals th","padding-right=12px"],
-    ["css .proposal-accept-bar button","background=#fffefa","border-radius=50px","color=#22211f","font-size=clamp(14px,3.8vw,16px)","font-weight=600","padding=14px clamp(13px,3vw,28px)"],
-    ["css .proposal-accept-bar button:hover","background=#e7e6e2"],
     ["css .proposal-sign .proposal-sign-heading","font=400 clamp(34px,4vw,54px)/1.12 'Bodoni Moda',Georgia,serif"],
     ["css .proposal-sign .text-muted-foreground","color=#64635f"],
     ["css .proposal-sign :is(input,button)","border-radius=16px","box-shadow=none"],
@@ -533,14 +523,9 @@
     ["PackageActionsDialog Button appearance #bed78d6d6f03","text-destructive"]
   ],
   "pages/protrack-app/components/package-card.tsx": [
-    ["PackageCard Button appearance #0d381fbd0404","border","border-border"],
-    ["PackageCard Button appearance #69dd7d082d8d","bg-transparent","border-0","font-medium","h-8","hover:bg-transparent","min-h-0","p-0","rounded-md","shadow-none","text-muted-foreground","text-xs"],
     ["PackageCard Button appearance #88f9e6eb454b","border-border","border-t","pt-2"],
-    ["PackageCard Button appearance #9831aca03b8b","bg-transparent","border-0","font-medium","h-8","hover:bg-transparent","min-h-0","p-0","rounded-md","shadow-none","text-foreground","text-xs"],
-    ["PackageCard Button appearance #b9e065f469c4","bg-transparent","border-0","font-medium","h-8","hover:bg-transparent","min-h-0","p-0","rounded-md","shadow-none","text-muted-foreground","text-xs"],
     ["PackageCard Button appearance #e7c2e952b718","[&_svg]:size-3","hover:text-foreground","size-5"],
-    ["PackageCard Card appearance #d5a6d8cbc685","border-transparent","dark:border-border","ring-2","ring-primary","rounded-xl","shadow-[0_1px_2px_rgba(0,0,0,0.05)]"],
-    ["PackageCard Input appearance #6ca1dd3ce5b5","h-7","pr-7"]
+    ["PackageCard Input appearance #6ca1dd3ce5b5","pr-7"]
   ],
   "pages/protrack-app/components/package-detail.tsx": [
     ["PackageDetail DialogContent appearance","max-h-[92dvh]"],
@@ -554,19 +539,10 @@
     ["PackageDetailContent Button appearance #9f7adf2cdf0b","min-h-11","py-1.5"],
     ["PackageDetailContent Textarea appearance #14ab42cb52ab","min-h-[80px]","text-sm"]
   ],
-  "pages/protrack-app/components/package-list-row.tsx": [
-    ["PackageListRow Badge appearance","h-5"],
-    ["PackageListRow Button appearance #695e09693ce8","font-semibold","leading-5","text-[15px]","tracking-[-0.01em]"],
-    ["PackageListRow Button appearance #69dd7d082d8d","px-1.5"],
-    ["PackageListRow Button appearance #afd517674a2f","px-1.5"]
-  ],
   "pages/protrack-app/components/photo-match.tsx": [
     ["PhotoPicker Button appearance #ef963ba22a8c","aria-pressed:bg-primary/10","border-b","border-border","hover:bg-muted","last:border-b-0","px-3","py-2.5"],
     ["PhotoPicker DialogContent appearance #13913d7e238e","max-h-[85dvh]"],
     ["PhotoPicker Input appearance #f3333c52ebd3","text-base"]
-  ],
-  "pages/protrack-app/components/stats-cards.tsx": [
-    ["StatsCards Button appearance #77bacb51b404","bg-brand-soft","bg-surface-sunk","hover:text-ink","min-h-11","px-0.5","py-1","rounded-lg","sm:min-h-8","sm:px-2.5","sm:rounded-full","text-brand-ink","text-ink-muted"]
   ],
   "pages/protrack-app/components/status-selector.tsx": [
     ["StatusSelector Button appearance #fec7695e53d6","h-8"]
@@ -578,13 +554,10 @@
     ["ActivityLog Button appearance #4d239b1a2162","font-medium","min-h-10","text-primary","text-sm"]
   ],
   "pages/protrack-app/pages/home.tsx": [
-    ["Home Button appearance #1235e623bd5e","[&_svg]:size-3.5","h-8","min-h-0"],
     ["Home Button appearance #2c8e378920de","px-4"],
     ["Home Button appearance #8a2ed7c16e39","bg-surface","border","border-line","shadow-md"],
     ["Home Button appearance #acc471adb2ff","border"],
-    ["Home Button appearance #ee472006e781","bg-green-50","border-green-100","dark:bg-green-950/20","dark:border-green-900/30","dark:hover:bg-green-950/30","dark:text-green-400","hover:bg-green-100","px-4","text-green-600"],
-    ["Home DropdownMenuItem appearance #34eb76d6d7f4","min-h-10"],
-    ["Home Segmented appearance #43d38a1e9b1d","[&>button]:size-8"]
+    ["Home Button appearance #ee472006e781","bg-green-50","border-green-100","dark:bg-green-950/20","dark:border-green-900/30","dark:hover:bg-green-950/30","dark:text-green-400","hover:bg-green-100","px-4","text-green-600"]
   ],
   "pages/protrack-app/pages/unassigned-photos.tsx": [
     ["UnassignedPhotos Button appearance #b55742075fe4","size-full"],
@@ -620,9 +593,6 @@
     ["BuilderPage SheetContent appearance","max-h-[90dvh]","pb-[calc(1.25rem+env(safe-area-inset-bottom))]","pt-4","px-4","rounded-t-2xl"],
     ["DeviceButton Button appearance #77bacb51b404","bg-primary/10","border","border-primary","hover:bg-muted/60","px-2.5","py-2","rounded-md","text-sm"],
     ["local DeviceButton"]
-  ],
-  "pages/rackbuilder/DevicesPage.tsx": [
-    ["DeviceDialog raw role=radiogroup #625f661ea6fe"]
   ],
   "pages/rackbuilder/Elevation.tsx": [
     ["Elevation button appearance #595f4d9ea8bb","bg-sky-500/20","h-full","hover:bg-sky-500/40"],

@@ -1,5 +1,7 @@
 import { projectFees, type ProjectFees } from './project-fees';
-import { summaryAllowances, type SummaryAllowance } from './document';
+import { resolvePresentation } from './presentation';
+import { extendCents } from './money';
+import { customerDiscount, documentItems, summaryAllowances, type CustomerDocumentGroup, type SummaryAllowance } from './document';
 import { isMonitoring, policyLines } from './service-plans';
 // What the client may choose on their proposal page (client portal, CLP-020..023): optional items (on/off), one
 // line out of each group of alternates, and the service plan. Choices are keyed by position ("o3" = the proposal's
@@ -33,14 +35,18 @@ export interface ClientChoices { options: string[]; plan: string | null; monitor
 export interface ChoicesView { options: ChoiceOption[]; plans: ChoicePlan[]; current: ClientChoices }
 
 export function choicesView(content: QuoteContent): ChoicesView {
-  const showPrices = content.presentation.showItemPrices;
+  const view = resolvePresentation(content.presentation);
+  // Historical snapshots retained model fields for matching, but never displayed them.
+  const keepModel = content.presentation.showModelNumbers !== false;
   const options: ChoiceOption[] = [];
   content.lines.forEach((l, i) => {
     if (!l.optional) return;
     options.push({
-      key: `o${i}`, name: l.name, description: l.description, manufacturer: l.manufacturer, model: l.model, imageUrl: l.imageUrl,
+      key: `o${i}`, name: l.name, description: view.showDescriptions ? l.description : '',
+      manufacturer: keepModel ? l.manufacturer : '', model: keepModel ? l.model : '',
+      imageUrl: view.showImages ? l.imageUrl : '',
       quantity: l.quantity, location: l.location, system: l.system, group: l.optionGroup.trim(), selected: isLineIncluded(l),
-      priceCents: showPrices ? Math.round(l.quantity * l.priceCents) : null,
+      priceCents: view.showOptionalPrices ? extendCents(l.quantity, l.priceCents) : null,
     });
   });
   const plans = content.supportPlans.map((p, i) => ({ key: `p${i}`, monitoring:isMonitoring(p), terms:[p.terms,...policyLines(p.policy)].filter(Boolean).join('\n'), recommended:p.recommended??p.selected, name: p.name, description: p.description, monthlyCents: p.monthlyCents, annualCents: p.annualCents, selected: p.selected }));
@@ -88,8 +94,10 @@ export function sameChoices(a: ClientChoices, b: ClientChoices): boolean {
 }
 
 export interface PricedChoices {
+  /** Rebuilt after a client selection so the room and system totals stay in sync. */
+  groups?: CustomerDocumentGroup[];
   allowances: SummaryAllowance[];
-  totals: ProjectFees & { equipmentCents: number; laborCents: number; allowanceCents: number; laborTaxCents: number; subtotalCents: number; discountCents: number; adjustments: { label: string; amountCents: number }[]; taxCents: number; totalCents: number };
+  totals: ProjectFees & { equipmentCents: number; laborCents: number; allowanceCents: number; laborTaxCents: number; subtotalCents: number; discountCents?: number; adjustments: { label: string; amountCents: number }[]; taxCents: number; totalCents: number };
   paymentSchedule: { label: string; due: string; basisPoints: number; amountCents: number }[];
   supportMonthlyCents: number;
 }
@@ -98,9 +106,11 @@ export interface PricedChoices {
 export function priceChoices(content: QuoteContent, choices: ClientChoices, rules: PricingRules): PricedChoices {
   const c = applyChoices(content, choices, rules);
   const t = calculateQuote(c);
+  const view = resolvePresentation(c.presentation);
   return {
+    ...(view.groupBySystem || c.presentation.showGroupTotals !== undefined ? { groups: documentItems(c, t).groups } : {}),
     allowances: summaryAllowances(c, t),
-    totals: { ...projectFees(c.lines, t, c.presentation.showItemPrices), equipmentCents: t.equipmentCents, laborCents: t.laborCents, allowanceCents: t.allowanceCents, laborTaxCents: t.laborTaxCents, subtotalCents: t.subtotalCents, discountCents: t.discountCents, adjustments: c.adjustments.map((a) => ({ label: a.label, amountCents: a.amountCents })), taxCents: t.taxCents, totalCents: t.totalCents },
+    totals: { ...projectFees(c.lines, t, c.presentation.showItemPrices), equipmentCents: t.equipmentCents, laborCents: t.laborCents, allowanceCents: t.allowanceCents, laborTaxCents: t.laborTaxCents, ...customerDiscount(c, t), adjustments: c.adjustments.map((a) => ({ label: a.label, amountCents: a.amountCents })), taxCents: t.taxCents, totalCents: t.totalCents },
     paymentSchedule: allocatePayments(t.totalCents, c.paymentSchedule).map((m) => ({ label: m.label, due: m.due, basisPoints: m.basisPoints, amountCents: m.amountCents })),
     supportMonthlyCents: c.supportPlans.filter((p) => p.selected).reduce((s, p) => s + p.monthlyCents, 0),
   };

@@ -1,3 +1,4 @@
+import { ApiError } from '@/lib/api';
 // The client portal's data (server/proposals/portal): types for the public pages and small helpers.
 import type { CustomerDocument } from '@shared/proposals/document';
 import type { ChoicesView, ClientChoices, PricedChoices } from '@shared/proposals/client-choices';
@@ -41,7 +42,6 @@ export interface ProposalDetail {
   deposit: { label: string; amountCents: number; due: string; instructions: string } | null;
   acceptedAt: string | null;
   signedBy: string | null;
-  supersededBy: string | null;
   choices: ChoicesView | null;
   payment: DocumentPayment | null;
 }
@@ -91,4 +91,28 @@ export function openPayLink(payUrl: string) {
   let path = payUrl;
   try { const u = new URL(payUrl, window.location.origin); if (u.pathname.startsWith('/pay/')) path = `${u.pathname}${u.search}`; } catch { /* keep the link as given */ }
   window.location.assign(path);
+}
+
+
+/** A normal file download. Only send choices for the currently displayed offer. */
+export async function downloadProposalPdf(url: string, choices: ClientChoices | undefined, signal: AbortSignal) {
+  const response = await fetch(url, {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store', signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ choices }),
+  });
+  if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) {
+    throw new ApiError(response.status, 'Could not download the PDF. Please try again.');
+  }
+  const file = await response.blob();
+  if (signal.aborted) return;
+  const href = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.download = response.headers.get('content-disposition')?.match(/filename="?([a-z0-9_-]+\.pdf)"?/i)?.[1] ?? 'Proposal.pdf';
+  link.href = href;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // Give Safari time to consume the object URL before releasing the file.
+  window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
 }

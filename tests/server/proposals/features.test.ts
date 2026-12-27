@@ -197,7 +197,7 @@ describe('opportunities and proposals', () => {
       laborTaxBps: 0,
       scope: QUOTE_DEFAULTS.scope,
       terms: QUOTE_DEFAULTS.terms,
-      presentation: { groupBy: 'location', showItemPrices: true, showLaborHours: true },
+      presentation: QUOTE_DEFAULTS.presentation,
       supportPlans: [],
     });
     expect(q.paymentSchedule.map((m) => [m.id, m.label, m.basisPoints, m.due])).toEqual([
@@ -244,7 +244,7 @@ describe('opportunities and proposals', () => {
     const doc = (await api(env, owner, 'GET', `/api/proposals?quoteId=${quoteId}`)).body.current.document;
     expect(doc).toMatchObject({ summary: 'TEST summary', scope: 'TEST scope', paymentTerms: 'TEST terms', assumptions: 'TEST assumptions', exclusions: 'TEST exclusions', serviceTerms: 'TEST service terms' });
     expect(doc.proposal).toMatchObject({ revisionNote: 'TEST revision note', coverImageUrl: 'https://images.example.test/cover.jpg' });
-    expect(doc.presentation).toEqual({ groupBy: 'system', showItemPrices: false, showLaborHours: false });
+    expect(doc.presentation).toEqual({ ...QUOTE_DEFAULTS.presentation, groupBy: 'system' });
     expect(doc.groups.map((g: { label: string }) => g.label)).toEqual(['General']); // the line has no system
     expect(doc.groups[0].items[0]).not.toHaveProperty('unitPriceCents');
     expect(doc).not.toHaveProperty('laborHours');

@@ -1,22 +1,25 @@
+import { modelLabel } from '@shared/proposals/presentation';
+import type { Presentation } from '@shared/proposals/schemas';
 import { sameChoices, type ChoiceOption } from '@shared/proposals/client-choices';
 import { recurrence } from '@shared/proposals/service-plans';
-// One proposal on the client's portal (CLP-020..028), mobile first: cover, summary and scope, what's included by
+// One proposal on the client's portal (CLP-020..029), mobile first: cover, summary and scope, what's included by
 // area with pictures, optional items and alternates the client can tick (the total follows), the service plan,
 // the investment and payment schedule, terms, then Accept and sign → pay the deposit.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
-import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Info } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Download, LoaderCircle } from 'lucide-react';
 import type { CustomerDocumentItem } from '@shared/proposals/document';
 import { StatusBadge } from '@/components/ds/status-badge';
 import { Button } from '@/components/ui/button';
-import { moveRadioChoice } from '@/components/ui/radio-group';
+import { GlassLayer, useGlassHost } from '@/components/ui/glass';
+import { RadioChoiceGroup } from '@/components/ui/radio-group';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { DevicePhoto, ProposalDocument } from '@/pages/proposals/components/proposal/ProposalDocument';
 import { AcceptAndSign } from './AcceptAndSign';
-import { base, day, imageUrl, openPayLink, paymentHold, usd, type ClientChoices, type PricedChoices, type ProposalDetail } from './api';
+import { base, day, downloadProposalPdf, imageUrl, openPayLink, paymentHold, usd, type ClientChoices, type PricedChoices, type ProposalDetail } from './api';
 import { PortalError, PROPOSAL_STATE } from './PortalHome';
 
 function Choice({ selected, disabled, onClick, kind, children, testId }: { selected: boolean; disabled: boolean; onClick: () => void; kind: 'check' | 'radio'; children: React.ReactNode; testId: string }) {
@@ -29,31 +32,113 @@ function Choice({ selected, disabled, onClick, kind, children, testId }: { selec
   );
 }
 
-function OptionDetails({ option, token }: { option: ChoiceOption; token: string }) {
+function OptionDetails({ option, token, presentation }: { option: ChoiceOption; token: string; presentation: Presentation }) {
+  const model = modelLabel(option, presentation);
   const src = imageUrl(token, option.imageUrl);
   return (
     <span className="pdoc-option-details">
       <DevicePhoto key={src} src={src} alt="" />
       <span className="min-w-0 flex-1">
         <span className="flex flex-wrap justify-between gap-2">
-          <span className="font-medium">{option.quantity !== 1 && `${option.quantity} × `}{option.name}</span>
+          <span className="font-medium">{presentation.showQuantity !== false && option.quantity !== 1 && `${option.quantity} × `}{option.name}</span>
           {option.priceCents !== null && <span className="shrink-0 tabular-nums">{usd(option.priceCents)}</span>}
         </span>
+        {model && <span className="block pdoc-small">{model}</span>}
         {option.description && <span className="block text-sm pdoc-small">{option.description}</span>}
       </span>
     </span>
   );
 }
 
+// The review capsule navigates to signing. Only its shell gets the lens.
+// Preserve the actual safe area and wrapped height for keyboard navigation.
+function ReviewBar({ reader, children }: { reader: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+  const bar = useRef<HTMLElement>(null);
+  const host = useGlassHost<HTMLDivElement>(true);
+  useLayoutEffect(() => {
+    const paper = reader.current;
+    const footer = bar.current;
+    if (!paper || !footer) return;
+    const reserve = () => { paper.style.scrollPaddingBottom = footer.offsetHeight + 'px'; };
+    reserve();
+    const size = new ResizeObserver(reserve);
+    size.observe(footer);
+    // WebKit can consider a button behind the floating capsule visible.
+    const reveal = (event: FocusEvent) => {
+      const item = event.target;
+      if (!(item instanceof HTMLElement) || !item.matches(':focus-visible') || item.id === 'accept') return;
+      if (item.getBoundingClientRect().bottom > footer.getBoundingClientRect().top) {
+        item.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      }
+    };
+    paper.addEventListener('focusin', reveal);
+    return () => {
+      paper.removeEventListener('focusin', reveal);
+      size.disconnect();
+      paper.style.removeProperty('scroll-padding-bottom');
+    };
+  }, [reader]);
+  return (
+    <footer ref={bar} className="proposal-accept-bar" data-testid="bar-accept">
+      <div ref={host.ref} data-proposal-review="" data-glass-host={host.on ? '' : undefined}
+        className="relative mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-line bg-surface py-1 pl-4 pr-1 shadow-md sm:gap-x-4">
+        {host.on && <GlassLayer material="clear" floating
+          swell={false} pull={false} disabled={host.covered} backdrop=".proposal-page" />}
+        {children}
+      </div>
+    </footer>
+  );
+}
+
 export function ProposalPage({ token, id }: { token: string; id: string }) {
-  const key = `${base(token)}/proposals/${id}`;
+  const source = `${base(token)}/proposals/${id}`;
+  const { data, error, isLoading } = useQuery<ProposalDetail>({
+    queryKey: [source], retry: false, staleTime: 0, gcTime: 0,
+  });
+  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (error || !data) return <PortalError error={error} />;
+
+  // Keep a bookmarked URL stable. Choices, signature and consent belong to one
+  // exact published offer and must never carry into another after a refresh.
+  return <PublishedProposal key={data.id} token={token} data={data} source={source} />;
+}
+
+function PublishedProposal({ token, data, source }: { token: string; data: ProposalDetail; source: string }) {
+  const key = `${base(token)}/proposals/${data.id}`;
   const qc = useQueryClient();
   const [, navigate] = useLocation();
-  const { data, error, isLoading } = useQuery<ProposalDetail>({ queryKey: [key], retry: false, staleTime: 0, gcTime: 0 });
-  const [choices, setChoices] = useState<ClientChoices | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState('');
+  const download = useRef<AbortController | null>(null);
+  useEffect(() => () => download.current?.abort(), []);
+  const [choices, setChoices] = useState<ClientChoices | null>(data.choices?.current ?? null);
   const [estimate, setEstimate] = useState<{ choices: ClientChoices; price?: PricedChoices; error?: string } | null>(null);
   const [payMessage, setPayMessage] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
+  const reader = useRef<HTMLDivElement>(null);
+  // In print the entire paper is visible. WebKit can restore that as a scroll
+  // to the very end of the document, straight into the signature form.
+  useEffect(() => {
+    const paper = reader.current;
+    if (!paper || !data?.canSign) return;
+    const print = window.matchMedia('print');
+    let position = paper.scrollTop;
+    const remember = () => {
+      if (!print.matches) position = paper.scrollTop;
+    };
+    const restore = () => {
+      if (!print.matches) paper.scrollTop = position;
+    };
+    paper.addEventListener('scroll', remember, { passive: true });
+    window.addEventListener('beforeprint', remember);
+    print.addEventListener('change', restore);
+    return () => {
+      paper.removeEventListener('scroll', remember);
+      window.removeEventListener('beforeprint', remember);
+      print.removeEventListener('change', restore);
+    };
+  }, [data?.canSign, key]);
+
   const [signingVisible, setSigningVisible] = useState(false);
   useEffect(() => {
     const target = document.getElementById('accept');
@@ -71,8 +156,12 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
 
   const acceptedPub = useRef<string | null>(null);
 
-  useEffect(() => { void post(`${key}/view`).catch(() => undefined); }, [key]);
-  useEffect(() => { if (data?.choices && !choices) setChoices(data.choices.current); }, [data, choices]);
+  const viewed = useRef<string | null>(null);
+  useEffect(() => {
+    if (viewed.current === key) return;
+    viewed.current = key;
+    void post(`${key}/view`).catch(() => undefined);
+  }, [key]);
 
   const changed = useMemo(() => {
     if (!data?.choices || !choices) return false;
@@ -92,20 +181,24 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
     const t = setTimeout(() => {
       post<PricedChoices>(`${key}/price`, { choices }).then(
         price => { if (!cancelled) setEstimate({ choices, price }); },
-        e => { if (!cancelled) setEstimate({ choices, error: e instanceof ApiError ? e.message : 'The total could not update.' }); },
+        e => {
+          if (cancelled) return;
+          if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: [source] });
+          setEstimate({ choices, error: e instanceof ApiError ? e.message : 'The total could not update.' });
+        },
       );
     }, 300);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [changed, choices, key]);
-
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (error || !data) return <PortalError error={error} />;
+  }, [changed, choices, key, qc, source]);
 
   const doc = data.document;
   const p = doc.proposal;
   const live = data.canSign && !!data.choices;
   const optionKeys = new Set((data.choices?.options ?? []).map((o) => o.name + '|' + o.model));
-  const groups = doc.groups.map((g) => ({ ...g, items: live ? g.items.filter((i) => !(i.optional && optionKeys.has(i.name + '|' + i.model))) : g.items })).filter((g) => g.items.length);
+  // Legacy proposals list selected upgrades only in the chooser. Grouped proposals
+  // include them in the relevant rooms, using server-repriced amounts.
+  const regroup = doc.presentation.groupBySystem || doc.presentation.showGroupTotals !== undefined;
+  const groups = regroup ? (priced?.groups ?? doc.groups) : doc.groups.map((g) => ({ ...g, items: live ? g.items.filter((i) => !(i.optional && optionKeys.has(i.name + '|' + i.model))) : g.items })).filter((g) => g.items.length);
   const plainOptions = (data.choices?.options ?? []).filter((o) => !o.group);
   const alternates = [...new Set((data.choices?.options ?? []).filter((o) => o.group).map((o) => o.group))];
   const totals = { ...doc.totals, ...priced?.totals, adjustments: doc.totals.adjustments };
@@ -137,6 +230,27 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
 
   const scoped = (item: CustomerDocumentItem) => ({ ...item, imageUrl: imageUrl(token, item.imageUrl) });
   const current = choices ?? data.choices?.current;
+  const allowDownload = doc.presentation.allowPdfDownload === true && (live || data.state === 'accepted');
+  async function savePdf() {
+    if (download.current || !allowDownload || pricing || priceError) return;
+    setDownloadError('');
+    setDownloading(true);
+    const controller = new AbortController();
+    download.current = controller;
+    try {
+      await downloadProposalPdf(`${key}/pdf`, live ? current : undefined, controller.signal);
+    } catch (e) {
+      if (controller.signal.aborted) return;
+      setDownloadError('Could not download the PDF. Please try again.');
+      if (e instanceof ApiError && [404, 409, 410].includes(e.status)) {
+        void qc.invalidateQueries({ queryKey: [source] });
+      }
+    } finally {
+      download.current = null;
+      if (!controller.signal.aborted) setDownloading(false);
+    }
+  }
+
   const customerView = {
     ...doc, totals,
     supportPlans: doc.supportPlans.map((plan, i) => ({
@@ -147,7 +261,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
     preparedBy: { ...doc.preparedBy, logoUrl: imageUrl(token, doc.preparedBy.logoUrl) },
     groups: groups.map(g => ({
       ...g, items: g.items.map(scoped), itemCount: g.items.length,
-      subtotalCents: live && optionKeys.size ? undefined : g.subtotalCents,
+      subtotalCents: !regroup && live && optionKeys.size ? undefined : g.subtotalCents,
     })),
     services: doc.services.filter(i => !live || !i.optional).map(scoped),
     options: live ? [] : doc.options.map(scoped),
@@ -159,7 +273,7 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
               <div className="space-y-2">
                 {plainOptions.map((o) => (
                   <Choice key={o.key} kind="check" selected={!!choices?.options.includes(o.key)} disabled={false} onClick={() => toggle(o.key)} testId={`option-${o.key}`}>
-                    <OptionDetails option={o} token={token} />
+                    <OptionDetails option={o} token={token} presentation={doc.presentation} />
                   </Choice>
                 ))}
               </div>
@@ -168,15 +282,15 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
               const items = data.choices!.options.filter((o) => o.group === g);
               const picked = items.find((o) => choices?.options.includes(o.key))?.key ?? null;
               return (
-                <div key={g} className="space-y-2" role="radiogroup" aria-label={g} onKeyDown={moveRadioChoice}>
+                <RadioChoiceGroup key={g} label={g} className="space-y-2">
                   <p className="text-sm font-medium">{g}: choose one</p>
                   {items.map((o) => (
                     <Choice key={o.key} kind="radio" selected={picked === o.key} disabled={false} onClick={() => pickAlternate(g, o.key)} testId={`option-${o.key}`}>
-                      <OptionDetails option={o} token={token} />
+                      <OptionDetails option={o} token={token} presentation={doc.presentation} />
                     </Choice>
                   ))}
                   <Choice kind="radio" selected={picked === null} disabled={false} onClick={() => pickAlternate(g, null)} testId={`option-none-${g}`}><span className="text-sm">None of these</span></Choice>
-                </div>
+                </RadioChoiceGroup>
               );
             })}
     </div>
@@ -185,16 +299,8 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
     : priceError ? <p role="alert">{priceError}</p>
     : changed ? <p data-testid="text-total-updated">Updated for your choices.</p> : null;
   return (
-    <div className="proposal-reader">
-      {data.supersededBy && (
-        <Card className="border-amber-300 bg-amber-50 dark:bg-amber-950/30" data-testid="card-superseded">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4 text-sm">
-            <span className="flex items-center gap-2"><Info className="size-4" /> There is a newer version of this proposal.</span>
-            <Button size="row" onClick={() => navigate(`/portal/${token}/proposals/${data.supersededBy}`)} data-testid="button-open-latest">Open the latest version</Button>
-          </CardContent>
-        </Card>
-      )}
-
+    <>
+    <div ref={reader} className="proposal-reader">
       {data.state === 'accepted' && (
         <Card variant="highlight" data-testid="card-accepted">
           <CardContent className="space-y-3 py-5">
@@ -221,9 +327,18 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
       )}
 
       <ProposalDocument document={customerView} optionsSlot={options} priceStatus={priceStatus} accepted={data.state === 'accepted'}
-        toolbar={<div className="proposal-toolbar">
-          <Button surface="media-command" data-tap="inline" type="button" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back"><ArrowLeft /> Your project</Button>
-          <StatusBadge tone={state.tone} dot={false} wrap testId="badge-proposal-state">{state.label}</StatusBadge>
+        toolbar={<div className={cn('proposal-toolbar', allowDownload && 'max-md:flex-1')}>
+          <Button surface="media-command" data-tap="inline" type="button" onClick={() => navigate(`/portal/${token}`)} data-testid="button-portal-back" aria-label="Your project">
+            <ArrowLeft /><span className="@max-3xs:hidden">Your project</span>
+          </Button>
+          <StatusBadge tone={state.tone} className={allowDownload ? 'max-md:hidden' : undefined} dot={false} wrap testId="badge-proposal-state">{state.label}</StatusBadge>
+          {allowDownload && <Button type="button" surface="media-command" data-tap="inline" className="max-md:mx-auto"
+            onClick={savePdf} data-testid="button-download-proposal" aria-label="Download PDF"
+            disabled={downloading || pricing || !!priceError} aria-busy={downloading}>
+            {downloading ? <LoaderCircle className="motion-safe:animate-spin" aria-hidden /> : <Download aria-hidden />}
+            <span className="@max-3xs:hidden"><span className="hidden md:inline">Download </span>PDF</span>
+          </Button>}
+          {downloadError && <p role="alert" className="absolute inset-x-0 top-full mt-1 rounded-surface bg-surface p-2 text-center text-small text-ink shadow-sm">{downloadError}</p>}
         </div>}
         planChoice={live && data.choices && current ? {
           selected: current.plan, cadence: current.cadence ?? 'annual',
@@ -249,30 +364,38 @@ export function ProposalPage({ token, id }: { token: string; id: string }) {
               defaultName={doc.preparedFor.contact || doc.preparedFor.name}
               summary={<>You are accepting <strong>{p.title || p.projectName}</strong> for <strong className="tabular-nums">{usd(totals.totalCents)}</strong>{deposit ? <> with a {deposit.label.toLowerCase()} of <strong className="tabular-nums">{usd(deposit.amountCents)}</strong> due on acceptance</> : null}.</>}
               onAccept={async (signerName) => {
-                const r = await post<{ publicationId: string; signToken: string | null }>(`${key}/accept`, { choices: choices ?? undefined, signerName });
-                acceptedPub.current = r.publicationId;
-                return r.signToken;
+                try {
+                  const r = await post<{ publicationId: string; signToken: string | null }>(`${key}/accept`, { choices: choices ?? undefined, signerName });
+                  acceptedPub.current = r.publicationId;
+                  return r.signToken;
+                } catch (error) {
+                  if (error instanceof ApiError && error.status === 409) {
+                    await qc.invalidateQueries({ queryKey: [source] });
+                  }
+                  throw error;
+                }
               }}
               onSigned={async () => {
                 const next = acceptedPub.current;
                 await qc.invalidateQueries({ queryKey: [base(token)] });
-                if (next && next !== id) navigate(`/portal/${token}/proposals/${next}`);
-                else await qc.invalidateQueries({ queryKey: [key] });
+                if (next && next !== data.id) navigate(`/portal/${token}/proposals/${next}`);
+                else await qc.invalidateQueries({ queryKey: [source] });
                 window.scrollTo(0, 0);
               }}
             />}
           </CardContent>
         </Card>
       )}
-
-      {data.canSign && !signingVisible && (
-        <div className="proposal-accept-bar pc-glass" data-testid="bar-accept">
-          <div>
-            <div><p>Project Total</p><strong data-testid="text-cover-total">{pricing ? 'Updating…' : priceError ? 'Unavailable' : usd(totals.totalCents)}</strong></div>
-            <Button surface="document" type="button" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</Button>
-          </div>
-        </div>
-      )}
     </div>
+    {data.canSign && !signingVisible && (
+      <ReviewBar reader={reader}>
+        <div className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-2">
+          <span className="text-label">Project total</span>
+          <strong className="text-heading tabular-nums" data-testid="text-cover-total">{pricing ? 'Updating…' : priceError ? 'Unavailable' : usd(totals.totalCents)}</strong>
+        </div>
+        <Button type="button" size="sm" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</Button>
+      </ReviewBar>
+    )}
+    </>
   );
 }

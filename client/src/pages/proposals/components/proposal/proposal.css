@@ -186,23 +186,43 @@
 .proposal-toolbar { display: flex; align-items: center; gap: 15px; margin-right: auto; }
 .proposal-toolbar [data-testid=badge-proposal-state] { color: #e0ded9; background: none; padding-inline: 0; border: none; font-weight: 400; }
 .proposal-reader > :is(#accept,[data-testid=card-accepted],[data-testid=card-superseded]) { margin: 24px auto; max-width: 760px; }
-/* Keep focused choices above the floating total, including on phones with a safe area. */
-.proposal-reader:has(.proposal-accept-bar) .pdoc :is(input,button,select,a,summary) {
-  scroll-margin-block: 80px calc(96px + env(safe-area-inset-bottom, 0px));
+/* Let the paper pass behind the review capsule. Keep one stable scroll
+   container, including when the signing form replaces the review action. */
+@media screen {
+  .proposal-page:has(> .proposal-reader > #accept) {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    overflow: clip; /* Contain the lens canvas at the viewport edge. */
+    height: 100dvh;
+  }
+  .proposal-reader:has(> #accept) {
+    grid-area: 1 / 1;
+    overflow-y: auto;
+    min-width: 0;
+  }
 }
 .proposal-accept-bar {
-  --inset: clamp(12px, 2vw, 28px);
-  position: fixed; z-index: 30;
-  right: max(var(--inset), env(safe-area-inset-right));
-  bottom: max(var(--inset), env(safe-area-inset-bottom));
-  width: max-content; max-width: calc(100% - 2 * var(--inset) - env(safe-area-inset-left) - env(safe-area-inset-right));
+  grid-area: 1 / 1;
+  align-self: end;
+  z-index: 6;
+  pointer-events: none;
+  color: hsl(var(--ink));
+  padding: var(--spacing) max(var(--spacing), env(safe-area-inset-right))
+    max(calc(2 * var(--spacing)), env(safe-area-inset-bottom)) max(var(--spacing), env(safe-area-inset-left));
+  overflow-wrap: anywhere;
 }
-.proposal-accept-bar > div { display: flex; align-items: center; justify-content: space-between; gap: clamp(12px, 3vw, 30px); padding: 6px 6px 6px clamp(16px, 2vw, 24px); }
-.proposal-accept-bar p { color: #dfdedb; font-size: 12px; line-height: 1.3; }
-.proposal-accept-bar strong { font-size: clamp(15px,4vw,20px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.proposal-accept-bar button { flex: none; cursor: pointer; padding: 14px clamp(13px,3vw,28px); border-radius: 50px; background: #fffefa; color: #22211f; font-weight: 600; font-size: clamp(14px,3.8vw,16px); }
-.proposal-accept-bar button:hover { background: #e7e6e2; }
-.proposal-accept-bar button:disabled { opacity: .7; cursor: wait; }
+[data-proposal-review] { pointer-events: auto; }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen and (not (prefers-reduced-transparency: reduce)) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
+    :root:not([data-solid-surfaces]) [data-proposal-review] {
+      background: linear-gradient(155deg, hsl(var(--surface) / .84), hsl(var(--canvas) / .54) 60%, hsl(var(--surface) / .7));
+      -webkit-backdrop-filter: blur(var(--glass-frost)) saturate(var(--glass-saturation));
+      backdrop-filter: blur(var(--glass-frost)) saturate(var(--glass-saturation));
+      border-color: var(--glass-edge);
+      box-shadow: inset 0 1px 1px var(--glass-rim), inset 0 -1px 3px hsl(var(--ink) / .08), 0 3px 12px hsl(var(--ink) / .14);
+    }
+  }
+}
 .proposal-reader > #accept {
   color: #242320; background: transparent; padding: 0; margin: 4vw auto calc(112px + env(safe-area-inset-bottom));
   width: min(97%,780px); border: none; box-shadow: none; border-radius: 0;
@@ -211,9 +231,8 @@
 .proposal-sign [data-testid=panel-accept-sign] > div:first-child { background: transparent; padding: 0 0 20px; border-bottom: 1px solid #dad7d1; border-radius: 0; font-size: 17px; line-height: 1.6; }
 .proposal-sign .text-muted-foreground { color: #64635f; }
 .proposal-sign :is(input,button) { box-shadow: none; border-radius: 16px; }
-.proposal-sign :is(input,[data-testid=button-add-signature]) { color: #22211f; background: white; border: 1px solid #9d9b95; }
+.proposal-sign :is(input:not([type=checkbox]),[data-testid=button-add-signature]) { color: #22211f; background: white; border: 1px solid #9d9b95; }
 .proposal-sign input[type=checkbox] { border-radius: 6px; }
-.proposal-sign :is(input[type=checkbox][data-state=checked],[data-testid=button-sign-accept]) { background: #0a6fbe; color: white; border-color: #0a6fbe; }
 .proposal-sign [data-testid=button-sign-accept] { min-height: 52px; height: auto; white-space: normal; border-radius: 40px; }
 .proposal-sign [data-testid=button-sign-accept]:disabled { background: #eeede9; color: #565550; border-color: transparent; opacity: 1; }
 
@@ -229,6 +248,10 @@
 }
 @media (max-width: 370px) {
   .proposal-toolbar [data-testid=badge-proposal-state] { display: none; }
+}
+@container proposal (width < 16rem) {
+  .proposal-page .proposal-toolbar { gap: 0; }
+  .proposal-page .proposal-toolbar [data-testid=badge-proposal-state] { display: none; }
 }
 .pdoc :is(h2,.pc-hero):focus { outline: none; }
 .pdoc-group-head::-webkit-details-marker { display: none; }
@@ -251,8 +274,8 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   @keyframes pdoc-lift { from { opacity: 0; transform: translateY(18px); } }
-  .pdoc-group-head svg, .pdoc-plan, .pdoc-choice, .proposal-accept-bar button { transition: all .3s ease; }
-  .pdoc-group[open] .pdoc-items,.proposal-accept-bar { animation: pdoc-lift .34s ease-out; }
+  .pdoc-group-head svg, .pdoc-plan, .pdoc-choice { transition: all .3s ease; }
+  .pdoc-group[open] .pdoc-items { animation: pdoc-lift .34s ease-out; }
 }
 @container proposal (min-width: 760px) {
   .proposal-paper .pdoc-plan-features { columns: 2; column-gap: 4cqi; }
@@ -291,6 +314,6 @@
   .pdoc .pdoc-plans { display: block; }
   .pdoc .pdoc-plan { margin-top: 12pt; }
   .pdoc .pdoc-plan-features { columns: 2; }
-  .proposal-reader > :not(.pdoc) { display: none !important; }
+  .proposal-reader > :not(.pdoc), .proposal-accept-bar { display: none !important; }
   .proposal-page { background: white; padding: 0; }
 }

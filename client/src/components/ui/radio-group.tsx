@@ -41,6 +41,17 @@ RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName;
 
 export { RadioGroup, RadioGroupItem };
 
+/** Full-content radio buttons already manage their own checked state and tab stop. */
+export function RadioChoiceGroup({ label, interactive = true, className, children }: {
+  label: string;
+  interactive?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (!interactive) return <div className={className}>{children}</div>;
+  return <div className={className} role="radiogroup" aria-label={label} onKeyDown={moveRadioChoice}>{children}</div>;
+}
+
 /**
  * Let an existing card, swatch or full option keep its own content. The selected
  * option (or the first available one) is the group's single Tab stop. Activate

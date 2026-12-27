@@ -2,7 +2,7 @@ import { Button } from '@/components/ui/button';
 import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, ArrowUp, Maximize, Menu, Minimize, MoveDown, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUp, CalendarDays, MapPin, Maximize, Menu, Minimize, MoveDown, X } from 'lucide-react';
 import type { CustomerDocument } from '@shared/proposals/document';
 import { proposalGallery } from '@shared/proposals/artwork';
 import { formatDateOnly } from '@shared/proposals/dates';
@@ -116,7 +116,7 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
         </Button>
       ) : (
         <Button surface="media-command" data-tap="inline" type="button" className="pc-contents" aria-label="Contents">
-          <span className={presenter ? 'ps-2' : undefined}>Contents</span> <Menu aria-hidden />
+          <span className={presenter ? 'ps-2' : toolbar ? '@max-xs:hidden' : undefined}>Contents</span> <Menu aria-hidden />
         </Button>
       )}
     </SheetTrigger>
@@ -150,7 +150,7 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
         </div>
         <div className="pc-identity">
           <p>Prepared for {preparedFor.name || preparedFor.contact}</p>
-          <h1 data-size={size} data-testid="text-proposal-title">{line}{italic && <> <em>{italic}</em></>}</h1>
+          <h1 data-size={size} data-testid="text-proposal-title">{presenter ? <>{line}{italic && <> <em>{italic}</em></>}</> : title}</h1>
         </div>
         {presenter && <div className="pc-controls">
           <Button variant="media" size="row" type="button" onClick={() => go(destinations[0][0])}>
@@ -230,13 +230,21 @@ export function ProposalCover({ doc, destinations, toolbar, accepted, presenter 
         </div>}
       </SheetContent>
       {!presenter && <div className="pc-details light">
-        {(project || preparedFor.address || (preparedFor.contact && preparedFor.contact !== preparedFor.name)) &&
-          <div className="pc-property">
-            {project && <strong>{project}</strong>}
-            {preparedFor.contact && preparedFor.contact !== preparedFor.name && <div>{preparedFor.contact}</div>}
-            {preparedFor.address}
+        <div className="pc-facts">
+          {(project || preparedFor.address || (preparedFor.contact && preparedFor.contact !== preparedFor.name)) &&
+            <div className="pc-property">
+              {project && <strong>{project}</strong>}
+              {preparedFor.contact && preparedFor.contact !== preparedFor.name && <div>{preparedFor.contact}</div>}
+              {preparedFor.address && <div className="pc-fact">
+                <MapPin aria-hidden className="size-icon shrink-0" />
+                <div>{preparedFor.address}</div>
+              </div>}
+            </div>}
+          {p.expiresOn && !accepted && <div className="pc-fact">
+            <CalendarDays aria-hidden className="size-icon shrink-0" />
+            <div>Valid through <time dateTime={p.expiresOn}>{formatDateOnly(p.expiresOn)}</time></div>
           </div>}
-        {p.expiresOn && !accepted && <div>Valid through {formatDateOnly(p.expiresOn, 'long')}</div>}
+        </div>
         <Button variant="link" size="inline" type="button" onClick={() => go('investment')}>View pricing <MoveDown size={17} strokeWidth={1.4} /></Button>
       </div>}
     </Sheet>
