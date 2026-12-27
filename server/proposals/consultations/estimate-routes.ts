@@ -55,6 +55,7 @@ async function schedule(task: () => Promise<void>) {
 const blindInput = z.strictObject({
   requestId: z.string().uuid(),
   transcript: z.string().trim().min(30),
+  recorderSummary: z.string().trim().min(1).optional(),
 });
 const fingerprint = z.string().regex(/^[a-f0-9]{64}$/);
 const calibrationAdmin: NonNullable<ToolDef['permitted']> = p =>
@@ -155,7 +156,7 @@ async function runBlindEstimate(
 registerTool({
   name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Admin with proposals management access. Read a blind estimator report by transcript SHA-256, including selected design standards, scope blockers and provisional wiring. Never starts a paid run.',
+  description: 'Admin with proposals management access. Read a blind estimator report by the digest returned for the transcript and optional original recorder summary, including selected design standards, scope blockers and provisional wiring. Never starts a paid run.',
   input: { digest: fingerprint },
   handler: async ({ digest }, { db, principal }) => {
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
@@ -475,7 +476,7 @@ export function estimateRoutes(r: Router, db: Db) {
       if (!user.isAdmin) throw forbidden('Calibration requires an administrator.');
       res.set('Cache-Control', 'no-store');
       const b = parseBody(blindInput, req);
-      res.json(await runBlindEstimate(db, req, { ...b, recorderSummary: null }));
+      res.json(await runBlindEstimate(db, req, { ...b, recorderSummary: b.recorderSummary ?? null }));
     }),
   );
 
