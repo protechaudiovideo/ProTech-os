@@ -1,6 +1,7 @@
 // Device setup is priced on the product. Separate tasks cover cable routes
 // and additional work supported by the consultation.
 import {buildsRack} from './installation-rack';
+import { spokenMeasures } from './installation-ownership';
 import { deviceDefaults, defaultCatalogHours, reviewedDeviceMinutes } from '@shared/proposals/device-labor';
 import { deviceHours } from '@shared/proposals/crew-plan';
 import {
@@ -215,6 +216,12 @@ const lineFamilies = [
   /\b(?:shades?|blinds?)\b/i,
 ];
 
+const fitting = /\b(?:mount|holder|bracket|adapter|stand|cable)s?\b/i;
+// Match spoken dimensions to the catalog label without dropping the
+// actual size, unit or model. Pricing still comes from the selected item.
+const qualifiers = (text: string) => spokenMeasures(text)
+  .replace(/\b(\d{1,3})(?:[ -]?inch(?:es)?\b| *["″”])/g, '$1inch ');
+
 // A local delivery or rough-in exception cannot turn an otherwise installed
 // project into a parts order. Explicit wire routes are separate from devices.
 export function installationWork(plan: DraftPlan, transcript: string) {
@@ -235,12 +242,14 @@ export function installationWork(plan: DraftPlan, transcript: string) {
   const text = transcript.trim() || [plan.scope, ...plan.assumptions].join('\n');
   const clauses = text
     .toLowerCase()
-    .replace(/\[(?:\d+:)*\d+\]\s*/g, '')
+    .replace(/\[(?:\d+:)*\d+(?:[.,]\d{1,3})?\]\s*/g, '')
     .replace(/\b(actually|instead),\s+/g, '$1 ')
     .replace(/’/g, "'")
-    .split(/[.!;\n]|(?<=\?)\s+|,\s+(?=(?:we|install|supply|provide|but|however|no|programming)\b)|\bbut\b/)
+    // The period within a model or version number does not end the order.
+    .split(/[!;\n]|(?<!\d)\.|\.(?!\d)|(?<=\?)\s+|,\s+(?=(?:we|install|supply|provide|but|however|no|programming|delivery|drop[ -]?off)\b)|\bbut\b/)
     .map(raw => raw.trim().replace(/^[a-z]+(?: \d+)?:\s*/, ''))
     .filter(Boolean);
+  let prior: { index: number; subject: string } | undefined;
   for (const [index, clause] of clauses.entries()) {
     const wire = prewireOnly.test(clause);
     const mountingOnly = /\b(?:no mounting|mounting by others)\b/;
@@ -253,21 +262,27 @@ export function installationWork(plan: DraftPlan, transcript: string) {
     if (!instruction ||
       /\?|\b(?:maybe|if|could|might|optional|not (?:equipment|supply|delivery|wiring|install(?:ation)?|prewire)[ -]only)\b/.test(clause))
       continue;
-    // "Supply the office TV. Delivery only." is about that order.
-    // Only an immediately adjacent, affirmative order can supply a subject.
+    // "Supply the office TV. Install it, no programming." Keep a short
+    // clarification tied to that order, never a different room or item.
     let subject = clause.replace(instruction, '').trim();
-    if ((delivery || limited) && /^(?:it|please(?: include)?|needed|required)?$/.test(subject)) {
-      const order = /^(?:please )?(?:supply|order|deliver|provide|quote|add|install|mount) (?:(?:a|an|the|one) )?(?:new )?([^?]+)$/.exec(clauses[index - 1] ?? '');
+    if (resume && /^(?:it|them)?$/.test(subject) && prior?.index === index - 1) {
+      subject = prior.subject;
+    } else if ((delivery || limited) && /^(?:it|please(?: include)?|needed|required)?$/.test(subject)) {
+      let previous = clauses[index - 1] ?? '';
+      if (/^(?:please )?(?:install|program|mount) it$/.test(previous)) previous = clauses[index - 2] ?? '';
+      const order = /^(?:please )?(?:supply|order|deliver|provide|quote|add|install|mount) (?:(?:a|an|the|one) )?(?:new )?([^?]+)$/.exec(previous);
       if (order && !/\b(?:or|and|if|maybe|unless|might)\b/.test(order[1])) subject = order[1];
     }
+    if (delivery || limited) prior = { index, subject };
     const words = ' ' + subject.replace(/[^a-z0-9]+/g, ' ') + ' ';
-    const local = rooms.filter((r) => words.includes(' ' + r.replace(/[^a-z0-9]+/g, ' ') + ' '));
+    const places = rooms.filter((r) => words.includes(' ' + r.replace(/[^a-z0-9]+/g, ' ') + ' '));
+    const local = places.filter(r => !places.some(other => other !== r && (' ' + other + ' ').includes(' ' + r + ' ')));
     const family = noMount ? /\b(?:tv|television|display|projector)s?\b/i : lineFamilies.find((f) => f.test(subject));
     // Require every qualifier to identify the item. A named location or
     // different product must never turn an entire room into a parts order.
     let rest = subject.replace(family ?? '', '');
     for (const room of local) rest = rest.replace(room, '');
-    const terms = rest.replace(
+    const terms = qualifiers(rest).replace(
       /\b(?:that|this|the|it's|it|is|a|an|are|we're|we|i|our|want|need|just|only|do|doing|whole|entire|all|everything|everywhere|please|throughout|for|job|phase|order|project|quote|estimate|scope|house|home|now|here|will|be|needed|required|include|in|on|instead|after all|actually)\b/g, '',
     ).match(/[a-z0-9]+/g) ?? [];
     if (!local.length && !family && !terms.length) {
@@ -288,9 +303,12 @@ export function installationWork(plan: DraftPlan, transcript: string) {
         if (!wire || !wiringPart(line)) excluded.add(line);
         continue;
       }
-      const identity = ' ' + [line.name, line.manufacturer, line.model, line.sku]
-        .join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
-      if (terms.some(t => !identity.includes(' ' + t + ' '))) continue;
+      const identity = ' ' + qualifiers([line.name, line.manufacturer, line.model, line.sku].join(' '))
+        .replace(/[^a-z0-9]+/g, ' ') + ' ';
+      // A mount may repeat the complete name of the display it fits.
+      if (family && !fitting.test(subject) && fitting.test(line.name.split(/\s+with\s+/i)[0])) continue;
+      if (terms.some(t => !identity.includes(' ' + t + ' ') &&
+          !(/^\d+$/.test(t) && identity.includes(' ' + t + 'inch ')))) continue;
       if (delivery) {
         supplyLines.add(line);
         restored.delete(line);

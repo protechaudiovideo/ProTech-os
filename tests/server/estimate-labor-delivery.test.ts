@@ -88,3 +88,75 @@ it('retains setup in a different location and protects the explicit split from s
   expect(price('Install a new TV. Programming by others.').minutes).toEqual([[30, 0]]);
   expect(price('No programming in the Den.', [tv(), tv('Office')]).minutes).toEqual([[30, 0], [30, 20]]);
 });
+
+const studyTv = (room = 'Study') => tv(room, {
+  name: 'Samsung 65" S90F OLED TV', model: '65" S90F Series 4K OLED Smart TV (2025)',
+  priceCents: 249999, deviceLabor: { installMinutes: 30, programmingMinutes: 20, catalogVersion: 2 },
+});
+const order = 'Supply one Samsung 65 inch S90F TV for the study. ';
+
+it.each([
+  ['Delivery only.', 0, 0, 0],
+  ['Delivery only. Actually, install it.', 30, 20, 19750],
+  ['The wall bracket will be supplied by the owner. Install the TV.', 30, 20, 19750],
+  ['Do not include installation.', 0, 0, 0],
+  ['Maybe delivery only.', 30, 20, 19750],
+  ['Install it, no programming needed.', 30, 0, 14750],
+])('prices catalog equipment and the requested labor separately with “%s”', (restriction, install, program, cents) => {
+  const { minutes, laborCents, plan } = price(order + restriction + ' This is an existing home.', [studyTv()]);
+  expect(minutes).toEqual([[install, program]]);
+  expect(laborCents).toBe(cents);
+  expect(plan.lines[0]).toMatchObject({ priceCents: 249999, quantity: 1, sku: 'QN65S90FAFXZA' });
+  if (!install) expect(plan.scope).toContain('without installation or programming');
+});
+
+it.each(['65-inch', '65 inches', '65″', 'sixty-five inch'])('matches quoted and spoken dimensions for %s', size => {
+  const text = order.replace('65 inch', size) + 'Delivery only.';
+  expect(price(text, [studyTv(), studyTv('Library')]).minutes).toEqual([[0, 0], [30, 20]]);
+});
+
+it.each(['55 inch S90F', '65 inch S90', '65 inch S90FX', '65 inch Q80D', '65 foot S90F'])(
+  'does not waive the installation of another size or model for %s', spec => {
+    const text = order.replace('65 inch S90F', spec) + 'Delivery only.';
+    expect(price(text, [studyTv()]).minutes).toEqual([[30, 20]]);
+  },
+);
+
+it('keeps an unrelated room’s labor when a local order is clarified', () => {
+  expect(price(order + 'Install it, no programming needed.', [studyTv(), studyTv('Lounge')]).minutes)
+    .toEqual([[30, 0], [30, 20]]);
+  const text = order.replace('study', 'lounge') + 'Delivery only. ' + order + 'Delivery only. Actually, install it.';
+  expect(price(text, [studyTv(), studyTv('Lounge')]).minutes).toEqual([[30, 20], [0, 0]]);
+});
+
+it('keeps the device dimensions distinct from a different number in the description', () => {
+  const tv55 = { ...studyTv(), name: 'Samsung 55" S90F OLED TV', model: '55" S90F, 65 W', sku: 'QN55S90FAFXZA' };
+  expect(price(order + 'Delivery only.', [tv55]).minutes).toEqual([[30, 20]]);
+  expect(price(order.replace('65 inch', '65') + 'Delivery only.', [studyTv()]).minutes).toEqual([[0, 0]]);
+});
+
+it('preserves the separate mount and the TV in a room with a shorter name', () => {
+  const mount = tv('Home Office', { name: 'Bracket for Samsung 65" S90F TV', sku: 'B-MOUNT',
+    deviceLabor: { installMinutes: 20, programmingMinutes: 0 } });
+  const text = 'Supply a Samsung 65 inch S90F TV in the home office, delivery only.';
+  expect(price(text, [studyTv('Home Office'), mount, studyTv('Office')]).minutes)
+    .toEqual([[0, 0], [20, 0], [30, 20]]);
+});
+
+it('uses the latest named item when a correction follows another delivery request', () => {
+  const speech = [
+    '[00:01:03.543] Speaker 1: The Lounge TV is delivery only.',
+    '[00:02:14.332] Speaker 2: The Study TV is delivery only.',
+    '[00:02:16.118] Speaker 2: Actually, install it.',
+  ].join('\n');
+  expect(price(speech, [studyTv(), studyTv('Lounge')]).minutes).toEqual([[30, 20], [0, 0]]);
+});
+
+it('does not turn a decimal version number into a project-wide labor waiver', () => {
+  const display = (room: string) => tv(room, {
+    name: 'South 55" Vista 2.0 Outdoor TV', manufacturer: 'South', sku: 'VIS-55-20',
+    deviceLabor: { installMinutes: 45, programmingMinutes: 10 },
+  });
+  const text = 'Supply one South 55 inch Vista 2.0 Outdoor TV for the deck. Delivery only.';
+  expect(price(text, [display('Deck'), display('Terrace')]).minutes).toEqual([[0, 0], [45, 10]]);
+});

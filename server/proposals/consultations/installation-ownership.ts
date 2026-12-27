@@ -114,9 +114,10 @@ function identity(line: Product, text: string) {
     const version = /\b([a-z]+ [a-z]+ \d+\.\d+)\b/.exec(name)?.[1];
     return !!version && spoken.includes(version);
   }
+  // An ordinal such as “3rd” describes a generation, not a device model.
   const model = name
     .split(/[^a-z0-9]+/)
-    .find((t) => t.length >= 3 && /[a-z]/.test(t) && /\d/.test(t) && !/^[48]k$/.test(t));
+    .find((t) => t.length >= 3 && /[a-z]/.test(t) && /\d/.test(t) && !/^(?:[48]k|\d+(?:st|nd|rd|th))$/.test(t));
   return !!model && raw.split(/[^a-z0-9]+/).includes(model);
 }
 
@@ -140,6 +141,9 @@ export function exactDisplay<T extends Product>(proposed: T, catalog: T[], sourc
 // "We have a cat" does not establish ownership of a TV. An existing
 // display does not have to exclude a new bracket in the same room.
 function refersTo(p: Product, text: string) {
+  // A customer can retain or cancel any catalog product, even one outside
+  // the device families below. A partial name or series is not a full title.
+  if (fold(p.name).length >= 5 && boundary(text, p.name)) return true;
   if (accessory.test(p.name) && !accessory.test(text) && !(/\d/.test(p.sku) && boundary(text, p.sku))) return false;
   if (display(p))
     return (
@@ -148,6 +152,7 @@ function refersTo(p: Product, text: string) {
     );
   if (/\bapple tv\b/i.test(p.name)) return /\bapple tv\b/i.test(text);
   if (identity(p, text)) return true;
+  if (/\bcam\b/i.test(p.name) && /\bcam(?:era)?s?\b/i.test(text)) return true;
   if (/\bsub\b/i.test(p.name) && /\bsubwoofers?\b/i.test(text)) return true;
   return [
     'access point',
@@ -211,14 +216,33 @@ export function purchaseClause(name: string, sentence: string): string {
           boundary(order, part) && !owns.test(order)) return order;
     }
   }
+  // Separate an explicit accessory order from the host it serves.
+  // A reference to a device inside its driver name does not sell the host.
+  const accessory = /\b(?:driver|license|module|adapter|bracket|mount|holder)\b/i.exec(name)?.[0];
+  if (accessory &&
+      !/\?|\b(?:if|unless|or|maybe|might|later|instead|not|only|except|without|optional)\b/i.test(sentence)) {
+    const parts = sentence.split(/\s+(?:but|and) /i);
+    const change = parts.map(statement);
+    if (change.length === 2 && /^(?:keep|reuse|retain) (?:the|my|our|their|your|existing) /.test(change[0]) &&
+        !boundary(change[0], accessory) && boundary(change[1], accessory) &&
+        /^(?:please )?(?:order|add|supply|include|provide|buy|quote) (?:one|the|a|an|new|1) /.test(change[1]) &&
+        !owns.test(change[1])) return parts[1];
+    // A separately tested cable is evidence of access, not ownership
+    // of a mount. Preserve all qualifications on the mount itself.
+    if (/\b(?:bracket|mount|holder)\b/i.test(name) && boundary(sentence, accessory)) {
+      const request = sentence.replace(/\s+and (?:the |our |my )?existing (?:fiber |optical )?(?:hdmi|cable|wiring|ethernet)(?: cable)? (?:works|tested (?:ok|good)|passed (?:the )?(?:signal |link )?test)[.!]?$/i, '');
+      if (request !== sentence) return request;
+    }
+  }
   const product = deviceClass(name);
-  if (!product) return sentence;
+  const named = (s: string) => fold(name).length >= 5 && boundary(s, name);
+  if (!product && !named(sentence)) return sentence;
   // A reason preceding "so keep…" can describe a scheduling constraint
   // unrelated to the purchase. Both actions must stand alone.
   const blocked = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
   if (blocked.test(sentence)) return sentence;
   const reason = /^(.{1,90}?)\bso (?=(?:keep|reuse|retain) )/i.exec(sentence);
-  const actions = reason && !product.test(reason[1]) && !owns.test(reason[1]) &&
+  const actions = reason && product && !product.test(reason[1]) && !owns.test(reason[1]) &&
     !/\b(?:want|order|supply|buy|need|purchase|add|quote|ask)\b/i.test(reason[1])
       ? sentence.slice(reason[0].length) : sentence;
   if (/\bnever\b/i.test(actions)) return sentence;
@@ -226,10 +250,11 @@ export function purchaseClause(name: string, sentence: string): string {
   if (clauses.length !== 2) return sentence;
   for (const [i, clause] of clauses.entries()) {
     const other = clauses[1-i];
-    if (product !== deviceClass(clause) || !deviceClass(other) || product.test(other)) continue;
+    const distinctType = product && product === deviceClass(clause) && deviceClass(other);
+    if (product?.test(other) || named(other) || (!distinctType && !named(clause))) continue;
     if (!/^(?:please |we(?:'ll| will) |let's )?(?:supply|add|include|order|quote|provide|buy|give (?:us|me)) (?:just )?(?:a |an |one |the |new |\d+ )/i.test(clause)) continue;
-    if (/^(?:keep|reuse|retain) (?:the |our |their |my |your |existing )/i.test(other) ||
-        /^(?:the )?(?:client|owner|customer|homeowner) (?:will )?(?:suppl(?:ies|y)|provides?|owns?|has) /i.test(other)) return clause;
+    if (/^(?:(?:keep|reuse|retain) (?:the |our |their |my |your |existing )|use (?:the |our |my )?existing )/i.test(other) ||
+        /^(?:the )?(?:client|owner|customer|homeowner) (?:(?:will )?(?:suppl(?:ies|y)|provides?|owns?|has)|is (?:providing|supplying|bringing)) /i.test(other)) return clause;
   }
   return sentence;
 }
@@ -253,7 +278,7 @@ function cancellation(p: Product, sources: string[], room: string, transcript: s
     const target = off ? off[1] + off[2] :
       /^(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/.exec(sentence)?.[1];
     if (!target) continue;
-    if (adjacent && /^(?:it|that|those|them|that one)(?: after all)?[.! ]*$/.test(target)) return j;
+    if (adjacent && /^(?:it|that|those|them|that one)(?: (?:on|in|from) (?:this|the|our|my) (?:order|estimate|proposal|quote|list))?(?: after all)?[.! ]*$/.test(target)) return j;
     if (display(p) && (accessory.test(target) ||
         [...spokenMeasures(target).matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].some(m => m[1] !== inches(p)))) continue;
     const place = /\b(?:in|for|by|from|at|on) (?:the )?([a-z][a-z ]*)[.! ]*$/.exec(target);
@@ -517,6 +542,14 @@ function speakerOrderConflict(
 }
 
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
+  // If all evidence is about retaining existing equipment, even an
+  // unfamiliar model is not a sale. Separate orders keep their own proof.
+  if (sources.length && sources.every(s => {
+    const text = statement(s);
+    return /^(?:please )?(?:keep|retain|reuse|use) (?:using )?(?:(?:my|our|the|their|your) )?(?:current|old|existing|own)\b/.test(text) &&
+      !/\b(?:supply|add|provide|order|buy|purchase|include|quote)\b/.test(text);
+  })) return true;
+  if (sources.some(s => ownerRequest(p, room, s))) return true;
   if (display(p)) sources = sources.map(s => {
     const choice = displayOrder(s, room);
     return choice && displayMatches(p, choice.request) ? choice.request : s;
@@ -728,6 +761,45 @@ function retainedPlayerMove(p: DraftLine, room: string, cite: number[], sentence
 // Leave the original citation intact and all installation refusals in force.
 const setupText = (s: string) => s.replace(/\b(?:do not|don't) sell\b/gi, '');
 
+// A single instruction can identify the owner's unit, the assigned work
+// and its destination. Match the whole subject, never a model fragment
+// from a different object, room or alternative.
+function ownerRequest(p: Product, room: string, line: string) {
+  const text = statement(line).replace(/[.!]$/, '').replace(/ and (?:reconnect|set up|program) it$/, '');
+  if (cancel.test(text) || /[?+/]|\b(?:if|unless|might|not|or|later|instead|another)\b/.test(text)) return false;
+  const place = /^(.+) (?:in|at|to|into) (?:the )?(.+)$/.exec(text);
+  if (!place || fold(place[2]) !== fold(room) || !verifiedLocation(room, place[2])) return false;
+  const task = place[1].replace(/ (?:on|to) (?:the |a )?(?:shelf|wall|stand|ceiling)$/, '');
+  const object =
+    /^(.+) is (?:mine|ours) (?:and |so )?(?:i|we) (?:need|want|would like) you to (?:hang|mount|install|move|connect|relocate) it$/.exec(task)?.[1] ??
+    /^(?:i|we) (?:also |already )?own (.+?) (?:that |which )?(?:i|we) (?:need|want|would like) (?:mounted|installed|hung|moved|connected|relocated)$/.exec(task)?.[1] ??
+    /^(?:please )?(?:move|relocate|connect|install|mount|hang) (?:my|our) (?:own )?(.+)$/.exec(task)?.[1];
+  if (!object || accessory.test(p.name) || accessory.test(object)) return false;
+  const noun = object.replace(/^(?:an?|the|one) /, '').replace(/^new /, '').replace(/ in the (?:carton|box)$/, '');
+  if (display(p)) {
+    if (!identity(p, noun)) return false;
+    const tokens = (s: string): string[] => spokenMeasures(s).replace(/(\d)[ -]inch(?:es)?\b/g, '$1').match(/[a-z0-9]+/g) ?? [];
+    const label = new Set(tokens(p.name + ' ' + p.sku));
+    return tokens(noun).every(t => label.has(t));
+  }
+  // Finish can precede the brand or follow the model. Generation is
+  // part of the name, so a missing or different generation fails.
+  const label = (s: string) => {
+    const ordinals = ['first','second','third','fourth','fifth','sixth','seventh','eighth','ninth','tenth'];
+    const colors: string[] = [];
+    const model = s.toLowerCase().replace(/[^a-z0-9]+/g, ' ')
+      .replace(/\b([a-z]+|\d+(?:st|nd|rd|th)?) gen(?:eration)?\b/g, (whole, n) => {
+        const num = Number.parseInt(n) || ordinals.indexOf(n) + 1;
+        return num ? num + ' gen' : whole;
+      })
+      .replace(/\b(?:black|white|silver|graphite|walnut|oak)\b/g, c => { colors.push(c); return ''; })
+      .replace(/ +/g, ' ').trim();
+    return model + '|' + colors.join(' ');
+  };
+  const name = label(p.name);
+  return /\b\d+ gen\b/.test(name) && label(noun) === name && label(p.manufacturer + ' ' + p.model) === name;
+}
+
 // Some public model names contain no digits. For labor on a retained
 // device, require the complete spoken brand and model, including any named
 // finish. A model prefix, compatible accessory or a room alone isn't proof.
@@ -855,7 +927,8 @@ export function addClientInstallations(
         'i',
       ).test(spokenMeasures(text));
     const exact = identity(p, text);
-    const named = !exact && count === 1 ? namedClientSetup(p, item.room, cite, sentences) : undefined;
+    const order = count === 1 && cite.length === 1 && ownerRequest(p, item.room, speech[0]);
+    const named = order ? speech[0] : !exact && count === 1 ? namedClientSetup(p, item.room, cite, sentences) : undefined;
     const matching = exact || !!named;
     const subject = named ?? speech.find((s) => identity(p, s)) ?? speech.find((s) => boundary(s, p.manufacturer.split(' ')[0]));
     const player = ethernetPlayer(p);
@@ -888,6 +961,7 @@ export function addClientInstallations(
       .slice(at[0] ?? cite[0])
       .some(
         (s, idx) =>
+          (order && idx === 0 && /^(?:(?:actually|please|wait)[, ]+)?(?:never ?mind|scratch that|cancel the installation|hold off|(?:we|i)(?:'ll| will) do it (?:myself|ourselves))\b/i.test(statement(s))) ||
           cancel.test(s.replace(/’/g, "'")) &&
           (identity(p, s) ||
             (refersTo(p, s) && fold(s).includes(fold(item.room))) ||
@@ -950,7 +1024,7 @@ export function addClientInstallations(
       const distinct = same.every((l) => {
         const sell = evidence.find((e) => e.lineKey === l.key)?.quote;
         return (
-          sell && !owns.test(sell) && /\b(?:new|additional|another|buy|supply|purchase|bring you one)\b/i.test(sell)
+          sell && !owns.test(sell) && !ownerRequest(p, item.room, sell) && /\b(?:new|additional|another|buy|supply|purchase|bring you one)\b/i.test(sell)
         );
       });
       if (!distinct) {
@@ -964,7 +1038,7 @@ export function addClientInstallations(
       ? 'Network'
       : /speaker|receiver|soundbar|amplifier/i.test(p.name + ' ' + p.category)
         ? 'Audio'
-        : /camera|doorbell/i.test(p.name)
+        : /camera|doorbell|\bcam\b/i.test(p.name)
           ? 'Surveillance'
           : 'Video';
     plan.lines.push({

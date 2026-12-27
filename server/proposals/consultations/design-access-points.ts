@@ -17,6 +17,16 @@ function orderClause(sentence: string) {
   // Keep the whole location for verification if an explanation
   // precedes the imperative. Neither a suggestion nor a question qualifies.
   const clause = target.split(/\bso (?:please )?(?=(?:put|install|add|supply|order|use)\b)/).at(-1)!.replace(/^(?:in|for|at|on) [^,;.!?]+,\s*/, '');
+  // "Fit" and "give" are also installation directions. Scope the
+  // destination before any exclusion, and require “each” when a
+  // single radio count follows a list of rooms.
+  if (/^(?:fit|give) (?:the |an? |one |[1-9] |new )/.test(clause) &&
+      /\b(?:w?aps?|access points?)\b/.test(clause) &&
+      !/\b(?:into|could|would|might|price|budget|example|quote for|idea|estimate of|can|later|possible|cost)\b/.test(clause)) {
+    const order = clause.split(/\band leave\b/)[0];
+    if (/\band\b/.test(order) && !/\beach\b/.test(order)) return;
+    return order;
+  }
   if (
     /^(?:(?:let's|let us|(?:i|we)(?:'d|'ll|'re going to|'m going to| are going to| am going to| will| would| want to| need to| would like to)) )?(?:add|install|quote|order|buy|supply|provide|include|put|mount|use|choose|go ahead with)\b/.test(
       clause,

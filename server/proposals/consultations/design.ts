@@ -64,7 +64,7 @@ const anchors = {
   ceilingSpeaker: /\b(?:speakers?|d8[57]s?)\b/i,
   tiltMount: /\b(?:tilt|mount\w*|hang\w*)\b/i,
   power: /\b(?:wattbox|power management|surge protection|power strip)\b/i,
-  faceplate: /\b(?:face ?plate|front (?:panel |restart )?controls?|wattbox\b.{0,35}\b(?:display|panel))\b/i,
+  faceplate: /\b(?:face ?plate|front (?:panel |restart )?controls?|wattbox\b.{0,35}\b(?:display|panel)|wattbox\b.{0,90}\bfront display panel)\b/i,
   customPanel:
     /\b(?:custom (?:[\w-]+ ){0,4}panel|branded panel|blank panel|(?:rack|wattbox|cable bars|patch panel)\b.{0,65}\bour panel)\b/i,
 };
@@ -277,6 +277,13 @@ function affirmative(text: string, role: Role) {
         : text;
   return anchors[role].test(clause) && positiveClause(accessPointRole(role) ? radioInstruction(clause) : clause);
 }
+// A front display in the same order as its compatible managed power
+// strip can be described by function. Wall plates do not qualify.
+function citedPowerDisplay(text: string, room: string) {
+  return verifiedLocation(room, text) && positiveClause(text) && !!managedPower(text, '', 0) && affirmative(text, 'power') &&
+    /\bwattbox\b.{0,90}\b(?:with|and|plus) (?:one |a |the |1 )?(?:wattbox )?(?:front |display )+(?:display|panel|face ?plate)\b/i.test(text) &&
+    !/\?|\b(?:separate|additional|instead|two|extra|by others|supplied)\b/i.test(text);
+}
 function positiveClause(clause: string) {
   return (
     !withheld.test(clause) &&
@@ -304,6 +311,19 @@ function gatewayVariant(text: string, fallback: string | null = null) {
     .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
   if (new Set(models).size > 1) return null;
   return models.length ? 'UDM-' + models[0] : fallback;
+}
+
+// Resolve a spoken router series through its actual hardware profile.
+// A generic router request is not proof of a named model.
+function namedRouter(text: string, room: string, later: string[]) {
+  const match = /\b(?:install|supply|add|order|quote|use|provide|include|want) (?:an? |the |one |1 )?(?:new )?araknis (?:networks )?(?:series )?(\d{3}) (?:series )?(?:multi[ -]?gig )?(?:vpn )?router\b/i.exec(text);
+  if (!match || !verifiedLocation(room, text) || !positiveClause(text) ||
+      /\?|\b(?:if|or|unless|instead|rather|example|keep|supplied|provided|already|would|can|owned)\b/i.test(text)) return;
+  if (later.some(s => /\b(?:router|gateway)\b/i.test(s) &&
+      /\b(?:skip|cancel|omit|leave out|exclude|scratch|forget|supplied|instead|reuse|keep|retain|defer|hold off|not|don't)\b/i.test(s))) return;
+  if (later[0] && /\b(?:scratch that|never mind|cancel (?:it|that)|skip (?:it|that)|leave (?:it|that) out)\b/i.test(later[0])) return;
+  const part = hardwareFor('AN-' + match[1] + '-RT');
+  return part?.kind === 'gateway' ? part.sku : undefined;
 }
 
 function dreamMachine(text: string, citations: string[], fallback: string | null = 'UDM-Pro') {
@@ -686,11 +706,13 @@ export function compileDesign(
           (!positiveClause(c) || /\?|\b(?:our own|already|provided by|if|or|wi[ -]?fi (?:7|seven))\b/i.test(c)))) {
       choice = { sku: 'AN-' + radioRecap.series + '-AP-' + (outdoor ? 'O' : 'I'), quote: radioRecap.quote };
     }
+    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog) : undefined;
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
     if (
       choice === undefined &&
+      !camera &&
       !citations.some((c) => anchors[r.role].test(c)) &&
       ['smoke', 'motion', 'ap', 'outdoorAP', 'camera', 'shadeWire'].includes(r.role)
     ) {
@@ -712,7 +734,6 @@ export function compileDesign(
       }
     }
     const extension = access?.ap === raw && choice === undefined ? access : undefined;
-    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog) : undefined;
     const asserted = citations.filter((c) => affirmative(c, r.role));
     if (camera) asserted.push(camera.quote);
     if (extension) asserted.push(extension.quote);
@@ -866,7 +887,9 @@ export function compileDesign(
         const words = r.model.toLowerCase().match(descriptor);
         // A matching front panel follows the managed strip. The
         // strip's series number identifies the parent, not a panel SKU.
-        if (r.role === 'faceplate' && /\bmatching\b/i.test(quote) &&
+        if (r.role === 'faceplate' && same(r.model, mapping.faceplate[0]) &&
+            citedPowerDisplay(quote, r.room)) r = { ...r, model: '' };
+        else if (r.role === 'faceplate' && /\bmatching\b/i.test(quote) &&
             citations.some(s => affirmative(s, 'power') && verifiedLocation(r.room, s) && managedPower(s, '', 0) &&
               normalize(s).includes(normalize(r.model)))) r = { ...r, model: '' };
         else if (words?.length && !r.model.replace(descriptor,'').trim() &&
@@ -931,7 +954,7 @@ export function compileDesign(
       if (r.model && !camera && !normalize(text).includes(normalize(r.model)) &&
           !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text))) {
         const resolved = choice?.sku ??
-          (r.role === 'router' ? dreamMachine(text, citations, null) :
+          (r.role === 'router' ? namedRouter(text, r.room, sentences.slice(r.cites[0])) ?? dreamMachine(text, citations, null) :
            r.role === 'switch' ? (roomSwitch(r.model) && smallSwitch.test(text) ? r.model : switchRequest(text, '')) :
            r.role === 'rack' ? rackRequest(text, '')?.sku : null);
         const alias = r.role === 'router' && resolved && hardwareFor(resolved);
@@ -1296,7 +1319,7 @@ export function compileDesign(
           same(l.room,rackRoom) && !heldPart(l.room, l) && positiveClause(source) &&
           !/\?|\b(?:if|or|own|included|already|by others|supplied|instead)\b/i.test(source) &&
           !sentences.some(s => /\bvent(?:ed)? (?:panels?|plates?)\b/i.test(s) && !positiveClause(s))) {
-        const orders = [...spokenMeasures(source).matchAll(/\b(?:add|supply|order|install|include|provide|get|need|want) (\d+|an?) (?:new |strong )*([12])[ -]?(?:r?u|unit) vent(?:ed)? (?:panels?|plates?)\b/g)];
+        const orders = [...spokenMeasures(source).matchAll(/\b(?:add|supply|order|install|use|include|provide|get|need|want) (\d+|an?) (?:new |strong )*([12])[ -]?(?:r?u|unit|space) vent(?:ed)? (?:panels?|plates?)\b/g)];
         if (orders.length === 1 && l.quantity === (Number(orders[0][1]) || 1) &&
             same(l.sku,'SR-VENT-' + orders[0][2] + 'U')) return true;
       }

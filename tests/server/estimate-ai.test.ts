@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import { estimateAI, type EstimateOptions } from '../../server/proposals/consultations/estimate-ai';
-import { catalogUpc } from '../../server/proposals/consultations/openai-draft';
+import { catalogUpc, excerpts } from '../../server/proposals/consultations/openai-draft';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
 
@@ -122,6 +122,67 @@ describe('ProTech Estimating', () => {
       expect(ids[0]).toBe('z');
     },
   );
+
+  it('keeps a small named product family available in a long visit without selecting a finish', async () => {
+    const crowded = Array.from({length:260}, (_,i) => ({
+      ...speaker('mount-' + i, 'Studio reference ' + i), name: 'Studio amplifier and speaker mount ' + i,
+    }));
+    const models = ['Birch','Walnut'].map((finish,i) => ({
+      ...speaker('rare-' + i, 'ZB-38' + i), manufacturer: 'West', name: 'West Lyric console (' + finish + ')',
+    }));
+    const old = 'The Studio amplifier and speaker mounts are all staying. ';
+    const ids = await shortlisted(old + 'We need to purchase a Lyric for the music room.', [...crowded,...models]);
+    expect(ids).toHaveLength(160);
+    expect(ids.slice(0,2).sort()).toEqual(['rare-0','rare-1']);
+    // A similar word must not get the special ordering priority.
+    const similar = await shortlisted(old + 'We need to purchase a lyrical piece.', [...crowded,...models]);
+    const ordinary = await shortlisted(old + 'We need to purchase a musical piece.', [...crowded,...models]);
+    expect(similar).toEqual(ordinary);
+    expect(similar.slice(0,2).sort()).not.toEqual(['rare-0','rare-1']);
+  });
+
+  it('accepts public catalog units while keeping contact and financial details out of the request', async () => {
+    const names = ['3,500-Lumen projector','1,600 VA rack UPS','1,200 lb door lock',
+      '2,000 VA work order $1,234','1,000 lb door lock 222-333-4545','Price 1,299','Monitor 3,200.00'];
+    const rows = names.map((name, i) => ({ ...speaker('part-' + i, 'XR-' + i), name }));
+    const ids = await shortlisted('I need a new UPS, projector and door lock for the studio.', rows);
+    expect(ids.sort()).toEqual(['part-0','part-1','part-2']);
+  });
+
+  it('separates a purchased accessory from a retained device and a tested cable', async () => {
+    async function choose(name:string, lines:string[]) {
+      const part={...equipment, name,category:'Video',manufacturer:'Vista',model:'VT31',sku:'VT31'};
+      const options=fixture({ ...draft, items:[{ ...item, quantity:1, room:'Office', system:'Video', citations:lines }] },[part]);
+      options.transcript=lines.join('\n');
+      return (await estimateAI(options)).plan.lines.map(p => p.sku);
+    }
+    const driver='Vista receiver driver';
+    expect(await choose(driver,['Keep the old receiver and order a Vista receiver driver.'])).toEqual(['VT31']);
+    expect(await choose(driver,['Keep the Vista receiver driver and order a new receiver.'])).toEqual([]);
+    expect(await choose(driver,['Keep the receiver but maybe order a Vista receiver driver later.'])).toEqual([]);
+    expect(await choose(driver,['Keep the receiver but do not include a Vista receiver driver.'])).toEqual([]);
+    const mount='Vista display bracket';
+    expect(await choose(mount,['Order one Vista display bracket.', 'We checked that bracket and the existing HDMI cable works.']))
+      .toEqual(['VT31']);
+    expect(await choose(mount,['Use the existing Vista display bracket and the existing HDMI cable works.'])).toEqual([]);
+  });
+
+  it('keeps a confirmed order separate from a failed feature, in either sentence order',async () => {
+    const device={...equipment,name:'Vista wall light switch',manufacturer:'Vista',model:'VS12',sku:'VS12',category:'Lighting'};
+    const order='Supply a Vista wall light switch in the entry';
+    for (const [clause,count] of [
+      [order+' because those lights do not dim.',1],
+      ['Those lights do not dim so supply a Vista wall light switch in the entry.',1],
+      ['Do not '+order.toLowerCase()+' because those lights do not dim.',0],
+      [order+' because those lights do not dim unless it is optional.',0],
+      [order+' because those lights do not dim?',0],
+      [order+' but do not put it on the order.',0],
+    ]as const) {
+      const options=fixture({ ...draft, items:[{ ...item,quantity:1,room:'Entry',system:'Lighting',citations:[clause] }] },[device]);
+      options.transcript=clause;
+      expect((await estimateAI(options)).plan.lines,clause).toHaveLength(count);
+    }
+  });
 
   it('keeps verified products with a real barcode or public measurements, omitting numeric vendor identifiers', async () => {
     const sku = '887276999203';
@@ -591,5 +652,38 @@ it('keeps a clarified quantity on the unpriced request for any device without se
     const {plan} = await estimateAI(opts);
     expect(plan.pendingProducts?.[0]?.quantity).toBe(expected);
     expect(plan.lines).toHaveLength(0);
+  }
+});
+
+it('retains original equipment measurements without allowing prices, long numbers or private notes', () => {
+  const orders = [
+    'Include one 2,400 W amplifier.', 'Add the 1.55 kVA backup.',
+    'Specify a 5,500-lumen projector.', 'Please use the reel of 1,000 ft wire.',
+  ];
+  const privateLines = [
+    'The 2,400 W amplifier costs 1,995.', 'This 1.55 kVA model is $450.',
+    'Buy that 2,400 W amp for 499.99.', 'Call 212 555 1234 about our 1,000 ft reel.',
+    'Private 1,500 VA estimate.', 'Budget for 3,000 watts is 900.',
+    'Use 555.123.1456 kVA.', 'We set aside 1,200.', 'It was 1,200 w/ delivery.', 'Call a@example.test for that 1,500 VA backup.',
+  ];
+  expect(excerpts([...orders, ...privateLines].join('\n'))).toEqual(orders);
+});
+
+it('keeps the purchase with the customer when they arrange their own equipment', async () => {
+  const unit = { ...equipment, name:'Vista Network Bridge', category:'Data', model:'Connect Mini', sku:'VB4', manufacturer:'Vista' };
+  for (const [s, expected] of [
+    ['I will buy the Vista bridge myself for the office.', 0],
+    ['We’re ordering the Vista bridge on our own for the office.', 0],
+    ['The client is providing a Vista bridge in the office.', 0],
+    ['Keep our existing Vista Connect Mini in the office.', 0],
+    ['Reuse the existing extra Vista Connect accessory in the office.', 0],
+    ['Please order the Vista Network Bridge for the office.', 1],
+    ['I will buy the Vista Network Bridge from you for the office.', 1],
+    ['Use the existing shelf and order the Vista Network Bridge for the office.', 1],
+  ] as const) {
+    const options = fixture({ ...draft, items:[{ ...item, room:'Office', quantity:1, system:'Data', citations:[s] }] }, [unit]);
+    options.transcript=s;
+    const {plan}=await estimateAI(options);
+    expect(plan.lines.length,s).toBe(expected);
   }
 });

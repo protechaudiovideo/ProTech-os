@@ -58,6 +58,11 @@ const conditional =
 const wifi = /\b(?:wi ?fi|wireless (?:network|coverage|connectivity))\b/;
 const amp = /\b(?:amplifiers?|amps?|avr|receiver)\b/;
 
+// A control driver neither requests a projector nor covers a promised one.
+const projector =
+  /(?<!\b(?:drivers?|licenses?|software) for (?:a |an |the |my |our |your )?(?:(?!and |new )[a-z0-9]+ )?)\bprojectors?\b(?! (?:control )?(?:drivers?|licenses?|software)\b)/;
+
+const alarmSystem = /\b(?:alarm|security|intrusion) (?:system|panel)\b/;
 const systems: [string, RegExp, RegExp, string][] = [
   ['access points', /\b(?:wireless |wi ?fi )?(?:access points?|waps?|aps?)\b/, apProduct, 'wireless access point'],
   ['cameras', /\b(?:ip |security |poe )?cameras?\b/, cameraProduct, 'security camera'],
@@ -75,14 +80,14 @@ const systems: [string, RegExp, RegExp, string][] = [
   ],
   [
     'alarm system',
-    /\b(?:alarm|security|intrusion) (?:system|panel)\b/,
+    alarmSystem,
     /\b(?:(?:alarm|security|intrusion) (?:control )?(?:panel|hub|kit|bundle)|alarm bundle|pro ?a7\w*)\b/,
     'security panel',
   ],
   ['door locks', /\b(?:(?:smart |door |smart door )locks?|deadbolts?)\b/, /\b(?:lock|deadbolt)s?\b/, 'smart lock'],
   ['touchscreens', /\btouch ?screens?\b/, /\btouch ?screens?\b/, 'touchscreen'],
   ['soundbars', /\bsound ?bars?\b/, /\b(?:sound ?bars?|sonos (?:beam|arc|ray))\b/, 'soundbar'],
-  ['projectors', /\bprojectors?\b/, /\bprojectors?\b/, 'projector'],
+  ['projectors', projector, projector, 'projector'],
   ['subwoofers', /\bsubwoofers?\b/, /\b(?:subwoofers?|sonos sub)\b/, 'subwoofer'],
   [
     'doorbells',
@@ -644,8 +649,32 @@ export function checkDependencies(
       );
   }
 
-  const proSeries = has(/\b(?:pro ?series|pro ?a7\w*|pro ?six\w*)\b/) || /\b(?:pro ?series|pro ?a7)\b/.test(spoken);
+  const proParts = has(/\b(?:pro ?series|pro ?a7\w*|pro ?six\w*)\b/);
+  const proSeries = proParts || /\b(?:pro ?series|pro ?a7)\b/.test(spoken);
   const panel = /\b(?:(?:alarm|security|intrusion) (?:control )?panel|pro ?a7\w*)\b/;
+  // A named, functioning base can support an expansion. Check enrollment
+  // locally. Only search for replacement hardware on unresolved systems.
+  const ring = has(/\bring\b.*\b(?:alarm|sensor|detector|glass break)\b/);
+  const base = ring ? /\bring (?:alarm (?:base(?: station)?|panel|hub)|base station)\b/ :
+    /\b(?:pro ?series (?:alarm(?: panel)?|panel)|pro ?a7\w*)\b/;
+  const statements = ring !== proParts ? turns.split(/(?<=[.?!;])|\n/).map(normalize) : [];
+  const alarmChange = statements.some(s =>
+    /\b(?:add|include|quote|provide) (?:the |an? |another |1 )?(?:alarm |security |intrusion )?(?:panel|base station|controller)\b/.test(s) ||
+    /\b(?:replace|swap|upgrade|remove|new|order|supply|buy|install)\b.{0,35}\b(?:panel|base station|alarm system|alarm base|controller)\b/.test(s) ||
+    /\b(?:panel|controller|alarm|base station)\b.*\b(?:broken|failed|dead|offline|full|incompatible|not working)\b/.test(s) ||
+    /\b(?:swap|replace|remove) it\b/.test(s));
+  const installed = !alarmChange && statements.find(s => {
+    const ref = base.exec(s);
+    if (!ref || conditional.test(s) || /\?|\b(?:if|unless|not|don't|never|no|maybe|might|will)\b/.test(s)) return false;
+    const after = s.slice(ref.index + ref[0].length);
+    if (!/^(?:$|[.,;!]| (?:and|in|is|works?|stays?|reports?|already|still|has|can)\b)/.test(after)) return false;
+    return /\b(?:keep|reuse|retain)\b/.test(s.slice(0, ref.index)) ||
+      /\b(?:staying|in place|working|works|work (?:fine|well|properly)|operational|reports?)\b/.test(after);
+  });
+  // Only the panel's own stated connection counts. Wi-Fi elsewhere in
+  // the house says nothing about an alarm communicator.
+  const radios = installed &&
+    /\b(?:panel|alarm) (?:already )?(?:reports?|reporting|connected|communicates?) (?:over|via|to|on) ((?:cellular|lte|wi ?fi)(?: and (?:cellular|lte|wi ?fi))?)\b/.exec(installed)?.[1];
   const security = has(panel) || has(/\bglass ?break\b/) || (proSeries && has(contacts));
   if (security && intent(/\b(?:alarm system|security system)\b/) >= 0) {
     const brand = proSeries ? 'ProSeries' : has(/\bhoneywell\b/) ? 'Honeywell' : '';
@@ -657,18 +686,25 @@ export function checkDependencies(
     const localOnly = clauses.some(c =>
       /\b(?:take (?:alarm )?monitoring (?:back )?off|local (?:chime )?only|no (?:alarm )?monitoring)\b/.test(c)) &&
       monitoringDecision(transcript).offer === 'none';
-    if (!retained && !has(panel, /\b(?:mounting|stand|adapter)\b/) && intent(panel) >= 0)
-      gap('security.panel', 'Confirm a compatible alarm controller for the proposed sensors.', [
-        `${brand} alarm panel`,
-        'alarm panel',
-      ]);
-    if (!localOnly && (brand || intent(cellular) > 0) && !has(cellular) && intent(cellular) >= 0 && intent(/\bmonitoring\b/) >= 0)
+    if (!retained && !has(panel, /\b(?:mounting|stand|adapter)\b/)) {
+      if (installed)
+        gap('security.retained', 'Verify available zones and device compatibility on the retained alarm controller.', [], false);
+      else if (intent(panel) >= 0)
+        gap('security.panel', 'Confirm a compatible alarm controller for the proposed sensors.', [
+          `${brand} alarm panel`,
+          'alarm panel',
+        ]);
+    }
+    if (!localOnly && (brand || intent(cellular) > 0) && !has(cellular) && intent(cellular) >= 0 &&
+        intent(/\bmonitoring\b/) >= 0 &&
+        (!radios || !cellular.test(radios) || intent(/\b(?:lte|cellular) (?:card|module|communicator)\b/) > 0))
       gap('security.cellular', 'Check the alarm communicator, bundled radios and carrier coverage.', [
         `${brand} LTE module`,
         'cellular communicator',
       ]);
     if (
       proSeries &&
+      (!radios || !wifi.test(radios) || intent(/\bwi ?fi (?:card|module)\b/) > 0) &&
       !has(/\bpro ?a7 ?plus\b|\bpro ?wifi\b|\bwi ?fi (?:card|module)\b/) &&
       intent(/\bwi ?fi (?:card|module)\b/) >= 0 &&
       (intent(keypad) > 0 || has(keypad) || /\bwi ?fi (?:card|module)\b/.test(spoken))
@@ -732,7 +768,12 @@ export function checkDependencies(
   );
   const promised = (phrase: RegExp) =>
     [...summary, ...scope.filter((c) => general.test(c))].some(
-      (c) => phrase.test(c) && !outside(c) && !attachment.test(c) && !infrastructure.test(c),
+      (c) => {
+        const claim = installed && phrase === alarmSystem
+          ? c.replace(/\bretain (?:a |the |our |your )?(?:working )?(?:security|alarm|intrusion) (?:panel|system)\b/, '')
+          : c;
+        return phrase.test(claim) && !outside(c) && !attachment.test(c) && !infrastructure.test(c);
+      },
     );
   // Check the same phase that was quoted. A future device still needs
   // its wire, but it is not missing from a wiring-only equipment list.
