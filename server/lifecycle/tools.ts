@@ -129,7 +129,7 @@ registerTool({
 
 registerTool({
   name: 'change_order_list', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
+  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. Labor lines label laborUnit. Use elapsed_crew_hour once for a field change and technician_hour for the office calculation. These are calculation units only. Check signed scope and resolve conflicts before quoting. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
   input: {
     jobId: z.string().uuid(), changeOrderId: z.string().uuid().optional(), lineId: z.string().uuid().optional(),
     fixedPrice: z.boolean().optional().describe('True for field changes only, false for ordinary office change orders.'),
@@ -161,7 +161,9 @@ registerTool({
         ...(delivery && { delivery: delivery.get(id) }),
         id, number: seq, status, readyAt, decidedAt, sentAt, fixedPrice, courtesy, clientSigned, clientDeclined, scopeAccepted, sourceItemId, revisedById,
         lines: lines.map(({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete }) =>
-          ({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete })),
+          ({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete,
+            ...(kind === 'labor' && { laborUnit: fixedPrice ? 'elapsed_crew_hour' : 'technician_hour' }),
+          })),
       })),
     };
   },
@@ -215,12 +217,12 @@ registerTool({
 registerTool({
   permitted: canPreviewField,
   name: 'change_order_field_preview', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Preview fixed field labor for a manager. Enter estimated elapsed crew minutes once, regardless of headcount. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
+  description: 'Preview fixed field labor for a manager. Enter estimated elapsed crew minutes once, regardless of headcount. Returns laborUnit elapsed_crew_hour. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
   input: { minutes: z.number().int().min(0).max(60000), separateTrip: z.boolean() },
   async handler(args, { principal }) {
     if (!canPreviewField(principal)) throw forbidden();
     const { billableMinutes, laborCents } = fieldPrice({ ...args, kind: 'addition', items: [], discountCents: 0 });
-    return { crewRateCents: FIELD_RATE_CENTS, billableMinutes, laborCents, requiresClientSignature: true };
+    return { laborUnit: 'elapsed_crew_hour', crewRateCents: FIELD_RATE_CENTS, billableMinutes, laborCents, requiresClientSignature: true };
   },
 });
 

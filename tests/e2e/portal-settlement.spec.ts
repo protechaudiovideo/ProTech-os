@@ -8,10 +8,10 @@ import { E2E_DB } from '../../playwright.config';
 
 // A $500 invoice paid by card ($15 fee), then $100 returned. The original portal mirror
 // still has the full charge and a stale paid flag. No repair write should be needed.
-async function partialRefund(infoNumber: number) {
+async function partialRefund() {
   const client = new pg.Client({ connectionString: E2E_DB });
   const token = randomBytes(32).toString('base64url');
-  const number = 'INV-' + infoNumber;
+  const number = 'INV-' + randomBytes(5).toString('hex');
   await client.connect();
   try {
     const customer = (await client.query("insert into core.customers(display_name) values ('Alex Morgan') returning id")).rows[0]!.id;
@@ -32,8 +32,15 @@ async function partialRefund(infoNumber: number) {
     const file = path.join('.tmp/e2e-files', key);
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, bytes, { flag: 'wx' });
-    const sign = (await client.query(`insert into sign.documents(title,status,original_key,original_hash,prepared_key,prepared_hash,page_count,customer_id,completed_at)
-      values ('Change order 1','Completed',$2,$3,$2,$3,1,$1,'2026-10-01') returning id`, [customer,key,hash])).rows[0]!.id;
+    // A completed envelope needs its own signed original for the portal.
+    // Use distinct bytes so a download of the prepared file fails the test.
+    pdf.getPage(0).drawText('Signed by Alex Morgan - test fixture', { x: 60, y: 600, size: 12 });
+    const signed = await pdf.save();
+    const finalHash = createHash('sha256').update(signed).digest('hex');
+    const finalKey = 'sign/agreements/' + randomUUID() + '.pdf';
+    await writeFile(path.join('.tmp/e2e-files', finalKey), signed, { flag: 'wx' });
+    const sign = (await client.query(`insert into sign.documents(title,status,original_key,original_hash,prepared_key,prepared_hash,page_count,customer_id,completed_at,final_key,final_hash)
+      values ('Change order 1','Completed',$2,$3,$2,$3,1,$1,'2026-10-01',$4,$5) returning id`, [customer,key,hash,finalKey,finalHash])).rows[0]!.id;
     await client.query(`insert into core.client_documents(kind,ref_id,change_order_id,job_id,customer_id,title,signed_at,signer_name,accepted_at,accepted_total_cents,invoice_id,paid_at,sign_document_id)
       values ('change_order',$1,$2,$3,$4,'Change order 1','2026-10-01','Alex Morgan','2026-10-01',50000,$5,'2026-10-02',$6)`,[change,change,job,customer,inv,sign]);
     await client.query(`insert into core.client_portal_invoices(invoice_id,number,kind,job_id,customer_id,change_order_id,amount_cents,paid_cents,issued_at)
@@ -43,7 +50,7 @@ async function partialRefund(infoNumber: number) {
       values ($1,$2,$3,$4,'card','partially_refunded','stripe',51500,50000,1500,10000,'2026-10-02','2026-10-02')`, [payment,inv,job,customer]);
     await client.query(`insert into core.client_portal_payments(payment_id,invoice_id,job_id,customer_id,amount_cents,method,status,received_at)
       values ($1,$2,$3,$4,51500,'card','partially_refunded','2026-10-02')`, [payment,inv,job,customer]);
-    return { portal: '/portal/' + token, change, number };
+    return { portal: '/portal/' + token, change, number, sign, finalHash };
   } finally {
     await client.end();
   }
@@ -59,10 +66,16 @@ async function capture(page: Page, name: string) {
 test('customer portal reflects a partial refund even with stale payment mirrors', async ({ page, isMobile }, info) => {
   await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1440, height: 970 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
-  const { portal, change, number } = await partialRefund(isMobile ? 78154 : 78153);
+  const { portal, change, number, sign, finalHash } = await partialRefund();
   await page.goto(portal);
   await expect(page.getByTestId('card-portal-payments')).toBeVisible();
   await expect(page.getByTestId('card-portal-signed')).toContainText('Change order 1');
+  const href = await page.getByTestId('link-signed-' + sign).getAttribute('href');
+  expect(href).toBeTruthy();
+  const download = await page.request.get(href!);
+  expect(download.status()).toBe(200);
+  expect(download.headers()['content-type']).toContain('application/pdf');
+  expect(createHash('sha256').update(await download.body()).digest('hex')).toBe(finalHash);
   await expect(page.getByTestId('card-balance-due')).toContainText('$100.00');
   await expect(page.getByTestId('button-pay-invoice-' + number)).toContainText('$100.00');
   await expect(page.getByTestId('card-portal-payments')).toContainText('Includes $15.00 card fee · $100.00 refunded');

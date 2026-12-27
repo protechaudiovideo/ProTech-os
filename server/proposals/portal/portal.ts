@@ -1,13 +1,14 @@
 // The client's portal page for a job (CLP-040..045): one link to keep, with their proposals, change orders, invoices
 // (with pay buttons), payments made and signed documents. Everything here is the client's own; nothing internal
 // (costs, margins, notes, ids beyond the ones in their own links) is returned.
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { clientDocuments, clientPortalInvoices, payments as ledgerPayments, clientPortals, signDocuments, type ClientPortal, type Payment } from '@shared/schema';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { clientDocuments, clientPortalInvoices, payments as ledgerPayments, clientPortals, type ClientPortal, type Payment } from '@shared/schema';
 import type { Db } from '../../db';
 import { conflict, notFound } from '../../lib/http';
 import { hash } from '../../sign/core';
 import { fileBytes } from '../../sign/files';
 import { getJobSummary } from '../../spine/summary';
+import { JOB_SIGN } from '../../spine/job-sign';
 import { invoiceIdentity } from '../../money/identity';
 import { invoiceLedgers, requireOpenBalance } from '../../money/settlement';
 import { paymentDocumentFor } from './settlement';
@@ -40,23 +41,21 @@ async function proposalIdsByQuote(quoteIds: string[]): Promise<Map<string, strin
   return out;
 }
 
-/** Sign documents the client signed for this job (proposals and change orders), newest first. */
-async function signedDocuments(db: Db, portal: ClientPortal) {
+/** The list and download must prove the same portal, customer, job and
+ * completed envelope in a single read. Standalone Sign files stay private. */
+function signedFiles(portal: ClientPortal) {
   if (!portal.customerId) throw notFound();
-  const docs = await db.select().from(clientDocuments).where(and(eq(clientDocuments.jobId, portal.jobId),eq(clientDocuments.customerId,portal.customerId)));
-  const ids = new Map<string, string>();
-  for (const d of docs) if (d.kind === 'change_order' && d.signDocumentId && d.acceptedAt) ids.set(d.signDocumentId, d.title);
-  const quoteIds = docs.filter((d) => d.kind === 'proposal').map((d) => d.refId);
-  if (quoteIds.length) {
-    const { ctx, tenantId } = await os();
-    for (const d of docs.filter((x) => x.kind === 'proposal')) {
-      const rows = await ctx.db.prepare("SELECT sign_document_id FROM signature_requests WHERE tenant_id = ? AND quote_id = ? AND status = 'accepted'").all<Row>(tenantId, d.refId);
-      for (const r of rows) ids.set(String(r.sign_document_id), d.title);
-    }
-  }
-  if (!ids.size) return [];
-  const rows = await db.select().from(signDocuments).where(and(inArray(signDocuments.id, [...ids.keys()]), eq(signDocuments.status, 'Completed'))).orderBy(desc(signDocuments.completedAt));
-  return rows.map((r) => ({ id: r.id, title: ids.get(r.id) ?? r.title, signedAt: r.completedAt?.toISOString() ?? null }));
+  return sql`from ${JOB_SIGN} js
+    join core.client_documents cd on cd.id=js.portal_id
+    join sign.documents s on s.id=js.doc_id
+    where js.job_id=${portal.jobId} and js.customer_id=${portal.customerId}
+      and js.portal_accepted and s.status='Completed' and s.completed_at is not null`;
+}
+
+async function signedDocuments(db: Db, portal: ClientPortal) {
+  const { rows } = await db.execute<{ id: string; title: string; completed_at: string }>(
+    sql`select s.id, cd.title, s.completed_at ${signedFiles(portal)} order by s.completed_at desc, s.id`);
+  return rows.map(r => ({ id: r.id, title: r.title, signedAt: new Date(r.completed_at).toISOString() }));
 }
 
 type PortalBill = typeof clientPortalInvoices.$inferSelect;
@@ -149,9 +148,9 @@ export async function portalOverview(db: Db, portal: ClientPortal) {
 
 /** The signed PDF of one of this job's documents (only ones listed on the portal). */
 export async function signedPdf(db: Db, portal: ClientPortal, signDocumentId: string): Promise<{ bytes: Buffer; name: string }> {
-  const list = await signedDocuments(db, portal);
-  if (!list.some((d) => d.id === signDocumentId)) throw notFound('This document is not on your page.');
-  const [d] = await db.select().from(signDocuments).where(eq(signDocuments.id, signDocumentId));
+  const [d] = (await db.execute<{ title: string; finalKey: string; finalHash: string }>(
+    sql`select s.title, s.final_key as "finalKey", s.final_hash as "finalHash" ${signedFiles(portal)}
+      and s.id=${signDocumentId}`)).rows;
   if (!d?.finalKey) throw notFound('This document is not on your page.');
   const bytes = await fileBytes(d.finalKey);
   if (hash(bytes) !== d.finalHash) throw conflict('Document integrity check failed.');

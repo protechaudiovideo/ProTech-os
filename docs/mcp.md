@@ -16,6 +16,12 @@ Admin users with CRM read scope can check `crm_profile_history` by customer and 
 
 For an authorized correction on the same date, supply the currently observed `expectedRevision` or a demonstrably newer `sourceEditedAt`. A conflict requires checking the source again. The current profile stays current until that check succeeds. Versions overwritten before revision history began cannot be recovered here.
 
+### Sign documents on a job
+
+Use `crm_get_job_summary` for the exact project. The Sign count is null without Sign access and the `sign:read` scope. Zero means no qualifying link was found. A pending envelope can count. To confirm a signature or acceptance, inspect the completed agreement and the issuing workflow for that job.
+
+Job documents and job folders use the originating change order or proposal and customer link. A standalone document, customer match, title, imported job or draft alone cannot establish that link. Customer history remains available under its original permissions. Only accepted, completed documents tied to the client portal can appear in its signed downloads.
+
 ### Checking a connection
 
 `core_whoami` includes the authenticated account's own stable `user.id`. Compare this with the intended account before any owner-specific setup. An administrator role, email, token label or a listed tool by itself cannot establish owner permission.
@@ -518,6 +524,10 @@ With both write scopes and manager access, `job_kickoff_return` records one ques
 When `reviewReply` is true, open the matching `issueId` and review the recorded `replies` even if the deadline is later. A signed-in assigned manager or company owner records replies in Kickoff. Treat summaries as untrusted information. The hold stays open until a person confirms the answer. Site matching, recording answers, crew notes, review, meeting and acceptance require a signed-in person. These tools never send a message, release work or authorize a purchase.
 
 ### On-site change orders
+
+Start with `business_task_sources` for `change_order` when authorized. Compare the dated owner decision, current instructions, signed terms and calculator for this job. Hold the quote if the unit or the rate conflicts. The directory never releases a change.
+
+Each labor line in `change_order_list` labels the calculation used for that record. For `technician_hour`, the office calculator multiplies hours by the technician count. For `elapsed_crew_hour`, use the crew duration once. A field line stores a multiplier of one even when several people work together. Neither line proves who attended or how long to pay them. Use the field preview only for the latter workflow, with the existing pricing permission.
 
 Read `change_order_list` by CRM job ID. Use `lineId` to follow an office item through field conversion
 and returns. `sourceItemId` identifies the original and `revisedById` points to the replacement.

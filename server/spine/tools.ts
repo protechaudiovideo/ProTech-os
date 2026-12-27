@@ -15,10 +15,10 @@ import { getJobLink } from './links';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',
-  description: 'One job (a D-Tools/CRM project): customer, address, stage, and what is attached to it in each module (equipment lines, racks, time entries, packages, Sign documents, intakes confirmed for this job and site, proposals, calculator designs).',
+  description: 'One CRM job with customer, site, stage, equipment lines, racks, time entries, packages, intakes confirmed for this job and site, proposals and designs. signDocuments counts non-draft Sign records explicitly linked to this job, including pending documents. It is null without Sign view and sign:read. A count does not prove a signature, acceptance or job readiness.',
   input: { jobId: z.string().uuid().describe('The CRM project id (crm_get_customer lists them)') },
-  async handler({ jobId }, { db }) {
-    const s = await getJobSummary(db, jobId);
+  async handler({ jobId }, { db, principal }) {
+    const s = await getJobSummary(db, jobId, undefined, principal);
     if (!s) throw new Error('Job not found.');
     return s;
   },

@@ -14,6 +14,7 @@ import { atLeast } from '@shared/modules';
 import type { DriveLinkedEntry } from '@shared/drive';
 import type { Db } from '../db';
 import { hasScope } from '../access/middleware';
+import { JOB_SIGN } from '../spine/job-sign';
 import type { Principal } from '../access/permissions';
 
 type Row = Record<string, unknown>;
@@ -24,14 +25,6 @@ const reads = (p: Principal, module: string) => atLeast(p.access[module] ?? 'non
 const iso = (v: unknown) => (v ? new Date(String(v)).toISOString() : null);
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const url = (source: LinkedSource, id: string) => `/api/drive/linked/${source}/${id}`;
-
-/** Sign documents that belong to a job: change orders and proposals put in front of the client. */
-const JOB_SIGN = sql`(
-  select cd.sign_document_id as doc_id, cd.job_id from core.client_documents cd where cd.sign_document_id is not null
-  union
-  select sr.sign_document_id as doc_id, cd.job_id from proposals.signature_requests sr
-    join core.client_documents cd on cd.kind = 'proposal' and cd.ref_id = sr.quote_id
-)`;
 
 interface Stored { storageKey: string; name: string; contentType: string; size: number | null; module: string }
 
@@ -60,7 +53,7 @@ export async function linkedForCustomer(db: Db, p: Principal, customerId: string
   if (reads(p, 'sign')) {
     const rows = (await db.execute(sql`select d.id, d.title, d.status, d.final_key, d.updated_at from sign.documents d
       where d.customer_id = ${customerId} and d.deleted_at is null and d.status <> 'Voided'
-        and d.id not in (select doc_id from ${JOB_SIGN} js where js.doc_id is not null)
+        and d.id not in (select js.doc_id from ${JOB_SIGN} js where js.customer_id=${customerId})
       order by d.updated_at desc limit 200`)).rows as Row[];
     out.push(...rows.map(signEntry));
   }

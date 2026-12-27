@@ -22,6 +22,7 @@ import type { Principal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { autoLinkJobs, getJobLink, getJobRef, linkedRecords, lockMaterialsList, setJobLink } from './links';
 import { getJobSummary } from './summary';
+import { canReadJobSign, JOB_SIGN } from './job-sign';
 
 type Row = Record<string, unknown>;
 
@@ -214,7 +215,7 @@ export function spineRoutes(db: Db) {
 
   r.get('/:id/summary', crmView, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const summary = await getJobSummary(db, id);
+    const summary = await getJobSummary(db, id, undefined, currentPrincipal(req));
     if (!summary) throw notFound('No such job.');
     res.json(summary);
   });
@@ -289,11 +290,13 @@ export function spineRoutes(db: Db) {
   r.get('/:id/documents', crmView, async (req, res) => {
     const p = currentPrincipal(req);
     const job = await jobOr404(db, req);
-    const sign = atLeast(p.access.sign ?? 'none', 'view');
+    const sign = canReadJobSign(p);
     const intake = atLeast(p.access.intake ?? 'none', 'view') && hasScope(p, 'intake', 'view');
     const [docs, intakes] = await Promise.all([
       sign && job.customerId
-        ? db.execute(sql`select id, title, status, sent_at, completed_at, updated_at from sign.documents where customer_id = ${job.customerId} and deleted_at is null order by updated_at desc limit 100`)
+        ? db.execute(sql`select d.id, d.title, d.status, d.sent_at, d.completed_at, d.updated_at
+            from ${JOB_SIGN} js join sign.documents d on d.id=js.doc_id
+            where js.job_id=${job.id} and js.customer_id=${job.customerId} order by d.updated_at desc, d.id limit 100`)
         : null,
       intake && job.customerId
         ? db.execute(sql`select i.id, i.name, i.updated_at, s.state from intake.intakes i

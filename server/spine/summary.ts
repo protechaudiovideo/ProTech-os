@@ -6,6 +6,8 @@ import { sql } from 'drizzle-orm';
 import { COUNTED_ITEM_SQL } from '@shared/projects/item-visibility';
 import type { JobLinkModule } from '@shared/job-links';
 import type { Db } from '../db';
+import type { Principal } from '../access/permissions';
+import { canReadJobSign, JOB_SIGN } from './job-sign';
 import { jobIntakes, type JobIntakes } from '../intake/sites';
 import { linkedRecords } from './links';
 
@@ -38,7 +40,8 @@ export interface JobSummary {
     racks: number | null;
     timeEntries: number;
     packages: number;
-    signDocuments: number;
+    /** Visible job envelopes, not evidence of signing. Null without Sign access. */
+    signDocuments: number | null;
     intakes: number;
     proposals: number;
     designs: number;
@@ -57,7 +60,7 @@ export function registerJobCount(name: string, fn: CountFn) {
 type Row = Record<string, unknown>;
 const one = async (db: Db, q: ReturnType<typeof sql>) => Number(((await db.execute(q)).rows[0] as Row | undefined)?.n ?? 0);
 
-export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?: JobIntakes): Promise<JobSummary | null> {
+export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?: JobIntakes, viewer?: Principal): Promise<JobSummary | null> {
   const [p] = (await db.execute(sql`select p.*, c.display_name, c.email, c.phone, c.mobile from core.projects p
     left join core.customers c on c.id = p.customer_id where p.id = ${coreProjectId}`)).rows as Row[];
   if (!p) return null;
@@ -73,7 +76,8 @@ export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?
     projectIds.length ? one(db, sql`select count(*)::int as n from projects.items i where i.project_id in (${inList(projectIds)}) and ${sql.raw(COUNTED_ITEM_SQL)}`) : 0,
     timeclockIds.length ? one(db, sql`select count(*)::int as n from timeclock.time_entries where project_id in (${inList(timeclockIds)})`) : 0,
     projectIds.length ? one(db, sql`select count(distinct l.package_id)::int as n from projects.package_item_links l join projects.items i on i.id = l.project_item_id where i.project_id in (${inList(projectIds)})`) : 0,
-    customerId ? one(db, sql`select count(*)::int as n from sign.documents where customer_id = ${customerId} and deleted_at is null`) : 0,
+    viewer && !canReadJobSign(viewer) ? null : customerId
+      ? one(db, sql`select count(*)::int as n from ${JOB_SIGN} js where js.job_id=${coreProjectId}`) : 0,
   ]);
   const counts: JobSummary['counts'] = {
     equipmentLines, racks: null, timeEntries, packages, signDocuments, intakes: site.current,

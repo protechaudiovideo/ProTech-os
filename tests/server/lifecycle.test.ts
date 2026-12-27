@@ -584,6 +584,7 @@ describe('Lifecycle MCP reads', () => {
     const [line] = await db.insert(changeOrderItems).values([
       { jobId: j.id, changeOrderId: draft!.id, kind: 'equipment', source: 'office', description: 'Patio TV', unitPriceCents: 99999, note: 'Private details' },
       { jobId: j.id, changeOrderId: draft!.id, kind: 'credit', source: 'office', description: 'Credit $57', promiseNote: 'Private details', creditCents: 5700 },
+      { jobId: j.id, changeOrderId: draft!.id, kind: 'labor', source: 'office', description: 'Speaker cabling', hours: 1, technicians: 3 },
       { jobId: j.id, changeOrderId: sent!.id, kind: 'equipment', source: 'office', description: 'Switch' },
     ]).returning();
     const field = await token(ben, tech.id, ['crm:read']);
@@ -592,13 +593,17 @@ describe('Lifecycle MCP reads', () => {
     for (const caller of [field, office]) {
       const result = await mcpCall(caller, 'change_order_list', args);
       expect(result.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, number: 1, status: 'draft' }] });
+      expect(result.json.changeOrders[0].lines).toContainEqual(expect.objectContaining({
+        kind:'labor', hours:1, technicians:3, laborUnit:'technician_hour',
+      }));
+      expect(result.json.changeOrders[0].lines.find((l: {id: string}) => l.id === line!.id)).not.toHaveProperty('laborUnit');
       expect(result.text).not.toMatch(/Cents|:\s*(?:99999|88888)\b|Private details|\$57/);
       expect((await mcpCall(caller, 'change_order_list', { jobId: j.id, q: '$57' })).json.total).toBe(0);
       expect((await mcpCall(caller, 'change_order_list', { jobId: j.id, limit: 1, offset: 1 })).json.changeOrders[0].id).toBe(draft!.id);
     }
     expect((await mcpCall(field, 'change_order_unsent')).isError).toBe(true);
     const queue = await mcpCall(office, 'change_order_unsent', { q: 'smith' });
-    expect(queue.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, jobId: j.id, lineCount: 2 }] });
+    expect(queue.json).toMatchObject({ total: 1, changeOrders: [{ id: draft!.id, jobId: j.id, lineCount: 3 }] });
     expect(queue.text).not.toMatch(/Cents|:\s*(?:99999|88888)\b|Private details/);
     expect(clicksendCalls).toBe(0);
   });
@@ -613,6 +618,16 @@ describe('Mobile field quotes', () => {
       expect(fieldPrice({ ...input(), minutes }).totalCents).toBe(cents);
     }
     expect(fieldPrice({ ...input(), minutes: 5, separateTrip: true }).totalCents).toBe(25000);
+  });
+
+  it('distinguishes the two calculating units even where a two-person example gives the same amount', () => {
+    for (const technicians of [1, 2, 3]) {
+      const office = lineAmountCents({ kind:'labor', technicians, hours:1, quantity:1, unitPriceCents:null, creditCents:null }, 12_500);
+      const field = fieldPrice({ ...input(), minutes:60, separateTrip:false });
+      expect(office).toBe(technicians * 12_500);
+      expect(field.laborCents).toBe(25_000);
+      expect(office === field.laborCents).toBe(technicians === 2);
+    }
   });
 
   it('isolates approved field scope from draft, rechecks prices and deduplicates taps atomically', async () => {
@@ -754,13 +769,18 @@ describe('Mobile field quotes', () => {
     const narrow = await token(ben, pm.id, ['crm:write']);
     const args = { minutes: 70, separateTrip: false };
     expect((await mcpCall(narrow, 'change_order_field_preview', args)).isError).toBe(true);
-    expect((await mcpCall(authorized, 'change_order_field_preview', args)).json).toMatchObject({ laborCents: 25000 });
+    expect((await mcpCall(authorized, 'change_order_field_preview', args)).json).toMatchObject({
+      laborUnit: 'elapsed_crew_hour', laborCents: 25000, requiresClientSignature: true,
+    });
     expect((await mcpCall(authorized, 'change_order_field_products', { jobId: j.id, q: 'amp' })).json).toEqual({ products: [] });
     const path = '/api/lifecycle/jobs/' + j.id + '/field-change';
     await request(app).post(path).set('Authorization', 'Bearer ' + narrow).send(input()).expect(403);
     await mike.post(path).send(input()).expect(201);
     const result = await mcpCall(authorized, 'change_order_list', { jobId: j.id, fixedPrice: true });
     expect(result.json).toMatchObject({ total: 1, changeOrders: [{ fixedPrice: true, status: 'approved' }] });
+    expect(result.json.changeOrders[0].lines).toContainEqual(expect.objectContaining({
+      kind: 'labor', laborUnit: 'elapsed_crew_hour',
+    }));
     expect(result.text).not.toMatch(/Cents|reason|50000/);
     expect(clicksendCalls).toBe(0);
   });
