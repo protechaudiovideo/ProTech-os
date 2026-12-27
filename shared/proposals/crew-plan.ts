@@ -90,7 +90,7 @@ export function summarizeCrew(draft: QuoteContent, totals: QuoteTotals) {
       const programming = Math.round(amount.programmingMinutes * UNITS_PER_MINUTE);
       devices += install + programming;
       if (sellRate === draft.laborRateCents) grouped += install;
-      if (draft.laborRateCents === PROGRAMMING_RATE_CENTS) grouped += programming;
+      if (draft.laborRateCents === (line.changeOrderCrewRateCents ?? PROGRAMMING_RATE_CENTS)) grouped += programming;
       continue;
     }
     if (wireStock(line) || wiringWork(line)) wiring += amount.laborHundredths;

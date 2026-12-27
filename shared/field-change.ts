@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /** New change orders are billed once for the entire crew. Keep independent of installation and service. */
-export const CHANGE_ORDER_CREW_RATE_CENTS = 15_000;
+export const CHANGE_ORDER_CREW_RATE_CENTS = 12_500;
 export const FIELD_RATE_CENTS = CHANGE_ORDER_CREW_RATE_CENTS;
 export const CHANGE_EXCEPTIONS = {
   standard: 'Standard scope',

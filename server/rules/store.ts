@@ -23,7 +23,11 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
   const meta: BusinessRulesMeta = { defaults: [], updatedAt: {} };
   for (const key of BUSINESS_RULE_KEYS) {
     const row = rows.find((r) => r.key === key);
-    const parsed = row ? BUSINESS_RULE_SCHEMAS[key].safeParse(row.value) : null;
+    // A prior fixed crew rate saved alongside editable settings must not invalidate custom project rates.
+    const value = row?.value;
+    const current = key === 'laborRates' && value && typeof value === 'object' && !Array.isArray(value)
+      ? { ...value, changeOrderCrewCents: DEFAULT_BUSINESS_RULES.laborRates.changeOrderCrewCents } : value;
+    const parsed = row ? BUSINESS_RULE_SCHEMAS[key].safeParse(current) : null;
     if (parsed?.success) {
       (rules as Record<string, unknown>)[key] = parsed.data;
       meta.updatedAt[key] = row!.updatedAt.toISOString();
