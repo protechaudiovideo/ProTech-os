@@ -381,6 +381,18 @@ out of the base. A name in a generated option note is insufficient. Check
 mixed or missing assignments and approval changes before presenting.
 This does not create a second quote or send anything.
 
+For v58, use the private rehearsal, blind result and fictional result
+tools to compare the approved product, room, quantity and supporting
+speech. Inspect the purchase decisions in `selection.items` and final
+priced lines, including revisions across turns and any separate options.
+Compare physical quantities to `unitsPerSale`. A counted box of cable is
+a material purchase. Pull labor follows the work on the routes.
+Check power protection at the point of use independently of rack loads,
+and each camera finish and mounting method against its own location.
+Read storage findings before pricing a mirror. Its usable capacity can
+be less than the total printed on the disks. Unresolved configurations
+remain for review. These checks keep the same access and approval rules.
+
 For v57, check final product choices and who provides each device.
 An explicit order with a complete catalog title, count and destination
 can correct a missing or conflicting product in the reading. Check

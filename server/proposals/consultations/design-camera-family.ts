@@ -474,6 +474,124 @@ function acceptedShape(row: Requirement, offer: Citation, cited: Citation[], sen
   }
 }
 
+// A counted order can span a few sentences. A contractor is not generally
+// the seller. Only treat them as the proposer in a two-party conversation
+// with a named customer and no separate installer or other trade.
+const buyer = /^(?:owner|homeowner|customer|client|manager):/i;
+const installer = /^(?:installer|integrator|designer|tech(?:nician)?|consultant|estimator|protech):/i;
+function provider(turn: string, raw: string) {
+  if (installer.test(turn)) return true;
+  if (!/^contractor:/i.test(turn)) return false;
+  const labels = new Set([...raw.matchAll(/(?:^|\n|[.!?] )([\w '-]{1,30}:)/g)].map(m => m[1].trim().toLowerCase()));
+  return labels.size === 2 && [...labels].some(s => buyer.test(s));
+}
+const agreed = /^(?:yes|yeah|great|good|agreed|approved|okay|ok|correct|sounds good|that works|let's do (?:it|that))[.! ]*$/;
+function approvedCount(row: Requirement, offer: Citation, speech: readonly string[], raw: string) {
+  const answer = row.cites.find(n => n > offer.n && buyer.test(speech[n - 1]));
+  if (!answer || !confirmedExchange(speech, raw, offer.n, answer)) return;
+  // A generic yes after another choice or a new speaker is ambiguous.
+  if (speech.slice(offer.n,answer-1).some(s => /^[\w '-]{1,32}:/.test(s) || orderVeto(s) || uncertain.test(s) ||
+      purchase.test(s) || withdrawn.test(s) || /\b(?:change|may|backordered|unavailable|reduce|increase|instead|only|except)\b/i.test(s))) return;
+  const reply = { n: answer, s: clean(speech[answer-1]) };
+  const amount = /^(?:(\d+)[, ]+(?:yes|please|correct)|(?:yes|correct)[, ]+(\d+))(?: please)?[.! ]*$/.exec(spokenMeasures(reply.s));
+  if (agreed.test(reply.s) || (amount && Number(amount[1] ?? amount[2]) === row.quantity)) return reply;
+}
+
+function agreedModel(row: Requirement, specs: Citation[], speech: readonly string[], raw: string, rooms: readonly string[]) {
+  if (!row.quantity) return;
+  const offer = specs[0];
+  const form = shape.exec(offer.s);
+  if (!form || specs.some(c => shape.exec(c.s)?.[0].replace(/s$/, '') !== form[0].replace(/s$/, '') || c.s.match(new RegExp(shape,'gi'))?.length !== 1)) return;
+  const line = speech.slice(0, offer.n).findLastIndex(s => /^[\w '-]{1,32}:/.test(s));
+  if (line < 0 || !provider(speech[line], raw)) return;
+  const topic = speech.slice(0, offer.n).findLastIndex(s => [row.room,...rooms].some(room => verifiedLocation(room, s)));
+  if (topic < 0 || offer.n-topic > 6 || !verifiedLocation(row.room, speech[topic])) return;
+  const exchange = speech.slice(Math.min(topic,line), offer.n);
+  if (exchange.slice(1).some((s,i) => !adjacentTurns(raw, exchange[i], s))) return;
+  const prefix = spokenMeasures(offer.s.slice(0, form.index));
+  const suffix = offer.s.slice(form.index+form[0].length);
+  if (orderVeto(offer.s) || uncertain.test(offer.s.replace(/\bwould (?=match|blend|look|fit)/,'')) ||
+      withdrawn.test(offer.s) || /\b(?:used|preowned|repair|reposition|move|mounts?|brackets?|housings?|covers?)\b/.test(offer.s)) return;
+  // Buyer orders the type and finish, then the installer names the exact
+  // model. A different variant or quantity cannot confirm that request.
+  const previous = speech[offer.n-2];
+  if (previous && row.cites.includes(offer.n-1) && row.quantity === 1 && !/[ -]/.test(form[2]) &&
+      /^(?:a|1) (?:regular |standard )?(?:uni[ -]?fi )?$/.test(prefix) &&
+      line === offer.n-1 && buyer.test(speech.slice(0,line).findLast(s => /^[\w '-]{1,32}:/.test(s)) ?? '')) {
+    const s = spokenMeasures(clean(previous));
+    const order = /^(?:(?:i|we)(?:'d| will| want to) (?:do|get|take)|(?:please )?(?:order|include|supply|add)) 1 (?:of the )?(black|white) (dome|bullet)s?\b/.exec(s);
+    if (order && order[2] === form[2] && new RegExp('^,? '+order[1]+'\\b').test(suffix) &&
+        !orderVeto(s) && !uncertain.test(s) && !withdrawn.test(s) && !/\b(?:and|but|old|owned|mount|bracket)\b/.test(s))
+      return { form, reply:offer };
+    return;
+  }
+  // A proposal is insufficient by itself. Require an independent answer
+  // and the actual device count in the same or a cited prior sentence.
+  const answer = approvedCount(row, offer, speech, raw);
+  if (!answer || /\b(?:but|except|unless|possibly|depending|either|instead)\b/.test(suffix) ||
+      !/\b(?:black|white)\b/.test(prefix)) return;
+  const count = /^(?:another )?(\d+) (?:of the )?(?:black |white )?(?:uni[ -]?fi )?$/.exec(prefix);
+  if (count && Number(count[1]) === row.quantity && verifiedLocation(row.room, offer.s)) return { form, reply:answer };
+  if (!/^(?:those|these|the) (?:black |white )?(?:uni[ -]?fi )?$/.test(prefix)) return;
+  const prior = speech.slice(line, offer.n-1);
+  const proposal = /^(\d+) (?:inside |outside )?(?:here|there|at|in|for)\b/.exec(spokenMeasures(clean(prior[0] ?? '')));
+  if (proposal && Number(proposal[1]) === row.quantity && row.cites.includes(line+1) &&
+      (/\b(?:here|there)\b/.test(proposal[0]) || verifiedLocation(row.room,prior[0])) &&
+      /\d/.test(spokenMeasures(answer.s)) && prior.every(s=>!orderVeto(clean(s)) && !special(s) && !withdrawn.test(s)))
+    return { form, reply:answer };
+}
+
+// An earlier explicit direct-mount decision can carry forward to an
+// additional unit in that group. Never propagate it by model alone.
+export function sharedDirectMount(
+  room: string, rows: readonly (Requirement & {text:string})[], speech: readonly string[],
+) {
+  const view = rows.find(row=>row.role==='camera' && row.state==='include' && row.room===room);
+  if (!view?.cites.some(n=>/\bsame\b.*\b(?:camera|turret)\b/i.test(speech[n-1]) && verifiedLocation(room,speech[n-1]))) return false;
+  const group = rows.filter(row=>row.role==='camera' && row.state==='include' && row.room!==room &&
+    row.cites.some(n=>view.cites.includes(n) && /\b(?:cameras?|turrets?)\b/i.test(speech[n-1])));
+  return group.some(other=>rows.some(b=>b.role==='junction' && b.state!=='include' && b.room===other.room &&
+    b.cites.some(n=>other.cites.includes(n)) &&
+    /\b(?:direct mount(?:ing)?|mount directly|no (?:extra |new )?boxes)\b/i.test(b.text)));
+}
+
+// An approved installer commitment can name one junction box per camera.
+// A later “those boxes” still needs its own matching count, color, camera
+// order and buyer approval. It cannot authorize equipment in a new room.
+export function matchingCameraBox(
+  row: Requirement, cameras: readonly (Requirement & { quote:string })[], speech: readonly string[], raw: string,
+) {
+  const references = row.cites.map(n=>({n,s:clean(speech[n-1])}));
+  const [offer,other] = references.filter(c=>provider(speech[c.n-1],raw) &&
+    /^(?:i|we)(?:'ll| will) (?:buy|provide|supply|order|include) (?:the |a )?(?:matching )?(black|white) (?:uni[ -]?fi )?(?:camera )?junction box (?:for|behind|at) each (?:one|camera)[.! ]*$/.test(c.s));
+  if (!offer || other || !row.quantity) return;
+  const color = black.test(offer.s) ? 'black' : 'white';
+  const sku = color === 'black' ? 'UACC-Camera-JB-B' : 'UACC-Camera-JB-W';
+  if (row.model && row.model.toUpperCase() !== sku) return;
+  const [camera,another] = cameras.filter(c=>c.room===row.room && c.quantity===row.quantity);
+  if (!camera || another) return;
+  const next = references.find(c=>c.n>offer.n && camera.cites.includes(c.n) && shape.test(c.s) &&
+    verifiedLocation(row.room,c.s) && /\bthose\b/.test(c.s));
+  let target = offer;
+  if (next) {
+    const count = /\bwith (\d+) of those (black|white) boxes[.! ]*$/.exec(spokenMeasures(next.s));
+    if (!count || Number(count[1]) !== row.quantity || count[2] !== color ||
+      !provider(speech[next.n-1],raw) || orderVeto(next.s)) return;
+    target = next;
+  } else {
+    const n = speech.indexOf(camera.quote)+1;
+    if (!camera.cites.includes(n) || !row.cites.includes(n) || n >= offer.n || offer.n-n > 4) return;
+    const between = speech.slice(n-1,offer.n);
+    if (between.slice(1).some((s,i)=>!adjacentTurns(raw, between[i],s)) ||
+        between.slice(1,-1).some(s=>/\b(?:buy|supply|include|order|add|box(?:es)?|if|unless|instead|maybe)\b/i.test(s))) return;
+  }
+  const reply = approvedCount(row,target,speech,raw);
+  if (!reply || raw.slice(raw.indexOf(speech[reply.n-1])+speech[reply.n-1].length).trim()
+    .split(/\r?\n|(?<=[.!?])\s+/).some((s,i) => (!i && immediateVeto(s)) ||
+      (/\b(?:(?:those|these|the|camera|junction) box(?:es)?|direct mount\w*)\b/i.test(s) && orderVeto(s)))) return;
+  return {sku, quote:speech[target.n-1]};
+}
+
 // A single panoramic image and two individually aimed views are different
 // orders. Resolve through existing manufacturer profiles, including numeric
 // distributor aliases. Null holds the purchase instead of quoting a turret.
@@ -485,7 +603,8 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   if (unsupported.test(text) || /\b(?:for example|other job|provided by|owner[ -]supplied|keep|reuse)\b/.test(text))
     return null;
   const families = new Set<string>();
-  const chosen = specs.length === 1 ? acceptedShape(row, specs[0], cited, sentences, transcript, rooms) : undefined;
+  const chosen = (specs.length === 1 ? acceptedShape(row, specs[0], cited, sentences, transcript, rooms) : undefined)
+    ?? agreedModel(row, specs, sentences, transcript, rooms);
   if (panorama.test(text)) families.add('UVC-G6-180');
   if (independent.test(text)) families.add('UVC-AI-MS-2');
   if (instant.test(text) || (wireless.test(text) && /\b(?:uni[ -]?fi|ubiquiti)\b/.test(text))) {

@@ -816,6 +816,19 @@ export function separatePackageOrder(p: Pick<Product, 'name' | 'manufacturer'>, 
   return orders.length === 1 ? orders[0] : null;
 }
 
+// A position discussed before the buyer chose a display does not
+// make its later purchase conditional. Retain fit, price, electrical
+// and installation conditions, including ones added after the order.
+function purchasedDisplay(p:Product,sources:string[],raw:string) {
+  if (!display(p) || sources.length<2) return;
+  const order = /^(?:please )?(?:order|buy|include|add|go with|let's (?:do|get|order|go with)) (?:one of those|that one|it)[.!]?$/i;
+  return sources.find(item=>identity(p,item) && !conditionalPurchase.test(item) &&
+    !unconfirmedChoice(item) && !accessory.test(item) && spokenBy(customer,item,raw) && sources.some(s=>{
+      const pair=item+' '+s;
+      return order.test(s) && raw.includes(pair) && raw.indexOf(pair)===raw.lastIndexOf(pair);
+    }));
+}
+
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string, raw = '') {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
@@ -825,8 +838,12 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
       !/\b(?:supply|add|provide|order|buy|purchase|include|quote)\b/.test(text);
   })) return true;
   if (sources.some(s => ownerRequest(p, room, s))) return true;
+  if (sources.length && sources.every(unconfirmedChoice)) return true;
+  const chosen=purchasedDisplay(p,sources,raw);
   if (sources.some(s => {
     if (s === approvedPlacement || !conditionalPurchase.test(s) || (sources.length > 1 && !refersTo(p,s))) return false;
+    if (chosen && raw.indexOf(s)>=0 && raw.lastIndexOf(s)<raw.indexOf(chosen) &&
+        /^if you(?:'re| are) (?:ok(?:ay)?|good|fine|happy) with (?:the )?(?:tv|display|television) (?:being |mounted |placed |hanging )?(?:(?:a few|\w+) inches )?(?:above|below|behind|beside|over|under) (?:it|that|this|the [a-z]+)[.!]?$/.test(statement(s))) return false;
     // A contingency can state why a spare is needed now. The order
     // must stand on its own and contain no further condition.
     const reason = /^(?:[\w '-]+: )?if [^.!?]+ (?:we|i) (?:want|need) [^.!?]+? so ((?:please )?(?:include|order|supply|buy|add|provide) .+)$/i.exec(s);
@@ -891,7 +908,7 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   if (
     relevant.some(
       (s) =>
-        ownsDevice(p, s) ||
+        (ownsDevice(p, s) && !(s===chosen && /^do you (?:still )?have (?:the |an? )?[^,?]+\?$/.test(statement(s)))) ||
         /\b(?:no |not buying|existing |keep (?:it(?! (?:tight|flush|level|low|close|straight))|our|the)|(?:may|might) (?:buy|get|add|do)|if we |later|next year|in the future|optional|already owned|instead of|do not (?:include|buy)|don't (?:include|buy))/i.test(
           (s === approvedPlacement ? statement(s).replace(placement, '') : orderWording(p, s)).replace(
             /\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i,

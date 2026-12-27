@@ -131,3 +131,22 @@ it.each(['Speaker Wire','Speaker Cables','Speaker Wiring'])('distinguishes an or
   expect(contradictsPurchase(line, ['Keep the existing '+line.name+' for the hall.'], 'Hall')).toBe(true);
   expect(contradictsPurchase(speaker, ['Order one '+line.name+' for the hall.'], 'Hall')).toBe(true);
 });
+
+it('distinguishes an earlier display placement from choosing a specific set later',()=>{
+  const display=part('Aurora 65-inch A7 OLED TV', 'AU65A7');
+  const position="If you're okay with the TV mounted above it.";
+  const item='Do you have the Aurora A7 OLED in a sixty-five?';
+  const buy='Order that one.';
+  const applied=(s:string,who='Customer',model=item,decision=buy)=>{
+    const text='ProTech: '+s+'\n'+who+': Yes. '+model+' '+decision;
+    return contradictsPurchase(display,[decision,s,model], 'Library',undefined,text);
+  };
+  expect(applied(position)).toBe(false);
+  expect(applied(position,'Tech')).toBe(true);
+  expect(applied(position,'Owner',item.replace('A7','A8'))).toBe(true);
+  expect(applied(position,'Client',item,'Order it if it will fit.')).toBe(true);
+  expect(applied('If we can support the TV above it.')).toBe(true);
+  expect(applied('If you are okay with the TV above it after approval.')).toBe(true);
+  expect(contradictsPurchase(display,[item,buy,position],'Library',undefined,
+    'Client: '+item+' '+buy+'\nTech: '+position)).toBe(true);
+});

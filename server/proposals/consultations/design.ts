@@ -1,3 +1,4 @@
+import { roomPowerOrder, roomPowerSkus } from './design-room-power';
 import { namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './design-named-network';
 import { matchesSpeakerOrder } from './speaker-order';
 import { immediateVeto, orderVeto, selfApproval } from './order-veto';
@@ -17,7 +18,7 @@ import { localPowerCamera } from '@shared/network-coverage';
 import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, mirroredOrder, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
 import { accessPointChoice, countedRadios, exteriorPlacement, outside, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
-import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
+import { matchingCameraBox, sharedDirectMount, namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
 import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
@@ -925,7 +926,10 @@ export function compileDesign(
     if (confirmedSwitch) asserted.push(confirmedSwitch);
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
     const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript,input) : undefined;
+    const localPower = r.role === 'power' && r.state === 'include' && backup === undefined
+      ? roomPowerOrder(r, citations, sentences, transcript, catalog, input) : undefined;
     let quote =
+      localPower?.quote ??
       backup ??
       confirmedSwitch ??
       replacement ??
@@ -1009,6 +1013,10 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (localPower !== undefined) {
+        if (!localPower || !positiveClause(quote)) return held('Verify the room power model, outlet count and order in ' + r.room + '.');
+        return [{ ...r, quote, text, model: localPower.sku }];
+      }
       if (backup !== undefined) {
         if (!backup || input.filter(t => t.role === 'power' && t.state === 'include').length !== 1)
           return held('Confirm the battery backup model and rack before pricing.');
@@ -1363,12 +1371,15 @@ export function compileDesign(
           !/\?|\b(?:or|no|not|don't|could|may|might|unsure|unknown|possibly)\b/i.test(source);
       });
   };
-  const selected = rows.filter(
+  const approved = rows.filter(
     (r) =>
       r.state === 'include' &&
       (!blocked(r.role, r.room) || supplemental(r) || gatewayUpgrade(r)) &&
       (!scopeOnly || r.role === 'shadeWire' || r.role === 'dataWire'),
   );
+  const isRoomPower = (r: Requirement) => r.role === 'power' && roomPowerSkus.includes(r.model);
+  const selected = approved.filter(r => !isRoomPower(r));
+  const protectors = approved.filter(isRoomPower);
   for (const row of recovered) {
     if (selected.some((r) => r.role === row.role && r.room === row.room))
       ask(
@@ -1531,6 +1542,9 @@ export function compileDesign(
   // nonstandard product stays on its own catalog/evidence path.
   if (input.length) {
     plan.lines = plan.lines.filter((l) => {
+      // A separate item suggestion citing this very order must not add
+      // a second variant or price the protector again in another room.
+      if (!l.clientSupplied && roomPowerSkus.includes(l.sku) && protectors.some(p => p.quote === proofOf(l))) return false;
       if (!protectedPart(l)) return true;
       if (l.clientSupplied && separateDrive(l)) return true;
       if (specialtySku(l.sku) || /^UDM-/i.test(l.sku)) return !!l.clientSupplied;
@@ -1598,6 +1612,13 @@ export function compileDesign(
     plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
   }
 
+  for (const r of protectors) {
+    if (protectors.some(p => same(p.room, r.room) && (p.model !== r.model || p.quantity !== r.quantity))) {
+      ask('Resolve the conflicting power orders in ' + r.room + '.');
+      continue;
+    }
+    if (r.quantity) add(r.model, r.quantity, r.room, 'Power Protection', r.quote);
+  }
   for (const r of rows.filter((r) => r.role === 'dataWire' && r.state !== 'include')) {
     const affected = (plan.prewire ??= []);
     const global = /^(?:whole home|all|site|project|whole house)$/i.test(r.room);
@@ -2077,14 +2098,16 @@ export function compileDesign(
       // Full-size boxes require a separate order for the same camera
       // position. Exclude the compact, wireless and multi-sensor families.
       // https://techspecs.ui.com/unifi/accessories/uacc-camera-jb
-      const box = mount && orderedCameraBox(mount, sentences, transcript);
+      const ordered = mount && orderedCameraBox(mount, sentences, transcript);
+      const matching = !ordered && mount ? matchingCameraBox(mount, views, sentences, transcript) : undefined;
+      const box = ordered || matching?.sku;
       const spec = hardwareFor(cam.sku)?.sku;
-      if (box && mount.quantity === cam.quantity && !reuseCameraBox(cam, sentences) &&
+      if (box && mount && mount.quantity === cam.quantity && !reuseCameraBox(cam, sentences) &&
           !blocked('junction', cam.room) && cameras.filter(c => same(c.room,cam.room)).length === 1 &&
           spec && /^UVC-(?:G5-Bullet|G6-(?:180|(?:Pro-)?(?:Bullet|Dome)|Mini-Dome))$/i.test(spec) &&
           (box.endsWith('-B') ? /-B$|\bblack\b/i : /-W$|\bwhite\b/i).test(cam.name + ' ' + cam.sku) &&
           !plan.lines.some(l => same(l.room, cam.room) && /junction box|camera mount|mounting bracket/i.test(l.name)))
-        add(box, cam.quantity, cam.room, 'Surveillance', mount.quote);
+        add(box, cam.quantity, cam.room, 'Surveillance', matching?.quote ?? mount.quote);
       ask(localPowerCamera(cam.sku)
         ? 'Confirm Wi-Fi coverage and local USB power for the camera in ' + cam.room + '.'
         : 'Verify camera view, finish and mounting hardware in ' + cam.room + '.');
@@ -2092,6 +2115,10 @@ export function compileDesign(
     }
     if (blocked('junction', cam.room)) continue;
     if (!mount && reuseCameraBox(cam, sentences)) continue;
+    if (!mount && sharedDirectMount(cam.room, rows, sentences)) {
+      ask('Confirm direct mounting for the additional cameras in '+cam.room+' before adding junction boxes.');
+      continue;
+    }
     const spec = proCameras.get(cam.key);
     if (spec?.holdBox) {
       ask('Verify whether a full-size junction box is needed in ' + cam.room + ' before pricing the mounting hardware.');
@@ -2195,18 +2222,27 @@ export function compileDesign(
     const recording = references.join(' ');
     const continuous = /\b(?:continuous(?:ly)?|24\s*\/\s*7|around the clock|always recording)\b/i.test(recording);
     const days = retentionDays(references);
+    const sized = sizeRetention(plan.lines, [...candidates.values()].flat(), {
+      requestedTB: pair?.size ?? capacity,
+      motionPercent: continuous ? 100 : undefined,
+      days,
+    });
     if (
       storage.quantity !== 1 ||
       !diskCount ||
       (!pair && /\b(?:raid|redundan\w*|mirror\w*)\b/i.test(recording))
     ) {
-      ask('Design the requested array or multiple recorders for two months of usable retention.');
+      // A mirror stores one copy per disk. Show the actual shortfall
+      // without treating the raw sum as available or ordering more disks.
+      const mirror = disk?.quantity===2 && driveCapacities(disk.text).length===1 &&
+        /\bmirror(?:ed|ing)?\b/i.test(disk.text) &&
+        /\b2 (?:uni[ -]?fi |enterprise |surveillance )*\d+[ -]?(?:tb|terabytes?) (?:hard )?(?:drives|disks|hdds)\b/.test(spokenMeasures(disk.text));
+      if (mirror && capacity && sized.requiredTB && sized.requiredTB > capacity && storage.quantity===1) {
+        ask('The proposed 2 × '+capacity+' TB mirror provides at most '+capacity+' TB. '+
+          days+' days of '+(continuous?'continuous recording':'estimated recording')+' needs about '+sized.requiredTB+
+          ' TB including reserve. Review the array before ordering.');
+      } else ask('Design the requested array or multiple recorders for '+days+' days of usable retention.');
     } else {
-      const sized = sizeRetention(plan.lines, [...candidates.values()].flat(), {
-        requestedTB: pair?.size ?? capacity,
-        motionPercent: continuous ? 100 : undefined,
-        days,
-      });
       if (sized.note && !several) calculations.push(sized.note);
       if (sized.issue) ask(sized.issue);
       const sku = sized.sku ?? (!cameras.length && pair?.sku);
@@ -2385,6 +2421,7 @@ export function compileDesign(
     !plan.lines.some(
       (l) =>
         same(l.room, rackRoom) &&
+        (!power || !roomPowerSkus.includes(l.sku)) &&
         !/\b(?:cords?|cables?|adapters?|leads?|plugs?|faceplates?|displays?)\b/i.test(l.name) &&
         /\b(?:wattbox .*?(?:surge|power)|WB-800-IPVM|power conditioner|managed power)\b/i.test(l.sku + ' ' + l.name),
     )

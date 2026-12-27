@@ -1,4 +1,8 @@
 import { expect, it, vi } from 'vitest';
+import { calculateQuote } from '@shared/proposals/calc';
+import { applyPricingRules, NEW_PROPOSAL_CREW } from '@shared/proposals/pricing-rules';
+import { consultationQuotePatch } from '../../server/proposals/consultations/materialize';
+import { defaultQuoteContent } from '../../server/proposals/services/quotes';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
@@ -44,6 +48,19 @@ it('keeps standard and directly ordered equipment together in the named option a
   expect(result.options).toContain('Loft · rack');
   expect(result.plan.scope).not.toContain('loft');
   expect(result.evidence.map(e=>e.quote)).toEqual([direct]);
+  // Recalculate using the same taxes, fees and catalog labor as an independent base quote.
+  const base = await quote([], {items:[order('Den',1)],requirements:[]}, [direct]);
+  function price(plan:typeof base.plan) {
+    let id = 0;
+    const raw = {...defaultQuoteContent(plan.title), ...consultationQuotePatch({...plan,estimateTaxBps:600})};
+    const {content} = applyPricingRules(raw,DEFAULT_BUSINESS_RULES,{
+      crew:NEW_PROPOSAL_CREW,paymentTermsKey:'standard',newId:p=>p+'_'+ ++id,
+    });
+    const {totalCents,equipmentCents,attachedLaborCents,adjustmentCents,taxCents}=calculateQuote(content);
+    return {totalCents,equipmentCents,attachedLaborCents,adjustmentCents,taxCents};
+  }
+  expect(price(base.plan).attachedLaborCents).toBeGreaterThan(0);
+  expect(price(result.plan)).toEqual(price(base.plan));
 });
 
 it('keeps an independently bought system when the model alleges an option without a customer decision',async()=>{

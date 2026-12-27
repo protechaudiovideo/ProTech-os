@@ -1,3 +1,4 @@
+import { roomPowerSkus } from './design-room-power';
 import { packageSize, packagedQuantity, sharedPackConflicts, withoutDimensions, type PackRounding } from './order-units';
 import { isDeepStrictEqual } from 'node:util';
 import { catalogPriorities, citedSpeech, decidedSources, linkedSupply, pairedOrder, conflictsWithCount, verifiedTotals } from './equipment-selection';
@@ -44,7 +45,7 @@ import { getBusinessRule } from '../../rules/store';
 import { transcriptTokens } from '../services/ai/candidates';
 import { driveCapacities } from './retention';
 import { separatePurchases } from './separate-purchases';
-import { specifiedOrders } from './specified-order';
+import { specifiedOrders, spokenOrderCount } from './specified-order';
 import { articleRequest } from './catalog-orders';
 import { orderVeto } from './order-veto';
 import { catalog, publicPartCode, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
@@ -987,7 +988,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     const order = named && articleRequest(s);
     const first = order && normalizePart(order.room)===normalizePart(item.room) &&
         [normalizePart(product.name),normalizePart(product.name)+'s'].includes(order.query)
-      ? order.quantity : titleCount({ query:product.name, evidence:s, room:item.room });
+      ? order.quantity : spokenOrderCount(product, item.room, s);
     const quote = s + (raw.includes(s+'\n'+next) ? '\n' : ' ') + next;
     if (revision || !first || !n || n > 100 || !raw.includes(quote) ||
         index !== transcript.lastIndexOf(s) || !sourcingEvidence(orderWording(product,s)) || restricted.test(next) ||
@@ -1469,7 +1470,7 @@ async function verifyEstimate(
     const cited = citations.get(original);
     const p = current.get(original.productId);
     const contexts = cited?.sources ?? [];
-    const scope = (s: string) => p ? exact?.clauseFor(p.id,s) ?? purchaseClause(p.name,s) : s;
+    const scope = (s: string) => p ? exact?.clauseFor(p.id,original.room,s) ?? purchaseClause(p.name,s) : s;
     // Match a full, independently ordered clause. Never discard surrounding
     // negation just because the model returned a shorter fragment.
     const i = { ...original, citations: (cited?.quotes ?? []).map(q => {
@@ -1692,7 +1693,7 @@ async function verifyEstimate(
       code.endsWith('S') ? [code, code.slice(0,-1)] : [code]).slice(0, 100);
     const rows = await catalog(
       opts.db,
-      [...new Set([...designSkus, ...namedSpeakers, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
+      [...new Set([...designSkus, ...roomPowerSkus, ...namedSpeakers, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
       false,
       true,
       true,

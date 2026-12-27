@@ -58,7 +58,8 @@ export function titleOrder(item: Pick<PendingProduct, 'evidence' | 'query'>) {
   const location = /^(?:in|for|at|to) (?:the )?(.+)$/;
   // The destination can come before the instruction or after the product.
   const end = after.replace(/[.!]$/, '').trim();
-  const parts = prefix.split(/,\s*/);
+  const leading = /^(?:in|for|at|to) [^,]+?(?= (?:please )?(?:order|supply|provide|add|buy|include|install|quote) )/.exec(prefix);
+  const parts = leading ? [leading[0],prefix.slice(leading[0].length+1)] : prefix.split(/,\s*/);
   if (parts.length > 2 || (parts.length === 2 && end)) return;
   const room = location.exec(parts.length === 2 ? parts[0] : end)?.[1];
   if (!room || /\b(?:and|plus|except|each|with|per)\b|[,&/]/.test(room)) return;

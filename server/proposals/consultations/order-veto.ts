@@ -5,6 +5,10 @@ export function unconfirmedChoice(sentence: string) {
   if (/\b(?:compare|comparing|comparison|versus|vs(?=\.? )|for (?:example|instance)|(?:an?|as an?) example|(?:just |only )?(?:thinking|talking) about (?:adding|ordering|buying|getting))\b/.test(s)) return true;
   if (/\b(?:separate (?:options?|alternatives?|quote|proposal|estimate)|(?:as|for) an? (?:upgrade only|(?:upgrade |backup )?(?:option|alternative))|(?:to|in|under|for) option (?:[a-z]|\d+|one|two|three|four))\b/.test(s)) return true;
   if (/\b(?:(?:i(?:'m| am)|we(?:'re| are)) (?:just |only )?considering|how much (?:to|would|will|does)|(?:is there|would there be) (?:enough )?room for)\b/.test(s)) return true;
+  // A list of alternatives or a mention of earlier discussions is
+  // not a purchase by itself. Keep an explicit decision in the same turn.
+  if (!/\b(?:order|buy|include|provide|supply|decided|chose|selected|confirmed|want|need|agreed|go with)\b/.test(s) &&
+      /^(?:[\w '-]{1,32}: )?(?:(?:we|i) (?:also |previously )?(?:discussed|considered|mentioned|talked about)|(?:it|that|there) (?:might|could|may) be (?:\d+|\w+) (?:or|to) (?:\d+|\w+))\b/.test(s)) return true;
   // Transcription can drop the question mark. Look for a device as
   // the subject, as opposed to "can you order one which fits ...?".
   const asksAboutItem = /\b(?:would|could|will|can|does|do|is|are) (?:an?|the|one|this|that|these|those) /.test(s);
