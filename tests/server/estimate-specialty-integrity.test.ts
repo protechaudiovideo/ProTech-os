@@ -31,10 +31,11 @@ const sale = (productId = requested.id, room = 'Den', evidence = '[1]') => ({
 async function run(
   transcript: string, searches: ReturnType<typeof lookup>[],
   product = requested, correction?: ReturnType<typeof sale>, items: ReturnType<typeof sale>[] = [],
+  stock = [product],
 ) {
   const requests: {query: string; room: string}[] = [];
   const opts: EstimateOptions = {
-    db: { execute: async () => ({ rows: [product] }) } as unknown as Db,
+    db: { execute: async () => ({ rows: stock }) } as unknown as Db,
     blind: true, rulesText: '', apiKey: '', signal: AbortSignal.timeout(10000), transcript,
     onUsage: async () => { throw new Error('Rehearsals cannot spend credits.'); },
     standards: { text: '', skus: [], topics: [], hold: false },
@@ -127,7 +128,9 @@ it('does not transfer a garden order to the den by matching a substring', async 
 
 it('accepts a matching model with a different distributor stock number', async () => {
   const stock = { ...requested, sku: 'ST-002' };
-  const { plan, requests } = await run(den, [lookup()], stock, sale());
+  // Ask by the manufacturer model, not the complete catalog title. This
+  // exercises the focused correction even with exact-title recovery.
+  const { plan, requests } = await run(den, [lookup('Den','[1]',1,'Studio AM-700')], stock, sale());
   expect(requests).toHaveLength(1);
   expect(plan.lines).toMatchObject([{ sku: 'ST-002', model: requested.sku, room: 'Den', quantity: 1 }]);
   expect(plan.pendingProducts).toBeUndefined();
@@ -151,4 +154,85 @@ it('does not mistake Garden for Den or transfer the lookup to an unspoken room',
     requested,sale());
   expect(result.plan.lines).toEqual([]);
   expect(result.plan.pendingProducts?.[0]?.room).toBeUndefined();
+});
+
+it('resolves an ordered catalog title before the same model with a distributor SKU needs a paid correction', async () => {
+  const stock = { ...requested, sku: 'ST-002', category: 'Audio > Amplifiers' };
+  const { plan, requests } = await run(den, [lookup()], stock);
+  expect(requests).toEqual([]);
+  expect(plan.lines).toMatchObject([{ sku:'ST-002', model:'AM-700', room:'Den', system:'Audio', quantity:1 }]);
+  expect(plan.pendingProducts).toBeUndefined();
+});
+
+it('accepts a room-first exact order and keeps a separate room open when the count in it is uncertain', async () => {
+  const phrase = 'For the Den, please order one Studio AM-700 amplifier.';
+  const second = 'We might use another Studio AM-700 amplifier in the Office.';
+  const { plan, requests } = await run(phrase + ' ' + second, [lookup(), lookup('Office','[2]')]);
+  expect(plan.lines).toMatchObject([{room:'Den', quantity:1, sku:'AM-700'}]);
+  expect(requests).toEqual([]);
+});
+
+it('a lookup and a direct row for the same order cannot suppress the purchase or bill it twice', async () => {
+  const { plan, requests } = await run(den, [lookup()], requested, undefined,
+    [{ ...sale(), reason:'New purchase', system:'Theater' }]);
+  expect(plan.lines).toMatchObject([{room:'Den', sku:'AM-700', quantity:1}]);
+  expect(requests).toEqual([]);
+  expect(plan.pendingProducts).toBeUndefined();
+});
+
+it.each([
+  'Include one Studio AM-700 amplifier+ in the Den.',
+  'Include one Studio AM-700 amplifier XL in the Den.',
+  'Include one Studio AM-700 amplifier in the Den if the rack fits.',
+  'I will supply one Studio AM-700 amplifier in the Den.',
+  den + ' Cancel the Studio AM-700 amplifier in the den.',
+  den + ' Actually, I will provide it.',
+])('never prices a held or different order just because a search matches the title (%s)', async phrase => {
+  expect((await run(phrase, [lookup()])).plan.lines).toEqual([]);
+});
+
+it('resolves "here" only during an uninterrupted order with an already verified room', async () => {
+  const other = amplifier('Vista','TC-490');
+  const phrase = 'Include one Vista TC-490 amplifier here.';
+  const full = (next: string) => run(den + next, [lookup('Den','[2]',1,'Vista amplifier')], requested,
+    sale(other.id,'Den','[2]'), [sale()], [requested,other]);
+  const yes = await full(' ' + phrase);
+  expect(yes.plan.lines.map(l => l.sku)).toEqual(['AM-700','TC-490']);
+  expect(yes.plan.pendingProducts).toBeUndefined();
+  for (const next of ['\nInstaller: ' + phrase, ' ' + phrase.replace('here','here in the office'),
+    ' ' + phrase.replace('here','elsewhere'), ' ' + phrase.replace('here','over here')]) {
+    const no = await full(next);
+    expect(no.plan.lines.map(l => l.sku), next).toEqual(['AM-700']);
+    expect(no.plan.pendingProducts, next).toHaveLength(1);
+  }
+});
+
+it.each([
+  "On second thought, I'll buy it myself.",
+  'We will provide that one ourselves.',
+  'Actually, leave it out.',
+  'Never mind, take it off the order.',
+  "I'm ordering it on my own.",
+  "Let's use mine instead.",
+])('applies the same final decision to a named search and a direct selection (%s)', async reply => {
+  const speech = den+' '+reply;
+  for (const result of [await run(speech,[lookup()]),await run(speech,[],requested,undefined,[sale()])]) {
+    expect(result.plan.lines).toEqual([]);
+    expect(result.plan.pendingProducts).toBeUndefined();
+    expect(result.requests).toHaveLength(0);
+  }
+});
+
+it('binds only an unambiguous revised count to a confirmed single purchase', async () => {
+  for (const change of ['Make that three.', 'Set the quantity to 3 please.', 'Change it to three, please.']) {
+    const { plan } = await run(den + ' ' + change,[lookup()]);
+    expect(plan.lines,change).toMatchObject([{room:'Den',quantity:3,sku:'AM-700'}]);
+    expect(plan.pendingProducts).toBeUndefined();
+  }
+  for (const after of ['Please change it to three. Cancel those.', 'Change it to 0.', 'Make that 101.']) {
+    expect((await run(den + ' ' + after,[lookup()])).plan.lines).toEqual([]);
+  }
+  for (const after of ["I'll buy the cable myself.", 'Order two rack shelves.', "Use mine in the Office.", "Installer: I'll order it."]) {
+    expect((await run(den + ' ' + after,[lookup()])).plan.lines,after).toMatchObject([{room:'Den',quantity:1}]);
+  }
 });

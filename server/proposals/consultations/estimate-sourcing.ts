@@ -1,7 +1,7 @@
 import { makerSites } from '../../engineering/manufacturers';
 import { randomUUID } from 'node:crypto';
 import type { PendingProduct } from '@shared/estimating';
-import { compatibleLookup, lookupLocation, purchaseLookup, quotedToOrder } from './estimate-requests';
+import { compatibleLookup, lookupLocation, mentionsTitle, purchaseLookup, quotedToOrder } from './estimate-requests';
 import { normalizePart, partKey } from '@shared/proposals/catalogIdentity';
 import { researchProduct } from '../../openrouter/research';
 import { os, systemPrincipal } from '../os/context';
@@ -107,7 +107,8 @@ function publicRequest(item: PendingProduct): Request | undefined {
     return { manufacturer: 'Control4', domain: 'control4.com', sku: touch ? 'C4-HALO-TS-BL' : 'C4-HALO-BL',
       query: touch ? 'Control4 Halo Touch remote' : 'Control4 Halo remote' };
   }
-  if (both(/\b(?:core[ -]?3|core three|control (?:four|4),? three processor)\b/i))
+  if (both(/\b(?:core[ -]?3|core three|control (?:four|4),? three processor)\b/i) &&
+      both(/\b(?:control ?(?:4|four)|processor|controller)\b/i))
     return { manufacturer: 'Control4', domain: 'control4.com', sku: 'C4-CORE3', query: 'Control4 CORE 3 processor' };
   const tv = /\bS(8[05]|9[05])[A-Z]\b/i;
   const size = /\b(?:42|48|55|65|77|83|85|98)\b/;
@@ -254,37 +255,51 @@ export async function sourceProducts(
   const revision = { round: 1, searches: 0, added, notes };
   const pending = draft.plan.pendingProducts;
   if (!pending?.length || deadline - Date.now() < 15000) return revision;
-  const requests = pending.filter(item => !quotedToOrder(item)).map(item => ({ item, request: publicRequest(item) }));
+  const requests = pending.filter(item => !item.productId && !quotedToOrder(item)).map(item => ({ item, request: publicRequest(item) }));
   if (!requests.length) return revision;
-  const searches = requests.map(({ item, request }) => request?.sku || item.query);
+  // Always look for the full request before considering a manufacturer's
+  // model alias. Different product families can share a series name.
+  const searches = [...requests.map(r => r.item.query), ...requests.flatMap(r => r.request?.sku || [])];
   const products = await searchEstimateCatalog(opts.db, searches, opts.rulesText, new Set());
   revision.searches = new Set(searches).size;
-  const remaining: PendingProduct[] = pending.filter(quotedToOrder);
+  const remaining: PendingProduct[] = pending.filter(p => p.productId || quotedToOrder(p));
   const items: Parameters<typeof verifySpecialtyMatches>[3] = [];
   const lookups = new Map<string, Awaited<ReturnType<typeof lookup>>>();
   const seen = new Set<string>();
   const cutoff = Math.min(deadline - 12000, Date.now() + 40000);
-  for (const { item, request } of requests) {
-    const matches = (p: Identity) => exact(p, item, request);
-    const covered = draft.plan.lines.find(l => !l.clientSupplied && matches(l) && item.room &&
+  for (const { item, request: inferred } of requests) {
+    const title = normalizePart(item.query);
+    const named = title.includes(' ') && normalizePart(item.evidence).includes(title)
+      ? products.filter(p => normalizePart(p.name) === title) : [];
+    // A longer code or variant can contain the original title. Keep the
+    // request visible, but do not let the shorter SKU bypass validation.
+    const partial = named.length && !mentionsTitle(item);
+    // Keep ambiguous names open. Never let a partial model match replace them.
+    const request = named.length ? undefined : inferred;
+    const matches = (p: Identity) => named.length
+      ? named.length === 1 && partKey(p.manufacturer, p.sku) === partKey(named[0].manufacturer, named[0].sku)
+      : exact(p, item, request);
+    const covered = !partial && draft.plan.lines.find(l => !l.clientSupplied && matches(l) && item.room &&
       compact(l.room) === compact(item.room));
     if (covered && item.quantity === covered.quantity && request?.sku !== '') continue;
-    const key = [compact(item.room || ''), item.quantity, request?.sku ?
-      partKey(request.manufacturer, request.sku) : compact(item.query)].join(':');
+    const key = JSON.stringify([normalizePart(item.room), item.quantity, request?.sku ?
+      partKey(request.manufacturer, request.sku) : title]);
     if (seen.has(key)) continue;
     seen.add(key);
     remaining.push(item);
-    const local = products.filter(matches);
+    const local = named.length ? named : products.filter(matches);
     if (local.length || draft.plan.lines.some(matches)) {
       item.status = 'needs_review';
-      if (local.length !== 1) continue;
+      if (partial || local.length !== 1) continue;
       const p = local[0];
       Object.assign(item, { productId: p.id, name: p.name.slice(0, 200), manufacturer: p.manufacturer.slice(0, 100), sku: p.sku.slice(0, 100) });
-      if (request?.sku === '') continue;
+      // A complete title already went through normal assembly checks. Never
+      // retry a held purchase as a specialty correction.
+      if (named.length || request?.sku === '') continue;
       if (purchaseLookup(item) && !isStandardEstimatePart(p.sku) && !draft.plan.lines.some(l => matches(l) &&
           compact(l.room) === compact(item.room || '')) && item.quantity && item.evidence &&
           item.room && lookupLocation(item.room, item.evidence)) {
-        items.push({ productId: p.id, room: item.room, system: p.category || 'Equipment', quantity: item.quantity,
+        items.push({ productId: p.id, room: item.room, system: p.category.split(/\s+>\s+/, 1)[0].trim() || 'Equipment', quantity: item.quantity,
           basis: 'requested', citations: [item.evidence], reason: '' });
       }
       continue;

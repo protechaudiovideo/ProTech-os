@@ -11,39 +11,65 @@ const models = NETWORK_HARDWARE.filter(h => h.brand === 'UniFi' && h.source.incl
 const modelMention = new RegExp('\\b(?:' + models.map(m=>m.name.replace(/\+/g,'\\+')).join('|') + ')(?=$|[ ,.?!])');
 const uncertain = /\b(?:would|may|probably|possibly|can|proposed|consider|plan to|should|might|own|quote separately|declined|supplied|provided|example)\b/i;
 
+// "Not the other model" qualifies the selection only when it names a
+// different, known radio in the same series. Keep every other negation.
+function radioSelection(line: string) {
+  const contrast = /, not (?:the )?([a-z0-9+ ]+)[.!]?$/.exec(line);
+  if (!contrast) return line;
+  const first = line.slice(0, contrast.index);
+  const name = modelMention.exec(first)?.[0];
+  const selected = models.find(m => m.name === name);
+  if (!selected) return line;
+  const series = selected.name.split(' ')[0] + ' ';
+  return models.some(m => m.sku !== selected.sku && m.name.startsWith(series) &&
+    (m.name === contrast[1] || m.name === series + contrast[1])) ? first : line;
+}
+
 // Resolve a catalog designation even when the buyer never says "access
 // point". Read the longest designation first. A bracket, room number or
 // camera count in the same sentence cannot supply the order quantity.
-export function namedRadioOrder(row:Requirement, speech:string[], raw:string) {
+export function namedRadioOrder(row:Requirement, speech:string[], raw:string, generic = false) {
   const refs = row.cites.map(n=>speech[n-1]);
   const matches = refs.filter(s=>modelMention.test(words(s)));
   if (!matches.length) return;
   const quote = matches[0];
-  const line = words(quote);
+  const line = radioSelection(words(quote));
+  const text = line.split(/\s+(?:and|but)\s+/).find(s=>modelMention.test(s)) ?? '';
+  const pos = text.search(modelMention);
+  const before = text.slice(0,pos).trim();
+  const select = /^(?:please )?(?:use|install|add|supply|order|include|provide) (?:(?:it|that|this) for )?the(?: (?:standard|regular|new|unifi))*$/.test(before);
+  const command = /^(?:please )?(?:(we need|we want|install|put|supply|use|add|order|include|get|mount) )?(\d+|an?) (?:new )?(?:ceiling |outdoor |indoor )?(?:ubiquiti )?(?:unifi )?$/.exec(before+' ');
+  // Leave compound placements to the existing room-aware flow. A clause
+  // split off from its destination cannot verify that room independently.
+  if (generic && (text !== line || (!select && !command?.[1]))) return;
   if (matches.length !== 1 || !row.quantity || orderVeto(line) || uncertain.test(line) ||
       !refs.some(s=>verifiedLocation(row.room,s))) return null;
   if ((line.match(new RegExp(modelMention,'g')) ?? []).length !== 1 ||
       /\b(?:old|mine|ours|existing|counted|listed|left over|discussed|example|moves?|repairs?|replace|reinstall|relocat\w*|work on|are there|service)\b/.test(line)) return null;
-  const text = line.split(/\s+(?:and|but)\s+/).find(s=>modelMention.test(s)) ?? '';
-  const pos = text.search(modelMention);
   const name = modelMention.exec(text)?.[0];
   const model = models.find(m=>m.name === name);
   if (row.model && model && hardwareFor(row.model) && hardwareFor(row.model) !== hardwareFor(model.sku)) return null;
   if (!model || /outdoor/.test(model.name) !== (row.role==='outdoorAP') ||
       (row.role==='ap' && /\boutdoor\b/.test(line)) || (row.role==='outdoorAP' && /\bindoor\b/.test(line))) return null;
-  const before = text.slice(0,pos).trim();
+  const index = speech.indexOf(quote);
+  const next = speech[index+1];
   const after = text.slice(pos+model.name.length).replace(/[.!]+$/, '').trim();
-  const site = after.replace(/^(?:access points?|aps?)\b/, '').trim();
-  const command = /^(?:please )?(?:(we need|we want|install|put|supply|use|add|order|include|get|mount) )?(\d+|an?) (?:new )?(?:ceiling |outdoor |indoor )?(?:ubiquiti )?(?:unifi )?$/.exec(before+' ');
-  if (!command) return null;
-  const count = Number(command[2]) || 1;
+  const place = after.replace(/^(?:access points?|aps?)\b/, '').trim();
+  // A named order may give the count and place in the very next sentence.
+  // Neither an accessory nor an intervening turn can lend its quantity.
+  const placement = select && !place && next && /^(\d+)(?: of (?:those|these|them))? ((?:in|at|on|for) .+?)[.!]?$/.exec(words(next));
+  if (placement && (!refs.includes(next) || !adjacentTurns(raw, quote, next) || orderVeto(next) ||
+      !verifiedLocation(row.room, next) || /\b(?:and|but)\b/.test(line))) return null;
+  if (!command && !placement && !(select && place)) return null;
+  const count = Number(placement ? placement[1] : command?.[2]) || 1;
+  const site = placement ? placement[2] : place;
   const each = /^(?:at|on|in|for) each (?:1|spot|drop|position|location|site|outlet)$/.test(site);
   const here = /^(?:in |at )?here$/.test(site);
   const explicit = /^(?:in|at|on|for) (?:the )?(.+)$/.exec(site);
+  if (select && !placement && (here || each || !verifiedLocation(row.room, site))) return null;
   if (site && !each && !here && explicit?.[1] !== words(row.room)) return null;
-  const index = speech.indexOf(quote);
   const prior = speech[index-1];
-  if (!command[1] && (!here || !prior || !refs.includes(prior) ||
+  if (command && !command[1] && (!here || !prior || !refs.includes(prior) ||
       !verifiedLocation(row.room,prior) || !adjacentTurns(raw,prior,quote) ||
       !/^(?:this is|we.re (?:here )?in|here.s|in) /.test(words(prior)))) return null;
   if (each) {
@@ -51,12 +77,18 @@ export function namedRadioOrder(row:Requirement, speech:string[], raw:string) {
         !adjacentTurns(raw,prior,quote) ||
         !new RegExp('^'+row.quantity+'(?:[,!.]| (?:spots?|locations?|positions?|drops?)\\b|$)').test(words(prior))) return null;
   } else if (count !== row.quantity) return null;
-  const at = raw.indexOf(quote);
-  if (at < 0 || at !== raw.lastIndexOf(quote)) return null;
-  const tail = raw.slice(at+quote.length);
+  const end = placement ? next : quote;
+  const at = raw.indexOf(end);
+  if (at < 0 || at !== raw.lastIndexOf(end)) return null;
+  const tail = raw.slice(at+end.length);
   const later = tail.trim().split(/\r?\n|(?<=[.!?])\s+/);
   if (immediateVeto(later[0]) || ['point','ap'].some(noun=>withdrawnLater(tail, noun, row.room)) ||
-      later.some(s=>modelMention.test(words(s)) && orderVeto(s))) return null;
+      later.some(s => {
+        const text = radioSelection(words(s));
+        if (!orderVeto(text) || (!modelMention.test(text) && !/\b(?:the|those|these) (?:access points?|aps?)\b/.test(text))) return false;
+        const location = /\b(?:in|at) the ([a-z ]+)[.!]?$/.exec(text)?.[1];
+        return !location || verifiedLocation(row.room, location) || /\b(?:all|both|every|instead)\b/.test(text);
+      })) return null;
   return {quote,sku:model.sku};
 }
 

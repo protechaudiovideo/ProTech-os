@@ -16,13 +16,16 @@ import {
   purchaseClause,
   speakerPlacementOrder,
   spokenMeasures,
+  orderReply,
   withdrawnPurchase,
   separateAccessoryRequest,
 } from './installation-ownership';
 import { zoneOrder } from './installation-zone-order';
 import { namesProTurret } from './design-camera-family';
 import { addInstallationLinks, linkSkus } from './installation-links';
-import { compatibleLookup, fulfillsRequest, lookupLocation, purchaseLookup, quotedToOrder, requestKey } from './estimate-requests';
+import { normalizePart } from '@shared/proposals/catalogIdentity';
+import { searchEstimateCatalog } from './estimate-search';
+import { compatibleLookup, fulfillsRequest, lookupLocation, orderedTitle, titleCount, purchaseLookup, quotedToOrder, requestKey } from './estimate-requests';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
 // This function cannot create a customer, save a quote, contact a vendor or place an order.
 import { z } from 'zod';
@@ -46,7 +49,7 @@ import type { FetchLike } from './transcribe';
 
 export const ESTIMATE_MODEL = 'gpt-6.3-astra';
 
-export type EstimateEvidence = { lineKey: string; quote: string; rounding?: PackRounding };
+export type EstimateEvidence = { lineKey: string; quote: string; rounding?: PackRounding; lookup?: string };
 export interface EstimatePass {
   plan: DraftPlan;
   evidence: EstimateEvidence[];
@@ -382,6 +385,11 @@ const readOutput = output.extend({
   prewire: prewireRoutes.optional(),
   options: optionsList.optional(),
 });
+// Only a validated focused match may carry a lookup key. Neither input
+// schema accepts it from the provider or a rehearsal.
+type VerifiedReading = Omit<z.infer<typeof readOutput>, 'items'> & {
+  items: (z.infer<typeof line> & { lookup?: string })[];
+};
 type Candidate = Omit<Awaited<ReturnType<typeof shortlist>>[number], 'unit'> & { unit?: string };
 type Feedback = {
   specialtyOnly?: boolean;
@@ -475,6 +483,28 @@ function linkedOrder(evidence: string, sentence: string, room: string) {
     .filter(term => !/^(?:cat|inch|ft|hdmi|port|speaker|version|model|size)[ -]?\d/i.test(term)).map(compact);
   const first = models(evidence), next = models(sentence);
   return first.length === 1 && next.length === 1 && first[0] === next[0];
+}
+
+// A second lookup can say "here" in the same uninterrupted order as an
+// already verified neighbor. A stray mention elsewhere is insufficient.
+function continuesRoom(
+  room: string, index: number, previous: EstimatePass, sentences: string[], raw: string,
+) {
+  const here = sentences[index];
+  if (!/\b(?:here|this room)\b/i.test(here) || !lookupLocation(room, sentences.slice(0, index).join('\n'))) return false;
+  const rooms = new Map(previous.plan.lines.filter(p => !p.clientSupplied).map(p => [p.key, p.room]));
+  for (let n = index - 1; n >= Math.max(0, index - 4); n--) {
+    const span = sentences.slice(n, index + 1).join(' ');
+    const continuation = sentences.slice(n + 1, index + 1).join(' ');
+    if (/\b(?:here (?:in|is|at|by|inside|outside|across|for|we)|(?:over|out|through|across|down|up) here|now (?:we|in)|(?:into|to|through|in) (?:the|our|my|an?))\b/i.test(continuation)) return false;
+    if (!raw.includes(span) || raw.indexOf(span) !== raw.lastIndexOf(span) ||
+        /[?\n]|\b(?:next room|moving|elsewhere|walk|upstairs|downstairs|another room|other room|instead)\b/i.test(span) ||
+        /(?:^|[.!]\s+)[\w '-]{1,32}:/.test(continuation) ||
+        previous.plan.rooms.some(other => compact(other) !== compact(room) && lookupLocation(other, span))) return false;
+    const places = previous.evidence.filter(e => e.quote === sentences[n]).map(e => rooms.get(e.lineKey));
+    if (places.length) return places.every(p => p && compact(p) === compact(room));
+  }
+  return false;
 }
 
 function specialtyInput(transcript: string[], previous: EstimatePass, feedback: Feedback) {
@@ -597,7 +627,7 @@ function unpricedRecap(draft: z.infer<typeof readOutput>, transcript: string[], 
 
 const recapItems = z.strictObject({items:z.array(line).max(20)});
 async function generate(opts: EstimateOptions, transcript: string[], products: Candidate[], feedback?: Feedback,
-  previous?: EstimatePass, recap?: ReturnType<typeof unpricedRecap>) {
+  previous?: EstimatePass, recap?: ReturnType<typeof unpricedRecap>): Promise<VerifiedReading> {
   const focus = feedback?.specialtyOnly && previous && opts.standards
     ? specialtyInput(transcript, previous, feedback) : undefined;
   // Constrain the model to the offered catalog IDs. Re-read the full
@@ -624,7 +654,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     ...(model !== p.name && (model !== p.sku || catalogUpc(p.sku)) ? { model:catalogLabel(model) } : {}),
     ...(preferredFor.length ? { preferredFor } : {}),
   }));
-  const keep = (items: z.infer<typeof line>[]): z.infer<typeof readOutput> => ({
+  const keep = (items: VerifiedReading['items']): VerifiedReading => ({
     title: previous!.plan.title, scope: previous!.plan.scope, summary: previous!.plan.summary,
     assumptions: [], questions: previous!.plan.openQuestions, items,
   });
@@ -650,11 +680,20 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
       const target = focus.requests[request - 1];
       const product = products.find(p => p.id === item.productId);
       if (!target || !product || items.filter(x => x.request === request).length !== 1 ||
-          (target.quantity && target.quantity !== item.quantity) ||
           (target.room && compact(target.room) !== compact(item.room)) ||
           !item.citations.every(c => allowed.has(c)) ||
           !target.cites.some(n => item.citations.includes('[' + n + ']') &&
             compatibleLookup({ query: target.query, evidence: transcript[n - 1] }, product))) return [];
+      // A lookup can count physical devices and the verified catalog
+      // selection can count boxed pairs. Both counts require the same proof.
+      if (target.quantity && target.quantity !== item.quantity) {
+        const cited = citedSpeech(item.citations, transcript, true);
+        if (!product.unit || !cited || !target.room) return [];
+        const byQuote = new Map(cited.sources.map(s => [s, new Set([item.room])]));
+        const pack = packagedQuantity({ ...product, unit: product.unit }, item.quantity, cited.sources,
+          { room: item.room, byQuote, transcript, raw: opts.transcript });
+        if (!pack || pack.sales !== item.quantity || pack.physical !== target.quantity) return [];
+      }
       // A room elsewhere in the walkthrough cannot confirm this destination.
       const located = item.citations.some(c => {
         const n = Number(c.slice(1, -1)), s = transcript[n-1];
@@ -662,8 +701,9 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
           (n >= i-4 && n <= i+5) ||
           (linkedOrder(transcript[i-1],s,item.room) && compatibleLookup({query:target.query, evidence:s},product)));
       });
-      if (!located) return [];
-      return [item];
+      if (!located && !(previous && target.room && target.cites.length === 1 &&
+          continuesRoom(item.room, target.cites[0]-1, previous, transcript, opts.transcript))) return [];
+      return [{ ...item, lookup: requestKey(target) }];
     }));
   }
   const changes = opts.standards ? speakerChanges(opts.transcript, transcript, recap?.input.sentences ?? focus?.sentences) : undefined;
@@ -830,8 +870,8 @@ function orderText(s: string) {
   if (request !== s && !rejected.test(request) && !/\?|\b(?:maybe|might|if|unless|optional)\b/i.test(request) &&
       /^(?:[\w '-]{1,32}: *)?(?:please )?(?:order|get|add|provide|supply|purchase|include|use|install) /i.test(request))
     return request;
-  const order = /^(?:the|these|those|this|that) [\w -]{1,36} (?:do not|don['’]?t) (?:dim|fit|work|connect|charge|start)(?: anymore)?,? so ((?:please )?(?:order|get|add|provide|supply|purchase|include) .+)$/i.exec(s)?.[1];
-  return order && !rejected.test(order) && !s.includes('?') ? order : '';
+  const order = /^(?:[\w '-]{1,32}: *)?(?:the|these|those|this|that) [\w -]{1,36} (?:do not|don['’]?t|won['’]?t) [a-z]+(?: anymore| once [\w -]{1,60})?,? so ((?:please )?(?:order|get|add|provide|supply|purchase|include|put|install) .+)$/i.exec(s)?.[1];
+  return order && sourcingEvidence(order) && !/\?|\b(?:if|unless|or|except|own|my|our)\b/i.test(order) ? order : '';
 }
 
 function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string) {
@@ -861,7 +901,9 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   const named = [product.sku, product.model, product.manufacturer].some(
     (v) => compact(v).length >= 3 && compact(text).includes(compact(v)),
   );
-  const matches = named || sameFamily || [...words].some((w) => w.length > 3 && label.includes(w.replace(/s$/, '')));
+  // A category fragment (such as “equip” in “Equipment”) cannot identify a product.
+  const productWords = [product.name, product.sku, product.model].join(' ').toLowerCase();
+  const matches = named || sameFamily || [...words].some((w) => w.length > 3 && productWords.includes(w.replace(/s$/, '')));
   // Accessories may cite their parent device. For a direct request require an actual
   // product anchor, so a line cannot be justified just by citing an unrelated room.
   {
@@ -874,7 +916,6 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
       (black ? /\bwhite\b/.test(turretText) : /\bblack\b/.test(turretText));
     if (unrequestedHaloTouch || wrongTurretFinish) return null;
   }
-  if (!matches && (specialtyOnly || item.basis === 'requested' || !item.reason)) return null;
   // A citation can be shorter than its sentence. Do not strip a pack
   // size or total by citing just the product name.
   const full = sentences.map(orderText).filter(s => !restricted.test(s) && verified.some(q => s.includes(q)));
@@ -885,14 +926,36 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     const listed = driveCapacities(label);
     if (sizes.length && (sizes.length !== 1 || listed.length !== 1 || sizes[0] !== listed[0])) return null;
   }
+  // Apply one explicit count revision only to a single named order in
+  // the same speech turn, in individual sales units. Never change a pack,
+  // another destination, an inventory item or a combined order by inference.
+  let revision: { quantity:number; quote:string } | undefined;
+  if (transcript && raw && item.basis === 'requested') for (const s of full) {
+    const index = transcript.indexOf(s);
+    if (index < 0) continue;
+    const next = transcript[index+1];
+    const n = orderReply(next);
+    if (typeof n !== 'number') continue;
+    const first = titleCount({ query:product.name, evidence:s, room:item.room });
+    const quote = s + ' ' + next;
+    if (revision || !first || !n || n > 100 || !raw.includes(quote) ||
+        index !== transcript.lastIndexOf(s) || !sourcingEvidence(s) || restricted.test(next) ||
+        /^(?:\[[\d:.]+\]\s*)?[\w .'-]{1,32}:/.test(next) ||
+        (first !== item.quantity && n !== item.quantity) || full.some(q => q !== s && q !== next) ||
+        !/^(ea|each)$/i.test(product.unit) || packageSize(product) !== undefined ||
+        /\b(?:pack|case|pair|set|bundle|kit|carton|box)\b/i.test(product.name) ||
+        orderReply(transcript[index+2]) !== undefined || /^(?:installer|protech|consultant|tech(?:nician)?):/i.test(s)) return null;
+    revision = {quantity:n,quote};
+  }
   const pack = packagedQuantity(product, item.quantity, full.length ? full : verified,
     byQuote && { room: item.room, byQuote, transcript, raw });
   if (pack === null) return 'package quantity' as const;
   const amounts: string[] = withoutDimensions(text).match(/(?<![\w.-])\d+\b(?![-.]\d)/g) ?? [];
   const supply = linkedSupply(product, item, full, byQuote, transcript, raw);
   if (supply === null || (supply && (!verified.includes(supply) || verified.length !== item.citations.length))) return null;
-  if (!supply && !pack && item.basis !== 'dependency' && conflictsWithCount(product, item, full, raw)) return null;
-  const count = !!supply || pack !== undefined || amounts.includes(String(item.quantity)) ||
+  if (!supply && !matches && (specialtyOnly || item.basis === 'requested' || !item.reason)) return null;
+  if (!supply && !pack && !revision && item.basis !== 'dependency' && conflictsWithCount(product, item, full, raw)) return null;
+  const count = !!revision || !!supply || pack !== undefined || amounts.includes(String(item.quantity)) ||
     (item.quantity === 2 && /\bone\b[^.!?]{0,70}\band (?:then )?(?:the )?(?:other|another|one)\b/i.test(text));
   // A single unit can follow from a named installation. Inferred quantities have to be
   // explained and surfaced separately. A model cannot present them as an explicit request.
@@ -903,6 +966,8 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   // was spoken first. Preserve the verbatim quote for the internal record.
   const switchOrder = /\bswitch\b/.test(label) && verified.find(s =>
     /\b(?:add|supply|install|include|want to do)\b/i.test(s) && /\b(?:5|five)[ -]port (?:poe )?switch\b/i.test(s));
+  // Prefer a complete, independently verified order over a later reference to another unit.
+  const direct = full.find(s => verified.includes(s) && !sentences.includes(s) && s.toLowerCase().includes(product.name.toLowerCase()));
   const decision = verified.find(s => /\b(?:new|additional|another|buy|supply|purchase|bring you one)\b/i.test(s) &&
     !/\?$/.test(s) && (/\b(?:ones?|units?|each|another|additional)\b/i.test(s) ||
       families.some(([pattern]) => pattern.test(s.toLowerCase()) && pattern.test(label))));
@@ -925,8 +990,8 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   const subject = verified.find(s => families.some(([pattern, terms]) =>
     pattern.test(s.toLowerCase()) && (pattern.test(label) || terms.some(t => label.includes(t)))));
   return {
-    quote: pack?.quote || supply || device || sidePair || switchOrder || decision || productQuote || subject || verified[0],
-    confirmedOffer: pack?.confirmedOffer, rounding: pack?.rounding, quantity: pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
+    revised: !!revision, quote: revision?.quote || pack?.quote || supply || device || sidePair || switchOrder || direct || decision || productQuote || subject || verified[0],
+    confirmedOffer: pack?.confirmedOffer, rounding: pack?.rounding, quantity: revision?.quantity ?? pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: (!supply && !matches) || verified.length !== item.citations.length,
   };
 }
 
@@ -1012,6 +1077,7 @@ function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searc
           item.quantity = quantity;
       }
     }
+    if (index !== undefined && orderedTitle(item) && typeof orderReply(transcript[index+1]) === 'string') continue;
     const key = requestKey(item);
     if (!unique.has(key)) unique.set(key, item);
   }
@@ -1085,7 +1151,7 @@ export async function verifySpecialtyMatches(
 
 async function verifyEstimate(
   opts: EstimateOptions, products: Candidate[], transcript: string[],
-  draft: z.infer<typeof readOutput>, correction?: Correction,
+  draft: VerifiedReading, correction?: Correction,
 ): Promise<EstimatePass> {
   const prior = correction?.previous;
   const limits = roomLimits(opts.transcript);
@@ -1098,6 +1164,28 @@ async function verifyEstimate(
   // Only the model's original lookups may request a catalog correction.
   // Design can independently add technical holds to the same plan.
   const lookups = pendingProducts.filter(item => !quotedToOrder(item));
+  // The reader can file a fully specified order as a search. Resolve the
+  // title first, then use exactly the same validation as a direct order.
+  // Standard assemblies still own their components on a designed system.
+  const named = !correction && opts.standards ? lookups.filter(r => orderedTitle(r) &&
+    transcript.indexOf(r.evidence!) === transcript.lastIndexOf(r.evidence!)) : [];
+  if (named.length) {
+    const stock = await searchEstimateCatalog(opts.db, named.map(r => r.query), opts.rulesText, new Set());
+    for (const r of named) {
+      const [p, other] = stock.filter(p => normalizePart(p.name) === normalizePart(r.query));
+      if (!p || other || !r.room || !r.quantity || !r.evidence || !sourcingEvidence(r.evidence)) continue;
+      const index = transcript.indexOf(r.evidence);
+      if (index < 0 || lookups.some(other => other !== r && normalizePart(other.query) === normalizePart(r.query) &&
+          normalizePart(other.room) === normalizePart(r.room))) continue;
+      Object.assign(r, { productId:p.id, manufacturer:p.manufacturer, sku:p.sku, status:'needs_review' });
+      if (draft.items.length >= 100 || (draft.requirements?.length && isStandardEstimatePart(p.sku)) ||
+          draft.items.some(i => i.productId === p.id && compact(i.room) === compact(r.room!)) ||
+          draft.clientInstallations?.some(i => i.productId === p.id && compact(i.room) === compact(r.room!))) continue;
+      if (!products.some(candidate => candidate.id === p.id)) products = [...products, p];
+      draft.items.push({ productId:p.id, room:r.room, quantity:r.quantity, basis:'requested',
+        system:p.category.split(/\s+>\s+/, 1)[0].trim() || 'Equipment', citations:['[' + (index+1) + ']'], reason:'' });
+    }
+  }
   const proposed = new Map(products.map(({ preferredFor: _, unit: _unit, ...p }) => [p.id, p]));
   const units = new Map(products.map(p => [p.id, p.unit]));
   const unchanged = (p: Parameters<typeof identity>[0]) =>
@@ -1324,6 +1412,12 @@ async function verifyEstimate(
       continue;
     }
     const position = record('verified');
+    if (proof.revised) {
+      for (const lookup of lookups) {
+        if (lookup.productId === p.id && lookup.room === i.room && lookup.evidence &&
+            proof.quote.startsWith(lookup.evidence + ' ')) lookup.quantity = i.quantity;
+      }
+    }
     const room = plan.rooms.find((room) => compact(room) === compact(i.room)) || i.room;
     if (!plan.rooms.includes(room)) plan.rooms.push(room);
     let index = plan.lines.length + 1;
@@ -1350,6 +1444,7 @@ async function verifyEstimate(
       imageUrl: p.image,
     });
     evidence.push({ lineKey: key, quote: speakerOrder?.quote ?? proof.quote,
+      ...(original.lookup && original.quantity === i.quantity && original.productId === p.id && { lookup: original.lookup }),
       ...(proof.rounding && { rounding: proof.rounding }) });
     if (position && proof.rounding) roundedRows.set(key, position - 1);
     if (proof.partial || (!proof.counted && i.quantity > 1)) {

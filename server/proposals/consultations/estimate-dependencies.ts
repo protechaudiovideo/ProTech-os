@@ -1,3 +1,5 @@
+import { networkHandoff } from './prewire-handoff';
+import { recordedProof } from './prewire-schedule';
 import { hardwareFor } from '@shared/network-hardware';
 import { sql } from 'drizzle-orm';
 import type { EstimateReport } from '@shared/estimating';
@@ -612,8 +614,13 @@ export function checkDependencies(
           s,
         ) && /\b(?:cat ?[56]a?|ethernet|cabl\w*|wires?|wiring|drops?|lines?|runs?)\b/.test(s),
     );
+  const handoff = endpoints && routes.some(r => r.endpoint === 'camera' || r.endpoint === 'ap') && routes.every(r =>
+    ['reuse', 'others'].includes(r.status) && r.evidence && transcript.includes(r.evidence) &&
+    !r.provisional && !r.cuts && !r.transition && r.access !== 'blocked') &&
+    !/\b(?:terminat\w*|finish both ends|punch down|re-?pull\w*|repair|replace (?:the |those )?cables?)\b/i.test(transcript)
+    ? networkHandoff(recordedProof(transcript).safe) : undefined;
   if (
-    endpoints && !reused &&
+    endpoints && !reused && handoff?.status !== 'reuse' && handoff?.status !== 'others' &&
     !has(wire, /\b(?:keystone|jack|patch|connector|adapter|coupler|tester|plug)\b/) &&
     intent(wire) >= 0 &&
     intent(/\b(?:pre ?wir\w*|cabl\w*|wir(?:ing|es?)|drops?|runs?)\b/) > 0

@@ -192,7 +192,11 @@ export function packagedQuantity(
   }
 
   const recapOf = (s: string) =>
-    /^(?:that(?:'s| is| makes|'ll be| will be)|which (?:is|makes)|so) (\d+|a) (pairs?|packs?)\b(?: (?:in )?total)?/.exec(s);
+    /^(?:that(?:'s|'ll be| will be)|(?:this|that|which) (?:is|makes|leaves|gives)(?: us| you)?|so) (\d+|a) (\w+)\b(?: (?:in )?total)?/.exec(s);
+  const packageRecap = (s: string) => {
+    const recap = recapOf(s);
+    return recap && /^(?:pairs?|packs?|cartons?|box(?:es)?)$/.test(recap[2]) ? recap : null;
+  };
 
   // A second sentence can supply the number of complete packages when
   // its immediate predecessor names the exact product and how it is sold.
@@ -226,7 +230,7 @@ export function packagedQuantity(
     const sales = Number(order[1]) || 1, physical = sales * size;
     // The reader may cite an earlier physical count as well as a sales
     // recap. Neither is an additional order.
-    if (quotes.some(q => q !== source && q !== quote && !(q === speech[i + 1] && recapOf(wordsOf(q))) &&
+    if (quotes.some(q => q !== source && q !== quote && !(q === speech[i + 1] && packageRecap(wordsOf(q))) &&
         (withoutDimensions(q).match(/\b\d+\b/g) ?? []).some(n => Number(n) !== physical))) return null;
     return { sales, physical, quote };
   }
@@ -234,7 +238,7 @@ export function packagedQuantity(
   // Never create an order from a recap. Use it to reject inconsistent
   // quantities and check withdrawals, including filtered speech.
   function consistent(quote: string, sales: number) {
-    const raw = scope?.raw ?? scope?.transcript?.join('\n') ?? '';
+    const raw = scope?.raw ?? scope?.transcript?.join('\n') ?? quote;
     const colors = /\b(?:black|white|oak|walnut|silver|gr[ae]y)\b/g;
     const finish = normalize(stock.name + ' ' + stock.model).match(colors);
     if (finish && wordsOf(quote).match(colors)?.some(color => !finish.includes(color))) return false;
@@ -242,11 +246,11 @@ export function packagedQuantity(
     if (i < 0 || i !== raw.lastIndexOf(quote)) return false;
     if (withdrawnLater(raw.slice(i + quote.length), head, scope?.room ?? '')) return false;
     const [next, after] = raw.slice(i + quote.length).trim().split(/\r?\n\s*|(?<=[.!?])\s+/, 2).map(wordsOf);
-    const recap = recapOf(next);
+    const recap = packageRecap(next);
     if (recap && (recap[0] !== next || (recap[1] === 'a' ? 1 : Number(recap[1])) !== sales ||
         (recap[2].startsWith('pair') && size !== 2))) return false;
     const follow = (recap ? after : next) ?? '';
-    const same = /\b(?:pairs?|packs?)\b/.test(follow) || normalize(follow).split(' ').some(article);
+    const same = /\b(?:pairs?|packs?|cartons?|boxes)\b/.test(follow) || normalize(follow).split(' ').some(article);
     return !immediateVeto(follow) && !(same && (orderVeto(follow) || /\b(?:another|additional|more)\b/.test(follow)));
   }
 
@@ -297,7 +301,7 @@ export function packagedQuantity(
       .replace(/\banother (?=pairs?\b|packs?\b)/g, 'a ')
       .replace(/\b(\d+) more\b/g, '$1')
       .replace(/\b(\d+|an?)\s+(\d+)[ -]packs?\b/g, '$1 $2pack')
-      .replace(/\bbox(es)? of (\d+)\b/g, '$2pack')
+      .replace(/\b(?:box(?:es)?|cartons?) of (\d+)\b/g, '$1pack')
       .replace(/\b(packs?) of (\d+)\b/g, '$2$1')
       .replace(/\b(\d+)-(packs?)\b/g, '$1$2')
       .replace(/\b([2-9]|\d{2,}) pack\b/g, '$1pack')
@@ -348,6 +352,18 @@ export function packagedQuantity(
   const decision = scope && size === 2 && /^(?:loud)?speakers?$/.test(head)
     ? confirmedDistribution(stock, quotes, scope, head) : undefined;
   if (decision === null) return null;
+  // A room tally describes the whole system. Only a separately named
+  // product with its own physical count can stand apart from that tally.
+  // Use the model words shared by the catalog title and model field.
+  const series = normalize(stock.model.split(/[|([]/)[0]).split(' ');
+  const catalogName = ' ' + normalize(stock.name.split(/[([]/)[0]) + ' ';
+  while (series.length && !catalogName.includes(' ' + series.join(' ') + ' ')) series.pop();
+  const model = series.join(' ');
+  const names = models.map(normalize);
+  if ((series.length > 1 || /\d/.test(model)) && /[a-z]/.test(model)) names.push(model);
+  const named = names.length ? new RegExp('(?:^| )(?:' + names.join('|') + ')s?(?: ' + head + ')?$') : undefined;
+  let tally: { count: number; source: string } | undefined;
+  let recapSales: number | undefined;
   let accepted: Count | undefined;
   const allocations = new Map<string, Count>();
   const required = new Set<string>();
@@ -362,6 +378,28 @@ export function packagedQuantity(
     }
     const locations = scope?.byQuote.get(quote);
     const rooms = locations && locations.size > 1 ? [...new Set([...locations].map(roomName))] : [];
+    if (!decision && !rooms.length && size === 2 && named) {
+      const text = wordsOf(quote);
+      const recap = recapOf(text);
+      // A bare total may correct the model count. Only a separate,
+      // qualified group count is context for the named purchase.
+      if (recap && article(recap[2]) && !text.startsWith('so ') &&
+          /^ (?:at|on|in|across|throughout) [a-z-]+(?: [a-z-]+){0,2}$/.test(text.slice(recap[0].length))) {
+        const source = quotes.find(q => named.test(normalize(wordsOf(q).split(',')[0])) && !orderVeto(q));
+        if (tally || !source || orderVeto(text) || /\b(?:and|plus|more|another)\b/.test(text)) return null;
+        tally = { count: Number(recap[1]) || 1, source };
+        continue;
+      }
+      // One at either end (or on each side) gives a physical count,
+      // even if the sentence names just the model, without its noun.
+      const split = /^([^,;]+),\s*1 (?:on|at|for) (?:either|each) (?:side|end)(?: of (?:the )?[a-z-]+)?$/.exec(text);
+      if (split && named.test(normalize(split[1]))) {
+        const subject = split[1].split(/\b(?:order|want|need|add|include|get|install|buy|supply|provide) /);
+        if (subject.length !== 2 || orderVeto(text) || /\b(?:\d+|for|with|and|of|in|on|at)\b/.test(withoutDimensions(subject[1])) ||
+            !consistent(quote, 1)) return null;
+        spoken = '2 ' + head;
+      }
+    }
     // A new pack and a final physical count can revise an earlier
     // order. Verify the arithmetic and destination before superseding it.
     if (accepted && !rooms.length && /\b(?:another|a second|1 more) (?:pack|pair)\b/.test(spoken)) {
@@ -395,7 +433,17 @@ export function packagedQuantity(
       !/\b(?:i|we)(?:'ll| will| can)\b/.test(direct)
       ? direct : spoken;
     if (rooms.length && uncertain.test(order)) return null;
-    for (const clause of standalone ? [] : order.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
+    const clauses = standalone ? [] : order.split(/[,;]|\b(?:and|but|then|plus)\b/i);
+    // A total and a package breakdown must agree exactly. Never merge
+    // two orders, a rounded count or allocations for different rooms.
+    const sized = /\b\d+ (?:packs?|box(?:es)?|cartons?) of \d+\b/.test(order);
+    const breakdown = sized && !rooms.length && clauses.length === 2 && /[,;]\s*\d+ /.test(order) &&
+      clauses.some(c => /\btotal[.! ]*$/.test(c));
+    // “Order a pack ... to keep the leads organized” describes the
+    // purpose. Standalone retention or a condition still blocks a sale.
+    const commitment = /\b(?:order|buy|get|provide|supply|add|include) \d+ (?:packs?|box(?:es)?|cartons?) of \d+\b/.test(order);
+    if (sized && orderVeto(commitment ? order.replace(/\bto keep (?=(?:the|our|those|these) )/, '') : order)) return null;
+    for (const clause of clauses) {
       // A named destination must match in full, including when one room
       // name is part of another. Keep room-first phrasing as a fallback.
       const text = normalize(orderPart(clause));
@@ -406,7 +454,7 @@ export function packagedQuantity(
           /^(?:another|an?|\d+)(?: more)?(?: (?:pairs?|packs?))? (?:for|in|on|at) (?!each\b|every\b|all\b)/.test(text)) return null;
       const follow = packOrder && targets.length ? clause.replace(/^\s*another (?=(?:for|in) )/, 'a pack ') : clause;
       const result = countFor(follow, quote, total || local.size ? targets[0] : undefined);
-      if (result === undefined) continue;
+      if (result === undefined && !breakdown) continue;
       if (!result || targets.length > 1) return null;
       // Even a model with just one line cannot borrow another room's count.
       if (destination && locations?.size && !targets.length && destination !== place &&
@@ -416,12 +464,19 @@ export function packagedQuantity(
         if (local.has(targets[0])) return null;
         local.set(targets[0], result);
       } else {
-        if (total) return null;
+        if (total && (!breakdown || total.physical !== result.physical)) return null;
         total = result;
         placed = /\b(?:for|in|on|at)\b/.test(clause);
       }
     }
-    const stated = /\b(\d+) (?:boxes|packs?|pairs?) (?:in )?total\b/.exec(spoken);
+    const recapUnits = !rooms.length && !total && /\b(\d+) (cartons?|box(?:es)?|packs?|pairs?)[.! ]*$/.exec(spoken);
+    if (recapUnits) {
+      if (orderVeto(spoken) || /\b(?:add|extra|more|another)\b/.test(spoken) || (size !== 2 && recapUnits[2].startsWith('pair')) ||
+          (recapSales !== undefined && recapSales !== Number(recapUnits[1]))) return null;
+      recapSales = Number(recapUnits[1]);
+    }
+    if (sized && total && !consistent(quote, total.sales)) return null;
+    const stated = /\b(\d+) (?:cartons?|box(?:es)?|packs?|pairs?) (?:in )?total\b/.exec(spoken);
     if (total && stated && Number(stated[1]) !== total.sales) return null;
     const recap = /[,;]\s*(?:that(?:'s| is)|which (?:is|makes)|so) (\d+) (packs?|pairs?)(?: (?:in )?total)?[.! ]*$/.exec(spoken);
     if (recap && (!total || Number(recap[1]) !== total.sales || (recap[2].startsWith('pair') && size !== 2))) return null;
@@ -443,6 +498,12 @@ export function packagedQuantity(
     if (result && accepted && accepted.physical !== result.physical) return null;
     accepted = result ?? accepted;
   }
+  if (tally) {
+    const raw = scope?.raw ?? scope?.transcript?.join('\n') ?? '';
+    if (!accepted || tally.count < accepted.physical || !consistent(accepted.quote, accepted.sales) ||
+        (accepted.quote !== tally.source && !adjacentTurns(raw, tally.source, accepted.quote))) return null;
+  }
+  if (recapSales !== undefined && recapSales !== accepted?.sales) return null;
   if ([...required].some(room => !allocations.has(room))) return null;
   // An unrelated number in a citation cannot verify a multi-pack sale.
   if (!accepted && (quantity > 1 || unresolved || (scope && quotes.every(q => (scope.byQuote.get(q)?.size ?? 0) > 1)))) return null;

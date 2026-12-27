@@ -1,8 +1,10 @@
 // Reserve catalog space for the application, including spoken numbers and
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
-import { spokenMeasures, displayTierComment, separatePackageOrder } from './installation-ownership';
-import { immediateVeto, orderVeto, withdrawnLater } from './order-veto';
+import { spokenMeasures, displayTierComment, separatePackageOrder, orderReply } from './installation-ownership';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
+import { verifiedLocation } from './room-evidence';
+import { withoutDimensions } from './order-units';
 
 const applications: [RegExp, RegExp][] = [
   [/\b(?:column (?:line array|speaker)|line[ -]?array)s?\b/, /\b(?:column (?:array |line array )?(?:loud)?speaker|line[ -]?array|cbt 70)s?\b/],
@@ -120,7 +122,11 @@ export function conflictsWithCount(
   }
   const names = [...labels].filter(s=>s !== maker && s.length >= 3 && /[a-z]/.test(s)).sort((a,b)=>b.length-a.length);
   if (!names.length) return false;
-  const count = new RegExp('(?:^| )(\\d+|an?) (?:new |additional |black |white )*(?:' + names.join('|') + ')(?:es|s)?(?= |$)');
+  const label = '(?:' + names.join('|') + ')(?:es|s)?(?= |$)';
+  const count = new RegExp('(?:^| )(\\d+|an?) (?:new |additional |black |white )*' + label);
+  // Preserve a descriptor (including a hyphenated adjective) on an
+  // independent order. Do not borrow a quantity across a preposition.
+  const described = new RegExp('^(?:please )?(?:order|put|supply|install|provide|add|include) (\\d+|an?) (?!for |with |of |in |on |to )[a-z]+(?:-[a-z]+)? ' + label);
   const local = fold(item.room).replace(/^the /, '');
   const claims: { amount: number; place?: string; inventory: boolean; source:string }[] = [];
   const title = fold(product.name.split(/[([]/)[0]);
@@ -136,7 +142,7 @@ export function conflictsWithCount(
     const clauses = speech.split(/[,;]|\b(?:and|with)\b/i);
     for (const clause of clauses) {
       const text = fold(clause);
-      const match = count.exec(text);
+      const match = count.exec(text) ?? described.exec(withoutDimensions(clause).trim().replace(/[.!]$/, ''));
       if (!match) continue;
       const prefix = text.slice(0,match.index).trim();
       const another = clauses.some(q=>q !== clause && (' '+fold(q)+' ').includes(' '+local+' ') &&
@@ -182,26 +188,100 @@ export function conflictsWithCount(
   const at = Math.max(...targets.map(q=>raw.lastIndexOf(q.source)));
   const source = targets.find(q=>raw.indexOf(q.source) === at)?.source;
   if (!source || at < 0) return false;
-  const later = raw.slice(at+source.length).trim();
-  const reply = later.split(/\r?\n|(?<=[.!?])\s+/)[0].replace(/^[\w '-]{1,32}:\s*/, '');
-  const correction = /^(?:actually[, ]+)?(?:just|only|cancel|forget|scratch|make|change|never mind|no|stop|wait|hold off|skip|remove|do not|don't)\b/i.test(reply)
+  return revisedOrder(raw.slice(at+source.length).trim(), noun, item.room);
+}
+
+function revisedOrder(later: string, noun: string, room: string) {
+  const turn = later.split(/\r?\n|(?<=[.!?])\s+/)[0];
+  const reply = turn.replace(/^[\w '-]{1,32}:\s*/, '');
+  // Limit pronoun-only corrections to direct replies. "Put it on
+  // the existing shelf" is installation context, not client ownership.
+  if (orderReply(turn) !== undefined || /^(?:it is|it's|those are|both are|they're|they are) (?:mine|ours)[.! ]*$/i.test(reply)) return true;
+  const correction = /^(?:actually[, ]+)?(?:just|only|cancel|forget|scratch|make|change|never mind|no|stop|wait|hold off|skip|remove|unless|do not|don't)\b/i.test(reply)
+    || /^(?:i|we)(?:'|’)ll (?:supply|buy|provide|bring|order|purchase) (?:one|1)(?:[ .!]*| of (?:them|those|these)[ .!]*)$/i.test(reply)
     || /\b(?:will|can|already) (?:supply|buy|provide|bring|have|own)\b/i.test(reply);
-  return (correction && immediateVeto(reply)) || withdrawnLater(later, noun, item.room);
+  return (correction && immediateVeto(reply)) || withdrawnLater(later, noun, room);
+}
+
+const words = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
+
+// A proposed unit at a location can be confirmed across turns. A second
+// placement counts only with a cited answer about the same named product.
+// A shared model reference establishes identity, never the number of rooms.
+function placedOrder(
+  product: { name: string; manufacturer: string; model: string; unit: string },
+  item: { quantity: number; room: string; basis: string }, sources: string[],
+  byQuote: Map<string, Set<string>>, transcript: string[], raw: string,
+) {
+  const title = spokenMeasures(product.name);
+  const maker = spokenMeasures(product.manufacturer);
+  const short = title.startsWith(maker + ' ') ? title.slice(maker.length + 1) : title;
+  const model = product.model.toLowerCase().trim();
+  const code = / ([a-z]+-?\d+[a-z]?)$/.exec(model)?.[1];
+  for (const quote of sources) {
+    const place = /^(?:an?|1)(?: of the)? (.+?) (?:down |up )?(by|at|above|below|over|under|beside|near|in|on|for) (.+)$/.exec(words(quote));
+    if (!place) continue;
+    const start = transcript.indexOf(quote);
+    const rooms = byQuote.get(quote);
+    const each = place[3].startsWith('each ');
+    const shared = each && code === place[1] && rooms && rooms.size > 1;
+    if (!shared && ![title, short].some(name => place[1] === name || place[1] === name+'s')) continue;
+    const reply = sources.find(s => each ? /\bboth\b/.test(words(s)) :
+      /^(?:yes|right|correct|ok(?:ay)?),? (?:plus|and) (?:1(?: more)?|another) (?:at|by|above|below|beside|near|in|on|under|over) /.test(words(s)));
+    if (!reply) continue;
+    if (item.basis !== 'requested' || !/^(?:each|ea)$/i.test(product.unit) || /\b(?:pair|pack|kit|set|bundle)\b/.test(title) ||
+        item.quantity !== (shared ? 1 : 2) || rooms?.size !== (shared ? 2 : 1) || !rooms.has(item.room) ||
+        start < 0 || start !== transcript.lastIndexOf(quote) || orderVeto(quote.replace(/\?$/, ''))) return null;
+
+    const noun = (shared ? model.slice(0, model.lastIndexOf(' ')) : title).split(' ').at(-1)!;
+    if (!/^[a-z]{3,}$/.test(noun)) return null;
+    if (shared) {
+      // The order for both rooms may shorten a catalog model named on
+      // only one line. Require its full name in this product's evidence.
+      if (!adjacentTurns(raw, reply, quote) || orderVeto(quote) || orderVeto(reply) ||
+          !/\b(?:do|equip|order|supply|include|add|buy) both\b/.test(words(reply)) ||
+          ![...rooms].every(room => verifiedLocation(room, sources.join(' '))) ||
+          ![...byQuote].some(([s, locations]) => [...locations].some(room => rooms.has(room)) &&
+            !orderVeto(s) && transcript.indexOf(s) >= 0 && transcript.indexOf(s) < start &&
+            (' '+s.toLowerCase().replace(/[.,!]/g,' ')+' ').includes(' '+model+' '))) return null;
+    } else {
+      if (selfApproval(raw, quote, reply, true)) return null;
+      if (!each) {
+        if (!adjacentTurns(raw, quote, reply) || orderVeto(reply) || !verifiedLocation(item.room, reply) ||
+            (/^(?:in|for)$/.test(place[2]) && !verifiedLocation(item.room, place[3]))) return null;
+      } else {
+        // An installation choice alone is not permission to sell. Require
+        // the buyer to request the named item as well as place both.
+        const gap = raw.slice(raw.indexOf(quote)+quote.length,raw.indexOf(reply)).trim();
+        if (gap && (!/^we can \w+ (?:those|them) [^.!?]+[.!]$/i.test(gap) || orderVeto(gap.replace(/ or /i,' ')))) return null;
+        const answer = words(reply);
+        const purchase = /^(?:please )?(?:buy|order|supply|include|provide|add) both(?: of (?:them|those|these))?(?: please)?$/.test(answer);
+        const placement = /^(?:please )?(?:install|fix|mount|put|place) both (?:of (?:them|those|these) |on |in |at |to )/.test(answer);
+        const separatePurchase = placement && sources.some(s =>
+          transcript.indexOf(s) > transcript.indexOf(reply) && !orderVeto(s) && !selfApproval(raw, quote, s, true) &&
+          /^(?:i|we) (?:want|need) .+ from you\b/.test(words(s)) && words(s).split(' ').includes(noun + 's'));
+        if ((!purchase && !separatePurchase) || orderVeto(answer.replace(/ or (?=\w+(?:'ll| will) )/, ' '))) return null;
+      }
+    }
+    const last = shared ? quote : reply;
+    const tail = raw.slice(raw.indexOf(last) + last.length).trim();
+    return revisedOrder(tail, noun, item.room) ? null : quote;
+  }
 }
 
 // When several counts share a citation, the order must identify its own
 // quantity. Return the original instruction, never a placement or inventory.
 // Undefined leaves other speech alone. Null holds an unsupported claim.
 export function linkedSupply(
-  product: { name: string; manufacturer: string; unit: string },
+  product: { name: string; manufacturer: string; model: string; unit: string },
   item: { quantity: number; room: string; basis: string }, sources: string[],
   byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string,
 ) {
   const parts = separatePackageOrder(product, sources, item.room);
   if (parts === null) return null;
-  const words = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
   const pairs = sources.filter(s => /\b(?:supply|provide|order|buy|include|add) both(?: of (?:them|these|those))?,? 1 /.test(words(s)));
-  if (!parts && !pairs.length) return;
+  if (!parts && !pairs.length) return byQuote && transcript && raw
+    ? placedOrder(product, item, sources, byQuote, transcript, raw) : undefined;
   const quote = parts?.quote ?? pairs[0];
   const rooms = byQuote?.get(quote);
   if (!raw || !transcript || item.basis !== 'requested' || !/^(?:each|ea)$/i.test(product.unit) ||

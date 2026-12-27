@@ -373,6 +373,17 @@ sold speakers separately in each room. Check for later objections, including
 financial remarks that cannot be used as evidence. Keep a proposed disk
 separate from a capacity specification or an existing drive.
 
+For v55, check whether an ordered catalog title reaches the same
+verified line when it arrives as a search. Compare the approved part,
+destination, units per sale and price. Repeat the test with an extra
+model qualifier, a cancellation and a separate room. A second location
+must have its own evidence. A coverage area or spare recorder bay is
+not an additional device. When another trade supplies the cable runs,
+check the wiring tasks and installation hours separately from the price
+of the devices. Leave uncertain routes and outstanding fit checks open.
+The rehearsal and result tools use the same validations and permissions
+as before. A rehearsal never places an order or changes the catalog.
+
 For v54, verify agreed counts separately from coverage and mounting
 locations. When the only outdoor unit serves a different area, compare
 the physical placement commitment and confirmed indoor and outdoor totals.

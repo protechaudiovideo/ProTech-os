@@ -295,6 +295,22 @@ function sameRoomReference(p: Product, target: string, room: string, transcript:
   return true;
 }
 
+// A short answer can replace the previous instruction without naming the
+// product again. Require the whole reply. A new subject, question or
+// condition cannot authorize a change to an earlier purchase.
+export function orderReply(raw = '') {
+  const seller = /^(?:\[[\d:.]+\]\s*)?(?:installer|technician|consultant|integrator|protech|sales):/i.test(raw.trim());
+  const s = statement(raw).replace(/[.!]+$/, '')
+    .replace(/^(?:(?:on second thought|actually|instead|wait|no|never mind|please|let's)[, ]+)+/, '')
+    .replace(/,? (?:please|instead|after all)$/, '');
+  if (/^(?:never mind|scratch that|(?:drop|omit|skip|cancel|remove|forget) (?:it|them|that|those)|(?:take|leave) (?:it|them|that|those) (?:out|off)(?: (?:of )?(?:the|this|our|my) (?:quote|order|estimate|proposal|list))?)$/.test(s))
+    return 'withdrawn' as const;
+  if (!seller && /^(?:(?:i|we)(?:'ll|'m|'re| will| am| are| can| already)? (?:buy|purchase|order|supply|provide|bring|own|have|buying|purchasing|ordering|supplying|providing) (?:it|that|those|them|both|that one)(?: myself| ourselves| on (?:my|our) own)?|(?:use|keep|install) (?:mine|ours))$/.test(s))
+    return 'owner' as const;
+  const count = /^(?:make (?:it|that)|(?:change|set|reduce|increase) (?:it|that|the quantity|the count) to) (\d{1,3})(?: of (?:them|those|these)| units)?(?: in total| total)?$/.exec(spokenMeasures(s));
+  if (count) return Number(count[1]);
+}
+
 // Later explicit cancellations may follow intervening discussion.
 // Pronouns only refer to adjacent turns. A distant cancellation needs the
 // same device and an explicit location or a uniquely identified model.
@@ -309,7 +325,7 @@ function cancellation(p: Product, sources: string[], room: string, transcript: s
     if (!next || /\?|\b(?:if|might|maybe|could|unless|only if|example)\b/.test(next)) continue;
     const adjacent = j === last + 1 || (display(p) && j === last + 2 && displayTierComment(transcript[last+1]));
     const sentence = next.replace(/^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*/, '');
-    if (adjacent && /^(?:leave (?:it|that|those|them) out|scratch that|never mind)[.! ]*$/.test(sentence)) return j;
+    if (adjacent && typeof orderReply(s) === 'string') return j;
     const off = /^(?:let (?:me|us) [a-z ]{1,32} and )?(?:take|leave|remove|drop) (.+?) (?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)\b(.*)$/.exec(sentence);
     const target = off ? off[1] + off[2] :
       /^(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/.exec(sentence)?.[1];
