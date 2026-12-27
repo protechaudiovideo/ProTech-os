@@ -1,7 +1,8 @@
 import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
 import { roomLimits, verifiedLocation } from './room-evidence';
-import { immediateVeto, orderVeto } from './order-veto';
+import { immediateVeto, orderVeto, withdrawnLater } from './order-veto';
+import { networkReply } from './design-named-network';
 import { unitsForRoom } from './design-standard-orders';
 
 // Distinguish a direction to use a particular product from a description
@@ -192,7 +193,7 @@ export function withdrawnAccessPoint(
   const otherSide = outdoor ? /\bindoor\b|-ap-i\b/ : /\boutdoor\b|-ap-o\b/;
   for (const line of raw.matchAll(/[^\n.!?;]+[.!?;]?/g)) {
     if (line.index! > decision && roomSetAside(line[0], room)) return true;
-    const sentence = spoken(line[0]);
+    const sentence = spoken(line[0]).replace(/\b(indoor|outdoor) (?:version|unit|model)\b/g, '$1 one');
     if (!sentence.includes(side + ' one') && (!series || !sentence.includes(series))) continue;
     if (
       /\?|\b(?:if|maybe|could|might|optional|(?:don't|do not|never) (?:skip|remove|take|drop|omit|cancel))\b/.test(
@@ -431,6 +432,31 @@ export function reconcileRadioFloors(input: Requirement[], sentences: string[], 
   return [...input.filter(r => !orders.includes(r) && !standby.has(r)), ...grouped];
 }
 
+// A single accepted offer may name the family once and place another
+// unit of that series indoors or outdoors. Check both placements, the
+// explicit rating and the common reply. Never infer a second unit.
+function companionRadio(row: Requirement, rows: Requirement[], speech: string[], raw: string,
+    quote: string, series: string, outdoor: boolean) {
+  const designation = instruction(quote);
+  if (row.quantity !== 1 || outdoor !== (row.role === 'outdoorAP') ||
+      !/\bsame\b/.test(designation) || !/\b(?:indoor|outdoor) (?:version|model|unit|ap|access point)\b/.test(designation) ||
+      (outdoor ? /\bindoor\b/ : /\boutdoor\b/).test(designation) ||
+      orderVeto(designation) || /\b(?:bracket|mount|cover|kit)\b/.test(designation)) return;
+  const peers = rows.filter(r => r.state === 'include' && (r.role === 'ap' || r.role === 'outdoorAP') && r.room !== row.room);
+  const source = peers.flatMap(p => p.cites.map(n => speech[n - 1]).filter(s =>
+    s && namedAP.test(s) && verifiedLocation(p.room, s) && /\baraknis\b/i.test(s) &&
+    models(s).some(m => m.series === series) && orderClause(s) && !uncertain.test(s) && !ownerModel.test(spoken(s)))
+    .map(s => networkReply(p, speech, raw, s)));
+  if (source.length !== 1) return;
+  const [exchange] = source;
+  if (!exchange || !/^(?:yes|fine|agreed|perfect|approved|okay|go ahead|do it)[.!]*$/.test(exchange.reply) ||
+      exchange.between.at(-1) !== quote || !row.cites.includes(exchange.index + 1) ||
+      exchange.between.some(s => orderVeto(s) || otherEquipment.test(s) || (s !== quote && models(s).length))) return;
+  const places = exchange.between.filter(s => row.cites.includes(speech.indexOf(s) + 1) && verifiedLocation(row.room, s) &&
+    /\b(?:another|(?:second|other) new) (?:one|unit|ap|access point)\b/i.test(s));
+  return places.length === 1 && !['point','ap','radio'].some(noun => withdrawnLater(exchange.tail, noun, row.room));
+}
+
 // undefined leaves an unnamed AP with the existing platform defaults. Null
 // is an explicit but unresolved selection and must never fall back to stock.
 export function accessPointChoice(
@@ -438,6 +464,7 @@ export function accessPointChoice(
   requirement: Requirement,
   outdoor: boolean,
   positive: (s: string) => boolean,
+  rows: Requirement[], speech: string[], raw: string,
 ) {
   const { room, quantity } = requirement;
   const labels = citations.flatMap(models);
@@ -451,8 +478,9 @@ export function accessPointChoice(
     return null;
   const context = citations.join(' ');
   const recap = outdoor ? undefined : indoorRecap(citations, requirement, series, positive);
+  const companion = labels.length === 1 && companionRadio(requirement, rows, speech, raw, labels[0].sentence, series, outdoor);
   if (
-    !labels.some((l) => l.exact || namedAP.test(l.sentence) || (l.side && /\baraknis\b/i.test(context))) ||
+    (!companion && !labels.some((l) => l.exact || namedAP.test(l.sentence) || (l.side && /\baraknis\b/i.test(context)))) ||
     labels.some(
       (l) =>
         ownerModel.test(spoken(l.sentence)) ||
@@ -468,6 +496,7 @@ export function accessPointChoice(
     (/\bwi[ -]?fi (?:6|six)\b/i.test(context) && series === '530')
   )
     return null;
+  if (companion) return { sku, quote: labels[0].sentence };
   if (recap !== undefined) return recap ? { sku, quote: recap } : null;
   // A later, explicit model and location are stronger proof than the earlier
   // product description. A bare model on an existing unit is not an order.

@@ -67,6 +67,26 @@ export function verifiedLocation(room: string, text: string) {
   });
 }
 
+// A room name can mention an outdoor feature even when the equipment
+// goes inside. Require a statement about that exact space, not a nearby
+// building, and keep the exterior restriction if exposure is mentioned.
+export function indoorLocation(room: string, sentences: string[]) {
+  const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const name = clean(room).replace(/^the /, '');
+  if (!name || !verifiedLocation(name, name)) return false;
+  const match = new RegExp('\\b' + name + '\\b', 'g');
+  let confirmed = false;
+  for (const sentence of sentences) {
+    const text = clean(sentence.replace(/^[\w '-]{1,32}:\s*/, ''));
+    if (!(' ' + text + ' ').includes(' ' + name + ' ')) continue;
+    const context = text.replace(match, 'space');
+    if (/\b(?:outside|outdoors?|exterior|exposed|unconditioned|open air|rain|wet|humidity|not|isn t|never)\b/.test(context)) return false;
+    if (!sentence.includes('?') && /^(?:(?:the|our|this) )?space (?:is|stays|remains) (?:fully |always |entirely )?(?:indoors?|air conditioned|climate controlled)(?: (?:all year|year round))?$/.test(context))
+      confirmed = true;
+  }
+  return confirmed;
+}
+
 // An explicitly rejected arm is not the requested tilt. Only ignore that
 // conflict when both the chosen tilt and a display dimension are supported.
 export function tiltApplication(text: string, citations: string[]) {

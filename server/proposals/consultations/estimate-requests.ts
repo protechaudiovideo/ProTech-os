@@ -1,7 +1,7 @@
 import type { PendingProduct } from '@shared/estimating';
 import type { DraftLine } from '@shared/schema/consultations';
 import type { EstimatePass } from './estimate-ai';
-import { contradictsPurchase, spokenMeasures } from './installation-ownership';
+import { conditionalPurchase, contradictsPurchase, spokenMeasures } from './installation-ownership';
 import { normalizePart } from '@shared/proposals/catalogIdentity';
 
 const fold = (value?: string) => (value || '').toLowerCase().replace(/[^a-z0-9+]/g, '');
@@ -40,31 +40,38 @@ export function lookupLocation(room: string, text: string) {
 
 // A comparison or fit question can justify a lookup. Only a decision supports pricing.
 export function purchaseLookup(item: Pick<PendingProduct, 'evidence'>) {
-  return !!item.evidence && !quotedToOrder(item) &&
-    !/\?|\b(?:either|or|compare|comparing|alternatives?|undecided|deciding between|if|unless|until|hold|pending|rejected|current)\b/i.test(item.evidence);
+  return !!item.evidence && !quotedToOrder(item) && !conditionalPurchase.test(item.evidence) &&
+    !/\?|\b(?:either|or|compare|comparing|alternatives?|undecided|deciding between|hold|rejected|current)\b/i.test(item.evidence);
 }
 
 // A catalog title can locate stock even when wording is incomplete. Only
 // an independent purchase instruction for that entire title can price it.
 // Preserve punctuation such as + and - and reject extra model qualifiers.
-export function titleCount(item: Pick<PendingProduct, 'room' | 'evidence' | 'query'>) {
-  if (!item.evidence || !item.room || !purchaseLookup(item)) return;
+export function titleOrder(item: Pick<PendingProduct, 'evidence' | 'query'>) {
+  if (!item.evidence || !purchaseLookup(item)) return;
   const text = normalizePart(item.evidence);
   const title = normalizePart(item.query);
   if (!title.includes(' ') || !/[a-z]/.test(title)) return;
   const [before, after, ...rest] = text.split(title);
   if (after == null || rest.length || !/\s$/.test(before) || !/^(?:\s|[.!]?$)/.test(after)) return;
   const prefix = before.replace(/^[\w '-]{1,32}:\s*/, '');
-  const room = normalizePart(item.room);
   const location = /^(?:in|for|at|to) (?:the )?(.+)$/;
   // The destination can come before the instruction or after the product.
   const end = after.replace(/[.!]$/, '').trim();
   const parts = prefix.split(/,\s*/);
-  if (parts.length > 2 || (parts.length === 2 && end) ||
-      location.exec(parts.length === 2 ? parts[0] : end)?.[1] !== room) return;
+  if (parts.length > 2 || (parts.length === 2 && end)) return;
+  const room = location.exec(parts.length === 2 ? parts[0] : end)?.[1];
+  if (!room || /\b(?:and|plus|except|each|with|per)\b|[,&/]/.test(room)) return;
   const order = spokenMeasures(parts.at(-1)!).trim();
   const match = /^(?:please )?(?:order|supply|provide|add|buy|include|install|quote)(?: (an?|the|\d+))?(?: new)?$/.exec(order);
-  if (match) return /^\d+$/.test(match[1]) ? Number(match[1]) : 1;
+  if (!match) return;
+  const quantity = /^\d+$/.test(match[1]) ? Number(match[1]) : 1;
+  if (quantity > 0 && quantity <= 999) return { room, quantity, explicit: !!match[1] && match[1] !== 'the' };
+}
+
+export function titleCount(item: Pick<PendingProduct, 'room' | 'evidence' | 'query'>) {
+  const order = titleOrder(item);
+  return order && order.room === normalizePart(item.room) ? order.quantity : undefined;
 }
 
 export function orderedTitle(item: PendingProduct) {

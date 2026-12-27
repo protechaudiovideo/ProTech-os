@@ -233,6 +233,30 @@ describe('ProTech Estimating', () => {
     }
   });
 
+  it('keeps distributor codes local on first and revised drafts and checks all other fields', async () => {
+    const product = {...equipment, name:'Orchard Room Amplifier', manufacturer:'Orchard', sku:'552171-68903', model:'OA-2047-31-325R'};
+    const unsafe = [{...product, id:'bad-a', name:'Room Amplifier 4107772727'},
+      {...product,id:'bad-b', sku:'private-559003-8755'}, {...product, id:'bad-c', model:'Call 6664448520'}];
+    const text = 'Supply one Orchard Room Amplifier in the Gallery.';
+    const current = {...draft,items:[{...item,room:'Gallery',quantity:1,citations:[text]}]};
+    const options = fixture(current,[product,...unsafe]);
+    options.transcript = text;
+    const first = await estimateAI(options);
+    expect(first.plan.lines).toMatchObject([{sku:product.sku,model:product.model}]);
+    const {id,name,sku,model,manufacturer,category} = product;
+    const next = {...options,db:fixture(current,[product]).db};
+    await estimateAI(next,{previous:first,products:[{id,name,sku,model,manufacturer,category,preferredFor:[]}],feedback:[]});
+    expect(options.fetch).toHaveBeenCalledTimes(2);
+    for (const call of options.fetch.mock.calls) {
+      const body = String(call[1]?.body);
+      expect(body).not.toMatch(/552171|2047-31|410777|559003|666444|bad-[abc]/);
+      const input = JSON.parse(JSON.parse(body).input);
+      expect(input.products).toHaveLength(1);
+      expect(input.products[0]).toMatchObject({id:'p1',sku:'',name:product.name});
+      expect(input.products[0]).not.toHaveProperty('model');
+    }
+  });
+
   it('keeps verified products with a real barcode or public measurements, omitting numeric vendor identifiers', async () => {
     const sku = '887276999203';
     expect(catalogUpc(sku)).toBe(true);

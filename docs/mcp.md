@@ -373,6 +373,13 @@ sold speakers separately in each room. Check for later objections, including
 financial remarks that cannot be used as evidence. Keep a proposed disk
 separate from a capacity specification or an existing drive.
 
+For v56, compare quantity, location, and sales unit with the customer's
+final order. Distinguish a complete kit from its individual parts and a
+retained device from the item going beside it. A confirmed equipment purchase
+can still require a fit, capacity or installation check. Keep those questions
+visible. Compare the billed materials with what the client or electrician is
+providing. Earlier estimates keep their original lines and totals.
+
 For v55, check whether an ordered catalog title reaches the same
 verified line when it arrives as a search. Compare the approved part,
 destination, units per sale and price. Repeat the test with an extra

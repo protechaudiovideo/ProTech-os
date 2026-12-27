@@ -3,9 +3,12 @@ import { spokenMeasures } from './installation-ownership';
 import { adjacentTurns, immediateVeto, orderVeto } from './order-veto';
 import type { Requirement } from './design';
 import { verifiedLocation } from './room-evidence';
+import { networkReply, networkRoom } from './design-named-network';
+import { retentionSkus } from '@shared/network-retention';
 
 export { retentionSkus, sizeRetention, stream } from '@shared/network-retention';
 
+const commitment = /^(?:i|we)(?:'ll| will) (?:supply|provide|include|order) /i;
 const sizes: Record<string, number> = { eight: 8, ten: 10, sixteen: 16, 'twenty four': 24 };
 const normalizedSizes = (text: string) =>
   text
@@ -27,7 +30,7 @@ export function storageInstruction(text:string) {
 
 // This is a veto only. A sentence dropped for private or financial details
 // can still retract an order, but must never enter a quote, note or question.
-export function storageVeto(transcript: string) {
+export function storageVeto(transcript: string, sellerOrder?: string) {
   const storage = /\b(?:drives?|disks?|hdd|storage|terabytes?|tb)\b/i;
   const decline =
     /\b(?:skip|omit|without|cancel\w*|scratch\w*|remove|drop|exclude|decline|hold off|no|not|don['’]t|optional|option|defer|reuse|never ?mind|leave\b.{0,38}\b(?:off|out))\b/i;
@@ -48,8 +51,11 @@ export function storageVeto(transcript: string) {
     const unrelated =
       /\b(?:computer|laptop|desktop|workstation|usb|pc|mac|(?:up|down|along|onto) the drive)\b/i.test(text) &&
       !/\b(?:recorder|unvr|nvr|surveillance|tb|terabytes?)\b/i.test(text);
+    // Only the verified installer's commitment can be attributed to the
+    // dealer. Preserve all other ownership and exclusion language.
+    const ownership = sentence.trim() === sellerOrder ? text.replace(commitment, '') : text;
     const direct = !unrelated && storage.test(text);
-    if (direct && (decline.test(text) || supplied.test(text))) return true;
+    if (direct && (decline.test(text) || supplied.test(ownership))) return true;
     // A pronoun must be the object of the correction or purchase. An
     // explanation such as "it does not require replacing the recorder"
     // describes expansion and leaves the original storage order intact.
@@ -58,7 +64,7 @@ export function storageVeto(transcript: string) {
         /\b(?:skip|omit|cancel|scratch|remove|drop|exclude|decline|hold off on|reuse|defer|leave|make|want|need|include|add|install|order|buy|supply|provide|bring|bought|ordered|purchased|own|have|paid for|charge for) (?:it|that|this)\b/i;
       const decision =
         /\b(?:it|that)(?:['’]s| is| will be) (?:optional|supplied|provided by|by others|cancelled|excluded|not included)\b|\bnever ?mind[.! ]*$/i;
-      if (decision.test(text) || (object.test(text) && (decline.test(text) || supplied.test(text)))) return true;
+      if (decision.test(text) || (object.test(text) && (decline.test(text) || supplied.test(ownership)))) return true;
     }
     previousStorage = direct;
   }
@@ -66,6 +72,48 @@ export function storageVeto(transcript: string) {
 }
 
 type Cited = Requirement & { quote: string; text: string };
+
+// The physical order and the retention calculation are separate. For a
+// mirrored pair, a buyer can select the per-disk size in the next turn.
+// Never double a total capacity or count both alternatives as purchases.
+export function mirroredOrder(host: DraftLine, rows: Cited[], speech: string[], raw: string) {
+  const recorders = rows.filter(r => r.role === 'recorder');
+  const drives = rows.filter(r => r.role === 'drive');
+  const recorder = recorders[0], disk = drives[0];
+  if (host.clientSupplied || host.quantity !== 1 || host.sku.toUpperCase() !== 'UNVR' ||
+      recorders.length !== 1 || drives.length !== 1 || recorder.quantity !== 1 || disk.quantity !== 2 ||
+      ![recorder, disk].every(r => r.state === 'include' && r.room.toLowerCase() === host.room.toLowerCase())) return;
+  const specs = spokenMeasures([host.name, host.model, recorder.text].join(' '));
+  if (!/\b4[ -]bay\b/.test(specs) || !/\bunvr\b/i.test(recorder.text) ||
+      /\b(?:unvr[ -](?:pro|instant|g2)|bundled|included|pre[ -]?(?:installed|loaded)|occupied|populated|full|in use|existing|reuse|own|mine|ours|nas)\b/.test(specs)) return;
+  const offers = disk.cites.filter(n => {
+    if (!recorder.cites.includes(n)) return false;
+    const words = spokenMeasures(speech[n-1]).replace(/^[\w '-]{1,32}:\s*/, '');
+    const order = words.replace(commitment, '');
+    return order !== words && !orderVeto(order) && /\bmirror(?:ed)?\b/.test(order) &&
+      /^(?:that|it|the (?:unvr|recorder)) (?:with|and) /.test(order) &&
+      /\b(?:pair of|2) (?:uni[ -]?fi|ubiquiti) (?:enterprise )?(?:hard )?(?:drives|disks|hdds)(?: in (?:it|the recorder|the unvr))?[.!]*$/.test(order) &&
+      !/\b(?:my|our|your|their|spare|example|maybe|later|included|bundled|used)\b/.test(order);
+  });
+  if (offers.length !== 1) return;
+  const quote = speech[offers[0]-1];
+  const answer = networkReply(disk, speech, raw, quote);
+  if (!answer || !networkRoom(disk, rows, speech, quote) || answer.between.length !== 1 ||
+      !disk.cites.includes(offers[0]+1) || !answer.between[0].endsWith('?') ||
+      /\b(?:total|combined|usable|if|unless|provided|included|optional|only|instead)\b/i.test(answer.between[0])) return;
+  const size = Number(/^(?:the )?(\d+)(?: ?(?:tb|terabytes?))? (?:each|apiece|per (?:drive|disk))[.!]*$/.exec(answer.reply)?.[1]);
+  const options = driveCapacities(answer.between[0]);
+  const sku = retentionSkus.find(s => driveCapacities(s)[0] === size && /^UACC-/i.test(s));
+  if (!sku || !options.includes(size) || (disk.model && disk.model.toLowerCase() !== sku.toLowerCase())) return;
+  const earlier = raw.slice(0, raw.indexOf(quote)).split(/\r?\n|(?<=[.!?])\s+/)
+    .filter(s => /\b(?:unvr|recorder|bays?|drives?|disks?|hdds?|nas|raid\d*|terabytes?|\d+\s*tb)\b/i.test(s)).join(' ');
+  if (/\b(?:raid\d*|bundled|included|nas|occupied|populated|preloaded|existing|already|purchased|mine|ours)\b/i.test(earlier) ||
+      driveCapacities(earlier).length || [...spokenMeasures(earlier).matchAll(/\b(\d+) (?:hard )?(?:drives?|disks?|hdds?)\b/g)].some(m => Number(m[1]) !== disk.quantity) ||
+      answer.tail.split(/\r?\n|(?<=[.!?])\s+/).some(s =>
+        /\b(?:drives?|disks?|hdds?|unvr|recorders?|bays?|tb|terabytes?|raid\d*|mirror\w*|nas|total capacity|combined capacity)\b/i.test(s) ||
+        (/\b(?:them|both|those|these|they)\b/i.test(s) && (orderVeto(s) || /\b(?:included|bundled|come with)\b/i.test(s))))) return;
+  return { quote, size, sku, quantity: disk.quantity };
+}
 
 // Only count separately ordered disks. The original UNVR has four bays
 // (techspecs.ui.com/unifi/physical-security/unvr). Require matching evidence

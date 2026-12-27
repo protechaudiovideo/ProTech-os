@@ -679,12 +679,13 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
     // Preserve additional outstanding names from the full review as well.
     const names = new Set(pendingRows.map(p => p.name || p.query));
     let description = named(pending, 'pending products');
-    if (pendingRows.length > names.size) {
+    if (pendingRows.some(p => p.room || p.quantity) || pendingRows.length > names.size) {
       const rows = pendingRows.map(p =>
         (p.quantity ? p.quantity + ' × ' : '') + (p.name || p.query) + (p.room ? ' in ' + p.room : ''));
       rows.push(...[...pending].filter(n => !names.has(n)));
       const detail = list.format(rows);
-      description = detail.length <= 115 ? detail : rows.length + ' pending requests in the estimate';
+      if (detail.length <= 115) description = detail;
+      else if (pendingRows.length > names.size) description = rows.length + ' pending requests in the estimate';
     }
     products.push(
       outstandingAmplification(plan)

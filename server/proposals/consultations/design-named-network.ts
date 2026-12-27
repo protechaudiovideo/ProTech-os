@@ -11,6 +11,40 @@ const models = NETWORK_HARDWARE.filter(h => h.brand === 'UniFi' && h.source.incl
 const modelMention = new RegExp('\\b(?:' + models.map(m=>m.name.replace(/\+/g,'\\+')).join('|') + ')(?=$|[ ,.?!])');
 const uncertain = /\b(?:would|may|probably|possibly|can|proposed|consider|plan to|should|might|own|quote separately|declined|supplied|provided|example)\b/i;
 
+// "Here" belongs to the last named stop on the walk. Don't borrow the
+// location of another order or cross a change of room.
+export function networkRoom(row: Requirement, rows: Requirement[], speech: string[], quote: string) {
+  const rooms = [...new Set(rows.map(r => r.room))];
+  for (let i = speech.indexOf(quote); i >= 0; i--) {
+    const s = speech[i];
+    const names = rooms.filter(room => verifiedLocation(room, s));
+    if (names.length) return names.length === 1 && names[0] === row.room &&
+      !/\b(?:not|avoid|skip|previous|old job|another site)\b/i.test(s);
+    if (/\b(?:(?:we're|we are|now|this is) in (?:the |a )|(?:move|walk|go|head|come|back) (?:over |back )?(?:to|into|outside|upstairs|downstairs)\b)/i.test(s)) return false;
+  }
+  return false;
+}
+
+// A decision must come from the other party on the very next turn.
+// Only use the original recording to reject gaps or a later withdrawal.
+const voice = /^[\w .'-]{1,32}:/;
+const seller = /^(?:installer|integrator|pro ?tech|tech(?:nician)?|estimator):/i;
+const buyer = /^(?:client|customer|owner|homeowner|manager):/i;
+export function networkReply(row: Requirement, speech: string[], raw: string, quote: string, buyerFirst = false) {
+  const i = speech.indexOf(quote);
+  const turn = speech.slice(0, i + 1).findLastIndex(s => voice.test(s));
+  const j = speech.findIndex((s, n) => n > i && voice.test(s));
+  const reply = speech[j];
+  const [from, to] = buyerFirst ? [buyer, seller] : [seller, buyer];
+  if (!from.test(speech[turn]) || !to.test(reply) || !row.cites.includes(j + 1) ||
+      !row.cites.includes(i + 1) || raw.indexOf(reply) !== raw.lastIndexOf(reply)) return;
+  for (let n = turn; n < j; n++)
+    if (!adjacentTurns(raw, speech[n], speech[n+1])) return;
+  const tail = raw.slice(raw.indexOf(reply) + reply.length).trim();
+  if (immediateVeto(tail.split(/\r?\n|(?<=[.!?])\s+/, 1)[0])) return;
+  return { reply:words(reply), between:speech.slice(i + 1, j), tail, index:j };
+}
+
 // "Not the other model" qualifies the selection only when it names a
 // different, known radio in the same series. Keep every other negation.
 function radioSelection(line: string) {
@@ -28,12 +62,20 @@ function radioSelection(line: string) {
 // Resolve a catalog designation even when the buyer never says "access
 // point". Read the longest designation first. A bracket, room number or
 // camera count in the same sentence cannot supply the order quantity.
-export function namedRadioOrder(row:Requirement, speech:string[], raw:string, generic = false) {
+export function namedRadioOrder(row:Requirement, speech:string[], raw:string, generic = false, rows = [row]) {
   const refs = row.cites.map(n=>speech[n-1]);
   const matches = refs.filter(s=>modelMention.test(words(s)));
   if (!matches.length) return;
   const quote = matches[0];
-  const line = radioSelection(words(quote));
+  const offer = /^(?:i|we)(?:'d| would| could| can) /;
+  const proposed = offer.test(words(quote));
+  if (proposed) {
+    const response = networkReply(row, speech, raw, quote);
+    if (!response || !networkRoom(row, rows, speech, quote) ||
+        !/^(?:(?:yeah|yes|okay|ok)[, ]+)?(?:please )?(?:add|include|install|order|do|use|supply|go with) (?:the|this|that) (?:radio|ap|access point)[.!]*$/.test(response.reply) ||
+        response.between.some(s => immediateVeto(s) || modelMention.test(words(s)) || /\b(?:radio|aps?|access points?)\b/i.test(s))) return null;
+  }
+  const line = radioSelection(words(quote).replace(offer, ''));
   const text = line.split(/\s+(?:and|but)\s+/).find(s=>modelMention.test(s)) ?? '';
   const pos = text.search(modelMention);
   const before = text.slice(0,pos).trim();
@@ -41,9 +83,9 @@ export function namedRadioOrder(row:Requirement, speech:string[], raw:string, ge
   const command = /^(?:please )?(?:(we need|we want|install|put|supply|use|add|order|include|get|mount) )?(\d+|an?) (?:new )?(?:ceiling |outdoor |indoor )?(?:ubiquiti )?(?:unifi )?$/.exec(before+' ');
   // Leave compound placements to the existing room-aware flow. A clause
   // split off from its destination cannot verify that room independently.
-  if (generic && (text !== line || (!select && !command?.[1]))) return;
+  if (generic && !proposed && (text !== line || (!select && !command?.[1]))) return;
   if (matches.length !== 1 || !row.quantity || orderVeto(line) || uncertain.test(line) ||
-      !refs.some(s=>verifiedLocation(row.room,s))) return null;
+      (!proposed && !refs.some(s=>verifiedLocation(row.room,s)))) return null;
   if ((line.match(new RegExp(modelMention,'g')) ?? []).length !== 1 ||
       /\b(?:old|mine|ours|existing|counted|listed|left over|discussed|example|moves?|repairs?|replace|reinstall|relocat\w*|work on|are there|service)\b/.test(line)) return null;
   const name = modelMention.exec(text)?.[0];
@@ -64,7 +106,8 @@ export function namedRadioOrder(row:Requirement, speech:string[], raw:string, ge
   const count = Number(placement ? placement[1] : command?.[2]) || 1;
   const site = placement ? placement[2] : place;
   const each = /^(?:at|on|in|for) each (?:1|spot|drop|position|location|site|outlet)$/.test(site);
-  const here = /^(?:in |at )?here$/.test(site);
+  const here = /^(?:in |at )?here$/.test(site) ||
+    (proposed && /^(?:right )?on this (?:wall|ceiling|post|beam)(?:, facing [\w ]+)?$/.test(site));
   const explicit = /^(?:in|at|on|for) (?:the )?(.+)$/.exec(site);
   if (select && !placement && (here || each || !verifiedLocation(row.room, site))) return null;
   if (site && !each && !here && explicit?.[1] !== words(row.room)) return null;
@@ -82,10 +125,10 @@ export function namedRadioOrder(row:Requirement, speech:string[], raw:string, ge
   if (at < 0 || at !== raw.lastIndexOf(end)) return null;
   const tail = raw.slice(at+end.length);
   const later = tail.trim().split(/\r?\n|(?<=[.!?])\s+/);
-  if (immediateVeto(later[0]) || ['point','ap'].some(noun=>withdrawnLater(tail, noun, row.room)) ||
+  if (immediateVeto(later[0]) || ['point','ap','radio'].some(noun=>withdrawnLater(tail, noun, row.room)) ||
       later.some(s => {
         const text = radioSelection(words(s));
-        if (!orderVeto(text) || (!modelMention.test(text) && !/\b(?:the|those|these) (?:access points?|aps?)\b/.test(text))) return false;
+        if (!orderVeto(text) || (!modelMention.test(text) && !/\b(?:access points?|aps?|radios?)\b/.test(text))) return false;
         const location = /\b(?:in|at) the ([a-z ]+)[.!]?$/.exec(text)?.[1];
         return !location || verifiedLocation(row.room, location) || /\b(?:all|both|every|instead)\b/.test(text);
       })) return null;
@@ -97,19 +140,32 @@ const brand = /\b(?:uni[ -]?fi|ubiquiti)\b/i;
 const conflicting = /\b(?:watt[ -]?box|apc|cyberpower|tripp[ -]?lite|tower|desktop|surge|strip|replacement|packs?|batteries|mounting|kits?|rails?|cables?|cards?|expanders?)\b/i;
 export const rackBackup = 'UPS 2U';
 
+// Keeping the power strip does not provide the separately ordered UPS.
+// A general power hold, or a hold on the backup itself, still applies.
+type Order = Requirement & { text: string };
+export function retainedStrip(held: Order, rows: Order[], room?: string) {
+  return held.role === 'power' && held.state === 'existing' && held.room === room &&
+    !held.model && /\b(?:power|surge) strip\b/i.test(held.text) && !backup.test(held.text) &&
+    rows.some(r => r.role === 'power' && r.state === 'include' && r.room === room && r.model === rackBackup);
+}
+
 // A named battery backup is separate from managed power. "Their" can
 // carry forward an explicit manufacturer within the same uninterrupted
 // purchase instruction. Rack height by itself cannot identify a backup.
-export function rackBackupOrder(row: Requirement, speech:string[], raw:string) {
+export function rackBackupOrder(row: Requirement, speech:string[], raw:string, rows = [row]) {
   const refs = row.cites.map(n=>speech[n-1]);
   const candidates = refs.filter(q=>backup.test(q));
   if (!candidates.length) return;
-  if (row.quantity !== 1 || candidates.length !== 1 || !refs.some(q=>verifiedLocation(row.room,q))) return null;
+  if (row.quantity !== 1 || candidates.length !== 1) return null;
   const quote = candidates[0];
-  const text = spokenMeasures(quote);
-  if ((row.model && words(row.model) !== words(rackBackup)) || orderVeto(quote) || uncertain.test(quote) ||
-      conflicting.test(quote) || !/\b2[ -]?(?:u|rack spaces?|rack units?)\b/.test(text) ||
-      !/\b(?:rack|2[ -]?u)\b/.test(text) || !/\b(?:1|an?) (?:of )?(?:their |the )?(?:new |uni[ -]?fi |ubiquiti |2[ -]?(?:u|rack[ -](?:space|unit)) |rack(?:mount)? )*(?:ups|battery backups?)\b/.test(text)) return null;
+  const response = quote.endsWith('?') && networkReply(row, speech, raw, quote, true);
+  const confirmed = response && /^(?:yes[, ]+)?(?:we|i)(?:'ll| will) (?:supply|provide|order|include) (?:the |that )?(?:rack(?:mount)? (?:version|model|unit)|it)[.!]*$/.test(response.reply) &&
+    !response.between.some(s => immediateVeto(s) || backup.test(s) || /\b(?:rack|instead|optional|cancel)\b/i.test(s));
+  const request = confirmed ? words(quote).replace(/^(?:and )?(?:can|could|would) you (?:please )?/, '').replace(/\?$/, '') : words(quote);
+  const text = request.replace(/\b2 (?:rack )?(?:units?|spaces?)\b/g, '2u');
+  if ((row.model && words(row.model) !== words(rackBackup)) || orderVeto(text) || uncertain.test(text) ||
+      conflicting.test(text) || !/\b2 ?u\b/.test(text) ||
+      !/\b(?:1|an?|that|the) (?:of )?(?:their |the )?(?:new |uni ?fi |ubiquiti |2 ?u |rack(?:mount)? )*(?:ups|battery backups?)\b/.test(text)) return null;
   const at = raw.indexOf(quote);
   if (at < 0 || raw.lastIndexOf(quote)!==at) return null;
   const preceding = raw.slice(0,at).split(/\r?\n/).at(-1)?.trim().split(/(?<=[.!?])\s+/) ?? [];
@@ -118,14 +174,18 @@ export function rackBackupOrder(row: Requirement, speech:string[], raw:string) {
     !conflicting.test(previous) && !orderVeto(previous) &&
     /\b(?:order|supply|include|add|start with|install|use|provide|take|get|buy) (?:the |an? |\d+ |of |new )*(?:uni[ -]?fi|ubiquiti)\b/.test(spokenMeasures(previous)) &&
     !/\b(?:and|plus|with a|with an)\b/i.test(previous);
-  if (!linked && !/\b(?:order|supply|include|add|install|use|provide|take|get|buy|want|need) (?:an?|1) (?:new |rack |2[ -]?u )*(?:uni[ -]?fi|ubiquiti)\b/.test(text)) return null;
-  const location = /\b(?:in|at|for) (?:the )?([\w -]+)[.! ]*$/.exec(words(quote));
-  if (location && location[1] !== words(row.room)) return null;
+  if (!linked && !/\b(?:order|supply|include|add|install|use|provide|take|get|buy|want|need) (?:an?|1|that|the) (?:new |rack |2 ?u )*(?:uni ?fi|ubiquiti)\b/.test(text)) return null;
+  const location = /\b(?:in|at|for) (?:the )?([\w -]+)[.! ]*$/.exec(text)?.[1];
+  const here = confirmed && location?.startsWith('this ') && words(row.room).split(' ').at(-1) === location.slice(5) &&
+    networkRoom(row, rows, speech, quote);
+  if (!here && (!refs.some(q=>verifiedLocation(row.room,q)) || (location && location !== words(row.room)))) return null;
   const later = raw.slice(at+quote.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
   // A direction to keep a newly ordered set together in a named room
   // clarifies placement. "Keep the existing one" still vetoes the sale.
   const placement = /^keep (?:that|this|the|it|them|these|those)(?: (?:whole |entire )?(?:setup|system|equipment))? (?:in|at) (?:the )?([\w -]+)[.!]?$/.exec(words(later[0]));
   if (/\b(?:reusing|keeping|transfer|spare|in stock|move|ours|mine)\b/.test(text) ||
-      (immediateVeto(later[0]) && placement?.[1] !== words(row.room)) || raw.split(/[.!?\n]/).some(s=>backup.test(s) && !s.includes(quote.replace(/[.!?]$/,'')))) return null;
+      (immediateVeto(later[0]) && placement?.[1] !== words(row.room)) ||
+      later.some(s => /\brack(?:mount)? (?:version|model|unit)\b/i.test(s) && (!response || response.reply !== words(s)) && orderVeto(s)) ||
+      raw.split(/[.!?\n]/).some(s=>backup.test(s) && !s.includes(quote.replace(/[.!?]$/,'')))) return null;
   return quote;
 }

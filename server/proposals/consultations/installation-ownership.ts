@@ -205,6 +205,9 @@ function deviceClass(text: string) {
   const matches = equipmentNouns.filter(re => re.test(subject));
   if (matches.length === 1) return matches[0];
 }
+// Keep a condition on the order even when the catalog name or model
+// contains a number that could look like approval for a quantity.
+export const conditionalPurchase = /\b(?:if|unless|until|subject to|provided that|providing that|pending|contingent on|depending on|wait (?:for|until)|hold off)\b/i;
 const qualifiedOrder = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
 // A statement about who supplies a device may also mention compatible
 // hardware. If that part has a separate order, do not assign it to the
@@ -656,7 +659,11 @@ function ownershipEvidence(p: Product, source: string, room: string) {
 // A verbatim product title may describe a component that ships separately.
 // Ignore only that title's parenthetical label in the negation check. Keep
 // all ownership and purchase restrictions, including any words outside it.
-function orderWording(p: Product, s: string) {
+export function orderWording(p: Pick<Product, 'name'>, s: string) {
+  // "No dimming" specifies on/off operation. It does not cancel the
+  // switch. Keep incompatible dimmers and every device refusal on hold.
+  if (/\bswitch\b/i.test(p.name) && !/\bdimm/i.test(p.name))
+    s = s.replace(/,? no dimming[.!]?$/i, '');
   if (!/\(no [a-z -]+\)$/i.test(p.name) || !boundary(s, p.name) ||
       !/\b(?:supply|quote|order|add|buy|include|provide|purchase)\b/i.test(s)) return s;
   const start = s.toLowerCase().indexOf(p.name.toLowerCase());
@@ -701,6 +708,14 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
       !/\b(?:supply|add|provide|order|buy|purchase|include|quote)\b/.test(text);
   })) return true;
   if (sources.some(s => ownerRequest(p, room, s))) return true;
+  if (sources.some(s => {
+    if (s === approvedPlacement || !conditionalPurchase.test(s) || (sources.length > 1 && !refersTo(p,s))) return false;
+    // A contingency can state why a spare is needed now. The order
+    // must stand on its own and contain no further condition.
+    const reason = /^(?:[\w '-]+: )?if [^.!?]+ (?:we|i) (?:want|need) [^.!?]+? so ((?:please )?(?:include|order|supply|buy|add|provide) .+)$/i.exec(s);
+    if (reason && !orderVeto(reason[1]) && refersTo(p,reason[1])) return false;
+    return conditionalPurchase.test(s.replace(/\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i,''));
+  })) return true;
   if (display(p)) sources = sources.map(s => {
     const choice = displayOrder(s, room);
     return choice && displayMatches(p, choice.request) ? choice.request : s;

@@ -22,6 +22,48 @@ const contrary =
 const purchase =
   /\b(?:supply|provide|order|deliver|bill|charge|quote|include|buy|bring|sell|add|source|furnish|supplying|providing|buying)\b.{0,50}\b(?:cables?|wire|cat ?6|boxes|jacks?|keystones?|plates?|connectors?|parts|materials?|supplies|rings?|supports?|plugs?|patch cords?|jumpers?|fasteners?|screws?|labels?)\b/;
 
+// Credit supplied incidentals separately from ordered equipment. Mounting
+// supplies alone are partial unless that party also takes all wiring.
+// Keep pronouns local to the customer's handoff.
+export function suppliedIncidentals(transcript: string) {
+  if (!/\b(?:mounting|installation|incidental) (?:supplies|materials|consumables)\b/i.test(transcript)) return false;
+  const complete =
+    /\ball (?:of )?(?:the )?(?:small |little |miscellaneous )?(mounting|installation|incidental) (?:supplies|materials|consumables)(?:,? (?:even for|including) .+| for (?:the )?(?:whole|entire) (?:job|project|installation))?[.!]?$/;
+  const supplier = /^(?:(?:the|my|our) )?(electrician|builder|contractor|owner|client|customer|homeowner|he|she|they|we|i)\b/;
+  const wiring =
+    /^(?:'ll| will| is going to) (?:do|handle|run|provide|supply) all (?:of )?(?:the )?(?:wiring|cabling)(?: for us)?(?:[,!.]|$)/;
+  const provides = /^(?: (?:has|have|owns?|supplies|provides?)|(?:'ll| will) (?:provide|supply|bring)) /;
+  let covered = false;
+  for (const raw of transcript.split(/\r?\n/)) {
+    const speaker = label.exec(raw.trim())?.[1].toLowerCase() ?? '';
+    let assigned = '';
+    for (const text of spokenMeasures(raw.trim().replace(label, '')).split(/(?<=[.!?;])\s+/)) {
+      const who = supplier.exec(text);
+      const clear = !unsafe.test(speaker + ' ' + text) && !uncertain.test(text) && !/\?|\b(?:no|only|could|would|or)\b/.test(text);
+      if (clear && who && (customer.test(speaker) || !/^(?:i|we|he|she|they)$/.test(who[1]))) {
+        const statement = text.slice(who[0].length);
+        if (wiring.test(statement)) assigned = who[1];
+        const all = complete.exec(statement);
+        if (all && provides.test(statement)) {
+          const list = statement.slice(0, all.index).replace(provides, '');
+          const supplied = !list || (parts.test(list) && /(?:,|and|plus) $/.test(list));
+          const whole = assigned === who[1] || (all[1] !== 'mounting' && !/^(?:he|she|they)$/.test(who[1]));
+          if (supplied && whole) {
+            covered = true;
+            continue;
+          }
+        }
+      }
+      if (
+        /\b(?:allowance|incidentals?)\b/.test(text) ||
+        (parts.test(text) && (purchase.test(text) || contrary.test(text) || /\btake care of (?:the |all |little |small )*(?:fasteners|fittings|supplies|materials|screws)\b/.test(text))) ||
+        (covered && /^(?:actually,? )?(?:never ?mind|scratch that|use yours instead|we changed our mind)\b/.test(text))
+      ) return false;
+    }
+  }
+  return covered;
+}
+
 // The customer may show cable early and agree on who supplies the
 // installation materials at closing. Keep this separate from a cable-only
 // offer. Never infer ownership or quantities from the recorder summary.
