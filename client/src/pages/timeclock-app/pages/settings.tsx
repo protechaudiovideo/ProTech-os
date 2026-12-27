@@ -393,37 +393,20 @@ export default function Settings({ user }: SettingsProps) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Bell className="h-4 w-4" />
-              Reminder Times
+              Shift reminders
             </CardTitle>
             <CardDescription>
-              Set when the daily clock-in and clock-out reminders are sent to all technicians
+              Weekdays only. Enable Reminders below and select staff in Users.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <label className="text-sm font-medium" data-testid="label-clockin-time">Clock-In Reminder</label>
-                <Select
-                  value={reminderTimes?.clockInReminderTime || "09:00"}
-                  onValueChange={(value) => updateReminderTimesMutation.mutate({ clockInReminderTime: value })}
-                >
-                  <SelectTrigger aria-label="Clock-in reminder" data-testid="select-clockin-time">
-                    <SelectValue placeholder="Select time" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {timeOptions.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value} data-testid={`option-clockin-${opt.value}`}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  One reminder is sent at this time for all technicians
-                </p>
+                <p className="text-sm font-medium">Clock in</p>
+                <p className="text-xs text-ink-muted">Once at first arrival if no time is logged.</p>
               </div>
               <div className="space-y-1.5">
-                <label className="text-sm font-medium" data-testid="label-clockout-time">Clock-Out Reminder</label>
+                <label className="text-sm font-medium" data-testid="label-clockout-time">Clock out after</label>
                 <Select
                   value={reminderTimes?.clockOutReminderTime || "17:00"}
                   onValueChange={(value) => updateReminderTimesMutation.mutate({ clockOutReminderTime: value })}
@@ -440,7 +423,7 @@ export default function Settings({ user }: SettingsProps) {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  One reminder is sent at this time for all technicians
+                  Once after 10 hours, if still working. Eastern time.
                 </p>
               </div>
             </div>
@@ -471,7 +454,7 @@ export default function Settings({ user }: SettingsProps) {
             <div className="-my-2 divide-y divide-line">
               {[
                 { key: "notifyClockEvents" as const, label: "Clock In / Clock Out", description: "Notify when technicians clock in or out" },
-                { key: "notifyReminders" as const, label: "Reminders", description: "Daily clock-in/out reminders" },
+                { key: "notifyReminders" as const, label: "Reminders", description: "Use the shift rules above for selected employees" },
                 { key: "notifyApprovals" as const, label: "Approval Requests", description: "Alerts for time change requests needing approval" },
                 { key: "notifyDriveAlerts" as const, label: "Drive Time Alerts", description: "Alert when drive time exceeds 3 hours in a day" },
                 { key: "notifyCalendarDigest" as const, label: "Calendar Digest", description: "Weekday schedule at 7 AM Eastern" },

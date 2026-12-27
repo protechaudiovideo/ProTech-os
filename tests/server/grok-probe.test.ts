@@ -157,3 +157,34 @@ it('does not retry a timeout, rejects an expired nonce and ignores replaced cred
   expect((await read()).body.confirmedAt).toBeNull();
   expect(await verifiedGrokTarget(db)).toBeNull();
 });
+
+it('lets only the signed-in owner explicitly grant and withdraw scheduling on a dedicated bridge', async () => {
+  const admin = await loggedIn(email);
+  const [owner] = (await admin.get('/api/admin/users').expect(200)).body.filter((u:{email:string})=>u.email===email);
+  const create = async (scopes:string[]) => (await admin.post('/api/admin/tokens')
+    .send({ name, userId: owner.id, scopes }).expect(201)).body;
+  const { token, id } = await create(['bridge:read']);
+  const endpoint = '/api/admin/tokens/' + id + '/scheduling';
+  const list = async () => (await request(app).post('/mcp').set('Authorization','Bearer '+token)
+    .set('Accept','application/json, text/event-stream')
+    .send({ jsonrpc:'2.0', id:2, method:'tools/list', params:{} }).expect(200)).body.result.tools
+    .map((tool:{name:string})=>tool.name).sort();
+  const basic = ['core_connection_check', 'core_release_notes'];
+  expect(await list()).toEqual(basic);
+  await createUser({ role:'admin', email:'other-admin@example.test' });
+  const other = await loggedIn('other-admin@example.test');
+  await other.post(endpoint).send({enabled:true}).expect(409);
+  const unrelated = await create(['core:read']);
+  await admin.post('/api/admin/tokens/'+unrelated.id+'/scheduling').send({enabled:true}).expect(409);
+  await request(app).post(endpoint).set('Authorization','Bearer '+token).send({enabled:true}).expect(403);
+  await admin.post(endpoint).send({enabled:true}).expect(200);
+  expect(await list()).toEqual([...basic, 'timeclock_dispatch_options', 'timeclock_list_dispatch', 'timeclock_update_dispatch']);
+  await request(app).get('/api/timeclock/admin/users').set('Authorization','Bearer '+token).expect(403);
+  production();
+  await admin.post(path).set('Host',host).set('Origin',origin).send({}).expect(200);
+  const { nonce } = JSON.parse(net.mock.calls[0]![1].body);
+  await mcp(token, nonce).expect(200);
+  expect(await verifiedGrokTarget(db)).toBeTruthy();
+  await admin.post(endpoint).set('Host',host).set('Origin',origin).send({enabled:false}).expect(200);
+  expect(await list()).toEqual(basic);
+});

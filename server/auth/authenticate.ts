@@ -1,3 +1,4 @@
+import { isGrokBridge, isRestrictedToken } from '../access/dedicated-scopes';
 import type { RequestHandler } from 'express';
 import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import { apiTokens } from '@shared/schema';
@@ -31,7 +32,7 @@ export function authenticate(db: Db): RequestHandler {
           );
         if (!t) return next(unauthorized('This token is not valid.'));
         // A dedicated MCP token cannot inherit its owner's access on any regular API route.
-        if ((t.scopes.includes('bridge:read') || t.scopes.includes('operations:read')) && (req.baseUrl!=='/mcp' || t.scopes.length!==1)) return next(forbidden());
+        if (isRestrictedToken(t.scopes) && (req.baseUrl !== '/mcp' || (t.scopes.length !== 1 && !isGrokBridge(t.scopes)))) return next(forbidden());
         const p = await loadPrincipal(db, t.userId, 'token');
         if (!p) return next(unauthorized('The user behind this token is inactive.'));
         p.scopes = t.scopes;

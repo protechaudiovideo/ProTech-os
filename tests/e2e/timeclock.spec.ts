@@ -62,6 +62,7 @@ test('a technician clocks in on-site with GPS, takes a break and clocks out', as
   await expect(page.getByTestId('card-clock-in')).toBeVisible();
   // The browser's location prompt is allowed: the address appears under the location grid.
   await expect(page.getByTestId('card-clock-in').getByText('12 Oak Street, Bryn Mawr, PA 19010').first()).toBeVisible();
+  await page.getByTestId("other-start").click();
   await page.getByTestId('button-location-on-site').click();
   await page.getByTestId(`button-project-${made.body.id}`).click();
   await page.getByTestId('button-clock-in').click();

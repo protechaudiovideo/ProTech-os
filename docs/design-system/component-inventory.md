@@ -30,7 +30,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 988 |
+| kit-field | 990 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -46,10 +46,10 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | local-Switch | 1 |
 | local-Tabs | 1 |
 | local-Textarea | 1 |
-| native | 114 |
+| native | 116 |
 | radiogroup | 2 |
 | slider | 1 |
-| summary | 107 |
+| summary | 108 |
 | table | 2 |
 
 ## Source locations
@@ -317,6 +317,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/components/clock-in-form.tsx](../../client/src/pages/timeclock-app/components/clock-in-form.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/clock-out-card.tsx](../../client/src/pages/timeclock-app/components/clock-out-card.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/clock-out-request-dialog.tsx](../../client/src/pages/timeclock-app/components/clock-out-request-dialog.tsx) | kit-field 3, native 2 |
+| [pages/timeclock-app/components/dispatch-editor.tsx](../../client/src/pages/timeclock-app/components/dispatch-editor.tsx) | kit-field 3, native 2 |
 | [pages/timeclock-app/components/invoice-hours.tsx](../../client/src/pages/timeclock-app/components/invoice-hours.tsx) | kit-field 5, native 2 |
 | [pages/timeclock-app/components/late-clock-in-dialog.tsx](../../client/src/pages/timeclock-app/components/late-clock-in-dialog.tsx) | kit-field 3, native 2 |
 | [pages/timeclock-app/components/manual-entry-dialog.tsx](../../client/src/pages/timeclock-app/components/manual-entry-dialog.tsx) | kit-field 6, native 3 |
@@ -326,12 +327,13 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/components/pto-card.tsx](../../client/src/pages/timeclock-app/components/pto-card.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/report-workers.tsx](../../client/src/pages/timeclock-app/components/report-workers.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/subcontractor-dialog.tsx](../../client/src/pages/timeclock-app/components/subcontractor-dialog.tsx) | kit-field 5, native 1 |
+| [pages/timeclock-app/components/today-stops.tsx](../../client/src/pages/timeclock-app/components/today-stops.tsx) | summary 1 |
 | [pages/timeclock-app/pages/admin/paychecks.tsx](../../client/src/pages/timeclock-app/pages/admin/paychecks.tsx) | kit-field 2, native 1, summary 1 |
 | [pages/timeclock-app/pages/admin/projects.tsx](../../client/src/pages/timeclock-app/pages/admin/projects.tsx) | kit-field 2, summary 1 |
 | [pages/timeclock-app/pages/admin/reports.tsx](../../client/src/pages/timeclock-app/pages/admin/reports.tsx) | kit-field 10, native 4 |
 | [pages/timeclock-app/pages/admin/requests.tsx](../../client/src/pages/timeclock-app/pages/admin/requests.tsx) | kit-field 1 |
 | [pages/timeclock-app/pages/admin/users.tsx](../../client/src/pages/timeclock-app/pages/admin/users.tsx) | kit-field 5 |
-| [pages/timeclock-app/pages/settings.tsx](../../client/src/pages/timeclock-app/pages/settings.tsx) | kit-field 4 |
+| [pages/timeclock-app/pages/settings.tsx](../../client/src/pages/timeclock-app/pages/settings.tsx) | kit-field 3 |
 | [pages/today-decisions.tsx](../../client/src/pages/today-decisions.tsx) | kit-field 5, native 1 |
 | [pages/today.tsx](../../client/src/pages/today.tsx) | summary 1 |
 | [shell/AppsPanel.tsx](../../client/src/shell/AppsPanel.tsx) | dialog 1 |

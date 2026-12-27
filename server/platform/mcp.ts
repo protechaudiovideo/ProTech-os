@@ -1,3 +1,4 @@
+import { isGrokBridge } from '../access/dedicated-scopes';
 // GrokBot access (plan §5): one MCP endpoint at /mcp plus a REST mirror at /api/agent/tools.
 // Tools register here with their module and read/write scope. The old apps' tools keep their
 // names under a module prefix (e.g. `projects_list_projects`), so GrokBot routines move over by
@@ -16,7 +17,7 @@ import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
 import { toolWriteReceipt } from './tool-audit';
 
-export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', 'dispatch:write', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
 export interface ToolContext {
   db: Db;
@@ -60,6 +61,7 @@ export function visibleTools(p: Principal): ToolDef[] {
   return [...tools.values()].filter((t) => allowed(p, t));
 }
 
+const dispatchTools = new Set(['timeclock_dispatch_options', 'timeclock_list_dispatch', 'timeclock_update_dispatch']);
 const operationsTools = new Set(['protrack_delivery_status', 'inventory_stock_status', 'projects_readiness_status']);
 
 function allowed(p: Principal, t: ToolDef): boolean {
@@ -71,8 +73,13 @@ function allowed(p: Principal, t: ToolDef): boolean {
       && atLeast(p.access[t.module] ?? 'none', 'view');
   }
   if (operationsTools.has(t.name)) return false;
-  if (p.via==='token' && p.scopes?.includes('bridge:read')) {
-    return p.scopes.length===1 && (t.name==='core_connection_check'||t.name==='core_release_notes');
+  if (p.via === 'token' && p.scopes?.includes('bridge:read')) {
+    if (!isGrokBridge(p.scopes)) return false;
+    if (t.name === 'core_connection_check' || t.name === 'core_release_notes') return true;
+    if (!p.scopes.includes('dispatch:write')) return false;
+  }
+  if (p.via === 'token' && p.scopes?.includes('dispatch:write')) {
+    return (p.scopes.length === 1 || isGrokBridge(p.scopes)) && p.access.timeclock === 'manage' && dispatchTools.has(t.name);
   }
   if(t.name==='core_connection_check') return false;
   const need = t.access === 'read' ? 'view' : 'edit';

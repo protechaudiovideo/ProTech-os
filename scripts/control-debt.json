@@ -824,9 +824,6 @@
     ["UserRow Badge appearance","bg-amber-500/15","bg-green-500/15","bg-primary/15","dark:text-amber-400","dark:text-green-400","text-amber-700","text-green-700","text-primary"],
     ["UserRow Button appearance #c81201074617","hover:text-destructive"]
   ],
-  "pages/timeclock-app/pages/calendar.tsx": [
-    ["Calendar Card appearance","border-dashed"]
-  ],
   "pages/timeclock-app/pages/my-requests.tsx": [
     ["module Badge appearance","bg-danger-soft","border-0","text-danger"],
     ["module Badge appearance","bg-ok-soft","border-0","text-ok"],

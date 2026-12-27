@@ -239,6 +239,7 @@ export function adminRoutes(db: Db) {
     const [user] = await db.select().from(users).where(eq(users.id, body.userId));
     if (!user) throw notFound('User not found.');
     if (!canSignIn(user)) throw badRequest('Only active users who have accepted can receive tokens.');
+    if (body.scopes.includes('dispatch:write') && body.scopes.length !== 1) throw badRequest('Use the scheduling scope alone.');
     if (body.scopes.includes('operations:read') && body.scopes.length !== 1) throw badRequest('Use the operations lookup scope alone.');
     if (body.scopes.includes('bridge:read') && body.scopes.length!==1) throw badRequest('Use the GrokBot bridge scope alone.');
     const token = TOKEN_PREFIX + randomToken();
@@ -252,6 +253,28 @@ export function adminRoutes(db: Db) {
     await audit(db, req, { module: 'core', action: 'token.created', entity: 'api_token', entityId: row!.id, after: { name: body.name, userId: body.userId, scopes: body.scopes } });
     // The token is shown once and never stored in readable form.
     res.status(201).json({ id: row!.id, token });
+  });
+
+  // @mcp skip Only the signed-in admin who owns this bridge can change its access. Never delegate token grants.
+  r.post('/tokens/:id/scheduling', async (req, res) => {
+    const id = uuidParam.parse(req.params.id);
+    const { enabled } = parseBody(z.strictObject({ enabled: z.boolean() }), req);
+    const principal = currentPrincipal(req);
+    if (enabled && principal.access.timeclock !== 'manage') throw badRequest('Timeclock management is required.');
+    const basic = ['bridge:read'];
+    const scheduling = ['bridge:read', 'dispatch:write'];
+    const scopes = enabled ? scheduling : basic;
+    await db.transaction(async tx => {
+      const [token] = await tx.update(apiTokens).set({ scopes }).where(and(
+        eq(apiTokens.id, id), eq(apiTokens.userId, principal.userId),
+        eq(apiTokens.scopes, enabled ? basic : scheduling),
+        sql`${apiTokens.revokedAt} is null and (${apiTokens.expiresAt} is null or ${apiTokens.expiresAt} > now())`,
+      )).returning({ id: apiTokens.id });
+      if (!token) throw conflict('Refresh and select your active GrokBot bridge.');
+      await audit(tx, req, { module: 'core', action: 'token.scheduling', entity: 'api_token', entityId: id,
+        after: { enabled, scopes } });
+    });
+    res.json({ id, scopes });
   });
 
   r.post('/tokens/:id/revoke', async (req, res) => {

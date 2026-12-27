@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { login } from "../login";
+import { openSection } from "../nav";
 import { getPayrollDateKey } from "../../../shared/timeclock/payroll-period";
 
 test.use({ timezoneId: "America/New_York" });
@@ -28,10 +29,7 @@ test("a technician checks in sick and the admin sees an all-day absence without 
     await expect(page.getByTestId(`paid-leave-${today}`).filter({ visible: true })).toContainText("Sick leave · 8 paid hours");
 
     await admin.goto("/timeclock");
-    const nav = admin.getByTestId("nav-calendar");
-    await expect(admin.getByTestId("nav-reports")).toBeVisible();
-    if (!await nav.isVisible()) await admin.getByTestId("button-user-menu").click();
-    await nav.click();
+    await openSection(admin, "nav-calendar");
     await expect(admin.getByTestId("text-calendar-not-connected")).toBeVisible();
     const event = admin.getByText("Sick day · Terry Tech").filter({ visible: true });
     await expect(event).toBeVisible();

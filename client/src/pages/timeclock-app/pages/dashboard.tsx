@@ -2,6 +2,7 @@ import { useState, lazy, Suspense } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { TodayStops } from "@/pages/timeclock-app/components/today-stops";
 import { ClockInForm } from "@/pages/timeclock-app/components/clock-in-form";
 import { ClockOutCard } from "@/pages/timeclock-app/components/clock-out-card";
 import { ClockStatusBanner } from "@/pages/timeclock-app/components/clock-status-banner";
@@ -39,7 +40,7 @@ export default function Dashboard({ user }: DashboardProps) {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const canRequestLeave = user.role === "technician" && user.employmentType === "employee";
 
-  const { data: activeShift, isLoading: activeLoading } = useQuery<TimeEntryWithProject | null>({
+  const { data: activeShift, isLoading: activeLoading, isError: shiftUnavailable, refetch: retryShift } = useQuery<TimeEntryWithProject | null>({
     queryKey: ["/api/time-entries/active"],
     refetchInterval: 10000,
   });
@@ -73,7 +74,7 @@ export default function Dashboard({ user }: DashboardProps) {
       toast({ 
         title: "Clocked in successfully!", 
         description: hasGps 
-          ? `Location captured: ${variables.latitude!.toFixed(5)}, ${variables.longitude!.toFixed(5)}`
+          ? `Location captured`
           : undefined
       });
     },
@@ -107,12 +108,13 @@ export default function Dashboard({ user }: DashboardProps) {
       {activeShift ? <ClockStatusBanner activeShift={activeShift} /> : (
         <p className="mb-3 flex w-full max-w-md items-center gap-1.5 text-[13px] leading-[18px] text-ink-muted" data-testid="text-clock-status">
           <span className="h-2 w-2 shrink-0 rounded-full bg-ink-muted/50" aria-hidden="true" />
-          <span className="font-semibold">Clocked out</span>
-          <span>· {new Date().toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}</span>
+          <span className="font-semibold">{shiftUnavailable ? "Shift status unknown" : "Clocked out"}</span>
+          <span>· {new Date().toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "long", month: "short", day: "numeric" })}</span>
         </p>
       )}
 
       <div className="w-full max-w-md space-y-3">
+        <TodayStops workerId={user.id} />
         {pendingRequests.length > 0 && (
           <div className="flex items-center gap-2.5 rounded-xl bg-warn-soft px-3 py-2" data-testid="banner-pending-request">
             <Clock className="h-4 w-4 shrink-0 text-warn" />
@@ -135,7 +137,12 @@ export default function Dashboard({ user }: DashboardProps) {
             </div>
           </div>
         )}
-        {activeShift ? (
+        {shiftUnavailable && !activeShift ? (
+          <div className="flex items-center justify-between gap-2 text-sm" role="alert">
+            Couldn’t verify your shift.
+            <Button variant="outline" size="sm" onClick={() => void retryShift()}>Try again</Button>
+          </div>
+        ) : activeShift ? (
           <ClockOutCard 
             onClockOut={(notes) => clockOutMutation.mutate(notes)}
             isLoading={clockOutMutation.isPending}

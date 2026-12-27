@@ -75,6 +75,7 @@ test("technician must choose an eligible client and site instead of creating a j
     if (request.method() === "POST" && request.url().includes("/api/timeclock/")) writes.push(request.url());
   });
   await page.goto("/timeclock/");
+  await page.getByTestId("other-start").click();
   await page.getByTestId("button-location-on-site").click();
   const search = page.getByTestId("input-project-search");
   const job = page.getByTestId("button-project-test-job-a");
@@ -159,7 +160,12 @@ test("compact clock-in fits a phone viewport with optional notes", async ({ page
     const button = await location.evaluate(el => ({
       height: el.getBoundingClientRect().height,
       border: parseFloat(getComputedStyle(el).borderTopWidth),
-      fits: el.scrollWidth <= el.clientWidth,
+      // The shared focus ring extends by a pixel. Measure the actual label and icon.
+      fits: Array.from(el.children).every(child => {
+        const bounds = el.getBoundingClientRect();
+        const item = child.getBoundingClientRect();
+        return item.left >= bounds.left && item.right <= bounds.right && child.scrollWidth <= child.clientWidth + 1;
+      }),
     }));
     expect(button.height).toBeGreaterThanOrEqual(44);
     expect(button.border).toBeGreaterThan(0);

@@ -13,6 +13,8 @@ import { managerClockInError, managerClockInRequestError } from "./manager-clock
 import { addEasternDays, getPayrollDateKey, payrollDateRange, easternDateTime, endOfEasternDay } from "@shared/timeclock/payroll-period";
 import { loadPaycheckReadData, paycheckOvertime } from "./paycheck-read-report";
 import { PayrollError } from "./payroll-calculation";
+import { registerFieldDays } from "./field-days";
+import { registerDispatchRoutes } from "./dispatch-api";
 import { registerPtoRoutes } from "./pto-routes";
 import { approvedPtoMinutes } from "./pto";
 import { db } from "./db";
@@ -124,6 +126,8 @@ export async function registerRoutes(
   };
 
   // Auth routes
+  registerDispatchRoutes(app);
+  registerFieldDays(app, getCurrentUser);
   registerPtoRoutes(app, getCurrentUser);
   registerPayRunRoutes(app, getCurrentUser);
   registerReportTools(app, getCurrentUser);

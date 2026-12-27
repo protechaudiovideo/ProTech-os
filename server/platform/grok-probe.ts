@@ -1,3 +1,4 @@
+import { isGrokBridge } from '../access/dedicated-scopes';
 // One admin-triggered proof of webhook → GrokBot → MCP. No shared outbox,
 // payroll/fulfilment webhook, delivery switch or business action participates.
 import { Router, type Request } from 'express';
@@ -50,8 +51,7 @@ async function dedicatedToken(db: Db) {
     .where(and(sql`'bridge:read' = any(${apiTokens.scopes})`, isNull(apiTokens.revokedAt),
       or(isNull(apiTokens.expiresAt), gt(apiTokens.expiresAt, new Date())))).limit(2);
   const first = matches[0];
-  return matches.length === 1 && first && canSignIn(first) && first.scopes.length === 1
-    && first.scopes[0] === 'bridge:read' ? first.id : null;
+  return matches.length === 1 && first && canSignIn(first) && isGrokBridge(first.scopes) ? first.id : null;
 }
 
 async function latest(db: Db) {
@@ -146,7 +146,7 @@ export function grokProbeRoutes(db: Db) {
         throw new HttpError(429, 'Wait for the current ten-minute check to expire.');
       }
       const id = await dedicatedToken(tx);
-      if (!id) throw conflict('A single dedicated connection check token with only bridge:read is required.');
+      if (!id) throw conflict('A single dedicated connection check token with bridge:read is required.');
       await audit(tx, req, { module: 'core', entity, entityId, action: 'probe.sent',
         after: { credential: sha256(id), destination: fingerprint(target) } });
     });
@@ -165,7 +165,7 @@ registerTool({
     const target = destination();
     const id = principal.tokenId;
     if (!live(req) || !target || req.baseUrl !== '/mcp' || principal.via !== 'token' || !id ||
-        principal.scopes?.length !== 1 || principal.scopes[0] !== 'bridge:read') {
+        !isGrokBridge(principal.scopes)) {
       throw forbidden();
     }
     // A REST mirror call, a replay, or a 2xx from the receiver cannot stand in for MCP proof.

@@ -140,6 +140,7 @@ for (const role of ["technician", "manager"]) {
 test("PTO allows selected full workdays from day 14 and reserves them together", async ({ page }) => {
   const { writes, workWrites } = await mockLeave(page, "technician");
   await page.goto("/timeclock");
+  await page.getByTestId("other-start").click();
   await page.getByTestId("button-location-warehouse").click();
   await page.getByTestId("button-location-leave").click();
   await page.getByTestId("button-request-pto").click();
