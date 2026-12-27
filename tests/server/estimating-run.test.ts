@@ -456,6 +456,18 @@ it('runs an admin-only blind calibration once, without job, opportunity, transcr
   await admin.get(path + '/invalid').expect(400);
   expect(fetch).toHaveBeenCalledTimes(1);
   expect(fetch.mock.calls[0][1]?.body).toContain('End of original recording.');
+  const recorderSummary = 'Recorder recap for the original den speakers.';
+  const full = { ...body, requestId: randomUUID(), recorderSummary };
+  await pm.post(path).send(full).expect(403);
+  await admin.post(path).send({ ...full, expected: 'quote' }).expect(400);
+  const withNotes = (await admin.post(path).send(full).expect(200)).body;
+  expect(withNotes.digest).toBe(createHash('sha256')
+    .update('plaud-preview-v1:' + JSON.stringify([body.transcript, recorderSummary])).digest('hex'));
+  expect(withNotes.run.status).toBe('completed');
+  expect(fetch.mock.calls[1][1]?.body).toContain(recorderSummary);
+  expect(JSON.stringify(withNotes.run)).not.toContain(recorderSummary);
+  expect((await admin.post(path).send(full).expect(200)).body.run.id).toBe(withNotes.run.id);
+  expect(fetch).toHaveBeenCalledTimes(2);
   expect(await db.select().from(customers)).toHaveLength(0);
   expect(await db.select().from(consultations)).toHaveLength(0);
   expect(

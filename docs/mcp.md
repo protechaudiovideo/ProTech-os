@@ -219,7 +219,7 @@ allowances. A completed run can still contain an incomplete estimate. Check
 review in the Inbox by entering “Resolved” and explaining the work verified.
 Edits require a new review. The Inbox tool cannot approve an estimate. Older reports
 may lack this snapshot. Only admins with management scope can read
-`proposals_blind_result`. Paid calibration starts remain outside MCP.
+`proposals_blind_result`. Private historical calibration with raw source text stays outside MCP to keep the transcript and original recorder summary out of tool logs. Admins with Proposals management use the authenticated blind endpoint with a stable request ID, transcript and optional recorderSummary after approval for paid testing. Keep the two inputs separate. Poll with the returned digest. Never supply reference proposals, customer matches or later notes.
 `proposals_handoff` includes a read-only comparison of accepted scope with the
 linked materials list when the caller also has Projects read access. An incomplete
 or unavailable comparison cannot confirm equipment coverage. A matching list
