@@ -1,6 +1,6 @@
 import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
-import { verifiedLocation } from './room-evidence';
+import { roomLimits, verifiedLocation } from './room-evidence';
 
 // Distinguish a direction to use a particular product from a description
 // of what the customer uses now. A placement can follow a withdrawal.
@@ -234,8 +234,6 @@ export function withdrawnAccessPoint(
   return false;
 }
 
-// undefined leaves an unnamed AP with the existing platform defaults. Null
-// is an explicit but unresolved selection and must never fall back to stock.
 // A closing equipment list can name one family for the house, then
 // enumerate the total inside and outside separately from the room walk.
 // Require a matched total on both sides, a cited recap and a single
@@ -258,6 +256,103 @@ export function countedRadios(rows: Requirement[], sentences: string[]) {
   return { index, series, quote: sentences[index] };
 }
 
+const floorNames = ['Basement', 'First Floor', 'Second Floor', 'Third Floor', 'Fourth Floor', 'Fifth Floor'];
+const floorNumber = (room: string) => floorNames.findIndex(name => new RegExp('\\b' + name + '\\b', 'i').test(room));
+const floorCount = /\b([1-9]) (?:in|on|for) (?:the |that )?(basement|(?:first|second|third|fourth|fifth|next|this) floor)\b/g;
+const otherEquipment = /\b(?:cameras?|sensors?|alarms?|speakers?|switch(?:es)?|detectors?|televisions?|tvs?|shades?|doorbells?|thermostats?|contacts?|drops?|outlets?)\b/i;
+const changedOrder = /\b(?:skip|omit|cancel|leave out|scratch|exclude|defer|not doing|hold off|do not|don't|no more|fewer|instead|remove|supplied|provide[ds]? by)\b/i;
+
+// Downgrade unsupported placement detail to independently counted coverage
+// areas. Never add a unit, convert an option or infer a new destination.
+// Relative floors must fit exactly between two numbered floors.
+export function reconcileRadioFloors(input: Requirement[], sentences: string[], transcript: string): Requirement[] {
+  const radio = (r: Requirement) => r.role === 'ap' || r.role === 'outdoorAP';
+  const orders = input.filter(r => radio(r) && r.state === 'include');
+  if (orders.length < 2 || orders.some(r => !r.quantity || r.model)) return input;
+  if (new Set(orders.map(r => place(r.room))).size !== orders.length) return input;
+  const recap = countedRadios(input, sentences);
+  const outdoor = orders.filter(r => r.role === 'outdoorAP');
+  const indoor = orders.filter(r => r.role === 'ap');
+  if (!indoor.length || (!recap && outdoor.length) || outdoor.length > 1) return input;
+
+  const allocation = new Map<number, Requirement[]>();
+  for (const r of indoor) {
+    const floor = floorNumber(r.room);
+    if (floor < 0 || /\b(?:outdoors?|exterior|outside)\b/i.test(r.room)) return input;
+    allocation.set(floor, [...(allocation.get(floor) ?? []), r]);
+  }
+  if (allocation.size < (recap ? 2 : 3)) return input;
+
+  // Without a numbered model recap require an explicit AP installation,
+  // a complete network order and confirmation following the walkthrough.
+  const at = recap?.index ?? sentences.findLastIndex(s =>
+    /\b(?:install|add|put|include|supply|mount) (?:the |our |new )*(?:access points|aps)\b/i.test(s) &&
+    !changedOrder.test(s) && !/\?|\b(?:if|or|maybe|could|existing|only|already|example|reuse|might|later|optional|not|no|never|unless|instead of)\b/i.test(
+      s.replace(/\bcables? already (?:run|installed|pulled)\b/gi, '')));
+  if (at < 0 || (!recap && (!input.some(r => r.role === 'network' && r.state === 'include') ||
+    sentences.some(s => models(s).length || /\b(?:wi[ -]?fi (?:7|seven)|unifi|ubiquiti|ruckus|omada|meraki|araknis)\b/i.test(s))))) return input;
+
+  const start = at + (recap ? 2 : 1);
+  const counts = new Map<number, { n: number; cite: number }>();
+  let previous = -1;
+  let relative = false;
+  let last = -1;
+  for (let i = start; i < sentences.length && i < start + (recap ? 3 : 28); i++) {
+    const clause = countPhrase(sentences[i]).replace(/\bone\b/g, '1').split(/,? and (?:then )?(?=(?:an? |the )?(?:alarm|camera|speaker|switch|shade)\b)/)[0];
+    if (otherEquipment.test(clause)) break;
+    // An extra unit on standby is never part of the base count.
+    if (/\b(?:spare|another|extra)\b/.test(clause) && /\b(?:in case|if needed|if necessary|as a spare)\b/.test(clause)) continue;
+    const placements = [...clause.matchAll(floorCount)];
+    if (!placements.length) continue;
+    if (/\?|\b(?:if|maybe|could|or|might|option\w*|pending|later|already|existing|reuse|future|no|not|wire|cable)\b/.test(clause) ||
+        changedOrder.test(clause)) return input;
+    for (const [, count, label] of placements) {
+      const absolute = floorNumber(label);
+      if (absolute < 0 && previous < 0) return input;
+      if (relative && absolute >= 0 && absolute !== previous + 1) return input;
+      if (label === 'this floor' && previous !== 0) return input;
+      relative = absolute < 0;
+      previous = relative ? previous + 1 : absolute;
+      const rows = allocation.get(previous);
+      if (!rows || counts.has(previous) || rows.reduce((n, r) => n + r.quantity!, 0) !== Number(count)) return input;
+      counts.set(previous, { n: Number(count), cite: i + 1 });
+      last = i;
+    }
+    if (counts.size === allocation.size) break;
+  }
+  if (relative || counts.size !== allocation.size ||
+      (!recap && !sentences.slice(last + 1, last + 6).some(s => /^(?:sounds good|approved|let's do (?:it|that)|go ahead|great|perfect)$/.test(instruction(s))))) return input;
+
+  const limits = roomLimits(transcript);
+  const ownership = /\b(?:(?:owner|client|customer|homeowner|builder|electrician)(?: will| is| has|'ll)? (?:buy|install|supply|supplie[ds]|provid\w*|bring|purchas\w*)|(?:i|we)(?:'ll| will| can) (?:buy|provide|purchase|supply|bring|order)|already (?:have|bought|own|ordered)|own (?:the|our)|owner[- ]supplied|provided by|reus\w*|provided elsewhere|by others)\b/i;
+  if (transcript.split(/[.!?\n]/).some(s => /\b(?:w?aps?|access points?|indoor ones?|outdoor ones?|outside ones?)\b/i.test(s) && ownership.test(s))) return input;
+  if (sentences.slice(at, last + 1).some(s => namedAP.test(s) && changedOrder.test(s))) return input;
+  const held = input.filter(r => radio(r) && r.state !== 'include');
+  if (orders.some(r => limits.prewire(r.room) || limits.declined(r.room, r.role) ||
+      held.some(h => h.role === r.role && (place(h.room) === place(r.room) || /^(?:whole home|whole house|all|site|project)$/i.test(h.room))) ||
+      withdrawnAccessPoint(transcript, r.room, r.role === 'outdoorAP',
+        recap ? 'AN-' + recap.series + '-AP-' + (r.role === 'ap' ? 'I' : 'O') : undefined, sentences[at]))) return input;
+  const offset = transcript.indexOf(sentences[last]);
+  if (offset < 0 || offset !== transcript.lastIndexOf(sentences[last])) return input;
+  const tail = transcript.slice(offset + sentences[last].length);
+  if (tail.split(/[.!?\n]/).some(s => ((changedOrder.test(s) || ownership.test(s) ||
+      /\b(?:if needed|if necessary|optional|pending|on hold|unless)\b/i.test(s)) &&
+      (namedAP.test(s) || floorNumber(s) >= 0 || /\b(?:indoor|outdoor|outside|one|those|them)\b/i.test(s))) ||
+      (namedAP.test(s) && /\b(?:fewer|additional|more|another|only|change|instead|extra|owner|optional|if|maybe|unless)\b/i.test(s)) ||
+      /\b(?:make (?:it|that)|actually|instead|change (?:it|that) to)\b/i.test(s) && floorNumber(s) >= 0)) return input;
+
+  const grouped: Requirement[] = [];
+  const cites = recap ? [at + 1, at + 2] : [at + 1];
+  for (const [floor, { n, cite }] of counts) {
+    grouped.push({ role: 'ap', room: floorNames[floor], state: 'include', quantity: n,
+      model: '', anchor: sentences[at], cites: [...cites, cite] });
+  }
+  if (outdoor.length) grouped.push({ ...outdoor[0], room: 'Exterior', anchor: sentences[at], cites });
+  return [...input.filter(r => !orders.includes(r)), ...grouped];
+}
+
+// undefined leaves an unnamed AP with the existing platform defaults. Null
+// is an explicit but unresolved selection and must never fall back to stock.
 export function accessPointChoice(
   citations: string[],
   requirement: Requirement,

@@ -1,4 +1,4 @@
-import { catalogPriorities, citedSpeech } from './equipment-selection';
+import { catalogPriorities, citedSpeech, decidedSources } from './equipment-selection';
 import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
@@ -393,6 +393,8 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     max_output_tokens: 12_000,
     instructions: [
       instructions,
+      'Match applications as well as exact names. An agreed line array application can use a catalog column speaker as a recommendation subject to coverage, amplifier and rigging checks. For a confirmed outdoor soundbar request consider a weather-rated soundbar with the required direct inputs, and verify TV compatibility. Keep tentative product choices separate from whether the work itself is confirmed. Do not add equipment on research-only requests.',
+      'Separate product-level alternatives from the committed function. In a multi-room closing list, use only the latest affirmative sentence for each purchase. An earlier maybe or a later upgrade in another room does not undo a confirmed base item. Never use the word optional in a base item reason to describe a different choice. If only the model or price tier remains open, choose a suitable base catalog product as a recommendation and ask about the variant. For an agreed current-generation Sonos Arc family soundbar with no generation constraint use an available Arc Ultra recommendation, never an exact match to a specified original Arc. Preserve standard Halo vs Touch. Check TV sizes, base soundbars, subwoofers and remotes in each room before finalizing. Include a projector and a projector mount separately when ordered. Keep the client-provided display out of the citations for a separately purchased bracket.',
       'Make a room-by-room purchase list before matching. Separate the required device from decisions about its model. A required television with two quality levels is one base display, not zero displays or two purchases. Pick one suitable verified catalog recommendation for the base if specs support it. Use basis recommendation with a reason and put upgrades only in options. Never promote optional work. A selected accessory, mount, license or driver does not cover the parent hardware. Separate an existing device from a NEW purchase connected to it. Cite only the sentences establishing this particular new item, not nearby optional or existing devices.',
       'Resolve speaker dictation in context. Check the final installer recap for a change of platform separately for each system. Cite only the final selection, not unrelated brands or previously rejected alternatives. A UniFi camera does not select UniFi Wi-Fi. For numbered standard roles leave model empty unless a literal SKU was spoken. For counts across floors give one row per room, never repeat the aggregate. Keep a secondary alarm touchscreen distinct from the main alarm. Dream Machine is router. Its storage is drive. Do not add a separate recorder when the gateway handles recording unless independently ordered.',
       'A modem replacing ISP rental is a separate purchase from router and switch. Use items for modems, compact auxiliary switches, displays, projectors and mounts, specialty speakers, Sonos units, processors, remotes and motorized mounts. Use the actual catalog ID. When a committed application has no exact model decision, use a matching catalog recommendation subject to fit checks. Favor Samsung for typical indoor TVs, a full-size Sonos Sub for a required wireless sub with Arc unless Mini or another model is specified, and a cable modem only on cable service subject to ISP confirmation. Do not invent a size, alter a named variant, use a Halo Touch in place of a standard Halo, or replace a manual mount with motorized. If insufficient, return a separate search per function. Do not let a missing variant erase another confirmed item.',
@@ -541,7 +543,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
   const matches = named || sameFamily || [...words].some((w) => w.length > 3 && label.includes(w.replace(/s$/, '')));
   // Accessories may cite their parent device. For a direct request require an actual
   // product anchor, so a line cannot be justified just by citing an unrelated room.
-  if (specialtyOnly) {
+  {
     const unrequestedHaloTouch = /\bhalo touch\b/.test(label) && /\bhalo\b/.test(text) && !/\btouch\b/.test(text);
     const wrongTurretFinish = /\bturret\b/.test(label) && /\bblack\b/.test(text) &&
       !/\bblack\b/.test(label) && !/-b\b/.test(product.sku.toLowerCase());
@@ -783,7 +785,7 @@ async function verifyEstimate(
       pass: trace.passes, sku: p?.sku ?? null, quantity: i.quantity, decision,
     });
     const price = p ? productLinePrice(p, pricing) : null;
-    const sources = cited?.sources ?? [];
+    const sources = p ? decidedSources(p, cited?.sources ?? [], transcript, optionalWork) : [];
     const proof = p && evidenceFor(i, p, sources, correction?.specialtyOnly);
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
     if (p && held(i.room,p)) {
@@ -795,7 +797,7 @@ async function verifyEstimate(
     // optional or owner-provided line into a purchase on a correction pass.
 
     if (p && safe && sources.length && [i.reason, i.system, ...sources].some((s) => optionalWork.test(s))) {
-      record('optional');
+      record(sources.some(s => optionalWork.test(s)) ? 'optional in speech' : 'optional in recommendation');
       options.add(i.quantity + ' × ' + p.name + ' · ' + i.room);
       continue;
     }
@@ -805,14 +807,15 @@ async function verifyEstimate(
       continue;
     }
     const speakerOrder = p && proof && speakerPlacementOrder(p, i, sources, transcript, opts.transcript);
-    if (
-      !p ||
-      speakerOrder === null ||
-      (speakerOrder && proof?.partial) ||
-      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room, speakerOrder?.proposal) ||
-      withdrawnPurchase(p, sources, i.room, transcript) ||
-      (correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku))) ||
-      plan.lines.length >= 100 ||
+    // Keep the first blocking check so the reviewer can distinguish a
+    // correction conflict from a catalog, pricing or scope problem.
+    const blocked =
+      !p ? 'catalog identity' :
+      speakerOrder === null || (speakerOrder && proof?.partial) ? 'speaker placement' :
+      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room, speakerOrder?.proposal) ? 'purchase conflict' :
+      withdrawnPurchase(p, sources, i.room, transcript) ? 'withdrawn or reused' :
+      correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku)) ? 'reserved for standard rules' :
+      plan.lines.length >= 100 ? 'line limit' :
       prior?.plan.lines.some(l => {
         if (l.productId !== i.productId && (!l.sku || compact(l.sku) !== compact(p.sku) ||
             l.manufacturer !== p.manufacturer)) return false;
@@ -823,18 +826,15 @@ async function verifyEstimate(
           i.citations.some(c => c.includes(request.evidence!) || request.evidence!.includes(c)) &&
           sources.some(s => compact(s).includes(compact(i.room))) &&
           fulfillsRequest(request, { ...l, room:i.room, quantity:i.quantity, priceCents:price ?? 0, clientSupplied:undefined }));
-      }) ||
-      JSON.stringify(proposed.get(i.productId)) !== JSON.stringify(identity(p)) ||
-      p.supplier === CLIENT_SUPPLIED ||
-      !price ||
-      price < 0 ||
-      !Number.isSafeInteger(price) ||
-      !proof ||
-      !safe ||
-      counts.get(pair(i)) !== 1
-    ) {
-      record(!p ? 'catalog identity' : !safe ? 'unsafe label' : !proof ? 'evidence or quantity' :
-        counts.get(pair(i)) !== 1 ? 'duplicate' : !price ? 'pricing' : 'scope, variant or reuse check');
+      }) ? 'prior line conflict' :
+      JSON.stringify(proposed.get(i.productId)) !== JSON.stringify(identity(p)) ? 'catalog mismatch' :
+      p.supplier === CLIENT_SUPPLIED ? 'client supplied' :
+      !price || price < 0 || !Number.isSafeInteger(price) ? 'pricing' :
+      !proof ? 'evidence or quantity' :
+      !safe ? 'unsafe label' :
+      counts.get(pair(i)) !== 1 ? 'duplicate' : null;
+    if (blocked || !p || !proof || !price || speakerOrder === null) {
+      record(blocked ?? 'unverified');
       questions.add(
         safe
           ? 'Review omitted equipment, evidence and quantity in ' + i.room + (p ? ' (' + p.name + ')' : '') + '.'

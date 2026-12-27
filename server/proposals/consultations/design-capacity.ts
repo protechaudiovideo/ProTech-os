@@ -28,6 +28,16 @@ type SwitchOptions = {
   catalog?: readonly Item[];
 };
 
+// KB-M3-03 feeds PoE OUT at the far end. Both adapters use local
+// power. Reserve a rack LAN port per kit and leave downstream endpoint
+// loads in the budget until the final port map is confirmed.
+// https://kiwee-broadband.com/moca-2-5-adapter-2-5ge-and-poe/
+export function localCoaxKit(item: Item) {
+  return /^kiwee$/i.test(item.manufacturer ?? '') &&
+    /^(?:KB-M3-03|MoCA 2\.5 Adapter Kit with 2\.5G Ethernet Port and PoE\+ 30W for Ethernet Over Coax)$/i.test(item.sku) &&
+    (!item.model || !/\bKB-/i.test(item.model) || /^KB-M3-03$/i.test(item.model));
+}
+
 export function switchCapacity(lines: readonly Item[], options: SwitchOptions = {}) {
   const issues = new Set<string>();
   const brand = options.brand ?? 'Araknis';
@@ -40,7 +50,7 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
     options.wattBox && !lines.some((l) => isPower(key(l))) ? [{ sku: 'WB-800-IPVM-6', quantity: 1 }] : [];
   for (const l of [...lines, ...power]) {
     if (l.quantity <= 0) continue;
-    const sku = networkCoverage({ ...l, sku: key(l) })?.sku;
+    const sku = localCoaxKit(l) ? 'LAN' : networkCoverage({ ...l, sku: key(l) })?.sku;
     if (!sku) continue;
     const spec = hardwareFor(sku);
     if (spec && spec.kind !== 'device') continue;

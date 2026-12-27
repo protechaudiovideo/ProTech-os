@@ -245,7 +245,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Use report.designReview for final checks, unresolved findings, potential security option overlap and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. Use report.selection for model, requirement counts, lookup counts and specialty verification outcomes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  description: 'Use report.designReview for final checks, unresolved findings, potential security option overlap and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. Use report.selection to distinguish optional language in speech from model suggestions. Check report.technicalReview for grouped radio locations, rack fit and local power. Read model, requirement counts, lookup counts and specialty verification outcomes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),

@@ -173,14 +173,31 @@ export function managedPower(text: string, model: string, loads: number) {
 // infer the larger floor unit from a wall-layout estimate or an occupied room.
 export const floorFrames = [15, 21, 27, 42].map((u) => ({ u, sku: 'SR-FS-SYSTEM-DC-' + u + 'U' }));
 export function rackRequest(text: string, model: string) {
-  const heights = counts(text, /\b(\d+)\s*(?:u|ru|spaces?|rack units?)\b/g);
+  // Only interpret the dictation homophone next to a rack measurement.
+  const measured = dimensions(text).replace(/\b(\d{1,2}) you(?= (?:or \d{1,2} (?:you|u) )?(?:rolling |floor |equipment )?rack\b)/g, '$1u');
+  const heights = counts(measured, /\b(\d+)\s*(?:u|ru|spaces?|rack units?)\b/g);
   const exact = floorFrames.find((f) => f.sku === model.toUpperCase());
   const floor = !!exact || /\b(?:floor[ -]?(?:standing|rack|mount)|rolling rack|on (?:wheels|casters))\b/i.test(text);
   const u = heights[0] ?? exact?.u;
   const conflict = heights.length > 1 || (exact && u !== exact.u);
-  if (conflict || /\benclosed\b/i.test(text)) return null;
+  if (conflict) return null;
+  // Strong SR-WMS 12U has a locking front and side panels. An open
+  // bracket does not meet that request. Still require wall space and fit.
+  // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Mounts/ManualsAndGuides/SR-WMS-10U_12U_16U.pdf
+  const locking = /\b(?:lockable|locking) (?:equipment |wall |front |rack )?(?:rack|door|cabinet)|\brack with a lock\b/i.test(text);
+  if (locking && !floor) {
+    if ((u && u !== 12) || (model && model.toUpperCase() !== 'SR-WMS-12U') ||
+        /\b(?:don't|no|without|maybe|optional|reuse|existing|not|open frame|desktop|tabletop|outdoor|by others|custom|middle atlantic|tripp lite|startech)\b/i.test(text)) return null;
+    return { floor: false, sku: 'SR-WMS-12U', u: 12, locking: true };
+  }
+  if (/\benclosed\b/i.test(text)) return null;
   if (!floor) return { floor, sku: model || (u ? u + 'U' : ''), u };
-  if ((model && !exact) || (!exact && !/\bstrong\b/i.test(text)) || /\bwall (?:mount|rack)\b/i.test(text)) return null;
+  // Strong FS DC 15/21/27U includes casters. Never infer a floor size
+  // from occupancy or substitute a wall rack when the frame is unknown.
+  // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Racks/ManualsAndGuides/SR-FS-SYSTEM-DC_DataSheet_170321-0836.pdf
+  const rolling = !!u && [15,21,27].includes(u) && /\b(?:rolling rack|on (?:wheels|casters))\b/i.test(text) &&
+    !/\b(?:no|not|maybe|optional|existing|reuse|custom|middle atlantic|tripp lite|startech|open frame|outdoor)\b/i.test(text);
+  if ((model && !exact) || (!exact && !rolling && !/\bstrong\b/i.test(text)) || /\bwall[ -](?:mount|rack)\b/i.test(text)) return null;
   const frame = floorFrames.find((f) => f.u === u);
   return frame ? { floor, ...frame } : null;
 }

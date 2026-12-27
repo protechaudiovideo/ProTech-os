@@ -8,9 +8,9 @@ import { excerpts } from './openai-draft';
 import { dataDrops } from '../../engineering/network-map';
 import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
-import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
+import { localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
-import { accessPointChoice, countedRadios, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { accessPointChoice, countedRadios, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { namesProTurret, proTurretFor, proTurretModel, type ProTurret } from './design-camera-family';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
@@ -248,7 +248,16 @@ const notStandard = {
 };
 // Spoken product families can be decisive even when the SKU itself is
 // never read aloud. Keep the requested variant through catalog validation.
-function dreamMachine(text: string) {
+function dreamMachine(text: string, citations: string[]) {
+  // An installed unit can be cited for transfer context. Only discount a
+  // positively identified existing unit when there is an independent order.
+  const existing = /\b(?:already (?:have|own)|existing|current|installed|it['’]s in|connected to|plugged into) (?:the |our |your |my |a )?(?:unifi )?(?:dream machine|udm)\b/i;
+  const order = /\b(?:let['’]s (?:do|use|get)|please (?:install|add|order)|buy|purchase|supply|order|upgrade to|replace it with) (?:a |an |the |new )*(?:unifi )?(?:dream machine|udm)\b/i;
+  if (citations.some(s => order.test(s) && positiveClause(s) && !/\?|\b(?:or|if|example|unless)\b/i.test(s))) {
+    text = citations.filter(s => !existing.test(s) || order.test(s) ||
+      /\?|\b(?:keep|reuse|instead|don't|not|no|retain|use|stick with|or|only)\b/i.test(s) ||
+      (s.match(/\b(?:dream machine|udm)\b/gi) ?? []).length !== 1).join(' ');
+  }
   const models = [...text.matchAll(/\b(?:dream machine|udm)[ -](pro[ -]max|pro|beast|se|special edition)\b/gi)]
     .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
   if (new Set(models).size > 1) return null;
@@ -445,6 +454,9 @@ export function compileDesign(
     evidence.push({ lineKey, quote: proof.slice(0, 400) });
   };
 
+  const grouped = reconcileRadioFloors(input, sentences, transcript);
+  if (grouped !== input) ask('Verify the exact access point positions within the agreed coverage areas.');
+  input = grouped;
   const radioRecap = countedRadios(input, sentences);
   const replacements = replacementOrder(input, sentences, transcript);
   const access = approvedAccessExtension(input, sentences, plan.prewire ?? []);
@@ -1291,11 +1303,26 @@ export function compileDesign(
       continue;
     }
     if (role === 'ap' && /\bwi[ -]?fi (?:7|seven)\b/i.test(text) && !outside.test(room)) sku = 'AN-530-AP-I';
+    // The residential in-ceiling preference can fill a confirmed pair
+    // in a distributed music list. It cannot convert a discussion, theater,
+    // exposed exterior, existing installation or specialty request.
+    const residentialPair = role === 'ceilingSpeaker' && !r.model && r.quantity === 2 &&
+      /^(?:(?:main|upstairs|downstairs|primary|guest) )?(?:kitchen|dining room|sun ?room|living room|family room|office|bedroom)$/i.test(room) &&
+      !/\b(?:existing|already|keep|move|replace|reuse|outdoor rated|surface|in[ -]?wall|wall.mount|sonos|blends|invisible|surround|theater|theatre|commercial|restaurant|patio only|pre[ -]?wire|pending|optional|example|if|maybe|supplie[ds]|by others)\b/i.test(text) &&
+      r.cites.some(n => {
+        const source = sentences[n - 1];
+        if (!source || !positiveClause(source) || source.includes('?')) return false;
+        const groups = [...source.matchAll(/\b(?:two|2) speakers in (?:the )?([a-z ]+?)(?=,|\.|;| and |$)/ig)];
+        return groups.length > 1 && groups.some(m => same(m[1],room)) &&
+          groups.some(m => !same(m[1],room) && selected.some(x => x.role === 'ceilingSpeaker' &&
+            x.quantity === 2 && same(x.room,m[1]) && x.cites.includes(n)));
+      });
+    if (residentialPair) ask('Verify the proposed in-ceiling speaker placement, clearance and finish in ' + room + '.');
     if (
       role === 'ceilingSpeaker' &&
       (outside.test(room) ||
         (!namedCeiling &&
-          (!/\bceiling\b/i.test(text) || /\b(?:pendant|commercial|in.wall|atmos|d87s?)\b/i.test(text))) ||
+          ((!residentialPair && !/\bceiling\b/i.test(text)) || /\b(?:pendant|commercial|in.wall|atmos|d87s?)\b/i.test(text))) ||
         /\b(?:pre[ -]?wire only|wiring only|grilles? only|future speakers?)\b/i.test(text))
     ) {
       ask('Select speaker type and rating for ' + room + '.');
@@ -1318,7 +1345,7 @@ export function compileDesign(
       ask('Verify display size, VESA pattern, combined weight and movement clearance in ' + room + '.');
     if (unifi) {
       if (role === 'router') {
-        const gateway = dreamMachine(text);
+        const gateway = dreamMachine(text, r.cites.map(n => sentences[n - 1]));
         if (!gateway || (r.model && hardwareFor(r.model) !== hardwareFor(gateway) && /\b(?:dream machine|udm)[ -](?:pro|beast|se|special edition)\b/i.test(text))) {
           ask('Resolve competing Dream Machine models before pricing.');
           continue;
@@ -1643,6 +1670,8 @@ export function compileDesign(
         requested,
         wattBox: wantsPower,
       } as const;
+      if (plan.lines.some(localCoaxKit))
+        ask('Verify the Kiwee kit model, local power at both ends, coax path and 25.5 W remote device limit. Confirm actual switch ports and loads.');
       const sized = switchCapacity(plan.lines, params);
       calculations.push(sized.summary);
       sized.issues.forEach(ask);
@@ -1716,7 +1745,11 @@ export function compileDesign(
         useTwoUnitVents: candidates.get('SR-VENT-2U')?.length === 1,
       },
     );
-    if (rack && choice && !choice.floor) calculations.push(layout.summary);
+    if (rack && choice && !choice.floor) {
+      calculations.push(layout.summary);
+      if ('locking' in choice && choice.locking)
+        ask('Verify wall support, swing clearance and mounting depth for the proposed lockable Strong 12U wall rack.');
+    }
     for (const issue of layout.issues)
       if (!(choice?.floor || existingRack) || !issue.startsWith('Need at least ')) ask(issue);
     if (rack && !choice) ask('Verify rack count and enclosure type against equipment space.');
