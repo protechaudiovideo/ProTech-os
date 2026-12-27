@@ -76,7 +76,8 @@ export default function Inbox() {
   };
 
   const onSendAnswer = useCallback(
-    (question_id: string, answer: string) => mcFetch<AnswerResult>('POST', '/api/missioncontrol/answer', { question_id, answer }),
+    (question_id: string, answer: string, questionVersion?: string) =>
+      mcFetch<AnswerResult>('POST', '/api/missioncontrol/answer', { question_id, answer, questionVersion }),
     [],
   );
   const onAnswerSettled = useCallback(() => {

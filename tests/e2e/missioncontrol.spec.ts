@@ -48,6 +48,7 @@ async function becomeScreen(page: Page, name: string) {
 }
 
 test('the screen: tasks, questions by client, one-tap, "I have a question" and typed answers, older questions', async ({ page }, info) => {
+  test.setTimeout(45_000); // Four visible receipts plus one full live refresh interval.
   const phone = info.project.name === 'phone';
   const p = info.project.name; // answered ids are permanent, so each project uses its own
   await login(page, 'admin@e2e.test');
@@ -96,7 +97,7 @@ test('the screen: tasks, questions by client, one-tap, "I have a question" and t
   await expect(page.getByTestId('text-group-Smith Residence (P-12)').first()).toHaveText('Smith Residence');
   // Grok's three open questions are counted; open inbox items other tests left (TOD-022, e.g. "Draft proposal
   // ready") are shown and counted after them, so the count is Grok's three plus whatever the inbox has open.
-  const listed = await (await page.request.get('/api/missioncontrol/questions')).json() as { open: Array<{ qs: Array<{ question_id: string }> }> };
+  const listed = await (await page.request.get('/api/missioncontrol/questions')).json() as { open: Array<{ qs: Array<{ question_id: string; questionVersion: string }> }> };
   const openIds = listed.open.flatMap((g) => g.qs.map((x) => x.question_id));
   expect(openIds.slice(0, 3)).toEqual([`${p}-mount`, `${p}-ask`, `${p}-typed`]);
   await expect(page.getByTestId('text-open-count')).toHaveText(String(openIds.length));
@@ -105,8 +106,10 @@ test('the screen: tasks, questions by client, one-tap, "I have a question" and t
   // MC-022, MC-030: one tap sends the original option text; held while sending is off, then the card goes.
   const sent = page.waitForRequest((r) => r.url().endsWith('/api/missioncontrol/answer'));
   await page.getByTestId(`button-option-${p}-mount-0`).click();
-  expect((await sent).postDataJSON()).toEqual({ question_id: `${p}-mount`, answer: 'Approve (P-12)' });
-  await expect(page.getByTestId(`status-held-${p}-mount`)).toHaveText('Saved, sends to Grok when sending is on');
+  const questionVersion = listed.open[0].qs[0].questionVersion;
+  expect(questionVersion).toMatch(/^[0-9a-f]{64}$/);
+  expect((await sent).postDataJSON()).toEqual({ question_id: `${p}-mount`, answer: 'Approve (P-12)', questionVersion });
+  await expect(page.getByTestId(`status-held-${p}-mount`)).toHaveText('Saved here · delivery paused');
   await expect(card(page, `${p}-mount`)).toHaveCount(0);
   await expect(page.getByTestId('text-outbound-off')).toContainText(/answers? (is|are) waiting/);
 
@@ -122,7 +125,10 @@ test('the screen: tasks, questions by client, one-tap, "I have a question" and t
   await page.getByTestId(`button-cancel-own-${p}-typed`).click();
   await expect(page.getByTestId(`input-own-${p}-typed`)).toHaveCount(0);
   await page.getByTestId(`button-type-own-${p}-typed`).click();
-  await expect(page.getByTestId(`input-own-${p}-typed`)).toHaveCSS('font-size', '16px');
+  const editor = page.getByTestId(`input-own-${p}-typed`);
+  await expect(editor).toBeFocused();
+  // The shared editor prevents zoom on touch screens. TV fields use the responsive control size.
+  await expect(editor).toHaveCSS('font-size', phone ? '16px' : Math.min(19, Math.max(14, page.viewportSize()!.width / 100)) + 'px');
   await page.getByTestId(`input-own-${p}-typed`).fill('  110 inch, matte  ');
   const typed = page.waitForRequest((r) => r.url().endsWith('/api/missioncontrol/answer'));
   await page.getByTestId(`button-send-own-${p}-typed`).click();
@@ -158,9 +164,69 @@ test('the screen: tasks, questions by client, one-tap, "I have a question" and t
   // MC-044: Full screen on wider screens only.
   if (phone) await expect(page.getByTestId('button-fullscreen')).toBeHidden();
   else await expect(page.getByTestId('button-fullscreen')).toBeVisible();
+  // Omission never closes a question. Retire only this test's outstanding fixture.
+  await grokPush(page.request, token, 'questions/answered', { question_id: `${p}-fresh` });
 });
 
-test('card and header states: sent, already answered, closed by Grok, failed and retried; sync sent, saved, limited and failed', async ({ page }, info) => {
+test('a stale answer is rejected in Inbox and on the screen, and drafts stay with the original question', async ({ page }, info) => {
+  test.setTimeout(40_000);
+  await login(page, 'admin@e2e.test');
+  const token = await grokToken(page);
+  const at = Date.now() - 30_000;
+  const id = `${info.project.name}-stale-${at}`;
+  const push = (revision: number) => grokPush(page.request, token, 'questions', {
+    issued_at: new Date(at + revision * 1000).toISOString(),
+    open: [{ client: 'Test residence', qs: [{ question_id: id, name: id, q: `Approve option ${revision}?`, opts: ['Yes', 'No'] }] }],
+    older: [],
+  });
+  const changed = page.getByText('Review it again before answering.', { exact: true }).first();
+  await push(1);
+  try {
+    await page.goto('/inbox');
+    const list = await (await page.request.get('/api/inbox')).json();
+    const item = list.items.find((i: { title: string }) => i.title === id);
+    expect(item.questionVersion).toMatch(/^[0-9a-f]{64}$/);
+    const editor = page.getByTestId(`input-answer-${item.id}`);
+    await editor.fill('Use the original');
+    await push(2);
+    const inbox = page.waitForResponse(r => r.url().endsWith(`/api/inbox/${item.id}/answer`));
+    await page.getByTestId(`button-send-${item.id}`).click();
+    expect((await inbox).request().postDataJSON().questionVersion).toBe(item.questionVersion);
+    expect((await inbox).status()).toBe(409);
+    await expect(changed).toBeVisible();
+    await expect(page.getByTestId(`inbox-item-${item.id}`)).toContainText('Approve option 2?');
+    await expect(editor).toHaveValue('');
+    const next = await (await page.request.get(`/api/inbox/${item.id}`)).json();
+    expect(next.questionVersion).not.toBe(item.questionVersion);
+
+    await becomeScreen(page, id);
+    await page.getByTestId(`button-type-own-${id}`).click();
+    const reply = page.getByTestId(`input-own-${id}`);
+    await reply.fill('Keep option two');
+    await push(3);
+    const screen = page.waitForResponse(r => r.url().endsWith('/api/missioncontrol/answer'));
+    await page.getByTestId(`button-send-own-${id}`).click();
+    expect((await screen).request().postDataJSON().questionVersion).toBe(next.questionVersion);
+    expect((await screen).status()).toBe(409);
+    await expect(changed).toBeVisible();
+    await expect(card(page, id)).toContainText('Approve option 3?');
+    await expect(reply).toHaveCount(0);
+
+    // A background update must discard an unsent draft even when no conflict has occurred.
+    await page.getByTestId(`button-type-own-${id}`).click();
+    await expect(reply).toHaveValue('');
+    await reply.fill('Only applies to option three');
+    await push(4);
+    await expect(card(page, id)).toContainText('Approve option 4?', { timeout: 15_000 });
+    await expect(reply).toHaveCount(0);
+    await page.getByTestId(`button-type-own-${id}`).click();
+    await expect(reply).toHaveValue('');
+  } finally {
+    await grokPush(page.request, token, 'questions/answered', { question_id: id, issued_at: new Date().toISOString() });
+  }
+});
+
+test('card and header states: receipt, already answered, closed by Grok, unconfirmed and refreshed; sync sent, saved, limited and failed', async ({ page }, info) => {
   const p = `${info.project.name}-states`;
   await login(page, 'admin@e2e.test');
   const token = await grokToken(page);
@@ -176,9 +242,10 @@ test('card and header states: sent, already answered, closed by Grok, failed and
     await route.fulfill({ status: next.status, json: next.body });
   });
 
-  // MC-025: "Sent", then the card leaves.
+  // MC-025: acknowledgement alone can't establish that Grok took action.
+  replies.push({ status: 200, body: { ok: true, delivery: 'acknowledged' } });
   await page.getByTestId(`button-option-${p}-a-0`).click();
-  await expect(page.getByTestId(`status-sent-${p}-a`)).toHaveText('Sent');
+  await expect(page.getByTestId(`status-acknowledged-${p}-a`)).toHaveText('Delivery accepted · follow-up unconfirmed');
   await expect(card(page, `${p}-a`)).toHaveCount(0);
 
   // A-MC-05: answered elsewhere (e.g. the Grok chat).
@@ -191,14 +258,19 @@ test('card and header states: sent, already answered, closed by Grok, failed and
   await page.getByTestId(`button-option-${p}-c-1`).click();
   await expect(page.getByTestId(`status-closed-${p}-c`)).toHaveText('This question was closed by Grok');
 
-  // MC-026: failed → retry bar with the previous answer → retry succeeds.
+  // A lost response might follow a saved answer. Refresh reads the board without another write.
+  let writes = 0;
+  page.on('request', r => { if (r.url().endsWith('/api/missioncontrol/answer')) writes++; });
   replies.push({ status: 502, body: { ok: false } });
+  const initialRefresh = page.waitForResponse(r => r.url().endsWith('/api/missioncontrol/questions'));
   await page.getByTestId(`button-option-${p}-d-1`).click();
-  await expect(page.getByTestId(`button-retry-${p}-d`)).toHaveText('Not sent, tap to retry: No');
-  const retried = page.waitForRequest((r) => r.url().endsWith('/api/missioncontrol/answer'));
-  await page.getByTestId(`button-retry-${p}-d`).click();
-  expect((await retried).postDataJSON().answer).toBe('No');
-  await expect(page.getByTestId(`status-sent-${p}-d`)).toBeVisible();
+  const check = page.getByTestId(`button-check-${p}-d`);
+  await expect(check).toHaveText('Answer unconfirmed · Refresh');
+  await initialRefresh;
+  const refreshed = page.waitForRequest(r => r.url().endsWith('/api/missioncontrol/questions'));
+  await check.click();
+  expect((await refreshed).method()).toBe('GET');
+  expect(writes).toBe(1);
 
   // MC-031, MC-032: the sync button.
   const syncReplies: Array<{ status: number; body: object }> = [
@@ -219,6 +291,7 @@ test('card and header states: sent, already answered, closed by Grok, failed and
   // The real server: sending is off, so the request is saved.
   await page.getByTestId('button-retry-sync').click();
   await expect(page.getByTestId('status-sync')).toContainText(/Sync request saved at .*, it goes to Grok when sending is switched on|Sync already requested at/);
+  await grokPush(page.request, token, 'questions/answered', { question_ids: ['a', 'b', 'c', 'd'].map(x => `${p}-${x}`) });
 });
 
 test('in-app states: loading errors, signed out, not allowed, and a crash fallback', async ({ page }, info) => {
@@ -290,9 +363,27 @@ test('TV layout: whole-card pages, page buttons and the 20-second auto-advance t
   await page.mouse.move(5, 5);
   await page.clock.runFor(20_500);
   await expect(indicator).toHaveText(/^Page 3 of|^Page 1 of/);
+  await grokPush(page.request, token, 'questions/answered', { question_ids: ['h', 'o'].flatMap(letter => Array.from({ length: 6 }, (_, i) => `tv-${letter}${i}`)) });
 });
 
-test('TV long questions keep the reply and retry actions readable on compact displays', async ({ page, isMobile }) => {
+test('shared screens show pending status without exposing an earlier answer', async ({ page }) => {
+  const user = { kind: 'device', name: 'Team room', id: 'display', isAdmin: false, access: { missioncontrol: 'read' } };
+  const qs = [
+    { question_id: 'pending', name: 'Schedule', q: 'When?', opts: ['Tomorrow'], last_attempt: { status: 'pending' } },
+    { question_id: 'legacy', name: 'Access', q: 'Approved?', opts: ['Yes'], last_attempt: { status: 'pending', answer: 'Private draft' } },
+  ];
+  await page.route('**/api/auth/state', r => r.fulfill({ json: { user, challenge: null, needsSetup: false } }));
+  await page.route('**/api/missioncontrol/questions', r => r.fulfill({ json: { open: [{ client: 'Team room', qs }], older: [], last_push_at: null } }));
+  await page.route('**/api/missioncontrol/tasks', r => r.fulfill({ json: { tasks: [], last_tasks_push_at: null } }));
+  await page.goto('/mission-control');
+  for (const { question_id } of qs) {
+    await expect(page.getByTestId(`status-pending-${question_id}`)).toHaveText('Delivery pending');
+    await expect(page.getByTestId(`button-option-${question_id}-0`)).toBeDisabled();
+  }
+  await expect(page.getByText('Private draft')).toHaveCount(0);
+});
+
+test('TV long questions keep the reply and refresh actions readable on compact displays', async ({ page, isMobile }) => {
   await page.setViewportSize(isMobile ? { width: 320, height: 680 } : { width: 1024, height: 768 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const user = { kind: 'device', name: 'Team room', id: 'display', isAdmin: false, access: { missioncontrol: 'read' } };
@@ -313,12 +404,13 @@ test('TV long questions keep the reply and retry actions readable on compact dis
   await page.getByTestId('button-refresh').click();
   await expect(page.getByTestId('button-retry-sync')).toBeVisible();
   await expect(page.getByTestId('button-retry-tasks')).toBeVisible();
-  const retry = page.getByTestId('button-retry-item-0');
-  await expect(retry).toHaveAccessibleName('Not sent, tap to retry: Thursday');
+  const refresh = page.getByTestId('button-check-item-0');
+  await expect(refresh).toHaveAccessibleName('Answer unconfirmed · Refresh');
   if (isMobile) {
-    // The button itself can fit even when its label cuts off the answer being retried.
-    const label = retry.locator('span').first();
+    const label = refresh.locator('span').first();
+    await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
     expect(await label.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await refresh.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     return;
   }
   // Check before clicking. A test click can scroll a clipped control into view.

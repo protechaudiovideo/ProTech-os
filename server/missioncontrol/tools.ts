@@ -21,7 +21,7 @@ const fields = tasksPushBody.shape.tasks.element.shape;
 
 registerTool({
   name: 'missioncontrol_list_tasks', module: 'missioncontrol', access: 'read', strictInput: true,
-  description: 'Find Mission Control top tasks by exact taskId or title/client substring, sorted by priority, due date and board order. Returns an opaque version for scheduling. Excludes private questions, answers and Inbox decisions.',
+  description: 'Find Mission Control top tasks by exact taskId or title/client substring, sorted by priority, due date and board order. Returns each active task’s opaque version for scheduling or an explicit version-checked completion by the authenticated feed producer. Excludes private questions, answers and Inbox decisions.',
   input: {
     taskId: fields.id.optional(), q: z.string().trim().min(1).max(200).optional(),
     limit: z.number().int().min(1).max(100).optional(), offset: z.number().int().min(0).max(500).optional(),
@@ -40,7 +40,7 @@ registerTool({
 
 registerTool({
   name: 'missioncontrol_update_task', module: 'missioncontrol', access: 'write', strictInput: true, tokenOnly: true,
-  description: 'Change one existing board task’s priority (1 highest to 99) or due date (ISO date or timestamp with offset, null clears). Use taskId and expectedVersion from missioncontrol_list_tasks. Read back on conflict. The next full feed push may replace this edit.',
+  description: 'Change one existing board task’s priority (1 highest to 99) or due date (ISO date or timestamp with offset, null clears). Use taskId and expectedVersion from missioncontrol_list_tasks. Read back on conflict. Partial feed pushes retain this edit. Only a newer version-checked edit or explicit completion can change it.',
   input: {
     taskId: fields.id, expectedVersion: z.string().regex(/^[a-f0-9]{64}$/),
     priority: fields.priority.optional(), due: fields.due,

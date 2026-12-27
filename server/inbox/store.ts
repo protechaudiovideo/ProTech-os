@@ -23,7 +23,7 @@
 // fails leaves the item open and the answer unsaved, so nothing half-happens.
 import type { Request } from 'express';
 import { and, asc, desc, eq, inArray, isNotNull, lte, ne, sql, type SQL } from 'drizzle-orm';
-import { customers, inboxItems, projects, type InboxItem } from '@shared/schema';
+import { customers, inboxItems, mcState, projects, type InboxItem } from '@shared/schema';
 import {
   defaultOptions, INBOX_STATUS_LABELS, INBOX_TYPE_LABELS, inboxPostInput, isApprovalType, outcomeFor,
   type InboxItemView, type InboxList, type InboxPostInput, type InboxStatus, type InboxType,
@@ -34,6 +34,7 @@ import { badRequest, conflict, forbidden, HttpError, notFound } from '../lib/htt
 import { notify } from '../platform/notifications';
 import { usersWithAccess } from '../access/recipients';
 import { audit } from '../core/audit';
+import { editKeySql, inboxDeliveries, MC_SOURCE, mirrorId, questionVersion } from '../missioncontrol/delivery';
 import { requireOwnerActor } from '../purchasing/owner';
 
 export interface InboxActor {
@@ -55,13 +56,15 @@ const SYSTEM: InboxActor = { id: null, label: 'ProTech OS', kind: 'system' };
 
 export interface InboxHandlerContext {
   db: Db;
+  questionVersion?: string;
+  req?: Request;
   item: InboxItem;
   answer: string;
   outcome: InboxStatus;
   actor: InboxActor;
 }
 /** Return { ok: false, error } (or throw) to refuse: the item stays open and the answer is not saved. */
-export type InboxHandler = (ctx: InboxHandlerContext) => Promise<void | { ok: boolean; error?: string }>;
+export type InboxHandler = (ctx: InboxHandlerContext) => Promise<void | { ok: boolean; error?: string; already?: boolean }>;
 
 const handlers = new Map<string, InboxHandler>();
 
@@ -162,7 +165,7 @@ export interface AnswerResult {
  * Mission Control → send the answer to Grok); if it fails the item stays open. A settled item is returned as is.
  */
 export async function answerInboxItem(
-  db: Db, id: string, input: { answer?: string; outcome?: string | null }, actor: InboxActor, opts: { runHandler?: boolean; req?: Request; viaTool?: boolean } = {},
+  db: Db, id: string, input: { answer?: string; outcome?: string | null; questionVersion?: string }, actor: InboxActor, opts: { runHandler?: boolean; req?: Request; viaTool?: boolean } = {},
 ): Promise<AnswerResult> {
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
@@ -190,13 +193,21 @@ export async function answerInboxItem(
     if (!fn) throw conflict('This item cannot be answered yet: the part of ProTech OS that acts on it is not available.', 'no_handler');
     let result: Awaited<ReturnType<InboxHandler>>;
     try {
-      result = await fn({ db, item, answer: finalAnswer, outcome: status, actor });
+      result = await fn({ db, item, answer: finalAnswer, outcome: status, actor, req: opts.req, questionVersion: input.questionVersion });
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      console.error('Inbox handler failed', item.handler, err instanceof Error ? err.message : err);
+      if (mirrorId(item)) console.error('Mission Control: answer save failed');
+      else console.error('Inbox handler failed', item.handler, err instanceof Error ? err.message : err);
       throw new HttpError(502, 'Could not finish this answer. Nothing was saved; please try again.', 'handler_failed');
     }
     if (result && result.ok === false) throw new HttpError(502, result.error ?? 'Could not finish this answer. Nothing was saved; please try again.', 'handler_failed');
+    // A genuine Mission Control reply commits both copies and its audit before
+    // attempting transport. Never overwrite that saved answer on a late retry.
+    if (mirrorId(item) && result?.ok) {
+      const [saved] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
+      if (!saved || saved.status === 'open') throw conflict('Check the original Mission Control answer before trying again.');
+      return { item: saved, already: !!result.already };
+    }
   }
 
   const [settled] = await db.update(inboxItems)
@@ -233,11 +244,12 @@ export async function expireInboxItems(db: Db, where: SQL, note: string) {
 
 // ---------- reading ----------
 
-type Row = InboxItem & { customerName: string | null; jobName: string | null };
+type Row = InboxItem & { customerName: string | null; jobName: string | null; editedAt?: Date | null; delivery?: InboxItemView['delivery'] };
 
 export function toView(r: Row): InboxItemView {
   const type = r.type as InboxType;
   const status = r.status as InboxStatus;
+  const id = status === 'open' && mirrorId(r);
   return {
     id: r.id,
     type,
@@ -257,6 +269,8 @@ export function toView(r: Row): InboxItemView {
     createdByKind: r.createdByKind,
     createdAt: r.createdAt.toISOString(),
     answer: r.answer,
+    ...(id ? { questionVersion: questionVersion(id, r.clientLabel ?? '', r.title, r.body ?? '', r.options, r.editedAt) } : {}),
+    ...(r.delivery ? { delivery: r.delivery } : {}),
     answeredBy: r.answeredByLabel,
     answeredAt: r.answeredAt?.toISOString() ?? null,
     needsPerson: isApprovalType(type) || r.source === 'meeting-flow',
@@ -274,14 +288,17 @@ export function toView(r: Row): InboxItemView {
 
 async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number): Promise<Row[]> {
   const result = await db
-    .select({ item: inboxItems, customerName: customers.displayName, jobName: projects.name })
+    .select({ item: inboxItems, customerName: customers.displayName, jobName: projects.name, editedAt: mcState.at })
     .from(inboxItems)
     .leftJoin(customers, eq(customers.id, inboxItems.customerId))
     .leftJoin(projects, eq(projects.id, inboxItems.coreProjectId))
+    // Fetch wording and its revision in one snapshot, including concurrent feed edits.
+    .leftJoin(mcState, and(eq(inboxItems.source, MC_SOURCE), eq(mcState.key, editKeySql(sql`${inboxItems.data}->>'questionId'`))))
     .where(where)
     .orderBy(...order)
     .limit(limit);
-  return result.map((r) => ({ ...r.item, customerName: r.customerName, jobName: r.jobName }));
+  const receipts = await inboxDeliveries(db, result.map(r => r.item));
+  return result.map(r => ({ ...r.item, customerName: r.customerName, jobName: r.jobName, editedAt: r.editedAt, delivery: receipts.get(r.item.id) }));
 }
 
 export interface ListOptions {

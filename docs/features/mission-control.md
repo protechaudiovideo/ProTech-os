@@ -5,6 +5,8 @@ Status: draft for Ben's review (Phase 0)
 
 Source note: written from the Replit current code. The GitHub snapshot matches it for all hand-written code (see `phase0/diff-mission-control.md`); the only real difference is that Replit's `.replit` sets `ALLOWED_REPLIT_USER`, which the export removed. Replit wins.
 
+> **Current ProTech OS question pushes** follow the [merge and closure contract](#current-question-push-contract). The initial inventory describes the original Replit app. See the current [answer delivery](#saved-replies-and-delivery) and [task board](#current-task-push-contract) contracts for ProTech OS.
+
 ## Summary
 
 Mission Control is Ben's private inbox for questions from his assistant bots. Grok (the lead bot) pushes the full list of open questions and Ben's top tasks to the app; Ben answers each question with one tap (or types his own answer) on his phone or on a TV wall display, and the server posts the answer back to Grok through a webhook. It has a phone layout (one column, scrolling) and a TV layout (2 or 3 columns, paged, live clock). Only allow-listed Replit accounts can open it.
@@ -118,7 +120,7 @@ Schema: `lib/db/src/schema/mission-control.ts`, `lib/db/src/schema/tasks.ts`. Th
 
 ### Question push from Grok (machine API)
 
-#### MC-012 Push the full question list
+#### MC-012 Push the full question list (historical Replit behavior)
 - **What:** `POST /api/questions` with `Authorization: Bearer <MC_PUSH_KEY>` and body `{open:[{client, qs:[{question_id?, name, q, opts[]}]}], older:[{client, question_id?, name, q, opts[]}]}` replaces the whole list in one transaction (table locked). Returns `{ok, open, older, hidden_answered}`. No user login needed.
 - **Why:** replit.md "Questions are replaced in a single transaction." Grok owns the list; the app mirrors it.
 - **Where:** `artifacts/api-server/src/routes/questions.ts:12-20,105-122`; `lib/question-store.ts:14-37`.
@@ -386,7 +388,7 @@ Built as a native module (like Sign, KGEAR and Auto SMS). The app's server is ab
 - Contract: `shared/missioncontrol/api.ts`. It holds the request checks (the app's Zod rules, unchanged) and the response shapes, and both the server and the pages use it (A-MC-10).
 - Data: `shared/schema/missioncontrol.ts`, Postgres schema `missioncontrol`. It has the app's tables `questions`, `answered`, `answer_attempts` and `tasks` with their column names, plus `state`, `sending` and `device_links`. Migration `migrations/0017_missioncontrol.sql` (number to be set at merge).
 - Pages: `client/src/pages/missioncontrol/` at `/mission-control`. The inbox inside the ProTech OS shell was removed (Ben, Dec 14 2026: cut list A5): every GrokBot question is mirrored into the main Inbox (`server/inbox/missioncontrol.ts`, TOD-020..TOD-023) and answered there. Inside the shell `/mission-control` (and the old `/mission-control/settings`) is the Screens page for Mission Control managers; anyone else with Mission Control is sent to `/inbox`, and the sidebar lists Mission Control for managers only. The dashboard below is what a linked TV or wall screen shows. They are the app's `tv-dashboard.tsx`, `question-card.tsx`, `inbox.tsx`, `error-boundary.tsx` and `lib/` (`plain-language.ts`, `time-format.ts` and `paginate-cards.ts` copied unchanged), with the changes listed at the top of each file. New: `settings.tsx` (Screens, manage only) and `device-link.tsx` (the page a screen opens). The theme is the app's, scoped to the module (`missioncontrol.css`). Phone and TV layouts are the app's. Screenshots at 412 px, 1280×720 and 1920×1080 were checked by hand.
-- Job: `missioncontrol-outbox`, Vercel cron `*/5 * * * *`. Once `OUTBOUND_ENABLED=true`, it sends answers and a sync request that were held while sending was off. It also removes old device-link rows.
+- The existing `missioncontrol-outbox` job handles held sync requests and device-link cleanup. It cannot send saved answers.
 - Settings (Vercel, Ben only): `GROK_WEBHOOK_URL` and `GROK_WEBHOOK_KEY` (same values as on Replit), and `OUTBOUND_ENABLED=true` to let answers go to Grok. GrokBot needs a ProTech OS bot token (Admin > Bot tokens) that acts as an admin and has the `missioncontrol:write` scope. Bot tokens expire after a year.
 
 Access (ProTech OS roles, unchanged defaults): only Admin has Mission Control (manage). View can read the Inbox. Edit can also answer there. Manage also gets the Screens page. A screen (device link) gets the TV dashboard with edit: it answers and asks Grok to sync. GrokBot's token needs `missioncontrol:write` to push, or `missioncontrol:read` to read tasks.
@@ -395,25 +397,25 @@ Access (ProTech OS roles, unchanged defaults): only Admin has Mission Control (m
 
 | Area | In ProTech OS |
 | --- | --- |
-| Mission Control's own inbox in the shell, its Inbox / Settings tabs, and its Sign in / Log out / Switch account controls there | Removed (Ben, Dec 14 2026: cut list A5). The main Inbox answers the same questions (TOD-020..TOD-023) and the shell signs people in and out. The TV dashboard and its controls stay on linked screens. The pushed top tasks and "Sync with Grok" are on the screen only. Server routes, GrokBot pushes, the answer webhook and the outbox job are unchanged. |
+| Mission Control's own inbox in the shell, its Inbox / Settings tabs, and its Sign in / Log out / Switch account controls there | Removed (Ben, Dec 14 2026: cut list A5). The main Inbox answers the same questions (TOD-020..TOD-023) and the shell signs people in and out. The TV dashboard and its controls stay on linked screens. The pushed top tasks and "Sync with Grok" are on the screen only. See the current question push contract below for the later merge behavior. |
 | MC-001 – MC-006 | Replaced by ProTech OS login (D-30a) and the Mission Control permission, checked on every request. The header shows "Mission Control / <screen name>" on a screen (it showed the person's first name in the removed in-shell inbox). Deactivating a person or removing their access takes effect at once (MC-003). Normal sessions keep ProTech OS's length (30 days, rolling). The app's `sessions` and `users` tables are not ported (A-MC-02, A-MC-08, A-MC-11). Log out signs out of ProTech OS. "Sign in" in the 401 state goes to the ProTech OS login, and "Switch account" (403) signs out. |
 | MC-004, MC-007 | The secret `/k/<token>` link and 400-day TV sessions become **device links** (D-30b). In Mission Control > Settings > Screens, an admin (Mission Control manage, signed in as a person) adds a screen by name and gets a link that is shown once: `/mission-control/device#<token>`. The token is in the URL fragment, so it never reaches a server log. The link must be opened within 7 days and works for one screen. The screen confirms, gets its own cookie (`pt_device`) and stays signed in for 400 days, rolling (renewed at most once an hour). Only SHA-256 hashes of the link and session tokens are stored, and they are compared in constant time. The list shows the name, when and by whom it was created, last use, the browser and the status (Not opened yet / Signed in / Revoked / Expired). Revoke signs the screen out on its next request. A screen sees Mission Control only, full window, with no ProTech OS shell, and every other page leads back to it. Its principal is `via: 'device'` with access `{ missioncontrol: 'edit' }` and nothing else. `deviceGuard` (on `/api` and `/mcp`) refuses every other API path, and admin routes, bot-token routes and MCP also require a person or a bot. Log out on a screen ends that screen's login, so it needs a new link. Opening a link in a browser where a person is signed in signs that person out. |
 | MC-008, MC-010, A-MC-03 | One app: ProTech OS serves the pages and API behind its login. The web-gate process and `/api/healthz` are gone; ProTech OS has `/api/health`, which reveals nothing. Mission Control's API answers keep `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Frame-Options: SAMEORIGIN` and `nosniff`. Unexpected errors answer `{"error":"Request failed"}` and are logged without details. Request bodies are not logged. Oversized JSON is refused by ProTech OS's 4 MB limit (413) instead of the app's 2 MB (400). |
 | MC-009 | Same rule (same-origin JSON, Sec-Fetch-Site), on top of ProTech OS's own Origin check. |
-| MC-011 | Same 503 `{"error":"not configured"}` when `GROK_WEBHOOK_URL` or `GROK_WEBHOOK_KEY` is missing or unsafe. Only the variable name is logged. `MC_PUSH_KEY` and `ALLOWED_REPLIT_USER` no longer exist. |
-| MC-012 – MC-020 | Same routes, bodies and answers under `/api/missioncontrol/` (`POST /questions`, `POST /questions/answered`, `POST /tasks`, `GET /tasks`). A ProTech OS bot token authorises them instead of `MC_PUSH_KEY` (D-30c). No token or a wrong one gets 401; a token without the scope, or a person's session, gets 403. Grok's routine only changes the address and the token. Pushes insert in one statement, and answered-in-chat is set-based (A-MC-09). Date-only task due dates are stored as UTC midnight, as the app's UTC database did. |
+| MC-011 | Missing or unsafe webhook settings block a sync request with 503. A genuine reply still saves locally and returns the delivery state. Only the missing setting name is logged. |
+| MC-012 – MC-020 | Under `/api/missioncontrol/`, bot pushes require `missioncontrol:write` with edit access. Missing or invalid credentials return 401. Insufficient scope or a human session returns 403. Questions now merge by stable ID. See the [current contract](#current-question-push-contract). Task pushes merge by ID and date-only due dates use UTC midnight. |
 | MC-018, MC-032, A-MC-01 | "Last update from Grok" and the once-a-minute sync limit are kept in `missioncontrol.state`. They now hold across Vercel instances and restarts (the app forgot them on restart). |
 | MC-021, MC-048, open question 7 | The development seed of seven "Example:" tasks and the `/dev-preview/tv` page are not ported. The browser tests push their own fixtures through the API instead. The mockup sandbox is dropped. |
-| MC-025, MC-031, plan §1 | Outbound webhooks stay off unless `OUTBOUND_ENABLED=true`. Until then an answer is **held**: it is saved in `answered` and in `answer_attempts` with status `held` and the exact webhook body. The card shows "Saved, sends to Grok when sending is on" and leaves, and a re-push keeps it hidden. A sync request is saved too ("Sync request saved at …"). The header says "Sending to Grok is off in ProTech OS: N answers are waiting". Once sending is on, the `missioncontrol-outbox` job sends the held answers (oldest first) and the held sync request; a failure stays held for the next run. With sending on, delivery works as in the app. What is sent, and where: `POST GROK_WEBHOOK_URL` (HTTPS only) with `Authorization: Bearer GROK_WEBHOOK_KEY`. The body is either `{client, question, answer, question_id, answered_at, text}` (text `Mission Control: <client>: <name> — <answer>`) or `{type:"sync_request", requested_at, source:"mission-control", text}`. Nothing else leaves Mission Control. |
+| MC-025, MC-031 | The server saves a reply before one permitted webhook attempt. It honors the outbound and channel controls. A sync request contains no answer and retains its separate retry policy. See [saved replies](#saved-replies-and-delivery). |
 | MC-028, A-MC-06 | One send at a time per question, through a `sending` row (409 "Answer is already sending") instead of a session advisory lock. That lock needs one database connection held for the whole webhook call, which does not work through Neon's pooler. A claim left by a stopped process expires after 2 minutes. |
-| MC-029, A-MC-07 | The inbox shows a pending attempt older than 2 minutes as failed, without writing to the database on every poll. The row is marked "Delivery interrupted; please retry" when the question is answered again. |
-| A-MC-04 | If Grok removed a question while Ben was answering it, the card shows "This question was closed by Grok" and then leaves, instead of a retry bar that always fails. |
+| MC-029, A-MC-07 | Linked screens and non-admin viewers see only the status of an interrupted attempt. Only an admin session receives the earlier attempt text. New replies with a missing receipt remain answered and display an uncertain delivery state in Inbox. |
+| A-MC-04 | An unknown question returns 404. An omission in a new push leaves the card answerable. |
 | A-MC-05 | An answer to a question that is already answered (e.g. in the Grok chat) returns `{ok:true, already_answered:true}` and the card says "Already answered", not "Sent". Nothing is sent. |
 | A-MC-12 | Code hiding kept as in the app (case-insensitive). Tests now pin that "co-2" and a product "P-5" are hidden too. |
-| A-MC-13 | Kept: if saving fails after Grok accepted an answer, the card shows failed and a retry sends it again. This is now a GrokBot contract test: Grok must deduplicate on `question_id`. |
+| A-MC-13 | A failed local transaction sends nothing. Losing the receipt after a successful local save cannot trigger a second delivery. |
 | MC-044 | Full screen shows the dashboard itself; on a screen it is the whole page, as before. |
 | MC-046 | The app's dark TV look and ProTech blues are kept, scoped to the module and independent of ProTech OS's light/dark switch. Fonts are ProTech OS's (Poppins and the system monospace) instead of Google Fonts. The in-shell light/dark variant went with the in-shell inbox (cut list A5), and the sidebar no longer folds on Mission Control. |
-| MC-049 | `shared/missioncontrol/api.ts` replaces the OpenAPI file and the Orval clients as the single source (A-MC-10). The push request and response shapes are the app's, and the server tests pin them. |
+| MC-049 | `shared/missioncontrol/api.ts` replaces the OpenAPI file and the Orval clients as the single source (A-MC-10). Server tests pin the supported request and response shapes, including optional source timestamps. |
 | A-MC-11 | Dead code, unused packages, the `users` table and the 55 shadcn components are not ported. |
 
 Open-question defaults (not answered by Ben, ported as the app behaves):
@@ -442,25 +444,25 @@ Server tests: `tests/server/missioncontrol.test.ts` ("server": the app's 82 test
 | MC-008 Everything gated | server: GET tasks: 401 without a login…; only Admin has Mission Control…; cannot reach any other module… |
 | MC-009 Same-origin JSON | server: requires Mission Control edit and rejects cross-origin or non-JSON requests; rejects extra payload fields, unknown ids, and cross-origin or non-JSON requests |
 | MC-010 Headers and private logging | server: answers are private: no-store, no-referrer…; rolls back a replacement when a database insert fails, and does not log the details |
-| MC-011 503 not configured | server: fails safe for missing or invalid webhook configuration…; returns 503 when GROK_WEBHOOK_URL / GROK_WEBHOOK_KEY is unset |
-| MC-012 Push the list | server: replaces the full list atomically and groups open questions |
+| MC-011 Configuration | Tests cover safe handling of absent webhook settings for replies and sync requests. |
+| MC-012 Merge questions | Server tests cover partial and empty pushes, stable identity, replay, conflicting versions, concurrent delivery, rollback and explicit resolution. |
 | MC-013 Push auth (changed: bot token) | server: requires a valid bearer token, and refuses the old push-key style and a person’s session; takes GrokBot’s token… |
 | MC-014 Strict validation | server: rejects invalid/unknown/blank/oversized content…; refuses more than 1,000 questions in total |
 | MC-015 Question ids | server: rejects collisions…; derives stable slugs |
 | MC-016 Answered never return | server: is idempotent, stays hidden after full-list re-push…; sends the exact server-built payload… hides answered ids after repush; browser: the screen… (re-push keeps them hidden) |
 | MC-017 Answered in Grok chat | server: machine chat acknowledgements (6 tests) |
 | MC-018 Last update from Grok | server: reports last_push_at after pushes…; uses the database maximum creation time…; browser: the screen… |
-| MC-019 Push tasks | server: tasks feed (6 tests) |
+| MC-019 Push tasks | Tests cover partial feeds, idempotent replay, protected local scheduling, version-checked edits and completion. |
 | MC-020 Read tasks | server: GET tasks: 401 without a login, 403 without access, 200 for Ben, a screen, and a read token; orders by priority… |
 | MC-021 Example tasks (replaced: test fixtures) | browser: every test pushes its own fixtures |
 | MC-022 One-tap answer | browser: the screen… (one tap sends the original option text); card and header states… (Sent) |
 | MC-023 I have a question | server: sends arbitrary answers and clarification text unchanged; browser: the screen… |
 | MC-024 Type my own answer | browser: the screen… (Send disabled until there is text, Cancel, 16 px) |
-| MC-025 Delivery payload | server: sends the exact server-built payload and authorization…; holds an answer…; the outbox job sends both once sending is on |
-| MC-026 Retry rules | server: retries HTTP 500/429 up to three attempts…; retries network errors…; does not retry other 4xx; browser: card and header states… (Not sent, tap to retry) |
-| MC-027 Attempt history | server: retries HTTP 500/429… (one row per attempt, numbers continue); retries network errors without saving exception details |
-| MC-028 One send at a time | server: exposes pending attempts and blocks concurrent duplicate delivery |
-| MC-029 Stuck pending | server: MC-029 / A-MC-07: a pending attempt left by a stopped process… |
+| MC-025 Delivery payload | Server tests verify the original webhook payload, local persistence before transport and the independent sync job. |
+| MC-026 Retry rules | Server tests verify a single attempt on timeouts and HTTP failures. No job replays a saved answer. |
+| MC-027 Attempt history | Server tests cover an interrupted receipt write and private error handling. |
+| MC-028 One send at a time | Server tests cover a concurrent duplicate while the first request is in flight. |
+| MC-029 Stuck pending | Server tests verify legacy history and the uncertain state after a lost receipt. |
 | MC-030 Raw text sent | server: sends arbitrary answers… (codes kept in the payload); browser: the screen… ("Approve" shown, "Approve (P-12)" sent) |
 | MC-031 Sync request | server: sends exactly the sync payload…; holds a sync request…; browser: card and header states… (sync sent, saved, failed) |
 | MC-032 Sync rate limit | server: rate limits a second request app-wide…; blocks concurrent requests…; returns 502 after three HTTP 500 attempts and rate limits even a failed send; browser: card and header states… (countdown) |
@@ -484,5 +486,40 @@ Server tests: `tests/server/missioncontrol.test.ts` ("server": the app's 82 test
 
 ## ProTech OS: the approvals inbox (plan 5.2)
 
-Mission Control's questions are now also the approvals inbox's (see [today-inbox.md](today-inbox.md), TOD-020..TOD-023). Grok's push routes, payloads and answers are unchanged. Every pushed question becomes an inbox item; answering in the inbox sends the answer to Grok exactly as the TV does; answering on the TV (or Grok marking it answered in chat) settles the inbox item; a question Grok stops pushing expires, and a settled question is never shown again even if pushed again. The TV also shows the inbox's other open decisions and action items (question id `inbox:<id>`, answered through the inbox); approvals stay off the TV because they need a signed-in person.
+### Current question push contract
 
+Use the same authenticated bot integration for both endpoints below. The bot needs a ProTech OS token with `missioncontrol:write` and Mission Control edit access. Bot tokens cannot read the private screen feed. Keep owner-only notes and raw source records out of these pushes. Linked displays can show submitted questions.
+
+1. **Publish questions** with `POST /api/missioncontrol/questions`. Keep both arrays, `open` and `older`, even when one is empty. Include the original ISO timestamp with offset as top-level `issued_at`. Use an explicit stable `question_id` up to 300 characters for every question. The legacy client-and-name slug still works. Changing a name without preserving the original ID can create another card. Avoid leading or trailing whitespace and the reserved `inbox:` prefix. Duplicate IDs reject the entire batch.
+2. **Refresh a subset** with just the rows that changed. A missing question stays open in both places. Sending two empty arrays closes nothing. The response fields `open`, `older` and `hidden_answered` count the submitted rows only. The receipt time `last_push_at` cannot prove that every source was current.
+3. **Edit a decision** using the same ID, same client and a strictly newer `issued_at`. The server compares source time per question, using the original creation time for legacy rows. This also applies when moving an open question to the older section. Legacy requests without a timestamp can still add questions or replay unchanged rows. A retry must preserve the original timestamp. A conflicting edit returns 409 and saves none of the batch. Check the original source before resubmitting. Never invent a new timestamp to force through an old decision.
+4. **Close a confirmed chat answer** with `POST /api/missioncontrol/questions/answered` and either `question_id` or a list of up to 200 `question_ids`. Send the chat answer's original `issued_at`. An open question published with a timestamp requires an answer timestamp at or after its latest revision. Legacy unversioned questions still accept the ID alone. Never infer an answer from absence, a failed source read or an empty result. Unknown IDs return `not_found`. Repeating a closure preserves the original answer and sends no webhook.
+5. **Verify recovery** after a failed push by retrying the same payload. Writes to questions and their Inbox mirrors commit together. Only newly created mirrors generate a notification after commit. Already settled questions, including items expired under the old rules, stay hidden. A historical correction requires separate review.
+
+The Inbox and linked displays use the same local save and delivery rules. A display answer or explicit chat resolution settles the corresponding Inbox item. Other open decisions and action items can appear as `inbox:<id>`. Approvals require a signed-in person. See [today-inbox.md](today-inbox.md), TOD-020 through TOD-023.
+
+
+### Saved replies and delivery
+
+Open Mission Control questions and their Inbox items include an opaque `questionVersion`. Submit that exact value with the reply through `POST /api/missioncontrol/answer`, `POST /api/inbox/:id/answer` or `inbox_answer`. Read it from the card, `inbox_list` or `inbox_get`. An edit to the displayed decision or its choices invalidates the old version even if the original wording is restored. Refreshing the feed or moving an unchanged card into Older preserves it.
+
+The server checks the version while holding the question lock. For an old version or an omitted version after an edit, the API returns HTTP 409 with `stale_question`. The MCP client receives a tool error asking for a fresh review. No decision is saved and no webhook runs. Reload the card and have the user review it again. Never automatically apply the old answer to the new version. Older clients may omit the version while the question remains unchanged. A previously settled decision stays settled on retry.
+
+A person replying on a linked screen or in the Inbox saves the answer and its mirror before any webhook attempt. A failure to save leaves the question open and sends nothing. On a saved answer, HTTP 200 means the local write succeeded. The optional `delivery` value appears in the Mission Control answer response and in genuine answered Mission Control items returned by Inbox get, list and answer operations. Chat acknowledgements and unrelated approvals have no delivery indicator.
+
+| Value | Evidence |
+| --- | --- |
+| `held` | Sending was paused. The saved reply stays local even if switches change later. |
+| `acknowledged` | The webhook returned HTTP 2xx. Downstream work remains unverified. |
+| `uncertain` | No definitive receipt is available. This includes a pending receipt, timeout, interrupted save of the result or server error. Check the receiving system before deciding what to do. |
+| `not_sent` | Webhook configuration was unavailable or the receiver explicitly declined the request. |
+
+Retries of the local answer, refreshes, a job restart or enabling delivery never resend that reply. The separate sync request contains no answers. For existing Grok chat answers, use the explicit acknowledgement endpoint. The general `inbox_answer` tool submits a real answer and can contact Grok. Check `inbox_get` to review its result.
+
+### Current task push contract
+
+Use `POST /api/missioncontrol/tasks` with the same scoped bot token and `tasks` array. New task IDs and exact replays work without a version. An empty or partial array keeps all omitted tasks. The board supports up to 500 active tasks. The response counts submitted active tasks.
+
+- To change a task, read its current `version` with `missioncontrol_list_tasks` and include it as `expectedVersion` on that task. Preserve the original ID and client. Leaving out a note or due date preserves it. Send null to clear one. A stale edit returns 409 and changes nothing. Retrieve the current task and reconcile the source before another submission.
+- For a targeted priority or due date change use `missioncontrol_update_task` with the same version check.
+- To complete one reviewed task, send `{"tasks":[],"completed":[{"id":"example","expectedVersion":"<current version>"}]}`. Every completion needs the exact active version. Completed tasks leave the board and stay in the database. An old feed cannot restore a completed ID. `completed` counts new completions and `hidden_completed` counts attempted reintroductions. A genuinely new task needs a new stable ID.

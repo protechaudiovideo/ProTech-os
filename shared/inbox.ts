@@ -1,5 +1,6 @@
 // The approvals inbox vocabulary (plan 5.2, TOD-010..). Shared by the server, the pages and the MCP tools.
 import { z } from 'zod';
+import { questionVersionInput, type QuestionDelivery } from './missioncontrol/api';
 
 export const INBOX_TYPES = ['decision', 'purchase_approval', 'change_order_send', 'client_message_send', 'payment_run', 'action_item', 'invoice_send', 'service_billing', 'plan_renewal', 'parking_ticket'] as const;
 export type InboxType = (typeof INBOX_TYPES)[number];
@@ -77,6 +78,7 @@ export const inboxPostInput = z.object({
 export type InboxPostInput = z.input<typeof inboxPostInput>;
 
 export const inboxAnswerInput = z.object({
+  questionVersion: questionVersionInput,
   answer: z.string().trim().max(5000).default(''),
   outcome: z.enum(['answered', 'approved', 'declined', 'paid']).nullish(),
 });
@@ -102,6 +104,10 @@ export interface InboxItemView {
   createdByKind: string;
   createdAt: string;
   answer: string | null;
+  /** For open Mission Control decisions, return this value with the reply. */
+  questionVersion?: string;
+  /** Transport state of a locally saved Mission Control reply, when available. */
+  delivery?: QuestionDelivery;
   answeredBy: string | null;
   answeredAt: string | null;
   needsPerson: boolean;

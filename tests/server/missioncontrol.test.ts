@@ -8,7 +8,7 @@ import request from 'supertest';
 import { createServer, type Server } from 'node:http';
 import { once } from 'node:events';
 import { eq, sql } from 'drizzle-orm';
-import { apiTokens, auditLog, mcAnswerAttempts, mcAnswered, mcDeviceLinks, mcQuestions, mcState, mcTasks } from '@shared/schema';
+import { apiTokens, auditLog, inboxItems, notifications, mcAnswerAttempts, mcAnswered, mcDeviceLinks, mcQuestions, mcState, mcTasks, userPermissionOverrides } from '@shared/schema';
 import { ASK_MORE } from '@shared/missioncontrol/api';
 import { resetEnvCache } from '../../server/env';
 import { sha256 } from '../../server/lib/crypto';
@@ -141,21 +141,46 @@ describe('tasks feed (MC-019, MC-020)', () => {
     expect((await ben.get('/api/missioncontrol/tasks').expect(200)).body.tasks.map((t: { id: string }) => t.id)).toEqual(['task-one']);
   });
 
-  it('fully replaces tasks atomically, accepts ISO dates/datetimes and can clear the list', async () => {
+  it('merges partial and empty feeds without removing tasks and accepts ISO dates and datetimes', async () => {
     expect((await taskPush({ tasks: [task] }).expect(200)).body).toEqual({ ok: true, tasks: 1 });
     await taskPush({ tasks: [
       { id: 'new', title: 'New task', priority: 2, client: 'Example client', note: 'A note', due: '2026-12-11' },
       { id: 'next', title: 'Next task', priority: 3, due: '2026-12-12T15:00:00-05:00' },
     ] }).expect(200);
     const data = (await ben.get('/api/missioncontrol/tasks').expect(200)).body;
-    expect(data.tasks.map((t: { id: string }) => t.id)).toEqual(['new', 'next']);
-    expect(data.tasks[0]).toMatchObject({ client: 'Example client', note: 'A note', due: '2026-12-11T00:00:00.000Z', sort_order: 0 });
-    expect(data.tasks[1].due).toBe('2026-12-12T20:00:00.000Z');
+    expect(data.tasks.map((t: { id: string }) => t.id)).toEqual(['task-one', 'new', 'next']);
+    expect(data.tasks[1]).toMatchObject({ client: 'Example client', note: 'A note', due: '2026-12-11T00:00:00.000Z', sort_order: 1 });
+    expect(data.tasks[2].due).toBe('2026-12-12T20:00:00.000Z');
     expect(new Date(data.last_tasks_push_at).toISOString()).toBe(data.last_tasks_push_at);
     await taskPush({ tasks: [] }).expect(200);
     const empty = (await ben.get('/api/missioncontrol/tasks')).body;
-    expect(empty.tasks).toEqual([]);
+    expect(empty.tasks).toEqual(data.tasks);
     expect(empty.last_tasks_push_at).toEqual(expect.any(String));
+  });
+
+  it('serializes two partial feeds and lets just one conflicting edit or completion win', async () => {
+    const other = { ...task, id: 'other' };
+    await Promise.all([taskPush({ tasks: [task] }).expect(200), taskPush({ tasks: [other] }).expect(200)]);
+    const read = async () => (await request(app).post('/api/agent/tools/missioncontrol_list_tasks')
+      .set('Authorization', 'Bearer ' + botToken).send({}).expect(200)).body.result.tasks as { id: string; version: string; title: string }[];
+    const before = await read();
+    expect(before).toHaveLength(2);
+    const expectedVersion = before.find(t => t.id === task.id)!.version;
+    const edit = { ...task, title: 'Updated task', expectedVersion };
+    const [edited, closed] = await Promise.all([
+      taskPush({ tasks: [edit] }),
+      taskPush({ tasks: [], completed: [{ id: task.id, expectedVersion }] }),
+    ]);
+    const current = await read();
+    expect(current.find(t => t.id === other.id)).toEqual(before.find(t => t.id === other.id));
+    if (closed.status === 200) {
+      expect(current).toHaveLength(1);
+      expect(edited.body.hidden_completed).toBe(1);
+    } else {
+      expect(closed.status).toBe(409);
+      expect(edited.status).toBe(200);
+      expect(current.find(t => t.id === task.id)?.title).toBe(edit.title);
+    }
   });
 
   it('orders by priority, then due with null last, then original push order', async () => {
@@ -199,14 +224,14 @@ describe('tasks feed (MC-019, MC-020)', () => {
 });
 
 describe('machine push (MC-012 – MC-016)', () => {
-  it('replaces the full list atomically and groups open questions', async () => {
+  it('groups open questions and preserves both sections on an empty push', async () => {
     expect((await push()).body).toEqual({ ok: true, open: 1, older: 1, hidden_answered: 0 });
     const list = await questions().expect(200);
     expect(list.body.open[0].client).toBe('Acme Audio');
-    expect(list.body.open[0].qs[0]).toEqual({ question_id: 'acme-audio-install-date', client: 'Acme Audio', name: 'Install date', q: 'Can we install on Friday?', opts: ['Yes', 'Monday instead'], last_attempt: null });
+    expect(list.body.open[0].qs[0]).toEqual({ question_id: 'acme-audio-install-date', client: 'Acme Audio', name: 'Install date', q: 'Can we install on Friday?', opts: ['Yes', 'Monday instead'], last_attempt: null, questionVersion: expect.stringMatching(/^[a-f0-9]{64}$/) });
     expect(list.body.older[0]).toMatchObject({ question_id: 'older-1', client: 'Old client' });
     expect((await push({ open: [], older: [] })).body.open).toBe(0);
-    expect((await questions()).body).toEqual({ open: [], older: [], last_push_at: expect.any(String), delivery: { outbound: true, held: 0 } });
+    expect((await questions()).body).toMatchObject({ open: list.body.open, older: list.body.older, last_push_at: expect.any(String) });
   });
 
   it('keeps push order inside and across client groups (MC-034)', async () => {
@@ -276,6 +301,234 @@ describe('machine push (MC-012 – MC-016)', () => {
   it('derives stable slugs', () => {
     expect(slug('  ACME & Sons  ', ' -- PO Approval?! ')).toBe('acme-sons-po-approval');
     expect(slug('A', 'B___C')).toBe('a-b-c');
+  });
+});
+
+describe('question merge and explicit closure', () => {
+  const t1 = '2025-04-01T09:00:00-04:00';
+  const t2 = '2025-04-01T09:01:00-04:00';
+  const t3 = '2025-04-01T09:02:00-04:00';
+  const feed = (ids: string[], issued_at?: string, q = 'Original?', client = 'Example') => ({
+    open: [{ client, qs: ids.map(question_id => ({ question_id, name: 'Site decision', q, opts: ['Yes', 'No'] })) }],
+    older: [], issued_at,
+  });
+  const rows = async () => ({
+    questions: await db.select().from(mcQuestions).orderBy(mcQuestions.id),
+    mirrors: await db.select().from(inboxItems).orderBy(inboxItems.dedupeKey),
+  });
+
+  it('A+B, B alone, an empty feed and retries preserve both cards and never repeat notifications', async () => {
+    await push(feed(['A', 'B'])).expect(200);
+    const first = await rows();
+    await push(feed(['B'])).expect(200);
+    await push({ open: [], older: [] }).expect(200);
+    await push(feed(['A', 'B'])).expect(200);
+    expect(await rows()).toEqual(first);
+    expect((await questions()).body.open[0].qs.map((q: { question_id: string }) => q.question_id)).toEqual(['A', 'B']);
+    expect(await db.select().from(notifications)).toHaveLength(1);
+    await markAnswered({ question_id: 'A' }).expect(200);
+    await push(feed(['A', 'B'])).expect(200);
+    expect((await rows()).mirrors.map(i => [i.data.questionId, i.status])).toEqual([['A', 'answered'], ['B', 'open']]);
+    expect((await questions()).body.open[0].qs).toHaveLength(1);
+    expect(captures).toHaveLength(0);
+  });
+
+  it('updates both copies in place, checks per-question source time and rejects a stale batch in full', async () => {
+    await push(feed(['A', 'B'], t1)).expect(200);
+    const first = await rows();
+    await push(feed(['A'], t3, 'Latest?')).expect(200);
+    await push(feed(['B'], t2, 'Separate change?')).expect(200);
+    const latest = await rows();
+    expect(latest.questions.map(q => [q.id, q.q])).toEqual([[first.questions[0]!.id, 'Latest?'], [first.questions[1]!.id, 'Separate change?']]);
+    expect(latest.mirrors.map(i => [i.id, i.body])).toEqual([[first.mirrors[0]!.id, 'Latest?'], [first.mirrors[1]!.id, 'Separate change?']]);
+    await push(feed(['A'], t3, 'Latest?')).expect(200);
+    for (const version of [t1, t2, t3, undefined]) {
+      const rejected = await push(feed(['C', 'A'], version, 'Stale?')).expect(409);
+      expect(rejected.body.code).toBe('stale_question');
+      expect(JSON.stringify(rejected.body)).not.toContain('Latest?');
+    }
+    await markAnswered({ question_ids: ['B', 'A'], issued_at: t2 }).expect(409);
+    await markAnswered({ question_id: 'A' }).expect(409);
+    await markAnswered({ question_id: 'A', issued_at: 'now' }).expect(400);
+    expect(await rows()).toEqual(latest);
+    expect(await count(mcAnswered)).toBe(0);
+    await markAnswered({ question_id: 'A', issued_at: t3 }).expect(200);
+    await push(feed(['A'], t1, 'Older?')).expect(200);
+    expect((await rows()).mirrors[0]).toMatchObject({ body: 'Latest?', answer: 'Answered in Grok chat', status: 'answered' });
+    expect(await db.select().from(notifications)).toHaveLength(1);
+  });
+
+  it('requires the actual reviewed wording across TV, Inbox and MCP, even after a change is undone', async () => {
+    const tool = (name: string) => request(app).post('/api/agent/tools/' + name).set('Authorization', 'Bearer ' + botToken);
+    const { screen } = await makeDevice();
+    await push(feed(['A'], t1)).expect(200);
+    const original = (await questions(screen)).body.open[0].qs[0].questionVersion;
+    expect(original).toMatch(/^[a-f0-9]{64}$/);
+    const item = (await ben.get('/api/inbox').expect(200)).body.items[0];
+    expect(item.questionVersion).toBe(original);
+    const id = item.id;
+    expect((await tool('inbox_get').send({ id }).expect(200)).body.result.questionVersion).toBe(original);
+    await push(feed(['A'], t2, 'Replacement?')).expect(200);
+    const replacement = (await questions()).body.open[0].qs[0].questionVersion;
+    expect(replacement).not.toBe(original);
+    expect((await ben.get('/api/inbox/' + id).expect(200)).body.questionVersion).toBe(replacement);
+    const stale = { answer: 'Yes', questionVersion: original };
+    for (const submit of [
+      () => screen.post('/api/missioncontrol/answer').send({ question_id: 'A', ...stale }),
+      () => ben.post('/api/missioncontrol/answer').send({ question_id: 'inbox:' + id, ...stale }),
+      () => ben.post('/api/inbox/' + id + '/answer').send(stale),
+      () => answer('A'),
+      () => ben.post('/api/inbox/' + id + '/answer').send({ answer: 'Yes' }),
+      () => tool('inbox_answer').send({ id, ...stale }),
+      () => tool('inbox_answer').send({ id, answer: 'Yes' }),
+    ]) {
+      const result = await submit().expect(409);
+      expect(result.body.code).toBe('stale_question');
+      expect(JSON.stringify(result.body)).not.toContain('Replacement?');
+    }
+    await push(feed(['A'], t3)).expect(200);
+    const current = (await tool('inbox_get').send({ id }).expect(200)).body.result.questionVersion;
+    expect([original, replacement]).not.toContain(current);
+    await ben.post('/api/inbox/' + id + '/answer').send(stale).expect(409);
+    expect((await rows()).mirrors[0]).toMatchObject({ status: 'open', answer: null });
+    expect(await count(mcAnswered)).toBe(0);
+    expect(await count(mcAnswerAttempts)).toBe(0);
+    expect(captures).toHaveLength(0);
+    const reviewed = { id, answer: 'No', questionVersion: current };
+    const saved = await tool('inbox_answer').send(reviewed).expect(200);
+    expect(saved.body.result).toMatchObject({ already: false, item: { answer: 'No', delivery: 'acknowledged' } });
+    expect(saved.body.result.item).not.toHaveProperty('questionVersion');
+    expect((await tool('inbox_answer').send(reviewed).expect(200)).body.result.already).toBe(true);
+    expect(captures).toHaveLength(1);
+    expect(captures[0]!.body).toMatchObject({ question_id: 'A', question: 'Original?', answer: 'No' });
+  });
+
+  it('invalidates a changed title or options and allows a fresh direct answer from a paired screen', async () => {
+    const { screen } = await makeDevice();
+    await push(feed(['A'], t1)).expect(200);
+    const read = async () => (await questions(screen)).body.open[0].qs[0].questionVersion;
+    const submit = (questionVersion: string) => screen.post('/api/missioncontrol/answer').send({ question_id: 'A', questionVersion, answer: 'Later' });
+    const original = await read();
+    const edited = feed(['A'], t2);
+    edited.open[0]!.qs[0]!.opts = ['Now', 'Later'];
+    await push(edited).expect(200);
+    const options = await read();
+    expect(options).not.toBe(original);
+    await submit(original).expect(409);
+    edited.open[0]!.qs[0]!.name = 'Other decision';
+    await push({ ...edited, issued_at: t3 }).expect(200);
+    const fresh = await read();
+    expect(fresh).not.toBe(options);
+    await submit(options).expect(409);
+    await submit('bad-version').expect(400);
+    await submit(fresh).expect(200);
+    expect(captures).toHaveLength(1);
+    expect((await rows()).mirrors[0]).toMatchObject({ answer: 'Later', status: 'answered' });
+  });
+
+  it('allows legacy answers after a refresh or section move without material changes', async () => {
+    const source = feed(['A'], t1);
+    await push(source).expect(200);
+    const initial = (await questions()).body.open[0].qs[0].questionVersion;
+    await push({ ...source, issued_at: t2 }).expect(200);
+    await push({ issued_at: t3, open: [], older: [{ client: 'Example', ...source.open[0]!.qs[0]! }] }).expect(200);
+    expect((await questions()).body.older[0].questionVersion).toBe(initial);
+    await answer('A').expect(200);
+    expect(captures).toHaveLength(1);
+  });
+
+  it('moves one question to older and back without resetting reminders, touching its sibling or accepting a stale move', async () => {
+    await push(feed(['A', 'B'], t1)).expect(200);
+    const first = await rows();
+    const older = {
+      issued_at: t2, open: [],
+      older: [{ client: 'Example', question_id: 'A', name: 'Updated title', q: 'Updated?', opts: ['Review'] }],
+    };
+    await push(older).expect(200);
+    expect((await questions()).body).toMatchObject({
+      open: [{ qs: [{ question_id: 'B' }] }], older: [{ question_id: 'A', name: 'Updated title', opts: ['Review'] }],
+    });
+    const second = await rows();
+    expect(second.mirrors[0]).toMatchObject({
+      id: first.mirrors[0]!.id, title: 'Updated title', older: true, body: 'Updated?', options: ['Review'],
+      createdAt: first.mirrors[0]!.createdAt, remindAt: first.mirrors[0]!.remindAt, status: 'open',
+    });
+    expect(second.mirrors[1]).toEqual(first.mirrors[1]);
+    await push(feed(['A'], t3, 'Recovered?')).expect(200);
+    await push(older).expect(409);
+    expect((await rows()).mirrors[0]).toMatchObject({ id: first.mirrors[0]!.id, older: false, body: 'Recovered?' });
+    expect((await questions()).body.older).toHaveLength(0);
+    expect(await db.select().from(notifications)).toHaveLength(1);
+  });
+
+  it('prevents unrelated items from being rewritten or settled through a reused Inbox key', async () => {
+    await db.insert(inboxItems).values({
+      dedupeKey: 'missioncontrol:A', title: 'Unrelated approval', source: 'purchasing', type: 'purchase_approval',
+    });
+    const first = await rows();
+    await push(feed(['B', 'A'])).expect(409);
+    await markAnswered({ question_id: 'A' }).expect(404);
+    expect(await rows()).toEqual(first);
+  });
+
+  it('refuses revisions and chat acknowledgements during an active delivery but preserves the original answer on retries', async () => {
+    await push(feed(['A'], t1)).expect(200);
+    await db.execute(sql`insert into missioncontrol.sending (question_id, claimed_at) values ('A', now())`);
+    await push(feed(['A'], t2, 'Replacement?')).expect(409);
+    await markAnswered({ question_id: 'A', issued_at: t2 }).expect(409);
+    await db.execute(sql`delete from missioncontrol.sending where question_id = 'A'`);
+    await answer('A', 'Original response').expect(200);
+    await answer('A', 'Late response').expect(200);
+    await markAnswered({ question_id: 'A' }).expect(200);
+    await push(feed(['A'], t3, 'Replacement?')).expect(200);
+    expect((await rows()).mirrors[0]).toMatchObject({ status: 'answered', answer: 'Original response', body: 'Original?' });
+    expect((await db.select().from(mcAnswered))[0]!.answer).toBe('Original response');
+    expect(captures).toHaveLength(1);
+  });
+
+  it('rejects invalid times and ambiguous IDs while supporting the full 300-character ID limit', async () => {
+    for (const bad of [
+      feed(['A', 'A']), feed(['A ']), feed(['inbox:abc']), feed(['A'], 'bad'),
+      feed(['A'], new Date(Date.now() + 3600_000).toISOString()),
+    ]) await push(bad).expect(400);
+    const id = 'x'.repeat(300);
+    await push(feed([id], t1)).expect(200);
+    await push(feed([id], t2, 'Other?', 'Different client')).expect(409);
+    await markAnswered({ question_id: id, issued_at: t2 }).expect(200);
+    expect((await rows()).mirrors).toMatchObject([{ data: { questionId: id }, status: 'answered' }]);
+  });
+
+  it('serializes simultaneous partial pushes, competing edits and closure racing a replay', async () => {
+    await Promise.all([push(feed(['A'], t1)).expect(200), push(feed(['B'], t1)).expect(200), push(feed(['A'], t1)).expect(200)]);
+    expect((await rows()).mirrors).toHaveLength(2);
+    const [mid] = await Promise.all([push(feed(['A'], t2, 'Middle?')), push(feed(['A'], t3, 'Latest?')).expect(200)]);
+    expect([200, 409]).toContain(mid.status);
+    await Promise.all([markAnswered({ question_id: 'A', issued_at: t3 }).expect(200), push(feed(['A'], t3, 'Latest?')).expect(200)]);
+    expect((await rows()).mirrors).toMatchObject([{ body: 'Latest?', status: 'answered' }, { body: 'Original?', status: 'open' }]);
+    expect(await count(mcAnswered)).toBe(1);
+    expect(await db.select().from(notifications)).toHaveLength(2);
+  });
+
+  it('rolls back a failed mirror update and a failed settlement including their version and answer', async () => {
+    await push(feed(['A'], t1)).expect(200);
+    const first = await rows();
+    await db.execute(sql`create function missioncontrol.fail_mirror() returns trigger language plpgsql as $$
+      begin raise exception 'private test message'; end $$`);
+    await db.execute(sql`create trigger fail_mirror before update on core.inbox_items for each row execute function missioncontrol.fail_mirror()`);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await push(feed(['B', 'A'], t3, 'New text?')).expect(500);
+      await markAnswered({ question_id: 'A', issued_at: t2 }).expect(500);
+      expect(await count(mcAnswered)).toBe(0);
+      expect(await rows()).toEqual(first);
+      expect(JSON.stringify(log.mock.calls)).not.toContain('private test message');
+      expect(await db.select().from(notifications)).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+      await db.execute(sql`drop trigger fail_mirror on core.inbox_items`);
+      await db.execute(sql`drop function missioncontrol.fail_mirror()`);
+    }
+    await push(feed(['A'], t2, 'Retry?')).expect(200);
   });
 });
 
@@ -465,7 +718,7 @@ describe('Grok sync requests (MC-031, MC-032)', () => {
 describe('answer delivery (MC-022 – MC-030)', () => {
   it('sends the exact server-built payload and authorization, logs it, and hides answered ids after repush', async () => {
     await push();
-    expect((await answer().expect(200)).body).toEqual({ ok: true });
+    expect((await answer().expect(200)).body).toEqual({ ok: true, delivery: 'acknowledged' });
     expect(captures).toHaveLength(1);
     expect(captures[0]!.authorization).toBe('Bearer test-webhook-only');
     expect(captures[0]!.body).toEqual({
@@ -500,53 +753,68 @@ describe('answer delivery (MC-022 – MC-030)', () => {
     expect(captures[1]!.body).toMatchObject({ answer: 'Approve (P-12)', client: 'P-12 Smith', text: 'Mission Control: P-12 Smith: Approve (Q-211) — Approve (P-12)' });
   });
 
-  it.each([500, 429])('retries HTTP %s up to three attempts, logging each; failure stays visible and retry can succeed (MC-026, MC-027)', async (status) => {
-    await push();
-    replyStatus = status;
-    expect((await answer().expect(502)).body).toEqual({ ok: false });
-    expect(captures).toHaveLength(3);
-    expect(await db.select({ status: mcAnswerAttempts.status, http_status: mcAnswerAttempts.httpStatus, attempt_no: mcAnswerAttempts.attemptNo, error: mcAnswerAttempts.error }).from(mcAnswerAttempts).orderBy(mcAnswerAttempts.id))
-      .toEqual([1, 2, 3].map((n) => ({ status: 'failed', http_status: status, attempt_no: n, error: `Webhook returned HTTP ${status}` })));
-    expect((await questions()).body.open[0].qs[0].last_attempt).toEqual({ status: 'failed', answer: 'Yes' });
-    expect(await count(mcAnswered)).toBe(0);
-    replyStatus = 204;
-    await answer().expect(200);
-    expect(captures).toHaveLength(4);
-    expect((await db.select({ n: mcAnswerAttempts.attemptNo }).from(mcAnswerAttempts).orderBy(mcAnswerAttempts.id)).map((r) => r.n)).toEqual([1, 2, 3, 4]);
-  });
+  it.each([[500, 'uncertain'], [408, 'uncertain'], [429, 'not_sent'], [400, 'not_sent']] as const)(
+    'persists locally before HTTP %s and never automatically resends', async (status, delivery) => {
+      await push();
+      replyStatus = status;
+      expect((await answer().expect(200)).body).toEqual({ ok: true, delivery });
+      expect((await questions()).body.open).toEqual([]);
+      expect(await count(mcAnswered)).toBe(1);
+      expect((await db.select().from(mcAnswerAttempts))[0]).toMatchObject({ status: 'failed', httpStatus: status, attemptNo: 1 });
+      const item = (await ben.get('/api/inbox?status=settled')).body.items[0];
+      expect(item).toMatchObject({ answer: 'Yes', delivery, status: 'answered' });
+      expect(item).not.toHaveProperty('error');
+      expect(item).not.toHaveProperty('httpStatus');
+      replyStatus = 204;
+      await runJob(db, 'missioncontrol-outbox');
+      await answer().expect(200);
+      expect(captures).toHaveLength(1);
+      expect(await count(mcAnswerAttempts)).toBe(1);
+    },
+  );
 
-  it('retries network errors without saving exception details', async () => {
+  it('records network uncertainty in the Inbox without retaining exception details or replaying', async () => {
     await push();
+    const id = (await ben.get('/api/inbox')).body.items[0].id;
     const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('do not retain this'));
     try {
-      await answer().expect(502);
-      expect(spy).toHaveBeenCalledTimes(3);
-      expect((await db.select({ error: mcAnswerAttempts.error }).from(mcAnswerAttempts)).every((r) => r.error === 'Webhook network error or timeout')).toBe(true);
-      // Redirects are refused and every request has a 10-second timeout.
-      const init = spy.mock.calls[0]![1]!;
-      expect(init.redirect).toBe('error');
-      expect(init.signal).toBeInstanceOf(AbortSignal);
+      const result = await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Yes' }).expect(200);
+      expect(result.body).toMatchObject({ already: false, item: { answer: 'Yes', delivery: 'uncertain', status: 'answered' } });
+      expect((await ben.get(`/api/inbox/${id}`).expect(200)).body.delivery).toBe('uncertain');
+      const retry = await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Changed' }).expect(200);
+      expect(retry.body).toMatchObject({ already: true, item: { answer: 'Yes', delivery: 'uncertain' } });
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect((await db.select().from(mcAnswerAttempts))[0]!.error).toBe('Webhook network error or timeout');
+      expect(spy.mock.calls[0]![1]!.redirect).toBe('error');
+      expect(spy.mock.calls[0]![1]!.signal).toBeInstanceOf(AbortSignal);
     } finally {
       spy.mockRestore();
     }
   });
 
-  it('does not retry other 4xx responses', async () => {
+  it('respects the environment delivery gate even when global outbound is enabled', async () => {
     await push();
-    replyStatus = 400;
-    await answer().expect(502);
-    expect(captures).toHaveLength(1);
+    setEnv({ VERCEL_ENV: 'preview', DELIVERY_BOT_PILOT: '' });
+    const result = await answer().expect(200);
+    expect(result.body).toEqual({ ok: true, held: true, delivery: 'held' });
+    expect(captures).toHaveLength(0);
+    expect((await db.select().from(mcAnswerAttempts))[0]).toMatchObject({ status: 'held', payload: { answer: 'Yes' } });
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0].delivery).toBe('held');
   });
 
-  it.each(['GROK_WEBHOOK_URL', 'GROK_WEBHOOK_KEY'])('returns 503 when %s is unset and never attempts a send', async (name) => {
+  it.each(['GROK_WEBHOOK_URL', 'GROK_WEBHOOK_KEY'])('saves locally when %s is unset and never attempts a send', async (name) => {
     await push();
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     setEnv({ [name]: '' });
-    expect((await answer().expect(503)).body).toEqual({ error: 'not configured' });
-    expect(log.mock.calls.flat().join(' ')).toContain(name);
-    log.mockRestore();
+    try {
+      expect((await answer().expect(200)).body).toEqual({ ok: true, delivery: 'not_sent' });
+      expect(log.mock.calls.flat().join(' ')).toContain(name);
+    } finally {
+      log.mockRestore();
+    }
     expect(captures).toHaveLength(0);
-    expect(await count(mcAnswerAttempts)).toBe(0);
+    expect(await count(mcAnswered)).toBe(1);
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0].delivery).toBe('not_sent');
   });
 
   it('rejects extra payload fields, unknown ids, and cross-origin or non-JSON requests (MC-009, A-MC-04)', async () => {
@@ -561,25 +829,37 @@ describe('answer delivery (MC-022 – MC-030)', () => {
     expect(captures).toHaveLength(0);
   });
 
-  it('A-MC-04: a question Grok removed while Ben was answering gives 404 (the card says Grok closed it)', async () => {
+  it('A-MC-04: an unknown question gives 404 and an omitted question can still be answered', async () => {
     await push();
     await push({ open: [], older: [] });
-    expect((await answer().expect(404)).body.error).toBe('Question not found');
-    expect(captures).toHaveLength(0);
-  });
-
-  it('exposes pending attempts and blocks concurrent duplicate delivery (MC-028)', async () => {
-    await push();
-    holdMs = 250;
-    const sending = answer().then((r) => r);
-    for (let i = 0; i < 60 && captures.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
-    expect((await questions()).body.open[0].qs[0].last_attempt.status).toBe('pending');
-    expect((await answer().expect(409)).body).toEqual({ error: 'Answer is already sending' });
-    expect((await sending).status).toBe(200);
+    expect((await answer('unknown').expect(404)).body.error).toBe('Question not found');
+    await answer().expect(200);
     expect(captures).toHaveLength(1);
   });
 
-  it('MC-029 / A-MC-07: a pending attempt left by a stopped process shows as failed, and is marked failed when answered again', async () => {
+  it('never delivers when a previously mirrored question is settled independently', async () => {
+    await push();
+    await db.update(inboxItems).set({ status: 'expired' }).where(eq(inboxItems.dedupeKey, 'missioncontrol:acme-audio-install-date'));
+    expect((await push()).body.hidden_answered).toBe(1);
+    expect((await questions()).body.open).toEqual([]);
+    expect((await answer().expect(200)).body.already_answered).toBe(true);
+    expect(captures).toHaveLength(0);
+  });
+
+  it('commits before webhook receipt and blocks concurrent duplicate delivery (MC-028)', async () => {
+    await push();
+    holdMs = 600;
+    const sending = answer().then((r) => r);
+    for (let i = 0; i < 60 && captures.length === 0; i++) await new Promise((r) => setTimeout(r, 5));
+    expect((await questions()).body.open).toEqual([]);
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0]).toMatchObject({ delivery: 'uncertain', answer: 'Yes' });
+    expect((await answer().expect(409)).body).toEqual({ error: 'Answer is already sending' });
+    expect((await sending).status).toBe(200);
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0].delivery).toBe('acknowledged');
+    expect(captures).toHaveLength(1);
+  });
+
+  it('MC-029 / A-MC-07: legacy attempt history survives a separate explicit answer', async () => {
     await push();
     const old = new Date(Date.now() - 3 * 60_000);
     await db.insert(mcAnswerAttempts).values({ questionId: 'older-1', client: 'Old client', name: 'Invoice', answer: 'Send it', text: 't', attemptNo: 1, status: 'pending', createdAt: old });
@@ -587,26 +867,57 @@ describe('answer delivery (MC-022 – MC-030)', () => {
     const list = (await questions()).body;
     expect(list.older[0].last_attempt).toEqual({ status: 'failed', answer: 'Send it' });
     expect(list.open[0].qs[0].last_attempt).toEqual({ status: 'pending', answer: 'Yes' });
+    const { screen } = await makeDevice();
+    const viewer = await createUser({ email: 'observer@protech.test', role: 'technician' });
+    await db.insert(userPermissionOverrides).values({ userId: viewer.id, module: 'missioncontrol', level: 'view' });
+    for (const who of [screen, await loggedIn('observer@protech.test')]) {
+      const redacted = (await questions(who).expect(200)).body;
+      expect(redacted.older[0].last_attempt).toEqual({ status: 'failed' });
+      expect(redacted.open[0].qs[0].last_attempt).toEqual({ status: 'pending' });
+    }
     // The poll itself writes nothing (A-MC-07).
     expect((await db.select().from(mcAnswerAttempts).where(eq(mcAnswerAttempts.questionId, 'older-1')))[0]!.status).toBe('pending');
     // A stale "sending" claim from a stopped process does not block a new answer.
     await db.execute(sql`insert into missioncontrol.sending (question_id, claimed_at) values ('older-1', now() - interval '3 minutes')`);
     await answer('older-1', 'Send it').expect(200);
     const rows = await db.select({ status: mcAnswerAttempts.status, error: mcAnswerAttempts.error, n: mcAnswerAttempts.attemptNo }).from(mcAnswerAttempts).where(eq(mcAnswerAttempts.questionId, 'older-1')).orderBy(mcAnswerAttempts.id);
-    expect(rows).toEqual([{ status: 'failed', error: 'Delivery interrupted; please retry', n: 1 }, { status: 'sent', error: null, n: 2 }]);
+    expect(rows).toEqual([{ status: 'pending', error: null, n: 1 }, { status: 'sent', error: null, n: 2 }]);
   });
 
-  it('A-MC-13 (GrokBot contract): if saving fails after Grok accepted, the answer stays open and a retry sends the same question_id again', async () => {
+  it('never contacts Grok when the local save fails', async () => {
     await push();
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const first = (await failInsertsInto('answered', () => answer())) as request.Response;
-    log.mockRestore();
-    expect(first.status).toBe(500);
-    expect(captures).toHaveLength(1);
+    try {
+      const first = (await failInsertsInto('answered', () => answer())) as request.Response;
+      expect(first.status).toBe(500);
+      expect(captures).toHaveLength(0);
+      expect(await count(mcAnswerAttempts)).toBe(0);
+      expect((await questions()).body.open).toHaveLength(1);
+    } finally {
+      log.mockRestore();
+    }
     await answer().expect(200);
-    expect(captures).toHaveLength(2);
-    // Grok must deduplicate on question_id (replit.md): both deliveries carry the same id.
-    expect(captures.map((c) => c.body.question_id)).toEqual(['acme-audio-install-date', 'acme-audio-install-date']);
+    expect(captures).toHaveLength(1);
+  });
+
+  it('never replays after a receiver accepts but receipt persistence fails', async () => {
+    await push();
+    await db.execute(sql`create function missioncontrol.fail_receipt() returns trigger language plpgsql as $$
+      begin raise exception 'receipt failure'; end $$`);
+    await db.execute(sql`create trigger fail_receipt before update on missioncontrol.answer_attempts for each row execute function missioncontrol.fail_receipt()`);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      expect((await answer().expect(200)).body).toMatchObject({ ok: true, delivery: 'uncertain' });
+    } finally {
+      log.mockRestore();
+      await db.execute(sql`drop trigger fail_receipt on missioncontrol.answer_attempts`);
+      await db.execute(sql`drop function missioncontrol.fail_receipt()`);
+    }
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0]).toMatchObject({ delivery: 'uncertain', answer: 'Yes' });
+    await answer().expect(200);
+    await runJob(db, 'missioncontrol-outbox');
+    expect(captures).toHaveLength(1);
+    expect(await count(mcAnswered)).toBe(1);
   });
 });
 
@@ -616,7 +927,7 @@ describe('sending switched off in ProTech OS (OUTBOUND_ENABLED, plan §1)', () =
   it('holds an answer: saved with its exact webhook body, the question is answered, nothing is sent', async () => {
     await push();
     expect((await questions()).body.delivery).toEqual({ outbound: false, held: 0 });
-    expect((await answer().expect(200)).body).toEqual({ ok: true, held: true });
+    expect((await answer().expect(200)).body).toEqual({ ok: true, held: true, delivery: 'held' });
     expect(captures).toHaveLength(0);
     const [row] = await db.select().from(mcAnswerAttempts);
     expect(row).toMatchObject({ status: 'held', attemptNo: 1, answer: 'Yes', text: 'Mission Control: Acme Audio: Install date — Yes' });
@@ -631,7 +942,7 @@ describe('sending switched off in ProTech OS (OUTBOUND_ENABLED, plan §1)', () =
     expect((await push()).body.hidden_answered).toBe(1);
   });
 
-  it('holds a sync request (still once a minute) and the outbox job sends both once sending is on', async () => {
+  it('retains held answers without replay while the separate sync request still works', async () => {
     await push();
     await answer().expect(200);
     const held = await sync().expect(200);
@@ -645,19 +956,17 @@ describe('sending switched off in ProTech OS (OUTBOUND_ENABLED, plan §1)', () =
     setEnv({ OUTBOUND_ENABLED: 'true' });
     replyStatus = 500;
     await runJob(db, 'missioncontrol-outbox');
-    expect(captures).toHaveLength(6); // three tries for the answer, three for the sync request
-    expect((await db.select().from(mcAnswerAttempts))[0]).toMatchObject({ status: 'held', httpStatus: 500, error: 'Webhook returned HTTP 500' });
+    expect(captures.map(c => c.body.type)).toEqual(['sync_request', 'sync_request', 'sync_request']);
+    expect((await db.select().from(mcAnswerAttempts))[0]).toMatchObject({ status: 'held', httpStatus: null, error: null });
 
     replyStatus = 200;
     captures = [];
     await db.execute(sql`update core.jobs set locked_until = null`);
     await runJob(db, 'missioncontrol-outbox');
-    expect(captures.map((c) => c.body.type ?? c.body.question_id)).toEqual(['acme-audio-install-date', 'sync_request']);
-    const [row] = await db.select().from(mcAnswerAttempts);
-    expect(captures[0]!.body).toEqual(row!.payload);
-    expect(captures[1]!.body).toMatchObject({ requested_at: held.body.requested_at, source: 'mission-control' });
-    expect(row).toMatchObject({ status: 'sent', httpStatus: 200, error: null });
-    expect((await questions()).body.delivery).toEqual({ outbound: true, held: 0 });
+    expect(captures.map(c => c.body.type)).toEqual(['sync_request']);
+    expect(captures[0]!.body).toMatchObject({ requested_at: held.body.requested_at, source: 'mission-control' });
+    expect((await db.select().from(mcAnswerAttempts))[0]).toMatchObject({ status: 'held', httpStatus: null, error: null });
+    expect((await questions()).body.delivery).toEqual({ outbound: true, held: 1 });
 
     captures = [];
     await db.execute(sql`update core.jobs set locked_until = null`);
@@ -745,7 +1054,7 @@ describe('device links for a TV or wall screen (D-30b)', () => {
     await taskPush({ tasks: [{ id: 't', title: 'Task', priority: 1 }] }).expect(200);
     const { screen } = await makeDevice();
     expect((await questions(screen).expect(200)).body.open[0].qs).toHaveLength(1);
-    expect((await answer('acme-audio-install-date', 'Monday instead', screen).expect(200)).body).toEqual({ ok: true });
+    expect((await answer('acme-audio-install-date', 'Monday instead', screen).expect(200)).body).toEqual({ ok: true, delivery: 'acknowledged' });
     expect(captures[0]!.body.answer).toBe('Monday instead');
     await sync(screen).expect(200);
   });

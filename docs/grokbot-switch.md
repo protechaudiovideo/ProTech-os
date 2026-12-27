@@ -3,10 +3,12 @@
 ## Live pilot
 
 Use separate MCP connections to https://os.protechaudiovideo.com/mcp. Keep bearer tokens in the connector secret field.
-Never paste a token into a prompt, log or shared document. Each pilot scope is exclusive. Both reject REST requests.
+Never paste a token into a prompt, log or shared document. Issue each restricted connection separately. Use MCP only for these connections.
 
-- `bridge:read` only allows `core_connection_check` and `core_release_notes`. Leave the original connection intact.
+- `bridge:read` only allows `core_connection_check` and `core_release_notes`. Leave the original connection intact. The signed-in owner of a bridge with Timeclock management can separately enable `dispatch:write` for the three [crew scheduling tools](features/timeclock-dispatch.md). A planning change cannot update a customer appointment, payroll or time entries.
 - `operations:read` only allows `projects_readiness_status` (exact project name or ID), `inventory_stock_status` (exact product name) and `protrack_delivery_status` (tracking number). These check stored OS data under the user's module permissions. They cannot refresh carriers, change quantities or read payroll. Missing, ambiguous and unavailable results require review. Never treat them as zero stock or confirmation of delivery.
+
+For OS-native returns, keep draft creation and draft status in ProTech OS. The verified orders and returns handoff retired zero routines. Keep order reconciliation, supplier exceptions and Slack duties with their existing operators. A return draft cannot purchase postage, issue a refund or confirm a vendor action.
 
 ## Before retiring a legacy route
 
@@ -22,9 +24,7 @@ The following interfaces require separate authorization beyond the pilot. Never 
 - **MCP:** `https://<ProTech OS address>/mcp` with `Authorization: Bearer <token>`.
 - **REST mirror** (same tools): `GET /api/agent/tools` lists the tools this token can use;
   `POST /api/agent/tools/<tool name>` with the arguments as JSON runs one.
-- **Mission Control push** (not MCP; same payloads as the Replit app, with the ProTech OS token and the
-  `missioncontrol:write` scope): `POST /api/missioncontrol/questions`, `POST /api/missioncontrol/tasks`,
-  `POST /api/missioncontrol/questions/answered`.
+- **Mission Control** uses the [current question push contract](features/mission-control.md#current-question-push-contract) and the existing restricted API. Use the exact stable question ID and original `issued_at` for edits and acknowledgements. An omission cannot close an item. Verify task versions with `missioncontrol_list_tasks` before edits or explicit completion. A saved answer needs its own delivery check.
 
 ## Module tool names
 

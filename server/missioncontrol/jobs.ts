@@ -1,9 +1,8 @@
-// Mission Control's job: once ProTech OS sending is switched on (OUTBOUND_ENABLED=true), answers Ben gave while it was
-// off, and a sync request made then, go to Grok's webhook exactly as they would have at the time (oldest first). It also
-// removes old device-link rows. Nothing is sent while sending is off or the webhook is not configured.
+// Existing sync requests and device cleanup only. A toggled switch or restarted
+// job cannot replay held, failed or unacknowledged answers.
 import { registerJob } from '../platform/jobs';
 import { assertWebhookConfigured, outboundEnabled } from './webhook';
-import { sendHeld } from './store';
+import { sendHeldSync } from './store';
 import { purgeDeviceLinks } from './devices';
 
 registerJob({
@@ -12,13 +11,12 @@ registerJob({
   leaseSeconds: 280,
   async run({ db }) {
     await purgeDeviceLinks(db);
-    if (!outboundEnabled()) return 'Sending is off (OUTBOUND_ENABLED): held answers wait.';
+    if (!outboundEnabled()) return 'Sending is off (OUTBOUND_ENABLED): saved answers are unchanged.';
     try {
       assertWebhookConfigured();
     } catch {
-      return 'Grok webhook is not configured: held answers wait.';
+      return 'Grok webhook is not configured: saved answers are unchanged.';
     }
-    const r = await sendHeld(db);
-    return `Held answers sent: ${r.sent}, still held: ${r.failed}; sync request: ${r.sync}.`;
+    return `Sync request: ${await sendHeldSync(db)}. Saved answers were left in place.`;
   },
 });

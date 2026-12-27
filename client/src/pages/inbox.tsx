@@ -16,6 +16,12 @@ import { useMeta as usePurchasingMeta, ownerSetupMessage, type Meta } from './pu
 import { ApiError, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import type { InboxItemView, InboxList } from '@shared/inbox';
+import { answerReceipt, staleQuestionToast } from './missioncontrol/lib/answer-receipt';
+
+function receiptFor(item: InboxItemView) {
+  return item.source === 'missioncontrol' && item.type === 'decision' && item.status === 'answered' && item.delivery
+    ? answerReceipt[item.delivery] : undefined;
+}
 
 const ago = (iso: string) => {
   const mins = Math.round((Date.now() - Date.parse(iso)) / 60_000);
@@ -107,7 +113,7 @@ export function InboxPage({ settled = false }: { settled?: boolean }) {
                 <h2 className="px-1 pb-1.5 text-small font-semibold text-ink-muted" data-testid={`text-inbox-group-${g.group}`}>{g.group}</h2>
                 <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
                   {g.items.map((item) => (
-                    <InboxCard key={item.id} item={item} purchaseOwner={purchaseOwner} focused={item.id === focus}
+                    <InboxCard key={JSON.stringify([item.id, item.questionVersion])} item={item} purchaseOwner={purchaseOwner} focused={item.id === focus}
                       canAnswer={canAnswer && lane === 'decision' && (!item.meeting || !!user?.isAdmin)}
                       canSeeQuote={(user?.access.proposals ?? 'none') !== 'none'} />
                   ))}
@@ -129,9 +135,15 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
   const [own, setOwn] = useState('');
   const [more, setMore] = useState(false);
   const answer = useMutation({
-    mutationFn: (body: { answer?: string; outcome?: string }) => post<{ already: boolean; item: InboxItemView }>(`/api/inbox/${item.id}/answer`, body),
+    mutationFn: (body: { answer?: string; outcome?: string }) => post<{ already: boolean; item: InboxItemView }>(
+      `/api/inbox/${item.id}/answer`, { ...body, questionVersion: item.questionVersion },
+    ),
     onSuccess: async (res) => {
-      toast({ title: res.already ? 'Already answered' : item.meeting ? 'Marked reviewed' : res.item.status === 'answered' ? 'Answered' : res.item.statusLabel, description: res.item.title });
+      const receipt = receiptFor(res.item);
+      toast({
+        title: res.already ? 'Already answered' : receipt ? 'Answer saved' : item.meeting ? 'Marked reviewed' : res.item.status === 'answered' ? 'Answered' : res.item.statusLabel,
+        description: receipt ?? res.item.title,
+      });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['/api/inbox'] }),
         qc.invalidateQueries({ queryKey: [lanes.activity.url] }),
@@ -140,8 +152,23 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         qc.invalidateQueries({ queryKey: ['/api/today'] }),
       ]);
     },
-    onError: (err) => toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Please try again.', variant: 'destructive' }),
+    onError: async (err) => {
+      if (err instanceof ApiError && err.status === 409 && err.code === 'stale_question') {
+        setOwn('');
+        toast(staleQuestionToast);
+        await qc.invalidateQueries({ queryKey: ['/api/inbox'] });
+        return;
+      }
+      if (item.source === 'missioncontrol' && item.type === 'decision' && (!(err instanceof ApiError) || err.status >= 500 || err.status === 409)) {
+        toast({ title: 'Answer unconfirmed', description: 'Check Inbox activity for your answer.', variant: 'destructive' });
+        void qc.invalidateQueries({ queryKey: ['/api/inbox'] });
+        void qc.invalidateQueries({ queryKey: [lanes.activity.url] });
+        return;
+      }
+      toast({ title: 'Not saved', description: err instanceof ApiError ? err.message : 'Please try again.', variant: 'destructive' });
+    },
   });
+  const receipt = receiptFor(item);
   const approval = item.needsPerson;
   const approvalChoices = item.type === 'parking_ticket' || (item.type === 'payment_run' && item.options.includes('Paid'))
     ? cn(peerRow('columns'), 'grid-cols-2 @3xs:grid-cols-3')
@@ -202,7 +229,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
           <StatusBadge tone={approval && open ? 'warn' : 'neutral'} dot={false}>{item.typeLabel}</StatusBadge>
           {item.job && <Link href={`/projects/${item.job.id}`} className="inline-flex min-h-8 items-center font-medium text-ink underline-offset-2 hover:underline">{item.job.name}</Link>}
           <span>{item.createdBy ? `From ${item.createdBy}` : null}{item.createdBy ? ' · ' : ''}{ago(item.createdAt)}</span>
-          {!open && <StatusBadge tone={item.status === 'answered' || item.statusLabel === 'Approved' ? 'ok' : 'neutral'} dot={false} testId={`status-inbox-${item.id}`}>{item.statusLabel}</StatusBadge>}
+          {!open && <StatusBadge tone={receipt ? 'neutral' : item.status === 'answered' || item.statusLabel === 'Approved' ? 'ok' : 'neutral'} dot={false} testId={`status-inbox-${item.id}`}>{item.statusLabel}</StatusBadge>}
         </div>
         <div>
           <p className="break-words text-[15px] font-semibold leading-[21px] text-ink" data-testid={`text-inbox-title-${item.id}`}>{item.title}</p>
@@ -233,7 +260,10 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         {!open ? (
           <p className="text-sm" data-testid={`text-inbox-answer-${item.id}`}>
             <span className="font-medium">{item.answer}</span>
-            <span className="block text-sm text-muted-foreground">{item.answeredBy ?? ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}</span>
+            <span className={cn('text-sm text-muted-foreground', !receipt && 'block')}>
+              {receipt && item.answeredBy && ' · '}{item.answeredBy ?? ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}
+            </span>
+            {receipt && <span data-testid={`receipt-inbox-${item.id}`} className={cn('block text-small', item.delivery === 'acknowledged' ? 'text-ink-muted' : 'text-warn')}>{receipt}</span>}
           </p>
         ) : item.type === 'purchase_approval' && purchaseOwner !== 'owner' ? (
           <p className="text-sm text-muted-foreground">{purchaseOwner === 'unavailable' ? ownerSetupMessage : 'Waiting for Ben.'}</p>

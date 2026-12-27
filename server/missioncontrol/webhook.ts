@@ -1,12 +1,11 @@
 import { getDb } from '../db';
 import { mayDeliver } from '../platform/delivery-controls';
-// Grok's webhook (MC-025, MC-026, MC-031): the app's `lib/webhook.ts`, unchanged in what it sends and how it
-// retries. ProTech OS change: nothing leaves unless OUTBOUND_ENABLED=true (plan §1); the callers hold answers and
-// sync requests meanwhile.
+// The existing sender serves multiple workflows. Mission Control replies request
+// one attempt after local commit. Sync requests retain their separate retry policy.
 import { env, outboundEnabled } from '../env';
 import { HttpError } from '../lib/http';
 
-/** MC-011: missing or unsafe settings answer 503 {"error":"not configured"}; only the variable name is logged. */
+/** MC-011: refuse unsafe settings. Local reply storage does not depend on delivery configuration. */
 export function assertWebhookConfigured(): void {
   const e = env();
   for (const name of ['GROK_WEBHOOK_URL', 'GROK_WEBHOOK_KEY'] as const) {

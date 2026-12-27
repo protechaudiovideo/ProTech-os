@@ -75,6 +75,7 @@ describe('approvals inbox', () => {
 
     const answered = await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Monday instead' }).expect(200);
     expect(answered.body).toMatchObject({ already: false, item: { status: 'answered', answer: 'Monday instead', answeredBy: 'Ben Owner' } });
+    expect(answered.body.item).not.toHaveProperty('delivery');
     const twice = await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Yes' }).expect(200);
     expect(twice.body).toMatchObject({ already: true, item: { answer: 'Monday instead' } });
     const repeat = await bot(token).post('/api/inbox').send(body).expect(200);
@@ -190,7 +191,11 @@ describe('Mission Control and the inbox (TOD-020..TOD-023)', () => {
     expect(await db.select().from(notifications)).toHaveLength(1);
 
     const id = list.body.items[0].id;
-    await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Monday instead' }).expect(200);
+    const result = await ben.post(`/api/inbox/${id}/answer`).send({ answer: 'Monday instead' }).expect(200);
+    expect(result.body).toMatchObject({ already: false, item: { answer: 'Monday instead', delivery: 'held', status: 'answered' } });
+    expect((await ben.get('/api/inbox?status=settled')).body.items[0].delivery).toBe('held');
+    const lookup = await grok.post('/api/agent/tools/inbox_get').send({ id }).expect(200);
+    expect(lookup.body.result.delivery).toBe('held');
     expect((await db.select().from(mcAnswered)).map((r) => [r.questionId, r.answer])).toEqual([['q-install', 'Monday instead']]);
     const tv = await ben.get('/api/missioncontrol/questions').expect(200);
     expect(tv.body.open).toEqual([]);
@@ -200,7 +205,7 @@ describe('Mission Control and the inbox (TOD-020..TOD-023)', () => {
     expect(again.body).toMatchObject({ open: 0, older: 1, hidden_answered: 1 });
   });
 
-  it('answering on the TV settles the inbox item; answered in chat too; a dropped question expires and is never re-asked', async () => {
+  it('answering on the TV settles the inbox item; answered in chat too; an omitted question stays open until explicitly settled', async () => {
     await grok.post('/api/missioncontrol/questions').send(pushBody).expect(200);
     await ben.post('/api/missioncontrol/answer').send({ question_id: 'q-install', answer: 'Yes' }).expect(200);
     const rows = async () => Object.fromEntries((await db.select().from(inboxItems)).map((r) => [r.dedupeKey, [r.status, r.answer]]));
@@ -208,11 +213,15 @@ describe('Mission Control and the inbox (TOD-020..TOD-023)', () => {
 
     await grok.post('/api/missioncontrol/questions/answered').send({ question_id: 'q-invoice' }).expect(200);
     expect((await rows())['missioncontrol:q-invoice']).toEqual(['answered', 'Answered in Grok chat']);
+    const settled = (await ben.get('/api/inbox?status=settled')).body.items;
+    expect(settled.find((item: { title: string }) => item.title === 'Invoice')).not.toHaveProperty('delivery');
 
     const third = { open: [{ client: 'Bell', qs: [{ question_id: 'q-bell', name: 'Speakers', q: 'Which speakers?', opts: ['A', 'B'] }] }], older: [] };
     await grok.post('/api/missioncontrol/questions').send(third).expect(200);
     await grok.post('/api/missioncontrol/questions').send({ open: [], older: [] }).expect(200);
-    expect((await rows())['missioncontrol:q-bell']).toEqual(['expired', 'Grok no longer asks this']);
+    expect((await rows())['missioncontrol:q-bell']).toEqual(['open', null]);
+    await grok.post('/api/missioncontrol/questions/answered').send({ question_id: 'q-bell' }).expect(200);
+    expect((await rows())['missioncontrol:q-bell']).toEqual(['answered', 'Answered in Grok chat']);
     const back = await grok.post('/api/missioncontrol/questions').send(third).expect(200);
     expect(back.body).toMatchObject({ open: 0, hidden_answered: 1 });
   });

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { asc, sql } from 'drizzle-orm';
 import { mcAnswerAttempts, mcAnswered, mcQuestions, mcTasks } from '@shared/schema';
 import { createUser, db, resetDb } from '../helpers';
-import { listQuestions, replaceQuestions } from '../../../server/missioncontrol/store';
+import { listQuestions, mergeQuestions } from '../../../server/missioncontrol/store';
 import { createSourceDb, dropSourceDb, onSource } from './source-db';
 import { checksOf, copyApp, failures, stepsOf } from './run-helpers';
 
@@ -21,18 +21,19 @@ beforeEach(async () => {
 });
 
 const push = (ids: string[]) =>
-  replaceQuestions(db, ids.map((id, i) => ({ question_id: id, section: 'open' as const, client: 'Lakeside', name: id, q: `Question ${id}?`, opts: ['Yes', 'No'], sort_order: i })));
+  mergeQuestions(db, ids.map((id, i) => ({ question_id: id, section: 'open' as const, client: 'Lakeside', name: id, q: `Question ${id}?`, opts: ['Yes', 'No'], sort_order: i })), { id: null, kind: 'bot', label: 'Test' });
 
 describe('Mission Control copier', () => {
   it('copies every answered id, the latest questions and tasks, and the delivery attempts', async () => {
     const runId = await copyApp('missioncontrol');
     expect(await failures(runId)).toEqual([]);
 
-    const answered = await db.execute<{ question_id: string; answer: string; t: string }>(sql`select question_id, answer, answered_at::text as t from missioncontrol.answered order by question_id`);
-    expect(answered.rows).toEqual([
-      { question_id: 'q-chat-1', answer: 'Answered in Grok chat', t: '2026-03-15 18:00:00+00' },
-      { question_id: 'q-hilltop-rack', answer: 'Basement', t: '2026-04-01 13:00:00.25+00' },
-      { question_id: 'q-old-2025-07', answer: '48 inches', t: '2025-07-04 09:00:00+00' },
+    // Compare the instants independently of the database session's display zone.
+    const answered = await db.select().from(mcAnswered).orderBy(asc(mcAnswered.questionId));
+    expect(answered.map(row => [row.questionId, row.answer, row.answeredAt.toISOString()])).toEqual([
+      ['q-chat-1', 'Answered in Grok chat', '2026-03-15T18:00:00.000Z'],
+      ['q-hilltop-rack', 'Basement', '2026-04-01T13:00:00.250Z'],
+      ['q-old-2025-07', '48 inches', '2025-07-04T09:00:00.000Z'],
     ]);
     const questions = await db.select().from(mcQuestions).orderBy(asc(mcQuestions.id));
     expect(questions.map((q) => [q.id, q.questionId, q.section, q.opts])).toEqual([
@@ -56,7 +57,9 @@ describe('Mission Control copier', () => {
     const pushed = await push(['q-new', 'q-old-2025-07', 'q-chat-1', 'q-hilltop-rack']);
     expect(pushed).toMatchObject({ open: 1, hidden_answered: 3 });
     // New rows get ids after the copied ones.
-    expect((await db.select().from(mcQuestions))[0]!.id).toBeGreaterThan(4);
+    const merged = await db.select().from(mcQuestions);
+    expect(merged.find(q => q.questionId === 'q-new')!.id).toBeGreaterThan(4);
+    expect(merged.find(q => q.questionId === 'q-lakeside-tv')!.id).toBe(3);
     const [{ next }] = (await db.execute<{ next: string }>(sql`select nextval(pg_get_serial_sequence('missioncontrol.answer_attempts', 'id'))::text as next`)).rows as [{ next: string }];
     expect(Number(next)).toBeGreaterThan(8);
 

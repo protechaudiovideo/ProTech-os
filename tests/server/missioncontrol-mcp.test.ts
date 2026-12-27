@@ -29,7 +29,8 @@ it('restricts task discovery and scheduling, preserves the feed and blocks stale
     { id: 'install', title: 'Schedule visit', client: 'Demo', priority: 5, note: 'Private note' },
     { id: 'parts', title: 'Collect equipment', client: 'Demo', priority: 2 },
   ];
-  const push = () => request(app).post('/api/missioncontrol/tasks').set('Authorization', 'Bearer ' + rw).send({ tasks }).expect(200);
+  const publish = (body: object) => request(app).post('/api/missioncontrol/tasks').set('Authorization', 'Bearer ' + rw).send(body);
+  const push = () => publish({ tasks }).expect(200);
   await push();
   const read = async (args: object) => (await request(app).post('/api/agent/tools/missioncontrol_list_tasks')
     .set('Authorization', 'Bearer ' + ro).send(args).expect(200)).body.result;
@@ -39,6 +40,8 @@ it('restricts task discovery and scheduling, preserves the feed and blocks stale
   expect(first).toMatchObject({ total: 2, nextOffset: 1, tasks: [{ id: 'parts' }] });
   const target = (await read({ offset: 1 })).tasks[0];
   expect(target.id).toBe('install');
+  await push();
+  expect((await read({ taskId: 'install' })).tasks[0].version).toBe(target.version);
   const args = { taskId: target.id, expectedVersion: target.version, priority: 1, due: '2027-02-03' };
   await session.post('/api/agent/tools/missioncontrol_update_task').send(args).expect(403);
   await update(ro, args).expect(403);
@@ -55,12 +58,33 @@ it('restricts task discovery and scheduling, preserves the feed and blocks stale
   expect((await read({ taskId: 'parts' })).tasks).toEqual(first.tasks);
   expect((await session.get('/api/missioncontrol/tasks').expect(200)).body.tasks[0]).not.toHaveProperty('version');
   const logs = await db.select().from(auditLog).where(eq(auditLog.module, 'missioncontrol'));
-  expect(logs.map(l => l.action).sort()).toEqual(['task.scheduled', 'tool.missioncontrol_update_task']);
+  expect(logs.map(l => l.action).sort()).toEqual(['task.scheduled', 'tasks.merged', 'tool.missioncontrol_update_task']);
   expect(JSON.stringify(logs)).not.toContain('Private note');
   const clear = { taskId: 'install', expectedVersion: saved.task.version, due: null };
   await update(rw, clear).expect(200);
   expect((await read({ taskId: 'install' })).tasks[0].due).toBeNull();
-  await push();
-  await update(rw, args).expect(409);
+  await publish({ tasks }).expect(409); // An old source snapshot cannot overwrite a local schedule edit.
+  await publish({ tasks: [{ ...tasks[0], client: 'Different client', expectedVersion: saved.task.version }] }).expect(409);
+  await publish({ tasks: [], completed: [{ id: 'install', expectedVersion: target.version }] }).expect(409);
+  const current = (await read({ taskId: 'install' })).tasks[0];
+  expect(current).toMatchObject({ due: null, priority: 1, note: 'Private note', client: 'Demo' });
+  const edit = { id: 'install', title: 'Review schedule', priority: 1, expectedVersion: current.version };
+  await publish({ tasks: [edit] }).expect(200);
+  const latest = (await read({ taskId: 'install' })).tasks[0];
+  expect(latest).toMatchObject({ title: edit.title, note: 'Private note', client: 'Demo' });
+  await publish({ tasks: [edit] }).expect(200);
+  expect((await read({ taskId: 'install' })).tasks[0].version).toBe(latest.version);
+  const completed = [{ id: 'install', expectedVersion: latest.version }];
+  await publish({ tasks: [edit], completed }).expect(400);
+  await publish({ tasks: [], completed: [...completed, ...completed] }).expect(400);
+  await publish({ tasks: [], completed: [{ id: 'install' }] }).expect(400);
+  await publish({ tasks: [], completed: [{ id: 'missing', expectedVersion: latest.version }] }).expect(409);
+  await request(app).post('/api/missioncontrol/tasks').set('Authorization', 'Bearer ' + ro).send({ tasks: [], completed }).expect(403);
+  expect((await publish({ tasks: [], completed }).expect(200)).body.completed).toBe(1);
+  expect((await publish({ tasks: [], completed }).expect(200)).body.completed).toBe(0);
+  expect((await push()).body.hidden_completed).toBe(1);
+  expect((await read({})).tasks).toEqual(first.tasks);
+  expect((await session.get('/api/missioncontrol/tasks').expect(200)).body.tasks).toMatchObject([{ id: 'parts' }]);
+  await update(rw, { ...args, expectedVersion: latest.version }).expect(404);
   expect(await db.select().from(mcTasks)).toHaveLength(2);
 });
