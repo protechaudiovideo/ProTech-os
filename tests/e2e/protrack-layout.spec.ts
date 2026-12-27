@@ -617,6 +617,7 @@ test('Package handoff keeps instructions readable and separates history from a c
     '/api/protrack/packages/active': [pkg], '/api/protrack/packages': [pkg],
     '/api/protrack/packages/counts': { deployed: 1, processed: 0, canceled: 0 },
     '/api/protrack/packages/keypad/events': events, '/api/protrack/packages/keypad': pkg,
+    '/api/purchasing/native-returns': { items: [] },
     '/api/protrack/packages/returns': { packages: [], canEdit: true }, '/api/protrack/email/settings': {},
   };
   const writes: unknown[] = [];
@@ -638,25 +639,45 @@ test('Package handoff keeps instructions readable and separates history from a c
   const history = page.getByTestId('button-toggle-tracking-history');
   const entries = page.getByRole('list', { name: 'Tracking updates' }).getByRole('listitem');
   const move = page.getByTestId('button-toggle-return');
+  await expect(move).toHaveText('Return');
+  await expect(move).toHaveAccessibleName('Return this item');
   await expect(history).toContainText('Show all (10)');
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText('Delivered');
   await expect(entries.first()).not.toContainText(pkg.currentLocation);
-  for (const width of [320, 375, 380, 393]) {
+  const checkFooter = async (width: number) => {
     await page.setViewportSize({ width, height: 852 });
     await move.click({ trial: true });
+    const layout = await page.getByTestId('detail-footer').evaluate(el => {
+      const buttons = Array.from(el.querySelectorAll('button'), b => b.getBoundingClientRect()).filter(r => r.width);
+      const centers = buttons.map(r => r.y + r.height / 2);
+      const [process, transfer, trash] = buttons.slice(-3);
+      return {
+        wrap: Math.max(...centers) - Math.min(...centers),
+        overflow: el.scrollWidth - el.clientWidth,
+        separation: transfer.left - process.right,
+        divider: trash.left - transfer.right,
+      };
+    });
+    expect(layout.wrap).toBeLessThan(2);
+    expect(layout.overflow).toBeLessThanOrEqual(1);
+    expect(layout.separation).toBeGreaterThan(0);
+    expect(layout.divider).toBeGreaterThanOrEqual(8);
+    expect(layout.divider).toBeLessThan(layout.separation);
+  };
+  for (const width of [1440, 820, 320, 375, 380, 393]) {
+    await checkFooter(width);
     expect(await notes.getByText('Notes', { exact: true }).evaluate(el => {
       const range = document.createRange();
       range.selectNodeContents(el);
       return range.getClientRects().length;
     })).toBe(1);
     expect(await page.getByTestId('text-notes').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
-    expect(await page.getByTestId('detail-footer').evaluate(el => {
-      const centers = Array.from(el.children, node => node.getBoundingClientRect()).map(r => r.y + r.height / 2);
-      return Math.max(...centers) - Math.min(...centers);
-    })).toBeLessThan(2);
     expect(await history.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
   }
+  const zoom = await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+  for (const width of [320, 365, 393]) await checkFooter(width);
+  await zoom.evaluate(el => el.parentNode?.removeChild(el));
   await history.click();
   await expect(entries).toHaveCount(10);
   await expect(entries.first()).toContainText(pkg.currentLocation);
@@ -682,4 +703,23 @@ test('Package handoff keeps instructions readable and separates history from a c
     ['PATCH', '/api/protrack/packages/keypad', { description: null }],
     ['POST', '/api/protrack/packages/keypad/return', { isReturn: true }],
   ]);
+
+  data['/api/protrack/packages/returns'] = {
+    packages: [{ ...pkg, isReturn: true, purchaseReturn: null }], canOpenReturn: false, canEdit: true,
+  };
+  await page.goto('/protrack/returns');
+  await page.getByTestId('button-return-package-keypad').click();
+  await expect(move).toHaveText('Move back');
+  await expect(move).toHaveAccessibleName('Move back to Packages');
+  await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+  for (const width of [320, 365, 393, 820, 1440]) await checkFooter(width);
+  await move.click();
+  await expect(dialog).toContainText('Move back to Packages?');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect(writes).toHaveLength(2);
+  await move.click();
+  await page.getByTestId('button-confirm-return').click();
+  await expect(move).toBeHidden();
+  expect(writes.at(-1)).toEqual(['POST', '/api/protrack/packages/keypad/return', { isReturn: false }]);
 });
