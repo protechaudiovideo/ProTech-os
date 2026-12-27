@@ -530,9 +530,7 @@
   "pages/protrack-app/components/package-detail.tsx": [
     ["PackageDetail DialogContent appearance","max-h-[92dvh]"],
     ["PackageDetail SheetContent appearance","max-h-[94dvh]","pb-[calc(0.75rem+env(safe-area-inset-bottom))]","pt-3","px-4"],
-    ["PackageDetailContent Button appearance #21bc22415b00","bg-ok-soft","border-transparent","hover:text-ok","text-ok"],
     ["PackageDetailContent Button appearance #4f302ea440b6","min-h-control-standard"],
-    ["PackageDetailContent Button appearance #4f8237d19b84","bg-surface","border","border-line","hover:bg-destructive/10"],
     ["PackageDetailContent Button appearance #7727b7cf5fc3","min-h-9"]
   ],
   "pages/protrack-app/components/photo-match.tsx": [

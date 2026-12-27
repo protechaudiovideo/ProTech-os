@@ -56,6 +56,8 @@ import {
 import {
   ChevronDown,
   ArrowLeft,
+  Undo2,
+  PackageOpen,
   Trash2,
   ExternalLink,
   Copy,
@@ -871,10 +873,12 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
 
       </div>
       {!isPhotoDialogOpen && (
-        <div className="protrack-portal @container flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3" data-testid="detail-footer">
-          <div className="bg-surface border border-line flex items-center gap-1 rounded-full p-1">
+        <div className="protrack-portal @container flex shrink-0 flex-wrap items-center justify-between gap-1 border-t border-border pt-3" data-testid="detail-footer">
+          <div className="flex items-center gap-1 @xs:gap-2">
+            {/* At high text zoom the sheet's close button already provides the same action. */}
             {mobile && (
-              <Button type="button" variant="secondary" size="icon" onClick={onClose} aria-label="Back to packages"
+              <Button type="button" variant="ghost" size="icon" tone="muted" className="@max-2xs:hidden"
+                onClick={onClose} aria-label={pkg.isReturn ? "Back to returns" : "Back to packages"}
                 data-testid="button-detail-cancel">
                 <ArrowLeft />
               </Button>
@@ -883,32 +887,38 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               <Button type="button" variant="secondary" disabled={busy}
                 onClick={() => updateStatusMutation.mutate({ status: canceled ? "pending" : "delivered" })}
                 data-testid={canceled ? "button-uncancel-package" : mobile ? "button-detail-mark-active" : "button-desktop-unarchive"}>
-                <RotateCcw /> {canceled ? "Restore" : "Active"}
+                <RotateCcw className="hidden @3xs:block" /> {canceled ? "Restore" : "Active"}
               </Button>
             ) : (
-              <Button type="button" variant="outline" className="border-transparent bg-ok-soft text-ok hover:text-ok"
+              <Button type="button" variant="default"
                 disabled={busy} data-testid={mobile ? "button-detail-process" : "button-desktop-process"}
                 onClick={() => {
                   setSelectedLocation("locker");
                   setCustomLocation("");
                   setShowLocationDialog(true);
                 }}>
-                <CheckCheck /> Process
+                <CheckCheck className="hidden @3xs:block" /> Process
               </Button>
             )}
           </div>
-          <Button type="button" variant="outline" size="sm" inset="compact" disabled={busy} aria-haspopup="dialog"
-            className="order-last mx-auto @3xs:order-none"
-            aria-label={pkg.isReturn ? "Move back to Packages" : "Return this item"}
-            onClick={() => setConfirmReturn(true)} data-testid="button-toggle-return">
-            <span>{pkg.isReturn ? "Move back" : <>Return<span className="hidden @xs:inline"> this item</span></>}</span>
-          </Button>
-          <Button type="button" variant="ghost" size="row" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
-            data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
-            onClick={() => setActionsOpen(true)}
-            iconOnly="always" tone="destructive" className="bg-surface border border-line hover:bg-destructive/10">
-            <Trash2 className="size-[18px]" />
-          </Button>
+          <div className="ml-auto flex items-center gap-1 @xs:gap-2">
+            <Button type="button" variant="ghost" inset="compact" aria-haspopup="dialog" disabled={busy}
+              aria-label={pkg.isReturn ? "Move back to Packages" : "Return this item"}
+              onClick={() => setConfirmReturn(true)} data-testid="button-toggle-return">
+              {pkg.isReturn ? (
+                <><PackageOpen className="hidden @xs:block" /> Move back</>
+              ) : (
+                <><Undo2 className="hidden @3xs:block" /> Return</>
+              )}
+            </Button>
+            <span aria-hidden className="h-5 border-l border-line" />
+            <Button type="button" variant="ghost" size="icon" tone="destructive"
+              aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
+              data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
+              onClick={() => setActionsOpen(true)}>
+              <Trash2 />
+            </Button>
+          </div>
         </div>
       )}
       {actionsOpen && <PackageActionsDialog packages={[pkg]} onDismiss={() => setActionsOpen(false)}

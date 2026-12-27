@@ -836,7 +836,7 @@ Ben: "add a returns section to the package tracker as a place for the returns to
 - **Proof:** server test "a person marks it dropped off…".
 
 #### TRK-122 Move a package to Returns
-- **What:** Choose **Return this item** in the package footer and confirm **Move to Returns** (ProTrack edit). This changes internal tracking only. **Move back** also requires confirmation. Both actions are audited.
+- **What:** Choose **Return** on the right of the package footer and confirm **Move to Returns** (ProTrack edit). This changes internal tracking only. **Move back** also requires confirmation. Both actions are audited.
 - **Why:** Packages already in ProTrack (an Amazon return label scanned from email) can be moved.
 - **Where:** `POST /api/protrack/packages/:id/return`, `package-detail.tsx` (`button-toggle-return`).
 - **Proof:** server test "a package marked as a return by hand…".
