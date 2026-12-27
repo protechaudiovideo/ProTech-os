@@ -79,6 +79,9 @@ test('a technician clocks in on-site with GPS, takes a break and clocks out', as
   await expect(page.getByTestId('banner-clocked-in')).toContainText('Clocked In');
   await page.screenshot({ path: info.outputPath('timeclock-shift.png'), fullPage: true });
   await page.getByTestId('button-clock-out').click();
+  // Both device projects can share a worker and date. A second shift keeps the first lunch answer.
+  await page.getByTestId('no-lunch').check();
+  await page.getByTestId('save-lunch').click();
   await expect(page.getByTestId('card-clock-in')).toBeVisible();
 
   // The timesheet week runs Sunday to Saturday (D-12) and lists today's entry.

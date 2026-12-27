@@ -134,7 +134,7 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_field_reconciliation',
   permitted: p => p.isAdmin && agent.labor(p),
-  description: 'Admin labor comparison for completed jobs. Compare the original accepted hours with elapsed installation, prewire and training plus explicitly tagged programming. Only signed changes count. Separate crew and technician units. onSiteHours is gross presence. personHours and byWorkType include linked site and remote work after breaks. Null means no evidence or held. Review issues before drawing conclusions. No notes, payroll, edits or repricing.',
+  description: 'Admin labor evidence for completed jobs. linkedPersonHours combines usable employee time and subcontractor invoiced person-hours. Estimated boundaries are a subset of invoiced time. Unsupported records stay separate. Only employees contribute site presence, PM, travel, lunch and crew evidence. installationPersonHours includes paid lunch. handsOnPersonHours, elapsed installationCrewHours and programmingHours exclude known lunch. Missing lunch is unknown. [pm] or [project management] identifies PM work. [addition] has no signed change ID. Check proposalUnit, issues and excludedEntries. Compare only non-null varianceHours. No worker identities, payroll or edits.',
   input: { limit: z.number().int().min(1).max(50).optional(), offset: filters.offset },
   handler: ({ limit, offset }, { db }) => fieldReconciliation(db, limit, offset),
 });
@@ -153,7 +153,7 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_job_crew_time',
   permitted: agent.labor,
-  description: 'Gross elapsed on-site hours on a linked job by Eastern day. Merge overlapping shifts and compare all valid records with clock-only coverage. One, two and threePlus count hours by concurrent crew size. Excludes service, travel and open shifts from coverage. Check onSite.auditEditedEntries independently of clock source. Conflicts show affected on-site entries and person-hours overlapping other work or drives, merged per person. Break timing and original scope are unverified. No names, rates or budget decisions.',
+  description: 'Gross elapsed on-site hours on a linked job by Eastern day. Compare all usable records, including manual and invoice entries, with clock-only coverage. Gross windows include lunch. An estimated invoice boundary cannot prove attendance. For completed jobs use money_field_reconciliation for employee coverage. One, two and threePlus count hours by concurrent crew size. Excludes service, travel and open shifts. Check onSite.auditEditedEntries separately. Conflicts count affected entries and person-hours overlapping other work or drives, merged per person. No names, rates or budget decisions.',
   input: { jobId: id },
   async handler({ jobId }, { db }) {
     await jobOr404(db, jobId);

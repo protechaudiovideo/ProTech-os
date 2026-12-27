@@ -12,6 +12,7 @@
 import "./worker-tools";
 import "./dispatch-api";
 import "./field-days";
+import "./payroll-comparison";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
@@ -162,7 +163,7 @@ tool("get_paycheck_overtime", "read",
   });
 
 const reportDescriptions: Record<string, string> = {
-  get_time_entries_detailed: "Read-only detailed entries overlapping inclusive Eastern dates, worker/project, aggregate breaks, source and available last edit. Individual completed break timestamps and paid flags are unavailable and explicitly null.",
+  get_time_entries_detailed: "Read-only detailed entries overlapping inclusive Eastern dates, worker/project, aggregate breaks, source and available last edit. Optional work type in notes is one leading [installation], [prewire], [programming], [troubleshooting], [addition], [warranty], [training], [preparation], [pm] or [project management]. Leave ambiguous or untagged work unclassified. Aggregate breakMinutes are unpaid. Individual completed break timestamps and flags remain unavailable. For paid lunch annotations use timeclock_list_paid_lunches.",
   get_payroll_hours_summary: "Read-only daily, Sunday–Saturday weekly and period worked-hour totals with overtime above 40 hours/week, after the drive-time rule (the same rule as paychecks). Each entry counts on its America/New_York clock-in day; includes surrounding weeks for correct overtime. No payroll writes. Subcontractors flagged excluded. Read warnings and issues before using totals.",
   get_leave_and_off_days: "Read-only dated PTO/sick records, all statuses, source and explicit empty-data explanation. No separate unpaid-day ledger exists; does not infer absence from missing clock entries.",
   get_time_entry_issues: "Read-only overlap, duplicate, open, non-positive, over-16-hour and known break-boundary checks. Never repairs or deletes entries.",
@@ -247,11 +248,11 @@ tool("delete_time_entry", "write", "Permanently delete the exact time entry prev
   { ...mutationFields, id: z.string(), confirmationToken: z.string().min(20) },
   (input, ctx) => mutate(ctx, "delete_time_entry", input, () => deleteTimeEntryConfirmed(input.id, input.confirmationToken), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 
-tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId, optionally linked to a project. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. Requires a reason and idempotency key.",
+tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId, optionally linked to a project. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. breakMinutes is unpaid time only. Never include paid lunch. Requires a reason and idempotency key.",
   { ...mutationFields, userId: z.string(), clockInTime: isoDate, clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).default(0), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
   (input, ctx) => mutate(ctx, "create_time_entry", input, () => createTimeEntry({ userId: input.userId, clockInTime: new Date(input.clockInTime), clockOutTime: input.clockOutTime ? new Date(input.clockOutTime) : null, locationType: input.locationType, projectId: input.projectId || null, breakMinutes: input.breakMinutes, notes: input.notes || null, address: input.address || null, isManual: true }), { type: "time_entry" }));
 
-tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first.",
+tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first. breakMinutes is unpaid time only. Never include paid lunch.",
   { ...mutationFields, id: z.string(), expectedSnapshot: z.string().min(10), clockInTime: isoDate.optional(), clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES).optional(), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).optional(), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
   (input, ctx) => mutate(ctx, "update_time_entry", input, () => updateTimeEntry(input.id, { clockInTime: input.clockInTime ? new Date(input.clockInTime) : undefined, clockOutTime: input.clockOutTime === undefined ? undefined : (input.clockOutTime ? new Date(input.clockOutTime) : null), locationType: input.locationType, projectId: input.projectId, breakMinutes: input.breakMinutes, notes: input.notes, address: input.address }, input.expectedSnapshot), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 

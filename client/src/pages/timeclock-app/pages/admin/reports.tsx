@@ -1,3 +1,4 @@
+import { lunchSummary, useLunches } from "../../components/paid-lunch";
 import { Checkbox } from '@/components/ui/checkbox';
 import { PageHeader } from '@/components/page-chrome';
 import { useState, useEffect, useRef } from "react";
@@ -30,7 +31,7 @@ import type { TimeEntryWithProject as Entry, User, ManualEntryInput, Project } f
 import { computeDriveExclusions } from "@shared/timeclock/drive-time";
 import { computeOvertimeBreakdown } from "@shared/timeclock/weekly-hours";
 import { Link } from "wouter";
-import { getAnchoredPayrollPeriod, getPayrollWeekRange } from "@shared/timeclock/payroll-period";
+import { getAnchoredPayrollPeriod, getPayrollWeekRange, getPayrollDateKey, easternDateTime } from "@shared/timeclock/payroll-period";
 
 type ProjectCheck = {
   address: string | null;
@@ -389,6 +390,19 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
   }, [deleteConfirm, editEntry]);
 
   const periodEndFriday = getAnchoredPayrollPeriod(periodStart).end;
+  const lunches = useLunches(getPayrollDateKey(periodStart), getPayrollDateKey(periodEndFriday),
+    true, currentUser.role === "admin" && !!selectedUser);
+  const lunchFor = (entry: Entry, day: DayGroup) => {
+    if (currentUser.role !== "admin") return null;
+    const date = getPayrollDateKey(entry.clockInTime);
+    const saved = lunches.data?.find(row => row.workerId === entry.userId && row.date === date);
+    if (!saved && !lunches.isError) return null;
+    const start = saved?.start && easternDateTime(date, saved.start);
+    const row = day.entries.find(item => item.userId === entry.userId && (!start ||
+      (new Date(item.clockInTime) <= start && item.clockOutTime && new Date(item.clockOutTime) > start)));
+    if (row !== entry) return null;
+    return <span className="block text-label font-normal text-ink-muted">{saved ? lunchSummary(saved) : "Lunch unavailable"}</span>;
+  };
 
   const { data: recorded = [], isLoading: entriesLoading, dataUpdatedAt } = useQuery<TimeEntryWithProject[]>({
     queryKey: ["/api/admin/time-entries", periodStart.toISOString(), "14"],
@@ -1150,6 +1164,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                         <span className="min-w-0">
                                           <span className="block font-medium text-[14px] leading-5 [overflow-wrap:anywhere]">
                                             {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            {lunchFor(entry, day)}
                                             {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
                                           </span>
                                           <span className="block text-xs text-muted-foreground tabular-nums">
@@ -1199,6 +1214,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                                             <Button surface="cell" type="button" title="Edit time entry" aria-haspopup="dialog" className="text-left hover:underline focus-visible:ring-2"
                                               onClick={() => openEditDialog(entry)} data-testid={`button-edit-entry-${entry.id}`}>
                                               {workerLabel(entry.user || users.find(u => u.id === entry.userId))}
+                                            {lunchFor(entry, day)}
                                             {invoiceLabel(entry) && <span className="block text-xs text-muted-foreground">{invoiceLabel(entry)}</span>}
                                             </Button>
                                           </TableCell>
@@ -1490,7 +1506,7 @@ export default function AdminReports({ user: currentUser }: { user: User }) {
                 />
               </div>
               <div className="min-w-0 space-y-2">
-                <Label htmlFor="edit-break-minutes">Break (minutes)</Label>
+                <Label htmlFor="edit-break-minutes">Unpaid break (minutes)</Label>
                 <Input
                   id="edit-break-minutes"
                   type="number"

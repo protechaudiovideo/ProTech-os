@@ -9,6 +9,8 @@ import {
   users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import { canChooseWorkType, leadingWorkTag, type WorkTypeChange } from "@shared/timeclock/work-type";
+import { badRequest, conflict } from "../lib/http";
 import { accountLink, coreInactive, linkedAccount, rosterActive } from "./worker-roster";
 import type { ProjectDeletionResult } from "./project-deletion";
 import { eq, and, gte, lt, lte, isNull, desc, sql, getTableColumns } from "drizzle-orm";
@@ -41,7 +43,7 @@ export interface IStorage {
   getTimeEntriesByProject(projectId: string): Promise<TimeEntryWithProject[]>;
   getActiveShiftForUser(userId: string): Promise<TimeEntryWithProject | null>;
   createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry>;
-  switchTimeEntry(userId: string, currentEntryId: string, target: ClockInInput, previousNotes?: string): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }>;
+  switchTimeEntry(userId: string, currentEntryId: string, target: ClockInInput, previousNotes?: string, change?: WorkTypeChange): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }>;
   updateTimeEntry(id: string, data: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined>;
   deleteTimeEntry(id: string): Promise<boolean>;
   
@@ -100,6 +102,37 @@ export function appendTimeEntryNotes(existing: string | null, additional?: strin
   return `${existing}\n${additional}`;
 }
 
+// Called with the active row locked. Keep prior notes byte-for-byte except for
+// an explicit work type change. The new activity has its own, separate notes.
+export function closingNotes(
+  entry: Pick<TimeEntry, "locationType" | "notes">, additional?: string | null, change?: WorkTypeChange,
+) {
+  let saved = entry.notes;
+  const tag = leadingWorkTag(saved);
+  const current = tag?.key ?? null;
+  if (change) {
+    if (!canChooseWorkType(entry.locationType)) throw badRequest("Choose a work type only on site or remotely.");
+    if (change.expected !== current) throw conflict("The saved work type changed. Check this activity again.", "work_type_changed");
+  }
+  const selected = change ? change.selected : current;
+  // A pasted matching prefix in a closing note must not duplicate the picker.
+  // Preserve unrelated brackets, which the labor review holds as ambiguous.
+  if (selected || change) {
+    let typed;
+    while ((typed = leadingWorkTag(additional))) {
+      if (typed.key !== selected) throw badRequest("Choose one work type and remove the tag from the new note.", "work_type_conflict");
+      additional = additional!.slice(typed.length).replace(/^ /, "");
+    }
+  }
+  if (tag && current !== selected) {
+    const suffix = saved!.slice(tag.length);
+    saved = tag.prefix + (selected ? `[${selected}]${suffix}` : suffix.replace(/^ /, ""));
+  }
+  const notes = appendTimeEntryNotes(saved, additional || undefined);
+  if (!selected || tag) return notes;
+  return notes ? `[${selected}] ${notes}` : `[${selected}]`;
+}
+
 type SwitchTransactionOperations = {
   lockCurrentEntry(id: string): Promise<TimeEntry | undefined>;
   closeCurrentEntry(id: string, data: Partial<InsertTimeEntry>): Promise<TimeEntry>;
@@ -113,6 +146,7 @@ export async function orchestrateTimeEntrySwitch(
   target: ClockInInput,
   previousNotes?: string,
   switchedAt = new Date(),
+  change?: WorkTypeChange,
 ): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }> {
   const currentEntry = await operations.lockCurrentEntry(currentEntryId);
   if (!currentEntry || currentEntry.userId !== userId || currentEntry.clockOutTime !== null) {
@@ -131,7 +165,7 @@ export async function orchestrateTimeEntrySwitch(
     clockOutTime: switchedAt,
     breakMinutes,
     breakStartTime: null,
-    notes: appendTimeEntryNotes(currentEntry.notes, previousNotes),
+    notes: closingNotes(currentEntry, previousNotes, change),
   });
   const entry = await operations.createTargetEntry({
     userId,
@@ -364,6 +398,7 @@ export class DatabaseStorage implements IStorage {
     currentEntryId: string,
     target: ClockInInput,
     previousNotes?: string,
+    change?: WorkTypeChange,
   ): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }> {
     return db.transaction(async (tx) => {
       const switchedAt = new Date();
@@ -388,7 +423,7 @@ export class DatabaseStorage implements IStorage {
           const [entry] = await tx.insert(timeEntries).values(data).returning();
           return entry;
         },
-      }, userId, currentEntryId, target, previousNotes, switchedAt);
+      }, userId, currentEntryId, target, previousNotes, switchedAt, change);
     });
   }
 
