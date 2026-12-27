@@ -643,8 +643,8 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   };
   if (speaker && sources.some(wiringOnly)) {
     const rest = sources.filter(s => !wiringOnly(s));
-    if (!rest.some(s => !qualifiedOrder.test(s) && refersTo(p,s) &&
-        /\b(?:put|start with|order|supply|add|install|buy|provide|include)\b/i.test(s))) return true;
+    if (!rest.some(s => s === approvedPlacement || (!qualifiedOrder.test(s) && refersTo(p,s) &&
+        /\b(?:put|start with|order|supply|add|install|buy|provide|include)\b/i.test(s)))) return true;
     sources = rest;
   }
   const relevant = sources.flatMap(source => {

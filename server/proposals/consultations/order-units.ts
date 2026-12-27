@@ -1,3 +1,4 @@
+import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 
 // Measurements describe a product, never how many to buy. The original
@@ -11,16 +12,127 @@ export function withoutDimensions(sentence: string) {
 
 type Stock = { name: string; sku: string; model: string; manufacturer: string; unit: string };
 type Count = { sales: number; physical: number; quote: string };
+type Scope = { room: string; byQuote: Map<string, Set<string>>; transcript?: string[]; raw?: string };
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const hardware = /\b(?:bars|screws|anchors|inserts|blanks|jacks|connectors|couplers|couplings|straps|blocks|cards|brackets|tiles|cables|channels)\b/i;
 const uncertain = /\?|\b(?:if|or|unless|maybe|might|could|would|example|per|each|already|existing|reuse|optional|later|instead of)\b|\b\d+ to \d+\b/i;
+
+const wordsOf = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '').trim();
+
+// Hidden speech can disqualify a decision but cannot supply the offer,
+// acceptance or count. Compare voices before stripping role labels.
+function withdrawnDecision(raw: string, exchange: string[], model: string, choice?: string) {
+  const offer = exchange[0], answer = exchange.at(-1)!;
+  const from = raw.indexOf(offer), to = raw.indexOf(answer);
+  if (from < 0 || to <= from || raw.lastIndexOf(offer) !== from || raw.lastIndexOf(answer) !== to) return true;
+  if (choice) {
+    const prior = raw.indexOf(choice);
+    if (prior < 0 || prior >= from || raw.lastIndexOf(choice) !== prior || orderVeto(raw.slice(prior, from))) return true;
+  }
+  if (selfApproval(raw, offer, answer) || orderVeto(answer)) return true;
+  let gap = raw.slice(from, to);
+  for (const visible of exchange.slice(0, -1)) gap = gap.replace(visible, '');
+  if (orderVeto(gap)) return true;
+
+  // A bare pronoun can revise the immediately preceding purchase.
+  // After the subject changes, require the same product by name.
+  const later = raw.slice(to + answer.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+  const family = model.split(' ').at(-1) + ' speakers';
+  return later.some((sentence, i) => {
+    const s = wordsOf(sentence.replace(/^\s*\[?[\d:.]+\]?\s+/, ''));
+    // A lead or a stand for the speakers is its own purchase.
+    if (!/[,;]|\b(?:and|but)\b/.test(s) &&
+        /\b(?:stands?|brackets?|mounts?|wires?|wiring|cables?|leads?|amps?) for (?:them|those|these|the|this|that)(?: [\w -]{0,50}?(?:speakers?|pair))?\??$/.test(s)) return false;
+    const text = ' ' + normalize(s).replace(/(\d)s\b/g, '$1') + ' ';
+    const named = model.length >= 3 && text.includes(' ' + model + (/\d/.test(model) ? ' ' : ' speakers '));
+    if (named && orderVeto(s)) return true;
+    if (i) return false;
+    const change = s.replace(/^(?:(?:actually|please|well|instead|on second thought)[, ]+)*/, '');
+    if (/^(?:change the count|(?:add|order|get) (?:another|a second|\d+ more) (?:pairs?|speakers?))\b/.test(change)) return true;
+    const article = /\b(?:the|these|those|both|that) (?:speakers|pairs?)\b|\b(?:my own|our own)$/;
+    return immediateVeto(change) ||
+      ((article.test(change) || text.includes(' ' + family + ' ')) && orderVeto(change));
+  });
+}
+
+// Resolve a proposed pair or room distribution against its cited reply.
+// Only normalize the count for the regular package and destination checks.
+// Preserve the original product offer, even if the reader cited it last.
+function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, head: string) {
+  const { transcript, byQuote } = scope;
+  const pair = /^(?:(?:how|what) about|would you like|should we (?:use|order|get)) (?:a|1) pair of /;
+  const suggest = /^(?:(?:how|what) about|we could (?:put|use|place|install)) /;
+  const offers = quotes.filter(q => {
+    const s = wordsOf(q);
+    return pair.test(s) || (/^\d+ (?:of those|of these|speakers|in|for|on|at)\b/.test(s.replace(suggest, '')) &&
+      (suggest.test(s) || /\bwould\b/.test(s)));
+  });
+  if (!offers.length) return;
+  const [quote] = offers;
+  const proposal = wordsOf(quote).replace(/\?$/, '');
+  const rooms = byQuote.get(quote);
+  if (!transcript || offers.length !== 1 || !rooms?.has(scope.room) ||
+      quotes.some(q => rooms.size !== byQuote.get(q)?.size || [...rooms].some(r => !byQuote.get(q)?.has(r)))) return null;
+  const start = transcript.indexOf(quote);
+  if (start < 0 || start !== transcript.lastIndexOf(quote)) return null;
+  // Only placement or wiring can intervene. Inspect uncited words too.
+  const position = /^1 (?:speaker )?(?:on|at|by) each (?:of )?(?:(?:these|those|the|side) )*(?:shelf|shelves|stands?|built-ins?|bookcases?|cabinets?|sides?)(?: (?:just )?(?:behind|beside|near) (?:your|the) (?:seat|sofa|couch))?$/;
+  const wiring = /^(?:the |those )?(?:old |existing )?speaker (?:wires?|wiring|leads?|cables?) (?:come up|end|are|is) (?:right |already )?(?:here|there|in place)$/;
+  let end = start + 1;
+  while (end <= start + 2 && transcript[end] && (position.test(wordsOf(transcript[end])) || wiring.test(wordsOf(transcript[end])))) end++;
+  const answer = transcript[end];
+  if (!answer || !quotes.includes(answer) || transcript.indexOf(answer) !== transcript.lastIndexOf(answer)) return null;
+  const name = normalize(spokenMeasures(stock.name.split(/[([]/)[0]));
+  const maker = normalize(spokenMeasures(stock.manufacturer));
+  // Catalog titles can use a shorter brand than the supplier record.
+  // Still require every word of the title in the product citation.
+  const brand = name.startsWith(maker + ' ') ? maker : maker.split(' ')[0];
+  if (!brand || !name.startsWith(brand + ' ')) return null;
+  const model = name.slice(brand.length + 1).replace(/ (?:loud)?speakers?$/, '');
+  const choice = pair.test(proposal) ? undefined : transcript[start - 1];
+  if (withdrawnDecision(scope.raw ?? transcript.join('\n'), transcript.slice(start, end + 1), model, choice)) return null;
+  const finish = /\b(?:black|white|walnut|oak|silver|gr[ae]y)\b/;
+  const color = finish.exec((stock.name + ' ' + stock.model).toLowerCase())?.[0];
+  const reply = wordsOf(answer).replace(/^(?:yes|okay|ok|(?:those|these|that) (?:will|would) (?:fit|work)),? /, '');
+  const decision = /^(?:(?:let's|we'll|please) )?(?:go ahead with|do|order|get|take|buy|use|include) (.+)$/.exec(reply)?.[1];
+  if (!decision) return null;
+  if (pair.test(proposal)) {
+    const subject = proposal.replace(pair, '');
+    const title = subject.split(/ (?:in|on|at|for) /)[0];
+    if (rooms.size !== 1 || quotes.some(q => !transcript.slice(start, end + 1).includes(q)) ||
+        uncertain.test(subject) || /[,;]|\b(?:not|instead|plus|but|and|my|our|skip|cancel|only)\b/.test(subject) ||
+        !/^(?:that|those|them|that pair|those speakers)$/.test(decision) ||
+        normalize(title.replace(finish, '')) !== name || (color && !title.split(' ').includes(color))) return null;
+    return { quote, order: '1 pair of ' + head + subject.slice(title.length) };
+  }
+
+  // A shorthand model in the final count needs the full catalog name
+  // immediately before the suggested split, with matching finishes.
+  const total = /^(?:those |these |the )?([1-9]\d{0,2}) (.+?)(?: (?:exactly |just )?(?:where|as) (?:you |we )?(?:said|suggested|planned|discussed|proposed))?$/.exec(decision);
+  if (!choice || !total || rooms.size < 2 || !quotes.includes(choice) || transcript.indexOf(choice) !== transcript.lastIndexOf(choice) ||
+      quotes.some(q => !transcript.slice(start - 1, end + 1).includes(q)) || !/\d/.test(model) || !/[a-z]/.test(model) ||
+      (color && ![choice, answer].every(q => normalize(q).split(' ').includes(color))) ||
+      !(' ' + normalize(wordsOf(choice)) + ' ').includes(' ' + name + ' ') || uncertain.test(wordsOf(choice)) ||
+      /\b(?:not|own|my|our|have|instead|skip|cancel|another|and|but)\b/.test(wordsOf(choice))) return null;
+  const item = normalize(total[2].replace(finish, '')).replace(/ speakers?$/, '').replace(/(\d)s$/, '$1');
+  if (item !== model && item !== brand + ' ' + model) return null;
+  const parts = proposal.replace(suggest, '').split(/[,;]\s*(?:(?:with|and|plus) )?| (?:with|and|plus) /);
+  if (parts.length !== rooms.size) return null;
+  const counts = [total[1] + ' ' + head];
+  for (const clause of parts) {
+    const part = /^([1-9]\d{0,2}) (?:more )?(?:of (?:those|these) )?(?:speakers )?(?:(?:spread|placed|spaced) )?(?:in|for|on|at|along|across|around|throughout) (.+?)(?: would (?:give|allow|let|help) ([a-z ]{1,50}))?$/.exec(clause);
+    if (!part || (part[3] && (uncertain.test(part[3]) || /\b(?:not|own|have|except|but|instead|buy|cancel|skip|speakers?|pairs?)\b/.test(part[3])))) return null;
+    counts.push(part[1] + ' ' + head + ' in ' + part[2]);
+  }
+  return { quote, order: counts.join(', ') };
+}
 
 // Respect explicit catalog packaging, including products whose sales
 // unit is "Each" because each sale contains a pair or a whole pack.
 // Undefined leaves normal evidence checks alone. Null holds a conflict.
 export function packagedQuantity(
   stock: Stock, quantity: number, quotes: string[],
-  scope?: { room: string; byQuote: Map<string, Set<string>> },
+  scope?: Scope,
 ) {
   const bundle = /[([](?:[^()[\]]{1,32}, *)?(pair|(\d{1,3})[ -]pack)[)\]]$/i.exec(stock.name.trim());
   if ((!bundle && !/^pair$/i.test(stock.unit)) || !/^(?:ea|each|pair|pack)$/i.test(stock.unit)) return;
@@ -137,12 +249,15 @@ export function packagedQuantity(
     }
   }
 
+  const decision = scope && size === 2 && /^(?:loud)?speakers?$/.test(head)
+    ? confirmedDistribution(stock, quotes, scope, head) : undefined;
+  if (decision === null) return null;
   let accepted: Count | undefined;
   const allocations = new Map<string, Count>();
   const required = new Set<string>();
-  for (const quote of quotes) {
+  for (const quote of decision ? [decision.quote] : quotes) {
     // Normalize compound spoken numbers before breaking up an order.
-    let spoken = quote.split(/\bhundred\b/i).map(spokenMeasures).join('hundred')
+    let spoken = decision?.order ?? quote.split(/\bhundred\b/i).map(spokenMeasures).join('hundred')
       .replace(/\b([1-9]|a) hundred(?: (?:and )?(\d{1,2}))?\b/g,
         (_, n, rest) => String((Number(n) || 1) * 100 + Number(rest || 0)));
     if (title && spoken.includes(title)) {
@@ -237,7 +352,7 @@ export function packagedQuantity(
   if (accepted && quantity !== accepted.physical && quantity !== accepted.sales) return null;
   if (!accepted) return;
   const spare = accepted.sales * size - accepted.physical;
-  return { ...accepted, rounding: spare ? { spare, size } : undefined };
+  return { ...accepted, ...(decision && { confirmedOffer: decision.quote }), rounding: spare ? { spare, size } : undefined };
 }
 
 // Several rooms can each require part of a stock pack. Count spare parts

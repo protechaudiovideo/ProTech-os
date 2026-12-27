@@ -15,6 +15,13 @@ export function driveCapacities(text: string) {
   return [...new Set([...normalizedSizes(text).matchAll(/\b(\d+) TB\b/g)].map((m) => Number(m[1])))];
 }
 
+// Loss of redundancy describes a risk, never a decision to omit the disk.
+// Only remove the explanation itself. A refusal or condition elsewhere
+// in the sentence still vetoes the order.
+export function storageInstruction(text:string) {
+  return text.replace(/\b(?:no|without) (?:a )?(?:second|redundant|backup) (?:copy|copies)(?: if (?:the |a |that )?(?:drive|disk|hdd|it) (?:fails|dies|goes (?:bad|out|down)))?(?=[.!?,]|$)/gi, '');
+}
+
 // This is a veto only. A sentence dropped for private or financial details
 // can still retract an order, but must never enter a quote, note or question.
 export function storageVeto(transcript: string) {
@@ -27,7 +34,7 @@ export function storageVeto(transcript: string) {
   for (const sentence of transcript.split(/\r?\n|(?<=[.!?])\s+/)) {
     if (!sentence.trim()) continue;
     const text = normalizedSizes(
-      sentence
+      storageInstruction(sentence)
         .replace(/^\s*(?:\[[\d:.]+\]\s*)?(?:[\w .'-]{1,30}:\s*)?/, '')
         .replace(/\b(?:no|without) (?:redundancy|backup|fault tolerance)\b(?!\s+(?:drives?|disks?|hdd)\b)/gi, '')
         .replace(/\bstorage (?:room|closet|area|shed)\b/gi, '')

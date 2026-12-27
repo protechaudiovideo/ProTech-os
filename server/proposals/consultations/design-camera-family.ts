@@ -1,6 +1,7 @@
 import { hardwareFor } from '@shared/network-hardware';
 import { localPowerCamera } from '@shared/network-coverage';
-import { matchesDesignation } from './design-standard-orders';
+import { cameraMountIntent, matchesDesignation } from './design-standard-orders';
+import { orderVeto } from './order-veto';
 import { verifiedLocation } from './room-evidence';
 import type { DraftLine } from '@shared/schema/consultations';
 import type { Requirement } from './design';
@@ -277,11 +278,29 @@ export function reuseCameraBox(camera: DraftLine, sentences: string[]) {
   });
 }
 
+// "Get the G6 Dome" can finish a placement instruction. Require the
+// camera itself as the object, not a price, accessory or service request.
+function getCamera(s: string, previous: string, row: Requirement) {
+  const item = shape.exec(s);
+  if (!item || row.quantity !== 1 || item[0].endsWith('s') ||
+      !/^(?:please )?get (?:the |an? |one |1 )?(?:new |black |white |uni[ -]?fi )*$/.test(s.slice(0, item.index))) return false;
+  const tail = s.slice(item.index + item[0].length)
+    .replace(/^(?: camera)?(?: (?:we|i|you) (?:saw|discussed|picked|chose))?(?:,? (?:the )?(?:regular|standard|full)[ -]size)?/, '')
+    .replace(/[.! ]+$/, '');
+  if (tail) {
+    const destination = /^ (?:for|in|at|by|on) (?:the )?(.+)$/.exec(tail)?.[1];
+    return !!destination && place(destination) === place(row.room);
+  }
+  return /\b(?:1|one|a|single) camera\b/.test(previous) && verifiedLocation(row.room, previous) &&
+    !orderVeto(previous) && !uncertain.test(previous) && !withdrawn.test(previous) &&
+    !/\b(?:own|have|supplied|provided|another|second)\b/.test(previous);
+}
+
 // A single panoramic image and two individually aimed views are different
 // orders. Resolve through existing manufacturer profiles, including numeric
 // distributor aliases. Null holds the purchase instead of quoting a turret.
-export function specialtyCamera(row: Requirement, sentences: readonly string[], catalog: readonly DraftLine[]) {
-  const cited = row.cites.map(n => ({ n, s: clean(sentences[n - 1]).replace(/\bg (?:six|6)\b/g, 'g6') }));
+export function specialtyCamera(row: Requirement, sentences: readonly string[], catalog: readonly DraftLine[], transcript: string) {
+  const cited = row.cites.map(n => ({ n, s: cameraMountIntent(clean(sentences[n - 1])).replace(/\bg (?:six|6)\b/g, 'g6') }));
   const specs = cited.filter(c => special(c.s));
   if (!specs.length) return specialtySku(row.model) ? null : undefined;
   const text = cited.map(c => c.s).join(' ');
@@ -304,8 +323,10 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   if ((dual.test(text) && !dualView) || (wireless.test(text) && family !== 'UVC-G6-INS')) return null;
   // “We have Wi-Fi and an outlet” establishes local services, not
   // ownership of a new camera. Scope this to the exact trailing clause.
-  const named = specs.find(({ s }) => {
+  const named = specs.find(({ n, s }) => {
     const command = s.replace(/\bwhere (?:we|you) have (?:wi[ -]?fi|power|an? (?:power )?outlet)(?: and (?:wi[ -]?fi|power|an? (?:power )?outlet))?[.! ]*$/, '');
+    if (/^(?:please )?get\b/.test(command))
+      return getCamera(command, cited.find(c => c.n === n - 1)?.s ?? '', row) && !uncertain.test(command) && !withdrawn.test(command);
     return order(command) && !/\b(?:how|unless|whether|we have|you have|we own)\b/.test(command);
   });
   // A comparison can be followed by a clear decision to take one dual
@@ -333,6 +354,8 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
       ') (?:new |white |black |uni[ -]?fi |wireless |wi[ -]?fi |panoramic |security |dual[ -]lens )*(?:cameras?|g[56]|ai multi|180[ -]degree)\\b');
     if (!count.test(decision.s)) return null;
   }
+  const direct = /^(?:please )?get\b/.test(decision.s);
+  const requestedShape = shape.exec(decision.s)?.[0];
   const retracted = (raw: string, offset: number) => {
     const s = clean(raw);
     // "I don't know how the camera works" is not a withdrawal. A bare
@@ -342,11 +365,27 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
     // of the camera. Do not ignore any accompanying purchase decision.
     if (/^(?:we|i) (?:don't|do not) want (?:(?:anyone|anybody)(?: else| but (?:us|me))|others) (?:seeing|viewing|watching|accessing) (?:the|that|this) [\w -]{0,40}(?:view|feed|footage|video|stream)(?: in the app)?[.! ]*$/.test(s) &&
         !/\b(?:cancel|drop|skip|omit|remove|hold|instead|and)\b/.test(s)) return false;
-    if (onlyCameraHardware(s) || !(field.test(s) || special(s) || dual.test(s))) return false;
+    if (onlyCameraHardware(s)) return false;
+    if (direct && orderVeto(s)) {
+      // A question about the field of view can include "won't".
+      if (/\b(?:face|facing|pointing|aimed|see|looking)\b/.test(s) && !orderVeto(s.replace(/\?|\bwon't\b/g, ''))) return false;
+      const model = shape.exec(s)?.[0];
+      const purchase = !offset && /\b(?:want|need|buy|order|own|supply|provide|purchased|bought|include|cancel|skip) (?:it|that one|my own|our own)\b/.test(s);
+      const camera = model ? requestedShape && place(model) === place(requestedShape) :
+        /\b(?:(?:this|that|my|our) camera|the camera(?! in the ))\b/.test(s) || (/\bcamera\b/.test(s) && verifiedLocation(row.room, s));
+      if (purchase || camera) return true;
+    }
+    if (!(field.test(s) || special(s) || dual.test(s))) return false;
     if (!(special(s) || dual.test(s) || inRoom(s, row.room) || /\b(?:the|these|those|all|no) cameras?\b/.test(s))) return false;
-    return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|(?:we|i)(?:'ll| will) (?:provide|supply|buy)|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
+    return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|decided against|instead|keep|reuse|by others|owner[ -]supplied|(?:we|i)(?:'ll| will) (?:provide|supply|buy)|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
   };
-  if (sentences.slice(decision.n).some(retracted)) return null;
+  // A financial or private sentence can withdraw a purchase. Only use
+  // the original words to veto, never as evidence for a new item.
+  const quote = sentences[decision.n - 1];
+  if (direct) {
+    const at = transcript.indexOf(quote);
+    if (at < 0 || transcript.slice(at + quote.length).trim().split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean).some(retracted)) return null;
+  } else if (sentences.slice(decision.n).some(retracted)) return null;
   const options = catalog.filter(p => {
     if (cameraId(p.sku)?.toUpperCase() !== family) return false;
     const name = p.sku + ' ' + p.model + ' ' + p.name;
@@ -357,6 +396,6 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   if (options.length !== 1) return null;
   const sku = options[0].sku;
   if (row.model && row.model.toUpperCase() !== family && !matchesDesignation(row.model, options[0], decision.s)) return null;
-  return { sku, quote: sentences[decision.n - 1],
+  return { sku, quote,
     acceptedOffer: !named && offer ? sentences[offer.n - 1] : undefined };
 }

@@ -830,7 +830,7 @@ function orderText(s: string) {
   return order && !rejected.test(order) && !s.includes('?') ? order : '';
 }
 
-function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>) {
+function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof identity> & { unit: string }, sentences: string[], specialtyOnly?: boolean, byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string) {
   const verified = item.citations.map(orderText).filter(
     (quote) =>
       quote.length >= 4 &&
@@ -882,7 +882,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     if (sizes.length && (sizes.length !== 1 || listed.length !== 1 || sizes[0] !== listed[0])) return null;
   }
   const pack = packagedQuantity(product, item.quantity, full.length ? full : verified,
-    byQuote && { room: item.room, byQuote });
+    byQuote && { room: item.room, byQuote, transcript, raw });
   if (pack === null) return 'package quantity' as const;
   const amounts: string[] = withoutDimensions(text).match(/(?<![\w.-])\d+\b(?![-.]\d)/g) ?? [];
   const count = pack !== undefined || amounts.includes(String(item.quantity)) ||
@@ -919,7 +919,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     pattern.test(s.toLowerCase()) && (pattern.test(label) || terms.some(t => label.includes(t)))));
   return {
     quote: pack?.quote || device || sidePair || switchOrder || decision || productQuote || subject || verified[0],
-    rounding: pack?.rounding, quantity: pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
+    confirmedOffer: pack?.confirmedOffer, rounding: pack?.rounding, quantity: pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
   };
 }
 
@@ -1240,7 +1240,7 @@ async function verifyEstimate(
     });
     const price = p ? productLinePrice(p, pricing) : null;
     const sources = p ? decidedSources(p, contexts.map(scope), transcript, optionalWork) : [];
-    const checked = p && evidenceFor(i, p, sources, correction?.specialtyOnly, roomsByProduct.get(i.productId));
+    const checked = p && evidenceFor(i, p, sources, correction?.specialtyOnly, roomsByProduct.get(i.productId), transcript, opts.transcript);
     const proof = checked === 'package quantity' ? null : checked;
     if (proof) i.quantity = proof.quantity;
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
@@ -1277,7 +1277,7 @@ async function verifyEstimate(
     const blocked =
       !p ? 'catalog identity' :
       speakerOrder === null || (speakerOrder && proof?.partial) ? 'speaker placement' :
-      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room, speakerOrder?.proposal) ? 'purchase conflict' :
+      contradictsPurchase(p, proof?.sidePair ? sources.map(sideSpeakerContext) : sources, i.room, speakerOrder?.proposal ?? proof?.confirmedOffer) ? 'purchase conflict' :
       correction?.specialtyOnly && (i.basis === 'dependency' || isStandardEstimatePart(p.sku)) ? 'reserved for standard rules' :
       plan.lines.length >= 100 ? 'line limit' :
       prior?.plan.lines.some(l => {
@@ -1413,9 +1413,15 @@ async function verifyEstimate(
     // cannot displace a standard part. Re-read eligibility and current pricing.
     const audio = draft.requirements?.some(r => r.role === 'ceilingSpeaker') || plan.lines.some(audioSpeaker);
     const origin = audio ? (opts.origin ?? await loadOrigin(opts.db)) : undefined;
+    // A named ceiling model can be in the priced catalog without being
+    // the default. Load only exact codes mentioned in the relevant evidence.
+    const spoken = new Set(draft.requirements?.filter(r => r.role === 'ceilingSpeaker' && r.state === 'include')
+      .flatMap(r => r.cites.flatMap(n => transcript[n-1]?.toUpperCase().match(/\b[A-Z][A-Z0-9-]{2,24}\b/g) ?? [])));
+    const namedSpeakers = [...spoken].filter(code => /\d/.test(code)).flatMap(code =>
+      code.endsWith('S') ? [code, code.slice(0,-1)] : [code]).slice(0, 100);
     const rows = await catalog(
       opts.db,
-      [...new Set([...designSkus, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
+      [...new Set([...designSkus, ...namedSpeakers, ...materialSkus, ...linkSkus, 'SR-SHELF-2U', 'SR-SHELF-FIXED-1U', 'SR-SHELF-FIXED-1U-9D', ...(origin?.amps.map(a => a.name) ?? [])].map(s => s.trim().toLowerCase()))],
       false,
       true,
       true,
@@ -1428,6 +1434,9 @@ async function verifyEstimate(
     for (const p of new Map([...rows.values(), ...originals].map(p => [p.id,p])).values()) {
       const sell = productLinePrice(p, pricing);
       if (p.supplier === CLIENT_SUPPLIED || !sell || sell < 0) continue;
+      // The design rules count physical devices. A pack needs an
+      // independently verified conversion in the direct purchase path.
+      if (audioSpeaker(p) && (!/^(?:each|ea)$/i.test(p.unit.trim()) || /\b(?:pair|pack|set of \d+)\b/i.test(p.name))) continue;
       inventory.push({
         key: '',
         source: 'pricelist',
