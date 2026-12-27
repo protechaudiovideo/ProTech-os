@@ -178,3 +178,25 @@ it('keeps the confirmed part of a mixed wiring job and leaves future work deferr
   expect(plan.scope).toContain('deferred');
   expect(messages).toEqual([]);
 });
+
+it('separates a device position at a tested network drop from a promise to install cable', () => {
+  const review = (text: string) => {
+    const plan = draft();
+    plan.scope = text;
+    reconcileWiringScope(plan, undefined, false, q => plan.openQuestions.push(q));
+    return plan;
+  };
+  for (const text of [
+    'Install the access point on the tested Ethernet drop.',
+    'Install two cameras at the verified network drops.',
+    'Provide the intercom using our working data line.',
+  ]) {
+    expect(review(text)).toMatchObject({ scope:text, openQuestions:[] });
+  }
+  for (const text of [
+    'Install new drops at the working network lines.',
+    'Install the access point on the tested Ethernet drop and pull two cables.',
+    'Run cable for two cameras at the verified network drops.',
+    'Install a tested Ethernet drop.',
+  ]) expect(review(text).openQuestions).toContainEqual(expect.stringContaining('unpriced wiring'));
+});

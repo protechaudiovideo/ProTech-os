@@ -46,6 +46,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('catalog selling units');
       for (const id of [name, 'proposals_blind_result', 'proposals_sandbox_result']) {
         const result = body.find((item:{name:string}) => item.name === id);
+        expect(result.description).toContain('v49, check shared wiring, retained systems and new equipment separately');
         expect(result.description).toContain('recorder labor separately from bundled drives');
         expect(result.description).toContain('shared packs and exact models');
         expect(result.description).toContain('short product names, equipment ratings and retained devices');
@@ -76,8 +77,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       cuts:false, transition:false, evidence:'Install two indoor access points in the Loft.', cites:[2], accessDetail:'open_joists',
     }]})]}]) await call({...input,...extra}).expect(400);
 
-  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,cost_cents,price_cents,labor_hours,created_at,updated_at)
-    values('testap','protech','Araknis Indoor Access Point','Araknis','AN-520-AP-I','an520api','verified','araknis access point indoor',12345,47500,0.5,'2026','2026')`);
+  await db.execute(sql`insert into proposals.products(id,tenant_id,name,manufacturer,category,sku,sku_norm,pricing_status,search_text,cost_cents,price_cents,labor_hours,created_at,updated_at)
+    values('testap','protech','Araknis Indoor Access Point','Araknis','Networking','AN-520-AP-I','an520api','verified','araknis access point indoor',12345,47500,0.5,'2026','2026')`);
   const external = vi.fn(async () => { throw new Error('No external work'); });
   vi.stubGlobal('fetch', external);
   const withdrawn = {
@@ -142,7 +143,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   const result = (await call(answer).expect(200)).body.result;
   expect(result).toMatchObject({status:'review', paidRunStarted:false, saved:false, passes:1,
     report:{ version:ESTIMATE_VERSION, rateCents:29500, customer:null, engineering:{status:'local'}, history:{eligible:0} }});
-  expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:2,room:'Loft',hours:1.25,programmingMinutes:15}));
+  expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', category:'Networking', quantity:2,room:'Loft',hours:1.25,programmingMinutes:15}));
   expect(result.report.crew).toMatchObject({ deviceHours: 1.25, reserveHours: 0 });
   expect(result.proposal.lines.find((line:{sku:string})=>line.sku==='AN-520-AP-I')).not.toHaveProperty('laborBasis');
   expect(result.proposal.schedule.map((s:{basisPoints:number})=>s.basisPoints)).toEqual([5000,4000,1000]);

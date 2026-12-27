@@ -119,3 +119,34 @@ it('keeps a bespoke product for pricing without a second stock search and retain
   expect(estimateAI).not.toHaveBeenCalled();
   expect(searchEstimateCatalog).not.toHaveBeenCalled();
 });
+
+it('keeps site checks visible without paying to search for optional fittings', async () => {
+  vi.clearAllMocks();
+  vi.mocked(reviewEstimate).mockResolvedValueOnce({ status: 'local', findings: [], searches: 0, costCents: 0 });
+  const first = pass(['Floor rack', 'UPS', 'Gateway router', '24 port PoE switch', 'Wireless access point', 'Outdoor access point'], []);
+  const result = await reviseEstimate({ ...opts, transcript: 'Provide the rack and wireless kit. All network runs are in place.' },
+    'rack', Date.now()+180000, first);
+  expect(result.gaps).toContainEqual(expect.objectContaining({key:'rack.management', critical:false}));
+  expect(result.plan.lines).toHaveLength(6);
+  expect(searchEstimateCatalog).not.toHaveBeenCalled();
+  expect(estimateAI).not.toHaveBeenCalled();
+});
+
+it('recognizes a speaker system from the catalog without inventing a driver count or hiding missing speakers', async () => {
+  const check = async (category: string, name: string, request = '') => {
+    vi.clearAllMocks();
+    vi.mocked(reviewEstimate).mockResolvedValueOnce({ status: 'local', findings: [], searches: 0, costCents: 0 });
+    const first = pass([name], []);
+    first.plan.lines[0].category = category;
+    first.plan.summary = 'Provide music through the speakers.';
+    const transcript = 'Supply the stereo system. Its package includes the speakers and amplifier. '+request;
+    return (await reviseEstimate({ ...opts, transcript }, 'stereo', Date.now()+180000, first))
+      .gaps.some(g => g.key==='scope.speakers');
+  };
+  expect(await check('Speakers > Packages', 'Powered stereo system')).toBe(false);
+  expect(estimateAI).not.toHaveBeenCalled();
+  expect(await check('Speakers > Stage', 'Compact music system', 'Install four new speakers on the patio.')).toBe(true);
+  expect(await check('Speakers > Accessories', 'System mounting kit')).toBe(true);
+  expect(await check('Controls > Keypads', 'Compact music system')).toBe(true);
+  expect(await check('Speakers > Packages', 'Stereo power adapter')).toBe(true);
+});

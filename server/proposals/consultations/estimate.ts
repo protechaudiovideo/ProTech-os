@@ -263,6 +263,7 @@ export async function estimate(
   const items = plan.lines.map((l, i) => ({
     ...(l.clientSupplied ? { clientSupplied: l.clientSupplied } : {}),
     name: l.name,
+    ...(l.category ? { category: l.category } : {}),
     sku: l.sku,
     room: l.room,
     quantity: l.quantity,

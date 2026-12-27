@@ -308,6 +308,23 @@ describe('ProTech Estimating', () => {
     }
   });
 
+  it('indexes equipment lists in the middle of a long conversation without creating orders or triggering a second call', async () => {
+    const note = 'We can meet the electrician on Wednesday.';
+    const inventory = ['We have two speakers.', 'A receiver and two amplifiers.', 'There is a TV above the cabinets.',
+      'Three old cameras and a doorbell out front.', 'Leave those alone.'];
+    const opts = fixture({...draft, items:[]}, [equipment]);
+    const transcript = [...Array(35).fill(note), ...inventory, ...Array(30).fill(note)];
+    opts.transcript = transcript.join('\n');
+    const result = await estimateAI({...opts, standards:{text:'',skus:[],topics:[],hold:false}});
+    const input = JSON.parse(JSON.parse(String(opts.fetch.mock.calls[0][1]?.body)).input);
+    expect(input.transcript).toHaveLength(transcript.length);
+    expect(input.reviewRanges).toHaveLength(1);
+    expect(input.reviewRanges[0].from).toBeLessThanOrEqual(36);
+    expect(input.reviewRanges[0].through).toBeGreaterThanOrEqual(40);
+    expect(opts.fetch).toHaveBeenCalledTimes(1);
+    expect(result.plan.lines).toEqual([]);
+  });
+
   it('supplies a closed list of product IDs and flags room recaps without authorizing sales', async () => {
     const opts = fixture({...draft,items:[]},[equipment]);
     opts.transcript = [

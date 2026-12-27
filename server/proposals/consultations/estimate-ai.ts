@@ -495,6 +495,31 @@ export function reviewRanges(transcript:string[]) {
   return ranges.slice(-12);
 }
 
+// Spoken lists often start without "recap". Highlight clusters of
+// distinct equipment terms with quantities, using the same vocabulary as
+// catalog retrieval. This index never starts a paid follow-up or supplies
+// a decision, citation or quantity. Preserve the explicit recap windows.
+function readingIndex(transcript: string[]) {
+  const explicit = reviewRanges(transcript);
+  const remaining = 12 - explicit.length;
+  if (remaining <= 0) return explicit;
+  const mentions = transcript.map(s => ({
+    terms: families.flatMap(([pattern]) => s.toLowerCase().match(pattern)?.slice(0, 1) ?? []),
+    counted: /\b(?:an?|pair|single|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\d{1,2})\b/i.test(s),
+  }));
+  const lists: typeof explicit = [];
+  for (let i = 0; i < mentions.length; i++) {
+    const group = mentions.slice(i, i+8).filter(m => m.terms.length);
+    if (group.filter(m => m.counted).length < 2 || new Set(group.flatMap(m => m.terms)).size < 4) continue;
+    const from = Math.max(1, i-1), through = Math.min(transcript.length, i+10);
+    const previous = lists.at(-1);
+    if (previous && previous.through >= from) previous.through = through;
+    else lists.push({ from, through });
+  }
+  const extra = lists.filter(l => !explicit.some(e => l.from >= e.from && l.through <= e.through));
+  return [...explicit, ...extra.slice(-remaining)].sort((a,b) => a.from - b.from);
+}
+
 // Some recorder notes are a second timestamped transcript. Point only
 // complete, identical turns back to the speech. Keep every unique note,
 // disputed wording, heading, time and speaker. No fuzzy text matching.
@@ -566,7 +591,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     },
   });
   if (ids.length) schema.$defs = { ...schema.$defs, catalogId:{type:'string',enum:ids} };
-  const revisit = !recap && !feedback && opts.standards ? reviewRanges(transcript) : [];
+  const revisit = !recap && !feedback && opts.standards ? readingIndex(transcript) : [];
   const recorderSummary = !recap && !focus && opts.recorderSummary ? recorderChecklist(opts.recorderSummary, transcript) : [];
   const offered = products.map(({preferredFor,model,...p}) => ({
     ...p, sku:catalogUpc(p.sku) ? '' : p.sku,

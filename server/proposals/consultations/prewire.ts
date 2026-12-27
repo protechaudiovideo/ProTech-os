@@ -235,6 +235,7 @@ const uncertainAccess =
   /\b(?:not sure|unknown|check (?:if|whether)|unclear|might|may|possibly|unsure|don['’]t know|do not know|verify (?:whether|if)|whether)\b|\?/i;
 const delegated = /\b(?:electrician|contractor|builder|owner|customer|client|homeowner|by others)\b/i;
 const noNewPull = [
+  /\b(?:do not|don['’]t|won['’]t|never) (?:add|run|pull|fish|install|supply|extend) (?:any |more |additional |extra |new |network |camera |data |ethernet )*wires?\b/i,
   /\b(?:cable|wire|drop)s? (?:(?:is |are )(?:already |all )?|already |all )there\b|\b(?:runs?|drops?) of cat ?[56]a?\b.{0,70}\b(?:use|keep|reuse) (?:those|these|both|them)\b/i,
   /\b(?:pre[ -]?wired|already (?:have|has|ran|run|pulled|in place)\b.{0,35}(?:cat ?[56]|drops?|cabl\w*|ethernet|wir\w*))\b/i,
   /\b(?:installed|existing|reuse|retain|available|provided|keep) (?:the |their |existing |old |current |network |data |ethernet |cat ?[56]a? )*(?:cabl\w*|wir(?:e[sd]?|ing)|drops?|runs?|jacks?|ethernet|cat ?[56]a?)\b/i,

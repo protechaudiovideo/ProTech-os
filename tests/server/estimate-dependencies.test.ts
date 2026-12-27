@@ -250,3 +250,13 @@ it('keeps model numbers out of quantities and respects a single-device withdrawa
   expect(scope('Order 3 speakers in the lounge.', 'Studio speaker'))
     .toContainEqual(expect.objectContaining({key:'scope.speakers'}));
 });
+
+it('preserves wiring checks while reserving cable searches for new work', () => {
+  const cabling = (statement:string) => check(statement, 'Two port network switch', 'Wireless access point')
+    .find(g => g.key === 'network.cabling');
+  expect(cabling('All the network runs are in place.')).toMatchObject({searches:[]});
+  expect(cabling('Can you check the data drops?')).toMatchObject({searches:[]});
+  expect(cabling('We might pull more Ethernet cable.')).toMatchObject({searches:[]});
+  expect(cabling('Run three new Cat6 cables to this room.')?.searches).toContain('Cat 6 cable');
+  expect(cabling('Please prewire the whole addition.')?.searches).toContain('Cat6 bulk cable');
+});

@@ -5,6 +5,9 @@ const bell = /\b(?:door ?bell|ring|video entry)\b/i;
 const entrance = /\b(?:front|side|garage|back|rear) (?:door|entrance|entry)\b/i;
 const declined = /\b(?:skip|cancel|omit|hold off|scratch|no (?:new |replacement )?door ?bell|don't (?:buy|supply|install|replace|add)|do not|defer|instead|leave|keep|reuse|retain|optional|next phase|later|(?:i|we)(?:'ll| will) (?:buy|supply|provide)|already (?:ordered|bought|own)|supplied|by others)\b/i;
 const yes = /^(?:yes|yeah|yep|please|sure)(?:[, ]+(?:please|that|a|one|new|wired|video|doorbell))*[.!]?$/i;
+// Read the whole adjacent statement. A citation to "broken" alone can
+// refer to a different device, a negation or a repair that already worked.
+const failure = /^(?:(?:yes|yeah|yep|no)[, ]+)?(?:(?:it|that|this|(?:(?:the|my|our) )?(?:old )?(?:ring|(?:video )?door ?bell))(?:'s| is)? )?(?:broken|failed|doesn't work|does not work|stopped working)(?: anymore)?[.!]?$/i;
 const words = (s: string) => s.replace(/^[\w '-]{1,32}:\s*/, '').replace(/’/g, "'").trim();
 
 // An explanation of app features cannot turn a tentative suggestion into an order.
@@ -49,7 +52,7 @@ export function doorbellReplacement(input: Requirement[], sentences: string[]) {
     if (!place || !order.cites.includes(place)) return false;
     const context = sentences.slice(place, n - 1).map(words);
     return retained.some(s => bell.test(s) && /\b(?:there's|there is|have|now|old|existing|current|installed)\b/i.test(s)) &&
-      old.cites.includes(n - 1) && /\b(?:broken|failed|doesn't work|does not work|stopped working)\b/i.test(context.at(-1) ?? '') &&
+      failure.test(context.at(-1) ?? '') &&
       !context.some(s => declined.test(s) || (entrance.test(s) && !here(s)) ||
         /\b(?:camera|lock|sensor|keypad|switch|access point|thermostat|alarm|intercom|if|unless|optional|transformer|chime|wifi|ethernet)\b/i.test(s));
   });
