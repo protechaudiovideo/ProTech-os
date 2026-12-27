@@ -7,9 +7,10 @@ import { InAppCamera } from './Camera';
 import type { CaptureDetails } from './prepare';
 import { SavePhotos } from './SavePhotos';
 import type * as React from 'react';
+import { useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Camera, Check, CloudUpload, Download, FolderInput, ImagePlus, PenLine, Play, RotateCcw, Trash2, X,
+  Camera, Check, CloudUpload, Download, FolderInput, ImagePlus, MapPin, PenLine, Play, RotateCcw, Trash2, X,
 } from 'lucide-react';
 import type { PhotoView } from '@shared/photos';
 import { Button } from '@/components/ui/button';
@@ -376,15 +377,51 @@ function useFileInputs(target: Target | null, onAdded?: () => void) {
   return { inputs, openCamera: () => setOpen(true), openLibrary: () => library.current?.click() };
 }
 
-/** "Take photos" for one job: the camera, plus a picker for photos already on the phone. */
+/** Only the iPhone app can read the camera roll. Its isolated script handles trusted taps. */
+function useSiteImport(target: Target | null, size: 'sm' | 'default' | 'lg', onAdded?: () => void) {
+  const enabled = !!(target?.jobId || target?.customerId) && document.documentElement.dataset.photoImport === '1';
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const done = () => {
+      void invalidatePhotos(qc);
+      onAdded?.();
+    };
+    const refresh = () => { void invalidatePhotos(qc); };
+    window.addEventListener('protech:site-imported', done);
+    window.addEventListener('protech:site-interrupted', refresh);
+    return () => {
+      window.removeEventListener('protech:site-imported', done);
+      window.removeEventListener('protech:site-interrupted', refresh);
+    };
+  }, [enabled, qc, onAdded]);
+
+  if (!enabled || !target) return null;
+  const dialog = size === 'lg';
+  return (
+    <Button type="button" variant="outline" size={size} inset={dialog ? undefined : 'compact'}
+      className={dialog ? 'col-span-2' : undefined}
+      aria-label="Import photos taken at this site in the last 30 days" aria-haspopup="dialog"
+      data-testid="button-import-site" data-site-job={target.jobId ?? undefined}
+      data-site-customer={target.jobId ? undefined : target.customerId ?? undefined}>
+      <MapPin /> {dialog ? 'At this site · Last 30 days' : 'At this site'}
+    </Button>
+  );
+}
+
+/** "Take photos" for one job or client. */
 export function TakePhotosButtons({ target, compact = false, small = false }: { target: Target; compact?: boolean; small?: boolean }) {
   const { inputs, openCamera, openLibrary } = useFileInputs(target);
   const size = small ? 'sm' : 'default';
+  const site = useSiteImport(target, size);
+  const inset = site ? 'compact' : undefined;
+  const showLibrary = small || !!site;
   return (
-    <div className="flex gap-2" data-testid="take-photos">
+    <div className={site ? 'flex flex-wrap gap-1' : 'flex gap-2'} data-testid="take-photos">
       {inputs}
-      <Button size={size} onClick={openCamera} data-testid="button-take-photos"><Camera /> {compact ? 'Photos' : 'Take photos'}</Button>
-      <Button size={size} variant="outline" onClick={openLibrary} aria-label="Add photos from the library" title="Add from library" iconOnly={compact ? "always" : small ? undefined : "below-sm"} data-testid="button-add-from-library"><ImagePlus />{compact ? null : <span className={small ? '' : 'hidden sm:inline'}>From library</span>}</Button>
+      <Button size={size} inset={inset} onClick={openCamera} data-testid="button-take-photos"><Camera /> {compact ? 'Photos' : site ? 'Camera' : 'Take photos'}</Button>
+      <Button size={size} inset={inset} variant="outline" onClick={openLibrary} aria-label="Add photos from the library" title="Add from library" iconOnly={compact ? "always" : showLibrary ? undefined : "below-sm"} data-testid="button-add-from-library"><ImagePlus />{compact ? null : <span className={showLibrary ? '' : 'hidden sm:inline'}>{site ? 'Library' : 'From library'}</span>}</Button>
+      {site}
     </div>
   );
 }
@@ -420,6 +457,12 @@ export function TakePhotosDialogButton({ customer, label = 'Take photos', varian
 function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name: string }; onClose: () => void }) {
   const [target, setTarget] = useState<Target | null>(null);
   const { inputs, openCamera, openLibrary } = useFileInputs(target, onClose);
+  const [, navigate] = useLocation();
+  const site = useSiteImport(target, 'lg', () => {
+    onClose();
+    // A new job may be outside the current filter, even after its first upload.
+    if (!customer && target?.jobId) navigate('/photos/job-' + target.jobId);
+  });
   return (
     <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-lg" data-testid="dialog-take-photos">
@@ -435,10 +478,11 @@ function TakePhotosDialog({ customer, onClose }: { customer?: { id: string; name
           />
         )}
         {target && (
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className={site ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-2 sm:grid-cols-2'}>
             <Button size="lg" onClick={openCamera} data-testid="button-open-camera"><Camera /> Camera</Button>
-            <Button variant="outline" size="lg" onClick={openLibrary} data-testid="button-open-library"><ImagePlus /> From library</Button>
-            <Button variant="ghost" className="sm:col-span-2" onClick={() => setTarget(null)} data-testid="button-change-job">Choose another job</Button>
+            <Button variant="outline" size="lg" onClick={openLibrary} data-testid="button-open-library"><ImagePlus /> {site ? 'Library' : 'From library'}</Button>
+            {site}
+            <Button variant="ghost" className={site ? 'col-span-2' : 'sm:col-span-2'} onClick={() => setTarget(null)} data-testid="button-change-job">Choose another job</Button>
           </div>
         )}
       </DialogContent>

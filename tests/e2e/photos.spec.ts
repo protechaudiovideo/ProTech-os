@@ -362,6 +362,63 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   await noSideScroll(page);
 });
 
+test('site import is native-only, uses one destination and refreshes photos on completion', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const job = await theater(page);
+  const site = page.getByTestId('button-import-site');
+  await page.goto(`/projects/${job.id}?tab=photos`);
+  await expect(page.getByTestId('take-photos')).toBeVisible();
+  await expect(site).toHaveCount(0);
+
+  // Simulate only the iPhone app's capability marker and completion event, never a library read.
+  await page.addInitScript(() => {
+    const enable = () => { document.documentElement.dataset.photoImport = '1'; };
+    if (document.documentElement) enable();
+    else document.addEventListener('readystatechange', enable, { once: true });
+  });
+  await page.reload();
+  await expect(site).toHaveAttribute('data-site-job', job.id);
+  await expect(site).not.toHaveAttribute('data-site-customer');
+  await expect(page.getByTestId('text-photo-count')).toBeVisible();
+  await noSideScroll(page);
+  const refreshed = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/photos' && url.searchParams.get('jobId') === job.id && response.ok();
+  });
+  await page.evaluate(() => window.dispatchEvent(new Event('protech:site-imported')));
+  await refreshed;
+
+  await page.goto(`/customers/${job.customerId}`);
+  const actions = page.getByTestId('customer-quick-actions');
+  await expect(actions).toBeVisible();
+  const more = actions.getByTestId('crm-more-actions');
+  if (await more.isVisible()) await more.click();
+  await actions.getByTestId('button-take-photos').click();
+  const dialog = page.getByTestId('dialog-take-photos');
+  await expect(dialog.getByTestId('pick-no-job')).toBeVisible();
+  await expect(site).toHaveCount(0);
+  await dialog.getByTestId(`pick-job-${job.id}`).click();
+  await expect(site).toHaveAttribute('data-site-job', job.id);
+  await expect(site).not.toHaveAttribute('data-site-customer');
+  await dialog.getByTestId('button-change-job').click();
+  await dialog.getByTestId('pick-no-job').click();
+  await expect(site).toHaveAttribute('data-site-customer', job.customerId);
+  await expect(site).not.toHaveAttribute('data-site-job');
+  await noSideScroll(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('protech:site-imported')));
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto('/photos');
+  await page.getByTestId('button-take-photos').click();
+  await dialog.getByTestId('input-job-search').fill('Theater');
+  await dialog.getByTestId(`pick-job-${job.id}`).click();
+  await expect(site).toHaveAttribute('data-site-job', job.id);
+  await page.evaluate(() => window.dispatchEvent(new Event('protech:site-interrupted')));
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event('protech:site-imported')));
+  await expect(page.getByTestId('photo-project-page')).toHaveAttribute('data-project', 'job-' + job.id);
+});
+
 test('the customer’s Photos tab shows every job’s photos with a job filter; the Photos page filters and selects', async ({ page }, info) => {
   await login(page, 'pm@e2e.test');
   const job = await theater(page);

@@ -689,6 +689,110 @@ describe('PHO-011 EXIF time and GPS (read in the browser before resizing)', () =
   });
 });
 
+describe('Photos iPhone site import', () => {
+  const sitePath = '/api/photos/import-site';
+  const checkPath = '/api/photos/import-check';
+
+  it('resolves an empty job at its exact site, and only falls back to an unambiguous service address', async () => {
+    const s = await setup();
+    const customerId = s.customer.id;
+    const jobId = s.job.id;
+    const site = async (query: object) => (await s.jules.get(sitePath).query(query).expect(200)).body;
+    await db.insert(properties).values({ customerId, address1: '5 Billing Way', isBilling: true });
+    expect(await site({ jobId })).toEqual({
+      jobId, customerId, label: s.job.name, userId: s.tech.id, address: null, lat: null, lng: null,
+    });
+    const [home] = await db.insert(properties).values({
+      customerId, address1: '1 Orchard Ln', city: 'Doylestown', state: 'PA', postalCode: '18901', notes: 'Private',
+    }).returning();
+    const address = '1 Orchard Ln, Doylestown, PA 18901';
+    expect((await site({ jobId })).address).toBe(address);
+    expect(await site({ customerId })).toEqual({
+      jobId: null, customerId, label: s.customer.displayName, userId: s.tech.id, address, lat: null, lng: null,
+    });
+    await db.update(projects).set({ propertyId: home!.id }).where(eq(projects.id, s.job3.id));
+    expect((await site({ jobId: s.job3.id })).address).toBeNull();
+    await db.insert(properties).values({ customerId, address1: '6 Second St' });
+    expect((await site({ customerId })).address).toBeNull();
+    expect((await site({ jobId })).address).toBeNull();
+    await db.update(projects).set({ propertyId: home!.id }).where(eq(projects.id, jobId));
+    expect((await site({ jobId })).address).toBe(address);
+    await db.update(customers).set({ removedAt: new Date() }).where(eq(customers.id, customerId));
+    await s.jules.get(sitePath).query({ customerId }).expect(404);
+    await s.jules.get(sitePath).query({ jobId }).expect(404);
+  });
+
+  it('requires upload permissions, one valid destination and 1–500 client UUIDs', async () => {
+    const s = await setup();
+    const jobId = s.job.id;
+    const body = { jobId, clientIds: [randomUUID()] };
+    await request(app).get(sitePath).query({ jobId }).expect(401);
+    await s.val.get(sitePath).query({ jobId }).expect(403);
+    await s.val.post(checkPath).send(body).expect(403);
+    for (const query of [{}, { jobId: 'bad' }, { jobId, customerId: s.customer.id }, { jobId, userId: s.tech.id }]) {
+      await s.jules.get(sitePath).query(query).expect(400);
+      await s.jules.post(checkPath).send({ ...query, clientIds: body.clientIds }).expect(400);
+    }
+    for (const clientIds of [[], ['bad'], Array(501).fill(randomUUID())]) {
+      await s.jules.post(checkPath).send({ jobId, clientIds }).expect(400);
+    }
+    await s.jules.post(checkPath).send({ ...body, jobId: randomUUID() }).expect(404);
+    await db.insert(userPermissionOverrides).values({ userId: s.tech.id, module: 'crm', level: 'none' });
+    const blocked = await loggedIn('jules@example.com');
+    await blocked.get(sitePath).query({ jobId }).expect(403);
+    await blocked.post(checkPath).send(body).expect(403);
+  });
+
+  it('only acknowledges active uploads made by the caller in the exact destination', async () => {
+    const s = await setup();
+    const jobId = s.job.id, customerId = s.customer.id;
+    const clientId = randomUUID(), direct = randomUUID(), other = randomUUID();
+    const saved = (await upload(s.jules, { jobId, clientId })).body.photo;
+    expect(saved).toMatchObject({ jobId, customerId, takenById: s.tech.id, deletedAt: null });
+    await upload(s.jules, { customerId, clientId: direct });
+    await upload(s.alman, { jobId, clientId: other });
+    const clientIds = [direct, clientId, other, randomUUID(), clientId];
+    const check = async (target: object, agent = s.jules) =>
+      (await agent.post(checkPath).send({ ...target, clientIds }).expect(200)).body;
+    expect(await check({ jobId })).toEqual({ existing: [clientId] });
+    expect(await check({ jobId }, s.alman)).toEqual({ existing: [other] });
+    expect(await check({ jobId }, s.ben)).toEqual({ existing: [] });
+    expect(await check({ customerId })).toEqual({ existing: [direct] });
+    await s.jules.post('/api/photos/move').send({ ids: [saved.id], jobId: s.job2.id }).expect(200);
+    expect(await check({ jobId })).toEqual({ existing: [] });
+    expect(await check({ jobId: s.job2.id })).toEqual({ existing: [clientId] });
+    await s.ben.delete('/api/photos/' + saved.id).expect(200);
+    expect(await check({ jobId: s.job2.id })).toEqual({ existing: [] });
+  });
+
+  it('exposes the same restricted lookup and upload checks through the tool registry', async () => {
+    const s = await setup();
+    const jobId = s.job.id, clientId = randomUUID();
+    await upload(s.jules, { jobId, clientId });
+    for (const scope of ['photos:write', 'photos:read']) {
+      const token = (await s.ben.post('/api/admin/tokens').send({
+        name: 'Photo import ' + scope, userId: s.tech.id, scopes: [scope, 'crm:read'],
+      }).expect(201)).body.token;
+      const auth = 'Bearer ' + token;
+      const tools = (await request(app).get('/api/agent/tools').set('Authorization', auth).expect(200)).body;
+      const write = scope === 'photos:write';
+      for (const name of ['photos_import_site', 'photos_import_check']) {
+        expect(tools.some((t: { name: string }) => t.name === name)).toBe(write);
+      }
+      const call = (name: string, body: object) => request(app).post('/api/agent/tools/photos_import_' + name)
+        .set('Authorization', auth).send(body);
+      const site = await call('site', { jobId }).expect(write ? 200 : 403);
+      const check = await call('check', { jobId, clientIds: [clientId] }).expect(write ? 200 : 403);
+      if (write) {
+        expect(site.body.result).toMatchObject({ jobId, userId: s.tech.id });
+        expect(check.body.result).toEqual({ existing: [clientId] });
+        await call('site', { jobId, customerId: s.customer.id }).expect(400);
+        await call('check', { jobId, clientIds: [clientId], userId: s.tech2.id }).expect(400);
+      }
+    }
+  });
+});
+
 describe('Photos folder tools', () => {
   it('restricts and audits client work confirmations across folders and preserves independent evidence', async () => {
     const s = await setup();
