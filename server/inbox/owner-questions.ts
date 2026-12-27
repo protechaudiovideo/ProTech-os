@@ -67,10 +67,10 @@ export const prepareInput = {
   editedAt: instant.describe(
     'Last edit of this individual open Notion question, including offset. Never the batch timestamp.',
   ),
-  title: text(240),
-  body: text(4000),
+  title: text(240).describe('Stable, short heading for this exact source revision.'),
+  body: text(4000).describe('Complete question, including any conditions. Do not truncate it to fit the title.'),
   group: text(160),
-  choices: z.array(text(160)).min(1).max(8),
+  choices: z.array(text(160)).max(8).describe('Only explicit answer choices. Use [] for a typed reply. Never invent options or add a Typed answer button.'),
   destinations: destinations.optional(),
 };
 type Prepare = z.output<z.ZodObject<typeof prepareInput>>;
@@ -107,9 +107,13 @@ function steps(d: RecordData) {
     return { ...s, result: observed?.observation ?? 'waiting', observedAt: observed?.observedAt ?? null };
   });
 }
+// A write-in prompt from the source is an instruction, never a decision.
+// Keep the source revision intact while hiding that prompt on earlier cards too.
+const typedPrompt = (choice: string) => /^(?:\([a-z0-9]\)\s*)?typed\s+answer[.?!…]?$/i.test(choice.trim());
 export function restrictedView(row: InboxItem) {
   const d = data(row);
   return {
+    options: row.options.filter((choice) => !typedPrompt(choice)),
     questionVersion: d.version,
     ownerFollowUp: steps(d)
       .filter((s) => s.result !== 'matched')
@@ -248,6 +252,7 @@ async function answerOwnerQuestionImpl(
       throw conflict('The question has changed. Refresh and review it before answering.', 'stale_question');
     const answer = input.answer?.trim();
     if (!answer || answer.length > 5000) throw badRequest('Choose or enter your answer.');
+    if (typedPrompt(answer)) throw badRequest('Enter your decision in the answer field.');
     const now = new Date();
     const decision = sha256(JSON.stringify([d.page, d.version, answer, p.userId, now.toISOString()]));
     const [item] = await tx

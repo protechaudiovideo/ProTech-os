@@ -21,7 +21,7 @@ registerTool({
   access: 'write',
   input: prepareInput,
   description:
-    'Privately prepare one currently open Notion question for the configured company owner. Use the individual page ID and actual edit time. No bulk imports, credentials or shared displays. Never substitute a thread ID. The signed-in owner answers in Inbox. Does not send, approve or reopen.',
+    'Privately prepare one currently open Notion question for the configured company owner. Use the individual page ID and actual edit time. Keep a stable heading and the full question in body. Use choices: [] for a typed reply. Never invent choices. No bulk imports, credentials or shared displays. Never substitute a thread ID. The signed-in owner answers in Inbox. Does not send, approve or reopen.',
   handler: prepareOwnerQuestion,
 });
 registerTool({

@@ -97,6 +97,35 @@ it('uses the individual page, retains successive revisions and requires the disp
   );
 });
 
+it('supports a typed decision without inventing a choice or exposing a write-in prompt as an answer', async () => {
+  const { post, ben, separate, status } = await prepare();
+  const body = 'Which room should the team start in? ' + 'Check the drawing. '.repeat(27) + 'Confirm the date first.';
+  const input = { ...fixture, body, choices: [] };
+  await post({ ...input, choices: undefined }).expect(400);
+  await post({ ...input, choices: [' '] }).expect(400);
+  await post({ ...input, choices: Array(9).fill('One') }).expect(400);
+  const { itemId, questionVersion } = (await post(input).expect(200)).body.result;
+  expect((await post(input).expect(200)).body.result.change).toBe('unchanged');
+  const url = '/api/inbox/' + itemId;
+  expect((await ben.get(url).expect(200)).body).toMatchObject({ body, options: [], questionVersion });
+  await separate.get(url).expect(404);
+  const choices = ['Kitchen', 'Typed answer.', '(d) Typed answer', '(5) Typed answer.', 'Ask for a typed answer'];
+  const next = (await post({ ...input, editedAt: later, choices }).expect(200)).body.result;
+  expect((await ben.get(url).expect(200)).body.options).toEqual(['Kitchen', 'Ask for a typed answer']);
+  await ben.post(url + '/answer').send({ questionVersion, answer: 'First floor' }).expect(409);
+  for (const answer of ['Typed answer', ' typed  ANSWER. ', '(d) Typed answer', '(5) Typed answer.']) {
+    await ben.post(url + '/answer').send({ questionVersion: next.questionVersion, answer }).expect(400);
+  }
+  expect((await status()).status).toBe('open');
+  expect((await status()).revisions[1].choices).toEqual(choices);
+  const revised = (await post({ ...input, editedAt: '2026-01-04T18:00:00Z' }).expect(200)).body.result;
+  const reply = { questionVersion: revised.questionVersion, answer: 'First floor after the walkthrough.' };
+  await ben.post(url + '/answer').send(reply).expect(200);
+  expect((await ben.post(url + '/answer').send(reply).expect(200)).body.already).toBe(true);
+  expect((await status()).answer).toBe(reply.answer);
+  expect(await db.select().from(mcAnswerAttempts)).toHaveLength(0);
+});
+
 it('keeps both content and counts away from screens, generic tools, other admins, reminders and expired permissions', async () => {
   const { ben, separate, owner, other, post, invoke, reader, wrong } = await prepare();
   const impersonator = (

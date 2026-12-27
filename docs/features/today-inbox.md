@@ -98,7 +98,9 @@ Migration `migrations/0028_inbox_today.sql` adds `core.inbox_items` and `core.no
 
 ## Private owner questions
 
-Use the Open Questions for Ben page ID of one current question. `inbox_owner_question` prepares it for the owner’s Inbox with the original edit time, plain wording and choices. Assign any applicable project log, Linear issue and private board row before the owner answers. Use the original page ID for wording revisions. A repeat leaves the item alone. An older open revision is rejected. A changed request after a decision requires a review of the original scope.
+Use the Open Questions for Ben page ID of one current question. `inbox_owner_question` prepares it for the owner’s Inbox with the original edit time. Use a stable heading of up to 240 characters. Keep the full question and all conditions in `body` (up to 4,000 characters). Send only explicit options in `choices`. Supply `[]` when a typed reply is needed or the original options cannot be represented faithfully. Never invent a button, shorten a condition or turn “Typed answer” into a decision. The owner can always type an answer.
+
+Assign any applicable project log, Linear issue and private board row before the owner answers. Use the original page ID for wording revisions. A repeat leaves the item alone. An older open revision is rejected. A changed request after a decision requires a review of the original scope.
 
 The owner must be identifiable under the existing company owner rule. The owner has to issue the owner’s own Mission Control token. A second admin cannot issue one on their behalf. Only the signed-in owner who received the question can answer. The general question, task and Inbox feeds are unsuitable for this private content. No count, title, link, answer or reminder goes to a shared screen or another user. When ownership changes the earlier entries stay private to the original account and require a separate review.
 
