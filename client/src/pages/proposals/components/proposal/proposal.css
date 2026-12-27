@@ -206,20 +206,28 @@
   align-self: end;
   z-index: 6;
   pointer-events: none;
-  color: hsl(var(--ink));
-  padding: var(--spacing) max(var(--spacing), env(safe-area-inset-right))
-    max(calc(2 * var(--spacing)), env(safe-area-inset-bottom)) max(var(--spacing), env(safe-area-inset-left));
+  --inset: clamp(calc(3 * var(--spacing)), 2vw, calc(7 * var(--spacing)));
+  padding: var(--spacing) max(var(--inset), env(safe-area-inset-right))
+    max(var(--inset), env(safe-area-inset-bottom)) max(var(--inset), env(safe-area-inset-left));
   overflow-wrap: anywhere;
 }
-[data-proposal-review] { pointer-events: auto; }
+/* The review shortcut uses the cover's dark glass. Keep the final signing
+   button separate, and provide an opaque alternative to the lens. */
+.pc-glass[data-proposal-review] {
+  --review-paper: #fffefa;
+  --review-ink: #22211f;
+  --review-hover: #e7e6e2;
+  pointer-events: auto;
+  background-color: var(--review-ink);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   @media screen and (not (prefers-reduced-transparency: reduce)) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
-    :root:not([data-solid-surfaces]) [data-proposal-review] {
-      background: linear-gradient(155deg, hsl(var(--surface) / .84), hsl(var(--canvas) / .54) 60%, hsl(var(--surface) / .7));
-      -webkit-backdrop-filter: blur(var(--glass-frost)) saturate(var(--glass-saturation));
-      backdrop-filter: blur(var(--glass-frost)) saturate(var(--glass-saturation));
-      border-color: var(--glass-edge);
-      box-shadow: inset 0 1px 1px var(--glass-rim), inset 0 -1px 3px hsl(var(--ink) / .08), 0 3px 12px hsl(var(--ink) / .14);
+    :root:not([data-solid-surfaces]) .pc-glass[data-proposal-review] {
+      background-color: rgb(27 27 26 / .72);
+      -webkit-backdrop-filter: blur(var(--glass-frost));
+      backdrop-filter: blur(var(--glass-frost));
     }
   }
 }

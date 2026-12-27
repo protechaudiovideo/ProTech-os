@@ -52,6 +52,16 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
     const review = page.getByTestId('button-review-sign');
     await expect(review).toHaveText('Accept & Pay');
+    await expect(review).toHaveCSS('background-color', 'rgb(255, 254, 250)');
+    await expect(review).toHaveCSS('color', 'rgb(34, 33, 31)');
+    const coverAmount = page.getByTestId('text-cover-total');
+    const label = capsule.getByText('Project Total', { exact: true });
+    await expect.poll(async () => {
+      const [pill, caption, amount] = await Promise.all([capsule.boundingBox(), label.boundingBox(), coverAmount.boundingBox()]);
+      return !!pill && !!caption && !!amount && pill.x > 0 &&
+        pill.x > page.viewportSize()!.width - pill.x - pill.width &&
+        caption.y + caption.height <= amount.y + 1;
+    }).toBe(true);
     await expect(review).not.toHaveAttribute('data-glass-host', '');
     await page.emulateMedia({ forcedColors: 'active' });
     if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
