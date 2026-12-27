@@ -381,8 +381,12 @@ test('live speech shows partial words, recovers on disconnect and reuses the mic
     const send = window.fetch;
     window.fetch = (input, init) => {
       if (input === '/api/photos/dictation/audio' && init?.body instanceof Blob) {
-        Object.assign(window, { retrySize: init.body.size, retryType: init.body.type });
-        return Promise.resolve(Response.json({ text: 'HDMI cable.' }));
+        const audio = init.body;
+        return audio.slice(44).arrayBuffer().then(buffer => {
+          const audible = new Int16Array(buffer).some(sample => Math.abs(sample) > 1000);
+          Object.assign(window, { retrySize: audio.size, retryType: audio.type, audible });
+          return Response.json({ text: 'HDMI cable.' });
+        });
       }
       return send(input, init);
     };
@@ -398,6 +402,10 @@ test('live speech shows partial words, recovers on disconnect and reuses the mic
         if (attempt === 1) result(true);
         void socket.close({ code: 1000 });
       } else if (!sent) {
+        // A newly enabled mic can emit silence first. Simulate the response or
+        // disconnect only after the synthetic tone has reached the provider.
+        const pcm = new Int16Array(Uint8Array.from(data).buffer);
+        if (!pcm.some(sample => Math.abs(sample) > 1000)) return;
         sent = true;
         if (attempt === 1) result(false);
         else void socket.close({ code: 1000 });
@@ -420,11 +428,12 @@ test('live speech shows partial words, recovers on disconnect and reuses the mic
   await mic.click();
   await expect(editor.getByTestId('input-markup-text')).toHaveValue('HDMI cable.');
   const retry = await page.evaluate(() => {
-    const props = window as Window & { retrySize?: number; retryType?: string };
-    return { size: props.retrySize, type: props.retryType };
+    const props = window as Window & { retrySize?: number; retryType?: string; audible?: boolean };
+    return { size: props.retrySize, type: props.retryType, audible: props.audible };
   });
   expect(retry.type).toBe('audio/wav');
   expect(retry.size).toBeGreaterThan(44);
+  expect(retry.audible).toBe(true);
   const audio = await page.evaluate(() => (window as Window & {cameraTracks?: MediaStreamTrack[]}).cameraTracks?.filter(t => t.kind === 'audio').map(t => t.enabled));
   expect(audio).toEqual([false]);
 });
