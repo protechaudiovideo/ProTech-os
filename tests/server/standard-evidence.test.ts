@@ -195,3 +195,24 @@ it('distinguishes an explicitly ordered gateway from where the existing drive is
   expect(build(order+" The disk is connected to the UDM Pro.",[item]).parts).toContain('UDM-Beast');
   expect(build(order+" Keep the existing UDM Pro instead.",[item]).parts).not.toContain('UDM-Beast');
 });
+
+describe('direct panel requests and non-purchase references', () => {
+  it.each(['We need the', 'I want a', 'Put in a new', 'Set up the', 'Please provide a'])(
+    'recognizes an explicit selection with %s', start => {
+      for (const model of ['Pro A7', 'Pro A7 Plus']) {
+        const text = start + ' First Alert ' + model + ' alarm panel in the Office.';
+        const out = build(text, [{ ...requirement('alarm', 1), model }]);
+        expect(out.parts.filter(s => /PROA7/.test(s))).toEqual([model.includes('Plus') ? 'QC-PROA7PLUS-FA' : 'PROA7-FA']);
+      }
+    },
+  );
+  it.each([
+    'I want to check whether a PROA7 Plus alarm panel fits.',
+    'We need directions for our PROA7 Plus alarm panel.',
+    'Put the existing PROA7 Plus panel near the door.',
+    'We need a PROA7 Plus panel if the owner decides to proceed.',
+    'Put in a new PROA7 Plus alarm panel. Actually remove that panel.',
+  ])('keeps unclear and withdrawn equipment out of the price (%s)', text => {
+    expect(build(text, [{ ...requirement('alarm', 1), model:'PROA7 Plus' }]).parts.filter(s => /PROA7/.test(s))).toEqual([]);
+  });
+});

@@ -46,6 +46,34 @@ export function packagedQuantity(
   const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
     s.replace(/ using (?:the |our |your )?(?:cables?|wires?|wiring) (?:that(?:'s| is| are) )?(?:already )?(?:there|in place)[.! ]*$/, '');
 
+  // Only a destination belongs in the room comparison. Speakers also
+  // have channel assignments, mounting surfaces and a signal source.
+  // Start at the article so a later preposition cannot hide a wrong room.
+  function destinationOf(text: string) {
+    const words = text.split(' ');
+    const i = words.findIndex((w, n) => article(w) && /^(?:in|for|on|at)$/.test(words[n + 1]));
+    if (i === -1) return;
+    // A mounting position can precede the location, and a purpose or
+    // signal source can follow it. Keep the full noun, not a substring.
+    const speaker = /^(?:loud)?speakers?$/.test(head);
+    const detail = words.slice(i + 2).join(' ').replace(/ for (?:those|these|this|that) .+$/, '');
+    const site = speaker ? detail.replace(
+      / (?:from|fed by|connected to|powered by|driven by) (?:(?:this|that|our|the|an?|existing|new) )*(?:amp|amplifier|receiver|avr)(?: (?:in|at) .+)?$/, '',
+    ) : detail;
+    const where = (['on', 'for'].includes(words[i + 1]) ? site.replace(/^.+ (?:in|at) /, '') : site).replace(/^the /, '');
+    if (where === 'total') return;
+    if (!speaker) return where;
+    if (/^(?:(?:front|rear|side|back|height|center|surround|atmos) ){0,2}(?:fronts?|surrounds?|heights?|rears?|channels?|center)$/.test(where) ||
+        /^(?:top of )?(?:(?:these|those|the|both|\d+) )*(?:cabinets?|towers?|stands?|bookshelves|shelves|shelf|sides?|walls?|ceiling)$/.test(where)) return;
+    const surface = /^(?:(this|that) )?(.+) (?:ceiling|wall)$/.exec(where);
+    if (surface) {
+      if (surface[2] === place) return place;
+      if (surface[1] && place.endsWith(' ' + surface[2]) &&
+          quotes.some(q => (' ' + roomName(q) + ' ').includes(' ' + place + ' '))) return place;
+    }
+    return where;
+  }
+
   // Count the article immediately after the number. Do not jump over a
   // different purchase, a second quantity or an unrelated location.
   let unresolved = false;
@@ -158,8 +186,7 @@ export function packagedQuantity(
       // A named destination must match in full, including when one room
       // name is part of another. Keep room-first phrasing as a fallback.
       const text = normalize(orderPart(clause));
-      const ending = /^.*\b(\w+) (?:in|for|on|at) (?:the )?(.+)$/.exec(text);
-      const destination = ending && article(ending[1]) && ending[2] !== 'total' ? ending[2] : undefined;
+      const destination = destinationOf(text);
       const targets = rooms.filter(room => destination ? destination === room : (' ' + text + ' ').includes(' ' + room + ' '));
       // Do not silently lose a second purchase that omits the noun.
       if (!targets.length && (placed || local.size || (total && rooms.length)) &&

@@ -101,3 +101,46 @@ it.each([
 ])('holds incomplete, qualified or conflicting allocations in %j', quote => {
   expect(count(quote)).toBeNull();
 });
+
+it.each([
+  'Provide one pair of speakers for the rear surrounds.',
+  'Set up a pair of speakers on the bookshelves.',
+  'Place a pair of speakers on top of those cabinets.',
+  'Use a pair of speakers in the studio connected to that receiver.',
+  'Order one pair of speakers for the studio from our amplifier.',
+  'Place one pair of speakers on the studio wall.',
+])('keeps position, channel and source details separate from a destination (%s)', quote => {
+  expect(count(quote, 'Studio', 1, ['Studio'])).toMatchObject({ sales: 1, physical: 2 });
+});
+
+it.each([
+  'Supply a pair of speakers for the studio annex.',
+  'Add a pair of speakers on the office wall.',
+  'Order a pair of speakers on the terrace connected to that amplifier.',
+  'Order a pair of speakers on the patio for the fronts.',
+  'Supply two speakers on the rear patio.',
+  'Install one pair of speakers for the shop from our receiver.',
+  'Supply two pairs of speakers for the surrounds if the wiring is good.',
+])('keeps a different destination or a conditional order on hold (%s)', quote => {
+  expect(count(quote, 'Studio', 1, ['Studio'])).toBeNull();
+});
+
+it.each([
+  'Order four speaker brackets on the beam in the theater.',
+  'Order four speaker brackets for the rear channels at the theater.',
+  'Order four speaker brackets in the Theater for those four locations.',
+])('separates a group of mounting points from the named room (%s)', s => {
+  const byQuote = new Map([[s, new Set(['Theater'])]]);
+  expect(packagedQuantity(brackets, 2, [s], {room:'Theater',byQuote})).toMatchObject({sales:2, physical:4});
+  const wrong = new Map([[s, new Set(['Media Closet'])]]);
+  expect(packagedQuantity(brackets, 2, [s], {room:'Media Closet',byQuote:wrong})).toBeNull();
+});
+
+it('does not attribute speakers to the location of the equipment feeding them', () => {
+  for (const feed of ['connected to a receiver', 'from that amp', 'powered by the amplifier']) {
+    const quote = 'Supply two speakers in the Sun Room ' + feed + ' in the Main Closet.';
+    expect(count(quote,'Sun Room',1,['Sun Room'])).toMatchObject({sales:1,physical:2});
+    expect(count(quote,'Main Closet',1,['Main Closet'])).toBeNull();
+  }
+  expect(count('Supply two speakers in the Sun Room downstairs in the Loft.', 'Loft', 1, ['Loft'])).toBeNull();
+});
