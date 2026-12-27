@@ -722,6 +722,16 @@ those inputs through OpenRouter to Gemini set `confirmPaid: true`. Poll with
 millionths of a dollar, correction holds and the resulting equipment list.
 A missing cost is unknown. No customer record, quote or catalog change is made.
 
+### Cost checks on an estimate
+
+Use `proposals_blind_result` or `proposals_sandbox_result` with the
+original test identifier. `run.costCents` is a local usage estimate. New
+one-off GPT-6.3 Astra proposal readings, corrections, site checks and
+engineering reviews disable implicit cache writes. Cost accounting separates
+ordinary input, cached reads, 30-minute writes and 12-hour writes when
+reported. Saved costs are never rewritten. Check the provider dashboard
+for posted account usage. No change to access or paid approval is implied.
+
 ### Rehearsing a fictional consultation
 
 For an approved paid **fictional** test, optionally set `keepReadings: true`

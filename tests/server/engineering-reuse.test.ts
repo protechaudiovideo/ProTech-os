@@ -48,7 +48,9 @@ function fake() {
   const requests: { parts?: { model: string }[] }[] = [];
   const onUsage = vi.fn(async (_delta: object) => {});
   const fetch: typeof globalThis.fetch = async (_url, init) => {
-    const input = JSON.parse(JSON.parse(String(init!.body)).input);
+    const payload = JSON.parse(String(init!.body));
+    expect(payload).toMatchObject({ store:false, prompt_cache_options:{ mode:'explicit' } });
+    const input = JSON.parse(payload.input);
     requests.push(input);
     const calls = input.parts ? [{ type: 'web_search_call', status: 'completed', action: { sources: [{ url }] } }] : [];
     const answer = input.parts

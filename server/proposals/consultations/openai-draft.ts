@@ -2,6 +2,7 @@
 // supplier fields or pricing. The server checks the evidence, re-reads the products and prices locally.
 import { sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { oneOffPrompt } from '../../engineering/response-meter';
 import type { Consultation, DraftPlan } from '@shared/schema/consultations';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { PER_QUOTE, isClientSupplied } from '@shared/proposals/catalogPricing';
@@ -138,7 +139,7 @@ async function generate(opts: Options, model: string, input: string, smoke: bool
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(Math.min(180_000, Math.floor(opts.timeoutMs))),
       headers: { authorization: `Bearer ${opts.apiKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({
-        model, store: false, reasoning: { effort: 'medium' }, max_output_tokens: smoke ? 2500 : 12_000,
+        model, ...(model === 'gpt-6.3-astra' ? oneOffPrompt : { store:false }), reasoning: { effort: 'medium' }, max_output_tokens: smoke ? 2500 : 12_000,
         instructions: [instructions, ...excerpts(opts.rulesText).filter(s => !/^preferred product:/i.test(s))].join('\n'), input,
         text: { format: { type: 'json_schema', name: 'consultation_draft', strict: true, schema } },
       }),

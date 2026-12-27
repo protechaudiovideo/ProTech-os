@@ -147,7 +147,7 @@ describe('Read-only smoke check', () => {
       expect(result).toMatchObject({ ok: true, passed: true, lines: 1, questions: 0 });
       expect(fetch).toHaveBeenCalledTimes(1);
       const body = JSON.parse(String(fetch.mock.calls[0]![1]?.body));
-      expect(body).toMatchObject({ store: false, max_output_tokens: 2500 });
+      expect(body).toMatchObject({ store: false, prompt_cache_options: { mode:'explicit' }, max_output_tokens: 2500 });
       const sent = JSON.parse(body.input);
       expect(sent.products).toHaveLength(1);
       expect(sent.transcript.join(' ')).toMatch(/Install two .* in the Den.*already owns the TV.*hypothetical/);

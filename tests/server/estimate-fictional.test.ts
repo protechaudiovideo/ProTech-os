@@ -111,7 +111,8 @@ it('sends one explicitly confirmed fictional test through the estimator, tracks 
   const [url, options] = provider.mock.calls[0]!;
   expect(url).toBe('https://api.openai.com/v1/responses');
   const requestBody = JSON.parse(String(options?.body));
-  expect(requestBody).toMatchObject({ model:ESTIMATE_MODEL, store:false });
+  expect(requestBody).toMatchObject({ model:ESTIMATE_MODEL, store:false, prompt_cache_options:{ mode:'explicit' } });
+  expect(requestBody.input).toBeTypeOf('string');
   const prompt = JSON.parse(requestBody.input);
   expect(prompt.transcript[1]).toContain('Install two indoor access points in the Loft.');
   expect(prompt.recorderSummary).toContain('The loft ceiling is accessible.');
@@ -193,3 +194,23 @@ it.each(['contact@example.net', 'sk-fake-prohibited-key', 'https://example.inval
     expect(run.report).not.toHaveProperty('fictionalReadings');
     expect(provider).toHaveBeenCalledTimes(1);
   });
+
+it('records cache writes once even when a response fails after usage, without resubmitting', async () => {
+  await setupProvider();
+  const args = { ...input(), confirmPaid:true };
+  provider.mockImplementationOnce(async () => Response.json({
+    status:'incomplete', output:[], usage:{
+      input_tokens:5000, output_tokens:100, input_tokens_details:{
+        cached_tokens:1000, cache_write_tokens:3000,
+        cache_write_tokens_details:{ ttl_30m_tokens:1000, ttl_12h_tokens:2000 },
+      },
+    },
+  }));
+  const { sandboxId } = (await call(args).expect(200)).body.result;
+  const { run } = (await call({ sandboxId }, manager, 'proposals_sandbox_result').expect(200)).body.result;
+  expect(run).toMatchObject({ inputTokens:5000, outputTokens:100, status:'failed', report:null });
+  expect(run.costCents).toBeCloseTo((1000*8 + 1000*0.4 + 1000*10 + 2000*20 + 100*40) / 10000, 6);
+  const check = (await call(args).expect(200)).body.result;
+  expect(check.paidRunStarted).toBe(false);
+  expect(provider).toHaveBeenCalledTimes(1);
+});

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { oneOffPrompt, responseUsage, type TokenUsage } from './response-meter';
 import { hardwareFor } from '@shared/network-hardware';
 import type { Db } from '../db';
 import { sha256 } from '../lib/crypto';
@@ -17,7 +18,7 @@ type Options = {
   signal: AbortSignal;
   fetch: typeof fetch;
   plan?: Awaited<ReturnType<typeof prepareResearch>>;
-  onUsage?: (delta: Usage & { cachedTokens: number }) => Promise<void>;
+  onUsage?: (delta: TokenUsage & { searches: number }) => Promise<void>;
 };
 type Usage = { inputTokens: number; outputTokens: number; searches: number };
 
@@ -47,12 +48,7 @@ const webSchema = z.strictObject({
 });
 // Inspect the fields for each item according to its type. Reasoning items and
 // progress messages can carry null metadata or text unrelated to the final JSON.
-const metering = z.object({
-  usage: z.object({
-    input_tokens: z.int().nonnegative(), output_tokens: z.int().nonnegative(),
-    input_tokens_details: z.object({cached_tokens: z.int().nonnegative().nullish()}).nullish(),
-  }),
-});
+const metering = z.object({ usage: responseUsage });
 const envelope = z.object({
   status: z.string(),
   output: z.array(z.object({ type: z.string() }).passthrough()),
@@ -120,7 +116,7 @@ function topic(line: EngineeringLine, checks: Set<string>) {
 function encodeRequest<T>(web: boolean, input: object, format: z.ZodType<T>, instructions?: string) {
   const { $schema: _, ...schema } = z.toJSONSchema(format);
   const body = {
-    model: MODEL, store: false, reasoning: { effort: 'high' }, max_output_tokens: web ? 6000 : 4000,
+    model: MODEL, ...oneOffPrompt, reasoning: { effort: 'high' }, max_output_tokens: web ? 6000 : 4000,
     instructions: instructions ?? (web ? publicInstructions : privateInstructions),
     input: JSON.stringify(input),
     ...(web ? { tools: [{ type: 'web_search', search_context_size: 'low' }], tool_choice: 'required',
@@ -145,12 +141,11 @@ async function request<T>(opts: Options, usage: Usage, web: boolean, input: obje
   const raw: unknown = await res.json().catch(() => null);
   const counts = metering.safeParse(raw);
   if (!counts.success) invalid('Response metadata was missing or malformed.');
-  const {input_tokens: inputTokens, output_tokens: outputTokens, input_tokens_details} = counts.data.usage;
+  const { inputTokens, outputTokens } = counts.data.usage;
   const outputs = z.object({output: z.array(z.unknown())}).safeParse(raw);
   const searches = outputs.success ? outputs.data.output.filter(o =>
     o && typeof o === 'object' && 'type' in o && o.type === 'web_search_call').length : 0;
-  const cachedTokens = input_tokens_details?.cached_tokens ?? 0;
-  await opts.onUsage?.({inputTokens, outputTokens, searches, cachedTokens: cachedTokens <= inputTokens ? cachedTokens : 0});
+  await opts.onUsage?.({ ...counts.data.usage, searches });
   usage.inputTokens += inputTokens;
   usage.outputTokens += outputTokens;
   usage.searches += searches;
