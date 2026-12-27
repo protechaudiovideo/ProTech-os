@@ -23,7 +23,7 @@ const input = {
   runId: z.string().uuid().transform(v => v.toLowerCase()),
   consultationId: z.string().uuid().optional(),
   transcript: z.string().trim().min(30).max(150000).optional(),
-  recorderSummary: z.string().trim().min(1).max(60000).optional(),
+  recorderSummary: z.string().trim().min(1).max(100000).optional(),
   confirmPaid: z.literal(true).optional(),
 };
 type Input = z.infer<z.ZodObject<typeof input>>;
@@ -53,19 +53,24 @@ async function verifiedSource(db: Db, args: Input, userId: string) {
 
 // Restrict the comparison to the production estimator's own request shape.
 // No custom instructions, supplied evidence lists or model endpoints.
-function requestBody(prompt: string, format: boolean) {
+function requestBody(prompt: string, format: 'structured' | 'json' | 'text') {
   const { input, text, instructions } = JSON.parse(prompt);
   const schema = text.format.schema;
+  // Some model hosts reject numeric bounds and large repeated sections
+  // when compiling a constrained decoder. Still validate the full schema
+  // locally and supply every limit as an instruction in all three modes.
+  const compact = JSON.parse(JSON.stringify(schema, (k,v) =>
+    ['minimum','maximum','minLength','maxLength','minItems','maxItems'].includes(k) ? undefined : v));
   const body = JSON.stringify({
-    model, store: false, max_tokens: 12000, reasoning: { effort: 'medium' },
+    model, store: false, max_tokens: 12000, ...(format !== 'text' && {reasoning: { effort: 'medium' }}),
     provider: { data_collection: 'deny', zdr: true, allow_fallbacks: false,
       max_price: { prompt: 0.3, completion: 1.8, request: 0 } },
     messages: [
-      { role: 'system', content: instructions + (format ? '' : '\nReturn only JSON matching this schema: ' + JSON.stringify(schema)) },
+      { role: 'system', content: instructions + '\nReturn only one JSON object matching this schema. Fill every required key. Use empty arrays for absent lists, never invent citations. Use a short anchor copied exactly from the transcript. No Markdown.\n' + JSON.stringify(schema) },
       { role: 'user', content: input },
     ],
-    response_format: format ? { type: 'json_schema', json_schema: { name: 'protech_estimate', strict: true, schema } }
-      : { type: 'json_object' },
+    response_format: format === 'structured' ? { type: 'json_schema', json_schema: { name: 'protech_estimate', strict: true, schema: compact } }
+      : format === 'json' ? { type: 'json_object' } : undefined,
   });
   if (Buffer.byteLength(body) > 325000) throw new Error('size');
   return body;
@@ -79,7 +84,7 @@ async function compare(db: Db, claim: { key: string; id: string }, source: { tra
     if (receipts.length >= 3) throw new Error('pass limit');
     const meter: Receipt = { costMicros: null, inputTokens: 0, outputTokens: 0, status: 'unconfirmed' };
     receipts.push(meter);
-    for (const format of [true, false]) {
+    for (const format of ['structured', 'json', 'text'] as const) {
       const response = await fetch(api + '/chat/completions', {
         method: 'POST', cache: 'no-store', redirect: 'error', signal: timeout,
         headers: { Authorization: 'Bearer ' + claim.key, 'Content-Type': 'application/json', 'X-OpenRouter-Title': 'ProTech OS' },
@@ -87,7 +92,7 @@ async function compare(db: Db, claim: { key: string; id: string }, source: { tra
       });
       const r = await response.json();
       // A rejected schema can be retried in JSON mode only before generation.
-      if (format && response.status === 400 && !r?.id && !r?.usage && /schema|structured output/i.test(r?.error?.message ?? '')) continue;
+      if (format !== 'text' && response.status === 400 && !r?.id && !r?.usage) continue;
       if (!response.ok) {
         meter.status = 'HTTP ' + response.status;
         if ([400,401,402,403,404,429].includes(response.status) && !r?.id && !r?.usage) meter.costMicros = 0;
@@ -103,8 +108,9 @@ async function compare(db: Db, claim: { key: string; id: string }, source: { tra
         throw new Error('incomplete');
       }
       meter.status = 'invalid JSON';
-      const reading = JSON.parse(z.string().max(120000).parse(choice.message.content));
-      meter.status = format ? 'structured' : 'JSON';
+      const json = z.string().max(120000).parse(choice.message.content).trim();
+      const reading = JSON.parse(json.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));
+      meter.status = format;
       return reading;
     }
     throw new Error('format');
@@ -137,12 +143,21 @@ registerTool({
   description: 'Admin with Proposals manage. Replay a completed blind estimate on Gemini 3.1 Flash-Lite with zero data retention. Supply its runId plus the same saved consultationId or the exact prior transcript and recorderSummary. Free by default. Only with express approval for paid processing of those records by OpenRouter set confirmPaid. Read a started result with runId only. One comparison per baseline. Returns private item counts, usage and costs. No CRM, quotes or sends.',
   input,
   async handler(args, { db, principal }) {
-    const key = 'estimate-test:blind:' + args.runId;
+    let key = 'estimate-test:blind:' + args.runId;
     const read = async () => (await db.execute(sql`select id, model,
       case when status='running' and started_at<now()-interval '5 minutes' then 'failed' else status end as status,
       cost_micros::int as "costMicros", error, result->'receipts' as receipts, result->'report' as report
       from core.openrouter_runs where environment=${environment()} and task='tests' and request_key=${key}`)).rows[0];
-    const previous = await read();
+    let previous = await read();
+    // Earlier deployments could reject the schema before inference. Keep
+    // the original receipt. Never retry a billed, timed-out or unknown run.
+    if (previous?.status === 'failed' && previous.costMicros === 0 &&
+        Array.isArray(previous.receipts) && previous.receipts.length === 1 &&
+        previous.receipts[0]?.status === 'HTTP 400' && previous.receipts[0]?.inputTokens === 0 &&
+        previous.receipts[0]?.outputTokens === 0) {
+      key += ':format2';
+      previous = await read();
+    }
     if (previous) return { ...previous, paidRunStarted: false };
     const source = await verifiedSource(db, args, principal.userId);
     if (!args.confirmPaid) {

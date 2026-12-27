@@ -12,7 +12,7 @@ import { os } from '../../server/proposals/os/context';
 
 const path = '/api/agent/tools/proposals_openrouter_compare';
 const transcript = 'This is an existing home. Install two indoor access points in the Loft.';
-const recorderSummary = 'The loft ceiling is accessible.';
+const recorderSummary = 'The loft ceiling is accessible.' + ' '.repeat(62000) + 'End.';
 const hash = (s: string) => createHash('sha256').update(s).digest('hex');
 const digest = hash('plaud-preview-v1:' + JSON.stringify([transcript,recorderSummary]));
 const reading = {
@@ -98,4 +98,17 @@ it('reserves missing costs without reissuing a failed paid request', async () =>
   }
   expect(provider).toHaveBeenCalledTimes(1);
   expect((await routerStatus(db)).reservedMicros).toBe(375000);
+});
+it('recovers a provider format rejection before generation only and keeps every receipt', async () => {
+  const args = await baseline();
+  const paid = {...args, confirmPaid:true};
+  const reject = async () => Response.json({error:{message:'Provider returned error'}}, {status:400});
+  provider.mockImplementationOnce(reject).mockImplementationOnce(reject).mockImplementationOnce(reject);
+  expect((await admin.post(path).send(paid).expect(200)).body.result).toMatchObject({status:'failed',costMicros:0});
+  provider.mockImplementationOnce(reject);
+  const done = (await admin.post(path).send(paid).expect(200)).body.result;
+  expect(done).toMatchObject({status:'completed',paidRunStarted:true});
+  expect(done.receipts[0].status).toBe('json');
+  expect((await admin.post(path).send(paid).expect(200)).body.result.id).toBe(done.id);
+  expect((await routerStatus(db)).history).toHaveLength(2);
 });
