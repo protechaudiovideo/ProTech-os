@@ -299,7 +299,7 @@ describe('PUR-141..145 Remy: ready, claim, label, failed, update', () => {
     expect(await db.select().from(notifications).where(and(eq(notifications.userId, jules.id), eq(notifications.kind, 'return_label_ready')))).toHaveLength(0);
     // The tracking number is a ProTrack *return* package: on the Returns tab, not in the receiving feed.
     const [pkg] = await db.select().from(PT.packages).where(eq(PT.packages.trackingNumber, '1Z999AA10123456784'));
-    expect(pkg).toMatchObject({ isReturn: true, name: 'Araknis 310 Switch', deliveryLocation: 'Snap One Partner Store', poNumber: 'RMA-55123' });
+    expect(pkg).toMatchObject({ isReturn: true, name: 'Araknis 310 Switch', description: null, deliveryLocation: 'Snap One Partner Store', poNumber: 'RMA-55123' });
     expect(view.packageId).toBe(pkg!.id);
     const tab = (await asBen.get('/api/protrack/packages/returns')).body;
     expect(tab.packages[0]).toMatchObject({ id: pkg!.id, purchaseReturn: { id: r.id, rmaNumber: 'RMA-55123', status: 'label_ready', vendor: 'Snap One Partner Store' } });

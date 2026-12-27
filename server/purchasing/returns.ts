@@ -497,7 +497,6 @@ export async function ensureReturnPackage(db: Db, r: PurchaseReturn, actorUserId
     [pkg] = await db.insert(packages).values({
       userId: owner, trackingNumber: r.trackingNumber, carrier, isReturn: true,
       name: withItemQuantity(r.itemName, r.quantity),
-      description: `Return to ${r.vendor ?? 'the vendor'}${r.rmaNumber ? ` · RMA ${r.rmaNumber}` : ''}`,
       status: 'pending', poNumber: r.rmaNumber ?? r.poName, deliveryLocation: r.vendor, fromEmail: false,
     }).onConflictDoNothing().returning();
     if (!pkg) [pkg] = await db.select().from(packages).where(eq(packages.trackingNumber, r.trackingNumber)).limit(1);

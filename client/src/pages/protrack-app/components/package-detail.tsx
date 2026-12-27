@@ -54,7 +54,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
-  MapPin,
+  ChevronDown,
   ArrowLeft,
   Trash2,
   ExternalLink,
@@ -64,7 +64,6 @@ import {
   X,
   CalendarIcon,
   RotateCcw,
-  Undo2,
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Calendar } from "@/components/ui/calendar";
@@ -162,14 +161,18 @@ function DetailEditor({ field, label, value, onChange, onSave, onCancel, pending
   );
 }
 
-function TimelineEvent({ event }: { event: TrackingEvent }) {
+function TimelineEvent({ event, expanded }: { event: TrackingEvent; expanded: boolean }) {
   return (
-    <li className="min-w-0 [overflow-wrap:anywhere]">
-      <p>{packageLocationText(event.description)}</p>
-      <p className="text-xs text-muted-foreground">
-        {formatEventTimestamp(event.timestamp)}
-        {event.location && <> · {packageLocationText(event.location)}</>}
-      </p>
+    <li className="group relative min-w-0 pl-4 pb-2 last:pb-1">
+      <span aria-hidden className="absolute inset-y-0 left-1 top-2 border-l border-line group-last:hidden" />
+      <span aria-hidden className="absolute left-0 top-1.5 size-2 rounded-full bg-ink-muted group-first:bg-primary" />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="min-w-0">{packageLocationText(event.description)}</span>
+        <span className="text-small tabular-nums text-ink-muted">{formatEventTimestamp(event.timestamp)}</span>
+      </div>
+      {expanded && event.location && (
+        <p className="text-xs text-ink-muted">{packageLocationText(event.location)}</p>
+      )}
     </li>
   );
 }
@@ -207,6 +210,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
   const customStorage = stored && !['locker', 'on_site', 'van', "Ben's House"].includes(stored) ? stored : '';
   const [selectedLocation, setSelectedLocation] = useState('locker');
   const [customLocation, setCustomLocation] = useState('');
+  const [confirmReturn, setConfirmReturn] = useState(false);
   const [showAllEvents, setShowAllEvents] = useState(false);
 
   useEffect(() => {
@@ -390,7 +394,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     onSuccess: (_, newNotes) => {
       refreshPackageLists();
       setIsEditingNotes(false);
-      setSavedNotes(newNotes || null);
+      setSavedNotes(newNotes);
     },
     onError: (error: Error) => {
       if (isUnauthorizedError(error)) {
@@ -421,7 +425,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     setEditedNotes(pkg.description || '');
   };
 
-  const { data: events = [], isLoading: eventsLoading } = useQuery<TrackingEvent[]>({
+  const { data: events = [], isLoading: eventsLoading, isError: eventsError, refetch: retryEvents } = useQuery<TrackingEvent[]>({
     queryKey: ["/api/packages", pkg.id, "events"],
     enabled: !!pkg.id,
   });
@@ -449,6 +453,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
     },
     onSuccess: (_d, isReturn) => {
       refreshPackageLists();
+      void queryClient.invalidateQueries({ queryKey: ["/api/admin/audit-logs"] });
       toast({ title: isReturn ? "Moved to Returns" : "Back in Packages" });
       onClose();
     },
@@ -631,11 +636,6 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 )}
               </div>
             </div>
-            {pkg.currentLocation && pkg.carrier !== "amazon" && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                <MapPin className="size-3 shrink-0" /> {packageLocationText(pkg.currentLocation)}
-              </p>
-            )}
           </div>
 
           <div className="divide-y divide-border">
@@ -761,15 +761,21 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               onPackageNameChange={setSavedName}
             />
             {isEditingNotes ? (
-              <div className="space-y-2 py-2">
+              <div className="space-y-2 py-2" data-package-field=""
+                onKeyDown={event => {
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    if (!updateNotesMutation.isPending) handleCancelNotesEdit();
+                  }
+                }}>
                 <h3 className="text-muted-foreground">Notes</h3>
                 <div className="space-y-2">
                   <Textarea
                     value={editedNotes}
                     onChange={(e) => setEditedNotes(e.target.value)}
-                    aria-label="Notes" placeholder="Add notes…"
-                    className="min-h-[80px] text-sm"
+                    aria-label="Notes" placeholder="Pickup, storage or delivery instructions…"
                     autoFocus
+                    onFocus={event => event.currentTarget.closest("[data-package-field]")?.scrollIntoView({ block: "nearest" })}
                     data-testid="input-notes"
                   />
                   <div className="flex gap-2 justify-end">
@@ -795,7 +801,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
             ) : (
               <Button surface="row"
                 type="button"
-                className="min-h-11 justify-between gap-3 py-1.5"
+                className="items-start justify-between gap-3"
                 onClick={() => {
                   setEditedNotes(notes);
                   setIsEditingNotes(true);
@@ -803,10 +809,10 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 aria-label={notes ? `Edit notes, ${notes}` : "Edit notes"}
                 data-testid="button-edit-notes"
               >
-                <span className="text-muted-foreground">Notes</span>
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <span className="line-clamp-2 whitespace-pre-line" data-testid="text-notes">{notes || "Add notes"}</span>
-                  <EditIcon className="text-muted-foreground" />
+                <span className="shrink-0 self-start whitespace-nowrap py-3 text-ink-muted">Notes</span>
+                <span className="flex min-w-0 items-baseline gap-2 py-3">
+                  <span className="min-w-0 whitespace-pre-wrap text-left [overflow-wrap:anywhere]" data-testid="text-notes">{notes || "Add notes"}</span>
+                  <EditIcon className="shrink-0 text-ink-muted" />
                 </span>
               </Button>
             )}
@@ -836,39 +842,36 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 <h3 className="text-muted-foreground">Tracking history</h3>
                 {eventsLoading ? (
                   <span className="text-xs text-muted-foreground">Loading…</span>
+                ) : eventsError ? (
+                  <Button type="button" variant="outline" size="sm" onClick={() => void retryEvents()}>Retry history</Button>
                 ) : !newestEvents.length ? (
                   <span className="text-xs text-muted-foreground">No events yet</span>
                 ) : newestEvents.length > 1 && (
                   <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    inset="tight" className="text-primary"
                     onClick={() => setShowAllEvents(current => !current)}
                     aria-expanded={showAllEvents}
                     data-testid="button-toggle-tracking-history"
                   >
                     {showAllEvents ? "Show less" : `Show all (${newestEvents.length})`}
+                    <ChevronDown aria-hidden className={showAllEvents ? "rotate-180" : undefined} />
                   </Button>
                 )}
               </div>
               {!!visibleEvents.length && (
-                <ol className="space-y-2 pb-1">
-                  {visibleEvents.map(event => <TimelineEvent key={event.id} event={event} />)}
+                <ol className="pt-2" aria-label="Tracking updates">
+                  {visibleEvents.map(event => <TimelineEvent key={event.id} event={event} expanded={showAllEvents} />)}
                 </ol>
               )}
             </div>
           </div>
-          <Button type="button" variant="ghost" size="sm" disabled={returnMutation.isPending}
-            onClick={() => returnMutation.mutate(!pkg.isReturn)} data-testid="button-toggle-return"
-            tone="muted" inset="tight" className="mt-1 gap-1.5">
-            <Undo2 /> {pkg.isReturn ? "Move back to Packages" : "This is a return"}
-          </Button>
         </section>
 
       </div>
       {!isPhotoDialogOpen && (
-        <div className="protrack-portal flex shrink-0 items-center justify-between gap-3 border-t border-border pt-3" data-testid="detail-footer">
+        <div className="protrack-portal @container flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-3" data-testid="detail-footer">
           <div className="bg-surface border border-line flex items-center gap-1 rounded-full p-1">
             {mobile && (
               <Button type="button" variant="secondary" size="icon" onClick={onClose} aria-label="Back to packages"
@@ -877,13 +880,13 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </Button>
             )}
             {canceled || processed ? (
-              <Button type="button" variant="secondary" className="px-4" disabled={busy}
+              <Button type="button" variant="secondary" disabled={busy}
                 onClick={() => updateStatusMutation.mutate({ status: canceled ? "pending" : "delivered" })}
                 data-testid={canceled ? "button-uncancel-package" : mobile ? "button-detail-mark-active" : "button-desktop-unarchive"}>
                 <RotateCcw /> {canceled ? "Restore" : "Active"}
               </Button>
             ) : (
-              <Button type="button" variant="outline" className="border-transparent bg-ok-soft px-4 text-ok hover:text-ok"
+              <Button type="button" variant="outline" className="border-transparent bg-ok-soft text-ok hover:text-ok"
                 disabled={busy} data-testid={mobile ? "button-detail-process" : "button-desktop-process"}
                 onClick={() => {
                   setSelectedLocation("locker");
@@ -894,16 +897,42 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </Button>
             )}
           </div>
+          <Button type="button" variant="outline" size="sm" inset="compact" disabled={busy} aria-haspopup="dialog"
+            className="order-last mx-auto @3xs:order-none"
+            aria-label={pkg.isReturn ? "Move back to Packages" : "Return this item"}
+            onClick={() => setConfirmReturn(true)} data-testid="button-toggle-return">
+            <span>{pkg.isReturn ? "Move back" : <>Return<span className="hidden @xs:inline"> this item</span></>}</span>
+          </Button>
           <Button type="button" variant="ghost" size="row" aria-label={`Package actions for ${actionTarget}`} title="Archive, order canceled or delete"
             data-testid={mobile ? "button-detail-delete" : "button-desktop-delete"} disabled={busy} aria-haspopup="dialog"
             onClick={() => setActionsOpen(true)}
-            iconOnly="always" tone="destructive" className="bg-surface border border-line shadow-md hover:bg-destructive/10">
+            iconOnly="always" tone="destructive" className="bg-surface border border-line hover:bg-destructive/10">
             <Trash2 className="size-[18px]" />
           </Button>
         </div>
       )}
       {actionsOpen && <PackageActionsDialog packages={[pkg]} onDismiss={() => setActionsOpen(false)}
         onComplete={() => { setActionsOpen(false); onClose(); }} />}
+
+      <AlertDialog open={confirmReturn} onOpenChange={setConfirmReturn}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{pkg.isReturn ? "Move back to Packages?" : "Return this item?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pkg.isReturn
+                ? `Move ${displayName} out of Returns and back to Packages.`
+                : `Move ${displayName} to Returns for tracking. This won’t start a return with the vendor.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => returnMutation.mutate(!pkg.isReturn)}
+              data-testid="button-confirm-return">
+              {pkg.isReturn ? "Move back" : "Move to Returns"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Location Selection Dialog */}
       <TextActionDialog

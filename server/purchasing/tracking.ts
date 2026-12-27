@@ -147,7 +147,7 @@ export async function ensurePackage(db: Db, order: PurchaseOrder, shipment: Purc
     if (!owner) return null;
     [pkg] = await db.insert(packages).values({
       userId: owner, trackingNumber: shipment.trackingNumber, carrier: (['ups', 'fedex', 'usps', 'amazon'].includes(shipment.carrier) ? shipment.carrier : 'other') as Carrier,
-      name, description: `${order.vendor} order${order.vendorOrderNumber ? ` ${order.vendorOrderNumber}` : ''}`,
+      name,
       status: PACKAGE_STATUS[(shipment.status as ShipmentStatus) ?? 'pre_transit'] ?? 'pending', poNumber: order.poName, deliveryLocation, fromEmail: false,
     }).onConflictDoNothing().returning();
     if (!pkg) [pkg] = await db.select().from(packages).where(eq(packages.trackingNumber, shipment.trackingNumber)).limit(1);

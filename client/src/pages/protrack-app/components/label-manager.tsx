@@ -354,7 +354,8 @@ export function PackageLabelSelector({ packageId, packageLabels, packageCarrier,
       <div className="flex min-h-11 items-center justify-between gap-3 py-1">
         <h3 className="shrink-0 text-muted-foreground">Label</h3>
         {label ? (
-          <LabelBadge label={label} size="sm" onRemove={() => removeLabelMutation.mutate(label.id)} />
+          // Leave room for the remove button's expanded hit area inside the sheet.
+          <LabelBadge label={label} size="sm" className="mr-1" onRemove={() => removeLabelMutation.mutate(label.id)} />
         ) : (
           <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
             <PopoverTrigger asChild>

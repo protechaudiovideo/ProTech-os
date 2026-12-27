@@ -30,9 +30,33 @@ import {
   type AuditLogFilters,
   type AppSettings,
 } from "@shared/schema/protrack";
+import { activityFilter, atHandoff } from './activity';
 import { isReturnName } from './review-evidence';
 import { db } from "./db";
-import { eq, ne, desc, asc, and, inArray, gte, lte, ilike, or, sql, type SQL } from "drizzle-orm";
+import { getTableColumns, eq, ne, desc, asc, and, inArray, gte, lte, ilike, or, sql, type SQL } from "drizzle-orm";
+
+// Show technician instructions, not the templates Purchasing used to put in Notes.
+// Require a linked source and an exact match. Keep the original data and any edits,
+// including a technician's instruction appended to an old order reference.
+const packageColumns = {
+  ...getTableColumns(packages),
+  description: sql<string | null>`case
+    when packages.description is null then null
+    when packages.description like '% order%' and exists (
+      select 1 from purchasing.shipments s join purchasing.orders o on o.id = s.order_id
+      where s.package_id = packages.id and packages.description =
+        o.vendor || ' order' || coalesce(' ' || nullif(o.vendor_order_number, ''), '')
+    ) then null
+    when packages.description like 'Return to %' and exists (
+      select 1 from purchasing.returns r where r.package_id = packages.id and packages.description =
+        'Return to ' || coalesce(r.vendor, 'the vendor') || coalesce(' · RMA ' || nullif(r.rma_number, ''), '')
+    ) then null
+    when packages.description like '% shipment' and exists (
+      select 1 from purchasing.native_returns n where n.package_id = packages.id
+        and packages.description = (n.details->>'purpose') || ' shipment'
+    ) then null
+    else packages.description end`,
+};
 
 // Keep the partial search on the processed screen and the assistant feed in sync.
 export function packageSearch(search: string) {
@@ -143,12 +167,12 @@ export class DatabaseStorage {
 
   // Package operations (shared across all users)
   async getPackages(opts: { includeReturns?: boolean } = {}): Promise<Package[]> {
-    return db.select().from(packages).where(opts.includeReturns ? undefined : notReturn).orderBy(desc(packages.createdAt), asc(packages.id));
+    return db.select(packageColumns).from(packages).where(opts.includeReturns ? undefined : notReturn).orderBy(desc(packages.createdAt), asc(packages.id));
   }
 
   async getActivePackages(): Promise<Package[]> {
     return db
-      .select()
+      .select(packageColumns)
       .from(packages)
       .where(and(ne(packages.status, 'processed'), notReturn))
       .orderBy(desc(packages.createdAt), asc(packages.id));
@@ -158,14 +182,14 @@ export class DatabaseStorage {
    * Changing the flag does not change carrier state or trigger the delivery listener. */
   async setPackageReturn(id: string, isReturn: boolean, actor: string, source: { kind: 'mcp' } | { kind: 'app'; ipAddress?: string }): Promise<Package | undefined> {
     return db.transaction(async tx => {
-      const [pkg] = await tx.select().from(packages).where(eq(packages.id, id)).for('update');
+      const [pkg] = await tx.select(packageColumns).from(packages).where(eq(packages.id, id)).for('update');
       if (!pkg || pkg.isReturn === isReturn) return pkg;
       const [updated] = await tx.update(packages).set({ isReturn, lastUpdated: new Date() })
-        .where(eq(packages.id, id)).returning();
+        .where(eq(packages.id, id)).returning(packageColumns);
       const action = isReturn ? 'Marked as a return' : 'No longer a return';
       await tx.insert(auditLogs).values({
         userId: actor, action: 'update', entityType: 'package', entityId: id,
-        details: source.kind === 'app' ? `${action}: ${pkg.trackingNumber}` : `MCP: ${action}`,
+        details: atHandoff(pkg, source.kind === 'app' ? `${action}: ${pkg.trackingNumber}` : `MCP: ${action}`),
         ipAddress: source.kind === 'app' ? source.ipAddress : undefined,
       });
       return updated;
@@ -174,7 +198,7 @@ export class DatabaseStorage {
 
   /** ProTrack's Returns tab: every return package, newest first. */
   async getReturnPackages(): Promise<Package[]> {
-    return db.select().from(packages).where(eq(packages.isReturn, true)).orderBy(desc(packages.createdAt), asc(packages.id));
+    return db.select(packageColumns).from(packages).where(eq(packages.isReturn, true)).orderBy(desc(packages.createdAt), asc(packages.id));
   }
 
   async getProcessedPackagesPage(filters: ProcessedPackageFilters): Promise<{ packages: Package[]; total: number }> {
@@ -199,7 +223,7 @@ export class DatabaseStorage {
     const whereClause = and(...conditions);
     const [page, countRows] = await Promise.all([
       db
-        .select()
+        .select(packageColumns)
         .from(packages)
         .where(whereClause)
         .orderBy(desc(packages.lastUpdated), desc(packages.createdAt), asc(packages.id))
@@ -237,7 +261,7 @@ export class DatabaseStorage {
   }
 
   async getPackage(id: string): Promise<Package | undefined> {
-    const [pkg] = await db.select().from(packages).where(eq(packages.id, id));
+    const [pkg] = await db.select(packageColumns).from(packages).where(eq(packages.id, id));
     return pkg;
   }
 
@@ -247,7 +271,7 @@ export class DatabaseStorage {
       .insert(packages)
       .values({ ...pkg, isReturn: pkg.isReturn ?? isReturnName(pkg.name) })
       .onConflictDoNothing()
-      .returning();
+      .returning(packageColumns);
 
     if (!created) {
       // Permanently removed shipments intentionally have no existing row.
@@ -267,7 +291,7 @@ export class DatabaseStorage {
         eq(packages.carrier, expected.carrier),
         sql`${packages.isArchived} is not distinct from ${expected.isArchived}`,
       ) : undefined))
-      .returning();
+      .returning(packageColumns);
     if (updated?.isReturn && updates.status === 'delivered') {
       for (const fn of returnDeliveredListeners) {
         try {
@@ -286,7 +310,7 @@ export class DatabaseStorage {
       .update(packages)
       .set({ photos: sql`array_append(coalesce(${packages.photos}, '{}'::text[]), ${photoUrl})`, lastUpdated: new Date() })
       .where(eq(packages.id, id))
-      .returning();
+      .returning(packageColumns);
     return updated;
   }
 
@@ -296,7 +320,7 @@ export class DatabaseStorage {
       .update(packages)
       .set({ photos: sql`array_remove(coalesce(${packages.photos}, '{}'::text[]), ${photoUrl})`, lastUpdated: new Date() })
       .where(eq(packages.id, id))
-      .returning();
+      .returning(packageColumns);
     return updated;
   }
 
@@ -316,7 +340,7 @@ export class DatabaseStorage {
 
   async getPackageByTrackingNumber(trackingNumber: string): Promise<Package | undefined> {
     const [pkg] = await db
-      .select()
+      .select(packageColumns)
       .from(packages)
       .where(eq(packages.trackingNumber, trackingNumber))
       .orderBy(asc(packages.createdAt), asc(packages.id))
@@ -466,11 +490,12 @@ export class DatabaseStorage {
   }
 
   // Audit log operations
-  async getAuditLogs(filters: AuditLogFilters = {}): Promise<AuditLog[]> {
+  async getAuditLogs(filters: AuditLogFilters = {}) {
     const { actions, userId, startDate, endDate, search, limit = 200 } = filters;
     const conditions: SQL[] = [];
 
-    if (actions && actions.length > 0) conditions.push(inArray(auditLogs.action, actions));
+    const actionFilter = actions?.length ? activityFilter(actions) : undefined;
+    if (actionFilter) conditions.push(actionFilter);
     if (userId) conditions.push(eq(auditLogs.userId, userId));
     if (startDate) conditions.push(gte(auditLogs.createdAt, startDate));
     if (endDate) conditions.push(lte(auditLogs.createdAt, endDate));
@@ -478,6 +503,10 @@ export class DatabaseStorage {
       const term = `%${search.trim()}%`;
       const searchCondition = or(
         ilike(auditLogs.details, term),
+        ilike(auditLogs.action, term),
+        ilike(packages.name, term),
+        ilike(packages.trackingNumber, term),
+        ilike(sql`concat_ws(' ', ${users.firstName}, ${users.lastName})`, term),
         ilike(auditLogs.entityType, term),
         ilike(auditLogs.entityId, term),
       );
@@ -485,8 +514,10 @@ export class DatabaseStorage {
     }
 
     return db
-      .select()
+      .select({ log: auditLogs, packageName: packages.name, trackingNumber: packages.trackingNumber, firstName: users.firstName, lastName: users.lastName, userEmail: users.email })
       .from(auditLogs)
+      .leftJoin(packages, and(eq(auditLogs.entityType, 'package'), eq(auditLogs.entityId, packages.id)))
+      .leftJoin(users, eq(auditLogs.userId, users.id))
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
       .limit(Math.min(limit, 1000));
