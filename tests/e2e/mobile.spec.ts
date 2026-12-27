@@ -1,7 +1,7 @@
 // Phone usability (docs/features/design-system.md UI-030..UI-039): the screens Ben uses on the go, at an
 // iPhone-sized 375 px width, with long D-Tools-style names. Each page must not scroll sideways, must not put
 // anything past the right edge (outside a strip that scrolls on purpose), must not zoom on input focus (inputs at
-// 16 px or more) and must not have a button or link under 32 px. Phone project only; the data it makes carries
+// 16 px or more when editing) and must not have a button or link with a tap target under 32 px. Phone project only; the data it makes carries
 // the run tag so reruns and the desktop project never collide.
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
@@ -22,6 +22,9 @@ async function measure(page: Page): Promise<PhoneReport> {
     const modal = document.querySelector('dialog:modal');
     const shown = (el: Element) => {
       if (modal && !modal.contains(el)) return false;
+      // Chrome keeps rectangles for collapsed <details> descendants even
+      // though they cannot be focused. Exercise their editors open in returns.
+      if (!el.checkVisibility()) return false;
       const r = el.getBoundingClientRect();
       const s = getComputedStyle(el);
       return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && !el.closest('[aria-hidden="true"], [inert]');
@@ -41,12 +44,41 @@ async function measure(page: Page): Promise<PhoneReport> {
     };
     const all = [...document.querySelectorAll('body *')].filter(shown);
     const offRight = all.filter((el) => el.getBoundingClientRect().right > W + 2 && !inScroller(el)).map(name);
-    const smallInputs = [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]), textarea, select')]
-      .filter(shown).filter((el) => parseFloat(getComputedStyle(el).fontSize) < 16).map(name);
     // Buttons and links; checkboxes, switches and radios are tapped through their row label instead.
     const taps = [...document.querySelectorAll('button, a[href], [role=button], [role=tab]')]
       .filter(shown).filter((el) => !['checkbox', 'switch', 'radio'].includes(el.getAttribute('role') ?? ''));
-    const smallTaps = taps.filter((el) => { const r = el.getBoundingClientRect(); return r.width < 31.5 || r.height < 31.5; }).map(name); // half a pixel for sub-pixel layout
+    const smallTaps = taps.filter((el) => {
+      let r = el.getBoundingClientRect();
+      if (r.width >= 31.5 && r.height >= 31.5) return false; // sub-pixel layout
+      // Compact controls can extend their hit area with ::before. Test actual
+      // center, edges and corners so a clipped or covered extension fails.
+      const offsets = [-15.75, 0, 15.75];
+      const misses = () => offsets.some(dx => offsets.some(dy => !el.contains(document.elementFromPoint(
+        r.left + r.width / 2 + dx, r.top + r.height / 2 + dy,
+      ))));
+      if (!misses()) return false;
+      // A long list can pass under the floating search bar. Bring this
+      // control into view and require all nine points to hit the same link.
+      el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+      r = el.getBoundingClientRect();
+      return misses();
+    }).map(name);
+    // The control type scale is 14px at rest. Check the editing size at focus,
+    // when a phone can zoom, then restore focus without scrolling the page.
+    const previous = document.activeElement;
+    const fields = [...document.querySelectorAll<HTMLElement>('input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=range]), textarea, select')]
+      .filter(shown);
+    const smallInputs = fields.filter(el => {
+      el.focus({ preventScroll: true });
+      const style = getComputedStyle(el);
+      if (window.visualViewport?.scale !== 1) return true;
+      // ChoiceField opens a custom list instead of the keyboard. Exercise
+      // those triggers below and retain 16px for all native editors.
+      if (el.matches('select[data-choice-field][role=combobox]')) return false;
+      return parseFloat(style.fontSize) < 16;
+    }).map(name);
+    if (previous === document.body && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    else if (previous instanceof HTMLElement) previous.focus({ preventScroll: true });
     return { sideScroll: document.documentElement.scrollWidth - W, offRight: [...new Set(offRight)].slice(0, 10), smallInputs, smallTaps: [...new Set(smallTaps)] };
   });
 }
@@ -69,8 +101,16 @@ async function check(page: Page, path: string, ready: () => Promise<void>) {
     const small = r.smallTaps.filter((t) => !SMALL_OK.some((ok) => ok.match.test(t)));
     expect.soft(r.sideScroll, `${path}: the page scrolls sideways`).toBeLessThanOrEqual(1);
     expect.soft(r.offRight, `${path}: past the right edge`).toEqual([]);
-    expect.soft(r.smallInputs, `${path}: inputs under 16px zoom the page on focus`).toEqual([]);
+    expect.soft(r.smallInputs, `${path}: phone focus zoom or undersized field text`).toEqual([]);
     expect.soft(small, `${path}: buttons or links under 32px`).toEqual([]);
+    for (const trigger of await page.locator('select[data-choice-field][role=combobox]:enabled:visible').all()) {
+      await trigger.tap();
+      const menu = page.locator('[data-choice-panel]');
+      await expect(menu.locator('[role=option]:focus')).toBeVisible();
+      expect(await page.evaluate(() => visualViewport?.scale), path).toBe(1);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+    }
   });
 }
 
@@ -151,19 +191,24 @@ test('the on-the-go screens fit a phone: no sideways scroll, nothing off the edg
   await check(page, '/sign/documents', title(page));
   await check(page, '/service', title(page));
   // Photos (docs/features/photos.md): the projects home, a project's page, All photos and a job's Photos tab.
-  await check(page, '/photos', title(page, 'Photos'));
+  await check(page, '/photos', title(page, 'Projects'));
   await check(page, `/photos/job-${job.id}`, async () => { await expect(page.getByTestId('photo-project-page')).toBeVisible(); });
-  await check(page, '/photos/all', title(page, 'Photos'));
+  await check(page, '/photos/all', title(page, 'All photos'));
   await check(page, `/projects/${job.id}?tab=photos`, async () => { await expect(page.getByTestId('tab-content-photos')).toBeVisible(); });
   // Parking tickets (docs/features/parking-tickets.md): the capture page and the list.
   await check(page, '/parking-tickets/new', title(page, 'Parking ticket'));
-  await check(page, '/parking-tickets', title(page, 'Parking Tickets'));
+  await check(page, '/parking-tickets', title(page, 'Tickets'));
   // Files (docs/features/files.md): the module and a job's folder.
   await check(page, '/files', title(page));
   await check(page, `/files/job/${job.id}`, title(page));
   // The design system (D-45): the tab bar's Apps page (D-51) and the /design showcase.
   await check(page, '/more', title(page, 'Apps'));
-  await check(page, '/design', title(page, 'Design System'));
+  await check(page, '/design', async () => {
+    await title(page, 'Design System')();
+    // The reply target only accepts taps once a draft exists.
+    await page.getByRole('textbox', { name: 'Your answer' }).fill('Preview');
+    await expect(page.getByRole('button', { name: 'Preview answer' })).toBeEnabled();
+  });
 
 });
 
@@ -181,7 +226,10 @@ test('drawer CRM search opens the matching client on a phone', async ({ page }) 
   await page.getByTestId('button-sidebar-toggle').click();
   await page.getByTestId('apps-panel').getByTestId('button-crm-search').click();
   const dialog = page.getByRole('dialog', { name: 'Search CRM' });
-  await dialog.getByTestId('input-crm-search').fill(tag);
+  const search = dialog.getByTestId('input-crm-search');
+  await search.fill(tag);
+  await expect(search).toBeFocused();
+  await expect(search).toHaveCSS('font-size', '16px');
   await expect(dialog.getByText(customerName, { exact: true })).toBeVisible();
   const r = await measure(page);
   expect.soft(r.sideScroll).toBeLessThanOrEqual(1);

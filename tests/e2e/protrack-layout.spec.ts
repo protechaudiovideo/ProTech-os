@@ -684,25 +684,35 @@ test('Package handoff keeps instructions readable and separates history from a c
   await expect(entries).toHaveCount(1);
   await expect(entries.first()).toContainText('Delivered');
   await expect(entries.first()).not.toContainText(pkg.currentLocation);
-  const checkFooter = async (width: number) => {
+  const checkFooter = async (width: number, enlarged = false) => {
     await page.setViewportSize({ width, height: 852 });
     await move.click({ trial: true });
     const layout = await page.getByTestId('detail-footer').evaluate(el => {
       const buttons = Array.from(el.querySelectorAll('button'), b => b.getBoundingClientRect()).filter(r => r.width);
       const centers = buttons.map(r => r.y + r.height / 2);
       const [process, transfer, trash] = buttons.slice(-3);
+      const divider = el.querySelector('[data-testid="button-toggle-return"] + span')!.getBoundingClientRect();
       return {
         wrap: Math.max(...centers) - Math.min(...centers),
         overflow: el.scrollWidth - el.clientWidth,
         separation: transfer.left - process.right,
+        minimumGap: parseFloat(getComputedStyle(el).columnGap),
         divider: trash.left - transfer.right,
+        line: divider.width,
+        leftGap: divider.left - transfer.right,
+        rightGap: trash.left - divider.right,
       };
     });
     expect(layout.wrap).toBeLessThan(2);
     expect(layout.overflow).toBeLessThanOrEqual(1);
-    expect(layout.separation).toBeGreaterThan(0);
+    expect(layout.separation).toBeGreaterThanOrEqual(layout.minimumGap);
     expect(layout.divider).toBeGreaterThanOrEqual(8);
-    expect(layout.divider).toBeLessThan(layout.separation);
+    expect(layout.line).toBeGreaterThan(0);
+    expect(layout.leftGap).toBeGreaterThanOrEqual(4);
+    expect(Math.abs(layout.rightGap - layout.leftGap)).toBeLessThanOrEqual(1);
+    // At enlarged text sizes, the flexible space between groups can be
+    // narrower than the two fixed gaps surrounding the divider.
+    if (!enlarged) expect(layout.divider).toBeLessThan(layout.separation);
   };
   for (const width of [1440, 820, 320, 375, 380, 393]) {
     await checkFooter(width);
@@ -715,7 +725,7 @@ test('Package handoff keeps instructions readable and separates history from a c
     expect(await history.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
   }
   const zoom = await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
-  for (const width of [320, 365, 393]) await checkFooter(width);
+  for (const width of [320, 365, 393]) await checkFooter(width, true);
   await zoom.evaluate(el => el.parentNode?.removeChild(el));
   await history.click();
   await expect(entries).toHaveCount(10);
@@ -751,7 +761,24 @@ test('Package handoff keeps instructions readable and separates history from a c
   await expect(move).toHaveText('Move back');
   await expect(move).toHaveAccessibleName('Move back to Packages');
   await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
-  for (const width of [320, 365, 393, 820, 1440]) await checkFooter(width);
+  for (const width of [320, 365, 393, 820, 1440]) await checkFooter(width, true);
+  // Check the adjacent edges with the longest wording on the smallest sheet.
+  await page.setViewportSize({ width: 320, height: 852 });
+  const footer = page.getByTestId('detail-footer');
+  for (const [button, panel, right] of [
+    [footer.getByRole('button', { name: 'Process' }), page.getByRole('alertdialog', { name: 'Select Storage Location' }), true],
+    [move, page.getByRole('alertdialog', { name: 'Move back to Packages?' }), false],
+    [move, page.getByRole('alertdialog', { name: 'Move back to Packages?' }), true],
+    [footer.getByRole('button', { name: /Package actions/ }), page.getByTestId('package-actions'), false],
+  ] as const) {
+    await button.click({ trial: true });
+    const { width, height } = (await button.boundingBox())!;
+    await button.click({ position: { x: right ? width - 2 : 2, y: height / 2 } });
+    await expect(panel).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    expect(writes).toHaveLength(2);
+  }
   await move.click();
   await expect(dialog).toContainText('Move back to Packages?');
   await page.keyboard.press('Escape');

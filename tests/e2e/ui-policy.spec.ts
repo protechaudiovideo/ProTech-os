@@ -2,11 +2,11 @@ import { expect, test } from '@playwright/test';
 import { login } from './login';
 
 test('buttons, menu choices and dialogs stay solid beside glass search', async ({ page, isMobile }) => {
-  await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
   await login(page, 'admin@e2e.test');
+  await page.evaluate(() => localStorage.setItem('protech-glass', 'on'));
   await page.goto('/design');
   const primary = page.getByTestId('design-button-primary');
-  await expect(primary).toBeVisible();
+  await expect(primary).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('bottom-tab-bar')).toHaveCount(0);
   if (!isMobile) await expect(page.locator('[data-glass-host] > #global-search-input')).toBeAttached();
   await expect(page.locator('[data-design-search] > [aria-label="Sample search"]')).toBeVisible();
@@ -148,12 +148,14 @@ test('the shared kit keeps clear actions, selectable controls and directory rows
 });
 
 test('shared search stays usable with the renderer enabled and with solid surfaces', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
   await login(page, 'admin@e2e.test');
+  await page.evaluate(() => localStorage.setItem('protech-glass', 'on'));
   await page.goto('/proposals/projects');
   const pill = page.locator('.pilot-dock [data-design-search="page"]');
   const input = pill.locator('input');
-  await expect(input).toBeVisible();
+  // Projects loads its workspace after the shell mounts. Software WebGL can
+  // keep that loading state visible beyond the normal five-second assertion.
+  await expect(input).toBeVisible({ timeout: 15_000 });
   await expect(pill).toHaveAttribute('data-glass-host', '');
   const canvas = pill.locator('canvas');
   await expect(canvas).toHaveAttribute('aria-hidden', 'true');

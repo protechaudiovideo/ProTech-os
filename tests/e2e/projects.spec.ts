@@ -318,11 +318,18 @@ test('PRJ-044/046/056: the desktop table edits inline without Edit mode; status 
     await expect.poll(async () => (await readItem(page, tv.id)).installed).toBe('Yes');
     await expect(visible(page, `button-toggle-installed-${tv.id}`)).toHaveAccessibleName('Installation status, Yes');
 
-    // PRJ-046: an admin-chosen colour wins; otherwise a built-in colour by keyword.
+    // A configured swatch overrides the shared status tone. The seeded Van
+    // option has no swatch, while the shipment keyword has an info tone.
+    const badge = visible(page, `button-status-${tv.id}`).locator('[data-slot="badge"]');
+    await pick(page, `button-status-${tv.id}`, `menu-status-${tv.id}-In Transit`);
+    await expect(badge).toHaveText('In Transit');
+    await expect(badge).toHaveAttribute('data-tone', 'info');
     await pick(page, `button-status-${tv.id}`, `menu-status-${tv.id}-${status}`);
     await expect(visible(page, `button-status-${tv.id}`).locator('.text-violet-700')).toHaveCount(1);
     await pick(page, `button-status-${tv.id}`, `menu-status-${tv.id}-Van`);
-    await expect(visible(page, `button-status-${tv.id}`).locator('.text-orange-700')).toHaveCount(1);
+    await expect(badge).toHaveText('Van');
+    await expect(badge).toHaveAttribute('data-tone', 'neutral');
+    await expect(badge).toHaveClass(/text-ink-muted/);
     await expect.poll(async () => (await readItem(page, tv.id)).inBinReady).toBe('Taken');
 
     // PRJ-056: Returned sets staging N/A and installed No, and fades the row.

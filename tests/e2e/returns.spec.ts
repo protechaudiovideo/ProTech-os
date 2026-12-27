@@ -6,6 +6,7 @@ import { expect, test, type Page } from '@playwright/test';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
+import { openSection } from './nav';
 
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -135,7 +136,8 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   await expect(page.getByTestId(`return-carrier-status-${pkg!.id}`)).toHaveText('Label created');
   await expect(page.getByTestId(`return-refund-status-${pkg!.id}`)).toHaveText('Sent back');
   await noSideScroll(page);
-  await page.getByTestId('tab-packages').click();
+  await openSection(page, 'tab-packages');
+  await expect(page.getByRole('searchbox', { name: 'Search packages' })).toBeVisible();
   await expect(page.getByText(tracking)).toHaveCount(0);
   const active = await (await page.request.get('/api/protrack/packages/active')).json();
   expect(active.map((p: { id: string }) => p.id)).not.toContain(pkg!.id);
@@ -145,7 +147,7 @@ test('type an item, request a return, GrokBot reports the label, and it prints; 
   await expect(page).toHaveURL(new RegExp(`/protrack/returns/${returnId}$`));
 });
 
-test('an item that is not in the list is requested by name and vendor', async ({ page }, info) => {
+test('an item that is not in the list is requested by name and vendor', async ({ page, isMobile }, info) => {
   const tag = `${info.project.name}-free-${Date.now().toString(36)}`;
   await login(page, 'pm@e2e.test');
   await page.goto('/purchasing/returns');
@@ -161,4 +163,15 @@ test('an item that is not in the list is requested by name and vendor', async ({
   await expect(page).toHaveURL(/\/protrack\/returns\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId('text-return-held')).toBeVisible();
   await noSideScroll(page);
+  if (isMobile) {
+    await page.locator('summary', { hasText: 'Edit details' }).tap();
+    for (const name of ['RMA number', 'Label location']) {
+      const field = page.getByRole('textbox', { name, exact: true });
+      await field.tap();
+      await expect(field).toBeFocused();
+      await expect(field).toHaveCSS('font-size', '16px');
+      expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+    }
+    await noSideScroll(page);
+  }
 });

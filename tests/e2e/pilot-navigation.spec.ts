@@ -28,7 +28,9 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
       await expect(more).toBeVisible();
       const trigger = (await more.boundingBox())!;
       expect(trigger.width, `${name} options button at ${width}px`).toBe(trigger.height);
-      expect(bar.x + bar.width - end.x - end.width).toBeLessThanOrEqual(25);
+      const trailing = bar.x + bar.width - end.x - end.width;
+      expect(trailing, `${name} options at ${width}px`).toBeGreaterThanOrEqual(0);
+      expect(trailing).toBeLessThanOrEqual(25);
       expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       if (isMobile) {
         expect(field.y).toBeGreaterThan(700);
@@ -40,7 +42,15 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
         expect(field.y).toBeLessThan(bar.y + bar.height);
         const heading = (await row.getByRole("heading").boundingBox())!;
         expect(field.x).toBeGreaterThan(heading.x + heading.width);
-        if (width === 1440) expect(field.x).toBeGreaterThan(width - 600);
+        // Search, optional filter, primary action and options form a single trailing group.
+        // Label widths vary by system font. Check each adjacent gap against the toolbar's own spacing.
+        const gaps = await row.evaluate(el => {
+          const controls = Array.from(el.querySelectorAll('.pilot-search, .pilot-filter, .pilot-action, .pilot-more'))
+            .map(item => item.getBoundingClientRect()).sort((a, b) => a.left - b.left);
+          return { expected: parseFloat(getComputedStyle(el).columnGap),
+            actual: controls.slice(1).map((box, i) => box.left - controls[i].right) };
+        });
+        for (const gap of gaps.actual) expect(Math.abs(gap - gaps.expected)).toBeLessThanOrEqual(1);
       }
     }
     if (isMobile) {
@@ -56,6 +66,22 @@ test('pilot pages have one section switcher and one right-aligned toolbar or mob
     await expect.poll(() => new URL(page.url()).pathname).toBe(target);
     await expect(row).toHaveCount(0);
   }
+});
+
+test('Opportunities keeps the stage and options reachable on a narrow screen with enlarged text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 600 });
+  await login(page, 'admin@e2e.test');
+  await page.goto('/proposals/opportunities?stage=on_hold');
+  await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+  const row = page.getByTestId('pilot-header');
+  const stage = row.getByRole('button', { name: 'Stage filter: On hold' });
+  await expect(stage).toBeInViewport({ ratio: 1 });
+  await expect(row.getByRole('button', { name: 'Opportunity options' })).toBeInViewport({ ratio: 1 });
+  expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await stage.click();
+  await expect(page.getByRole('menuitemradio', { name: /On hold/ })).toBeChecked();
+  await page.getByRole('menuitemradio', { name: /Active/ }).click();
+  await expect(row.getByRole('button', { name: 'Stage filter: Active' })).toBeVisible();
 });
 
 test('D-Tools sync stays in list options, away from search and primary actions', async ({ page, isMobile }) => {

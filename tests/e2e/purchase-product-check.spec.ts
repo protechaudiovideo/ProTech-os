@@ -82,7 +82,8 @@ test('a pending product check holds its own mount while the other model can be o
     if (isMobile) {
       expect((await staging.boundingBox())!.height).toBe(34);
       const prepareHeight = (await prepare.boundingBox())!.height;
-      expect(prepareHeight).toBeGreaterThanOrEqual(36);
+      // The shared touch target is 34px. A prominent action can use up to 40px.
+      expect(prepareHeight).toBeGreaterThanOrEqual(34);
       expect(prepareHeight).toBeLessThanOrEqual(40);
     }
     await page.emulateMedia({ colorScheme: 'dark' });

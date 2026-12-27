@@ -25,7 +25,7 @@ test('Business expenses stays available across pages of ten clients and respects
   await openQueue(page, 11, true);
   const expenses = page.getByRole('button', { name: 'Business expenses', exact: true });
   const rows = page.getByRole('button', { name: / Residence$/ });
-  const search = page.getByRole('textbox', { name: 'Search clients' });
+  const search = page.getByRole('searchbox', { name: 'Search clients' });
   const back = page.getByRole('button', { name: 'Go back' });
   await expect(back).toHaveCount(0);
   await expect(search).toHaveCount(1);

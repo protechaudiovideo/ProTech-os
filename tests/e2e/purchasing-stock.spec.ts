@@ -82,7 +82,7 @@ test('To order separates free inventory from panels that need a stock check', as
       expect((await model.boundingBox())!.height).toBe(34);
       expect((await staging.boundingBox())!.height).toBe(34);
       expect((await vendor.boundingBox())!.height).toBe(36);
-      expect(await vendor.evaluate(el => getComputedStyle(el).fontSize)).toBe('16px');
+      await expect(vendor).toHaveCSS('font-size', '14px');
     }
 
     const writes: unknown[] = [];
@@ -92,7 +92,21 @@ test('To order separates free inventory from panels that need a stock check', as
     const dialog = page.getByRole('dialog', { name: 'Other vendor' });
     const name = dialog.getByLabel('Vendor name');
     const save = dialog.getByRole('button', { name: 'Save vendor' });
-    await vendor.selectOption({ label: 'Other vendor…' });
+    if (isMobile) {
+      // The vendor trigger opens a kit list. Only the editable name field opens a keyboard.
+      await vendor.tap();
+      const options = page.locator('[data-choice-panel]');
+      await expect(options).toBeVisible();
+      await expect(options.locator('[role=option]:focus')).toBeVisible();
+      expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+      await options.getByRole('option', { name: 'Other vendor…' }).tap();
+      await name.tap();
+      await expect(name).toBeFocused();
+      await expect(name).toHaveCSS('font-size', '16px');
+      expect(await page.evaluate(() => visualViewport?.scale)).toBe(1);
+    } else {
+      await vendor.selectOption({ label: 'Other vendor…' });
+    }
     await expect(dialog).toContainText('1 × Display adapter');
     await expect(save).toBeDisabled();
     for (const bad of ['   ', 'TBD', 'Other vendor', 'x'.repeat(121), 'https://example.invalid', 'example.com', 'Password', 'Card number']) {

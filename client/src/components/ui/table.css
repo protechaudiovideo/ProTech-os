@@ -61,6 +61,18 @@
     padding-block: calc(1.5 * var(--spacing));
     margin-block: calc(-1.5 * var(--spacing));
   }
+  .table[data-table-layout="directory"][data-table-density="compact"] a.rowlink {
+    /* Keep the touch area above the same record’s secondary text. */
+    position: relative;
+    &::before {
+      content: "";
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: var(--spacing-control-compact);
+      transform: translateY(-50%);
+    }
+  }
 }
 @media (min-width: theme(--breakpoint-md)) {
   .table[data-table-layout="directory"][data-table-density="compact"] :is(th, td) {

@@ -134,10 +134,16 @@ test('job section pills fit their labels while the overflow panel opens independ
   await page.goto('/projects/' + job.id);
   const more = page.getByTestId('crm-more-sections');
   const row = page.getByRole('navigation', { name: 'Job sections' }).locator('.pt-choices');
+  // A rotating chevron temporarily has a wider bounding box. Measure the
+  // resting icon both when More opens and after selecting a section.
+  const settleChevron = () => more.locator('svg').evaluate(async icon => {
+    await Promise.all(icon.getAnimations().map(animation => animation.finished));
+  });
   const initial = await expectPeers(row, 'joined');
   await revealCrmControl(page, 'tab-job-documents');
   const documents = page.getByTestId('tab-job-documents');
   await expect(documents).toBeVisible();
+  await settleChevron();
   expect(await expectPeers(row, 'joined')).toEqual(initial);
   await documents.press('Escape');
   await expect(more).toBeFocused();
@@ -145,10 +151,7 @@ test('job section pills fit their labels while the overflow panel opens independ
   await documents.click();
   await expect(more).toHaveAttribute('aria-expanded', 'false');
   await expect(more).toContainText('Documents');
-  // A rotating chevron temporarily has a wider bounding box.
-  await more.locator('svg').evaluate(async icon => {
-    await Promise.all(icon.getAnimations().map(animation => animation.finished));
-  });
+  await settleChevron();
   await expectPeers(row, 'joined');
   await page.setViewportSize({ width: 820, height: 900 });
   await expect(more).toHaveCount(0);
