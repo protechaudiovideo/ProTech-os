@@ -647,6 +647,35 @@ function orderWording(p: Product, s: string) {
   return s.slice(0, start) + p.name.replace(/\(no [a-z -]+\)$/i, '') + s.slice(start + p.name.length);
 }
 
+// A missing accessory is not a refusal. A package inventory by itself
+// authorizes nothing. Require a separate order naming that item, its own
+// count and its destination, including a clear antecedent for "that room".
+export function separatePackageOrder(p: Pick<Product, 'name' | 'manufacturer'>, sources: string[], room: string) {
+  if (!accessory.test(p.name)) return;
+  const title = spokenMeasures(p.name);
+  const missing = sources.find(s => {
+    const phrase = /^(?:(?:i|we) (?:opened|checked) the (?:box|package|carton) and )?there(?:'s| is| are) no ([a-z0-9 -]+?) (?:in|inside) (it|the (?:box|package|carton))[.!]?$/.exec(statement(s));
+    if (!phrase || (phrase[2] === 'it' && !/^(?:i|we) /.test(statement(s)))) return false;
+    const part = phrase[1].replace(/s$/, '');
+    return accessory.test(part) && (' ' + title).endsWith(' ' + part);
+  });
+  if (!missing) return;
+  const short = title.startsWith(p.manufacturer.toLowerCase() + ' ') ? title.slice(p.manufacturer.length + 1) : title;
+  const orders = sources.flatMap(quote => {
+    const order = /^(?:so |please |let's )?(i |we )?(?:supply|provide|order|include|buy|add) (.+?)[.!]?$/.exec(spokenMeasures(statement(quote)));
+    if (!order || orderVeto(order[2])) return [];
+    const approval = order[1] && sources.find(s => /^(?:customer|client|owner|homeowner): (?:yes|exactly|correct|right|please do)[.!]?$/i.test(s));
+    if (order[1] && (!/^(?:installer|consultant|technician|integrator): /i.test(quote) || !approval)) return [];
+    const parts = order[2].split(/,? and /);
+    const item = /^([1-9]\d?|an?) (?:new )?(.+?) (?:for|in|at) (?:the )?(.+)$/.exec(parts.at(-1)!);
+    if (!item || parts.length > 2 || ![title, short].includes(item[2].replace(/s$/, ''))) return [];
+    const place = /^(?:this|that) room$/.test(item[3]) && parts.length === 2
+      ? / (?:in|at|for) (?:the )?(.+)$/.exec(parts[0])?.[1] : item[3];
+    return place && fold(place) === fold(room) ? [{ quote, missing, quantity: Number(item[1]) || 1, approval }] : [];
+  });
+  return orders.length === 1 ? orders[0] : null;
+}
+
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
@@ -675,6 +704,9 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
         /\b(?:put|start with|order|supply|add|install|buy|provide|include)\b/i.test(s)))) return true;
     sources = rest;
   }
+  const packaged = separatePackageOrder(p, sources, room);
+  if (packaged === null) return true;
+  if (packaged) sources = sources.filter(s => s !== packaged.missing);
   const relevant = sources.flatMap(source => {
     let s = source;
     // The rest of the system stays. That does not retain a component

@@ -309,6 +309,41 @@ describe('ProTech Estimating', () => {
     expect(plan.lines.map(l=>l.productId)).toEqual(expected ? [expected] : []);
   });
 
+  it('distinguishes alternating use from an alternative purchase',async()=>{
+    const phrase = 'Supply one Studio ceiling speaker for the dining room.';
+    for (const [reason,amount] of [['To alternate using two sources.',1],['An alternate speaker.',0]] as const) {
+      const opts = fixture({...draft,items:[{...item,citations:[phrase],quantity:1,reason}]});
+      opts.transcript = phrase;
+      expect((await estimateAI(opts)).plan.lines).toHaveLength(amount);
+    }
+  });
+
+  it('counts equivalent reference sets once without treating new evidence as the same order', async () => {
+    const part = { ...equipment, name:'Studio digital source', model:'SRC-1', sku:'SRC-1', category:'Sources' };
+    const line = { ...item, quantity:1, room:'Music Room' };
+    const opts = fixture({ ...draft, items: [['[1]', '[2]'], ['[2]', '[1]']].map(citations=>({...line,citations})) }, [part]);
+    opts.transcript = 'This is the Music Room. Supply one Studio SRC-1 digital source.';
+    const result = await estimateAI({ ...opts, standards:{text:'',skus:[],topics:[],hold:false} });
+    expect(result.plan.lines.map(l=>l.quantity)).toEqual([1]);
+  });
+
+  it('uses the catalog sale unit, discloses only the pack size and holds a changed sale unit', async () => {
+    for (const [initial, actual, count, size] of [
+      ['Each', 'Each', 2, undefined], ['Pair', 'Pair', 1, 2], ['Pack', 'Pack', 0, null],
+      ['Pair', 'Each', 0, 2], ['Each', 'Pair', 0, undefined],
+    ] as const) {
+      const phrase = 'Order two Studio ceiling speakers in the dining room.';
+      const opts = fixture({...draft, items:[{...item,citations:[phrase]}]},
+        [{...equipment,unit:initial}], [{...equipment,unit:actual}]);
+      opts.transcript = phrase;
+      const result = await estimateAI(opts);
+      const { products } = JSON.parse(JSON.parse(String(opts.fetch.mock.calls[0][1]?.body)).input);
+      expect(products[0].unitsPerSale).toBe(size);
+      expect(products[0]).not.toHaveProperty('unit');
+      expect(result.plan.lines.map(l=>l.quantity), initial + '/' + actual).toEqual(count ? [count] : []);
+    }
+  });
+
   it('collapses identical numbered readings once but holds conflicting amounts or evidence', async () => {
     const one = { ...item, citations:['[1]'], quantity:1, room:'Music Room' };
     const part = { ...equipment, name:'Studio digital source', model:'SRC-1', sku:'SRC-1', category:'Sources' };

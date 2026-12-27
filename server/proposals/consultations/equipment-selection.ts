@@ -1,7 +1,8 @@
 // Reserve catalog space for the application, including spoken numbers and
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
-import { spokenMeasures, displayTierComment } from './installation-ownership';
+import { spokenMeasures, displayTierComment, separatePackageOrder } from './installation-ownership';
+import { immediateVeto, orderVeto, withdrawnLater } from './order-veto';
 
 const applications: [RegExp, RegExp][] = [
   [/\b(?:column (?:line array|speaker)|line[ -]?array)s?\b/, /\b(?:column (?:array |line array )?(?:loud)?speaker|line[ -]?array|cbt 70)s?\b/],
@@ -102,6 +103,147 @@ export function decidedSources(
   });
 }
 
+// An exact catalog purchase is stronger evidence than an unrelated digit
+// elsewhere in the same sentence. This is a veto, never a way to infer a
+// sale. Keep package counts and explicitly shared orders on their own path.
+export function conflictsWithCount(
+  product: { name: string; manufacturer: string; sku: string; model: string },
+  item: { room: string; quantity: number }, quotes: string[], raw?: string,
+) {
+  const fold = (s: string) => spokenMeasures(s).replace(/[^a-z0-9]+/g, ' ').trim();
+  const maker = fold(product.manufacturer);
+  const labels = new Set([fold(product.name.split(/[([]/)[0])]);
+  for (const code of [product.model,product.sku].map(fold)) {
+    if (code.length < 3 || !/[a-z]/.test(code) || !/\d/.test(code)) continue;
+    labels.add(code);
+    if (maker) labels.add(maker + ' ' + code);
+  }
+  const names = [...labels].filter(s=>s !== maker && s.length >= 3 && /[a-z]/.test(s)).sort((a,b)=>b.length-a.length);
+  if (!names.length) return false;
+  const count = new RegExp('(?:^| )(\\d+|an?) (?:new |additional |black |white )*(?:' + names.join('|') + ')(?:es|s)?(?= |$)');
+  const local = fold(item.room).replace(/^the /, '');
+  const claims: { amount: number; place?: string; inventory: boolean; source:string }[] = [];
+  const title = fold(product.name.split(/[([]/)[0]);
+  const noun = title.split(' ').at(-1)!;
+  const article = new Set(fold([product.name,product.model,product.sku].join(' ')).split(' '));
+  const competing = maker.length > 2 && new RegExp('^(?:please )?(?:order|supply|provide|include|add|install|buy) (?:an?|\\d+) (?:new )?' + maker + ' ([a-z]+)(?: (?:for|in|at) the [a-z0-9 ]+)?$');
+  let other = false;
+  for (const quote of quotes) {
+    const speech = quote.replace(/^[\w '-]{1,32}:\s*/, '');
+    if (/\?|\b(?:if|maybe|each|every|per|both|instead|total|in all|altogether)\b/i.test(speech)) continue;
+    const ordered = competing && competing.exec(fold(speech));
+    if (ordered && !article.has(ordered[1]) && !article.has(ordered[1].replace(/s$/,''))) other = true;
+    const clauses = speech.split(/[,;]|\b(?:and|with)\b/i);
+    for (const clause of clauses) {
+      const text = fold(clause);
+      const match = count.exec(text);
+      if (!match) continue;
+      const prefix = text.slice(0,match.index).trim();
+      const another = clauses.some(q=>q !== clause && (' '+fold(q)+' ').includes(' '+local+' ') &&
+        new RegExp('^' + item.quantity + ' (?:of )?(?:the |those |these )?(?:same |more )?(?:[a-z]+ )?(?:in|for|at) ').test(fold(q)));
+      if (/^(?:next year|someday|later|eventually|sometime|future phase|as an? option)[ ,]/i.test(speech) ||
+          /\b(?:mounts?|brackets?|stands?|holders?|cables?|adapters?|cases?|covers?) (?:for|on|to)$/.test(prefix) ||
+          /\b(?:contractor|owner|builder|electrician|client|customer|homeowner) (?:will |is |already )?(?:suppl\w+|provid\w+|buy\w*|bring\w*|purchase\w*)\b/.test(prefix)) return true;
+      const tail = text.slice(match.index + match[0].length).trim();
+      // A named device can qualify an accessory. Its count belongs to
+      // the mount. An independent purchase elsewhere can still qualify.
+      if (/^(?:wall |ceiling |rack |replacement |mounting )*(?:mounts?|brackets?|plates?|stands?|holders?|cables?|adapters?|grilles?|cases?|covers?|straps?|remotes?)\b/.test(tail)) {
+        other = true;
+        continue;
+      }
+      const edition = /^(pro|max|plus|ultra|mini|lite|standard|touch|xl|se)\b/.exec(tail);
+      if (edition && !article.has(edition[1])) return true;
+      // Reject a different explicit destination, without treating a
+      // mounting surface, purpose or continuation as a room name.
+      const site = /^(?:in|at|for) the ([a-z0-9]+(?: [a-z0-9]+){0,2})$/.exec(tail)?.[1];
+      if (site && another && site !== local) continue;
+      const elsewhere = site && !(' '+text+' ').includes(' '+local+' ') &&
+        !/\b(?:existing|our|rack|wall|ceiling|screen|monitor|receiver|display|system|fronts?|surrounds?|center|corner|rear|sides?)\b/.test(site);
+      // Inventory can give the original count before a replacement.
+      // It does not override a separately cited purchase.
+      if (/^(?:is|are|was|were)\b/.test(tail)) continue;
+      const inventory = /\b(?:there (?:are|is)|(?:we|i) (?:own|have|already have|bought|purchased)|(?:they|you) have)$/.test(prefix);
+      claims.push({amount:Number(match[1]) || 1, place:elsewhere ? site : undefined, inventory, source:quote});
+    }
+  }
+  if (!claims.length) return other;
+  const targets = claims.filter(x=>!x.place && !x.inventory);
+  if (!targets.length) return true;
+  if (targets.some(x=>x.amount !== item.quantity)) {
+    // A later, explicit buyer confirmation can supersede an earlier
+    // quantity. Require the cited quantity against the same article.
+    if (!raw || !/^[a-z]{3,}$/.test(noun)) return true;
+    const first = Math.max(...targets.map(q=>raw.lastIndexOf(q.source)));
+    const accepted = new RegExp('^(?:yes|correct|right) '+item.quantity+' '+noun+'s?\\b');
+    if (!quotes.some(q=>raw.indexOf(q)>first && accepted.test(fold(q.replace(/^[\w '-]{1,32}:\s*/, ''))) &&
+        !orderVeto(q))) return true;
+  }
+  if (!raw) return false;
+  const at = Math.max(...targets.map(q=>raw.lastIndexOf(q.source)));
+  const source = targets.find(q=>raw.indexOf(q.source) === at)?.source;
+  if (!source || at < 0) return false;
+  const later = raw.slice(at+source.length).trim();
+  const reply = later.split(/\r?\n|(?<=[.!?])\s+/)[0].replace(/^[\w '-]{1,32}:\s*/, '');
+  const correction = /^(?:actually[, ]+)?(?:just|only|cancel|forget|scratch|make|change|never mind|no|stop|wait|hold off|skip|remove|do not|don't)\b/i.test(reply)
+    || /\b(?:will|can|already) (?:supply|buy|provide|bring|have|own)\b/i.test(reply);
+  return (correction && immediateVeto(reply)) || withdrawnLater(later, noun, item.room);
+}
+
+// When several counts share a citation, the order must identify its own
+// quantity. Return the original instruction, never a placement or inventory.
+// Undefined leaves other speech alone. Null holds an unsupported claim.
+export function linkedSupply(
+  product: { name: string; manufacturer: string; unit: string },
+  item: { quantity: number; room: string; basis: string }, sources: string[],
+  byQuote?: Map<string, Set<string>>, transcript?: string[], raw?: string,
+) {
+  const parts = separatePackageOrder(product, sources, item.room);
+  if (parts === null) return null;
+  const words = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
+  const pairs = sources.filter(s => /\b(?:supply|provide|order|buy|include|add) both(?: of (?:them|these|those))?,? 1 /.test(words(s)));
+  if (!parts && !pairs.length) return;
+  const quote = parts?.quote ?? pairs[0];
+  const rooms = byQuote?.get(quote);
+  if (!raw || !transcript || item.basis !== 'requested' || !/^(?:each|ea)$/i.test(product.unit) ||
+      /\b(?:pair|pack|kit|set|bundle)\b/i.test(product.name) || item.quantity !== (parts?.quantity ?? 2) ||
+      rooms?.size !== 1 || !rooms.has(item.room) || pairs.length !== (parts ? 0 : 1)) return null;
+  const start = transcript.indexOf(quote);
+  if (start < 0 || start !== transcript.lastIndexOf(quote)) return null;
+  const noun = product.name.toLowerCase().match(/[a-z]+$/)?.[0];
+  const mentions = (s: string) => noun && new RegExp('\\b' + noun + 's?\\b', 'i').test(s);
+  if (sources.some(s => s !== quote && s !== parts?.missing && mentions(s) && orderVeto(s))) return null;
+  let end = start;
+  if (parts) {
+    if (parts.approval) {
+      // An identical reply to a previous question cannot accept this order.
+      end = transcript.indexOf(parts.approval, start + 1);
+      if (end <= start || end > start + 2) return null;
+      // Only an explicit assignment of a different item may intervene.
+      if (end === start + 2 && (mentions(transcript[start + 1]) ||
+          !/^you (?:provide|supply|bring) (?:the |your )?(?:other )?[a-z -]+$/.test(words(transcript[start + 1])))) return null;
+    }
+  } else {
+    // "Both" counts the products only when the buyer orders both, names
+    // one per destination, and locates both units together in the next turn.
+    const order = /^(?:please |let's |(?:i|we) (?:need|want) you to )?(?:supply|provide|order|buy|include|add) both(?: of (?:them|these|those))?,? 1 (?:new |standard )?(.+?) (?:for each|per) [a-z-]+(?: [a-z-]+){0,2}$/.exec(words(quote));
+    if (/^(?:installer|consultant|technician|integrator): (?:i|we) (?:need|want) you to /i.test(quote)) return null;
+    const place = transcript[++end];
+    if (!order || order[1] !== spokenMeasures(product.name) || orderVeto(quote) || !place ||
+        !sources.includes(place) || orderVeto(place)) return null;
+    const location = /^both (?:will |should )?(?:go|live|stay|be (?:mounted|installed|placed)) (?:in|at|on|inside) (?:(?:the|this|that|our|my) )?(.+?)(?: too| as well)?$/.exec(words(place))?.[1];
+    const room = spokenMeasures(item.room).replace(/^the /, '');
+    if (!location || (location !== room && location.replace(/ (?:shelf|wall|rack|ceiling|cabinet)$/, '') !== room)) return null;
+  }
+  const offset = raw.indexOf(quote);
+  const last = raw.indexOf(transcript[end], offset);
+  if (offset < 0 || offset !== raw.lastIndexOf(quote) || last < offset ||
+      (end > start && orderVeto(raw.slice(offset + quote.length, last)))) return null;
+  const tail = raw.slice(last + transcript[end].length);
+  if (noun && withdrawnLater(tail, noun, item.room)) return null;
+  const next = tail.trim().split(/\r?\n|(?<=[.!?])\s+/)[0];
+  const change = mentions(next) || /\b(?:one|1|another|mine|ours)\b/i.test(next);
+  return immediateVeto(next) || (change && orderVeto(next)) ? null : quote;
+}
 
 // Several zones can share one rack. Only combine split rows if their
 // common final order explicitly confirms both the model and the total.

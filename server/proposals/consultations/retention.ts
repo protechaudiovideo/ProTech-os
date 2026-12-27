@@ -1,3 +1,6 @@
+import type { DraftLine } from '@shared/schema/consultations';
+import { spokenMeasures } from './installation-ownership';
+import { immediateVeto, orderVeto } from './order-veto';
 import type { Requirement } from './design';
 import { verifiedLocation } from './room-evidence';
 
@@ -63,6 +66,60 @@ export function storageVeto(transcript: string) {
 }
 
 type Cited = Requirement & { quote: string; text: string };
+
+// Only count separately ordered disks. The original UNVR has four bays
+// (techspecs.ui.com/unifi/physical-security/unvr). Require matching evidence
+// and a new, empty host. Never infer usable array capacity from a disk count.
+export function orderedDrives(host: DraftLine, rows: Cited[], raw: string, sku: string | undefined) {
+  const recorders = rows.filter(r => r.role === 'recorder');
+  const drives = rows.filter(r => r.role === 'drive');
+  const recorder = recorders[0], disk = drives[0];
+  if (!sku || host.clientSupplied || host.sku.toUpperCase() !== 'UNVR' ||
+      recorders.length !== 1 || drives.length !== 1 || recorder.quantity !== 1 ||
+      ![recorder, disk].every(r => r.state === 'include' && host.room.toLowerCase() === r.room.toLowerCase() &&
+        verifiedLocation(host.room, r.text)) ||
+      !disk.quantity || disk.quantity < 2 || disk.quantity > 4 ||
+      (disk.model && disk.model.toLowerCase() !== sku.toLowerCase())) return;
+
+  const purchase = spokenMeasures(recorder.quote);
+  const specs = spokenMeasures(host.name + ' ' + host.model) + ' ' + purchase;
+  const bays = [...specs.matchAll(/\b(\d+)[ -](?:(?:drive|disk|hdd) )?bays?\b/g)];
+  if (!bays.length || bays.some(m => m[1] !== '4') ||
+      !/\b(?:supply|provide|order|add|install|include|quote) (?:an? |1 |the )?(?:new |original |uni[ -]?fi |ubiquiti |4[ -]bay )*unvr\b/.test(purchase) ||
+      /\b(?:unvr[ -](?:pro|instant|g2)|bundled|included|pre[ -]?(?:installed|loaded)|comes? with|slots?|available|free|empty bays?|occupied|populated|full|in use|\d+\s*tb)\b/.test(specs) ||
+      /\b(?:example|would|suggest|consider)\b/.test(purchase) || orderVeto(purchase)) return;
+
+  const order = spokenMeasures(disk.quote);
+  if (orderVeto(order)) return;
+  // "Two drives at 8 TB each" and "two 8 TB drives" give a per-drive
+  // capacity. "Two drives for 8 TB" does not.
+  const units = order.replace(/\b((?:hard )?(?:drives|disks|hdds)) (?:at |of )?(\d+[ -]?(?:tb|terabytes?)) each\b/, '$2 $1');
+  const command = units.replace(/^(?:[\w .'-]{1,30}:\s*)?(?:please |let's )?/, '');
+  const target = /(?: in (?:the )?([^.!?]+))?[.! ]*$/.exec(command)!;
+  if (target[1] && target[1] !== spokenMeasures(host.room)) return;
+  const request = command.slice(0, target.index).replace(/ for (?:it|(?:the |that |this )?(?:new )?(?:unvr|recorder))$/, '');
+  const match = /^(?:order|supply|provide|install|quote|add|include|start with) (\d+)(?: of)? (?:the |new |uni[ -]?fi(?:'s)? |ubiquiti(?:'s)? |enterprise |surveillance |wd purple pro )*(\d+)[ -]?(?:tb|terabytes?) (?:enterprise |surveillance |hard )*(?:drives|disks|hdds)(?: each)?$/.exec(request);
+  if (!match || Number(match[1]) !== disk.quantity || Number(match[2]) !== driveCapacities(sku)[0] ||
+      (/\b(?:uni[ -]?fi|ubiquiti|enterprise)\b/.test(order) && !/^UACC-/i.test(sku)) ||
+      (/\bwd purple pro\b/.test(order) && !/wd purple pro/i.test(sku))) return;
+
+  // A later correction can be absent from the cited or price-filtered sentences.
+  const parts = raw.split(/\r?\n|(?<=[.!?])\s+/)
+    .map(s => s.trim().replace(/^(?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*)?(?:Speaker\s*\d+\s*:\s*)?/i, ''))
+    .filter(Boolean);
+  for (const quote of [recorder.quote, disk.quote]) {
+    const at = parts.indexOf(quote);
+    if (at < 0 || at !== parts.lastIndexOf(quote) || immediateVeto(parts[at + 1])) return;
+  }
+  if (parts.some(s => s !== disk.quote && (
+    /\b(?:raid\d*|mirror\w*|redundan\w*|hard drives?|drives|disks?|hdds?|terabytes?|\d+\s*tb)\b/i.test(s) ||
+    /\b(?:total (?:capacity|storage)|combined capacity|(?:make|change) (?:it|that|them) (?:to )?(?:\d+|one|two|three|four))\b/i.test(s) ||
+    (s !== recorder.quote && /\b(?:unvr|nvr|recorder|bays?)\b/i.test(s)) ||
+    (/\b(?:them|both|those|these|they)\b/i.test(s) &&
+      (/\b(?:included|bundled|come with|supplied|provided|instead|nas|gateway)\b/i.test(s) || immediateVeto(s)))
+  ))) return;
+  return disk.quantity;
+}
 
 // A rejected computer backup disk can sit beside a separately ordered recorder.
 // Identify each object from its own source. Both rows can cite the closing order,

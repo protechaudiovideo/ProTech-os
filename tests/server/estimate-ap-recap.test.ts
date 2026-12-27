@@ -82,3 +82,69 @@ describe('floor coverage agreed separately from exact AP mounting positions', ()
     expect(reconcileRadioFloors(walk, cleanTranscript(text), text)).toBe(walk);
   });
 });
+
+describe('confirmed exterior unit with the mounting area separate from the coverage area', () => {
+  const outside = 'The outdoor access point will not reach all the way to the fountain.';
+  const line = 'Install a wireless access point under the eaves.';
+  const end = 'Araknis 520 access points. We counted two inside and one outside.';
+  function order(instruction = line, last = end, range = outside, room = 'Patio') {
+    const text = [range, 'We want wireless coverage for the patio.', instruction, last].join(' ');
+    const total = cleanTranscript(text).findIndex(s=>s.includes('inside and')) + 1;
+    return price([
+      {...item('Study', 1),cites:[total-1,total]}, {...item('Workshop', 1),cites:[total-1,total]},
+      {...item(room,1,'outdoorAP'),cites:[1,2,3,total],anchor:'outdoor access point'},
+    ], text).filter(a=>a[1]==='AN-520-AP-O');
+  }
+  it.each([
+    line, 'Put one access point on the roof.', 'At the pool, we will have one AP.',
+    'By the deck, we are going to have a Wi-Fi access point there, and we will mount a light.',
+  ])('quotes only an exterior position with an independently confirmed count (%s)', s => {
+    expect(order(s)).toEqual([['Exterior','AN-520-AP-O',1]]);
+  });
+  it.each([
+    'Put one AP on the shelf in the kitchen.', 'The roof is taller than the eaves.', 'We will supply one AP on the roof.',
+    'Install an AP on the roof if necessary.', 'My outdoor AP is already on the roof.',
+    'Put a camera on the roof and an access point in the workshop.', 'We discussed a roof antenna and an AP.',
+    'Maybe we could mount one AP under the eaves.', 'Add two access points on the roof.',
+    'Prewire one access point for the deck.', 'Install an AP inside overlooking the pool.',
+    'Put an AP on the roof of the shed or the garage.', 'Put an AP in the kitchen and a camera on the roof.',
+  ])('does not count an unconfirmed location (%s)', s => expect(order(s)).toEqual([]));
+  it.each(['The owner supplies the outside one.', 'No, wait.', 'I will be buying that AP myself.',
+    'My contractor provides the outside one.', 'Ours is already installed.', 'Wrong area, the point goes indoors.', 'Scratch that.', 'Do not put anything on the roof.',
+    'Cancel the AP under the eaves.', 'Actually, the outside one is optional.', 'Only if it fits.',
+    'We already own it.', 'Move the outside AP to phase two.', 'No work under the eaves.',
+    'Drop the outdoor access point for $600.', 'We already have an outdoor AP at the pool.'])(
+    'keeps withdrawals, conditions and client property out even with a matching total (%s)',
+    s=>expect(order(line,end+' '+s)).toEqual([]));
+  it.each([
+    'If the walls are already open, put one AP on the roof.',
+    'It might be best to put an AP on the roof.',
+    'To cover the deck we could add a single access point inside.',
+    'Probably install one access point under the eaves.',
+    'Use the old pool conduit to put one AP in the kitchen.',
+    'The pool is visible from here, so install one AP inside the bar.',
+    'Put one AP by the office window overlooking the patio.',
+    'A wireless source for the patio means we need to put an access point in the study.',
+    'We will have an AP at the deck for you to install.',
+    'Can we install a new AP on the deck?',
+    'Put one AP under our eaves using my equipment.',
+    'We plan to buy it ourselves, put one AP out on the roof.',
+    'The electrician will mount one AP over the deck.',
+    'Mount one AP outside eventually.',
+    'Quote the labor to install one AP under the eaves.',
+    'Please put one access point under the eaves as an option.',
+    'The installer can mount a single access point under the eaves.',
+  ])('distinguishes a directive from discussion, ownership or a service location (%s)',s=>expect(order(s)).toEqual([]));
+  it.each(['Cancel the unit above the deck.', 'The customer wants to supply that AP.',
+    'Leave out the AP for now.', 'Use an existing wireless access point under the eaves.',
+    'The client can buy the outdoor access point.', 'Change the roof radio to a different brand.',
+    'We decided not to do that.', 'That exterior work is prewire only.'])(
+    'does not revive a superseded order earlier in the recording (%s)',s=>expect(order(line+' '+s,end)).toEqual([]));
+  it('does not authorize an unsupported area, conflicting totals or a different model',()=>{
+    expect(order(line,end,outside,'Nursery')).toEqual([]);
+    expect(order(line,end.replace('one outside','two outside'))).toEqual([]);
+    expect(order(line,end.replace('two inside','three inside'))).toEqual([]);
+    expect(order(line,end,'The outdoor access point is already ours.')).toEqual([]);
+    expect(order(line,end,'The outdoor access point is a UniFi U7 Outdoor.')).toEqual([]);
+  });
+});

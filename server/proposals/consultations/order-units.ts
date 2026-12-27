@@ -1,4 +1,4 @@
-import { immediateVeto, orderVeto, selfApproval } from './order-veto';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 
 // Measurements describe a product, never how many to buy. The original
@@ -130,14 +130,25 @@ function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, hea
 // Respect explicit catalog packaging, including products whose sales
 // unit is "Each" because each sale contains a pair or a whole pack.
 // Undefined leaves normal evidence checks alone. Null holds a conflict.
+const salesBundle = /[([](?:[^()[\]]{1,32}, *)?(pair|(\d{1,3})[ -]pack)[)\]]$/i;
+export function packageSize(stock: Pick<Stock, 'name' | 'unit'>) {
+  // A catalog can sell one boxed pair as "Each". A bare "Pack" without
+  // contents establishes no conversion between installations and sales.
+  const bundle = salesBundle.exec(stock.name.trim());
+  if (!bundle && !/^pair$/i.test(stock.unit)) return /^pack$/i.test(stock.unit) ? null : undefined;
+  if (!/^(?:ea|each|pair|pack)$/i.test(stock.unit)) return;
+  const size = bundle?.[2] ? Number(bundle[2]) : 2;
+  return size < 2 || (size !== 2 && /^pair$/i.test(stock.unit)) ? null : size;
+}
+
 export function packagedQuantity(
   stock: Stock, quantity: number, quotes: string[],
   scope?: Scope,
 ) {
-  const bundle = /[([](?:[^()[\]]{1,32}, *)?(pair|(\d{1,3})[ -]pack)[)\]]$/i.exec(stock.name.trim());
-  if ((!bundle && !/^pair$/i.test(stock.unit)) || !/^(?:ea|each|pair|pack)$/i.test(stock.unit)) return;
-  const size = bundle?.[2] ? Number(bundle[2]) : 2;
-  if (size < 2 || (size !== 2 && /^pair$/i.test(stock.unit))) return null;
+  const packaging = packageSize(stock);
+  if (packaging == null) return packaging;
+  const size = packaging;
+  const bundle = salesBundle.exec(stock.name.trim());
   const models = [stock.sku, stock.model.split('(')[0]].map(s => s.trim().toLowerCase())
     .filter(m => /^[a-z][a-z0-9-]*\d[a-z0-9-]*$/.test(m));
   const head = normalize(stock.name.split(/[([]|\bwith\b/i)[0]).split(' ').at(-1)!;
@@ -154,6 +165,91 @@ export function packagedQuantity(
   const title = bundle && head ? spokenMeasures(stock.name.trim()) : '';
   const roomName = (room: string) => normalize(spokenMeasures(room)).replace(/^the /, '');
   const place = roomName(scope?.room ?? '');
+
+  // "In here" needs the last spoken location. An abbreviated destination
+  // also needs a nearby reference to the full room as the current one.
+  function localRoom(quote: string, room: string) {
+    if (place && room === place) return true;
+    const speech = scope?.transcript;
+    const i = speech?.indexOf(quote) ?? -1;
+    if (!scope || !place || !speech || i < 0 || i !== speech.lastIndexOf(quote)) return false;
+    const before = speech.slice(Math.max(0, i - 3), i).reverse();
+    if (room === 'here' || room === 'this room') {
+      const last = before.find(s => /\b(?:in|into|at|to|this is) /.test(roomName(s)));
+      if (!last || !new RegExp('\\b(?:in|into|at|over to|across to|this is) (?:the )?' + place +
+          '(?:$| (?:here|now|already|is|has|we|i)\\b)').test(roomName(last))) return false;
+      // A room change hidden by filtering still breaks the reference.
+      const raw = scope.raw ?? speech.join('\n');
+      const start = raw.indexOf(last), end = raw.indexOf(quote);
+      return start >= 0 && start === raw.lastIndexOf(last) && start < end &&
+        !/\b(?:in|into|at|to|this is) /i.test(raw.slice(start + last.length, end));
+    }
+    if (!place.startsWith(room + ' ') || !/\bhere (?:in|at)\b/.test(wordsOf(quote))) return false;
+    const sites = [...scope.byQuote.values()].flatMap(group => [...group].map(roomName));
+    if (sites.some(site => site !== place && (site === room || site.startsWith(room + ' ')))) return false;
+    const nearby = before.concat(speech.slice(i + 1, i + 4)).map(roomName);
+    return nearby.some(s => new RegExp('\\b(?:here (?:in|at) (?:the )?' + place + '$|(?:in|at) (?:the )?' + place + ' here\\b)').test(s));
+  }
+
+  const recapOf = (s: string) =>
+    /^(?:that(?:'s| is| makes|'ll be| will be)|which (?:is|makes)|so) (\d+|a) (pairs?|packs?)\b(?: (?:in )?total)?/.exec(s);
+
+  // A second sentence can supply the number of complete packages when
+  // its immediate predecessor names the exact product and how it is sold.
+  function packageOrder(quote: string): Count | null | undefined {
+    const order = /^(?:(?:please|let's|we'll|we will) )?(?:get|order|supply|provide|include|quote|install|add|use) (?:just )?([1-9]\d{0,2}|a) (pairs?|packs?) (?:here )?(?:for|at|in|on) (?:the )?([a-z0-9 -]+)$/.exec(wordsOf(quote));
+    if (!order) return;
+    const speech = scope?.transcript;
+    const i = speech?.indexOf(quote) ?? -1;
+    if (!speech || i < 1) return;
+    const source = speech[i - 1];
+    const pack = /^(?:the )?(.+?) (?:comes?|ships?|(?:is|are) sold) in (pairs|packs(?: of (\d+))?|(\d+)[ -]packs)$/.exec(wordsOf(source));
+    // The short order interpretation applies only to a just-described
+    // sales unit. Otherwise let the regular product/count checks run.
+    if (!pack) return;
+    if (i !== speech.lastIndexOf(quote) || scope?.byQuote.get(quote)?.size !== 1 ||
+        !scope.byQuote.get(quote)?.has(scope.room) ||
+        !localRoom(quote, roomName(order[3])) || orderVeto(quote)) return null;
+    if (!quotes.includes(source) || orderVeto(source) || (pack[2] === 'pairs') !== order[2].startsWith('pair') ||
+        (pack[2] === 'pairs' ? 2 : Number(pack[3] ?? pack[4] ?? size)) !== size) return null;
+    const raw = scope?.raw ?? speech.join('\n');
+    if (!adjacentTurns(raw, source, quote)) return null;
+    const finish = /^(black|white|oak|walnut|silver|gr[ae]y) /;
+    const color = finish.exec(pack[1])?.[1];
+    if (color && !normalize(stock.name + ' ' + stock.model).split(' ').includes(color)) return null;
+    const subject = normalize(pack[1].replace(finish, '').replace(/(\d)s\b/g, '$1'));
+    const id = subject.endsWith(' ' + head) ? subject.slice(0, -head.length - 1) : subject;
+    const maker = normalize(stock.manufacturer);
+    const exact = [stock.model.split(/[|([]/)[0], stock.sku].map(normalize)
+      .some(m => /[a-z]/.test(m) && /\d/.test(m) && (id === m || id === maker + ' ' + m));
+    if (!exact && subject !== normalize(stock.name.split(/[([]/)[0])) return null;
+    const sales = Number(order[1]) || 1, physical = sales * size;
+    // The reader may cite an earlier physical count as well as a sales
+    // recap. Neither is an additional order.
+    if (quotes.some(q => q !== source && q !== quote && !(q === speech[i + 1] && recapOf(wordsOf(q))) &&
+        (withoutDimensions(q).match(/\b\d+\b/g) ?? []).some(n => Number(n) !== physical))) return null;
+    return { sales, physical, quote };
+  }
+
+  // Never create an order from a recap. Use it to reject inconsistent
+  // quantities and check withdrawals, including filtered speech.
+  function consistent(quote: string, sales: number) {
+    const raw = scope?.raw ?? scope?.transcript?.join('\n') ?? '';
+    const colors = /\b(?:black|white|oak|walnut|silver|gr[ae]y)\b/g;
+    const finish = normalize(stock.name + ' ' + stock.model).match(colors);
+    if (finish && wordsOf(quote).match(colors)?.some(color => !finish.includes(color))) return false;
+    const i = raw.indexOf(quote);
+    if (i < 0 || i !== raw.lastIndexOf(quote)) return false;
+    if (withdrawnLater(raw.slice(i + quote.length), head, scope?.room ?? '')) return false;
+    const [next, after] = raw.slice(i + quote.length).trim().split(/\r?\n\s*|(?<=[.!?])\s+/, 2).map(wordsOf);
+    const recap = recapOf(next);
+    if (recap && (recap[0] !== next || (recap[1] === 'a' ? 1 : Number(recap[1])) !== sales ||
+        (recap[2].startsWith('pair') && size !== 2))) return false;
+    const follow = (recap ? after : next) ?? '';
+    const same = /\b(?:pairs?|packs?)\b/.test(follow) || normalize(follow).split(' ').some(article);
+    return !immediateVeto(follow) && !(same && (orderVeto(follow) || /\b(?:another|additional|more)\b/.test(follow)));
+  }
+
   // Reusing the connecting wire is independent of buying a new device.
   const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
     s.replace(/ using (?:the |our |your )?(?:cables?|wires?|wiring) (?:that(?:'s| is| are) )?(?:already )?(?:there|in place)[.! ]*$/, '');
@@ -284,7 +380,9 @@ export function packagedQuantity(
       accepted = final;
       continue;
     }
-    let total: Count | undefined;
+    const standalone = packageOrder(quote);
+    if (standalone === null || (standalone && !consistent(quote, standalone.sales))) return null;
+    let total: Count | undefined = standalone;
     let packOrder = false;
     let placed = false;
     const local = new Map<string, Count>();
@@ -297,7 +395,7 @@ export function packagedQuantity(
       !/\b(?:i|we)(?:'ll| will| can)\b/.test(direct)
       ? direct : spoken;
     if (rooms.length && uncertain.test(order)) return null;
-    for (const clause of order.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
+    for (const clause of standalone ? [] : order.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
       // A named destination must match in full, including when one room
       // name is part of another. Keep room-first phrasing as a fallback.
       const text = normalize(orderPart(clause));
@@ -311,7 +409,8 @@ export function packagedQuantity(
       if (result === undefined) continue;
       if (!result || targets.length > 1) return null;
       // Even a model with just one line cannot borrow another room's count.
-      if (destination && locations?.size && !targets.length && destination !== place) return null;
+      if (destination && locations?.size && !targets.length && destination !== place &&
+          (locations.size !== 1 || !localRoom(quote, destination) || orderVeto(quote) || !consistent(quote, result.sales))) return null;
       packOrder = /\b(?:pairs?|packs?)\b/.test(follow);
       if (targets.length) {
         if (local.has(targets[0])) return null;

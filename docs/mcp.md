@@ -371,6 +371,23 @@ sold speakers separately in each room. Check for later objections, including
 financial remarks that cannot be used as evidence. Keep a proposed disk
 separate from a capacity specification or an existing drive.
 
+For v54, verify agreed counts separately from coverage and mounting
+locations. When the only outdoor unit serves a different area, compare
+the physical placement commitment and confirmed indoor and outdoor totals.
+Look for a single Exterior line with a placement check. Test retained
+equipment, competing models, labor alone and later withdrawals separately.
+For a mixed order, check each product against its own quantity, location
+and supplier. A count elsewhere in the sentence may belong to another item.
+Rehearsal input includes numeric unitsPerSale for known pairs and packs.
+Null means the pack contents need review. An item sold individually may
+omit this field. Recheck the catalog unit before pricing. Reversed lists
+of the same numbered citations do not authorize an additional purchase.
+For a camera system, check camera finish, supplied junction boxes and
+disks separately. Multiple drives must fit the confirmed recorder.
+A drive count does not establish usable capacity or retention time.
+Use the same three result and rehearsal tools. No additional permission,
+provider, saved proposal or client delivery is involved in a rehearsal.
+
 For v53, use two rack locations and a room switch. Check the upstream
 power limit even if there is only one main switch. Repeat an order after
 a tentative proposal and confirm only one unit is purchased. For display
