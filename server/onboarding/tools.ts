@@ -88,7 +88,7 @@ registerTool({
 
 registerTool({
   ...self, name: 'onboarding_procedure_get',
-  description: 'Check the current Notion handbook for kickoff, equipment or the daily report. Read-only. Only approved returns steps. Stop on missing, stale or unapproved and ask the owner. Never substitute training, cached instructions or draft pages. This grants no authority to act.',
-  input: { topic: procedureTopic },
+  description: 'Read the live Notion crew handbook. Only an approved procedure includes steps. Stop on missing, stale or unapproved and ask the owner. Never substitute training, cached instructions or draft pages. Read-only. This grants no authority to act.',
+  input: { topic: procedureTopic.describe('Use kickoff for Start a job, equipment for Prepare equipment or daily_report for Finish the day.') },
   async handler({ topic }, { db }) { return getProcedure(db, topic); },
 });

@@ -18,7 +18,15 @@ Open **Onboarding → Library → Handbook** to check a procedure. Choose **Star
 
 ### Source and access checks
 
-- Use only the existing PM handoff, purchasing rules and My Day references mapped in `server/onboarding/handbook-source.ts`. Preserve those links. Each procedure needs a single level-two heading, exactly **ProTech OS · Start a job**, **ProTech OS · Prepare equipment** or **ProTech OS · Finish the day**, on its respective page. The next level-one or level-two heading ends the section. Use plain paragraphs or list items with no links, nested blocks or restricted details. Keep each procedure within 50 items and 6,000 characters.
+The reader uses the three crew guides under [On the job](https://app.notion.com/p/443ef63881a6812e8748d99f7d777b65). Grant the dedicated handbook connection read access to the individual guides only. Leave PM handoff, purchasing rules, My Day and proposal preferences under their existing permissions. An approval for a previous source cannot carry over to a new page.
+
+| Topic | Notion source | Exact level-two heading |
+| --- | --- | --- |
+| `kickoff` | [Start a job](https://app.notion.com/p/443ef63881a681e2a6d4c5ff4c9677d1) | ProTech OS · Start a job |
+| `equipment` | [Prepare equipment](https://app.notion.com/p/443ef63881a68159b69ad666ab4ce487) | ProTech OS · Prepare equipment |
+| `daily_report` | [Finish the day](https://app.notion.com/p/443ef63881a6816dbd88d0f53a1acd7f) | ProTech OS · Finish the day |
+
+- Put every step and exception under the matching heading exactly once. Use plain paragraphs or list items with no links, nested blocks or restricted details. Keep each procedure within 50 items and 6,000 characters. The next level-one or level-two heading ends the section. Put navigation links and related reading after a separate plain **References** heading at level two.
 - A dedicated read-only `HANDBOOK_NOTION_TOKEN` takes precedence when present. Otherwise an existing Engineering connection or the Sales rules connection can serve its exact configured page only. A failed connection stops the lookup. No shared credential receives additional page access. The reader makes bounded GET requests, never follows linked pages and discards incomplete reads.
 - Approval covers the page ID, topic, page edit time, heading, block identifiers, wording and order. Even a same-minute text edit invalidates this proof. A change outside the procedure can also invalidate it when Notion updates the page edit time. The server checks the owner’s identity on every approved read. Multiple active administrators require a valid `PROTECH_OWNER_USER_ID` for the owner resolver.
 - Migration `0098_training_approval` only adds nullable signature columns, an evidence constraint and the current procedure decision table. It does not update pre-existing rows. The immutable audit records the actor, decision and version without copying handbook text. The historical database column `owner_approved` is retained for compatibility. The public `ownerApproved` field comes from the independent signature.

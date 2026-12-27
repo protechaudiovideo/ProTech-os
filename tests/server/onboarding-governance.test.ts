@@ -104,9 +104,9 @@ it('keeps manager evidence and historical flags, rejects forged or stale decisio
 });
 
 const pages = {
-  kickoff: '3f7ef63881a681d98a49e9ba2304c37a',
-  equipment: '419ef63881a6812ab3a1db6e5102ba94',
-  daily_report: '43cef63881a681f1a1d9cab82643ebc7',
+  kickoff: '443ef63881a681e2a6d4c5ff4c9677d1',
+  equipment: '443ef63881a68159b69ad666ab4ce487',
+  daily_report: '443ef63881a6816dbd88d0f53a1acd7f',
 };
 const date = '2026-12-01T12:00:00.000Z';
 const live = { archived: false, in_trash: false, last_edited_time: date };
@@ -141,6 +141,46 @@ function fixture(topic: ProcedureTopic = 'kickoff') {
   vi.stubGlobal('fetch', mock);
   return { state, mock };
 }
+
+it('reads only each crew guide and excludes references from both owner preview and approved MCP steps', async () => {
+  const { ownerId, signer, bot } = await readers();
+  vi.stubEnv('PROTECH_OWNER_USER_ID', ownerId);
+  const discovery = await request(app).post('/mcp').set('Authorization', 'Bearer ' + bot)
+    .set('Accept', 'application/json, text/event-stream').send({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).expect(200);
+  const reader = discovery.body.result.tools.find((t: { name: string }) => t.name === 'onboarding_procedure_get');
+  expect(reader.inputSchema.properties.topic.enum).toEqual(topics);
+  for (const topic of topics) expect(reader.inputSchema.properties.topic.description).toContain(procedureTitles[topic]);
+
+  // Access to the previous office and manual sources cannot supply a crew guide.
+  vi.stubEnv('ENGINEERING_NOTION_TOKEN', 'test-engineering');
+  vi.stubEnv('ENGINEERING_NOTION_PAGE_IDS', '3f7ef63881a681d98a49e9ba2304c37a,419ef63881a6812ab3a1db6e5102ba94,43cef63881a681f1a1d9cab82643ebc7');
+  for (const topic of topics) {
+    expect(await tool(bot, 'procedure_get', { topic })).toMatchObject({ status: 'missing' });
+  }
+  expect(fetch).not.toHaveBeenCalled();
+
+  vi.stubEnv('HANDBOOK_NOTION_TOKEN', 'test-handbook');
+  for (const topic of topics) {
+    const { state, mock } = fixture(topic);
+    const note = 'Check with the lead if the plan changes.';
+    const reference = { ...block(topic, 'paragraph', ''), paragraph: {
+      rich_text: [{ type: 'mention', plain_text: 'On the job', href: 'https://example.invalid' }],
+    } };
+    state.rows = [state.heading, state.line, block(topic, 'numbered_list_item', note),
+      block(topic, 'heading_2', 'References'), reference];
+    state.split = true;
+    const url = '/api/onboarding/procedures/' + topic;
+    const { candidate } = (await signer.get(url + '/preview').expect(200)).body.review;
+    expect(candidate.steps).toEqual([instruction, note]);
+    expect(await tool(bot, 'procedure_get', { topic })).toMatchObject({ status: 'unapproved' });
+    await signer.post(url + '/decision').send({ action: 'approve', revision: candidate.revision, decisionId: null }).expect(200);
+    const result = await tool(bot, 'procedure_get', { topic });
+    expect(result).toMatchObject({ status: 'approved', topic, steps: [instruction, note] });
+    expect(JSON.stringify(result)).not.toMatch(/On the job|example\.invalid/);
+    const paths = new Set(mock.mock.calls.map(([input]) => new URL(input).pathname));
+    expect(paths).toEqual(new Set(['/v1/pages/' + pages[topic], '/v1/blocks/' + pages[topic] + '/children']));
+  }
+});
 
 it('matches staff and bot reads against the live owner-approved revision, stops on edits and permits a safe withdrawal during an outage', async () => {
   const { ownerId, signer, manager, admin, trainee, bot, ownerBot } = await readers();

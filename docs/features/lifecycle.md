@@ -134,7 +134,9 @@ If the owner is ambiguous, decisions stay blocked.
 An internal decision enables presentation only. It never triggers a purchase or releases the crew.
 
 Review the crew calendar and enter timing that the client can rely on. The amount includes selected
-catalog equipment and one crew estimate at $250 per hour. Round once to the nearest half hour, with
+catalog equipment and labor. Record actual headcount and elapsed minutes. For new changes, bill
+$125 per technician hour for up to two people at once. A solo hour costs $125. Three technicians
+working together for one hour cost $250. Keep all three on the record. Round the visit once to the nearest half hour, with
 ties up. Minimum labor is 30 minutes on site or one hour for a separate trip. On-site equipment alone
 may carry zero minutes. Only the agreed total is presented. No further tax or fee is added at signature.
 The original office draft and historical signed records retain their own labor rules.
