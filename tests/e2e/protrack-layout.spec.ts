@@ -66,19 +66,22 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
     await expect(page.getByTestId('button-camera-capture-p0')).toHaveCount(width < 768 ? 1 : 0);
     await expect(page.getByTestId('button-gallery-upload-p0')).toBeVisible();
     await expect(counts.getByText('In transit', { exact: true })).toBeVisible();
-    await expect(counts.getByText('Out for delivery', { exact: true })).toBeVisible();
+    await expect(counts.getByRole('button', { name: 'Out for delivery 0' })).toBeVisible();
     // A one-line name should not reserve a second blank line. Compare the actual
     // data columns and action alignment even as long names and locations wrap.
     const layout = await cards.evaluateAll(nodes => nodes.map(card => {
       const box = (prefix: string) => card.querySelector(`[data-testid^="${prefix}"]`)!.getBoundingClientRect();
       const title = card.querySelector<HTMLElement>('[data-testid^="text-package-name-"]')!;
       const titleStyle = getComputedStyle(title);
+      const titleBox = title.getBoundingClientRect();
+      const number = card.querySelector('[data-testid^="link-tracking-"] span')!.getBoundingClientRect();
       const tracking = box('button-copy-tracking-');
       const camera = box(innerWidth < 768 ? 'button-camera-capture-' : 'button-gallery-upload-');
       const destination = box('badge-delivery-location-card-');
       const order = card.querySelector('[data-testid^="badge-po-"],[data-testid^="button-add-po-"]')!.getBoundingClientRect();
       const bounds = card.getBoundingClientRect();
       return {
+        edgeImbalance: Math.abs((titleBox.top - bounds.top) - (bounds.bottom - number.bottom)),
         lines: Math.round(title.offsetHeight / parseFloat(titleStyle.lineHeight)),
         clamp: titleStyle.webkitLineClamp,
         orderSeparation: destination.left - order.right,
@@ -92,6 +95,7 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
     expect(layout[0].lines).toBe(1);
     expect(layout[2].lines).toBe(2);
     for (const tile of layout) {
+      expect(tile.edgeImbalance).toBeLessThanOrEqual(3);
       expect(tile.clamp).toBe('2');
       expect(tile.lines).toBeLessThanOrEqual(2);
       expect(tile.orderSeparation).toBeGreaterThan(0);
@@ -105,6 +109,7 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   // Width depends on the available column after the sidebar. In particular,
   // 1200px puts the counters and the view selector on one compact row.
   const view = page.getByRole('group', { name: 'Package view' });
+  const icons = page.getByRole('group', { name: 'Package layout' });
   const checkPeerWidths = async (width: number, enlarged = false) => {
     await page.setViewportSize({ width, height: 852 });
     const mobile = width < 768;
@@ -119,21 +124,46 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       expect(Math.abs(pill.x - row.x)).toBeLessThanOrEqual(1);
       expect(await total.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
-    for (const group of [counts, view]) {
+    const checkLabels = !enlarged && [320, 393, 1440].includes(width);
+    if (checkLabels) {
+      const delivery = counts.getByRole('button', { name: 'Out for delivery 0' });
+      await expect.poll(() => delivery.innerText()).toContain(mobile ? 'On truck' : 'Out for delivery');
+    }
+    for (const group of [counts, view, icons]) {
       const boxes = await group.locator(':scope > button').evaluateAll(controls => controls.map(control => {
-        const { width, height, top } = control.getBoundingClientRect();
-        const value = control.querySelector('[data-testid^="stat-"]');
+        const bounds = control.getBoundingClientRect();
+        const value = control.querySelector('[data-choice-count]');
+        const label = control.lastElementChild!;
+        const labelBox = label.getBoundingClientRect();
+        const children = Array.from(control.children, child => child.getBoundingClientRect()).filter(rect => rect.width);
+        // Measure the number and caption together in both stacked and inline layouts.
+        const above = Math.min(...children.map(r => r.top)) - bounds.top;
+        const below = bounds.bottom - Math.max(...children.map(r => r.bottom));
         return {
-          width, height, top: value?.getBoundingClientRect().top ?? top,
+          width: bounds.width, height: bounds.height, top: value?.getBoundingClientRect().top ?? bounds.top,
+          left: labelBox.left - bounds.left, right: bounds.right - labelBox.right,
+          captionHeight: labelBox.height, lineHeight: parseFloat(getComputedStyle(label).lineHeight),
+          above, below,
           overflow: Math.max(...[control, ...control.querySelectorAll('span')].map(el => el.scrollWidth - el.clientWidth)),
         };
       }));
-      expect(boxes).toHaveLength(group === view ? 2 : mobile ? 4 : 5);
+      expect(boxes).toHaveLength(group === counts ? (mobile ? 4 : 5) : 2);
+      if (group === view) expect(boxes[1].width).toBeGreaterThan(boxes[0].width + 1);
       for (const box of boxes) {
-        expect(Math.abs(box.width - boxes[0].width), `Peer width at ${width}`).toBeLessThanOrEqual(1);
+        if (group === view) {
+          expect(box.left).toBeGreaterThan(0);
+          expect(Math.abs(box.left - boxes[0].left)).toBeLessThanOrEqual(1);
+          expect(Math.abs(box.right - boxes[0].left)).toBeLessThanOrEqual(1);
+        } else {
+          expect(Math.abs(box.width - boxes[0].width), `Peer width at ${width}`).toBeLessThanOrEqual(1);
+        }
+        if (group === counts && checkLabels) {
+          expect(box.captionHeight).toBeLessThanOrEqual(box.lineHeight + 1);
+          expect(Math.abs(box.above - box.below), `Vertical insets at ${width}`).toBeLessThanOrEqual(1);
+        }
         expect(box.height).toBe(boxes[0].height);
-        // Enlarged counts may take a second row. Both view choices still fit side by side.
-        if (!enlarged || group === view) expect(box.top).toBeCloseTo(boxes[0].top, 0);
+        // Enlarged counts may take a second row. The two switches still fit side by side.
+        if (!enlarged || group !== counts) expect(box.top).toBeCloseTo(boxes[0].top, 0);
         expect(box.overflow).toBeLessThanOrEqual(1);
       }
       expect(await group.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);

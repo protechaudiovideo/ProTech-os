@@ -17,6 +17,13 @@ async function checkTravel(page: Page, track: Locator, count: number) {
     Math.abs(button.getBoundingClientRect().top - buttons[0].getBoundingClientRect().top) < 2,
   ))).toBe(true);
 
+  const expectAligned = async (option: Locator) => {
+    await expect.poll(() => option.evaluate(button => {
+      const target = button.getBoundingClientRect();
+      const highlight = button.querySelector('[data-glass-highlight]')!.getBoundingClientRect();
+      return Math.max(Math.abs(highlight.left - target.left), Math.abs(highlight.right - target.right));
+    })).toBeLessThanOrEqual(1);
+  };
   const probe = await track.evaluateHandle(node => {
     const distances: number[] = [];
     const observer = new MutationObserver(() => {
@@ -45,9 +52,11 @@ async function checkTravel(page: Page, track: Locator, count: number) {
   await expect(options.first().locator('[data-glass-highlight]')).toBeVisible();
   expect(await probe.evaluate(p => p.distances[1])).toBeGreaterThan(1);
   await expect(marker).toHaveCSS('transform', 'none');
+  await expectAligned(options.first());
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await options.nth(1).click();
   await expect(options.nth(1).locator('[data-glass-highlight]')).toBeVisible();
+  await expectAligned(options.nth(1));
   await expect(marker).toHaveCount(1);
   expect(await probe.evaluate(p => {
     p.observer.disconnect();

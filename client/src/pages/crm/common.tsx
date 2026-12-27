@@ -1,13 +1,13 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
 import { peerRow } from '@/components/ui/peer-row';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { ChevronLeft, ChevronRight, ChevronDown, Users, Columns3, CalendarCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/use-auth';
 import { atLeast, type AccessLevel } from '@shared/modules';
 import { ModuleTabs, TabStripNav, type ModuleTab } from '@/components/page-chrome';
-import { actionSurfaceClass } from '@/components/ui/action-surface';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { cn } from '@/lib/utils';
@@ -130,6 +130,8 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
   prefix: string;
 }) {
   const phone = useIsPhone();
+  const [expanded, setExpanded] = useState(false);
+  const more = useRef<HTMLButtonElement>(null);
   const [track, setTrack] = useState<HTMLDivElement | null>(null);
   useSelectionTravel(track, current);
   const visible = tabs.filter(t => t.show);
@@ -158,45 +160,51 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
       {t.label}{t.count != null && <>{' '}<span className="text-xs tabular-nums text-ink-muted">{t.count}</span></>}
     </span>
   );
+  // Keep the disclosure panel outside the track so its two-column layout
+  // cannot stretch the trigger or the other labels. The nav owns scrolling.
   return (
-    <TabStripNav activeKey={current} aria-label={label} className={phone ? 'mb-3' : 'mb-5 overflow-x-auto'}>
-      <div ref={setTrack} className={cn('relative isolate', choiceTrack,
-        !phone ? peerRow('rail') : rest.length ? 'grid grid-cols-3' : peerRow('fill'))}>
-        {(phone ? visible.slice(0, 2) : visible).map((t, index) => (
-          <Button surface="section-tab" key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
-            className={cn(layout, !!rest.length && 'z-10 row-start-1 self-start', !!rest.length && (index === 0 ? 'col-start-1' : 'col-start-2'))}
-            data-testid={prefix + t.key} onClick={() => choose(t.key)}>
-            {marker(current === t.key)}
-            {name(t)}
-          </Button>
-        ))}
-        {/* WebKit keeps the anonymous details content in one grid cell. Span
-            the disclosure itself across the row and align just its trigger. */}
-        {!!rest.length && (
-          <details className="group col-span-full row-start-1 min-w-0">
-            <summary data-testid="crm-more-sections" className={cn(actionSurfaceClass('section-tab'), layout, 'ml-auto flex w-1/3 cursor-pointer text-center [&::-webkit-details-marker]:hidden')}
-              aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
-              {marker(!!active)}
-              <span className="relative z-20">{active?.label ?? 'More'}</span>
-              <ChevronDown aria-hidden className="relative z-20 size-3.5 shrink-0 motion-safe:transition-transform group-open:rotate-180" />
-            </summary>
-            <div className={cn(peerRow('columns'), 'grid-cols-2 gap-1 p-1')}>
-              {rest.map(t => (
-                <Button key={t.key} type="button" variant={current === t.key ? 'outline' : 'ghost'}
-                  inset="tight" className="min-w-0 whitespace-normal" aria-current={current === t.key ? 'page' : undefined}
-                  data-testid={prefix + t.key} onClick={event => {
-                    const panel = event.currentTarget.closest('details');
-                    if (panel) { panel.open = false; panel.querySelector('summary')?.focus(); }
-                    choose(t.key);
-                  }}>
-                  {name(t)}
-                </Button>
-              ))}
-            </div>
-          </details>
-        )}
-      </div>
-    </TabStripNav>
+    <Collapsible open={expanded && !!rest.length} onOpenChange={setExpanded} className={phone ? 'mb-3' : 'mb-5'}>
+      <TabStripNav activeKey={current} aria-label={label} className="overflow-x-auto">
+        <div ref={setTrack} className={cn('relative isolate grid grid-flow-col max-md:max-w-full', choiceTrack)}>
+          {(phone ? visible.slice(0, 2) : visible).map(t => (
+            <Button surface="section-tab" key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
+              className={layout} data-testid={prefix + t.key} onClick={() => { setExpanded(false); choose(t.key); }}>
+              {marker(current === t.key)}
+              {name(t)}
+            </Button>
+          ))}
+          {!!rest.length && (
+            <CollapsibleTrigger asChild>
+              <Button ref={more} type="button" surface="section-tab" data-testid="crm-more-sections" className={cn(layout, 'group')}
+                aria-current={active ? 'page' : undefined} aria-label={active ? 'More sections, ' + active.label : 'More sections'}>
+                {marker(!!active)}
+                <span className="relative z-20">{active?.label ?? 'More'}</span>
+                <ChevronDown aria-hidden className="relative z-20 size-3.5 shrink-0 motion-safe:transition-transform group-data-[state=open]:rotate-180" />
+              </Button>
+            </CollapsibleTrigger>
+          )}
+        </div>
+      </TabStripNav>
+      {!!rest.length && (
+        <CollapsibleContent onKeyDown={event => {
+          if (event.key === 'Escape') { setExpanded(false); more.current?.focus(); }
+        }}>
+          <div className={cn(peerRow('columns'), 'grid-cols-2 gap-1 p-1')}>
+            {rest.map(t => (
+              <Button key={t.key} type="button" variant={current === t.key ? 'outline' : 'ghost'}
+                inset="tight" className="min-w-0 whitespace-normal" aria-current={current === t.key ? 'page' : undefined}
+                data-testid={prefix + t.key} onClick={() => {
+                  setExpanded(false);
+                  more.current?.focus();
+                  choose(t.key);
+                }}>
+                {name(t)}
+              </Button>
+            ))}
+          </div>
+        </CollapsibleContent>
+      )}
+    </Collapsible>
   );
 }
 

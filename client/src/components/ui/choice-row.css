@@ -1,3 +1,25 @@
+/* A joined track shrink-wraps the labels. Auto tracks can still wrap
+   long text inside a bounded toolbar. Never change the hit boxes on press.
+   Independent buttons, square tools and multi-row directories keep peer sizing. */
+@utility joined-segments {
+  @apply w-max min-w-0 grow-0 grid-flow-col grid-cols-none auto-cols-auto justify-start;
+  & > :is(button, a, label) {
+    @apply px-2.5;
+    @variant max-sm { @apply px-2; }
+  }
+}
+
+@variant md {
+  .pt-segments { @apply joined-segments; }
+}
+
+@variant max-md {
+  /* Exclude separate rows even after All or the scroll strip moves out. */
+  .pt-segments:not(:has(> :nth-child(4 of :is(button, a):not([hidden])), > [data-choice-summary], > [data-choice-scroll])) {
+    @apply joined-segments;
+  }
+}
+
 /* Count visible controls before promoting All. A group that started with
    four controls keeps three separate peers when its reset moves up. */
 @variant max-md {
