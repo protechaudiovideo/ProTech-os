@@ -1,3 +1,6 @@
+import { EditLunch, useLunches } from "./paid-lunch";
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { leaveLabel, ptoHours, type PtoRequest } from "@/pages/timeclock-app/hooks/use-pto";
 import { Card } from "@/components/ui/card";
@@ -16,6 +19,14 @@ interface TimesheetTableProps {
 
 export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProps) {
   const weekDates = getWeekDates(weekStart);
+  const lunches = useLunches(getPayrollDateKey(weekStart), getPayrollDateKey(weekDates[6]!), false, entries.length > 0);
+  const lunch = (rows: TimeEntryWithProject[]) => {
+    const entry = rows.find(row => row.clockOutTime);
+    if (!entry) return null;
+    const date = getPayrollDateKey(entry.clockInTime);
+    if (lunches.isError) return <Button variant="link" size="inline" onClick={() => void lunches.refetch()}>Retry lunch</Button>;
+    return lunches.data && <EditLunch date={date} saved={lunches.data.find(row => row.date === date)} />;
+  };
 
   // Paid leave is never a shift. Preserve actual work entries and totals if someone comes in later.
   const paidLeave = (date: Date) => {
@@ -97,6 +108,7 @@ export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProp
                           {formatDate(date)}
                         </div>
                         {absence}
+                        {lunch(dayEntries)}
                         {dayTotal > 0 && (
                           <div className="text-xs text-muted-foreground mt-1">
                             Worked: {formatDuration(dayTotal)}
@@ -145,7 +157,7 @@ export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProp
                           <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
                           {(entry.breakMinutes ?? 0) > 0 && (
                             <span className="text-xs text-amber-600 dark:text-amber-400">
-                              ({formatDuration(entry.breakMinutes ?? 0)} break)
+                              ({formatDuration(entry.breakMinutes ?? 0)} unpaid)
                             </span>
                           )}
                         </div>
@@ -177,15 +189,16 @@ export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProp
               className="border-b border-line last:border-b-0"
               data-testid={`card-day-${dayIndex}`}
             >
-              <div className={`flex items-center justify-between gap-2 px-3 py-1.5 ${isToday ? "bg-brand-soft" : "bg-surface-sunk/60"}`}>
-                <div className={`text-[13px] font-semibold leading-[18px] ${isToday ? "text-brand-ink" : "text-ink"}`}>
+              <div className={`flex items-center justify-between gap-2 px-3 ${isToday ? "bg-brand-soft" : "bg-surface-sunk/60"}`}>
+                <div className={`py-1.5 text-[13px] font-semibold leading-[18px] ${isToday ? "text-brand-ink" : "text-ink"}`}>
                   {formatDate(date)}
                 </div>
+                {lunch(dayEntries)}
                 {dayEntries.length === 0 && !absence ? (
                   <div className="text-[12px] leading-4 text-ink-muted">No entries</div>
                 ) : dayTotal > 0 && (
                   <div className="text-[12px] font-medium leading-4 text-ink-muted tabular-nums">
-                    {formatDuration(dayTotal)} worked
+                    {formatDuration(dayTotal)}<span className="hidden sm:inline"> worked</span>
                   </div>
                 )}
               </div>
@@ -231,7 +244,7 @@ export function TimesheetTable({ entries, weekStart, leave }: TimesheetTableProp
                         <span>{formatDuration(calculateDuration(entry.clockInTime, entry.clockOutTime) - (entry.breakMinutes || 0))}</span>
                         {(entry.breakMinutes ?? 0) > 0 && (
                           <span className="text-[11px] font-normal leading-4 text-warn">
-                            ({formatDuration(entry.breakMinutes ?? 0)} break)
+                            ({formatDuration(entry.breakMinutes ?? 0)} unpaid)
                           </span>
                         )}
                       </div>

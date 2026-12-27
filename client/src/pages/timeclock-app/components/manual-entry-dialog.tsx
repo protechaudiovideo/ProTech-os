@@ -257,7 +257,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
               name="breakMinutes"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Break (minutes)</FormLabel>
+                  <FormLabel>Unpaid break (minutes)</FormLabel>
                   <FormControl>
                     <Input 
                       type="number" 

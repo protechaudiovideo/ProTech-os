@@ -39,8 +39,8 @@ export function ClockStatusBanner({ activeShift }: ClockStatusBannerProps) {
 
   // D-47 clean-up: a status line, not a boxed card. "Clocked In since 7:42 AM" and the elapsed time, then the job.
   const breakText = isOnBreak
-    ? `${formatElapsed(breakElapsed)} break`
-    : activeShift.breakMinutes && activeShift.breakMinutes > 0 ? `${formatElapsed(activeShift.breakMinutes)} break` : null;
+    ? `${formatElapsed(breakElapsed)} unpaid`
+    : activeShift.breakMinutes && activeShift.breakMinutes > 0 ? `${formatElapsed(activeShift.breakMinutes)} unpaid` : null;
   const job = [projectName, address].filter(Boolean).join(" — ");
   return (
     <div className="mb-3 w-full min-w-0 max-w-md" data-testid="banner-clocked-in">

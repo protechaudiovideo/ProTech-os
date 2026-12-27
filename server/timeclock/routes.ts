@@ -6,6 +6,7 @@ import { checkProjectDistance } from "./project-distance";
 import type { Express, Request, Response, NextFunction } from "express4";
 import type { Server } from "http";
 import { and, eq, gte, lt } from "drizzle-orm";
+import { HttpError } from "../lib/http";
 import { storage, SwitchTimeEntryConflictError } from "./storage";
 import { saveManualProject, DirectoryConflict, projectDirectory, reviewCsv, selectableProject, syncProjectDirectory } from "./project-directory";
 import { createDeleteProjectHandler } from "./project-deletion";
@@ -13,6 +14,7 @@ import { managerClockInError, managerClockInRequestError } from "./manager-clock
 import { addEasternDays, getPayrollDateKey, payrollDateRange, easternDateTime, endOfEasternDay } from "@shared/timeclock/payroll-period";
 import { loadPaycheckReadData, paycheckOvertime } from "./paycheck-read-report";
 import { PayrollError } from "./payroll-calculation";
+import { finishShift, registerPaidLunch } from "./paid-lunch";
 import { registerFieldDays } from "./field-days";
 import { registerDispatchRoutes } from "./dispatch-api";
 import { registerPtoRoutes } from "./pto-routes";
@@ -128,6 +130,7 @@ export async function registerRoutes(
   // Auth routes
   registerDispatchRoutes(app);
   registerFieldDays(app, getCurrentUser);
+  registerPaidLunch(app, getCurrentUser);
   registerPtoRoutes(app, getCurrentUser);
   registerPayRunRoutes(app, getCurrentUser);
   registerReportTools(app, getCurrentUser);
@@ -329,7 +332,8 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/time-entries/switch", async (req, res) => {
+  // @mcp skip Only the signed-in employee can switch their current activity and choose the work performed.
+  app.post("/api/time-entries/switch", async (req, res, next) => {
     const user = await getCurrentUser(req);
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
@@ -337,6 +341,10 @@ export async function registerRoutes(
 
     try {
       const data = switchTimeEntrySchema.parse(req.body);
+      if (data.workTypeChange) {
+        const principal = (req as unknown as { principal?: Principal }).principal;
+        if (principal?.via !== "session" || principal.userId !== user.coreUserId) return res.sendStatus(403);
+      }
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
       const selection = await entrySelection(data, user.role === "admin");
@@ -355,6 +363,7 @@ export async function registerRoutes(
         data.currentEntryId,
         target,
         data.previousNotes,
+        data.workTypeChange,
       );
 
       if ((await getCompanySettings()).notifyClockEvents && user.notifyClockEvents !== false) {
@@ -395,6 +404,7 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
+      if (error instanceof HttpError) return next(error);
       if (error instanceof SwitchTimeEntryConflictError) {
         return res.status(409).json({ message: error.message });
       }
@@ -403,37 +413,17 @@ export async function registerRoutes(
     }
   });
 
-  app.post("/api/time-entries/clock-out", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
+  // @mcp skip Clocking out and confirming lunch are actions by the worker. Agents can read the answers only.
+  app.post("/api/time-entries/clock-out", async (req, res, next) => {
     try {
-      const activeShift = await storage.getActiveShiftForUser(user.id);
-      if (!activeShift) {
-        return res.status(400).json({ message: "Not currently clocked in" });
-      }
-
-      const notes = req.body.notes;
-
-      // If currently on break, end the break first and add break time
-      let totalBreakMinutes = activeShift.breakMinutes || 0;
-      if (activeShift.breakStartTime) {
-        const breakDuration = Math.floor((new Date().getTime() - new Date(activeShift.breakStartTime).getTime()) / 60000);
-        totalBreakMinutes += breakDuration;
-      }
-
-      const clockOutTime = new Date();
-      const updatedEntry = await storage.updateTimeEntry(activeShift.id, {
-        clockOutTime,
-        notes: notes || activeShift.notes,
-        breakMinutes: totalBreakMinutes,
-        breakStartTime: null,
-      });
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      const updatedEntry = await finishShift(req, user);
+      const clockOutTime = updatedEntry.clockOutTime!;
+      const totalBreakMinutes = updatedEntry.breakMinutes ?? 0;
 
       // Calculate hours worked for Slack notification
-      const totalMinutes = Math.floor((clockOutTime.getTime() - new Date(activeShift.clockInTime).getTime()) / 60000);
+      const totalMinutes = Math.floor((clockOutTime.getTime() - new Date(updatedEntry.clockInTime).getTime()) / 60000);
       const workedMinutes = totalMinutes - totalBreakMinutes;
       const hours = Math.floor(workedMinutes / 60);
       const mins = workedMinutes % 60;
@@ -444,7 +434,7 @@ export async function registerRoutes(
         await sendSlackNotification(
           formatClockOutNotification(
             user.displayName || user.username,
-            new Date(updatedEntry!.clockOutTime!),
+            new Date(clockOutTime),
             hoursWorked,
             totalBreakMinutes
           )
@@ -453,7 +443,7 @@ export async function registerRoutes(
 
       res.json(updatedEntry);
     } catch (error) {
-      res.status(500).json({ message: "Failed to clock out" });
+      next(error);
     }
   });
 

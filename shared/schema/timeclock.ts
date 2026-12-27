@@ -8,6 +8,7 @@
 //    it (audit A-TCK-19); Phase 6 must not copy its contents (bank details, Q11).
 //  - quickbooks_* are kept as read-only history (the app's QuickBooks sync was removed before the port, TCK-179).
 import { sql } from "drizzle-orm";
+import { workTypeChange } from "../timeclock/work-type";
 import { pgSchema, text, varchar, timestamp, integer, boolean, doublePrecision, jsonb, uniqueIndex, check, uuid, index } from "drizzle-orm/pg-core";
 import { projects as coreProjects } from "./core";
 import { createInsertSchema } from "drizzle-zod";
@@ -149,6 +150,7 @@ export type ClockInInput = z.infer<typeof clockInSchema>;
 export const switchTimeEntrySchema = clockInSchema.and(z.object({
   currentEntryId: z.string().min(1, "Current entry ID is required"),
   previousNotes: z.string().optional(),
+  workTypeChange: workTypeChange.optional(),
 }));
 
 export type SwitchTimeEntryInput = z.infer<typeof switchTimeEntrySchema>;

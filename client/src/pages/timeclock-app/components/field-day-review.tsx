@@ -4,9 +4,10 @@ import { StatusBadge } from "@/components/ds/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DisclosureSummary } from "@/components/ui/disclosure";
-import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import { easternDateTime, getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import type { FieldDay, FieldDayPage } from "@shared/timeclock/field-days";
 import { apiRequest } from "../lib/queryClient";
+import { getLocationLabel } from "../lib/utils";
 
 const path = "/api/admin/field-days";
 const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" });
@@ -17,7 +18,7 @@ const activityNames = {
 };
 const statuses = {
   pending: { label: "Pending", tone: "neutral" },
-  reviewed: { label: "Reviewed", tone: "ok" },
+  reviewed: { label: "Reviewed", tone: "neutral" },
   flagged: { label: "Flagged", tone: "warn" },
 } as const;
 
@@ -26,10 +27,14 @@ function duration(minutes: number) {
   return [hours && hours + "h", (minutes % 60 || !hours) && minutes % 60 + "m"].filter(Boolean).join(" ");
 }
 
-function comparison({ result, open }: FieldDay["comparison"]) {
+function comparison(day: FieldDay) {
+  const { result, open, timesAligned, activitiesAligned } = day.comparison;
   if (result === "missing") return "No Timeclock entries";
   if (open) return "Open Timeclock entry";
-  return result === "match" ? "Time matches" : "Times differ";
+  if (day.interruption) return "Tracking interrupted";
+  if (!timesAligned) return "Check times";
+  if (!activitiesAligned) return "Check activities";
+  return "Hours align · Check jobs";
 }
 
 function DayRow({ day }: { day: FieldDay }) {
@@ -39,6 +44,8 @@ function DayRow({ day }: { day: FieldDay }) {
     onSuccess: () => client.invalidateQueries({ queryKey: [path] }),
   });
   const status = statuses[day.status];
+  const official = day.comparison.official ?? [];
+  const { officialLunch, lunchDiffers } = day.comparison;
   const time = (instant: string) => {
     const value = new Date(instant);
     return getPayrollDateKey(value) === day.date ? clock.format(value) : dateFormat.format(value) + " " + clock.format(value);
@@ -51,35 +58,50 @@ function DayRow({ day }: { day: FieldDay }) {
           <StatusBadge tone={status.tone} density="compact">{status.label}</StatusBadge>
         </span>
         <span className="block text-small font-normal text-ink-muted">
-          {dateFormat.format(new Date(day.start))} · {duration(day.comparison.minutes)} · {comparison(day.comparison)}
+          {dateFormat.format(new Date(day.start))} · {duration(day.comparison.minutes)} · {comparison(day)}
         </span>
       </DisclosureSummary>
       <div className="space-y-2 pb-3 text-small">
-        <div className="text-ink-muted">
-          <p>Phone · {time(day.start)} – {time(day.end)}</p>
-          {day.comparison.entryCount > 0 && <p>
-            Timeclock · {duration(day.comparison.recordedMinutes)}{day.comparison.open && " in closed entries"}
-          </p>}
-          {day.interruption && <p className="text-warn">Tracking was interrupted. Check the stops.</p>}
+        {day.interruption && <p className="text-warn">Tracking was interrupted. Check the stops.</p>}
+        <div className={official.length ? "grid grid-cols-2 gap-x-3 gap-y-1" : undefined}>
+          <div className="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-1 [overflow-wrap:anywhere]">
+            <p className="font-semibold">iPhone · {duration(day.comparison.minutes)}</p>
+            <ol className="space-y-2">
+              {day.segments.map((segment, index) => {
+                const labels = [...new Set([activityNames[segment.activity], segment.label, segment.project].filter(Boolean))];
+                const end = day.segments[index + 1]?.start ?? day.end;
+                return (
+                  <li key={segment.start}>
+                    <p>{labels.join(" · ")}</p>
+                    <p className="text-ink-muted tabular-nums">{time(segment.start)} – {time(end)}{segment.automatic && " · Automatic"}</p>
+                  </li>
+                );
+              })}
+            </ol>
+          </div>
+          {official.length > 0 && <div className="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-1 [overflow-wrap:anywhere]">
+            <p className="font-semibold">Timeclock · {duration(day.comparison.recordedMinutes)}{day.comparison.open && " closed"}</p>
+            <ol className="space-y-2">
+              {official.map((entry, index) => (
+                <li key={index}>
+                  <p>{getLocationLabel(entry.activity)}{entry.project && " · " + entry.project}</p>
+                  <p className="text-ink-muted tabular-nums">{time(entry.start)} – {entry.end ? time(entry.end) : "Open"}</p>
+                  {entry.unpaidMinutes > 0 && <p className="text-warn">Unpaid break · {duration(entry.unpaidMinutes)}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>}
         </div>
-        <ol className="space-y-1">
-          {day.segments.map((segment, index) => {
-            const activity = activityNames[segment.activity];
-            const labels = [...new Set([activity, segment.label, segment.project].filter(Boolean))];
-            const end = day.segments[index + 1]?.start ?? day.end;
-            return (
-              <li key={segment.start} className="flex items-baseline justify-between gap-2">
-                <span className="min-w-0 [overflow-wrap:anywhere]">
-                  <span className="font-medium">{labels.join(" · ")}</span>
-                  <span className="block text-ink-muted">{time(segment.start)}{segment.automatic && " · Automatic"}</span>
-                </span>
-                <span className="shrink-0 tabular-nums">{duration(Math.round((Date.parse(end) - Date.parse(segment.start)) / 60000))}</span>
-              </li>
-            );
-          })}
-        </ol>
-        <p className="text-ink-muted">{day.lunchStart ?
-          "Paid lunch · " + time(day.lunchStart) + " · " + day.lunchMinutes + " min" : "No lunch reported"}</p>
+        <div>
+          <p className="font-semibold">Paid lunch{lunchDiffers && <span className="text-warn"> · Reports differ</span>}</p>
+          <div className="grid grid-cols-2 gap-x-3 text-ink-muted tabular-nums">
+            <p><span className={official.length ? "sr-only" : "block"}>iPhone </span>
+              {day.lunchStart ? time(day.lunchStart) + " · " + day.lunchMinutes + " min" : "No lunch reported"}</p>
+            <p><span className={official.length ? "sr-only" : "block"}>Timeclock </span>
+              {!officialLunch ? "Not answered" : !officialLunch.start ? "No lunch" :
+                clock.format(easternDateTime(day.date, officialLunch.start)) + " · " + officialLunch.minutes + " min"}</p>
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2">
           {day.status !== "flagged" && <Button type="button" size="sm" variant="outline" disabled={review.isPending}
             onClick={() => review.mutate("flagged")}>Flag</Button>}
@@ -125,7 +147,7 @@ export function FieldDayReview() {
       <DialogContent closeFirst inset="compact" viewport="dynamic" className="grid-rows-[auto_minmax(0,1fr)] gap-2">
         <DialogHeader>
           <DialogTitle>Field days</DialogTitle>
-          <DialogDescription>All crew · Eastern time. Reviewing these iPhone test days leaves timesheets and pay unchanged.</DialogDescription>
+          <DialogDescription>All crew · Eastern time. Review leaves timesheets unchanged. Jobs and pay stay unverified.</DialogDescription>
         </DialogHeader>
         <Submissions />
       </DialogContent>

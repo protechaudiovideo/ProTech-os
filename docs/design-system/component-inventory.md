@@ -30,7 +30,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 946 |
+| kit-field | 949 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -46,7 +46,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | local-Switch | 1 |
 | local-Tabs | 1 |
 | local-Textarea | 1 |
-| native | 118 |
+| native | 119 |
 | slider | 1 |
 | styled-select | 1 |
 | summary | 90 |
@@ -300,12 +300,13 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/components/address-autocomplete.tsx](../../client/src/pages/timeclock-app/components/address-autocomplete.tsx) | combobox 1, kit-field 1, listbox 1 |
 | [pages/timeclock-app/components/admin-pto-settings.tsx](../../client/src/pages/timeclock-app/components/admin-pto-settings.tsx) | kit-field 5, native 1 |
 | [pages/timeclock-app/components/clock-in-form.tsx](../../client/src/pages/timeclock-app/components/clock-in-form.tsx) | kit-field 1 |
-| [pages/timeclock-app/components/clock-out-card.tsx](../../client/src/pages/timeclock-app/components/clock-out-card.tsx) | kit-field 1 |
+| [pages/timeclock-app/components/clock-out-card.tsx](../../client/src/pages/timeclock-app/components/clock-out-card.tsx) | kit-field 2 |
 | [pages/timeclock-app/components/clock-out-request-dialog.tsx](../../client/src/pages/timeclock-app/components/clock-out-request-dialog.tsx) | kit-field 3, native 2 |
 | [pages/timeclock-app/components/dispatch-editor.tsx](../../client/src/pages/timeclock-app/components/dispatch-editor.tsx) | kit-field 6, native 3 |
 | [pages/timeclock-app/components/invoice-hours.tsx](../../client/src/pages/timeclock-app/components/invoice-hours.tsx) | kit-field 5, native 2 |
 | [pages/timeclock-app/components/late-clock-in-dialog.tsx](../../client/src/pages/timeclock-app/components/late-clock-in-dialog.tsx) | kit-field 3, native 2 |
 | [pages/timeclock-app/components/manual-entry-dialog.tsx](../../client/src/pages/timeclock-app/components/manual-entry-dialog.tsx) | kit-field 6, native 3 |
+| [pages/timeclock-app/components/paid-lunch.tsx](../../client/src/pages/timeclock-app/components/paid-lunch.tsx) | kit-field 2, native 1 |
 | [pages/timeclock-app/components/pay-run-actions.tsx](../../client/src/pages/timeclock-app/components/pay-run-actions.tsx) | kit-field 6, native 1, summary 1 |
 | [pages/timeclock-app/components/pay-settings.tsx](../../client/src/pages/timeclock-app/components/pay-settings.tsx) | kit-field 3, native 1, summary 1 |
 | [pages/timeclock-app/components/project-selector.tsx](../../client/src/pages/timeclock-app/components/project-selector.tsx) | kit-field 1 |

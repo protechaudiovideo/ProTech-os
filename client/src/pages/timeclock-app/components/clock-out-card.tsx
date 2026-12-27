@@ -1,3 +1,8 @@
+import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import { LunchDialog } from "./paid-lunch";
+import { canChooseWorkType, leadingWorkTag, workTypes, type WorkType, type WorkTypeChange } from "@shared/timeclock/work-type";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LayoutRow } from "@/components/ui/layout-stack";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -24,18 +29,21 @@ const LateClockInDialog = lazy(() =>
 );
 
 interface ClockOutCardProps {
-  onClockOut: (notes?: string) => void;
-  isLoading?: boolean;
   activeShift: TimeEntryWithProject;
   projects?: Project[];
   userRole?: string | null;
   onOpenLeave?: () => void;
 }
 
-export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = [], userRole, onOpenLeave }: ClockOutCardProps) {
+export function ClockOutCard({ activeShift, projects = [], userRole, onOpenLeave }: ClockOutCardProps) {
   const { toast } = useToast();
   const [notes, setNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
+  const [change, setChange] = useState<WorkTypeChange>();
+  const savedType = leadingWorkTag(activeShift.notes)?.key ?? null;
+  const selected = change ? change.selected : savedType;
+  const canChoose = canChooseWorkType(activeShift.locationType);
+  const workTypeChange = canChoose ? change : undefined;
   const [clockOutRequestDialogOpen, setClockOutRequestDialogOpen] = useState(false);
   const [lateClockInDialogOpen, setLateClockInDialogOpen] = useState(false);
   const [recordDayDialogOpen, setRecordDayDialogOpen] = useState(false);
@@ -45,6 +53,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
   useEffect(() => {
     setNotes("");
     setShowNotes(false);
+    setChange(undefined);
   }, [activeShift.id]);
 
   const switchMutation = useMutation({
@@ -52,6 +61,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
       const res = await apiRequest("POST", "/api/time-entries/switch", {
         ...data,
         currentEntryId: activeShift.id,
+        workTypeChange,
         previousNotes: showNotes ? notes.trim() || undefined : undefined,
       });
       return res.json();
@@ -103,9 +113,9 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
   };
 
   const isBreakPending = startBreakMutation.isPending || endBreakMutation.isPending;
-  const busy = !!isLoading || isBreakPending || switchMutation.isPending;
+  const busy = isBreakPending || switchMutation.isPending;
 
-  // D-47 clean-up: one flat surface under the status line; Switch activity, a note row, Take a Break and Clock Out
+  // D-47 clean-up: one flat surface under the status line; Switch activity, a note row, Unpaid break and Clock Out
   // side by side, then PTO / Sick and Time Change in a small bottom row.
   return (
     <div className="rounded-xl border border-line bg-surface p-4 shadow-card" data-testid="card-clock-out">
@@ -120,18 +130,38 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
           onSwitch={data => switchMutation.mutate(data)}
         />
         <div>
-          <Label className="flex min-h-9 w-fit cursor-pointer items-center gap-2 text-[14px] font-normal text-ink">
-            <Checkbox
-              checked={showNotes}
-              disabled={busy}
-              onCheckedChange={checked => {
-                setShowNotes(checked === true);
-                if (checked !== true) setNotes("");
-              }}
-              data-testid="checkbox-clock-out-notes"
-            />
-            Add a note
-          </Label>
+          <LayoutRow wrap={false} className="@container justify-between">
+            <Label className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-control font-normal text-ink">
+              <Checkbox
+                checked={showNotes}
+                disabled={busy}
+                onCheckedChange={checked => {
+                  setShowNotes(checked === true);
+                  if (checked !== true) setNotes("");
+                }}
+                data-testid="checkbox-clock-out-notes"
+              />
+              <span className={canChoose ? "@max-[15rem]:hidden" : undefined}>Add a note</span>
+              {canChoose && <span className="@min-[15rem]:hidden">Note</span>}
+            </Label>
+            {canChoose && <Select value={selected ?? "none"} disabled={busy} onValueChange={value => {
+              const next = value === "none" ? null : value as WorkType;
+              setChange(next === savedType ? undefined : { expected: savedType, selected: next });
+            }}>
+              <SelectTrigger aria-label="Work type (optional)" density="compact" inset="compact" className="@min-[18rem]:max-w-1/2">
+                <SelectValue>
+                  {selected === "troubleshooting" ? <>
+                    <span className="@max-[15rem]:hidden">Troubleshooting</span>
+                    <span className="@min-[15rem]:hidden">Troubleshoot</span>
+                  </> : selected === "pm" ? "Project mgmt." : selected ? workTypes[selected] : "Work type"}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent align="end">
+                <SelectItem value="none">No work type</SelectItem>
+                {Object.entries(workTypes).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              </SelectContent>
+            </Select>}
+          </LayoutRow>
           {showNotes && <div className="space-y-1">
           <p className="text-[12px] leading-4 text-ink-muted">Saved with this activity when you switch or clock out.</p>
           <Textarea
@@ -151,7 +181,7 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
           <Button
             variant={isOnBreak ? "default" : "outline"}
             size="lg"
-            className="min-w-0 gap-1.5 px-3"
+            className="min-w-0" inset="compact"
             onClick={handleBreakToggle}
             disabled={busy}
             data-testid="button-break-toggle"
@@ -163,22 +193,18 @@ export function ClockOutCard({ onClockOut, isLoading, activeShift, projects = []
               </>
             ) : (
               <>
-                <Coffee />
-                {isBreakPending ? "Starting Break..." : "Take a Break"}
+                <Coffee className="hidden sm:block" />
+                {isBreakPending ? "Starting…" : "Unpaid break"}
               </>
             )}
           </Button>
 
-          <Button
-            variant="destructive"
-            size="lg"
-            className="min-w-0 px-3"
-            onClick={() => onClockOut(notes || undefined)}
-            disabled={busy}
-            data-testid="button-clock-out"
-          >
-            {isLoading ? "Clocking Out..." : "Clock Out"}
-          </Button>
+          <LunchDialog key={activeShift.id} date={getPayrollDateKey(activeShift.clockInTime)}
+            shift={{ currentEntryId: activeShift.id, notes: notes || undefined, workTypeChange }}>
+            <Button variant="destructive" size="lg" className="min-w-0" disabled={busy} data-testid="button-clock-out">
+              Clock Out
+            </Button>
+          </LunchDialog>
         </div>
       </div>
 

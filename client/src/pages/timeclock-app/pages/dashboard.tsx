@@ -83,18 +83,6 @@ export default function Dashboard({ user }: DashboardProps) {
     },
   });
 
-  const clockOutMutation = useMutation({
-    mutationFn: (notes?: string) => apiRequest("POST", "/api/time-entries/clock-out", { notes }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
-      toast({ title: "Clocked out successfully!" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Failed to clock out", description: error.message, variant: "destructive" });
-    },
-  });
-
   const recordDayMutation = useRecordDay(user.role);
 
   if (activeLoading || projectsLoading) return <AppOpening />;
@@ -143,9 +131,7 @@ export default function Dashboard({ user }: DashboardProps) {
             <Button variant="outline" size="sm" onClick={() => void retryShift()}>Try again</Button>
           </div>
         ) : activeShift ? (
-          <ClockOutCard 
-            onClockOut={(notes) => clockOutMutation.mutate(notes)}
-            isLoading={clockOutMutation.isPending}
+          <ClockOutCard
             activeShift={activeShift}
             projects={projects}
             userRole={user.role}

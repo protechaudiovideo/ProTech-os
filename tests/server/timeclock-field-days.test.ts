@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import request from "supertest";
 import { expect, it } from "vitest";
 import { auditLog, users as accounts } from "@shared/schema";
-import { users, mcpAuditEvents, timeEntries, paychecks } from "@shared/schema/timeclock";
+import { users, mcpAuditEvents, projects, timeEntries, paychecks } from "@shared/schema/timeclock";
 import { fieldDaySubmission } from "@shared/timeclock/field-days";
 import { app, createUser, db, loggedIn, resetDb } from "./helpers";
 
@@ -63,25 +63,46 @@ it("stages a self-submitted pilot shift exactly once and reviews it without touc
   const read = async () => (await admin.get(inbox + "?date=2025-02-02").expect(200)).body.days;
   expect(await read()).toEqual([expect.objectContaining({
     id: submission.id, workerId: person.id, workerName: "Test Tech", status: "pending", lunchMinutes: 20,
-    comparison: { result: "missing", minutes: 300, entryCount: 0, recordedMinutes: 0, open: false },
+    comparison: expect.objectContaining({ result: "missing", minutes: 300, entryCount: 0, recordedMinutes: 0, open: false,
+      official: [], jobCheck: "unverified", payCheck: "not_assessed" }),
   })]);
   expect(await db.select().from(timeEntries)).toHaveLength(0);
 
+  // Another worker with the exact shift cannot supply this worker’s official time.
+  await db.insert(timeEntries).values({
+    userId: "different", clockInTime: new Date(start), clockOutTime: new Date(end), locationType: "on-site",
+  });
+  expect((await read())[0].comparison).toMatchObject({ result: "missing", official: [] });
+
+  const [project] = await db.insert(projects).values({ name: "Different job", address: "private" }).returning();
   const [first, last] = await db.insert(timeEntries).values([
     { userId: person.id, clockInTime: new Date(start), clockOutTime: new Date(stop), locationType: "drive", address: "private" },
-    { userId: person.id, clockInTime: new Date(stop), locationType: "on-site", latitude: 40, notes: "private" },
+    { userId: person.id, clockInTime: new Date(stop), locationType: "on-site", projectId: project.id, latitude: 40, notes: "private" },
     { userId: "another-worker", clockInTime: new Date(start), locationType: "remote" },
   ]).returning();
   expect((await read())[0].comparison).toMatchObject({ result: "conflict", open: true, recordedMinutes: 60 });
   await db.update(timeEntries).set({ clockOutTime: new Date(end), breakMinutes: 20 }).where(eq(timeEntries.id, last.id));
   expect((await read())[0].comparison).toMatchObject({ result: "conflict", open: false, recordedMinutes: 280 });
-  await db.update(timeEntries).set({ breakMinutes: 0 }).where(eq(timeEntries.id, last.id));
+  expect((await read())[0].comparison.official[1].unpaidMinutes).toBe(20);
+  await db.update(timeEntries).set({ breakMinutes: 0, locationType: "service-call" }).where(eq(timeEntries.id, last.id));
+  expect((await read())[0].comparison).toMatchObject({
+    result: "conflict", timesAligned: true, activitiesAligned: false, jobCheck: "unverified", payCheck: "not_assessed",
+  });
+  await db.update(timeEntries).set({ locationType: "on-site" }).where(eq(timeEntries.id, last.id));
   const actual = () => db.select().from(timeEntries).orderBy(timeEntries.id);
   const before = await actual();
-  expect((await read())[0].comparison).toEqual({ result: "match", minutes: 300, entryCount: 2, recordedMinutes: 300, open: false });
+  // Paid phone lunch stays in the elapsed total. No job identity can be inferred from phone labels.
+  const comparison = (await read())[0].comparison;
+  expect(comparison).toMatchObject({
+    result: "time_only", timesAligned: true, activitiesAligned: true, jobCheck: "unverified", payCheck: "not_assessed",
+    minutes: 300, entryCount: 2, recordedMinutes: 300, open: false,
+  });
+  expect(comparison.official).toHaveLength(2);
+  expect(comparison.official[1]).toMatchObject({ activity: "on-site", project: "Different job", unpaidMinutes: 0 });
+  expect(JSON.stringify(comparison)).not.toMatch(/private|latitude|longitude|address|notes|hourlyRate/);
   for (const status of ["flagged", "reviewed", "reviewed"]) await admin.post(review).send({ status }).expect(200);
   await worker.post(url).send({ ...submission, id: submission.id.toUpperCase() }).expect(200, { id: submission.id, replayed: true });
-  expect((await read())[0].status).toBe("reviewed");
+  expect((await read())[0]).toMatchObject({ status: "reviewed", comparison: { jobCheck: "unverified", payCheck: "not_assessed" } });
   expect(await actual()).toEqual(before);
   expect(await db.select().from(paychecks)).toHaveLength(0);
   const audit = await db.select().from(auditLog).where(eq(auditLog.entityId, submission.id)).orderBy(auditLog.at);
@@ -94,9 +115,57 @@ it("stages a self-submitted pilot shift exactly once and reviews it without touc
   await db.update(timeEntries).set({ clockInTime: new Date(Date.parse(start) + 60000),
     clockOutTime: new Date(Date.parse(stop) + 60000) }).where(eq(timeEntries.id, first.id));
   expect((await read())[0].comparison).toMatchObject({ result: "conflict", recordedMinutes: 300 });
+  // Continuous clock time with a phone interruption still requires review.
+  await db.update(timeEntries).set({ clockInTime: new Date(start), clockOutTime: new Date(stop) }).where(eq(timeEntries.id, first.id));
+  const disrupted = { ...submission, id: randomUUID(), interruption: true };
+  await worker.post(url).send(disrupted).expect(200);
+  expect((await read()).find((d: {id: string}) => d.id === disrupted.id).comparison).toMatchObject({
+    result: "conflict", timesAligned: true, activitiesAligned: true, jobCheck: "unverified",
+  });
   await db.update(accounts).set({ isActive: false }).where(eq(accounts.id, tech.id));
   expect(await read()).toEqual([]);
   await admin.post(review).send({ status: "flagged" }).expect(404);
+});
+
+it("compares current paid lunch answers by worker and Eastern work date without changing the review or time result", async () => {
+  await resetDb();
+  const tech = await createUser({ email: "worker@example.com", role: "technician" });
+  const owner = await createUser({ email: "admin@example.com", role: "admin" });
+  const worker = await loggedIn(tech.email), admin = await loggedIn(owner.email);
+  await worker.post(url).send(submission).expect(200);
+  await admin.post(review).send({ status: "reviewed" }).expect(200);
+  const [person] = await db.select().from(users).where(eq(users.coreUserId, tech.id));
+  const [manager] = await db.select().from(users).where(eq(users.coreUserId, owner.id));
+  await db.insert(timeEntries).values([
+    { userId: manager.id, clockInTime: new Date(start), clockOutTime: new Date(end), locationType: "on-site" },
+    { userId: person.id, clockInTime: new Date("2025-02-01T20:00:00Z"), clockOutTime: new Date("2025-02-01T23:55:00Z"), locationType: "drive" },
+    { userId: person.id, clockInTime: new Date(start), clockOutTime: new Date(stop), locationType: "drive" },
+    { userId: person.id, clockInTime: new Date(stop), clockOutTime: new Date(end), locationType: "on-site" },
+  ]);
+  const lunch = "/api/timeclock/paid-lunch";
+  const answer = { date: "2025-02-02", start: "18:15", minutes: 20, expectedVersion: 0 };
+  await admin.put(lunch).send(answer).expect(200);
+  await worker.put(lunch).send({ ...answer, date: "2025-02-01" }).expect(200);
+  const read = async (id = submission.id) => (await admin.get(inbox).expect(200)).body.days
+    .find((day: { id: string }) => day.id === id);
+  const unchanged = { result: "time_only", minutes: 300, recordedMinutes: 300, payCheck: "not_assessed" };
+  expect((await read()).comparison).toMatchObject({ ...unchanged, officialLunch: null, lunchDiffers: null });
+  for (const [expectedVersion, [start, minutes, lunchDiffers]] of ([
+    [null, 0, true], ["18:15", 20, false], ["18:16", 20, true], ["18:15", 25, true],
+  ] as const).entries()) {
+    await worker.put(lunch).send({ ...answer, start, minutes, expectedVersion }).expect(200);
+    expect(await read()).toMatchObject({ status: "reviewed", lunchMinutes: 20, comparison: {
+      ...unchanged, officialLunch: { start, minutes }, lunchDiffers,
+    } });
+  }
+  for (const extra of [
+    { lunchStart: null, lunchMinutes: 0 },
+    { end: "2025-02-03T07:00:00Z", lunchStart: "2025-02-03T06:00:00Z" },
+  ]) {
+    const id = randomUUID();
+    await worker.post(url).send({ ...submission, ...extra, id }).expect(200);
+    expect((await read(id)).comparison.lunchDiffers).toBeNull();
+  }
 });
 
 it("offers only a read to Timeclock administrators through MCP, suppresses archived workers and rejects token writes", async () => {
@@ -119,7 +188,8 @@ it("offers only a read to Timeclock administrators through MCP, suppresses archi
   await request(app).post(url).set("Authorization", token).send(submission).expect(403);
   await request(app).post(review).set("Authorization", token).send({ status: "reviewed" }).expect(403);
   const result = await call(token).expect(200);
-  expect(result.body.result.days[0]).toMatchObject({ id: submission.id, status: "pending" });
+  expect(result.body.result.days[0]).toMatchObject({ id: submission.id, status: "pending",
+    comparison: { result: "missing", official: [], officialLunch: null, lunchDiffers: null, jobCheck: "unverified", payCheck: "not_assessed" } });
   expect(result.text).not.toMatch(/latitude|longitude|address|notes|hourlyRate|password/);
   const audit = await db.select().from(mcpAuditEvents).where(eq(mcpAuditEvents.toolName, "list_field_days"));
   expect(audit).toHaveLength(1);

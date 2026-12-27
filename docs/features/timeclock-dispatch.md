@@ -26,8 +26,16 @@ The connected sender must verify the human author or speaker and the original ev
 - Supply `end` and `travelMinutes` only when known. When editing an existing value, repeat it, provide a confirmed replacement or explicitly clear it with null. A cancellation preserves the old times. Include a supported cancellation reason.
 - For a firm change with no new arrival, verify exactly what was cancelled. Cancel only a confirmed displaced stop and leave the replacement time open with the planner. A proposed customer move stays with the calendar owner until the appointment and travel are agreed. Never infer arrival from the old finish time.
 
+## During a shift
+
+Start Drive when leaving. Switch activity when arriving or making a stop. If a shift includes different kinds of work, use **Work type** for the on-site or remote activity you are finishing. For example, choose **Project management** while getting the crew set up, then switch when starting installation. The optional choice stays with that activity when switching or clocking out. It preserves notes and never changes the length of a shift. An addition still needs a matching approved change before it can support a labor comparison.
+
+At clock-out, report the start of paid lunch in Eastern time and choose 15, 20, 25 or a custom number of minutes. Choose **No lunch** only if that is what happened. Skip if unsure and correct it from your timesheet. A skipped answer stays unknown. Clocking out saves the punch and any lunch answer together. If a saved answer changed, reopen the day to see it. Use **Unpaid break** only for time that should actually be deducted. Existing deductions are preserved.
+
 ## Private pilot and reminders
 
 A worker can choose a confirmed day in iPhone test history and share it for review. In Reports → Field days, admins may compare the elapsed interval and recorded hours, flag a discrepancy or mark it reviewed. A match says nothing about which project was worked. The pilot keeps paid lunch in elapsed time and excludes raw GPS and saved pins from the submission. Admin read access is available via `timeclock_list_field_days`. Submission and review require a signed-in human. No review action writes labor, payroll or time entries.
+
+Compare the two columns by activity and time, including open entries, unpaid breaks, interruptions and gaps. A phone label can be corrected before submission. It cannot prove project identity. The existing timekeeping system remains the payroll reference during the trial. For each closed period, compare its totals to ProTech OS separately. Check regular, overtime and leave minutes, pay terms and provider evidence. A matching total alone cannot establish payment.
 
 Weekday shift prompts require both company Reminders and an eligible worker’s opt-in. A missing clock-in prompt is limited to the first ten minutes from the first scheduled arrival. A clock-out prompt requires an open shift, ten worked hours and the configured earliest time. No five-minute repeats. Leave, pending corrections, muted alerts and the employee’s notification preferences can suppress prompts. Separate drive, overtime and unusually long shift alerts retain their own rules.

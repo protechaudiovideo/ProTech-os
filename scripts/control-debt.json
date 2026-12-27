@@ -646,8 +646,6 @@
     ["ClockInForm Textarea appearance #14ab42cb52ab","min-h-14"]
   ],
   "pages/timeclock-app/components/clock-out-card.tsx": [
-    ["ClockOutCard Button appearance #03535ed583c4","px-3"],
-    ["ClockOutCard Button appearance #1b8852c3415f","px-3"],
     ["ClockOutCard Textarea appearance #cf3812928560","h-16"]
   ],
   "pages/timeclock-app/components/clock-out-request-dialog.tsx": [

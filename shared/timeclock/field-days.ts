@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { LunchRecord } from "./paid-lunch";
 
 // Only the reviewed timeline crosses the device boundary. No location samples,
 // site IDs, addresses, worker selector, rates or punch mutation fields.
@@ -48,7 +49,22 @@ export type FieldDay = FieldDaySubmission & {
   status: "pending" | "reviewed" | "flagged";
   reviewedAt: string | null;
   comparison: {
-    result: "missing" | "match" | "conflict";
+    // A phone label is not a job ID. This review never validates labor allocation or pay.
+    result: "missing" | "time_only" | "conflict";
+    jobCheck: "unverified";
+    payCheck: "not_assessed";
+    timesAligned: boolean;
+    activitiesAligned: boolean;
+    // Eastern HH:mm. A missing answer differs from an explicit zero on the official clock.
+    officialLunch: Pick<LunchRecord, "start" | "minutes"> | null;
+    lunchDiffers: boolean | null; // null when a same-day comparison isn't possible
+    official: Array<{
+      start: string;
+      end: string | null;
+      activity: string;
+      project: string | null;
+      unpaidMinutes: number;
+    }>;
     minutes: number;
     recordedMinutes: number;
     entryCount: number;
