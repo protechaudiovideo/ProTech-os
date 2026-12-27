@@ -13,6 +13,7 @@ import "./worker-tools";
 import "./dispatch-api";
 import "./field-days";
 import "./payroll-comparison";
+import "./pilot-status";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";

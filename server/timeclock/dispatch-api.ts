@@ -1,9 +1,10 @@
 import type { Request } from "express";
 import type { Express, RequestHandler } from "express4";
-import { dispatchQuery, dispatchUpdate, manualDispatch } from "@shared/timeclock/dispatch";
+import { dispatchAcknowledgement, dispatchQuery, dispatchUpdate, manualDispatch } from "@shared/timeclock/dispatch";
 import { badRequest, forbidden } from "../lib/http";
 import { registerTool } from "../platform/mcp";
 import { recordMcpAudit } from "./admin-services";
+import { acknowledgeDispatch } from "./dispatch-acknowledgement";
 import { dispatchOptions, listDispatch, updateDispatch } from "./dispatch";
 
 export function registerDispatchRoutes(app: Express) {
@@ -23,6 +24,13 @@ export function registerDispatchRoutes(app: Express) {
   }));
   // @mcp timeclock_dispatch_options
   app.get("/api/dispatch/options", handle(dispatchOptions));
+  // @mcp skip A personal acknowledgement can only come from the assigned worker's signed-in session.
+  app.post("/api/dispatch/acknowledge", handle(async req => {
+    if (req.principal?.via !== "session") throw forbidden();
+    const parsed = dispatchAcknowledgement.safeParse(req.body);
+    if (!parsed.success) throw badRequest("Provide only the assigned stop ID and revision.");
+    return acknowledgeDispatch(req, parsed.data);
+  }));
   // @mcp timeclock_update_dispatch
   app.post("/api/dispatch", handle(async req => {
     if (!req.principal || (req.principal.access.timeclock !== "manage" &&
@@ -60,7 +68,7 @@ registerTool({
 
 registerTool({
   name: "timeclock_list_dispatch", module: "timeclock", access: "read", strictInput: true,
-  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. PM crew planning is signed-in only. Use mine=true for self. These are planned arrivals, never worked time.",
+  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. PM crew planning is signed-in only. Use mine=true for self. recordedAt is the saved revision time. acknowledgedAt is the assigned worker’s optional explicit acknowledgement of that revision. A null value means no response recorded. Neither timestamp proves delivery, device, location, attendance or paid time. Agents cannot acknowledge.",
   input: dispatchQuery.shape,
   handler: (args, { req }) => run(req, "list_dispatch", args.workerId, () => listDispatch(req, args)),
 });
@@ -68,7 +76,7 @@ registerTool({
 registerTool({
   name: "timeclock_update_dispatch", module: "timeclock", access: "write", strictInput: true, tokenOnly: true,
   permitted: p => p.access.timeclock === "manage",
-  description: "Plan a single worker's visit only on an incoming, firm crew instruction verified as Ben or Mike. Never poll. Reject app/bot relays, quotes, questions, customer appointment requests, deletions or ambiguous sites. No message bodies. Use timeclock_dispatch_options and timeclock_list_dispatch first. New events require stable sourceRef (message + visit slot), increasing sourceVersion, originalAt (Eastern date anchor), issuedAt (version timestamp), origin=original_human, instruction=confirmed_crew and timeKind=arrival or unqualified. Unqualified times mean site arrival. Keep stopKey and expectedRevision for edits. On edits repeat known end and travelMinutes, supply confirmed changes or explicitly send null for confirmed removal. Review affected transfers. Cancel with exact visit details. Preview then apply, reuse source identity on retries, verify each worker by readback. Conflicts need human review. No payroll, attendance, calendar or notification writes. Opt-in reminders may later use the first arrival. Requires Timeclock manage.",
+  description: "Plan a single worker's visit only on an incoming, firm crew instruction verified as Ben or Mike. Never poll. Reject app/bot relays, quotes, questions, customer appointment requests, deletions or ambiguous sites. No message bodies. Use timeclock_dispatch_options and timeclock_list_dispatch first. New events require stable sourceRef (message + visit slot), increasing sourceVersion, originalAt (Eastern date anchor), issuedAt (version timestamp), origin=original_human, instruction=confirmed_crew and timeKind=arrival or unqualified. Unqualified times mean site arrival. Keep stopKey and expectedRevision for edits. On edits repeat known end and travelMinutes, supply confirmed changes or explicitly send null for confirmed removal. Review affected transfers. Cancel with exact visit details. Preview then apply, reuse source identity on retries, verify each worker by readback. Conflicts need human review. No payroll, attendance, calendar or notification writes. Each saved revision starts without acknowledgement. Agents cannot respond for the worker. Opt-in reminders may later use the first arrival. Requires Timeclock manage.",
   input: dispatchUpdate.shape,
   handler: (args, { req }) => run(req, "update_dispatch", args.workerId, () => updateDispatch(req, args)),
 });

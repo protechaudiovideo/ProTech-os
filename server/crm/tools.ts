@@ -2,6 +2,7 @@ import { callDetail } from './call-media';
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
 // token's user needs Customers view or edit like anyone else.
 import './review-tools';
+import './justcall-trace';
 import { profileHistory, profileRevision, revisionInput, sourceKeyInput } from './client-profile-history';
 import { createCustomer, saveCustomer, customerPatch, customerInput, crmAssignees, crmSummary } from './customer-actions';
 import { products } from '@shared/schema';
