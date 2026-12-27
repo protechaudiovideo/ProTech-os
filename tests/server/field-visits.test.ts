@@ -7,6 +7,7 @@ import { projects as lists, items } from '@shared/schema/projects';
 import { users as tcUsers, timeEntries } from '@shared/schema/timeclock';
 import type { FieldBoard, VisitView } from '@shared/field-visits';
 import { addDays, localDate } from '../../server/lifecycle/store';
+import { syncProjectDirectory } from '../../server/timeclock/project-directory';
 import { fieldProgress, visitQueue } from '../../server/lifecycle/visits';
 import { visitSources, visitMaterials } from '../../server/lifecycle/visit-sources';
 import { fieldCrewForDay, visitSchedule } from '../../server/lifecycle/visit-schedule';
@@ -237,6 +238,43 @@ async function fixture() {
 }
 
 describe('Room and visit controls', () => {
+  it('protects the only stop covering a current PM release and honors later readiness and schedule changes', async () => {
+    const f = await fixture();
+    await db.update(projects).set({ dtoolsStage: 'Deposit Paid' });
+    await syncProjectDirectory();
+    const id = await f.create('Utility');
+    await f.prepare(id);
+    expect((await f.current(id)).dispatched).toBe(true);
+    const endpoint = '/api/timeclock/dispatch';
+    const workerId = (await f.worker.get('/api/timeclock/auth/me').expect(200)).body.id;
+    const stop = { workerId, stopKey: 'first', projectId: f.jobId, action: 'schedule', arrival: '09:00',
+      date: today, expectedRevision: 0, preview: false };
+    const other = { ...stop, projectId: f.otherJob };
+    const held = await f.office.post(endpoint).send(other).expect(409);
+    expect(held.body.message).toContain('PM release');
+    const another = await loggedIn(f.other.email);
+    const otherId = (await another.get('/api/timeclock/auth/me').expect(200)).body.id;
+    await f.office.post(endpoint).send({ ...other, workerId: otherId }).expect(200);
+    await f.office.post(endpoint).send(stop).expect(200);
+    const move = { ...other, expectedRevision: 1 };
+    const cancel = { ...stop, expectedRevision: 1, action: 'cancel' };
+    for (const input of [cancel, move, { ...stop, expectedRevision: 1, date: addDays(today, 1) }]) {
+      for (const preview of [true, false]) {
+        const refusal = await f.office.post(endpoint).send({ ...input, preview }).expect(409);
+        expect(refusal.body.message).toContain('last stop');
+      }
+    }
+    expect((await f.worker.get(endpoint)).body.stops[0].revision).toBe(1);
+    f.release.mockResolvedValue(false);
+    expect((await f.current(id)).dispatched).toBe(false);
+    await f.office.post(endpoint).send({ ...move, preview: true }).expect(200);
+    f.release.mockResolvedValue(true);
+    await f.office.post(endpoint).send(move).expect(409);
+    await db.update(fieldVisits).set({ scheduleRevision: randomUUID() }).where(eq(fieldVisits.id, id));
+    expect((await f.current(id)).dispatched).toBe(false);
+    await f.office.post(endpoint).send(move).expect(200);
+  });
+
   it('separates counted quantities from location, legacy flags, received stock and pending tests', () => {
     expect(lineReadiness({ qty_required: 4, status: 'Locker', in_bin_ready: 'Yes', qty_staged: 1 })).toMatchObject({
       onHand: 1,

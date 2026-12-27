@@ -146,7 +146,18 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 function NotificationBell() {
-  const { data } = useQuery<{ unread: number }>({ queryKey: ['/api/notifications'], refetchInterval: 60_000 });
+  const { data } = useQuery<{ unread: number; crewSignal?: string }>({ queryKey: ['/api/notifications'], refetchInterval: 60_000 });
+  const previous = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!data) return;
+    const next = data.crewSignal ?? '';
+    // A hint carries no visit details. Only a mounted plan observes it, and
+    // every refetch is checked against the user's current permissions.
+    if (previous.current !== undefined && previous.current !== next) {
+      window.dispatchEvent(new Event('protech:crew-refresh'));
+    }
+    previous.current = next;
+  }, [data]);
   const unread = data?.unread ?? 0;
   return (
     <Button variant="ghost" size="icon" asChild aria-label={`Notifications${unread ? `, ${unread} unread` : ''}`} data-testid="button-notifications">

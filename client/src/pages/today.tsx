@@ -1,6 +1,9 @@
 // The Today page (plan 5.2, TOD-001..TOD-009): the cards the server's providers built for this person, then a compact
 // "All apps" grid. Each card links to the screen it is about; empty cards say so in plain words.
 import { useState, type ReactNode } from 'react';
+import { useAuth } from '@/hooks/use-auth';
+import { CrewStops } from './timeclock-app/components/today-stops';
+import { useCrewPlan } from './timeclock-app/hooks/use-crew-plan';
 import { ReviewOperations } from './owner-review';
 import { TodayDecisions } from './today-decisions';
 import { Link } from 'wouter';
@@ -50,7 +53,7 @@ function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
 }
 
 /** One card from the server, drawn as a grouped section: a small header (title, count, link), then plain rows. */
-function TodayCardView({ card }: { card: TodayCard }) {
+function TodayCardView({ card, crew }: { card: TodayCard; crew?: ReactNode }) {
   const tone = card.tone ?? 'default';
   const [expanded, setExpanded] = useState(false);
   const shown = expanded ? card.items : card.items.slice(0, 6);
@@ -59,10 +62,11 @@ function TodayCardView({ card }: { card: TodayCard }) {
   if (!card.items.length && !card.empty && card.action && !card.href && card.count == null) {
     return (
       <section className={cn('flex min-w-0 flex-col', card.wide && 'md:col-span-2')} data-testid={`card-today-${card.id}`}>
-        <div data-glass-off="" className="flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5">
+        <div data-glass-off="" className={cn('flex min-h-14 items-center gap-3 rounded-xl border border-line bg-surface px-4 py-2.5', crew && 'max-md:gap-2 max-md:px-3')}>
           <div className="min-w-0 flex-1">
             <h2 className={cn('break-words text-[15px] font-semibold leading-[22px]', tone === 'default' ? 'text-ink' : toneText[tone])}>{card.title}</h2>
-            {card.summary && <p className="break-words text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
+            {crew}
+            {card.summary && !(crew && tone === 'default') && <p className="break-words text-small text-ink-muted" data-testid={`text-today-summary-${card.id}`}>{card.summary}</p>}
           </div>
           <Button asChild size="sm" className="shrink-0" data-testid={`button-today-action-${card.id}`}>
             <SmartLink href={card.action.href}>{card.action.label}</SmartLink>
@@ -132,6 +136,10 @@ function TodayCardView({ card }: { card: TodayCard }) {
 }
 
 export function TodaySection() {
+  const { user } = useAuth();
+  const plan = useCrewPlan(user && user.access.timeclock && user.access.timeclock !== 'none' ? user.id : undefined);
+  const hasPlan = !!plan.data?.stops.length;
+  const crew = (hasPlan || plan.isError) && <CrewStops plan={plan} compact />;
   const { data, isLoading, error } = useQuery<TodayView>({ queryKey: ['/api/today'], refetchInterval: 120_000 });
   return (
     <>
@@ -141,21 +149,26 @@ export function TodaySection() {
         actions={data?.canReviewOperations ? <ReviewOperations /> : undefined}
         description={data ? `${data.greeting} · ${longDate(data.date)}` : ' '}
       />
+      {(error || !data) && crew}
       {isLoading ? (
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-28 rounded-xl" />)}
         </div>
       ) : error || !data ? (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted">Today’s cards could not load. Try again in a minute.</p>
-      ) : data.cards.length === 0 ? (
+      ) : data.cards.length === 0 ? crew || (
         <p className="rounded-xl border border-line bg-surface px-4 py-3 text-small text-ink-muted" data-testid="text-today-nothing">Nothing needs you today. Your apps are below.</p>
       ) : (
-        <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3" data-testid="grid-today" data-role={data.role}>
+        <div className={cn("grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3", hasPlan && "max-md:gap-y-4")} data-testid="grid-today" data-role={data.role}>
+          {!data.cards.some(c => c.id === 'clock' && !c.error) && crew}
           {data.cards.map((c) => !c.error && c.id === 'calls-to-make'
             ? <CallsToMake key={c.id} card={c} date={data.date} />
             : !c.error && (c.id === 'proposal-calls' || c.id === 'quality-examples')
               ? <TodayDecisions key={c.id} card={c} today={data.date} />
-            : <TodayCardView key={c.id} card={c} />)}
+            : <TodayCardView key={c.id} crew={c.id === 'clock' && !c.error ? crew : undefined}
+                card={hasPlan && c.id === 'jobs-today' && !c.error
+                  ? { ...c, title: 'Project schedule', empty: 'No project visits on the calendar.' }
+                  : c} />)}
         </div>
       )}
     </>

@@ -1,64 +1,80 @@
-import { useQuery } from "@tanstack/react-query";
-import { CalendarDays, ChevronDown } from "lucide-react";
+import { CalendarDays } from "lucide-react";
+import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { apiRequest } from "@/pages/timeclock-app/lib/queryClient";
-import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
-import type { DispatchPlan, DispatchStop } from "@shared/timeclock/dispatch";
+import { DisclosureSummary } from "@/components/ui/disclosure";
+import { LayoutRow, LayoutStack } from "@/components/ui/layout-stack";
+import { useCrewPlan } from "../hooks/use-crew-plan";
+import type { DispatchStop } from "@shared/timeclock/dispatch";
 
-function arrival(stop: DispatchStop) {
-  const [hour, minutes] = stop.arrival.split(":");
+export function arrivalLabel(value: string) {
+  const [hour, minutes] = value.split(":");
   return (Number(hour) % 12 || 12) + ":" + minutes + (Number(hour) < 12 ? " AM" : " PM");
 }
 
+const time = (stop: DispatchStop) => arrivalLabel(stop.arrival) + (stop.end ? " – " + arrivalLabel(stop.end) : "") + " ET";
+
 export function TodayStops({ workerId }: { workerId: string }) {
-  const plan = useQuery<DispatchPlan>({
-    queryKey: ["/api/dispatch", "today", workerId, getPayrollDateKey(new Date())],
-    queryFn: async () => (await apiRequest("GET", "/api/dispatch?mine=true")).json(),
-    refetchInterval: 30_000,
-    staleTime: 0,
-    refetchOnWindowFocus: "always",
-    refetchOnReconnect: "always",
-  });
-  if (plan.isError) return (
-    <div className="flex items-center justify-between gap-2 text-sm text-ink-muted" role="status">
-      Couldn’t refresh today’s stops.
-      <Button size="sm" variant="ghost" tone="brand" onClick={() => void plan.refetch()}>Retry</Button>
-    </div>
+  return <CrewStops plan={useCrewPlan(workerId)} />;
+}
+
+export function CrewStops({ plan, compact = false }: { plan: ReturnType<typeof useCrewPlan>; compact?: boolean }) {
+  const visits = (plan.data?.stops ?? []).filter(stop => stop.date === plan.data?.today);
+  if (!plan.isError && !visits.length) return null;
+  const [first, ...rest] = visits.filter(stop => stop.status === "scheduled");
+  const cancelled = visits.filter(stop => stop.status === "cancelled");
+  const updated = !plan.isError && first && first.revision > 1 ? " · Updated" : "";
+  const compactStop = compact && first && (
+    <>
+      {!plan.offline && <>Crew plan{updated} · </>}{first.projectName}{" "}
+      <span className="inline-block">by {arrivalLabel(first.arrival)} ET</span>
+      {first.end && <span className="ml-1 inline-block">· Finish {arrivalLabel(first.end)} ET</span>}
+      {rest.length > 0 && <span className="ml-1 inline-block">· {rest.length} more</span>}
+    </>
   );
-  if (!plan.data?.stops?.length || plan.data.today !== getPayrollDateKey(new Date())) return null;
-  const visits = plan.data.stops.filter(stop => stop.status === "scheduled");
-  const cancelled = plan.data.stops.filter(stop => stop.status === "cancelled");
-  const [first, ...rest] = visits;
   return (
-    <section aria-label="Today’s stops" aria-live="polite" className="space-y-1" data-testid="today-stops">
-      {first && (
-        <div className="flex items-center gap-2.5">
-          <CalendarDays className="size-4 shrink-0 text-brand" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="text-xs leading-4 text-ink-muted">First stop{first.revision > 1 ? " · Updated" : ""}</p>
-            <p className="break-words text-base font-semibold leading-5 text-ink">{first.projectName}</p>
-          </div>
-          <div className="shrink-0 text-right">
-            <p className="text-xs leading-4 text-ink-muted">Arrive by · ET</p>
-            <p className="text-base font-semibold leading-5 tabular-nums text-ink">{arrival(first)}</p>
-          </div>
-        </div>
-      )}
-      {rest.length > 0 && (
-        <details className="group text-sm">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 py-1 text-brand">
-            {rest.length} more {rest.length === 1 ? "stop" : "stops"} today
-            <ChevronDown className="size-3.5 group-open:rotate-180" aria-hidden />
-          </summary>
-          {rest.map(stop => <p key={stop.id} className="flex justify-between gap-2 py-1 text-ink">
-            <span className="min-w-0 break-words">{stop.projectName}{stop.revision > 1 ? " · Updated" : ""}</span>
-            <span className="shrink-0 tabular-nums">{arrival(stop)} ET</span>
-          </p>)}
-        </details>
-      )}
-      {cancelled.map(stop => <p key={stop.id} className="break-words text-sm text-ink-muted">
-        Cancelled · {stop.projectName} · {arrival(stop)} ET
-      </p>)}
+    <section aria-label="Today’s crew plan" aria-live="polite" className="min-w-0" data-testid="today-stops">
+      <LayoutStack space="tight">
+        {plan.offline && <p role="status" className="text-small text-warn" data-testid="crew-offline">
+          {visits.length ? "Offline · Last crew plan" : "Offline · Stops unavailable"}
+        </p>}
+        {plan.isError && !plan.offline && <LayoutRow wrap={false} className="justify-between text-small text-warn" role="status">
+          {visits.length ? "Last saved plan · Refresh failed" : "Couldn’t refresh today’s stops."}
+          <Button size="inline" variant="link" onClick={() => void plan.refetch()}>Retry</Button>
+        </LayoutRow>}
+        {compactStop && !plan.offline && (
+          <Link href="/timeclock/calendar" className="block text-small text-brand [overflow-wrap:anywhere] hover:underline">
+            {compactStop}
+          </Link>
+        )}
+        {compactStop && plan.offline && !rest.length && <p className="text-small [overflow-wrap:anywhere]">{compactStop}</p>}
+        {first && !compact && (
+          <LayoutRow wrap={false}>
+            <CalendarDays className="size-icon shrink-0 text-brand" aria-hidden />
+            <div className="min-w-0 flex-1">
+              <p className="text-label text-ink-muted">{plan.offline ? "First stop" : "Crew plan · First stop" + updated}</p>
+              <p className="text-heading font-semibold text-ink [overflow-wrap:anywhere]">{first.projectName}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-label text-ink-muted">Arrive by · ET</p>
+              <p className="text-heading font-semibold tabular-nums text-ink">{arrivalLabel(first.arrival)}</p>
+            </div>
+          </LayoutRow>
+        )}
+        {(!compact || plan.offline) && rest.length > 0 && (
+          <details className="text-small">
+            <DisclosureSummary density="inline" className="w-fit text-brand">
+              {compactStop || <>{rest.length} more {rest.length === 1 ? "stop" : "stops"} today</>}
+            </DisclosureSummary>
+            {rest.map(stop => <p key={stop.id} className="flex flex-wrap justify-between gap-1 py-1 text-ink">
+              <span className="min-w-0 [overflow-wrap:anywhere]">{stop.projectName}{!plan.isError && stop.revision > 1 ? " · Updated" : ""}</span>
+              <span className="tabular-nums">{time(stop)}</span>
+            </p>)}
+          </details>
+        )}
+        {cancelled.map(stop => <p key={stop.id} className="text-small text-warn [overflow-wrap:anywhere]">
+          Cancelled · {stop.projectName} · {time(stop)}
+        </p>)}
+      </LayoutStack>
     </section>
   );
 }

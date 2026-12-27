@@ -1,9 +1,10 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { eq, sql } from "drizzle-orm";
-import { customers, notifications, projects as jobs, properties, users, auditLog } from "@shared/schema";
+import { customers, notifications, projects as jobs, properties, users, auditLog, calendarBookings } from "@shared/schema";
 import { projects, users as workers, paychecks, timeEntries, mcpAuditEvents } from "@shared/schema/timeclock";
-import { addEasternDays, getPayrollDateKey } from "@shared/timeclock/payroll-period";
+import { addEasternDays, easternDateTime, getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { syncProjectDirectory } from "../../server/timeclock/project-directory";
 import { app, createUser, db, loggedIn, resetDb } from "./helpers";
 
@@ -35,7 +36,9 @@ async function fixture() {
   const date = getPayrollDateKey(new Date());
   const manual = { workerId, projectId: job.id, date, arrival: "09:00", action: "schedule",
     stopKey: "stop-1", expectedRevision: 0, preview: false };
-  const event = { ...manual, source: "sms", changedBy: "mike", issuedAt: issued(10), sourceRef: "event-001" };
+  const originalAt = issued(10);
+  const event = { ...manual, source: "sms", changedBy: "mike", issuedAt: originalAt, sourceRef: "event-001",
+    sourceVersion: 1, originalAt, origin: "original_human", instruction: "confirmed_crew", timeKind: "unqualified" };
   return { owner, employee, admin, tech, mint, token, event, manual };
 }
 
@@ -84,7 +87,7 @@ describe("Timeclock internal dispatch", () => {
     expect(initial).toMatchObject({ date: event.date, arrival: "09:00", projectName: "Taylor", revision: 1 });
     const tomorrow = getPayrollDateKey(addEasternDays(new Date(), 1));
     const move = { ...event, source: "slack", date: tomorrow, arrival: "11:15", expectedRevision: 1,
-      sourceRef: "event-002", issuedAt: issued(8) };
+      sourceRef: "event-002", sourceVersion: 2, issuedAt: issued(8) };
     expect((await post(token, move).expect(200)).body.result.stop).toMatchObject({ id: initial.id, revision: 2 });
     expect((await admin.get(endpoint).expect(200)).body.stops).toEqual([]);
     const cancel = { ...move, source: "call", changedBy: "ben", action: "cancel", expectedRevision: 2,
@@ -154,8 +157,8 @@ describe("Timeclock internal dispatch", () => {
     await syncProjectDirectory();
     const initial = (await post(token, event).expect(200)).body.result.stop;
     const change = { ...event, projectId: job.id, arrival: "09:30", expectedRevision: 1, changedBy: "ben",
-      source: "email", sourceRef: "email-22", issuedAt: issued(2) };
-    await post(token, { ...change, issuedAt: event.issuedAt }).expect(409);
+      source: "email", sourceRef: "email-22", sourceVersion: 2, issuedAt: issued(2) };
+    await post(token, { ...change, issuedAt: event.issuedAt, sourceVersion: 1 }).expect(409);
     await post(token, { ...change, issuedAt: issued(-120) }).expect(400);
     await post(token, change).expect(200);
     const plan = (await admin.get(endpoint).expect(200)).body;
@@ -172,7 +175,7 @@ describe("Timeclock internal dispatch", () => {
     const responses = await Promise.all([post(token, event), post(token, event)]);
     expect(responses.map(r => r.body.result.replayed).sort()).toEqual([false, true]);
     const next = { ...event, stopKey: "stop-2", arrival: "07:45", source: "email" };
-    const race = await Promise.all([post(token, next), post(token, { ...next, stopKey: "stop-3" })]);
+    const race = await Promise.all([post(token, next), post(token, { ...next, stopKey: "stop-3", sourceRef: "other-stop" })]);
     expect(race.map(r => r.status).sort()).toEqual([200, 409]);
     const read = async () => (await admin.get(endpoint).expect(200)).body.stops;
     expect((await read()).map((s: { arrival: string }) => s.arrival)).toEqual(["07:45", "09:00"]);
@@ -188,4 +191,217 @@ describe("Timeclock internal dispatch", () => {
     expect(await read()).toEqual([]);
     await post(token, event).expect(400);
   });
+});
+
+describe("Crew changes with source evidence", () => {
+  it("allows an active core PM to correct only eligible crew from a signed-in preview, without granting payroll or staff access", async () => {
+    const { admin, tech, manual, token, event, mint } = await fixture();
+    const user = await createUser({ email: "pm@example.com", role: "project_manager" });
+    const pm = await loggedIn(user.email);
+    const self = await pm.get(endpoint + "?mine=true").expect(200);
+    expect(self.body).toMatchObject({ canPlan: false, stops: [] });
+    expect(await db.select().from(workers).where(eq(workers.coreUserId, user.id))).toHaveLength(0);
+    await pm.post(endpoint).send(manual).expect(403);
+    // A normal worker title must not require promotion to PM time-editing privileges.
+    const [person] = await db.insert(workers).values({
+      username: "pm", firstName: "Pat", lastName: "Manager", email: user.email, coreUserId: user.id, role: "technician",
+    }).returning();
+    const ownerId = (await admin.get("/api/timeclock/auth/me").expect(200)).body.id;
+    const options = (await pm.get(endpoint + "/options").expect(200)).body;
+    expect(options.workers.map((w: { workerId: string }) => w.workerId).sort()).toEqual([person.id, manual.workerId].sort());
+    expect(JSON.stringify(options)).not.toMatch(/(email|hourlyRate|loginEnabled|password)/i);
+    await tech.get(endpoint + "/options").expect(403);
+    await admin.post(endpoint).send({ ...manual, workerId: ownerId }).expect(200);
+    await post(token, event).expect(200);
+    const plan = (await pm.get(endpoint + "?mine=false").expect(200)).body;
+    expect(plan.canPlan).toBe(true);
+    expect(plan.stops).toEqual([expect.objectContaining({ workerId: manual.workerId })]);
+    const change = { ...manual, expectedRevision: 1, arrival: "09:45" };
+    await pm.post(endpoint).send({ ...change, workerId: ownerId, preview: true }).expect(400);
+    await pm.post(endpoint).send(event).expect(400);
+    await pm.post(endpoint).send(change).expect(409);
+    const { previewToken } = (await pm.post(endpoint).send({ ...change, preview: true }).expect(200)).body;
+    expect(previewToken).toBeTruthy();
+    await pm.post(endpoint).send({ ...change, arrival: "10:15", previewToken }).expect(409);
+    expect((await tech.get(endpoint).expect(200)).body.stops[0].arrival).toBe("09:00");
+    const result = await pm.post(endpoint).send({ ...change, previewToken }).expect(200);
+    expect(result.body.stop).toMatchObject({ arrival: "09:45", revision: 2, changedBy: "project_manager" });
+    expect((await pm.post(endpoint).send({ ...change, previewToken }).expect(200)).body.replayed).toBe(true);
+    expect((await tech.get(endpoint).expect(200)).body.stops).toEqual([result.body.stop]);
+    await pm.put("/api/timeclock/admin/pay-settings/" + person.id).send({ hourlyRate: 999 }).expect(403);
+    await pm.get("/api/timeclock/admin/users").expect(403);
+    await pm.get("/api/timeclock/admin/time-entries").expect(403);
+    await pm.patch("/api/timeclock/admin/users/" + person.id).send({ role: "admin" }).expect(403);
+    await post(await mint(user.id, ["timeclock:write"]), event).expect(403);
+    expect((await db.select().from(workers).where(eq(workers.id, person.id)))[0]).toEqual(person);
+    expect(await db.select().from(timeEntries)).toEqual([]);
+    expect(await db.select().from(notifications)).toEqual([]);
+  });
+
+  it("requires a firm original human crew instruction and orders edits separately for each worker", async () => {
+    const { event, token, admin } = await fixture();
+    for (const invalid of [
+      { origin: "app" }, { origin: "bot" }, { origin: "quote" }, { instruction: "customer_request" },
+      { instruction: "suggestion" }, { instruction: "deleted" }, { timeKind: "departure" }, { timeKind: "meeting" },
+      { timeKind: "supplier" }, { originalAt: issued(1) }, { sourceVersion: 0 }, { sourceVersion: undefined },
+    ]) await post(token, { ...event, ...invalid }).expect(400);
+    const first = (await post(token, event).expect(200)).body.result.stop;
+    const other = (await admin.get("/api/timeclock/auth/me").expect(200)).body.id;
+    await post(token, { ...event, workerId: other }).expect(200);
+    await post(token, { ...event, stopKey: "copied", arrival: "11:30" }).expect(409);
+    const edit = { ...event, expectedRevision: 1, sourceVersion: 3, issuedAt: issued(4), arrival: "09:30" };
+    await post(token, { ...edit, changedBy: "ben" }).expect(409);
+    await post(token, { ...edit, originalAt: issued(9) }).expect(409);
+    const revised = (await post(token, edit).expect(200)).body.result.stop;
+    expect(revised).toMatchObject({ id: first.id, sourceVersion: 3, originalAt: event.originalAt, arrival: "09:30" });
+    expect((await post(token, event).expect(200)).body.result).toMatchObject({ replayed: true, stop: revised });
+    await post(token, { ...edit, sourceVersion: 2, expectedRevision: 2, issuedAt: issued(1) }).expect(409);
+    const plan = (await post(token, {}, "list_dispatch").expect(200)).body.result;
+    expect(plan.stops.map((s: { workerId: string }) => s.workerId)).toEqual([other, event.workerId]);
+    const cancel = { ...edit, action: "cancel", cancellationReason: "reassigned",
+      sourceVersion: 4, expectedRevision: 2, issuedAt: issued(2) };
+    await post(token, cancel).expect(200);
+    expect((await post(token, edit).expect(200)).body.result.stop)
+      .toMatchObject({ cancellationReason: "reassigned", status: "cancelled", sourceVersion: 4 });
+    expect(JSON.stringify(await db.execute(sql`select * from timeclock.dispatch_revisions`))).not.toContain(event.sourceRef);
+  });
+
+  it("acknowledges exact legacy receipts without permitting new unversioned edits", async () => {
+    const { token, manual, owner } = await fixture();
+    const legacy = { ...manual, source: "sms", changedBy: "mike", sourceRef: "event-001", issuedAt: issued(10) };
+    const hash = (...args: unknown[]) => createHash("sha256").update(JSON.stringify(args)).digest("hex");
+    const payload = hash(legacy.action, legacy.date, legacy.arrival, legacy.projectId, "mike", legacy.issuedAt);
+    await db.execute(sql`insert into timeclock.dispatch_revisions
+      (worker_id,stop_key,stop_id,project_id,arrival_date,arrival,revision,status,source,changed_by,issued_at,actor_user_id,event_digest,payload_digest)
+      values (${legacy.workerId}, ${legacy.stopKey}, gen_random_uuid(), ${legacy.projectId}, ${legacy.date}, ${legacy.arrival},
+        1,'scheduled','sms','mike',${legacy.issuedAt},${owner.id},${hash("sms",legacy.sourceRef)},${payload})`);
+    expect((await post(token, legacy).expect(200)).body.result.replayed).toBe(true);
+    await post(token, { ...legacy, sourceRef: "new-event", expectedRevision: 1, issuedAt: issued(2) }).expect(400);
+    await post(token, { ...legacy, arrival: "10:00" }).expect(409);
+    expect((await db.execute(sql`select * from timeclock.dispatch_revisions`)).rows).toHaveLength(1);
+  });
+
+  it("holds overlapping visits, missing transfer time and a conflicting synced appointment without altering it", async () => {
+    const { admin, manual, event, token } = await fixture();
+    const [client] = await db.insert(customers).values({ displayName: "Hayden" }).returning();
+    const [site] = await db.insert(properties).values({ customerId: client.id, address1: "92 West St" }).returning();
+    const [job] = await db.insert(jobs).values({ customerId: client.id, propertyId: site.id, name: "Install", dtoolsStage: "Deposit Paid" }).returning();
+    await syncProjectDirectory();
+    await post(token, { ...event, end: "10:00" }).expect(200);
+    const next = { ...manual, projectId: job.id, stopKey: "second", arrival: "10:05" };
+    await admin.post(endpoint).send({ ...next, arrival: "09:55" }).expect(409);
+    expect((await admin.post(endpoint).send(next).expect(409)).body.message).toContain("travel time");
+    await admin.post(endpoint).send({ ...next, travelMinutes: 15, preview: true }).expect(409);
+    const [booking] = await db.insert(calendarBookings).values({
+      projectId: job.id, customerId: client.id, eventType: "project", title: "Confirmed", description: "",
+      startsAt: easternDateTime(next.date, "10:30"), endsAt: easternDateTime(next.date, "12:30"), status: "synced",
+    }).returning();
+    const confirmed = { ...next, travelMinutes: 15, arrival: "10:30" };
+    expect((await admin.post(endpoint).send({ ...confirmed, arrival: "10:20" }).expect(409)).body.message).toContain("customer appointment");
+    await admin.post(endpoint).send(confirmed).expect(200);
+    await admin.post(endpoint).send({ ...manual, end: "10:20", expectedRevision: 1 }).expect(409);
+    expect(await db.select().from(calendarBookings)).toEqual([booking]);
+    expect(await db.select().from(notifications)).toEqual([]);
+  });
+});
+
+it("holds a new edit to an old message once another source has replaced it", async () => {
+  const { token, event } = await fixture();
+  await post(token, event).expect(200);
+  const edit = { ...event, sourceRef: "another-message", originalAt: issued(6), expectedRevision: 1, arrival: "11:30" };
+  await post(token, { ...edit, issuedAt: edit.originalAt }).expect(200);
+  await post(token, { ...event, sourceVersion: 2, expectedRevision: 2, arrival: "10:15", issuedAt: issued(1) }).expect(409);
+  const latest = (await post(token, { workerId: event.workerId }, "list_dispatch").expect(200)).body.result;
+  expect(latest.stops).toEqual([expect.objectContaining({ arrival: "11:30", revision: 2 })]);
+});
+
+async function secondSite(firstJobId: string) {
+  const [first] = await db.select().from(jobs).where(eq(jobs.id, firstJobId));
+  const [site] = await db.insert(properties).values({ customerId: first.customerId!, address1: "99 Laurel Street" }).returning();
+  const [second] = await db.insert(jobs).values({ customerId: first.customerId, propertyId: site.id,
+    name: "Audio", dtoolsStage: "Deposit Paid" }).returning();
+  await syncProjectDirectory();
+  return second.id;
+}
+
+it("uses the same compact property distinction on options, previews and the worker plan", async () => {
+  const { token, manual, admin, tech } = await fixture();
+  const second = await secondSite(manual.projectId);
+  const names = async () => {
+    const options = (await post(token, {}, "dispatch_options").expect(200)).body.result;
+    expect(options.projects).toHaveLength(2);
+    const labels = options.projects.map((p: { projectName: string }) => p.projectName);
+    expect(new Set(labels).size).toBe(2);
+    expect(JSON.stringify(options.projects)).not.toMatch(/Laurel|Oak St/);
+    return labels.sort();
+  };
+  const fallback = await names();
+  for (const label of fallback) expect(label).toMatch(/^Taylor · Job [0-9A-F]{6,}$/);
+  expect(await names()).toEqual(fallback);
+  await db.update(jobs).set({ number: "P-317" }).where(eq(jobs.id, manual.projectId));
+  await db.update(jobs).set({ number: "P-412" }).where(eq(jobs.id, second));
+  const labels = ["Taylor · P-317", "Taylor · P-412"];
+  expect(await names()).toEqual(labels);
+  const visits = [manual, { ...manual, projectId: second, stopKey: "other-site", arrival: "13:00" }];
+  for (const [index, visit] of visits.entries()) {
+    const preview = await admin.post(endpoint).send({ ...visit, preview: true }).expect(200);
+    expect(preview.body.stop.projectName).toBe(labels[index]);
+    expect((await admin.post(endpoint).send(visit).expect(200)).body.stop.projectName).toBe(labels[index]);
+  }
+  const workerNames = async () => (await tech.get(endpoint).expect(200)).body.stops
+    .map((s: { projectName: string }) => s.projectName);
+  expect(await workerNames()).toEqual(labels);
+  await db.update(jobs).set({ number: "P-317" }).where(eq(jobs.id, second));
+  expect(await names()).toEqual(fallback);
+  expect((await workerNames()).sort()).toEqual(fallback);
+});
+
+it("requires explicit connector decisions on both known timing fields, including zero travel and preview", async () => {
+  const { token, event, manual, admin } = await fixture();
+  const original = { ...event, end: "10:00", travelMinutes: 0 };
+  await post(token, original).expect(200);
+  await admin.post(endpoint).send({ ...manual, stopKey: "second", arrival: "10:30" }).expect(200);
+  const edit = { ...event, sourceVersion: 2, issuedAt: issued(7), arrival: "09:15", expectedRevision: 1 };
+  for (const preview of [true, false]) {
+    await post(token, { ...edit, preview }).expect(409);
+    await post(token, { ...edit, preview, end: "10:00" }).expect(409);
+    await post(token, { ...edit, preview, travelMinutes: 0 }).expect(409);
+    await post(token, { ...edit, preview, end: "10:45", travelMinutes: 0 }).expect(409);
+  }
+  const confirmed = { ...edit, end: "10:10", travelMinutes: 0 };
+  const saved = (await post(token, confirmed).expect(200)).body.result;
+  expect(saved.stop).toMatchObject({ end: "10:10", travelMinutes: 0, revision: 2 });
+  expect((await post(token, original).expect(200)).body.result).toMatchObject({ replayed: true, stop: saved.stop });
+  const clear = { ...edit, end: null, travelMinutes: null, sourceVersion: 3, issuedAt: issued(5), expectedRevision: 2 };
+  expect((await post(token, clear).expect(200)).body.result.stop)
+    .toMatchObject({ end: null, travelMinutes: null, revision: 3 });
+  const restored = { ...confirmed, sourceVersion: 4, issuedAt: issued(3), expectedRevision: 3 };
+  await post(token, restored).expect(200);
+  const cancel = { ...edit, action: "cancel", sourceVersion: 5, issuedAt: issued(2), expectedRevision: 4 };
+  expect((await post(token, cancel).expect(200)).body.result.stop)
+    .toMatchObject({ status: "cancelled", end: "10:10", travelMinutes: 0 });
+  await post(token, { ...edit, sourceVersion: 6, issuedAt: issued(1), expectedRevision: 5 }).expect(409);
+});
+
+it("rechecks the route left behind by a moved or cancelled stop and rejects an estimate for the wrong origin", async () => {
+  const { manual, admin, tech } = await fixture();
+  const second = await secondSite(manual.projectId);
+  const middle = { ...manual, stopKey: "middle", projectId: second, arrival: "10:30", end: "11:00" };
+  const last = { ...manual, stopKey: "return", arrival: "12:00", travelMinutes: 35 };
+  const send = (input: object) => admin.post(endpoint).send(input);
+  await send({ ...manual, end: "10:00" }).expect(200);
+  await send(middle).expect(200);
+  await send(last).expect(200);
+  const tomorrow = getPayrollDateKey(addEasternDays(new Date(), 1));
+  for (const change of [{ date: tomorrow }, { arrival: "13:15", end: "14:00" },
+    { action: "cancel" }, { projectId: manual.projectId }]) {
+    for (const preview of [true, false]) {
+      const held = await send({ ...middle, expectedRevision: 1, ...change, preview }).expect(409);
+      expect(held.body.message).toContain("old travel estimate");
+    }
+  }
+  expect((await tech.get(endpoint)).body.stops).toHaveLength(3);
+  await send({ ...last, travelMinutes: null, expectedRevision: 1 }).expect(200);
+  await send({ ...middle, expectedRevision: 1, action: "cancel" }).expect(200);
+  expect((await tech.get(endpoint)).body.stops[1].status).toBe("cancelled");
 });

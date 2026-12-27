@@ -12,6 +12,8 @@ import { deliverLink, issueLink, revokeLinks } from './invitations';
 import { badRequest, conflict, notFound, parseBody, uuidParam } from '../lib/http';
 import { randomToken, sha256 } from '../lib/crypto';
 import { currentPrincipal, requireAdmin } from '../access/middleware';
+import { ESTIMATING_READ_SCOPE } from '../access/dedicated-scopes';
+import { loadPrincipal } from '../access/permissions';
 import { audit } from '../core/audit';
 import { destroyUserSessions } from '../auth/sessions';
 import { TOKEN_PREFIX } from '../auth/authenticate';
@@ -239,6 +241,11 @@ export function adminRoutes(db: Db) {
     const [user] = await db.select().from(users).where(eq(users.id, body.userId));
     if (!user) throw notFound('User not found.');
     if (!canSignIn(user)) throw badRequest('Only active users who have accepted can receive tokens.');
+    if (body.scopes.includes(ESTIMATING_READ_SCOPE)) {
+      if (body.scopes.length !== 1) throw badRequest('Use the estimating report scope alone.');
+      const recipient = await loadPrincipal(db, user.id, 'token');
+      if (recipient?.access.proposals !== 'manage') throw badRequest('Estimating reports require Proposals manage access.');
+    }
     if (body.scopes.includes('dispatch:write') && body.scopes.length !== 1) throw badRequest('Use the scheduling scope alone.');
     if (body.scopes.includes('operations:read') && body.scopes.length !== 1) throw badRequest('Use the operations lookup scope alone.');
     if (body.scopes.includes('bridge:read') && body.scopes.length!==1) throw badRequest('Use the GrokBot bridge scope alone.');

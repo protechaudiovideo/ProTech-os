@@ -1,3 +1,5 @@
+import { CrewStops } from './timeclock-app/components/today-stops';
+import { useCrewPlan } from './timeclock-app/hooks/use-crew-plan';
 import { justCallHref } from '@/lib/justcall';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
@@ -38,6 +40,8 @@ const longDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en
 
 export function MyDayPage() {
   const { user } = useAuth();
+  const plan = useCrewPlan(user && user.access.timeclock && user.access.timeclock !== 'none' ? user.id : undefined);
+  const hasPlan = !!plan.data?.stops.length;
   const [reporting, setReporting] = useState<string | null>(null);
   const { data, isLoading, error, refetch } = useQuery<MyDay>({
     queryKey: ['/api/lifecycle/my-day', user?.id], queryFn: () => get('/api/lifecycle/my-day'), enabled: !!user,
@@ -51,6 +55,7 @@ export function MyDayPage() {
           ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>
           : undefined}
       />
+      {(hasPlan || plan.isError) && <div className="md:mb-2"><CrewStops plan={plan} compact /></div>}
       {error && !data ? <LoadError label="your day" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           <ReportOrganizer key={user?.id + data.date} date={data.date} jobs={data.jobs.filter(j => j.report.canFile && !j.report.filed)}
@@ -58,9 +63,9 @@ export function MyDayPage() {
           <IssueList issues={data.issues.filter(issue => issue.jobId !== reporting)} showJob />
           <BenchTests mine />
           {data.jobs.length === 0 && (
-            <Card density="compact"><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">Nothing is scheduled for you today.</CardContent></Card>
+            <Card density="compact"><CardContent className="py-6 text-center text-small text-ink-muted" data-testid="text-no-job-today">{hasPlan ? 'No project visits on the calendar. Check the crew plan above.' : 'Nothing is scheduled for you today.'}</CardContent></Card>
           )}
-          {data.jobs.map((j, i) => <DayJobCard key={user?.id + j.id} j={j} date={data.date} primary={i === 0 && !reporting}
+          {data.jobs.map((j, i) => <DayJobCard hasPlan={hasPlan} key={user?.id + j.id} j={j} date={data.date} primary={i === 0 && !reporting}
             reporting={reporting === j.id} setReporting={open => setReporting(open ? j.id : null)} />)}
           {data.upcoming.length > 0 && (
             <Group title="Coming up">
@@ -78,7 +83,8 @@ export function MyDayPage() {
   );
 }
 
-function DayJobCard({ j, date, primary, reporting, setReporting }: {
+function DayJobCard({ j, date, primary, reporting, setReporting, hasPlan }: {
+  hasPlan: boolean;
   j: DayJob; date: string; primary: boolean; reporting: boolean; setReporting: (open: boolean) => void;
 }) {
   const qc = useQueryClient();
@@ -98,7 +104,7 @@ function DayJobCard({ j, date, primary, reporting, setReporting }: {
               <h2 className="text-title text-ink" data-testid="text-day-job-name">{j.name}</h2>
               {j.customerName && <div className="text-small text-ink-muted">{j.customerName}</div>}
             </div>
-            {j.assignedToMe && <StatusBadge tone="info" dot={false} className="mt-1">Your job</StatusBadge>}
+            {j.assignedToMe && <StatusBadge tone="info" dot={false} className="mt-1">{hasPlan ? 'Project visit' : 'Your job'}</StatusBadge>}
           </div>
           {j.address && j.mapsUrl && (
             <a href={j.mapsUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">

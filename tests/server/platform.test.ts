@@ -141,14 +141,14 @@ describe('bot access (MCP and REST mirror)', () => {
     const admin = await loggedIn('admin@example.com');
     const res = await admin.post('/api/admin/tokens').send({ name: 'GrokBot', userId: bot.id, scopes });
     expect(res.status).toBe(201);
-    return { token: res.body.token as string, id: res.body.id as string, admin };
+    return { token: res.body.token as string, id: res.body.id as string, admin, accountId: bot.id };
   }
 
   const mcp = (token: string, body: object) =>
     request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream').send(body);
 
   it('lists and calls tools over MCP', async () => {
-    const { token } = await makeToken(['core:read', 'balances:read']);
+    const { token, accountId } = await makeToken(['core:read', 'balances:read']);
     const init = await mcp(token, { jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
     expect(init.status).toBe(200);
     expect(init.body.result.serverInfo.name).toBe('protech-os');
@@ -167,6 +167,7 @@ describe('bot access (MCP and REST mirror)', () => {
     const who = JSON.parse(call.body.result.content[0].text);
     expect(who.tools).toEqual(list.body.result.tools.map((t: { name: string }) => t.name).sort());
     expect(who.user.name).toBe('GrokBot');
+    expect(who.user.id).toBe(accountId);
     expect(who.scopes).toEqual(['core:read', 'balances:read']);
   });
 
