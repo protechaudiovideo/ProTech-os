@@ -14,7 +14,9 @@ function instruction(sentence: string) {
 }
 function orderClause(sentence: string) {
   const target = instruction(sentence).replace(/^take [^,;.!?]+ off and /, '');
-  const clause = target.replace(/^(?:in|for|at|on) [^,;.!?]+,\s*/, '');
+  // Keep the whole location for verification if an explanation
+  // precedes the imperative. Neither a suggestion nor a question qualifies.
+  const clause = target.split(/\bso (?:please )?(?=(?:put|install|add|supply|order|use)\b)/).at(-1)!.replace(/^(?:in|for|at|on) [^,;.!?]+,\s*/, '');
   if (
     /^(?:(?:let's|let us|(?:i|we)(?:'d|'ll|'re going to|'m going to| are going to| am going to| will| would| want to| need to| would like to)) )?(?:add|install|quote|order|buy|supply|provide|include|put|mount|use|choose|go ahead with)\b/.test(
       clause,

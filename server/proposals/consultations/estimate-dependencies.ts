@@ -6,6 +6,7 @@ import type { DraftPlan } from '@shared/schema/consultations';
 import { monitoringDecision } from './monitoring';
 import { retainedAccessNetwork } from './installation-access-evidence';
 import { excerpts } from './openai-draft';
+import { cleanTranscript, wiringOnly } from './design';
 
 type Gap = { key: string; question: string; searches: string[]; critical: boolean };
 const units =
@@ -68,7 +69,7 @@ const systems: [string, RegExp, RegExp, string][] = [
   ],
   [
     'displays',
-    /\b(?:tvs?|televisions?|displays?)\b/,
+    /(?<!apple )\b(?:tvs?|televisions?|displays?)\b/,
     /\b(?:tvs?|televisions?|oled|qled|lcd display|smart tv)\b/,
     'television',
   ],
@@ -180,6 +181,58 @@ export function reducedCoverage(before: Part[], after: Part[]) {
   });
 }
 
+// Preserve the condition and correction attached to an instruction. Only the
+// device count uses these boundaries, other hardware checks keep their evidence.
+function purchaseClauses(turns: string) {
+  const deviceOnly = (text: string) => systems.find(([, phrase]) =>
+    phrase.test(text) && /^(?:the|those|all|all the)?$/.test(text.replace(phrase, '').trim()));
+  return turns.split(/[.?!;\n]+|\b(?:but|however)\b|\band (?=(?:only )?(?:if|unless)\b)/i).flatMap((turn) => {
+    const sentence = normalize(turn).trim()
+      .replace(/\b(actually|correction|final count), /g, '$1 ')
+      .replace(/^((?:[a-z]+: )?)even if [^,]{1,160}, /, '$1')
+      .replace(/\b(?:even if|and (?:tell me|let me know|check|confirm|see) if)\b.*$/, '')
+      .replace(/^later (?=(?:we|they|i) decided to\b)/, '');
+    const guard = sentence.search(/\b(?:if|unless|provided that|otherwise)\b/);
+    if (guard >= 0 && !explicit.test(sentence.slice(0, guard))) return [];
+    return sentence.split(/\bthen\b|(?:,| and )\s*(?=(?:add|install|provide|supply|we|no|new|keep|reuse|existing)\b)/)
+      .flatMap((part) => {
+        const clause = part.trim();
+        if (/\b(?:if|unless|provided that)\b|^(?:[a-z]+: )?what about\b/.test(clause)) return [];
+        // Different devices are choices. A color or room choice still needs hardware.
+        const choices = /\b(?:either|we can) (.{1,120}?) or (.+)$/.exec(clause);
+        if (choices && systems.some(([, p]) => p.test(choices[1]) && !p.test(choices[2])) &&
+            systems.some(([, p]) => p.test(choices[2]) && !p.test(choices[1]))) return [clause.slice(0, choices.index)];
+        // Only a direct withdrawal of the category can clear its count.
+        const drop = /^(?:[a-z]+: )?(?:actually )?(?:please |(?:the )?(?:owner|customer|client|homeowner) (?:said|asked) to )?(?:take|leave|remove|drop) (.+?) (?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)$/.exec(clause);
+        const owner = /^(?:[a-z]+: )?(?:actually |correction |installer clarification: )(?:the )?(?:owner|client|homeowner|customer) will (?:provide|supply|buy) (.+)$/.exec(clause);
+        const removed = drop?.[1] ?? owner?.[1];
+        if (removed && deviceOnly(removed)) return ['skip ' + removed];
+        const swap = /^(.+) instead of (.+)$/.exec(clause);
+        if (swap && /\b(?:order|install|buy|add|supply|provide|replace|include)\b/.test(swap[1]) &&
+            !outside(swap[1]) && systems.some(([, p]) => p.test(swap[1]))) {
+          const old = deviceOnly(swap[2]);
+          if (old && !old[1].test(swap[1])) return [swap[1], 'skip ' + swap[2]];
+        }
+        return clause.split(/\binstead\b/);
+      });
+  });
+}
+
+// Distinguish the requested object from equipment being configured or discussed.
+function contextOnly(before: string, after: string) {
+  if (/\b(?:for|with|control|controlling|connect to) (?:my|our|your|their)(?: \d+)?(?: new)?$/.test(before) ||
+      /\b(?:remote|password|support|app|code) for the$/.test(before)) return true;
+  if (/\b(?:buy|order|replace|supply|provide|include|buying|ordering|replacing|more|another|additional)\b/.test(before) ||
+      /\b(?:replaced|upgraded)\b/.test(after)) return false;
+  return /\bneed (?:some )?(?:help|assistance|support)\b/.test(before) ||
+    (/\badd\b/.test(before) && /^ (?:back )?(?:to|in|on|into) (?:the|my|our|your|their) (?:app|phone|account|dashboard)\b/.test(after)) ||
+    /^ (?:(?:that|which) )?(?:i|we|you|they)(?:'ve| have)? (?:bought|purchased|ordered|own|have$)\b/.test(after) ||
+    (/\b(?:i|we|they|he|she|you) put in\b/.test(before) && /\b(?:last (?:week|month|year|summer|winter)|ago|yesterday)\b/.test(after)) ||
+    (/\b(?:get|need)\b/.test(before) && /^ (?:back online|online|connected to (?:my|our|the) (?:app|phone))\b/.test(after)) ||
+    (!/\b(?:need|add|install)\b/.test(before) &&
+      (/\b(?:bought|purchased|ordered)\b/.test(before) || /^ (?:(?:is|are) working|costs?)\b/.test(after)));
+}
+
 // Track separately stated room allowances, repeated recaps, last-minute
 // corrections and explicit exclusions. A tentative recap can raise a hold,
 // but cannot initiate a search or create a purchase.
@@ -200,11 +253,29 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     // Only an instruction directed at this device can revoke its earlier count.
     // "No, the cameras are license free" answers a different question.
     const prefix = clean.slice(0, match.index).trimEnd();
+    const after = clean.slice(match.index + match[0].length);
+    if (contextOnly(prefix, after)) continue;
+    const room =
+      /^(?: (?:at|in|by|on))? (?:the )?((?:front|back|garage|rear|side) (?:door|entry)|(?:first|second|third|main|top|ground|\d+(?:st|nd|rd|th)?) floor|basement|attic|upstairs|downstairs|garage|den|patio|yard|porch|driveway|kitchen|living room|office|hallway|hall|bedroom)\b/.exec(
+        after,
+      );
     // Conditional examples cannot add equipment or cancel a current request.
     if (
       /\b(?:unless|if (?:you|they|i) (?:ever |later )?(?:want|decide|choose|need|call)|what if|down the road)\b/.test(prefix)
     )
       continue;
+    // A targeted removal changes only a previously established quantity.
+    const remove = /^(?:[a-z]+: )?(?:actually )?(?:please )?(?:take|remove|drop) (?:the|(?:the )?([1-9]\d?))$/.exec(prefix);
+    if (remove && / (?:off|from)(?: of)? (?:the|our|my|this) (?:order|quote|estimate|proposal)$/.test(after) && !outside(clause)) {
+      if (room && placed.has(room[1])) {
+        const prior = placed.get(room[1])!;
+        const n = remove[1] ? Number(remove[1]) : prior;
+        if (n <= prior && (remove[1] || prior === 1 || match[0].endsWith('s'))) placed.set(room[1], prior - n);
+      } else if (!room && !placed.size && remove[1] && /^ (?:off|from)\b/.test(after) && Number(remove[1]) <= requested) {
+        requested -= Number(remove[1]);
+      }
+      continue;
+    }
     // "Leave it off the order" is a withdrawal. The word "order"
     // in the object of this sentence isn't a purchase verb.
     if (/\b(?:take|leave|remove|drop)\b/.test(prefix) &&
@@ -225,12 +296,24 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       )
     )
       continue;
+    // Keep unrelated uses of “order” and past installations from
+    // suggesting a purchase. Other instructions in the clause still count.
+    const instruction = clean.replace(/\bin order to\b|\bgoing to do (?:so much|as much|very little|a lot)(?= (?:for|about|with)\b)\b/g, '')
+      .replace(/\b(?:i|we|they|he|she) put in(?= (?:last|are|were|is|was)\b)/g, '');
     const before = clean.slice(0, match.index);
+    if (
+      /\b(?:(?:wasn't|weren't|aren't|isn't) (?:looking|planning|going)|didn't (?:ask(?: you)?|want)) to (?:replace|buy|install|order|add) (?:the|a|an|my|our|your|their)(?: new)?$/.test(prefix) ||
+      /\b(?:years? from now|whenever (?:we|you|they)(?:'re| are) ready to)\b/.test(prefix) ||
+      /\bif (?:we|you|they)(?:'re| are| were) going to (?:do|buy|install) an?$/.test(prefix) ||
+      /\bfor (?:the )?back of (?:the )?$/.test(before) ||
+      /^ (?:remote|app)\s*$/.test(after) ||
+      (/\b(?:the|our|my|their)$/.test(prefix) && /^ wi ?fi\s*$/.test(after))
+    ) continue;
     const pair = name === 'speakers' && /\bpairs? of $/.test(before);
     const unitsBefore = pair ? before.replace(/\bpairs? of $/, '') : before;
     // In "a Model 2 speaker" the singular article fixes the quantity.
     const oneModel = /\b(?:a|an|1) (?:[a-z][a-z0-9-]* ){1,4}\d{1,2} $/.test(unitsBefore) &&
-      !/\b(?:plus|and|also|another|additional|with|more)\b/.test(unitsBefore);
+      !/\b(?:plus|and|also|another|additional|with|more)\b|\b(?:for|of) \d{1,2} $/.test(unitsBefore);
     const qty = oneModel ? null :
       /\b([1-9]\d?) (?:new |wired |hardwired |hard wired |outdoor |indoor |exterior |in |additional |more |unifi |poe |wireless )*$/.exec(
         unitsBefore,
@@ -246,9 +329,9 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       /\b(?:more|additional|another) (?:\d+ |new |wired |hardwired |hard wired |outdoor |indoor |exterior |unifi |poe |wireless )*$/.test(
         unitsBefore,
       );
-    if (!explicit.test(clause) && !recap && !(qty && additional)) continue;
+    if (!explicit.test(instruction) && !recap && !(qty && additional)) continue;
     // A different new purchase in the same sentence is not sufficient.
-    if (!qty && !additional && !explicit.test(clause.replace(/\bnew\b/g, '')) && !/\bnew (?:\w+ )?$/.test(unitsBefore))
+    if (!qty && !additional && !explicit.test(instruction.replace(/\bnew\b/g, '')) && !/\bnew (?:\w+ )?$/.test(unitsBefore))
       continue;
     if (
       name === 'supplemental detectors' &&
@@ -256,16 +339,17 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       !(placed.size && /\b(?:more|additional)\b/.test(clause))
     )
       continue;
-    const n = (qty ? Number(qty[1]) : 1) * (pair ? 2 : 1);
-    const correction =
+    // Only an immediately preceding, single, unqualified device count can
+    // resolve a bare "make that N". Never infer from an intervening topic.
+    const revised = !after.trim() && qty && !pair && !additional &&
+      /^(?:[a-z]+: )?(?:please )?(?:order|install|provide|supply|include|buy|add) [1-9]\d?$/.test(prefix) &&
+      /^(?:[a-z]+: )?(?:actually,? )?make that ([1-9]\d?)$/.exec(next);
+    const n = (revised ? Number(revised[1]) : qty ? Number(qty[1]) : 1) * (pair ? 2 : 1);
+    const correction = !additional && (!room || !placed.size || /\b(?:total|altogether|in all)\b/.test(clause)) &&
       /\b(?:actually|correction|changed? to|make that|installer clarification|final count|total|altogether|in all)\b/.test(
         clause,
       );
     if (correction) placed.clear();
-    const room =
-      /^(?: (?:at|in|by|on))? (?:the )?((?:front|back|garage|rear|side) (?:door|entry)|(?:first|second|third|main|top|ground|\d+(?:st|nd|rd|th)?) floor|basement|attic|upstairs|downstairs|garage|den|patio|yard|porch|driveway|kitchen|living room|office|hallway|hall|bedroom)\b/.exec(
-        clean.slice(match.index + match[0].length),
-      );
     if (room) {
       const prior = placed.get(room[1]) ?? 0;
       placed.set(room[1], n + (additional ? prior : 0));
@@ -273,7 +357,7 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     if (correction) requested = n;
     else if (!room && additional) requested += n;
     else if (!room) requested = Math.max(requested, n);
-    provisional = !explicit.test(clause);
+    provisional = !explicit.test(instruction);
     declined = false;
   }
   return {
@@ -350,10 +434,10 @@ export function checkDependencies(
   const has = (pattern: RegExp, except?: RegExp) => count(pattern, except) > 0;
   // A diarization label is not a loudspeaker request. Remove only the
   // label and timestamp at the start of a turn, before splitting clauses.
-  const clauses = transcript
+  const turns = transcript
     .replace(/^[ \t]*(?:\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?[ \t]*)?speaker[ _-]*\d+\s*:[ \t]*/gim, '')
-    .replace(/(^|\n)installer clarification\.\s*/gi, '$1Installer clarification: ')
-    .split(
+    .replace(/(^|\n)installer clarification\.\s*/gi, '$1Installer clarification: ');
+  const clauses = turns.split(
       /[.?!;\n]+|\b(?:but|instead|however|then)\b|(?:,| and )\s*(?=(?:add|install|provide|supply|we|no|new|keep|reuse|existing)\b)/i,
     )
     .map(normalize);
@@ -623,16 +707,20 @@ export function checkDependencies(
     [...summary, ...scope.filter((c) => general.test(c))].some(
       (c) => phrase.test(c) && !outside(c) && !attachment.test(c) && !infrastructure.test(c),
     );
+  // Check the same phase that was quoted. A future device still needs
+  // its wire, but it is not missing from a wiring-only equipment list.
+  // An installation promised in the generated scope remains a conflict.
+  const spokenScope = wiringOnly(cleanTranscript(transcript)) ? [] : purchaseClauses(turns);
   const wirelessCoverage = promisesWifi(summary);
   for (const [name, phrase, product, search] of systems) {
-    const { requested, declined, provisional } = scopeCount(clauses, phrase, name);
+    const { requested, declined, provisional } = scopeCount(spokenScope, phrase, name);
     if (laborOnly && !/\b(?:supply|purchase|order|buy)\b/.test(spoken)) continue;
     const listed = parts.reduce((n, p) => n + deviceCount(name, product, p.device, p.qty), 0);
     if (
       name === 'access points' &&
       listed &&
       !parts.some((p) => matchesDevice(name, product, p.device) && outdoor.test(p.device)) &&
-      scopeCount(clauses, /\b(?:outdoor|outside|exterior) (?:wireless )?(?:access points?|aps?)\b/, name).requested
+      scopeCount(spokenScope, /\b(?:outdoor|outside|exterior) (?:wireless )?(?:access points?|aps?)\b/, name).requested
     ) {
       gap(
         'scope.outdoor access points',
@@ -664,7 +752,12 @@ export function checkDependencies(
     if (!coverage && !promised(phrase)) continue;
     const supported =
       !declined &&
-      clauses.some((c) => (phrase.test(c) || (coverage && wifi.test(c))) && !outside(c) && !attachment.test(c));
+      spokenScope.some((c) => {
+        if (outside(c) || attachment.test(c)) return false;
+        const matched = phrase.exec(c);
+        return matched ? !contextOnly(c.slice(0, matched.index).trimEnd(), c.slice(matched.index + matched[0].length)) :
+          (coverage && wifi.test(c));
+      });
     const description = coverage ? 'Wi-Fi coverage' : name;
     gap(
       'scope.' + name,

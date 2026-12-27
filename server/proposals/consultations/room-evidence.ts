@@ -70,7 +70,7 @@ export function verifiedLocation(room: string, text: string) {
 // An explicitly rejected arm is not the requested tilt. Only ignore that
 // conflict when both the chosen tilt and a display dimension are supported.
 export function tiltApplication(text: string, citations: string[]) {
-  if (/\b(?:recessed|projector|outdoor|exterior|frame tv)\b/i.test(text)) return false;
+  if (/\b(?:recessed|projector|outdoor|exterior|frame tv|motorized|motorised|mant[el]+[ -]?mount|pull[ -]?down|drop[ -]?down)\b/i.test(text)) return false;
   const swing = /\b(?:full[ -]?motion|articulat\w*|swing[ -]?out)\b/i;
   if (!swing.test(text)) return true;
   const negative =
@@ -134,7 +134,9 @@ export function switchRequest(text: string, model: string) {
   // A six-port WattBox on the same rack list is a separate power item.
   // Keep every other count, including an unspecified second device.
   const switchText = spoken.replace(/\b\d+ ports? (?:\d+ )?(?:watt ?box|power strip)\b/g, '');
-  const ports = counts(switchText, /\b(\d+)\s*(?:ports?\b|poe\b)/g);
+  // A switch family can follow the port count. In “16 port Araknis
+  // 620 PoE” the second number identifies the hardware series.
+  const ports = counts(switchText.replace(/\baraknis (?:series )?\d{3}\b/g, ''), /\b(\d+)\s*(?:ports?\b|poe\b)/g);
   if (ports.length > 1 || /\b(?:non poe|unmanaged)\b/.test(spoken)) return null;
   if (switchText !== spoken && (!ports.length || /\b(?:or|rather than|instead of|unless|if)\b/.test(spoken))) return null;
   const [n] = ports;
@@ -149,6 +151,7 @@ export function switchRequest(text: string, model: string) {
   }
   if (/\b(?:pro max|pro xg|enterprise|ultra|lite|flex)\b/.test(spoken)) return null;
   const series = spoken.match(/\baraknis (?:series )?(\d{3}|\d \d{2})\b|\b(?:their|the) ((?:2|6) 20)\b/);
+  if (series && !n) return null;
   if (series && n) {
     const id = (series[1] ?? series[2]).replace(' ', '');
     const side = /\bfront (?:ports?|facing)\b/.test(spoken) ? 'F' : 'R';
@@ -236,7 +239,7 @@ function resolveRack(text: string, model: string) {
   }
   // Only cataloged WMS frames have verified locking doors and swing kits.
   // https://www.snapav.com/wcsstore/ExtendedSitesCatalogAssetStore/attachments/documents/Racks/Cutsheets/StrongWallMountCutSheet.pdf
-  if (locking || swing || /\benclosed\b/.test(measured)) {
+  if (locking || swing || (wall && /\bstrong\b/.test(measured) && (u === 12 || u === 18)) || /\benclosed\b/.test(measured)) {
     const sku = 'SR-WMS-' + (u ?? 12) + 'U';
     if ((u && u !== 12 && u !== 18) || (model && model.toUpperCase() !== sku)) return null;
     return { floor, sku, u, enclosed: true };

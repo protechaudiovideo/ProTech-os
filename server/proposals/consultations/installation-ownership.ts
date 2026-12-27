@@ -190,6 +190,8 @@ const equipmentNouns = [
   /\b(?:network |poe )?switch(?:es)?\b/i,
   /\b(?:routers?|gateways?)\b/i,
   /\b(?:cameras?|turrets?)\b/i,
+  /\b(?:body|belt)[ -]?packs?\b/i,
+  /\bheadsets?\b/i,
 ];
 function deviceClass(text: string) {
   if (/\b(?:apple tv|remote|hub|controller|receiver mount|holder|cover|adapter|kit|bundle|rack|extender|driver)\b/i.test(text)) return;
@@ -210,13 +212,22 @@ export function purchaseClause(name: string, sentence: string): string {
     }
   }
   const product = deviceClass(name);
-  if (!product || /\?|\b(?:if|or|unless|until|maybe|might|could|future|next year|later|provided that|before|after|instead|cancel|skip|only|except|don't|never|not|no)\b/i.test(sentence)) return sentence;
-  const clauses = sentence.split(/\s*(?:[,;]\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)/i);
+  if (!product) return sentence;
+  // A reason preceding "so keep…" can describe a scheduling constraint
+  // unrelated to the purchase. Both actions must stand alone.
+  const blocked = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
+  if (blocked.test(sentence)) return sentence;
+  const reason = /^(.{1,90}?)\bso (?=(?:keep|reuse|retain) )/i.exec(sentence);
+  const actions = reason && !product.test(reason[1]) && !owns.test(reason[1]) &&
+    !/\b(?:want|order|supply|buy|need|purchase|add|quote|ask)\b/i.test(reason[1])
+      ? sentence.slice(reason[0].length) : sentence;
+  if (/\bnever\b/i.test(actions)) return sentence;
+  const clauses = actions.split(/\s*(?:[,;]\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)/i);
   if (clauses.length !== 2) return sentence;
   for (const [i, clause] of clauses.entries()) {
     const other = clauses[1-i];
     if (product !== deviceClass(clause) || !deviceClass(other) || product.test(other)) continue;
-    if (!/^(?:please |we(?:'ll| will) |let's )?(?:supply|add|include|order|quote|provide|buy) (?:a |an |one |the |new |\d+ )/i.test(clause)) continue;
+    if (!/^(?:please |we(?:'ll| will) |let's )?(?:supply|add|include|order|quote|provide|buy|give (?:us|me)) (?:just )?(?:a |an |one |the |new |\d+ )/i.test(clause)) continue;
     if (/^(?:keep|reuse|retain) (?:the |our |their |my |your |existing )/i.test(other) ||
         /^(?:the )?(?:client|owner|customer|homeowner) (?:will )?(?:suppl(?:ies|y)|provides?|owns?|has) /i.test(other)) return clause;
   }
@@ -258,10 +269,59 @@ export function withdrawnPurchase(p: Product, sources: string[], room: string, t
   return cancellation(p, sources, room, transcript) >= 0;
 }
 
-// Only follow a directly paired cancellation and replacement. Never
-// transfer an unrelated room, variant, tentative choice or inferred count.
-export function changedDisplay<T extends Product>(p: T, catalog: T[], sources: string[], room: string, transcript: string[]) {
-  if (!display(p) || !inches(p) || !sources.some(s => identity(p,s) && boundary(s,room))) return;
+// Discard a draft narrative only when it still describes a superseded
+// size, manufacturer or model. A general description can stay as written.
+export function obsoleteDisplayText(old: Product, chosen: Product, text: string) {
+  const words = (s: string) => new Set(spokenMeasures(s).match(/[a-z0-9]+/g));
+  const kept = words([chosen.name, chosen.manufacturer, chosen.model, chosen.sku].join(' '));
+  const draft = words(text);
+  return [...words([old.name, old.manufacturer.split(' ')[0], old.sku].join(' '))].some(t =>
+    !kept.has(t) && draft.has(t) && !/^(?:the|inch|class|smart|tv|display|television|series)$/.test(t));
+}
+
+// A direct instruction can replace an earlier series or brand. Anchor
+// both decisions to the same display and room. A missing or ambiguous
+// replacement must not leave the superseded unit in the priced draft.
+function revisedDisplay<T extends Product>(p: T, catalog: T[], sources: string[], room: string, transcript: string[]) {
+  const first = transcript.findIndex(s => sources.includes(s) && verifiedLocation(room, s) &&
+    refersTo(p, s) && !ownsDevice(p, s) && !accessory.test(s) &&
+    !/\b(?:optional|alternative|option|future|defer|later|separate)\b/i.test(s));
+  if (first < 0) return;
+  for (let i = transcript.length - 1; i >= first; i--) {
+    const s = statement(transcript[i]);
+    if (s.length > 400 || unsafe.test(s) || cancel.test(s) ||
+        /\?|\b(?:if|or|unless|consider|could|would|might|not|no|don't|future|later|option|alternative|separate|also|another|only|additional)\b/.test(s)) continue;
+    const update = /(?:^|\bso |[,;] *)(?:(?:actually|please|let's|instead)[, ]+)*(?:change|switch|swap(?: out)?|replace) (?:the )?(.+?) (?:to|with|for) (.+)$/.exec(s);
+    if (!update) continue;
+    const target = /^(?:(.+) (?:tv|display|television)|(?:tv|display|television) (?:at|in) (?:the )?(.+))$/.exec(update[1]);
+    if (!target || fold(target[1] || target[2]) !== fold(room)) continue;
+    const request = spokenMeasures(update[2]).replace(/^(?:(?:a|an|the|1|new) )+/, '').replace(/ instead[.! ]*$/, '');
+    const size = [...request.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)];
+    // Changing a picture setting or input leaves the quoted unit in place.
+    if (!size.length && !/\b(?:tv|television|display)\b/.test(request) &&
+        !catalog.some(v => display(v) && boundary(request, v.manufacturer.split(' ')[0]))) continue;
+    const tokens = (value: string) => spokenMeasures(value).replace(/(\d)(?:[- ]inch(?:es)?|")/g,'$1').match(/[a-z0-9]+/g) ?? [];
+    const requested = tokens(request);
+    const ordered = size.length === 1 && !owns.test(s) && !/\b(?:myself|ourselves|mine|ours|already|supplied|existing)\b/.test(s);
+    const matches = ordered ? catalog.filter(candidate => {
+      if (!display(candidate) || inches(candidate) !== size[0][1] || !identity(candidate, request) ||
+          !boundary(request, candidate.manufacturer.split(' ')[0])) return false;
+      const offered = new Set(tokens([candidate.name, candidate.manufacturer, candidate.model, candidate.sku].join(' ')));
+      return requested.every(t => offered.has(t));
+    }) : [];
+    const match = matches.length === 1 ? matches[0] : undefined;
+    if (i === first && match?.sku === p.sku) return;
+    return { match, cite: i + 1 };
+  }
+}
+
+// For a cancellation followed by a separate purchase, keep the original
+// same-series checks. A change in one sentence must stand on its own.
+export function changedDisplay<T extends Product>(p: T, catalog: T[], sources: string[], room: string, transcript: string[], allowPaired = true) {
+  if (!display(p) || !inches(p)) return;
+  const direct = revisedDisplay(p, catalog, sources, room, transcript);
+  if (direct) return direct;
+  if (!allowPaired || !sources.some(s => identity(p,s) && boundary(s,room))) return;
   const i = cancellation(p, sources, room, transcript);
   if (i < 0) return;
   const next = transcript[i+1];

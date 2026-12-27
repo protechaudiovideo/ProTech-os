@@ -1,8 +1,9 @@
+import { verifiedLocation } from './room-evidence';
 import { confirmedDeviceRooms, negativeList, testedReuse } from './prewire-confirmed';
 import { z } from 'zod';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
-import { openingInstruction, openingMinutes, testedFeeds, verifiedBundle } from './prewire-bundle';
+import { openingInstruction, openingMinutes, passedFeed, stockSource, testedFeeds, verifiedBundle } from './prewire-bundle';
 import { pullSchedule, splitPair } from './prewire-schedule';
 import { confirmedCrawlSpace } from './prewire-crawl-access';
 import { agreedOutlets, customerPulls, siteConfirmations } from './prewire-site-confirmation';
@@ -1190,6 +1191,29 @@ function independentPulls(rows: Reading[], requirements: WireRequirement[], safe
   return verified;
 }
 
+// A successful test explicitly tied to a list of locations covers
+// only those drops. Other equipment in the same building still needs
+// its own feed. Keep disputed or partially identified lines for review.
+function namedTest(row: Reading, safe: string[], raw: string[]) {
+  if (!['ap', 'data', 'camera'].includes(row.endpoint) || row.locations !== 1 ||
+      row.cablesPerLocation !== 1 || row.cuts || row.transition || row.provisional || row.path) return false;
+  if (!passedFeed.test(row.evidence)) return false;
+  const i = safe.findIndex(s => s.includes(row.evidence));
+  if (i < 0 || !row.cites?.includes(i + 1)) return false;
+  const proof = safe[i];
+  const voice = safe.slice(0, i + 1).reverse().find(t => /^[^:]{1,32}:/.test(t));
+  if ((voice && !/^(?:ben|installer|protech|technician)\b/i.test(voice)) ||
+      pastJob.test(proof) || uncertainty.test(proof) || /\b(?:never|except|failed|didn['’]t|damaged|before|but|retest|intermittent|only|last (?:time|job|week))\b/i.test(proof)) return false;
+  const names = proof.split(passedFeed, 1)[0].replace(/^[^:]{1,32}:\s*/, '').split(/,|\band\b/i);
+  const rooms = names.map(n => n.trim().replace(/^the /i, '')).filter(Boolean);
+  if (!rooms.some(room => sameRoom(room, row.room))) return false;
+  return !raw.slice(i + 1).some(s => {
+    const fault = /\b(?:failed|faulty|damaged|broken|bad cable|didn['’]t pass|retest|scratch that|not working)\b/i.test(s);
+    if (!fault && !/\b(?:instead|replace|wrong|unusable|new (?:run|cable|line|drop|cat[ -]?6))\b/i.test(s)) return false;
+    return verifiedLocation(row.room, s) || (fault && !rooms.some(room => verifiedLocation(room, s)));
+  });
+}
+
 // An inspection can cover several named endpoints in one sentence.
 // Require the same counted, tested leads and a common cited room list.
 function testedGroup(rows: Reading[], requirements: WireRequirement[], safe: string[], raw: string[]) {
@@ -1197,6 +1221,7 @@ function testedGroup(rows: Reading[], requirements: WireRequirement[], safe: str
   const name = (s: string) => ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
   const groups = new Map<string, Reading[]>();
   for (const row of rows) {
+    if (row.status === 'reuse' && namedTest(row, safe, raw)) verified.add(row);
     if (row.status === 'reuse' && testedFeeds(row.evidence, row.endpoint))
       groups.set(row.evidence, [...(groups.get(row.evidence) ?? []), row]);
   }
@@ -1290,7 +1315,9 @@ export function verifyPrewire(
     const list = listedRoute(source, r.room);
     // A favorable snippet cannot override a negation elsewhere in its own clause.
     const clause = allowedFuture(source.split(/[,;]|\b(?:but|and then|and)\b/i).find((s) => s.includes(q)) ?? source);
-    let countsFrom = q;
+    // Keep the original quotation and all withdrawal checks intact. A
+    // separate stock clause is not a count of packaging or a second line.
+    let countsFrom = r.status === 'new' && !/\bcable box\b/i.test(q) ? q.replace(stockSource, '') : q;
     if (r.status === 'new') {
       if (byOthers.test(clause) || excluded.test(clause)) {
         // A mixed sentence may explicitly reuse some wiring and request new pulls elsewhere.
@@ -1308,7 +1335,7 @@ export function verifyPrewire(
         } else r.status = 'unknown';
       }
       if (
-        !wiring.test(q) ||
+        (!wiring.test(q) && !/\b(?:data|network) lines?\b/i.test(q)) ||
         delegatedRoute.test(source) ||
         deferred.test(clause) ||
         pastJob.test(clause) ||
@@ -1345,6 +1372,13 @@ export function verifyPrewire(
     if (r.status === 'new') {
       const recovered: PrewireRoute = { ...r, locations: null, cablesPerLocation: null };
       fillCounts(recovered, countsFrom);
+      if (valid && ['ap', 'camera', 'data'].includes(r.endpoint) &&
+          !restricted.test(source) && !uncertainty.test(source) && !byOthers.test(countsFrom) &&
+          /\b(?:pull|run|fish|route) (?:one|1|a) (?:new |dedicated )*(?:cat(?:egory)?[ -]?(?:six|[5-8][ae]?)|ethernet|(?:data|network) (?:line|cable|drop))\b/i.test(countsFrom) &&
+          verifiedLocation(r.room, countsFrom) && !/\b(?:each|per|every|both|and|also|another|other|additional)\b/i.test(countsFrom) &&
+          [...countsFrom.matchAll(cableCount)].length === 1) {
+        recovered.locations = recovered.cablesPerLocation = 1;
+      }
       if (
         !recovered.locations &&
         !recovered.cablesPerLocation &&

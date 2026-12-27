@@ -200,6 +200,9 @@ const rackUnits = new Map([
   ['AN-110-SW-R-16', 1],
   ['AN-110-SW-R-24', 1],
   ['UNVR', 1],
+  // Includes its rear management bar. It does not supply a second front panel.
+  // https://store.ui.com/us/en/category/accessories-modules-fiber/products/uacc-rack-panel-patch-blank-24
+  ['UACC-RACK-PANEL-PATCH-BLANK-24', 1],
   ['WB-800-IPVM-6', 1],
   ['WB-800-IPVM-12', 2],
   ['C4-CORE1', 1],
@@ -314,14 +317,23 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     if (model === 'SR-VENT-1U') vents++;
     if (model === 'SR-VENT-2U') vents2++;
   }
-  const minU = Math.ceil((occupied * 5) / 4);
+  // Rack Builder suggests ventilation. A specifically requested panel
+  // is already in the order. Do not charge an additional layout on top
+  // of it. Keep any larger spacing requirement in the capacity check.
+  const ordered = lines.filter(l => /^SR-VENT-[12]U$/.test(key(l)) && l.quantity > 0);
   const ventU = vents + 2 * vents2;
+  const orderedU = ordered.reduce((n,l) => n + (key(l) === 'SR-VENT-2U' ? 2 : 1) * l.quantity, 0);
+  occupied += Math.max(0, orderedU - ventU);
+  const minU = Math.ceil((occupied * 5) / 4);
   shelves = Math.max(0, shelves - (floor?.included ?? 0));
   vents2 = Math.max(0, vents2 - (floor?.included ?? 0));
   if (options.useTwoUnitVents === false) {
     vents += vents2 * 2;
     vents2 = 0;
   }
+  const checkVents = orderedU > 0 && (ordered.filter(l => key(l) === 'SR-VENT-1U').reduce((n,l) => n+l.quantity,0) !== vents ||
+    ordered.filter(l => key(l) === 'SR-VENT-2U').reduce((n,l) => n+l.quantity,0) !== vents2);
+  if (orderedU) vents = vents2 = 0;
   const requestedU = requested?.match(/\b(\d+)\s*U\b/)?.[1];
   const choices = floor ? new Map([[floor.sku, floor.u]]) : frames;
   const frame = [...choices].find(
@@ -334,8 +346,9 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
       `Need at least ${minU}U to keep 20% empty. ${requested ? 'Requested rack does not qualify.' : 'Select a larger enclosure.'}`,
     );
   const selected = issues.size ? null : frame;
+  if (checkVents) issues.add('Check the requested vent panels (' + orderedU + 'U) against the planned spacing (' + ventU + 'U).');
   const summary = selected
-    ? `Rack · ${occupied}/${selected[1]}U occupied including ${ventU}U of vents. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
+    ? `Rack · ${occupied}/${selected[1]}U occupied including ${Math.max(ventU, orderedU)}U ${checkVents ? 'reserved for ventilation' : 'of vents'}. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
     : `Rack · ${occupied}U known, including ventilation. At least ${minU}U required with 20% empty.`;
   return { sku: selected?.[0] ?? null, devices, occupied, shelves, sourceShelves, vents, vents2, summary, issues: [...issues] };
 }

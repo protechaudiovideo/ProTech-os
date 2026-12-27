@@ -64,6 +64,26 @@ export function estimateTax(site: string) {
   if (/\b(?:Pittsburgh|Allegheny County)\b/i.test(site)) return 700;
   return 600;
 }
+// For private evaluation, follow an order through assembly and pricing
+// without saving words from the walkthrough. Repeated or derived evidence
+// has no unique source. Never attribute it to the first matching room.
+export function selectionSources(speech: string[], items: {evidence?: string}[], pending: {evidence?: string}[] = []) {
+  function locate({evidence}: {evidence?: string}) {
+    const quote = evidence?.trim();
+    if (!quote || quote.length < 4) return null;
+    let ref = null;
+    for (let i = 0; i < speech.length; i++) {
+      const start = speech[i].indexOf(quote);
+      if (start < 0 || /[a-z0-9]/i.test(speech[i][start-1] || '') ||
+        (/[a-z0-9]$/i.test(quote) && /[a-z0-9]/i.test(speech[i][start+quote.length] || ''))) continue;
+      if (ref !== null) return null;
+      ref = i + 1;
+    }
+    return ref;
+  }
+  return { items:items.map(locate), pendingProducts:pending.map(locate) };
+}
+
 export async function estimate(
   db: Db,
   params: {
@@ -277,6 +297,8 @@ export async function estimate(
       :alternatives,
     hours: totals.hours,
   });
+  if (options.selection)
+    options.selection.sources = selectionSources(cleanTranscript(transcript),items,plan.pendingProducts);
   const report: EstimateReport = {
     designReview,
     ...(options.selection && {selection: options.selection}),

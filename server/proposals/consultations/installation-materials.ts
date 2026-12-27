@@ -5,6 +5,7 @@ import { spokenMeasures } from './installation-ownership';
 import { ownerDataMaterials } from './installation-owner-materials';
 import { installationStockCut } from './installation-stock-cut';
 import { cableStockAllocation } from './installation-stock-delivery';
+import { stockSource } from './prewire-bundle';
 import { bulkWire, networkCable, plannedRoutes, routeCableType } from './prewire';
 
 const parts = 'Parts & Materials';
@@ -1002,6 +1003,20 @@ export function addInstallationMaterials(
             : 'Confirm the source, measured length and billing unit for the installed cable separately from any delivery.',
         );
       }
+      continue;
+    }
+    // Taking the cable for a pull from an available spool is not an
+    // order for a new box. Keep independent sales and the actual pull.
+    if (kind === 'data' && purchase === undefined && source.some(s =>
+      stockSource.test(s) && topics.data.test(normalized(s)) &&
+      /\b(?:pull|run|route|fish)(?:ing)?\b/i.test(s) && !/\b(?:patch|hdmi|cord|tv box|cable box)\b/i.test(s) &&
+      (plan.prewire ?? []).some(r => r.status !== 'reuse' && stockKind(r) === 'data' && verified(r.evidence) &&
+        (r.evidence.includes(s) || s.includes(r.evidence))))) {
+      dropGenerated();
+      const pending = 'Design review · Measure ' + networkRuns +
+        ' data runs and service loops. Verify cable rating and stock quantity before quoting.';
+      plan.openQuestions = plan.openQuestions.filter(q => q !== pending);
+      review('Check the available cable length and jacket rating. Price only any additional cable needed for the new runs.');
       continue;
     }
     if (purchase === null) {
