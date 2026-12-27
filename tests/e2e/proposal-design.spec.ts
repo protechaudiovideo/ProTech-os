@@ -31,26 +31,33 @@ async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMo
   return { path: new URL(url).pathname, quoteId: quoteId as string };
 }
 
-async function openSentLink(browser: Browser, page: Page, run: string) {
-  // Each reader journey pays for a cold glass shader compile on the software GPU.
+async function openSentLink(browser: Browser, page: Page, run: string, render: 'glass' | 'default') {
   test.setTimeout(90_000);
   const staff = await browser.newPage({ viewport: page.viewportSize()! });
   try {
     await login(staff, 'admin@e2e.test');
     const { path } = await publish(staff, run);
-    await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
+    // Exercise the lens explicitly in visual checks. In transaction checks let
+    // the production GPU detection choose the renderer, including its fallback.
+    if (render === 'glass') await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
     await page.goto(path);
   } finally { await staff.close(); }
   const cover = page.getByTestId('section-cover');
   await expect(cover).toBeVisible({ timeout: 45_000 });
   const capsule = page.locator('[data-proposal-review]');
-  await expect(capsule).toHaveAttribute('data-glass-host', '');
-  await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+  await expect(capsule).toBeVisible();
+  await expect(capsule.getByTestId('button-review-sign')).toBeEnabled();
+  if (render === 'glass') {
+    await expect(capsule).toHaveAttribute('data-glass-host', '');
+    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+  } else {
+    expect(await page.evaluate(() => localStorage.getItem('protech-glass'))).toBeNull();
+  }
   return { cover, capsule };
 }
 
 test('a sent link shows the review capsule and adapts to forced colors', async ({ browser, page }, info) => {
-  const { cover, capsule } = await openSentLink(browser, page, info.project.name);
+  const { cover, capsule } = await openSentLink(browser, page, info.project.name, 'glass');
   // A short scope is already readable in full, including its imported heading.
   const scope = page.locator('[data-chapter=scope]');
   await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();
@@ -81,8 +88,22 @@ test('a sent link shows the review capsule and adapts to forced colors', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('the glass review bar stays usable over both products and pricing', async ({ browser, page }, info) => {
+  const { capsule } = await openSentLink(browser, page, 'glass-sections-' + info.project.name, 'glass');
+  await page.evaluate(() => document.fonts.ready);
+  for (const [id, name] of [['card-included', 'products'], ['card-investment', 'pricing']]) {
+    const section = page.getByTestId(id);
+    await section.evaluate(el => el.scrollIntoView({ behavior: 'instant' }));
+    await expect(section).toBeInViewport();
+    await expect(capsule).toBeInViewport({ ratio: 1 });
+    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+    await capsule.getByTestId('button-review-sign').click({ trial: true });
+    await page.screenshot({path: info.outputPath(name + '.png'), animations:'disabled', scale:'css'});
+  }
+});
+
 test('a sent link reprices the selected products and restores the original room total', async ({ browser, page }, info) => {
-  await openSentLink(browser, page, 'products-' + info.project.name);
+  await openSentLink(browser, page, 'products-' + info.project.name, 'default');
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByTestId('card-included')).not.toContainText(/Mobilization|Project management/i);
   await page.getByTestId('card-included').evaluate(el=>el.scrollIntoView());
@@ -116,7 +137,7 @@ test('a sent link reprices the selected products and restores the original room 
 });
 
 test('a sent link scrolls from the cover to pricing and updates support billing', async ({ browser, page }, info) => {
-  await openSentLink(browser, page, 'pricing-' + info.project.name);
+  await openSentLink(browser, page, 'pricing-' + info.project.name, 'default');
   await page.evaluate(() => document.fonts.ready);
   const viewPricing = page.getByRole('button', { name: 'View pricing' });
   if (info.project.use.hasTouch) await viewPricing.tap();
