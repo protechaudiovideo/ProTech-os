@@ -26,6 +26,12 @@ The connected sender must verify the human author or speaker and the original ev
 - Supply `end` and `travelMinutes` only when known. When editing an existing value, repeat it, provide a confirmed replacement or explicitly clear it with null. A cancellation preserves the old times. Include a supported cancellation reason.
 - For a firm change with no new arrival, verify exactly what was cancelled. Cancel only a confirmed displaced stop and leave the replacement time open with the planner. A proposed customer move stays with the calendar owner until the appointment and travel are agreed. Never infer arrival from the old finish time.
 
+## Confirming a change
+
+**Got it** is optional and belongs to the assigned worker. A signed-in employee can respond to their current assignment or cancellation for today or a future date. This records a response to that version only. A new revision needs a new response. Opening a page, reading a message or accepting a customer invitation cannot do this. Neither a planner nor a connected assistant can respond on a worker’s behalf.
+
+Refresh the team day view to check the response and Eastern time. If a tap appeared to fail, check the current plan again. The app reads back the saved response and never queues a tap while offline. A missing response means only that none was recorded. Verify urgent changes with the planner through the usual channel. Responses neither track a device nor confirm arrival or work.
+
 ## During a shift
 
 Start Drive when leaving. Switch activity when arriving or making a stop. If a shift includes different kinds of work, use **Work type** for the on-site or remote activity you are finishing. For example, choose **Project management** while getting the crew set up, then switch when starting installation. The optional choice stays with that activity when switching or clocking out. It preserves notes and never changes the length of a shift. An addition still needs a matching approved change before it can support a labor comparison.

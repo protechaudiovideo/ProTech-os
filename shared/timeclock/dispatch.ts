@@ -40,6 +40,13 @@ export const dispatchUpdate = planChange.extend({
   issuedAt: z.iso.datetime({ offset: true }).describe("Original event/edit timestamp with offset, never ingestion time"),
 });
 
+export const dispatchAcknowledgement = z.strictObject({
+  id: z.uuid(),
+  revision: z.number().int().min(1).max(2147483647),
+});
+export type DispatchAcknowledgement = z.infer<typeof dispatchAcknowledgement>;
+export type DispatchReceipt = DispatchAcknowledgement & { acknowledgedAt: string };
+
 export type DispatchQuery = z.infer<typeof dispatchQuery>;
 export type ManualDispatch = z.infer<typeof manualDispatch>;
 export type DispatchUpdate = z.infer<typeof dispatchUpdate>;
@@ -62,6 +69,9 @@ export interface DispatchStop {
   sourceVersion?: number | null;
   issuedAt: string;
   revision: number;
+  recordedAt?: string;
+  acknowledgedAt?: string | null;
+  canAcknowledge?: boolean;
 }
 export interface DispatchPlan { today: string; stops: DispatchStop[]; canPlan: boolean }
 export interface DispatchOptions {

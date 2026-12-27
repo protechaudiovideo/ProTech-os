@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { eq, sql } from "drizzle-orm";
-import { customers, notifications, projects as jobs, properties, users, auditLog, calendarBookings } from "@shared/schema";
+import { customers, notifications, projects as jobs, properties, users, auditLog, calendarBookings, userPermissionOverrides, sessions } from "@shared/schema";
 import { projects, users as workers, paychecks, timeEntries, mcpAuditEvents } from "@shared/schema/timeclock";
 import { addEasternDays, easternDateTime, getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { syncProjectDirectory } from "../../server/timeclock/project-directory";
@@ -227,7 +227,7 @@ describe("Crew changes with source evidence", () => {
     const result = await pm.post(endpoint).send({ ...change, previewToken }).expect(200);
     expect(result.body.stop).toMatchObject({ arrival: "09:45", revision: 2, changedBy: "project_manager" });
     expect((await pm.post(endpoint).send({ ...change, previewToken }).expect(200)).body.replayed).toBe(true);
-    expect((await tech.get(endpoint).expect(200)).body.stops).toEqual([result.body.stop]);
+    expect((await tech.get(endpoint).expect(200)).body.stops).toEqual([{ ...result.body.stop, canAcknowledge: true }]);
     await pm.put("/api/timeclock/admin/pay-settings/" + person.id).send({ hourlyRate: 999 }).expect(403);
     await pm.get("/api/timeclock/admin/users").expect(403);
     await pm.get("/api/timeclock/admin/time-entries").expect(403);
@@ -404,4 +404,220 @@ it("rechecks the route left behind by a moved or cancelled stop and rejects an e
   await send({ ...last, travelMinutes: null, expectedRevision: 1 }).expect(200);
   await send({ ...middle, expectedRevision: 1, action: "cancel" }).expect(200);
   expect((await tech.get(endpoint)).body.stops[1].status).toBe("cancelled");
+});
+
+describe("Read-only trial counts", () => {
+  const name = "pilot_status";
+  it("checks actual PM access, not the worker label, without creating an employee or granting anyone access", async () => {
+    const { token, event, owner, employee, mint } = await fixture();
+    const interval = { from: event.date, through: event.date };
+    const read = async (workerId: string) => (await post(token, { ...interval, workerId }, name).expect(200)).body.result;
+    const user = await createUser({ email: "planner@example.com", role: "project_manager" });
+    const [pm] = await db.insert(workers).values({
+      username: "planner", firstName: "Pat", lastName: "Lee", email: user.email, coreUserId: user.id, role: "technician",
+    }).returning();
+    const [unlinked] = await db.insert(workers).values({
+      username: "staff", firstName: "Test", lastName: "A", email: "unlinked@example.com", role: "project_manager",
+    }).returning();
+    await db.update(workers).set({ role: "project_manager" }).where(eq(workers.id, event.workerId));
+    const count = (await db.select().from(workers)).length;
+    const result = await read(pm.id);
+    expect(result.access).toEqual({ linked: true, canSubmitOwnDay: true, canPlanInApp: true, canPlanAsPM: true, assignableByPM: true });
+    expect(result.field).toMatchObject({ dates: 0, workers: 0, workerDays: 0, allReportsReviewed: 0 });
+    expect(JSON.stringify(result)).not.toMatch(/example|planner|Pat|Lee|timeEntries|rateCents|email|phoneNumber/i);
+    expect((await read(unlinked.id)).access).toMatchObject({ linked: false, canPlanInApp: false, assignableByPM: false });
+    expect((await read(event.workerId)).access).toMatchObject({ canPlanAsPM: false, canPlanInApp: false, assignableByPM: true });
+    await db.insert(userPermissionOverrides).values({ userId: user.id, module: "timeclock", level: "view" });
+    expect((await read(pm.id)).access).toMatchObject({ canPlanInApp: false, assignableByPM: false, canSubmitOwnDay: false });
+    await db.update(users).set({ isActive: false }).where(eq(users.id, user.id));
+    await post(token, { ...interval, workerId: pm.id }, name).expect(404);
+    await db.update(workers).set({ isActive: false }).where(eq(workers.id, event.workerId));
+    await post(token, { ...interval, workerId: event.workerId }, name).expect(404);
+    expect((await post(token, interval, name).expect(200)).body.result.employees).toBe(1);
+    await post(token, { from: "2026-01-01", through: "2026-02-01" }, name).expect(400);
+    await post(token, { ...interval, submit: true }, name).expect(400);
+    await post(await mint(owner.id, ["dispatch:write"]), interval, name).expect(403);
+    await post(await mint(employee.id, ["timeclock:read"]), interval, name).expect(403);
+    expect(await db.select().from(workers)).toHaveLength(count);
+  });
+
+  it("counts current acknowledgements and cancellations separately from unavailable visits and unreviewed iPhone days", async () => {
+    const { admin, tech, token, manual, owner } = await fixture();
+    const { workerId, date } = manual;
+    const interval = { from: date, through: date, workerId };
+    const read = async () => (await post(token, interval, name).expect(200)).body.result;
+    const stop = (await admin.post(endpoint).send(manual).expect(200)).body.stop;
+    const respond = (revision: number) => tech.post(endpoint + "/acknowledge").send({ id: stop.id, revision }).expect(200);
+    expect((await read()).schedule).toMatchObject({ scheduled: 1, cancellations: 0, noResponseRecorded: 1 });
+    await respond(1);
+    expect((await read()).schedule).toMatchObject({ acknowledged: 1, noResponseRecorded: 0 });
+    await admin.post(endpoint).send({ ...manual, action: "cancel", expectedRevision: 1 }).expect(200);
+    expect((await read()).schedule).toMatchObject({ scheduled: 0, cancellations: 1, acknowledged: 0, noResponseRecorded: 1 });
+    await respond(2);
+    expect((await read()).schedule).toMatchObject({ cancellations: 1, acknowledged: 1 });
+    await db.update(jobs).set({ dtoolsStage: "Lost" }).where(eq(jobs.id, manual.projectId));
+    await db.execute(sql`
+      insert into timeclock.field_days (id, worker_id, work_date, timeline, status, reviewed_at, reviewed_by)
+        values (gen_random_uuid(), ${workerId}, ${date}, '{"interruption":true,"label":"sensitive"}', 'pending', null, null),
+               (gen_random_uuid(), ${workerId}, ${date}, '{"interruption":false}', 'reviewed', now(), ${owner.id}),
+               (gen_random_uuid(), ${workerId}, ${date}::date - 1, '{}', 'flagged', now(), ${owner.id})`);
+    await db.execute(sql`insert into timeclock.paid_lunches (worker_id,work_date,minutes)
+      values (${workerId}, ${date}, 0)`);
+    const data = await read();
+    expect(data).toMatchObject({
+      schedule: { scheduled: 0, cancellations: 0, acknowledged: 0, noResponseRecorded: 0, unavailableSite: 1 },
+      field: { dates: 1, workers: 1, workerDays: 1, reports: 2, multipleReports: 1, interrupted: 1,
+        pending: 1, allReportsReviewed: 0, osLunchAnswered: 1, flagged: 0 },
+      verifiesWorkedTime: false, confirmsPhoneDelivery: false, authorizesPayroll: false,
+    });
+    expect(JSON.stringify(data)).not.toMatch(/sensitive|Taylor|Oak St/i);
+    expect(await db.select().from(timeEntries)).toHaveLength(0);
+    expect(await db.select().from(paychecks)).toHaveLength(0);
+  });
+});
+
+describe("Optional personal stop acknowledgements", () => {
+  const acknowledge = endpoint + "/acknowledge";
+  const audits = () => db.select().from(auditLog).where(eq(auditLog.action, "dispatch.acknowledged"));
+
+  it("records a single explicit receipt per revision and never infers it from viewing a stop", async () => {
+    const { tech, admin, employee, token, event } = await fixture();
+    const created = (await post(token, event).expect(200)).body.result.stop;
+    const key = { id: created.id, revision: 1 };
+    const read = async (agent: typeof tech, query = "") => (await agent.get(endpoint + query).expect(200)).body.stops[0];
+    expect(created.recordedAt).toMatch(/Z$/);
+    expect(created.recordedAt).not.toBe(event.issuedAt);
+    for (const query of ["?mine=true", "?mine=false"]) {
+      expect(await read(tech, query)).toMatchObject({ ...key, recordedAt: created.recordedAt, canAcknowledge: true, acknowledgedAt: null });
+    }
+    expect(await read(admin)).toMatchObject({ ...key, canAcknowledge: false, acknowledgedAt: null });
+    expect(await audits()).toEqual([]);
+    const [first, second] = await Promise.all([tech.post(acknowledge).send(key), tech.post(acknowledge).send(key)]);
+    expect([first.status, second.status]).toEqual([200, 200]);
+    expect(first.body).toEqual({ ...key, acknowledgedAt: expect.stringMatching(/Z$/) });
+    expect(second.body).toEqual(first.body);
+    expect((await tech.post(acknowledge).send(key).expect(200)).body).toEqual(first.body);
+    const current = { ...first.body, recordedAt: created.recordedAt, canAcknowledge: false };
+    expect(await read(tech)).toMatchObject(current);
+    expect(await read(admin)).toMatchObject(current);
+    const plan = (await post(token, {}, "list_dispatch").expect(200)).body.result;
+    expect(plan.stops).toEqual([expect.objectContaining(current)]);
+    expect(JSON.stringify(plan)).not.toContain(employee.email);
+    expect((await post(token, event).expect(200)).body.result.stop).toMatchObject(first.body);
+    const logs = await audits();
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatchObject({ actorKind: "user", actorUserId: employee.id, entityId: key.id, before: null });
+    expect(logs[0].after).toEqual({ revision: 1 });
+    for (const table of [calendarBookings, notifications, timeEntries, paychecks]) expect(await db.select().from(table)).toEqual([]);
+  });
+
+  it("requires a fresh response after changing the time, moving to tomorrow or cancelling", async () => {
+    const { admin, tech, manual } = await fixture();
+    const initial = (await admin.post(endpoint).send(manual).expect(200)).body.stop;
+    const key = { id: initial.id, revision: 1 };
+    const ack = (revision: number) => tech.post(acknowledge).send({ ...key, revision });
+    const receipt = (await ack(1).expect(200)).body;
+    const tomorrow = getPayrollDateKey(addEasternDays(new Date(), 1));
+    const change = { ...manual, arrival: "10:00", expectedRevision: 1 };
+    const preview = (await admin.post(endpoint).send({ ...change, preview: true }).expect(200)).body.stop;
+    expect(preview.recordedAt).toBeUndefined();
+    expect(preview.acknowledgedAt).toBeNull();
+    await ack(2).expect(409);
+    for (const edit of [change, { ...change, expectedRevision: 2, date: tomorrow },
+      { ...change, expectedRevision: 3, date: tomorrow, action: "cancel" }]) {
+      const { stop } = (await admin.post(endpoint).send(edit).expect(200)).body;
+      const revision = edit.expectedRevision + 1;
+      expect(stop).toMatchObject({ id: initial.id, revision, acknowledgedAt: null });
+      await ack(revision - 1).expect(409);
+      const plan = (await tech.get(endpoint + "?to=" + tomorrow).expect(200)).body;
+      expect(plan.stops).toEqual([expect.objectContaining({
+        id: key.id, revision, date: edit.date, arrival: edit.arrival, status: edit.action === "cancel" ? "cancelled" : "scheduled",
+        acknowledgedAt: null, canAcknowledge: true,
+      })]);
+      await ack(revision).expect(200);
+    }
+    const revisions = (await db.execute<{ acknowledged: string; current: boolean }>(sql`
+      select acknowledged_at as acknowledged, current_revision as current from timeclock.dispatch_revisions
+      where stop_id = ${initial.id} order by revision`)).rows;
+    expect(revisions.map(r => r.current)).toEqual([false, false, false, true]);
+    expect(new Date(revisions[0].acknowledged).toISOString()).toBe(receipt.acknowledgedAt);
+    expect(revisions.every(r => !!r.acknowledged)).toBe(true);
+    expect(await audits()).toHaveLength(4);
+  });
+
+  it("never marks a replacement revision during a simultaneous acknowledgement and reschedule", async () => {
+    const { tech, admin, manual } = await fixture();
+    const { id, revision } = (await admin.post(endpoint).send(manual).expect(200)).body.stop;
+    const [receipt, moved] = await Promise.all([
+      tech.post(acknowledge).send({ id, revision }),
+      admin.post(endpoint).send({ ...manual, expectedRevision: revision, arrival: "11:00" }),
+    ]);
+    expect(moved.status).toBe(200);
+    expect([200, 409]).toContain(receipt.status);
+    expect((await tech.get(endpoint).expect(200)).body.stops[0]).toMatchObject({
+      id, revision: 2, arrival: "11:00", acknowledgedAt: null, canAcknowledge: true,
+    });
+    expect(await audits()).toHaveLength(receipt.status === 200 ? 1 : 0);
+    await tech.post(acknowledge).send({ id, revision }).expect(409);
+  });
+
+  it("denies other workers, acting admins, agent tokens, extra fields and view-only sessions", async () => {
+    const { admin, tech, manual, employee, mint, token } = await fixture();
+    const { id, revision } = (await admin.post(endpoint).send(manual).expect(200)).body.stop;
+    const key = { id, revision };
+    for (const data of [{ ...key, workerId: manual.workerId }, { ...key, note: "private" }, { ...key, acknowledgedAt: issued(1) },
+      { ...key, id: "not-a-uuid" }, { ...key, revision: 0 }, { ...key, revision: 1.2 }, { ...key, revision: "1" }]) {
+      await tech.post(acknowledge).send(data).expect(400);
+    }
+    await request(app).post(acknowledge).send(key).expect(401);
+    await admin.get("/api/timeclock/auth/me").expect(200);
+    await admin.post(acknowledge).send(key).expect(404);
+    const other = await createUser({ email: "other@example.com", role: "technician" });
+    const colleague = await loggedIn(other.email);
+    await colleague.get("/api/timeclock/auth/me").expect(200);
+    expect((await colleague.get(endpoint).expect(200)).body.stops).toEqual([]);
+    await colleague.post(acknowledge).send(key).expect(404);
+    const linkedToken = await mint(employee.id, ["timeclock:write"]);
+    for (const bearer of [token, linkedToken]) {
+      await request(app).post(acknowledge).set("Authorization", "Bearer " + bearer).send(key).expect(403);
+      const names = (await rpc(bearer, "tools/list")).result.tools.map((t: { name: string }) => t.name);
+      expect(names).not.toContain("timeclock_acknowledge_dispatch");
+    }
+    const plan = (await post(linkedToken, {}, "list_dispatch").expect(200)).body.result;
+    expect(plan.stops[0]).toMatchObject({ ...key, canAcknowledge: false, acknowledgedAt: null });
+    await db.insert(userPermissionOverrides).values({ userId: employee.id, module: "timeclock", level: "view" });
+    expect((await tech.get(endpoint).expect(200)).body.stops[0].canAcknowledge).toBe(false);
+    await tech.post(acknowledge).send(key).expect(403);
+    expect(await audits()).toEqual([]);
+  });
+
+  it("rechecks past dates, job eligibility, login revocation, account links and sign-out", async () => {
+    const { manual, tech, admin, employee } = await fixture();
+    const { id, revision } = (await admin.post(endpoint).send(manual).expect(200)).body.stop;
+    const respond = () => tech.post(acknowledge).send({ id, revision });
+    const yesterday = getPayrollDateKey(addEasternDays(new Date(), -1));
+    await db.execute(sql`update timeclock.dispatch_revisions set arrival_date=${yesterday} where stop_id=${id}`);
+    expect((await tech.get(endpoint + "?from=" + yesterday).expect(200)).body.stops[0].canAcknowledge).toBe(false);
+    await respond().expect(409);
+    await db.execute(sql`update timeclock.dispatch_revisions set arrival_date=${manual.date} where stop_id=${id}`);
+    await db.update(jobs).set({ status: "archived" }).where(eq(jobs.id, manual.projectId));
+    await respond().expect(409);
+    await db.update(jobs).set({ status: "active" }).where(eq(jobs.id, manual.projectId));
+    await db.update(properties).set({ isBilling: true });
+    await respond().expect(409);
+    await db.update(properties).set({ isBilling: false });
+    const update = (values: Partial<typeof workers.$inferInsert>) =>
+      db.update(workers).set(values).where(eq(workers.id, manual.workerId));
+    await update({ loginEnabled: false });
+    await respond().expect(403);
+    await update({ loginEnabled: true, isActive: false });
+    await respond().expect(403);
+    await update({ isActive: true, coreUserId: null });
+    await respond().expect(403);
+    await update({ coreUserId: employee.id });
+    await db.delete(sessions).where(eq(sessions.userId, employee.id));
+    await respond().expect(401);
+    expect(await audits()).toEqual([]);
+    expect((await admin.get(endpoint)).body.stops[0].acknowledgedAt).toBeNull();
+  });
 });

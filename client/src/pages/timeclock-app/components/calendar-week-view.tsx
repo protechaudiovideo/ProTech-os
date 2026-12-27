@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { LayoutRow } from "@/components/ui/layout-stack";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, Plus, RefreshCw } from "lucide-react";
 import { format, parseISO, isSameDay, addDays, addWeeks, startOfWeek } from "date-fns";
@@ -12,7 +13,7 @@ import type { DispatchStop } from "@shared/timeclock/dispatch";
 import { PageHeader } from "@/components/page-chrome";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { DispatchEditor, cancellationLabels } from "./dispatch-editor";
-import { arrivalLabel } from "./today-stops";
+import { arrivalLabel, ReceiptNotice, StopReceipt } from "./today-stops";
 import { useCrewPlan } from "../hooks/use-crew-plan";
 import { Segmented } from "@/components/ds/segmented";
 
@@ -282,18 +283,27 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
         </>
       ) : (
         <>
+          <ReceiptNotice plan={plan} />
           <div className="divide-y divide-line">
             {selectedStops.map(stop => (
               <div key={stop.id} className="flex items-center gap-2 py-2" data-testid="daily-stop">
                 <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <p className="text-row font-semibold">{team && stop.workerName + " · "}{stop.projectName}</p>
-                  <p className="text-small">
-                    {stop.status === "cancelled" ? <span className="text-warn">Cancelled · </span> : "Arrive by "}
-                    <span className="tabular-nums">{arrivalLabel(stop.arrival)} ET</span>
-                    {stop.status === "cancelled" && stop.cancellationReason && " · " + cancellationLabels[stop.cancellationReason]}
-                    {stop.status === "scheduled" && stop.end && " · Finish " + arrivalLabel(stop.end) + " ET"}
-                    {stop.status === "scheduled" && stop.travelMinutes != null && " · " + stop.travelMinutes + " min travel"}
-                  </p>
+                  <LayoutRow wrap={false}>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-row font-semibold">{team && stop.workerName + " · "}{stop.projectName}</p>
+                      <div className="flex flex-wrap items-center gap-x-2 text-small">
+                        <span>
+                          {stop.status === "cancelled" ? <span className="text-warn">Cancelled · </span> : "Arrive by "}
+                          <span className="tabular-nums">{arrivalLabel(stop.arrival)} ET</span>
+                          {stop.status === "cancelled" && stop.cancellationReason && " · " + cancellationLabels[stop.cancellationReason]}
+                          {stop.status === "scheduled" && stop.end && " · Finish " + arrivalLabel(stop.end) + " ET"}
+                          {stop.status === "scheduled" && stop.travelMinutes != null && " · " + stop.travelMinutes + " min travel"}
+                        </span>
+                        {!stop.canAcknowledge && <StopReceipt stop={stop} plan={plan} team={team} />}
+                      </div>
+                    </div>
+                    {stop.canAcknowledge && stop.workerId === user.id && <StopReceipt stop={stop} plan={plan} />}
+                  </LayoutRow>
                   <p className="text-small text-ink-muted">
                     {stop.revision > 1 && "Updated · "}
                     {{ben: "Ben", mike: "Mike", admin: "Admin", project_manager: "Project manager"}[stop.changedBy]}

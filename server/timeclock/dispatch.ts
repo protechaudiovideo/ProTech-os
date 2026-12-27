@@ -6,30 +6,37 @@ import type { DispatchOptions, DispatchPlan, DispatchQuery, DispatchStop, Dispat
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import { canWorkerLogin } from "@shared/timeclock/worker-policy";
 import { audit } from "../core/audit";
+import type { Principal } from "../access/permissions";
+import type { Db } from "../db";
 import { badRequest, conflict, forbidden } from "../lib/http";
 import { db } from "./db";
 import { dispatchDirectory } from "./project-directory";
 import { existingWorkerForPrincipal } from "./protech-auth";
+import { canRespondInPerson } from "./dispatch-acknowledgement";
 import { checkDispatchConflicts, verifyTimes } from "./dispatch-conflicts";
 import { accountLink, rosterActive } from "./worker-roster";
+
+// Test the actual application role and permission. A Timeclock display role
+// alone cannot establish who can plan for someone else.
+export async function eligiblePlanner(connection: Db, p: Principal, linked: boolean) {
+  const admin = p.access.timeclock === "manage";
+  const pm = p.via === "session" && linked && p.access.timeclock === "edit" &&
+    p.roleKey === "project_manager" && !!(await connection.execute(sql`
+      select 1 from core.roles where id = ${p.roleId} and is_built_in and key = 'project_manager'`)).rowCount;
+  return { admin, pm, canPlan: admin || pm };
+}
 
 async function caller(req: Request) {
   const p = req.principal;
   if (!p || p.via === "device") throw forbidden();
   const worker = await existingWorkerForPrincipal(p);
   if (worker && !canWorkerLogin(worker)) throw forbidden("Inactive Timeclock account.");
-  const admin = p.access.timeclock === "manage";
   const ownId = worker?.coreUserId === p.userId ? worker.id : undefined;
-  // A Timeclock label can grant unrelated reporting/edit capabilities. Never
-  // require changing it, or use it as proof of the actual company PM role.
-  const pm = p.via === "session" && !!ownId && p.access.timeclock === "edit" &&
-    p.roleKey === "project_manager" && !!(await db.execute(sql`
-      select 1 from core.roles where id = ${p.roleId} and is_built_in and key = 'project_manager'`)).rowCount;
-  return { admin, pm, canPlan: admin || pm, ownId, principal: p };
+  return { ...await eligiblePlanner(db, p, !!ownId), ownId, principal: p };
 }
 
 // Limit PM access on options, lists and writes alike. No general staff browser.
-const crewOnly = sql`${users.employmentType} = 'employee' and ${users.loginEnabled}
+export const crewOnly = sql`${users.employmentType} = 'employee' and ${users.loginEnabled}
   and (linked_account.auth_method is null or linked_account.invite_accepted_at is not null)
   and exists (
     select 1 from core.roles r
@@ -56,11 +63,14 @@ const columns = sql`d.stop_id as id, d.worker_id as "workerId", d.stop_key as "s
   d.project_id as "projectId", d.arrival_date::text as date, d.arrival, d.status, d.source,
   d.changed_by as "changedBy", d.issued_at as "issuedAt", d.revision,
   d.planned_end as "end", d.travel_minutes as "travelMinutes", d.cancellation_reason as "cancellationReason",
-  d.source_version as "sourceVersion", d.original_at as "originalAt"`;
+  d.source_version as "sourceVersion", d.original_at as "originalAt",
+  d.recorded_at as "recordedAt", d.acknowledged_at as "acknowledgedAt"`;
 
 type Saved = Omit<DispatchStop, "workerName" | "projectName" | "issuedAt"> & { issuedAt: Date | string };
 function stop(row: Saved, worker: string, project: string): DispatchStop {
   return { ...row, workerName: worker, projectName: project,
+    ...(row.recordedAt ? { recordedAt: new Date(row.recordedAt).toISOString() } : {}),
+    acknowledgedAt: row.acknowledgedAt ? new Date(row.acknowledgedAt).toISOString() : null,
     originalAt: row.originalAt ? new Date(row.originalAt).toISOString() : null, issuedAt: new Date(row.issuedAt).toISOString() };
 }
 
@@ -92,7 +102,9 @@ export async function listDispatch(req: Request, query: DispatchQuery): Promise<
   const directory = new Map((await dispatchDirectory()).map(p => [p.projectId, p.projectName]));
   return { today, canPlan, stops: rows.flatMap(row => {
     const project = directory.get(row.projectId);
-    return project ? [stop(row, row.workerName, project)] : [];
+    if (!project) return [];
+    const canAcknowledge = canRespondInPerson(req) && row.workerId === ownId && row.date >= today && !row.acknowledgedAt;
+    return [{ ...stop(row, row.workerName, project), canAcknowledge }];
   }) };
 }
 
@@ -206,14 +218,15 @@ export async function updateDispatch(req: Request, input: DispatchUpdate | Manua
     if (!preview) {
       if (current) await tx.execute(sql`update timeclock.dispatch_revisions set current_revision = false
         where worker_id = ${workerId} and stop_key = ${stopKey} and current_revision`);
-      await tx.execute(sql`insert into timeclock.dispatch_revisions
+      const [created] = (await tx.execute<{ at: string }>(sql`insert into timeclock.dispatch_revisions
         (stop_id, worker_id, stop_key, project_id, arrival_date, arrival, status, revision,
          source, changed_by, issued_at, actor_user_id, event_digest, payload_digest,
          original_event_digest, original_at, source_version, time_kind, planned_end, travel_minutes, cancellation_reason)
         values (${next.id}, ${workerId}, ${stopKey}, ${projectId}, ${date}, ${arrival}, ${next.status}, ${next.revision},
           ${source}, ${changedBy}, ${issuedAt}, ${principal.userId}, ${identity}, ${payload},
           ${original}, ${originalAt}, ${next.sourceVersion}, ${event?.timeKind ?? null}, ${next.end},
-          ${next.travelMinutes}, ${reason})`);
+          ${next.travelMinutes}, ${reason}) returning recorded_at as at`)).rows;
+      next.recordedAt = new Date(created.at).toISOString();
       await audit(tx, req, { module: "timeclock", action: "dispatch." + action, entity: "dispatch", entityId: next.id,
         after: { workerId, projectId, revision: next.revision, source, changedBy } });
     }
