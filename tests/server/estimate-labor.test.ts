@@ -75,7 +75,9 @@ describe('local crew-hour allowances', () => {
     for (const spoken of [owned.split(' I’ll')[0], owned.replace('Apple TV 4K', 'Apple TV 4K remote')])
       expect(estimateLabor(plan([tilt()]), history, spoken, requested)).toMatchObject([{ hours: 0.5 }]);
     const mixed = plan([tilt(), { ...part('55-inch TV', 1, 1), clientSupplied: true, room: 'Lounge' }]);
-    expect(estimateLabor(mixed, history, owned, requested)).toMatchObject([{ hours: 0, credit: 2 }]);
+    expect(estimateLabor(mixed, history, owned, requested)).toEqual([]);
+    expect(mixed.lines.map((l) => l.laborHoursPerUnit)).toEqual([1, 1]);
+    expect(mixed.labor).toEqual([]);
     expect(estimateLabor(plan([tilt(), tilt()]), history, owned, requested)).toEqual([]);
     const manual = plan([tilt()]);
     manual.labor.push({ key: 'manual', description: 'Install their TV and player', hours: 1, room: '', note: '' });
@@ -95,11 +97,12 @@ describe('local crew-hour allowances', () => {
     expect(estimateLabor(plan(), history, 'Open studs and finished walls')[0].hours).toBe(3.4);
   });
 
-  it('uses stable per-run medians and rejects sparse, mixed and outlier samples', () => {
+  it('reports historical wiring rates without changing the current route estimate', () => {
     const wiring = { median: 1, low: 0.9, high: 1.1, samples: 2 };
     const quote = (patch = {}) => estimateLabor(plan(), { ...history, wiring: { ...wiring, ...patch } }, 'Retrofit')[0];
-    expect(quote().hours).toBe(4);
-    expect(quote().basis).toContain('median of 2');
+    expect(quote()).toEqual(estimateLabor(plan(), history, 'Retrofit')[0]);
+    expect(quote().hours).toBe(4.6);
+    expect(quote().basis).not.toContain('median');
     expect(quote({ samples: 1 }).hours).toBe(4.6);
     expect(quote({ high: 2.5 }).hours).toBe(4.6);
     const lines = plan().lines.map((l) => ({ ...l, laborHours: l.laborHoursPerUnit }));
@@ -150,7 +153,7 @@ describe('local crew-hour allowances', () => {
     expect(tasks[0].basis).toContain('2 assumed network runs');
   });
 
-  it('credits equipment and trim for assembly, programming, network and display tasks', () => {
+  it('keeps catalog setup times without adding separate rack, alarm, network or display minimums', () => {
     const p = plan([
       part('12U Equipment Rack', 1, 1.5),
       part('Vented Panel', 1, 0.25),
@@ -160,8 +163,10 @@ describe('local crew-hour allowances', () => {
       part('TV Mount', 1, 0.5),
       part('OLED TV', 1, 0.75),
     ]);
-    estimateLabor(p, history, '');
-    expect(p.labor.map((l) => l.hours)).toEqual([0.25, 0.25, 0.5, 0.25]);
+    const before = structuredClone(p.lines);
+    expect(estimateLabor(p, history, '')).toEqual([]);
+    expect(p.lines).toEqual(before);
+    expect(p.labor).toEqual([]);
   });
 
   it('holds implausibly large tasks for review', () => {
@@ -462,10 +467,11 @@ describe('full rack assembly is separate from fitting components',()=>{
       expect(p.lines[0].laborHoursPerUnit).toBe(.25);
     });
   it.each(['12U Equipment Rack','24U Floor Rack with Fans', '24U Wall Mount Rack','6U Open Wall Rack','Slide-out Rack','Wall Rack System'])(
-    'allows assembly of %s',name=>{
+    'uses the recorded assembly time for %s',name=>{
       const p=plan([part(name,1,.25),part('Rack Battery Backup',1,.5)]);
       estimateLabor(p,history,'');
-      expect(p.labor.filter(l=>l.key==='task-rack')).toMatchObject([{hours:1.75}]);
+      expect(p.labor).toEqual([]);
+      expect(p.lines.map(l=>l.laborHoursPerUnit)).toEqual([.25,.5]);
     });
   it('raises a pricing check on a mount with full assembly hours without deleting its allowance',()=>{
     const p=plan([part('Amp Rack Mount',2,4)]);

@@ -429,21 +429,28 @@ Read the original pending list with `consultations_get` and the current one with
 
 ### Rehearsing a fictional consultation
 
-For new equipment check `proposals_catalog` or `proposals_catalog_product`
-for `deviceLabor.installMinutes` and `programmingMinutes` per unit. These
-divide the effective catalog duration. The December review filled 73 previously
-untimed products. Nineteen other reviewed items carry zero separate labor
-because they are supplies or their work belongs to another task. Use the
-sales unit once for kits and packs. The quote retains its own copy.
-Installation uses the selected crew rate. Separate programming uses $150/h.
-Basic setup stays included. An explicit line rate takes precedence. An older
-line without a split keeps the original calculation.
+Use `proposals_openrouter_estimate_test` with an empty object for a free
+readiness check. This admin-only tool compares quantities on three fixed
+fictional jobs. It cannot send a customer transcript or change a proposal.
+Only after explicit approval of a paid test, provide `confirmPaid: true`, a
+stable UUID in `requestId` and optionally one or two approved `models`.
+Each reservation is one cent per model. Check the returned score and cost.
+This tests selection only. Labor always comes from the selected catalog items.
 
-In a rehearsal or isolated result, `report.laborMinutes` separates installation
-and programming. The `hubs` minutes already count toward programming.
-Check item minutes against quantity. UniFi gateways, Control4 processors
-and Lutron hubs share one allowance per system family across included rooms.
-An explicit programming override replaces the automatic adjustment on that line.
+
+For new equipment check `proposals_catalog` or `proposals_catalog_product`
+for `deviceLabor.installMinutes` and `programmingMinutes` per unit. Each new selection
+copies the exact installation and programming minutes. Use the sales unit
+once for kits and packs. Bulk wire is priced by route, never by box.
+Installation uses the selected crew rate. Separate programming uses $150/h.
+Basic setup stays included. An explicit line rate takes precedence.
+
+Version 39 prices the gateway or processor once per unit and counts each
+installed device's own programming. No additional controller charge applies.
+Araknis access points share one 15-minute Wi-Fi setup on the first eligible
+line. In `report.laborMinutes`, `hubs` is already included in programming.
+New splits carry `catalogVersion: 2`. Preserve this when editing. Older lines
+keep their original pricing. History and labor mix are comparisons only.
 Use `timeChecks` for distinct additional programming. An unrelated labor
 total cannot satisfy it. Ambiguous commitments need review before quoting.
 Check confirmed new cable runs, reuse and shared paths separately.

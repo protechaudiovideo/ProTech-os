@@ -51,7 +51,7 @@ it('isolates the tenant, skips retries, previews without changes and excludes pr
         assert.equal(row.tenant, 'protech');
         assert.equal(row.status, 'needs_price');
         writes++;
-        saved = { ...row, name: '=Example', image_url: '/api/assets/as_1', source_url: 'private' };
+        saved = { ...row, labor_hours: 0, manufacturer: 'Control4', sku: 'Bond Bridge Driver', name: '=Example', image_url: '/api/assets/as_1', source_url: 'private' };
       },
     }),
   };
@@ -74,8 +74,16 @@ it('isolates the tenant, skips retries, previews without changes and excludes pr
     const ids = ['sonos-amp'];
     const productId = (await run('catalog_library_add', { ids })).added[0].productId;
     assert.equal((await run('catalog_library_add', { ids })).skipped[0].productId, productId);
-    assert.equal((await run('catalog_product', { productId })).assetId, 'as_1');
-    assert.match((await run('catalog_export')).csv, /'=Example/);
+    const detail = await run('catalog_product', { productId });
+    assert.equal(detail.assetId, 'as_1');
+    assert.equal(detail.storedLaborHours, 0);
+    assert.equal(detail.laborHours, 1);
+    assert.equal(detail.laborHoursPerUnit, 1);
+    assert.equal(detail.deviceLabor.programmingMinutes, 60);
+    const csv = (await run('catalog_export')).csv;
+    assert.match(csv, /'=Example/);
+    assert.match(csv, /Quote Hours Per Unit,Quote Install Minutes,Quote Programming Minutes/);
+    assert.match(csv, /,1,0,60\s*$/);
     assert.equal((await run('catalog_imports')).imports[0].added, 1);
     assert.equal((await run('catalog_import_preview', { rows: [{ sku: 'AMPG1US1BLK' }] })).results[0].productId, productId);
     assert.equal((await run('assets')).assets[0].authenticatedPath, '/api/proposals/assets/as_1');

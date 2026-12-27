@@ -1,5 +1,4 @@
 import { PLAN_TIER_KEYS } from '@shared/service';
-import { defaultCatalogHours, deviceDefaults } from '@shared/proposals/device-labor';
 import { recommendPlans, standardOffers } from '@shared/proposals/service-plans';
 import { z } from 'zod';
 import { calculateQuote } from '@shared/proposals/calc';
@@ -23,7 +22,7 @@ import type { AppContext, Principal } from '../context';
 import { parseJson } from '../db';
 import { AppError, conflict, forbidden, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
-import { searchCatalog } from './catalog';
+import { quoteLabor, searchCatalog } from './catalog';
 import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
 import { withOriginals } from '../os/originals';
@@ -232,7 +231,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with pricingStatus, effective quote hours (including reviewed defaults for untimed stock), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -265,8 +264,7 @@ const catalogTool = defineTool({
           category: pr.category,
           description: pr.description.slice(0, 500),
           priceCents: priceCents ?? pr.priceCents,
-          laborHoursPerUnit: defaultCatalogHours(pr, pr.laborHours),
-          deviceLabor: deviceDefaults(pr, pr.laborHours),
+          ...quoteLabor(pr),
           taxable: pr.taxable,
           unit: pr.unit,
           imageUrl: pr.imageUrl,
@@ -431,7 +429,7 @@ const draftProposalTool = defineTool({
   name: 'fieldline_draft_proposal',
   title: 'Draft proposal from transcript',
   description:
-    'Creates the one linked Open draft proposal for an imported transcript. ProTech supplies its company introduction and terms of service automatically. Use summary only for project details. Supply constructionType when established to select the payment schedule. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and labor come from the saved catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
+    'Creates the one linked Open draft proposal for an imported transcript. ProTech supplies its company introduction and terms of service automatically. Use summary only for project details. Supply constructionType when established to select the payment schedule. Each item must reference a catalog productId (priced — not needs_price), a quantity, location, system, and the segmentId plus an exact short evidence passage from that segment. Prices, costs and current device labor defaults come from the catalog, never from arguments. Returns the stable quote ID, totals and preview path. Quantities and product choices remain for the owner to review. Idempotent by requestId.',
   input: z
     .object({
       transcriptId: id,
@@ -499,7 +497,7 @@ const editProposalTool = defineTool({
   name: 'fieldline_edit_proposal',
   title: 'Edit draft proposal',
   description:
-    'Edits only internal Open proposals. Protected or uncertain job history requires owner review in Engineering. Edit text (companyIntro separate from summary, serviceTerms from payment terms), recommendedServiceTier (auto follows total, only higher alternatives appear, locked terms and prices, no consent or billing), constructionType or payment schedule (100% total), and presentation settings. Add items at catalog prices. Never substitute a purchase for a clientSupplied installation or change its ownership. Optional addItems.pendingIndex matches one pending product with a verified, priced item. Change quantity, location, system, optional, selected or description, or remove draft lines. Inspect cable measurements assigned to the editor on save with proposals_design_review. Changing bulk wire quantity preserves total cable hours. Set schedulingReserveHours only for unbilled time. Paid hours require the editor. Preserves prices, taxes, expiry and unrelated content. Never presents, approves or sends. Max 100 additions, 200 changes and 200 resulting lines. Idempotent by requestId.',
+    'Edits only internal Open proposals. Protected or uncertain job history requires owner review in Engineering. Edit text (companyIntro separate from summary, serviceTerms from payment terms), recommendedServiceTier (auto follows total, only higher alternatives appear, locked terms and prices, no consent or billing), constructionType or payment schedule (100% total), and presentation settings. Add items at catalog prices with current device labor defaults. Never substitute a purchase for a clientSupplied installation or change its ownership. Optional addItems.pendingIndex matches one pending product with a verified, priced item. Change quantity, location, system, optional, selected or description, or remove draft lines. Inspect cable measurements assigned to the editor on save with proposals_design_review. Changing bulk wire quantity preserves total cable hours. Set schedulingReserveHours only for unbilled time. Paid hours require the editor. Preserves prices, taxes, expiry and unrelated content. Never presents, approves or sends. Max 100 additions, 200 changes and 200 resulting lines. Idempotent by requestId.',
   input: z
     .object({
       quoteId: id,

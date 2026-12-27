@@ -129,3 +129,33 @@ describe('device labor in minutes', () => {
     });
   });
 });
+
+describe('catalog programming on new selections', () => {
+  function add(sku: string, quantity: number, stored: number, manufacturer = 'UniFi') {
+    const p = { name: sku, manufacturer, sku };
+    return quoteLineSchema.parse({ ...p, id: sku, quantity, ...catalogLabor(p, stored) });
+  }
+  it('bills the Dream Machine and endpoints at their exact minutes without another allowance', () => {
+    const lines = [add('UDM-Pro', 1, 1), add('U7-Pro', 6, .5), add('USL-Entry', 4, .25), add('UVC-G6-Bullet-B', 5, 1)];
+    const t = calculateQuote(content(...lines));
+    expect(t.lines['UDM-Pro']).toMatchObject({ installMinutes: 15, programmingMinutes: 45 });
+    expect(t.lines['U7-Pro'].programmingMinutes).toBe(90);
+    expect(t.lines['USL-Entry'].programmingMinutes).toBe(60);
+    expect(t.lines['UVC-G6-Bullet-B'].programmingMinutes).toBe(100);
+    expect(t.laborCents).toBe(555 * 29500 / 60 + 295 * 15000 / 60);
+    // No extra controller billing when adding a current line to a legacy draft.
+    const old = part(15, 45, { name: 'UniFi Dream Machine' });
+    expect(calculateQuote(content(old, lines[1])).lines.part.programmingMinutes).toBe(45);
+  });
+  it('sets up Araknis Wi-Fi only once across rooms, and honors selection and manual overrides', () => {
+    const a = add('AN-520-AP-I', 1, .5, 'Araknis Networks');
+    const b = { ...add('AN-320-AP-I', 5, .5, 'Araknis Networks'), location: 'Upstairs' };
+    expect(calculateQuote(content(a)).laborCents).toBe(18500);
+    const both = content(a,b);
+    expect(calculateQuote(both).laborCents).toBe(92250);
+    expect(calculateQuote(content(b), both.lines).laborCents).toBe(73750);
+    expect(calculateQuote(content({ ...a, optional: true, selected: false },b)).laborCents).toBe(77500);
+    expect(calculateQuote(content({ ...a, deviceLabor: { ...a.deviceLabor!, fixed: true } })).laborCents).toBe(14750);
+    expect(calculateQuote(content({ ...a, laborHours: 0 })).laborCents).toBe(0);
+  });
+});

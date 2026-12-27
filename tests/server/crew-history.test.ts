@@ -69,7 +69,7 @@ describe('elapsed crew comparisons', () => {
     expect(JSON.stringify(report)).not.toMatch(/Private|scopeUncertain/);
   });
 
-  it('ignores material quantities when comparing work and requires two matching sources to fill missing hours', async () => {
+  it('ignores material quantities when comparing work and never fills missing hours from prior quotes', async () => {
     await seed(3, true);
     const plan = draft();
     plan.lines[0].laborHoursPerUnit = 0;
@@ -81,7 +81,8 @@ describe('elapsed crew comparisons', () => {
     await seed(4, true);
     const two = await compare(plan);
     expect(new Set(two.matches.map(m => m.score)).size).toBe(1);
-    expect(two.adjustments).toMatchObject([{ sku: 'U7-Pro', samples: 2, to: 0.5 }]);
+    expect(two.adjustments).toEqual([]);
+    expect(plan.lines[0].laborHoursPerUnit).toBe(0);
     expect(plan.lines[1].laborHoursPerUnit).toBe(0);
   });
 

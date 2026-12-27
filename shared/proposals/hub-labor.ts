@@ -1,6 +1,3 @@
-// Additional system programming only. Catalog labor already covers basic setup,
-// individual device work and a small system. These provisional allowances use
-// quoted scope, not measurements of field productivity or equipment prices.
 export type HubItem = {
   id: string;
   name: string;
@@ -16,8 +13,32 @@ export type HubItem = {
   clientSupplied?: boolean;
   laborHours?: number;
   description?: string;
+  deviceLabor?: { catalogVersion?: number; fixed?: boolean; installMinutes: number; programmingMinutes: number };
 };
 
+// A site shares one Araknis Wi-Fi configuration. All other new items have
+// their full programming on the device. Never count them toward a legacy hub.
+export function hubProgramming<T extends HubItem>(
+  lines: readonly T[],
+  automatic: (line: T) => boolean = () => true,
+): Map<string, number> {
+  const legacy = lines.filter(l => l.deviceLabor?.catalogVersion !== 2);
+  const result = legacy.some(automatic) ? legacyHubProgramming(legacy, automatic) : new Map<string, number>();
+  for (const line of lines) {
+    const split = line.deviceLabor;
+    if (split?.catalogVersion !== 2 || split.fixed || split.programmingMinutes || !split.installMinutes ||
+        line.kind !== 'equipment' || (line.optional && !line.selected) || line.quantity < 1 ||
+        !Number.isSafeInteger(line.quantity) || !automatic(line)) continue;
+    if (!/^araknis(?: networks)?$/i.test(line.manufacturer.trim()) ||
+        !/^an-\d+-ap-[io]$/i.test((line.sku || line.model).trim()) ||
+        [line.name, line.system, line.description ?? ''].some(value => excluded.test(value))) continue;
+    result.set(line.id, 15);
+    break;
+  }
+  return result;
+}
+
+// Compatibility only. Do not reprice previously saved or signed quotes.
 type Family = 'unifi' | 'control4' | 'lutron' | 'caseta';
 const allowances = {
   unifi:    { included: 3,  minutes: 10, cap: 360 },
@@ -69,7 +90,7 @@ function endpoint(text: string, line: HubItem): Endpoint | undefined {
 /** Extra minutes per LINE, never per unit. The caller preserves old quote
  * snapshots and manual overrides. Multiple hubs share the included capacity
  * and receive at most one capped expansion allowance across their family. */
-export function hubProgramming<T extends HubItem>(
+function legacyHubProgramming<T extends HubItem>(
   lines: readonly T[],
   automatic: (line: T) => boolean = () => true,
 ): Map<string, number> {

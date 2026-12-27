@@ -1,5 +1,6 @@
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { bulkWire, plannedRoutes, routeCableType, wiringAssumption } from './prewire';
+import { includedSetupBasis, setupTasks } from './installation-labor';
 import { installationWork, networkWork } from './estimate-labor';
 import { outstandingAmplification } from './installation-audio';
 import { acceptedHandoff, commissioning } from './installation-commissioning';
@@ -1812,6 +1813,7 @@ export function installationScope(
     t.hours === 0 && (t.credit ?? 0) >= 1.5 && /^Mount and check the existing \d{2,3}-inch TV$/.test(t.task ?? '') &&
     !/held for/i.test(t.basis ?? ''));
   const service: Service = (key) => (key === 'owned-screen' && coveredDisplay) ||
+    tasks.some((t) => t.hours === 0 && t.basis === includedSetupBasis && t.task && t.task === setupTasks[key]) ||
     plan.labor.some((t) => t.key === 'task-' + key && t.hours > 0);
   const sections = new Map<string, Set<string>>();
   const add: Section = (title, paragraph) => {

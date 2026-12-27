@@ -1,8 +1,3 @@
-import { reviewedDeviceMinutes } from '@shared/proposals/device-labor';
-import { isBundledAccessory } from './standards-checks';
-// Accepted estimates are evidence, not price lists. This module is entirely local.
-// Only aggregate operational data leaves the query. No names, addresses, staff,
-// free-form proposal copy, notes or historical sell prices go into a draft.
 import { bulkWire, networkFamily } from './prewire';
 import { historicalWiringRate, installationWork } from './estimate-labor';
 import { sql } from 'drizzle-orm';
@@ -137,7 +132,7 @@ function sameRuns(a: Profile, b: Profile) {
     endpoints.every(type => a.types.get(type) === b.types.get(type));
 }
 
-function applyEvidence(plan: DraftPlan, installed: DraftLine[], target: Profile, matches: Candidates, report: HistoryReport) {
+function describeEvidence(installed: DraftLine[], target: Profile, matches: Candidates, report: HistoryReport) {
   // Infer crew hours by endpoint from similarly built installations. Keep
   // timeclock person-hours and unrelated install categories out of this rate.
   const rates = matches.filter(m => target.build && m.other.build === target.build && m.score >= 55 && sameRuns(target, m.other))
@@ -164,37 +159,12 @@ function applyEvidence(plan: DraftPlan, installed: DraftLine[], target: Profile,
       // cannot be compared to a per-unit rate or multiplied by quantity.
       if (!lines.length || lines.some(l => l.laborBasis === 'total' || l.laborHours <= 0.01)) continue;
       const hours = lines.reduce((sum, l) => sum + l.laborHours * l.quantity, 0) / m.other.parts.get(id)!;
-      const sameQuantity = target.parts.get(id) === m.other.parts.get(id);
-      const consistent = !target.build || !m.other.build || target.build === m.other.build;
-      const shared = [...target.parts.keys()].filter(k => m.other.parts.has(k)).length;
-      const comparable = consistent && sameQuantity && m.score >= 55 && shared >= 2 &&
-        (family(line) !== 'cable' || sameRuns(target, m.other));
-      sample.push({ hours, comparable, match: m.match });
+      sample.push(hours);
     }
-    if (!sample.length) continue;
-    const hours = sample.map(s => s.hours).sort((a, b) => a - b);
-    if (!shown.has(id)) report.benchmarks!.push({ key: line.key, sku: line.sku, low: hours[0], high: hours.at(-1)!, median: median(hours), samples: hours.length });
+    if (!sample.length || shown.has(id)) continue;
+    sample.sort((a, b) => a - b);
+    report.benchmarks!.push({ key: line.key, sku: line.sku, low: sample[0], high: sample.at(-1)!, median: median(sample), samples: sample.length });
     shown.add(id);
-    // Preserve real catalog allowances. Never stack on top of separate labor or
-    // turn job-wide person-hours into per-device crew hours.
-    if (reviewedDeviceMinutes(line) || isBundledAccessory(line) || bulkWire(line) || line.laborHoursPerUnit > 0.01 || plan.labor.length || accessory.test(line.name)) continue;
-    const usable = sample.filter(s => s.comparable);
-    // A single estimate may contain a one-off site allowance. Keep it
-    // available as a comparison without changing the price of this job.
-    if (usable.length < 2) continue;
-    const values = usable.map(s => s.hours).sort((a, b) => a - b);
-    const to = median(values);
-    if (to <= 0.01 || to > 16 || to * target.parts.get(id)! > 32 || values.at(-1)! > 2 * values[0]) continue;
-    report.adjustments.push({
-      key: line.key, sku: line.sku, from: line.laborHoursPerUnit, to, samples: usable.length,
-      reason: 'Same SKU and quantity in comparable accepted estimates ' + usable.map(s => s.match.number).join(', ') + '. Verify site conditions.',
-    });
-    line.laborHoursPerUnit = to;
-  }
-  if (report.adjustments.length) {
-    const question = 'Verify historical installation allowances against the current site before presenting.';
-    if (!plan.openQuestions.includes(question)) plan.openQuestions.push(question);
-    plan.finished = false;
   }
 }
 
@@ -340,7 +310,7 @@ export async function compareHistory(db: Db, plan: DraftPlan, opts: Options = {}
     report.notes.push('Crew comparison excludes jobs with possible changes, service visits, uncertain break times, conflicting clocks or irregular attendance.');
   const variance = crewVariance(clean);
   if (variance) report.crewVariance = variance;
-  applyEvidence(plan, lines, target, matches, report);
+  describeEvidence(lines, target, matches, report);
   report.notes.push('Scores compare equipment quantities, SKU overlap, room counts and construction type. Only accepted estimates inform allowances.');
   if (report.matches.some(m => m.actualHours !== null || m.purchasedCents !== null)) {
     report.notes.push('Crew time counts overlapping on-site shifts once, including breaks without timestamps. Person-hours deduct recorded breaks. Purchases are placed order totals before returns. Job records may be partial.');

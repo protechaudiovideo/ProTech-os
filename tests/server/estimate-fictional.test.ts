@@ -119,7 +119,7 @@ it('sends one explicitly confirmed fictional test through the estimator, tracks 
   const { run } = (await call({ sandboxId }, manager, 'proposals_sandbox_result').expect(200)).body.result;
   expect(run).toMatchObject({ inputTokens:500, outputTokens:100, costCents:0.8, status:'completed',
     report:{ version:ESTIMATE_VERSION, customer:null, history:{ eligible:0 }, benchmark:null, rateCents:29500,
-      engineering:{ searches:0 }, items:[{ sku:'AN-520-AP-I', quantity:2, hours:1, evidence:'' }] } });
+      engineering:{ searches:0 }, items:[{ sku:'AN-520-AP-I', quantity:2, hours:1.25, programmingMinutes:15, evidence:'' }] } });
   expect((await call({ digest:sandboxId }, manager, 'proposals_blind_result').expect(200)).body.result.run).toBeNull();
   expect((await call({}, manager, 'proposals_list_estimates').expect(200)).body.result.items).toEqual([]);
   expect((await db.execute(sql`select request_id from proposals.estimate_runs`)).rows).toEqual([{ request_id:args.requestId }]);

@@ -15,6 +15,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import { equipmentLinesOf } from './handoff-review';
 export { equipmentLinesOf } from './handoff-review';
+import { calculateQuote, type LineTotals } from '@shared/proposals/calc';
 import { milestoneDueEvent } from '@shared/proposals/pricing-rules';
 import type { Project, QuoteLine } from '@shared/proposals/schemas';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
@@ -48,10 +49,19 @@ export interface HandoffResult {
   created: boolean;
 }
 
-/** Equipment has one per-unit "Install hours" field and an optional labor type.
- * Zero is the proposal default. Keep unassigned categories unknown, and never
- * spread standalone labor lines across equipment. */
-export function equipmentLabor({ laborHours, laborType }: Pick<QuoteLine, 'laborHours' | 'laborType'>) {
+/** Carry accepted per-role minutes, including processor time, across the
+ * material quantity once. Never look up today's catalog for a signed quote. */
+export function equipmentLabor(
+  { laborHours, laborType, quantity, laborBasis }: Pick<QuoteLine, 'laborHours' | 'laborType' | 'laborBasis'> & { quantity?: number },
+  totals?: Pick<LineTotals, 'installMinutes' | 'programmingMinutes'>,
+) {
+  const units = Math.max(1, Math.ceil(quantity ?? 1));
+  if (totals?.installMinutes != null && totals.programmingMinutes != null)
+    return {
+      installHoursPerUnit: totals.installMinutes / (60 * units),
+      programmingHoursPerUnit: totals.programmingMinutes / (60 * units),
+    };
+  if (laborBasis === 'total') laborHours /= units;
   if (!Number.isFinite(laborHours) || laborHours <= 0) return {};
   switch ((laborType ?? '').trim().toLowerCase()) {
     case '':
@@ -169,6 +179,7 @@ export async function handOffProject(
         select id from proposals.products where tenant_id = ${tenantId} and supplier = ${CLIENT_SUPPLIED}
         and id in (${sql.join(ids.map(id => sql`${id}`), sql`, `)})
       `)).rows.map(r => r.id) : []);
+      const quoted = equipment.some(l => l.deviceLabor) ? calculateQuote(project.contractQuote).lines : undefined;
       const rows = equipment.map((l) => ({
         id: randomUUID(),
         projectId: listId!,
@@ -179,7 +190,7 @@ export async function handOffProject(
         itemName: l.name,
         itemDescription: l.description || null,
         qtyRequired: Math.max(1, Math.ceil(l.quantity)),
-        ...equipmentLabor(l),
+        ...equipmentLabor(l, quoted?.[l.id]),
         brand: l.manufacturer || null,
         category: l.category || null,
         modelPartSku: l.sku || l.model || null,

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import { DEFAULT_BUSINESS_RULES as rules } from '@shared/business-rules';
 import type { EngineeringContext } from '@shared/engineering';
+import { catalogLabor } from '@shared/proposals/crew-plan';
 import { calculateQuote } from '@shared/proposals/calc';
 import { applyPricingRules } from '@shared/proposals/pricing-rules';
 import { quoteContentSchema, quoteLineSchema, type Product, type QuoteContent } from '@shared/proposals/schemas';
@@ -86,6 +87,16 @@ it('uses verified catalog prices, preserves the draft and rechecks both dimensio
     result.preview.id,
   );
   expect(compareCatalog(context(result.proposed), result.proposed, catalog, rules)).toEqual([]);
+});
+
+it('replaces split labor with the new part defaults and holds manual changes', () => {
+  const source = quote();
+  Object.assign(source.lines[1], catalogLabor(old, old.laborHours));
+  const [result] = compareCatalog(context(source), source, [tv, old, alt], rules);
+  expect(result.proposed.lines[1]).toMatchObject(catalogLabor(alt, alt.laborHours));
+  expect(source.lines[1]).toMatchObject(catalogLabor(old, old.laborHours));
+  source.lines[1].deviceLabor = { installMinutes: 30, programmingMinutes: 30, fixed: true };
+  expect(compareCatalog(context(source), source, [tv, old, alt], rules)).toEqual([]);
 });
 
 it('uses a shared identity for identical changes reviewed under different source permissions', () => {

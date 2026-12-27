@@ -8,7 +8,7 @@ import { tx } from '../db';
 import { readJson, requireOwner, type AppEnv, type C } from '../http/hono';
 import { applyMaintenance, maintenanceBatch } from '../services/catalogMaintenance';
 import { readAsset, saveAsset } from '../services/assets';
-import { catalogCategories, searchCatalog } from '../services/catalog';
+import { catalogCategories, catalogReadout, searchCatalog } from '../services/catalog';
 import { exportCatalogCsv, importBatch, listImports, parsePriceSheet, templateCsv } from '../services/catalogImport';
 import { addLibraryProducts, listLibrary } from '../services/library';
 import { getProduct } from '../services/repo';
@@ -49,7 +49,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
       pricingStatus: pricing && (PRICING_STATUSES as readonly string[]).includes(pricing) ? (pricing as PricingStatus) : undefined,
       pricedOnly: c.req.query('pricedOnly') === '1',
     });
-    return c.json({ ...page, categories: await catalogCategories(ctx.db, p.tenantId) });
+    return c.json({ ...page, products: page.products.map(catalogReadout), categories: await catalogCategories(ctx.db, p.tenantId) });
   });
 
   /** GET /api/catalog/products/:id → owned product (deep links). */
@@ -58,7 +58,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     const p = requireOwner(c);
     const product = await getProduct(c.get('ctx').db, p.tenantId, c.req.param('id'));
     if (!product) throw notFound('Product');
-    return c.json(product);
+    return c.json(catalogReadout(product));
   });
 
   /** POST /api/catalog { products:[≤100], importName?, importId?, pricesReviewed?, final?, totalRows? } → { added, updated, products, importId } */
@@ -66,7 +66,8 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
   app.post('/api/catalog', async (c) => {
     const p = requireOwner(c);
     const body = await readJson(c, undefined, 2_000_000);
-    return c.json(await importBatch(c.get('ctx'), p, body));
+    const result = await importBatch(c.get('ctx'), p, body);
+    return c.json({ ...result, products: result.products.map(catalogReadout) });
   });
 
   /** POST /api/catalog/parse (multipart file) → { format, sheetName?, headers, rows, rowNumbers, rowCount, headerRow } */

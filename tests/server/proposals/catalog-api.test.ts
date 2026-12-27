@@ -2,6 +2,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { guessMapping } from '@shared/proposals/priceSheet';
 import { parseDelimited } from '@shared/proposals/csv';
 import { api, makeEnv, makeOwner, run, TEST_ORIGIN, type TestEnv, type TestOwner , appRequest } from './helpers';
 
@@ -183,6 +184,31 @@ describe('catalog batch import', () => {
 });
 
 describe('catalog search, export and template', () => {
+  it('keeps editable source hours separate from quote defaults in search, detail and export', async () => {
+    const env = await makeEnv();
+    const owner = await makeOwner(env);
+    const result = await batch(env, owner, [
+      { name: 'Bridge driver', manufacturer: 'Control4', sku: 'Bond Bridge Driver', laborHours: 0, priceCents: 4500 },
+      { name: 'Bulk Cat 6 Cable', manufacturer: 'Test', sku: 'Cable1000', laborHours: 5, priceCents: 2500 },
+    ]);
+    const [driver, wire] = result.body.products;
+    const expected = { laborHours: 0, laborHoursPerUnit: 1, deviceLabor: { installMinutes: 0, programmingMinutes: 60 } };
+    expect(driver).toMatchObject(expected);
+    expect(wire).toMatchObject({ laborHours: 5, laborHoursPerUnit: 0 });
+    expect(wire.deviceLabor).toBeUndefined();
+    const page = await api(env, owner, 'GET', '/api/catalog?q=Bridge');
+    expect(page.body.products.find((p: { id: string }) => p.id === driver.id)).toMatchObject(expected);
+    expect((await api(env, owner, 'GET', '/api/catalog/products/' + driver.id)).body).toMatchObject(expected);
+    const csv = await appRequest(env, '/api/catalog/export.csv', { headers: { cookie: owner.cookie } });
+    const rows = parseDelimited(await csv.text());
+    const source = guessMapping(rows[0].cells).laborHours!;
+    const row = rows.find(r => r.cells[0] === driver.id)!.cells;
+    expect(row[source]).toBe('0');
+    expect(row.slice(-3)).toEqual(['1', '0', '60']);
+    expect(rows.find(r => r.cells[0] === wire.id)!.cells.slice(-3)).toEqual(['0', '', '']);
+    expect((await product(env, owner, driver.id)).labor_hours).toBe(0);
+  });
+
   it('escapes LIKE metacharacters', async () => {
     const env = await makeEnv();
     const owner = await makeOwner(env);

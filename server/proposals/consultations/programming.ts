@@ -14,12 +14,13 @@ export const simultaneous = /\b(?:while|during|overlap\w*|parallel|same time|sim
 
 export function freezeDeviceMinutes(plan: DraftPlan) {
   for (const line of plan.lines) {
-    const split = deviceDefaults(line, line.laborHoursPerUnit, true);
+    const split = line.deviceLabor && deviceHours(line.deviceLabor) === line.laborHoursPerUnit
+      ? line.deviceLabor : deviceDefaults(line, line.laborHoursPerUnit, true);
     if (!split) {
       delete line.deviceLabor;
       continue;
     }
-    line.deviceLabor = split;
+    line.deviceLabor = { ...split, catalogVersion: 2 };
     line.laborHoursPerUnit = deviceHours(split);
   }
   for (const work of plan.labor) if (programmingTasks.has(work.key)) work.programming = true;

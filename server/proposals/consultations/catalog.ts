@@ -64,7 +64,9 @@ function fromCatalog(p: Product, rules: BusinessRules): CatalogHit {
     sellPriceCents: sellPrice({ brand: p.brand ?? '', name: p.name, model: p.model ?? '', sku: p.partNumber ?? '', unitPriceCents: p.unitPriceCents, unitCostCents: p.unitCostCents, msrpCents: p.msrpCents }, rules),
     msrpCents: p.msrpCents && p.msrpCents > 0 ? p.msrpCents : null,
     costCents: p.unitCostCents ?? 0,
-    laborHoursPerUnit: p.laborHours ?? 0,
+    laborHoursPerUnit: defaultCatalogHours({
+      id: p.id, name: p.name, manufacturer: p.brand ?? '', model: p.model ?? '', sku: p.partNumber ?? p.model ?? '',
+    }, p.laborHours ?? 0),
     taxable: p.isTaxable ?? true,
     imageUrl: '',
     discontinued: Boolean(p.isDiscontinued),

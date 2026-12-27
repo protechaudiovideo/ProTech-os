@@ -12,7 +12,7 @@ import { newId } from '../ids';
 import { catalogIdentity, normalizePart, partKey } from '@shared/proposals/catalogIdentity';
 import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
 import { isExcluded } from './catalogExclusions';
-import { pricedInput, upsertProduct } from './catalog';
+import { pricedInput, quoteLabor, upsertProduct } from './catalog';
 import { mapProduct, type ProductRow } from './repo';
 
 // ---------------------------------------------------------------------------
@@ -392,6 +392,13 @@ export async function parsePriceSheet(filename: string, bytes: Uint8Array): Prom
 // Export (every page) + template
 // ---------------------------------------------------------------------------
 
+export const QUOTE_LABOR_HEADERS = ['Quote Hours Per Unit', 'Quote Install Minutes', 'Quote Programming Minutes'];
+
+export function quoteLaborCells(p: Product): string[] {
+  const { laborHoursPerUnit, deviceLabor } = quoteLabor(p);
+  return [String(laborHoursPerUnit), String(deviceLabor?.installMinutes ?? ''), String(deviceLabor?.programmingMinutes ?? '')];
+}
+
 export const EXPORT_HEADERS = [
   'Fieldline ID',
   'Name',
@@ -411,6 +418,7 @@ export const EXPORT_HEADERS = [
   'Image URL',
   'Product URL',
   'Updated At',
+  ...QUOTE_LABOR_HEADERS,
 ];
 
 export async function exportCatalogCsv(ctx: AppContext, tenantId: string): Promise<{ csv: string; count: number }> {
@@ -440,6 +448,7 @@ export async function exportCatalogCsv(ctx: AppContext, tenantId: string): Promi
         p.imageUrl,
         p.sourceUrl,
         p.updatedAt,
+        ...quoteLaborCells(p),
       ]);
     }
     count += page.length;

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { readFileSync } from 'node:fs';
+import { catalogAllowances } from '@shared/proposals/catalog-allowances';
 import { reviewedMinutes } from '@shared/proposals/reviewed-minutes';
 import { deviceDefaults, defaultCatalogHours } from '@shared/proposals/device-labor';
 import { catalogLabor } from '@shared/proposals/crew-plan';
@@ -12,7 +13,10 @@ it('uses the same per-unit split on new manual and consultation lines before and
   const entries = Object.entries(reviewedMinutes);
   expect(entries).toHaveLength(92);
   expect(entries.filter(([, pair]) => !pair[0] && !pair[1])).toHaveLength(19);
-  for (const [key, [installMinutes, programmingMinutes]] of entries) {
+  for (const [key, original] of entries) {
+    const revised = catalogAllowances[key];
+    const [installMinutes, programmingMinutes] = revised ? [revised[1], revised[2]] : original;
+    if (revised) expect(revised[0], key).toBe(original[0] + original[1]);
     const [manufacturer, sku] = key.split('|');
     const p = { manufacturer, sku, name: sku };
     const hours = defaultCatalogHours(p, 0);
@@ -39,10 +43,15 @@ it('fills only reviewed, exact, untimed ProTech catalog products and can safely 
     await db.execute<{ maker: string; sku: string; product: string; minutes: number }>(sql.raw('SELECT * ' + tuples))
   ).rows;
   expect(rows).toHaveLength(73);
-  for (const r of rows)
-    expect(defaultCatalogHours({ manufacturer: r.maker, sku: r.sku }, 0)).toBe(
-      Math.round((r.minutes * 100) / 60) / 100,
-    );
+  for (const r of rows) {
+    // The historical migration is immutable. Both empty and migrated stock
+    // must now select the same updated allowance for new proposals.
+    const product = { manufacturer: r.maker, sku: r.sku };
+    const key = [r.maker, r.sku].map((v) => v.normalize('NFKC').trim().toLowerCase()).join('|');
+    const [install, program] = reviewedMinutes[key];
+    expect(install + program, key).toBe(r.minutes);
+    expect(defaultCatalogHours(product, 0), key).toBe(defaultCatalogHours(product, Math.round((r.minutes * 100) / 60) / 100));
+  }
   await db.execute(
     sql.raw(
       "INSERT INTO proposals.products(id,tenant_id,manufacturer,sku,name,manufacturer_norm,sku_norm,pricing_status,created_at,updated_at) SELECT 'test_'||row_number() over(),'protech',maker,sku,product,lower(maker),lower(sku),'verified','test','test' " +

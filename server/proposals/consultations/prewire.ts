@@ -869,7 +869,7 @@ function stagedWork(plan: DraftPlan, routes: Route[], transcript: string) {
 
 export function prewireAllowance(
   plan: DraftPlan,
-  history: EstimateHistory,
+  _history: EstimateHistory,
   transcript: string,
   devices: DraftLine[],
   ask: (q: string) => void,
@@ -1026,21 +1026,8 @@ export function prewireAllowance(
     }
     target = round(minutes / 60);
   }
-  const sample = history.wiring;
-  // Preserve median fallback only for legacy plans without structured routes.
-  // New estimates always use route counts and access, even with prior bids.
-  const simple =
-    inferred &&
-    !provisional &&
-    network &&
-    routes.length === 1 &&
-    !routes[0].path &&
-    !routes[0].cuts &&
-    !routes[0].transition &&
-    runs === locations &&
-    runs === devices.reduce((sum, d) => sum + d.quantity, 0) &&
-    !['attic', 'basement', 'blocked'].includes(routes[0].access);
-  const baseline = target / runs;
+  // Keep prior per-run rates informational. Even a legacy draft uses
+  // the same access, path and termination calculations as a new quote.
   let basis =
     runs +
     (inferred ? ' assumed' : '') +
@@ -1057,16 +1044,6 @@ export function prewireAllowance(
       ' crew h for the first cable on each of ' + schedule.first.size + ' paths combined, plus ' +
       schedule.additional + ' additional cables at ' + schedule.extra + ' minutes each. ' +
       'Includes both ends, labeling and test results. ';
-  } else if (
-    simple &&
-    sample &&
-    sample.samples >= 2 &&
-    sample.high <= sample.low * 2 &&
-    sample.median >= baseline / 2 &&
-    sample.median <= baseline * 2
-  ) {
-    target = round(runs * sample.median);
-    basis += sample.median + ' crew h per run, median of ' + sample.samples + ' comparable accepted proposals. ';
   } else {
     basis +=
       'Provisional crew hours include ' +

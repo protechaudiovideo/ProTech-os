@@ -156,8 +156,11 @@ export async function usage(db: Executor) {
 
 export async function routerStatus(db: Db): Promise<RouterStatus> {
   const { key, settings, remainingCents, creditsCents } = await config(db);
-  const { rows: history } = await db.execute<RouterRun>(sql`select ${runFields} from core.openrouter_runs
+  const { rows } = await db.execute<RouterRun & { comparison: boolean }>(sql`select ${runFields},
+      request_key like 'estimate-test:%' as comparison from core.openrouter_runs
     where environment=${environment()} order by started_at desc limit 30`);
+  // Keep the cost and status in history. A comparison score is not a product.
+  const history = rows.map(({ comparison, ...run }) => comparison ? { ...run, result: null } : run);
   return { settings, connected: Boolean(key), remainingCents, creditsCents, history, ...(await usage(db)) };
 }
 

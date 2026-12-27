@@ -4,6 +4,7 @@ import type { ReplacementPreview, ReplacementSide } from '@shared/engineering-re
 import { validateQuoteContent, type QuoteTotals } from '@shared/proposals/calc';
 import { catalogIdentity, normalizePart } from '@shared/proposals/catalogIdentity';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
+import { catalogLabor } from '@shared/proposals/crew-plan';
 import { canonicalJson } from '@shared/proposals/document';
 import { applyPricingRules, productLinePrice, type PricingRules } from '@shared/proposals/pricing-rules';
 import {
@@ -86,7 +87,12 @@ function catalogLine(source: QuoteLine, p: Product, rules: PricingRules): QuoteL
     catalogIdentity(p.manufacturer, p.sku).retired
   )
     return;
-  const { name, sku, manufacturer, model, description, imageUrl, costCents, laborHours, taxable, category } = p;
+  const { name, sku, manufacturer, model, description, imageUrl, costCents, taxable, category } = p;
+  // Compare old single-rate lines on their saved basis. A proposed swap is
+  // a new selection and must never inherit the outgoing model's minutes.
+  const labor = p.id === source.productId && !source.deviceLabor
+    ? { laborHours: p.laborHours, deviceLabor: undefined }
+    : catalogLabor(p, p.laborHours);
   return {
     ...source,
     productId: p.id,
@@ -98,7 +104,8 @@ function catalogLine(source: QuoteLine, p: Product, rules: PricingRules): QuoteL
     imageUrl,
     costCents,
     priceCents,
-    laborHours,
+    laborHours: labor.laborHours,
+    deviceLabor: labor.deviceLabor,
     taxable,
     category,
   };
