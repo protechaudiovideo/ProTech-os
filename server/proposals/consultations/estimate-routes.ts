@@ -245,7 +245,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Use report.designReview for final checks, unresolved findings and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
+  description: 'Use report.designReview for final checks, unresolved findings, potential security option overlap and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),
@@ -444,7 +444,7 @@ function reportSummary(report: EstimateReport) {
 
 registerTool({
   ...read, name: 'proposals_estimate_result',
-  description: 'Read designReview counts for checked lines, corrections and findings. Read laborMinutes for installation and programming, including hub allowances within programming. Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing or successive work periods, separate staffingEstimate for assigned people without agreed time, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
+  description: 'Read designReview counts for checked lines, corrections and findings, including separate security packages that may overlap the base price. Read laborMinutes for installation and programming, including hub allowances within programming. Read changed calculators, stored review counts, sell totals, elapsed crew hours by device, wiring and other work, unbilled scheduling reserve, private counts of matched and unresolved time statements and explicitly stated full-visit staffing or successive work periods, separate staffingEstimate for assigned people without agreed time, standards, corrections, prior totals and fresh-draft suggestions for the payment schedule, recommended service tier, upgrades and monitoring offer. Offers do not imply selection or enrollment. Revisions may retain negotiated terms. Native takes the consultation id, studio the transcript id. Requires Proposals edit and proposals:write. No paid run, calibration, transcript, supplier costs or provider messages.',
   input: { kind, sourceId: source },
   async handler({ kind, sourceId }, { db }) {
     const r = await latestEstimate(db, kind, sourceId, false);
