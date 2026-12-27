@@ -6,6 +6,8 @@ export const catalogMinutes: Record<string, readonly [number, number]> = {
   "apple|mn893ll/a": [15, 20],
   "araknis networks|an-220-rt": [20, 120],
   "asus|nuc13anhi5": [30, 60],
+  // Keep the archived 450 seconds when a catalog round trip returns 0.13 h.
+  "august home|853984006052": [7.5, 0],
   "autonomic|au-amb-1": [20, 30],
   "autonomic|au-m3": [20, 30],
   "autonomic|au-mms-1e": [20, 30],

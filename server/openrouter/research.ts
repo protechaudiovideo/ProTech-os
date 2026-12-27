@@ -150,6 +150,8 @@ type Job = {
   signal?: AbortSignal;
 };
 
+export const testReserveMicros = 10_000;
+
 async function reserve(tx: Pick<Db, 'execute'>, job: Job) {
   const { key, settings } = await config(tx, true);
   if (!key || !settings.enabled) throw badRequest('Enable OpenRouter to use this feature.');
@@ -174,7 +176,7 @@ async function reserve(tx: Pick<Db, 'execute'>, job: Job) {
     if (cached) return { prior: cached };
   }
   // One bounded request per model, including a maximum of three Exa results.
-  const reserveMicros = job.task === 'products' ? 100_000 : 10_000;
+  const reserveMicros = job.task === 'products' ? 100_000 : testReserveMicros;
   const current = await usage(tx);
   const assignment = settings.assignments[job.task];
   if (
@@ -188,6 +190,16 @@ async function reserve(tx: Pick<Db, 'execute'>, job: Job) {
       (id,environment,task,request_key,estimate_id,query,model,status,reserved_micros)
       values (${id},${env},${job.task},${job.requestKey},${job.estimateId ?? null},${job.query},${models[0]},'running',${reserveMicros})`);
   return { id, key, models, zdr: settings.zdr };
+}
+
+// Fixed fictional comparisons share the tests ledger and locks, but never
+// send a request through product research or its web search path.
+export function reserveSelection(tx: Pick<Db, 'execute'>, id: string, models: RouterModel[], index: number) {
+  return reserve(tx, {
+    task: 'tests', model: models[index],
+    query: 'Fictional equipment selection v1 · ' + models.join(', '),
+    requestKey: 'estimate-test:' + id + ':' + index,
+  });
 }
 
 export async function runLookup(db: Db, job: Job): Promise<RouterRun> {

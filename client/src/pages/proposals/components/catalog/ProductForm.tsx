@@ -13,6 +13,7 @@ import { Button as KitButton } from '@/components/ui/button';
 import { Banner, Button, Checkbox, ConfirmDialog, Dialog, Field, Input, IssueList, Select, Textarea, useToast } from '../ui';
 import { CatalogManuals } from './CatalogManuals';
 import { EquipmentIntelligence } from '../../pages/engineering/EquipmentIntelligence';
+import { productLabor } from './productLabor';
 import { ImageUpload } from './ImageUpload';
 
 interface FormState {
@@ -117,6 +118,7 @@ export function ProductForm({
   const [removing, setRemoving] = useState(false);
   const [mode, setMode] = useState<'standard' | 'variable' | 'supplied'>('standard');
   const [form, setForm] = useState<FormState>(() => toForm(product));
+  const [editingHours, setEditingHours] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<unknown>(null);
   const { run, pending } = useCommand();
@@ -132,6 +134,7 @@ export function ProductForm({
       if (fields.unit === PER_QUOTE) fields.unit = 'Each';
       if (fields.supplier === CLIENT_SUPPLIED) fields.supplier = '';
       setForm(fields);
+      setEditingHours(false);
       setErrors({});
       setServerError(null);
     }
@@ -141,6 +144,9 @@ export function ProductForm({
   const text = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => set(k, e.target.value as never);
 
   const { unifiBrands, unifiMarkupPercent } = DEFAULT_BUSINESS_RULES.proposalPricing;
+  // Keep the raw catalog value in form state until the user edits labor.
+  const hours = Number(form.laborHours);
+  const labor = productLabor({ ...form, id: product?.id }, Number.isFinite(hours) ? hours : 0);
   const supplied = mode === 'supplied';
   const variable = mode === 'variable';
   const autoPrice = mode === 'standard' && isUnifiLine({ ...form, kind: 'equipment' }, unifiBrands);
@@ -264,8 +270,11 @@ export function ProductForm({
                 </div>
               )}
             </Field>
-            <Field label="Install hours / unit" error={errors.laborHours}>
-              {(p) => <Input {...p} inputMode="decimal" className="num" value={form.laborHours} onChange={text('laborHours')} />}
+            <Field label={labor.byRoute ? 'Cable labor' : 'Labor hours / unit'} error={errors.laborHours}
+              hint={labor.byRoute ? 'Set hours on the proposal' : labor.label}>
+              {(p) => <Input {...p} inputMode="decimal" className="num" readOnly={labor.byRoute}
+                value={labor.byRoute ? labor.label : editingHours ? form.laborHours : String(labor.hours)}
+                onChange={(event) => { setEditingHours(true); set('laborHours', event.target.value); }} />}
             </Field>
             <Field label="Price status" hint={variable ? 'Set the amount when adding to a proposal' : supplied ? 'Equipment is free. Install hours stay separate.' : 'Agents only use approved or sample prices'}>
               {(p) => (

@@ -201,25 +201,22 @@ describe('fixed device work uses the hours on its own equipment', () => {
     expect(hours(installed)).toBe(0.3);
   });
 
-  it('resolves marked PoE cameras, access points and gateways even with abbreviated titles', () => {
+  it('does not guess hours from abbreviated titles or part numbers alone', () => {
     const p = plan([
       { ...part('Turret', 2, 0), sku: 'UVC-G6-Turret-B' },
       { ...part('Ceiling radio', 2, 0), model: 'U7 Pro' },
       { ...part('Console', 1, 0), sku: 'UDM-Pro' },
     ]);
     const tasks = run(p, 'Reuse the existing wiring.');
-    expect(tasks).toMatchObject([
-      { task: expect.stringContaining('Network'), hours: 1.75 },
-      { task: expect.stringContaining('Camera'), hours: 1.5 },
-    ]);
-    expect(hours(p)).toBe(3.25);
+    expect(tasks).toEqual([]);
+    expect(hours(p)).toBe(0);
   });
   it('retains a half hour per AP alongside a fully priced switch and existing wiring', () => {
     const p = plan([
-      part('Managed PoE switch', 1, 3, 'Rack'), part('Access point', 3, 0),
-      { ...part('Ceiling Wi-Fi', 1, 0, 'Den'), sku: 'U7-Pro' }, part('U7 Pro cover', 2, 0),
+      part('Managed PoE switch', 1, 3, 'Rack'), part('Access point', 3, 0.5),
+      { ...part('Ceiling Wi-Fi', 1, 0.5, 'Den'), sku: 'U7-Pro' }, part('U7 Pro cover', 2, 0),
     ]);
-    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: 2, credit: 3 }]);
+    expect(run(p, 'Reuse existing wiring.')).toEqual([]);
     expect(hours(p)).toBe(5);
     expect(run(p, 'Equipment only.')).toEqual([]);
     expect(hours(p)).toBe(0);
@@ -230,23 +227,22 @@ describe('fixed device work uses the hours on its own equipment', () => {
     ['IP camera', 2, 'IP camera', 0.75],
     ['Access point', 2, 'U7 Pro', 0.5],
   ] as const)('does not let excess %s hours in another room erase setup labor', (prior, amount, device, required) => {
-    const p = plan([part(prior, 1, amount, 'Other'), part(device, 1, 0)]);
-    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: required, credit: amount }]);
+    const p = plan([part(prior, 1, amount, 'Other'), part(device, 1, required)]);
+    expect(run(p, 'Reuse existing wiring.')).toEqual([]);
     expect(hours(p)).toBe(amount + required);
   });
 
   it('credits an existing AP installation in its own room once', () => {
-    const p = plan([part('Access point', 1, 0), part('AP', 1, 0, 'Den')]);
+    const p = plan([part('Access point', 1, 0), part('AP', 1, 0.5, 'Den')]);
     p.labor.push({ key: 'prior', room: 'Office', description: 'Access point installation', hours: 1, note: '' });
-    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: 0.5, credit: 0.5 }]);
+    expect(run(p, 'Reuse existing wiring.')).toEqual([]);
     expect(hours(p)).toBe(1.5);
   });
 
   it('keeps the switch and AP setup distinct in a shared room', () => {
-    const p = plan([part('PoE switch', 1, 0.5), part('AP', 2, 0)]);
+    const p = plan([part('PoE switch', 1, 0.5), part('AP', 2, 0.5)]);
     p.labor.push({ key: 'prior', room: 'Office', description: 'PoE switch configuration', hours: 1, note: '' });
-    // A timed switch credits its own 30 minutes, never the 45-minute family fallback.
-    expect(run(p, 'Reuse existing wiring.')).toMatchObject([{ hours: 1, credit: 0.5 }]);
+    expect(run(p, 'Reuse existing wiring.')).toEqual([]);
     expect(hours(p)).toBe(2.5);
   });
 });

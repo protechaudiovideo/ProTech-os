@@ -44,11 +44,13 @@ describe('confirmed, finished network feeds', () => {
   const routes = names.map(room => wire(room, evidence, { endpoint: 'camera', status: 'reuse', access: 'unknown' }));
   const cameras = () => names.map(room => line('UniFi G6 Turret camera', room, 1));
   it('retains tested lines and device setup without inferring replacement cable or finish work', () => {
-    const { prewire, cable, tasks } = read(text, routes, cameras());
+    const { prewire, cable, tasks, plan } = read(text, routes, cameras());
     expect(prewire.map(r => [r.status, r.locations, r.cablesPerLocation]))
       .toEqual([['reuse', 1, 1], ['reuse', 1, 1]]);
     expect(cable).toBeUndefined();
-    expect(tasks).toMatchObject([{ credit: 2, hours: 0 }]);
+    expect(tasks).toEqual([]);
+    expect(plan.labor).toEqual([]);
+    expect(plan.lines).toEqual(cameras());
   });
 
   it('does not suppress the provisional pull at a new third camera or a separate AP', () => {

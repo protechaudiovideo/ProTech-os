@@ -1,7 +1,8 @@
-// Local planning allowances in crew hours, never technician timecards or dollars.
-// The task floors are provisional estimates, not company-approved production rates.
+// Device setup is priced on the product. Separate tasks cover cable routes
+// and additional work supported by the consultation.
 import {buildsRack} from './installation-rack';
-import { deviceDefaults, defaultCatalogHours } from '@shared/proposals/device-labor';
+import { deviceDefaults, defaultCatalogHours, reviewedDeviceMinutes } from '@shared/proposals/device-labor';
+import { deviceHours } from '@shared/proposals/crew-plan';
 import {
   bulkWire,
   networkCable as cable,
@@ -30,36 +31,8 @@ const total = (parts: Part[]) => parts.reduce((n, p) => n + p.quantity, 0);
 const allowance = (parts: DraftLine[]) =>
   parts.reduce((h, l) => h + laborHundredths(l.quantity, l.laborHoursPerUnit), 0) / 100;
 
-// Keep the larger of each individual installation allowance and its
-// family minimum. A complex switch cannot cover an unpriced AP elsewhere.
 type CreditByRoom = Map<string, number>;
 type ScopeCredit = (description: string) => CreditByRoom | undefined;
-function deviceLabor(
-  parts: DraftLine[],
-  floor: (line: DraftLine) => number,
-  scopes: [RegExp, (line: DraftLine) => boolean][] = [],
-) {
-  const byRoom = new Map<string, number>();
-  const groups = scopes.map(([pattern, applies]) => ({ pattern, applies, budget: new Map<string, number>() }));
-  let target = 0;
-  for (const line of parts) {
-    const catalog = allowance([line]);
-    // Once a specific model is timed the family estimate is a fallback only.
-    const minimum = line.deviceLabor && catalog > 0 ? catalog : laborHundredths(line.quantity, floor(line)) / 100;
-    const remaining = Math.max(0, round(minimum - catalog));
-    const key = roomKey(line.room);
-    byRoom.set(key, (byRoom.get(key) ?? 0) + remaining);
-    for (const { applies, budget } of groups)
-      if (applies(line)) budget.set(key, (budget.get(key) ?? 0) + remaining);
-    target += catalog + remaining;
-  }
-  const scoped: ScopeCredit = (description) => {
-    const specific = groups.filter(({ pattern }) => pattern.test(description));
-    return specific.length === 1 ? specific[0].budget : undefined;
-  };
-  return { target: round(target), byRoom, scoped };
-}
-
 // Use a credit at most once. A location-specific task cannot pay for work
 // elsewhere, even if both tasks will be sold as one combined allowance.
 function spend(remaining: CreditByRoom, area: string, hours: number, scope?: CreditByRoom) {
@@ -78,14 +51,21 @@ function spend(remaining: CreditByRoom, area: string, hours: number, scope?: Cre
 // Newly selected catalog stock carries no labor. This happens on the
 // independent draft copy, before any one-off reviewed allowances exist.
 export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
-  // A placeholder on every patch lead adds real hours on a large order.
-  // Clear it for delivery-only items without altering old reviewed drafts.
-  const excluded = plan.lines.some((l) => l.laborHoursPerUnit === 0.01)
-    ? installationWork(plan, transcript).excluded : undefined;
+  const { excluded } = installationWork(plan, transcript);
   for (const line of plan.lines) {
-    if (bulkWire(line) || excluded?.has(line)) line.laborHoursPerUnit = 0;
-    else line.laborHoursPerUnit = defaultCatalogHours(line, line.laborHoursPerUnit);
-    if (line.laborHoursPerUnit > 0.01) {
+    if (bulkWire(line) || excluded.has(line)) {
+      line.laborHoursPerUnit = 0;
+      delete line.deviceLabor;
+      continue;
+    }
+    // A stored split, including a deliberate zero, takes precedence over
+    // the default for a fresh catalog selection. Never infer a family time.
+    if (line.deviceLabor) {
+      line.laborHoursPerUnit = deviceHours(line.deviceLabor);
+      continue;
+    }
+    line.laborHoursPerUnit = defaultCatalogHours(line, line.laborHoursPerUnit);
+    if (line.laborHoursPerUnit > 0.01 || reviewedDeviceMinutes(line)) {
       const split = deviceDefaults(line, line.laborHoursPerUnit);
       if (split) line.deviceLabor = split;
     }
@@ -207,15 +187,6 @@ export function historicalWiringRate(
   const rate = hours / runs;
   return rate >= 0.25 && rate <= 3 ? round(rate) : null;
 }
-
-const tasks = {
-  cable: 'Prewire routing, termination, labeling and testing',
-  rack: 'Equipment rack assembly and organization',
-  network: 'Network installation, configuration and coverage checks',
-  alarm: 'Alarm installation, programming and functional testing',
-  camera: 'Camera setup and verification',
-  av: 'Display mounting and setup',
-} as const;
 
 const supplyOnly =
   /\b(?:supply[ -]only|equipment[ -]only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i;
@@ -345,8 +316,10 @@ export function estimateLabor(
   const manualWiring = plan.labor.some((l) => wireTask.test(l.description));
   const { lines, supply, wiringOnly, excluded } = installationWork(plan, transcript);
   // Preserve legacy 0.01 catalog placeholders on non-bulk accessories.
-  for (const line of excluded)
+  for (const line of excluded) {
     if (line.laborHoursPerUnit > 0.01 || !passive.test(line.name)) line.laborHoursPerUnit = 0;
+    delete line.deviceLabor;
+  }
   if (supply) {
     if (plan.labor.length) ask('Reconcile existing standalone labor with the supply-only scope.');
     reconcileWiringScope(plan, undefined, manualWiring, ask);
@@ -378,8 +351,8 @@ export function estimateLabor(
   ) => {
     if (!target) return;
     let credit = allowance(parts) + included;
-    // Spend the most specific allowances first. A switch setup cannot
-    // erase AP labor, and termination cannot cover cable routing.
+    // Spend the most specific allowances first. Termination cannot
+    // cover routing, and a room-specific visit cannot cover another room.
     const existing = [...manual]
       .filter((l) => sameArea(room, l.room) && pattern.test(l.description))
       .map((l) => ({ l, area: roomKey(l.room), scope: scoped?.(l.description) }))
@@ -424,7 +397,7 @@ export function estimateLabor(
   // A lump-sum row can describe more than one task. Never spend its credit
   // twice or allocate it arbitrarily and then bill the remaining task in full.
   const ambiguous = plan.labor.some((l) => {
-    const count = services.filter((s) => sameArea(s.room, l.room) && s.credit.test(l.description)).length;
+    const count = services.filter((s) => s.target > 0 && sameArea(s.room, l.room) && s.credit.test(l.description)).length;
     return count > 1 || (count > 0 && wiring.target > 0 && wireTask.test(l.description));
   });
   plan.assumptions = active.assumptions;
@@ -470,7 +443,7 @@ export function estimateLabor(
     );
     add(
       'cable',
-      wiring.runs ? tasks.cable :
+      wiring.runs ? 'Prewire routing, termination, labeling and testing' :
         wiring.delegated ? 'Cable termination, labeling and testing' : 'Existing wiring termination, labeling and testing',
       target,
       [...other, ...shade],
@@ -527,9 +500,15 @@ export function estimateLabor(
   if (wiringOnly && plan.lines.some((l) => !wiringPart(l)))
     ask('Review omitted equipment and any device labor for prewire-only scope.');
 
-  // Reserve narrowly described service credits before broad equipment
-  // categories (e.g. "alarm user training" is distinct from panel setup).
+  // An independently listed service can cover a matching task. Ordinary
+  // product setup is already included in that product's own minutes.
   for (const service of services) {
+    // Included setup still belongs in the scope. It contributes neither
+    // hours nor credit, and cannot become an extra programming charge.
+    if (service.target === 0) {
+      result.push({ task: service.task, hours: 0, credit: 0, basis: service.basis });
+      continue;
+    }
     const parts = lines.filter(
       (l) =>
         !covered.has(l) &&
@@ -541,118 +520,21 @@ export function estimateLabor(
     add(service.key, service.task, service.target, parts, service.credit, service.basis, { room: service.room });
   }
 
-  const racks = lines.filter(buildsRack);
   for(const l of lines){
     if(l.laborHoursPerUnit>=2 && /\brack[ -](?:kit|mount)(?!ed|able)\b/i.test(l.name) && !buildsRack(l))
       ask('Confirm labor coverage for '+l.name+'. A mounting accessory carries '+l.laborHoursPerUnit+
           ' hours per unit. Verify that it does not duplicate rack assembly.');
   }
-  const trim = lines.filter(
-    (l) => !racks.includes(l) && /\b(?:lacing bars?|vented panels?|cable bars?)\b/i.test(l.name),
-  );
-  add(
-    'rack',
-    tasks.rack,
-    2 * total(racks),
-    [...racks, ...trim],
-    /\brack\b/i,
-    'Preliminary 2 crew h per rack for assembly, dressing and organization.',
-  );
 
-  const network = lines.filter(
-    (l) =>
-      !passive.test(l.name) &&
-      !endpoints.includes(l) &&
-      (['switch', 'router'].includes(networkFamily(l) ?? '') || /\b(?:router|gateway)s?\b/i.test(l.name) ||
-        (/\bswitch(es)?\b/i.test(l.name) &&
-          /\b(?:network\w*|poe|ethernet|gigabit|managed)\b/i.test(l.name + ' ' + l.category))),
-  );
-  const aps = endpoints.filter((l) => !cameraEndpoint(l));
-  const cameras = endpoints.filter((l) => !aps.includes(l));
-  const networkParts = [...network, ...aps];
-  const networkHours = deviceLabor(networkParts, (l) => aps.includes(l) ? 0.5 : 0.75, [
-    [/\b(?:access points?|w?aps?)\b/i, (l) => aps.includes(l)],
-    [/\b(?:switch(?:es)?|routers?|gateways?)\b/i, (l) => network.includes(l)],
-  ]);
-  add(
-    'network',
-    tasks.network,
-    networkHours.target,
-    networkParts,
-    /\b(?:network|wi[ -]?fi|routers?|gateways?|access points?|w?aps?|poe switch(?:es)?)\b/i,
-    'Preliminary 0.5 crew h per access point and 0.75 per router, gateway or switch including configuration and checks.',
-    networkHours,
-  );
-  const cameraHours = deviceLabor(cameras, () => 0.75);
-  add(
-    'camera',
-    tasks.camera,
-    cameraHours.target,
-    cameras,
-    /\bcamera/i,
-    'Preliminary 0.75 crew h per wired camera including setup and verification.',
-    { byRoom: cameraHours.byRoom },
-  );
-
-  const alarm = lines.filter(
-    (l) =>
-      /\b(?:alarm panel|security panel|keypad|contact sensor|glass[ -]?break|motion detector|alarm communicator|alarm system)s?\b/i.test(
-        l.name,
-      ) && !/\b(?:mount|adapter|bracket|cover|enclosure|housing|plate|case|cable)s?\b/i.test(l.name),
-  );
-  const panel = (l: DraftLine) => /\b(?:panel|system)s?\b/i.test(l.name);
-  const alarmHours = deviceLabor(alarm, (l) => panel(l) ? 1 : 0.25, [
-    [/\bpanels?\b/i, panel],
-    [/\b(?:sensors?|contacts?|detectors?|keypads?)\b/i, (l) => !panel(l)],
-  ]);
-  add(
-    'alarm',
-    tasks.alarm,
-    alarmHours.target,
-    alarm,
-    /\b(?:alarm|security|sensor)\b/i,
-    'Preliminary 1 crew h per alarm panel and 0.25 per device including programming and testing.',
-    alarmHours,
-  );
-
-  // A streamer or soundbar bracket is not a display or its mount. Keep the
-  // hours on one installed pair from covering another room's installation.
-  const pairs = new Map<string, { screens: DraftLine[]; mounts: DraftLine[] }>();
-  for (const line of lines) {
-    if (
-      !/\b(?:television|tv|display|projector)s?\b/i.test(line.name) ||
-      /\b(?:apple tv|media player|soundbar|beam|arc|speaker|remote|driver|screen|stand|shelf|adapter)s?\b/i.test(
-        line.name,
-      )
-    )
-      continue;
-    const mount = /\bmounts?\b/i.test(line.name);
-    if (!mount && passive.test(line.name)) continue;
-    const room = line.room.trim().toLowerCase();
-    const group = pairs.get(room) ?? { screens: [], mounts: [] };
-    (mount ? group.mounts : group.screens).push(line);
-    pairs.set(room, group);
-  }
-  const matched = [...pairs.values()].filter((p) => p.screens.length && p.mounts.length);
-  if (matched.length) {
-    const target = matched.reduce(
-      (sum, p) =>
-        sum + Math.max(allowance([...p.screens, ...p.mounts]), Math.min(total(p.screens), total(p.mounts)) * 1.5),
-      0,
-    );
-    add(
-      'av',
-      tasks.av,
-      target,
-      matched.flatMap((p) => [...p.screens, ...p.mounts]),
-      /\b(?:display|mount|television|projector|tv)\b/i,
-      'Preliminary 1.5 crew h per display and mount pair in the same room including setup.',
-    );
-  } else if (!wiringOnly && pairs.size === 1 && !manual.size && !excluded.size) {
-    const [mount] = [...pairs.values()][0].mounts;
+  // Only an unlisted, explicitly client-owned display can require this
+  // separate task. A selected display already carries its own minutes.
+  if (!wiringOnly && !manual.size && !excluded.size) {
+    const mounts = lines.filter((l) => /\bmounts?\b/i.test(l.name) &&
+      /\b(?:television|tv|display|projector)s?\b/i.test(l.name) &&
+      !/\b(?:apple tv|media player|soundbar|beam|arc|speaker|remote|driver|screen|stand|shelf|adapter)s?\b/i.test(l.name));
+    const mount = mounts.length === 1 ? mounts[0] : undefined;
     const setup = mount && ownedSetup(mount, plan.lines, transcript, originalScope, plan);
-    if (setup) {
-      // Same display-pair floor as above. Include the mount's full credit.
+    if (setup && mount) {
       add(
         'owned-screen',
         'Mount and check the existing ' + setup.size + '-inch TV',
@@ -677,7 +559,7 @@ export function estimateLabor(
   // Catalog hours come first. Do not silently bid uncalibrated installation,
   // or add a guessed hourly minimum on every accessory in a bundle.
   const unpriced = lines.filter((l) => {
-    if (covered.has(l) || isBundledAccessory(l) || l.laborHoursPerUnit > 0.01 || bulkWire(l) || passive.test(l.name))
+    if (l.deviceLabor || covered.has(l) || isBundledAccessory(l) || l.laborHoursPerUnit > 0.01 || bulkWire(l) || passive.test(l.name))
       return false;
     const check = checkInstall.find(({ product }) => [l.name, l.sku, l.model].some((s) => product.test(s)));
     if (check) {
@@ -715,6 +597,7 @@ export function estimateLabor(
     plan.labor = plan.labor.filter((l) => !l.key.startsWith('task-'));
     ask('Reconcile existing standalone labor with the proposed installation tasks before adding hours.');
     for (const t of result) {
+      if (!t.hours && !t.credit) continue;
       t.hours = 0;
       t.basis += ' Held for possible overlap with standalone labor.';
     }

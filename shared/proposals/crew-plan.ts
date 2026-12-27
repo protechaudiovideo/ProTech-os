@@ -52,7 +52,7 @@ export function catalogLabor(
     id: product.id, name: product.name, manufacturer: product.manufacturer, model: product.model ?? '',
     sku: product.sku ?? '', category: product.category ?? '',
   }, unitHours);
-  return deviceLabor ? { laborHours: deviceHours(deviceLabor), deviceLabor } : { laborHours: unitHours };
+  return deviceLabor ? { laborHours: deviceHours(deviceLabor), deviceLabor: { ...deviceLabor, catalogVersion: 2 as const } } : { laborHours: unitHours };
 }
 
 export function wiringWork(line: QuoteLine): boolean {

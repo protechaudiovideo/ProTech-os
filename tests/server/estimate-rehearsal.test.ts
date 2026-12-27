@@ -87,9 +87,9 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     await call({ ...input, readings:[JSON.stringify({...reading,...extra})] }).expect(400);
   expect(start.request.text.format.schema.required).toContain('laborEvidence');
   const baseline = (await call({...input,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
-  expect(baseline.report.hours).toBe(3.3); // One hour on devices plus two provisional feeds.
-  expect(baseline.report.laborMinutes).toEqual({installation:198,programming:0,hubs:0,programmingRateCents:15000});
-  expect(baseline.proposal.lines[0].deviceLabor).toEqual({installMinutes:30,programmingMinutes:0});
+  expect(baseline.report.hours).toBe(3.55); // Two APs, one shared Wi-Fi setup and two provisional feeds.
+  expect(baseline.report.laborMinutes).toEqual({installation:198,programming:15,hubs:15,programmingRateCents:15000});
+  expect(baseline.proposal.lines[0].deviceLabor).toEqual({catalogVersion:2,installMinutes:30,programmingMinutes:0});
   const labor = { ...input, transcript:transcript+'\nSpeaker 1: We will allocate five crew hours total for the installation.' };
   const cite = {kind:'total', cite:3};
   for (const bad of [{...cite, hours:7},{...cite,cite:0},{...cite,kind:'rate'}])
@@ -109,7 +109,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   const held = (await call({...cancellation,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
   expect(held.report.completeness.wiring.runs).toBe(0);
   expect(held.report.completeness.blockers).toContainEqual(expect.stringContaining('after a change of instructions'));
-  expect(held.report.hours).toBe(1);
+  expect(held.report.hours).toBe(1.25);
   const fictional = (await call({...input, readings:[JSON.stringify({...reading, laborEvidence:[cite,{...cite,cite:1}]})]}).expect(200)).body.result;
   expect(fictional.report.timeChecks).toBeUndefined();
   expect(fictional.report.hours).toBe(baseline.report.hours);
@@ -117,8 +117,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
   const result = (await call(answer).expect(200)).body.result;
   expect(result).toMatchObject({status:'review', paidRunStarted:false, saved:false, passes:1,
     report:{ version:ESTIMATE_VERSION, rateCents:29500, customer:null, engineering:{status:'local'}, history:{eligible:0} }});
-  expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:2,room:'Loft',hours:1}));
-  expect(result.report.crew).toMatchObject({ deviceHours: 1, reserveHours: 0 });
+  expect(result.report.items).toContainEqual(expect.objectContaining({sku:'AN-520-AP-I', quantity:2,room:'Loft',hours:1.25,programmingMinutes:15}));
+  expect(result.report.crew).toMatchObject({ deviceHours: 1.25, reserveHours: 0 });
   expect(result.proposal.lines.find((line:{sku:string})=>line.sku==='AN-520-AP-I')).not.toHaveProperty('laborBasis');
   expect(result.proposal.schedule.map((s:{basisPoints:number})=>s.basisPoints)).toEqual([5000,4000,1000]);
   expect(result.proposal.plans.filter((p:{recommended:boolean})=>p.recommended)).toHaveLength(1);

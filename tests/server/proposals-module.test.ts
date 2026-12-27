@@ -195,7 +195,7 @@ describe('Proposals images and bot tools', () => {
     const detail = await request(app).post('/api/agent/tools/proposals_catalog_product')
       .set('Authorization','Bearer '+reader).send({productId:'pr_bond'}).expect(200);
     const deviceLabor = {installMinutes:0,programmingMinutes:60};
-    expect(lookup.body.result.products).toContainEqual(expect.objectContaining({laborHoursPerUnit:1,deviceLabor}));
+    expect(lookup.body.result.products).toContainEqual(expect.objectContaining({laborHoursPerUnit:1,deviceLabor:expect.objectContaining(deviceLabor)}));
     expect(detail.body.result).toMatchObject({laborHours:1,deviceLabor});
     expect((await request(app).post('/api/agent/tools/proposals_create_client').set('Authorization', `Bearer ${reader}`).send({})).status).toBe(403);
 

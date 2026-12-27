@@ -234,14 +234,14 @@ describe('agreed service work separate from catalog installation', () => {
     expect(read('We can pair the remote.', scope)).toEqual([]);
   });
 
-  it('prices a live Wi-Fi walk once across different descriptions without treating an ordinary check as a walk', () => {
+  it('includes a live Wi-Fi walk in the device setup across different descriptions without treating an ordinary check as a walk', () => {
     const source = 'We will walk it with a stream running.';
     const p = quote(line('Wireless access point'));
     for (const prose of [
       'Walk between the rooms with a movie running to check roaming.',
       'Test roaming, including the upper floor with the door shut.',
     ]) {
-      expect(installationLabor(p, source, prose)).toMatchObject([{ key: 'roaming', target: 0.5 }]);
+      expect(installationLabor(p, source, prose)).toMatchObject([{ key: 'roaming', target: 0 }]);
       expect(installationLabor(p, source + ' Skip the roaming test.', prose)).toEqual([]);
       expect(installationLabor(p, 'A stronger signal would help.', prose)).toEqual([]);
     }
@@ -267,7 +267,7 @@ describe('agreed service work separate from catalog installation', () => {
     const p = quote(line('Wireless access point'));
     const s = 'The new access point will come up the same way as the others. Check the transmit power and channels.';
     const copy = 'Check channels and transmit levels across the upstairs, garage and kitchen access points.';
-    expect(installationLabor(p, s, copy)).toMatchObject([{ key: 'radio-tuning', target: 1 }]);
+    expect(installationLabor(p, s, copy)).toMatchObject([{ key: 'radio-tuning', target: 0 }]);
     expect(installationLabor(p, 'Check transmit power and channels on our replacement radios.', copy)).toEqual([]);
     expect(installationLabor(p, s, copy + ' Adjust new access points only.')).toEqual([]);
     expect(installationLabor(p, s + ' No channel tuning.', copy)).toEqual([]);
@@ -512,7 +512,7 @@ describe('agreed service work separate from catalog installation', () => {
     expect(estimateLabor(quote(...p.lines, supplied), history, spoken, scope)[0]).toMatchObject({ hours: 0, credit: 1 });
   });
 
-  it('never pairs a streamer, soundbar bracket or a display and mount in different rooms', () => {
+  it('uses only the device minutes for displays and mounts in the same or different rooms', () => {
     const p = quote(
       line('Apple TV 4K', 0.25),
       line('TV mount', 0.25),
@@ -521,7 +521,8 @@ describe('agreed service work separate from catalog installation', () => {
     );
     expect(estimateLabor(p, history, '')).toEqual([]);
     p.lines.push(line('TV mount', 0.25, 'Porch'));
-    expect(estimateLabor(p, history, '')[0]).toMatchObject({ hours: 0.75, credit: 0.75 });
+    expect(estimateLabor(p, history, '')).toEqual([]);
+    expect(p.lines.map((l) => l.laborHoursPerUnit)).toEqual([0.25, 0.25, 0.5, 0.25, 0.25]);
   });
 
   const lead = 'Run the panel power wire to the existing outlet.';
@@ -563,8 +564,12 @@ describe('agreed service work separate from catalog installation', () => {
     const p = quote(line('Access point', 0.5));
     const scope = 'Disable the router radio. Test roaming under load.';
     const spoken = 'Turn off the router radio and test roaming.';
-    estimateLabor(p, history, spoken, scope);
-    expect(keys(p)).toEqual(['task-cutover', 'task-roaming']);
+    const tasks = estimateLabor(p, history, spoken, scope);
+    expect(keys(p)).toEqual([]);
+    expect(tasks.filter((t) => t.basis.startsWith('Included in device setup'))).toMatchObject([
+      { task: 'Change over the existing wireless network', hours: 0 },
+      { task: 'Verify roaming under actual use', hours: 0 },
+    ]);
     estimateLabor(p, history, spoken + ' Skip the cutover. Do not test roaming.', scope);
     expect(keys(p)).toEqual([]);
     estimateLabor(p, history, 'Configure the new Wi-Fi.', 'Check coverage and test the new Wi-Fi.');
@@ -726,7 +731,7 @@ describe('labor follows the affected equipment and room', () => {
       'Check roaming through the house and courtyard.',
       'Adjust the access points and walk through the house to check roaming and coverage.',
     ]) {
-      expect(installationLabor(p, spoken, scope)).toMatchObject([{ key: 'roaming', target: 0.5 }]);
+      expect(installationLabor(p, spoken, scope)).toMatchObject([{ key: 'roaming', target: 0 }]);
       expect(installationLabor(p, spoken + ' Skip the roaming test.', scope)).toEqual([]);
       expect(installationLabor(p, 'The access points provide coverage.', scope)).toEqual([]);
     }
@@ -796,7 +801,7 @@ describe('labor follows the affected equipment and room', () => {
     p.prewire = [route];
     const tasks = estimateLabor(p, history, 'Library is prewire only. Install the PoE switch in the Hall.');
     expect(tasks[0]).toMatchObject({ newRuns: 1, hours: 0.5, credit: 0.1 });
-    expect(tasks[1]).toMatchObject({ hours: 0.5, credit: 0.25 });
+    expect(tasks).toHaveLength(1);
     expect(p.lines.map((l) => l.laborHoursPerUnit)).toEqual([0, 0.1, 0.25]);
   });
   it('respects project-wide delivery, rough-in and item-specific exclusions', () => {

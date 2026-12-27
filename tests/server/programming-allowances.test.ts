@@ -7,6 +7,7 @@ import { calculateQuote } from '@shared/proposals/calc';
 import { catalogLabor } from '@shared/proposals/crew-plan';
 import { prepareCatalogLabor } from '../../server/proposals/consultations/estimate-labor';
 import { deviceDefaults } from '@shared/proposals/device-labor';
+import { catalogAllowances } from '@shared/proposals/catalog-allowances';
 import { catalogMinutes } from '@shared/proposals/device-minutes';
 
 const extra='Allow three extra hours for custom Control4 programming beyond the controller setup.';
@@ -38,7 +39,7 @@ describe('separate custom programming',()=>{
   });
   it('keeps half minutes exact and treats coax stock as route material',()=>{
     const bridge = catalogLabor({name:'Wi-Fi Bridge',manufacturer:'August Home',sku:'853984006052'},.125);
-    expect(bridge.deviceLabor).toEqual({installMinutes:7.5,programmingMinutes:0});
+    expect(bridge.deviceLabor).toEqual({catalogVersion:2,installMinutes:7.5,programmingMinutes:0});
     const line={...fixture('Ben: Install the controller.').lines[0],...bridge,quantity:2};
     const totals=calculateQuote({lines:[line],laborRateCents:29500,laborCostCents:0,taxBps:0,laborTaxBps:0,discountBps:0,adjustments:[]});
     expect(totals.laborCents).toBe(7375);
@@ -51,13 +52,15 @@ describe('separate custom programming',()=>{
       const [manufacturer,...rest] = key.split('|');
       const sku = rest.join('|');
       const p = {manufacturer,sku,name:sku};
+      const update = catalogAllowances[key];
+      if (update) expect(update[0], key).toBe(installMinutes + programmingMinutes);
       expect(deviceDefaults(p,Math.round((installMinutes+programmingMinutes)*1000/60)/1000),key)
-        .toEqual({installMinutes,programmingMinutes});
+        .toEqual({installMinutes: update?.[1] ?? installMinutes, programmingMinutes: update?.[2] ?? programmingMinutes});
     }
     expect(catalogLabor({name:'Control4 CORE 3',manufacturer:'Control4',sku:' C4-CORE3 '},4.5).deviceLabor)
-      .toEqual({installMinutes:30,programmingMinutes:240});
+      .toEqual({catalogVersion:2,installMinutes:30,programmingMinutes:240});
     expect(deviceDefaults({manufacturer:'UniFi',sku:'UDM-Pro'},1)).toEqual({installMinutes:15,programmingMinutes:45});
-    expect(deviceDefaults({manufacturer:'UniFi',sku:'U7-PRO'},.5)).toEqual({installMinutes:30,programmingMinutes:0});
+    expect(deviceDefaults({manufacturer:'UniFi',sku:'U7-PRO'},.5)).toEqual({installMinutes:30,programmingMinutes:15});
     expect(deviceDefaults({manufacturer:'Lutron',sku:'RadioRA 3 Processor'},4.5)).toEqual({installMinutes:30,programmingMinutes:240});
     expect(deviceDefaults({manufacturer:'Control4',sku:'C4-CORE3'},2)).toEqual({installMinutes:120,programmingMinutes:0});
   });
@@ -65,7 +68,7 @@ describe('separate custom programming',()=>{
     const p=fixture('Ben: Install the controller.').plan;
     p.lines[0]={...p.lines[0], name:'Control4 Tuya Driver', sku:'Tuya Driver',laborHoursPerUnit:0,deviceLabor:undefined};
     prepareCatalogLabor(p);freezeDeviceMinutes(p);
-    expect(p.lines[0].deviceLabor).toEqual({installMinutes:0,programmingMinutes:20});
+    expect(p.lines[0].deviceLabor).toEqual({catalogVersion:2,installMinutes:0,programmingMinutes:20});
     p.lines[0].laborHoursPerUnit=0;
     freezeDeviceMinutes(p);
     expect(p.lines[0].deviceLabor?.programmingMinutes).toBe(0);

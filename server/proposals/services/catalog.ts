@@ -1,6 +1,7 @@
 import { catalogAliases, catalogBrand, catalogIdentity, normalizePart } from '@shared/proposals/catalogIdentity';
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
 import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
+import { catalogLabor } from '@shared/proposals/crew-plan';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
 import { productInputSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
 import type { DB } from '../db';
@@ -14,6 +15,17 @@ import { mapProduct, type ProductRow } from './repo';
  */
 
 export const normalizeKey = normalizePart;
+
+// Derive the same per-unit amounts a new quote would copy. Keep the original
+// laborHours editable and round-trippable without baking in today's defaults.
+export function quoteLabor(p: Product) {
+  const line = catalogLabor(p, p.laborHours);
+  return { laborHoursPerUnit: line.laborHours, deviceLabor: line.deviceLabor };
+}
+
+export function catalogReadout(p: Product) {
+  return { ...p, ...quoteLabor(p) };
+}
 
 export function searchTextFor(p: Pick<Product, 'name' | 'sku' | 'manufacturer' | 'model' | 'category' | 'supplier' | 'supplierSku' | 'description'>): string {
   return normalizeKey([p.name, p.sku, p.manufacturer, p.model, p.category, p.supplier, p.supplierSku, p.description.slice(0, 400), ...catalogAliases(p.manufacturer, p.sku)].join(' \u0001 '));

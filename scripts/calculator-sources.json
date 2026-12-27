@@ -48,6 +48,7 @@
     "shared/proposals/minutes-summary.ts",
     "server/proposals/consultations/programming.ts",
     "shared/proposals/device-labor.ts",
+    "shared/proposals/catalog-allowances.ts",
     "shared/proposals/device-minutes.ts",
     "shared/proposals/reviewed-minutes.ts",
     "shared/proposals/hub-labor.ts",

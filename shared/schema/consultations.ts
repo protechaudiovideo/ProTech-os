@@ -97,7 +97,7 @@ export interface DraftLine {
   msrpCents: number | null;
   laborHoursPerUnit: number;
   /** Frozen at estimation. Earlier draft versions retain their original rates. */
-  deviceLabor?: { installMinutes: number; programmingMinutes: number };
+  deviceLabor?: { installMinutes: number; programmingMinutes: number; catalogVersion?: 2 };
   taxable: boolean;
   imageUrl: string;
 }

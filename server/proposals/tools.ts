@@ -2,7 +2,6 @@
 // proposals_<name>; read tools need proposals:read, write tools proposals:write, and the token's user needs
 // Proposals view or edit. The tools themselves are Fieldline's, unchanged, with their own boundaries
 // (no presenting, approving, sending, charging or price changes).
-import { defaultCatalogHours, deviceDefaults } from '@shared/proposals/device-labor';
 import { z, type ZodObject, type ZodRawShape } from 'zod';
 import { AppError } from './http/errors';
 import { conflict, HttpError } from '../lib/http';
@@ -33,8 +32,8 @@ import { crewPlanSchema, type QuoteContent } from '@shared/proposals/schemas';
 import { summarizeCrew, wiringWork, wireStock } from '@shared/proposals/crew-plan';
 import { needsRuleReprice, repriceRuleLines } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../rules/store';
-import { searchCatalog, findExisting } from './services/catalog';
-import { listImports, templateCsv } from './services/catalogImport';
+import { searchCatalog, findExisting, quoteLabor } from './services/catalog';
+import { listImports, QUOTE_LABOR_HEADERS, quoteLaborCells, templateCsv } from './services/catalogImport';
 
 export const toolName = (fieldlineName: string) => fieldlineName.replace(/^fieldline_/, 'proposals_');
 
@@ -285,28 +284,29 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_catalog_product',
-  description: 'Inspect one catalog product by ID including unpriced items, effective quote hours (including reviewed defaults for untimed stock), deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  description: 'Inspect one catalog product by ID including unpriced items, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
   input: { productId: recordId },
   handler: ({ productId }) => readProposal(async () => {
     const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);
     if (!p) throw new HttpError(404, 'Product not found.');
     const { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt } = p;
     const assetId = /^\/api\/assets\/([A-Za-z0-9_-]{1,100})$/.exec(p.imageUrl)?.[1] ?? null;
-    return { id, name, manufacturer, model, sku, category, unit, taxable, laborHours: defaultCatalogHours(p, laborHours), deviceLabor: deviceDefaults(p,laborHours), pricingStatus, priceCents, updatedAt, assetId };
+    const labor = quoteLabor(p);
+    return { id, name, manufacturer, model, sku, category, unit, taxable, storedLaborHours: laborHours, laborHours: labor.laborHoursPerUnit, ...labor, pricingStatus, priceCents, updatedAt, assetId };
   }),
 });
 
 registerTool({
   ...read, name: 'proposals_catalog_export',
-  description: 'Export a CSV page of catalog identities, pricing status and update dates. Excludes costs, descriptions and URLs. Pass nextOffset as offset to continue.',
+  description: 'Export a CSV page of catalog identities, pricing status, update dates and new quote hours with installation and programming minutes per unit when available. Excludes costs, descriptions and URLs. Pass nextOffset as offset to continue.',
   input: {
     query: z.string().trim().min(1).max(200).optional(), pricingStatus: z.enum(PRICING_STATUSES).optional(),
     offset: z.int().min(0).max(1_000_000).default(0), limit: z.int().min(1).max(50).default(25),
   },
   handler: ({ query, pricingStatus, offset, limit }) => readProposal(async () => {
     const { total, products } = await searchCatalog(proposalsContext().db, PROTECH_TENANT, { q: query, pricingStatus, offset, limit });
-    const csv = toCsv([['Product ID', 'Manufacturer', 'Model', 'SKU', 'Name', 'Category', 'Pricing status', 'Updated'],
-      ...products.map(p => [p.id, p.manufacturer, p.model, p.sku, p.name, p.category, p.pricingStatus, p.updatedAt])]);
+    const csv = toCsv([['Product ID', 'Manufacturer', 'Model', 'SKU', 'Name', 'Category', 'Pricing status', 'Updated', ...QUOTE_LABOR_HEADERS],
+      ...products.map(p => [p.id, p.manufacturer, p.model, p.sku, p.name, p.category, p.pricingStatus, p.updatedAt, ...quoteLaborCells(p)])]);
     const end = offset + products.length;
     return { total, count: products.length, csv, nextOffset: products.length && end < total ? end : null };
   }),

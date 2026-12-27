@@ -71,15 +71,17 @@ describe('local estimate history', () => {
     expect(result.matches[1].actualHours).toBeNull();
     expect(result.matches[1].elapsedCrewHours).toBeNull();
   });
-  it('preserves the historical fill for missing device time without transferring hours per box', async () => {
+  it('shows comparable estimates without changing the device or cable time', async () => {
     await seed('a', 3);
     await seed('b', 4);
     const plan = draft();
     plan.lines[0].laborHoursPerUnit = 0;
     const result = await compareHistory(db, plan, { before });
-    expect(result.adjustments).toMatchObject([{ sku: 'A-1', from: 0, to: 0.5, samples: 2 }]);
+    expect(result.adjustments).toEqual([]);
+    expect(result.benchmarks).toContainEqual(expect.objectContaining({ sku: 'A-1', median: 0.5, samples: 2 }));
+    expect(plan.lines[0].laborHoursPerUnit).toBe(0);
     expect(plan.lines[1].laborHoursPerUnit).toBe(0.01);
-    expect(plan.finished).toBe(false);
+    expect(plan.finished).toBe(true);
   });
   it('never overwrites reviewed allowances, mixes different construction or quantity, or trusts an outlier', async () => {
     await seed('new', 4, { scope: 'New construction' });

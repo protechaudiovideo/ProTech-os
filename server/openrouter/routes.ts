@@ -1,3 +1,4 @@
+import './estimate-test';
 import { createHash } from 'node:crypto';
 import { Router } from 'express';
 import { parseCookie, stringifySetCookie } from 'cookie';

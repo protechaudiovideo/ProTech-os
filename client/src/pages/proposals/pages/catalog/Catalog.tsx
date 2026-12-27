@@ -16,6 +16,7 @@ import { apiFetch, downloadFromApi, errorMessage } from '../../lib/api';
 import { useWs } from '../../lib/workspace';
 import { isPricePerQuote, isClientSupplied } from '@shared/proposals/catalogPricing';
 import { PricingBadge } from '../../components/StatusBadges';
+import { productLabor } from '../../components/catalog/productLabor';
 import { ProductForm } from '../../components/catalog/ProductForm';
 import { Badge, Banner, Button, EmptyState, ErrorState, Loading, Money, PageHeader, ProductThumb, Select, Tabs, useToast } from '../../components/ui';
 import { CatalogMaintenance } from './CatalogMaintenance';
@@ -249,11 +250,12 @@ export default function Catalog() {
                         </div>
                       </div>
                       <div className="cat-price">
+                        <div className="xs muted num cat-labor">{productLabor(p, p.laborHours).label}</div>
                         <div className="num cat-sell">
                           {isPricePerQuote(p) ? 'Per quote' : isClientSupplied(p) ? 'Client supplied' : p.pricingStatus === 'needs_price' ? <span className="muted">—</span> : <Money cents={p.priceCents} />}
                         </div>
                         <div className="xs muted num">
-                          cost <Money cents={p.costCents} /> · {p.laborHours} h
+                          cost <Money cents={p.costCents} />
                         </div>
                       </div>
                       <div className="cat-status">

@@ -12,6 +12,30 @@ import { routeRoom } from './prewire-locations';
 // recurring offers, or the word "installation" in generated proposal copy.
 type Service = { key: string; task: string; target: number; basis: string; credit: RegExp; room?: string };
 
+// Keep agreed work visible in the scope even when the device covers its time.
+export const includedSetupBasis = 'Included in device setup. No additional labor.';
+export const setupTasks: Readonly<Record<string, string>> = {
+  'controls': 'Revise existing remote activities and source choices',
+  'cutover': 'Change over the existing wireless network',
+  'roaming': 'Verify roaming under actual use',
+  'radio-tuning': 'Balance existing and new access points',
+  'shade-scenes': 'Program grouped shade controls',
+};
+
+const networkDevice = /\b(?:access points?|wi[ -]?fi (?:6|7) ap|router|gateway|dream machine|unifi u[67])\b/i;
+const controlDevice = /\b(?:control4|halo (?:touch|remote)|automation controller|universal remote)\b/i;
+const shadeDevice = /\b(?:shade|blind)s?\b/i;
+
+// Only a separately agreed deliverable beyond normal commissioning earns
+// an increment. Never let one survey turn every wireless task into a charge.
+const extraWork: Record<string, RegExp> = {
+  roaming: /\b(?:(?:dedicated|documented|separate|formal|full) (?:wi[ -]?fi |rf |signal |coverage |wireless )?survey|(?:produce|create|provide|deliver|generate) (?:a |the )?(?:wi[ -]?fi |coverage |signal )?heat ?map)\b/,
+  cutover: /\b(?:after[ -]hours|overnight|separate (?:trip|visit))\b.{0,40}\b(?:cutover|changeover|router|radio|wi[ -]?fi)\b|\b(?:cutover|changeover|router|radio|wi[ -]?fi)\b.{0,40}\b(?:after[ -]hours|overnight|separate (?:trip|visit))\b/,
+  'radio-tuning': /\b(?:troubleshoot|diagnose|repair)\b.{0,45}\b(?:existing|legacy|old|retained)\b.{0,35}\b(?:radios?|access points?|network|wi[ -]?fi)\b/,
+  controls: /\b(?:(?:troubleshoot|repair|rebuild|reprogram)\b.{0,35}\b(?:legacy|existing|old)\b.{0,35}\b(?:controls?|remote|system|programming)|(?:remove|delete) (?:the )?(?:old|obsolete) (?:sources?|activit(?:y|ies)))\b/,
+  'shade-scenes': /\b(?:custom|scheduled|timed|sunrise|sunset|conditional)\b.{0,40}\bshade (?:scenes?|controls?|automations?)\b/,
+};
+
 function statements(text: string) {
   return text
     .toLowerCase()
@@ -886,7 +910,7 @@ export function installationLabor(
       records.room,
     );
 
-  const control = has(/\b(?:control4|halo (?:touch|remote)|automation controller|universal remote)\b/i);
+  const control = has(controlDevice);
   const takeover = /\b(?:take ?over|dealer (?:change|release|transfer)|transfer (?:the )?(?:site|project))\b/;
   if (
     control &&
@@ -986,7 +1010,7 @@ export function installationLabor(
   )
     add(
       'controls',
-      'Revise existing remote activities and source choices',
+      setupTasks['controls'],
       1,
       'editing existing room and source programming beyond remote pairing',
       /\b(?:reprogram\w*|control programming|source changes?|remote programming)\b/i,
@@ -1043,7 +1067,7 @@ export function installationLabor(
       /\b(?:splitters?|amp(?:lifier)? (?:routing|inputs?)|zone routing)\b/i,
     );
 
-  const network = has(/\b(?:access points?|wi[ -]?fi (?:6|7) ap|router|gateway|dream machine|unifi u[67])\b/i);
+  const network = has(networkDevice);
   if (
     network &&
     multiroom &&
@@ -1073,7 +1097,7 @@ export function installationLabor(
   )
     add(
       'cutover',
-      'Change over the existing wireless network',
+      setupTasks['cutover'],
       0.5,
       'retiring the router radio and checking reconnection on the existing network',
       /\b(?:cutover|changeover|router radio)\b/i,
@@ -1108,7 +1132,7 @@ export function installationLabor(
   )
     add(
       'roaming',
-      'Verify roaming under actual use',
+      setupTasks['roaming'],
       0.5,
       'a live room-to-room or closed-door connection test beyond basic access point checks',
       /\b(?:roaming|coverage walk|live (?:call|test)|walk test)\b/i,
@@ -1160,7 +1184,7 @@ export function installationLabor(
   if (network && (balanceChannels || coordinateRadios))
     add(
       'radio-tuning',
-      'Balance existing and new access points',
+      setupTasks['radio-tuning'],
       1,
       balanceChannels
         ? 'reviewing channels and power levels on retained equipment alongside the new equipment'
@@ -1257,7 +1281,7 @@ export function installationLabor(
 
   if (
     control &&
-    has(/\b(?:shade|blind)s?\b/i) &&
+    has(shadeDevice) &&
     agreed(
       /\b(?:shade controls?|scenes?|group buttons?|buttons?\b.{0,48}\bshades?)\b/,
       /\b(?:group buttons?|shade scenes?|custom shade controls?|(?:program|create|add)\b.{0,80}\bbutton\b.{0,35}\b(?:lowers?|raises?|opens?|closes?) (?:both|all) shades|(?:program|set up)\b.{0,75}\b(?:controls?|phones?)\b.{0,65}\b(?:lower|close) (?:both|all) shades\b.{0,55}\b(?:raise|open) (?:them together|both|all))\b/,
@@ -1266,7 +1290,7 @@ export function installationLabor(
   )
     add(
       'shade-scenes',
-      'Program grouped shade controls',
+      setupTasks['shade-scenes'],
       0.75,
       'custom group actions and cross-checks beyond bridge and motor setup',
       /\b(?:shade (?:controls?|programming|scenes?)|group buttons?)\b/i,
@@ -1622,5 +1646,17 @@ export function installationLabor(
   }
 
   services.push(...retainedRoutingLabor(plan, transcript, originalScope, excludedRooms));
+  for (const service of services) {
+    const extra = extraWork[service.key];
+    if (!extra) continue;
+    const device = service.key === 'controls' ? controlDevice : service.key === 'shade-scenes' ? shadeDevice : networkDevice;
+    const covered = hardware.some((line) =>
+      !line.clientSupplied && line.priceCents > 0 && line.laborHoursPerUnit > 0 &&
+      device.test(line.name + ' ' + line.sku),
+    );
+    if (!covered || (confirmed(scope, extra, extra) && confirmed(source, extra, extra))) continue;
+    service.target = 0;
+    service.basis = includedSetupBasis;
+  }
   return services;
 }

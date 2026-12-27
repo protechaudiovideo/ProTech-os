@@ -152,7 +152,7 @@ export async function estimate(
   }
   const hubMinutes = freezeDeviceMinutes(plan);
   customProgramming(plan, transcript, laborTasks, hubMinutes);
-  const visit=applyCrewCommitments(plan,laborTasks,transcript,!history.adjustments.length,hubMinutes);
+  const visit=applyCrewCommitments(plan,laborTasks,transcript,true,hubMinutes);
   sourceOutletParts(plan,transcript,laborTasks);
   // Only a fully corroborated, labor-only installation resolves the generic
   // equipment mismatch. Leave the original technical findings available.

@@ -4,7 +4,7 @@ import type { Hono } from 'hono';
 import { LIMITS, QUOTE_STATUS_LABELS, STAGE_LABELS, PROJECT_STATUS_LABELS } from '@shared/proposals/constants';
 import { calculateQuote } from '@shared/proposals/calc';
 import { readJson, requireOwner, type AppEnv } from '../http/hono';
-import { normalizeKey, searchCatalog } from '../services/catalog';
+import { catalogReadout, normalizeKey, searchCatalog } from '../services/catalog';
 import { acceptOffline, auditReceipt, getPublicationDetail, listPublications, publish, requestManagerReview } from '../services/publications';
 import { executeMutation, loadWorkspace } from '../services/workspace';
 import { getTenant, listChangeOrders, listClients, listOpportunities, listProjects, listQuotes, listTemplates, tenantCompany } from '../services/repo';
@@ -154,7 +154,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const p = requireOwner(c);
     const ctx = c.get('ctx');
     const t = await getTenant(ctx.db, p.tenantId);
-    const catalog = (await ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? ORDER BY manufacturer, name, id').all(p.tenantId) as ProductRow[]).map(mapProduct);
+    const catalog = (await ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? ORDER BY manufacturer, name, id').all(p.tenantId) as ProductRow[]).map(row => catalogReadout(mapProduct(row)));
     const data = {
       clients: await listClients(ctx.db, p.tenantId),
       opportunities: await listOpportunities(ctx.db, p.tenantId),

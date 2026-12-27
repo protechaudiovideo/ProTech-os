@@ -1,4 +1,5 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
+import { catalogLabor } from '@shared/proposals/crew-plan';
 import { calculateQuote, isLineIncluded } from '@shared/proposals/calc';
 import { productLinePrice, isUnifiLine, repriceRuleLines } from '@shared/proposals/pricing-rules';
 import { syncPlanRecommendation } from '@shared/proposals/service-plans';
@@ -219,6 +220,8 @@ function equipmentIdentity(l: QuoteLine) {
     l.priceCents,
     l.costCents,
     l.laborHours,
+    l.deviceLabor,
+    l.laborBasis,
     l.laborRateCents,
     l.laborCostCents,
     l.taxable,
@@ -243,6 +246,7 @@ async function singleCatalogLine(
   const matchesInCatalog = page.products.flatMap((p) => {
     const parsed = quoteLineSchema.safeParse({
       ...p,
+      ...catalogLabor(p, p.laborHours),
       id: newId('ln', 8),
       productId: p.id,
       quantity: c.quantity ?? 1,
@@ -260,7 +264,7 @@ async function singleCatalogLine(
     p.pricingStatus !== 'verified' ||
     !line.priceCents ||
     !p.costCents ||
-    !p.laborHours ||
+    !line.laborHours ||
     isPricePerQuote(p) ||
     isExcluded(p.manufacturer, p.sku) ||
     catalogIdentity(p.manufacturer, p.sku).retired ||

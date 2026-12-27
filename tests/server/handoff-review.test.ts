@@ -19,6 +19,13 @@ describe('accepted equipment labor estimates', () => {
     expect(equipmentLabor({ laborHours: 1.25, laborType: ' Programming ' })).toEqual({ programmingHoursPerUnit: 1.25 });
   });
 
+  it('carries programming and total cable time without multiplying them per box or per device', () => {
+    expect(equipmentLabor({ laborHours: 1, laborType: '', quantity: 2 }, { installMinutes: 60, programmingMinutes: 90 }))
+      .toEqual({ installHoursPerUnit: 0.5, programmingHoursPerUnit: 0.75 });
+    expect(equipmentLabor({ laborHours: 3, laborType: '', quantity: 6, laborBasis: 'total' }))
+      .toEqual({ installHoursPerUnit: 0.5 });
+  });
+
   it('leaves ambiguous labor and default zeros unset', () => {
     for (const laborType of ['Install + programming', 'Design', 'Project management']) {
       expect(equipmentLabor({ laborHours: 1, laborType })).toEqual({});

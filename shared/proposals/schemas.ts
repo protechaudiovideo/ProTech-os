@@ -173,6 +173,8 @@ export interface Product {
   costCents: number;
   priceCents: number;
   laborHours: number;
+  laborHoursPerUnit?: number;
+  deviceLabor?: {installMinutes: number; programmingMinutes: number; catalogVersion?: 2};
   taxable: boolean;
   manufacturer: string;
   model: string;
@@ -231,6 +233,8 @@ export const quoteLineSchema = z.object({
   deviceLabor: z.strictObject({
     installMinutes: z.number().min(0).max(6000).multipleOf(0.5),
     programmingMinutes: z.int().min(0).max(6000),
+    // Lines saved before per-device programming retain their old pricing.
+    catalogVersion: z.literal(2).optional(),
     /** User-set minutes already cover all connected endpoints. */
     fixed: z.boolean().optional(),
   }).optional(),
