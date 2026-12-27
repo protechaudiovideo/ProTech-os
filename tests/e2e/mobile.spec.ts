@@ -269,3 +269,39 @@ test('tablet and phone safe areas follow the device and installation mode, even 
     await expect(header).toHaveCSS('height', '56px');
   }
 });
+
+test('native iPhone uses one inset, with blur behind navigation only and a solid fallback', async ({page}) => {
+  await login(page, 'admin@e2e.test');
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 ProTechOS-iPhone/0.2' });
+  });
+  await page.goto('/more');
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-native-iphone', '');
+  await expect(root).not.toHaveAttribute('data-iphone-app', '');
+  await root.evaluate(el => el.style.setProperty('--safe-top', '59px'));
+  const header = page.locator('[data-shell-header]');
+  await expect(header).toHaveCSS('height', '115px');
+  await expect(header).toHaveCSS('backdrop-filter', 'none');
+  const material = () => header.evaluate(el => getComputedStyle(el, '::before').backdropFilter);
+  await expect.poll(material).toContain('blur(');
+  await page.getByTestId('button-sidebar-toggle').click();
+  const drawer = page.getByTestId('apps-panel');
+  await expect(drawer).toBeVisible();
+  const list = page.getByTestId('apps-panel-list');
+  const first = drawer.getByTestId('nav-home');
+  await expect.poll(async () => (await first.boundingBox())!.y).toBeGreaterThanOrEqual(115);
+  const footer = drawer.getByTestId('panel-sign-out');
+  const y = (await footer.boundingBox())!.y;
+  await list.evaluate(el => el.scrollTop = el.scrollHeight);
+  await expect(footer).toBeInViewport();
+  expect((await footer.boundingBox())!.y).toBe(y);
+  await drawer.getByRole('button', { name: 'Close menu' }).click();
+  for (const attr of ['data-solid-surfaces', 'data-native-solid']) {
+    await root.evaluate((el, name) => el.setAttribute(name, ''), attr);
+    await expect.poll(material).toBe('none');
+    await root.evaluate((el, name) => el.removeAttribute(name), attr);
+  }
+  await page.emulateMedia({ forcedColors: 'active' });
+  await expect.poll(material).toBe('none');
+});
