@@ -295,13 +295,14 @@ describe('SPN-030..034 business rules', () => {
     const saved = { ...DEFAULT_BUSINESS_RULES.laborRates, standardCents: 26000, withAlmanCents: 31000,
       changeOrderPerTechCents: 11500, changeOrderCrewCents: 15000, notes: 'Custom label' };
     await db.insert(businessRules).values({ key: 'laborRates', value: saved });
-    expect((await getBusinessRules(db)).laborRates).toEqual({ ...saved, changeOrderCrewCents: 12500 });
+    const { changeOrderCrewCents: _retired, ...editable } = saved;
+    expect((await getBusinessRules(db)).laborRates).toEqual({ ...editable, changeOrderTechnicianCents: 12500, changeOrderTechnicianCap: 2 });
   });
 
   it('defaults come from the decisions; admins edit with an audit entry; others cannot; field roles see scope sections only', async () => {
     const { ben, mike, jules, tech, admin } = await people();
     const rules = await getBusinessRules(db);
-    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderCrewCents: 12_500, changeOrderPerTechCents: 12_500 });
+    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderTechnicianCents: 12_500, changeOrderTechnicianCap: 2, changeOrderPerTechCents: 12_500 });
     expect(rules.paymentTerms.standard.milestones.map((m) => m.percent)).toEqual([50, 40, 10]);
     expect(rules.paymentTerms.wholeHome.milestones.map((m) => m.percent)).toEqual([30, 30, 30, 10]);
     expect(rules.shipTo.primary).toMatchObject({ name: 'NextFab', line1: '1800 N American St', city: 'Philadelphia' });

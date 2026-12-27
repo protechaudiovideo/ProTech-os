@@ -2,6 +2,7 @@
 // the daily report sections, the client message kinds, change-order math and who may do what. Shared by the
 // server (which enforces it) and the pages (which only show it).
 import { z } from 'zod';
+import { changeOrderHourlyCents } from './field-change';
 import { DRAFT_TYPES } from './job-messages';
 import { atLeast, type AccessLevel } from './modules';
 
@@ -171,7 +172,7 @@ export function isCatchAll(description: string): boolean {
 /** Normalised text for de-duplicating change-order lines and purchase requests. */
 export const normText = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
-export type ChangeLaborUnit = 'elapsed_crew_hour' | 'technician_hour';
+export type ChangeLaborUnit = 'elapsed_crew_hour' | 'technician_hour' | 'capped_technician_hour';
 export interface CoLineMoney { kind: string; quantity: number; unitPriceCents: number | null; technicians: number | null; hours: number | null; creditCents: number | null }
 
 /** One line's amount in cents (credits negative); null when it is not priced yet. */
@@ -181,7 +182,10 @@ export function lineAmountCents(l: CoLineMoney, laborRateCents: number, unit?: C
     case 'equipment': return l.unitPriceCents == null ? null : Math.round(l.unitPriceCents * l.quantity);
     case 'labor':
       if (unit === 'elapsed_crew_hour') return l.hours ? Math.round(laborRateCents * l.hours) : null;
-      return l.technicians && l.hours ? Math.round(laborRateCents * l.technicians * l.hours) : null;
+      if (!l.technicians || !l.hours) return null;
+      return Math.round(l.hours * (unit === 'capped_technician_hour'
+        ? changeOrderHourlyCents(l.technicians, laborRateCents)
+        : laborRateCents * l.technicians));
     case 'credit': return l.creditCents == null ? null : -Math.abs(l.creditCents);
     default: return 0;
   }

@@ -1,4 +1,4 @@
-import { CHANGE_ORDER_CREW_RATE_CENTS } from '../field-change';
+import { CHANGE_ORDER_TECH_CAP, CHANGE_ORDER_TECH_RATE_CENTS } from '../field-change';
 
 // Based on D-Tools proposal Q-224 v3, with the current change-order rate for new terms.
 export const PROTECH_INTRO = `Philosophy
@@ -130,7 +130,7 @@ The Company's total liability for any claims related to this Agreement shall not
 
 Change Orders
 
-Any changes to the Scope of Work (additions, deletions, modifications) after Proposal acceptance require a written Change Order. Change Order labor is billed at $${CHANGE_ORDER_CREW_RATE_CENTS / 100} per elapsed crew hour, regardless of the number of technicians on site.
+Any changes to the Scope of Work (additions, deletions, modifications) after Proposal acceptance require a written Change Order. Change Order labor is billed at $${CHANGE_ORDER_TECH_RATE_CENTS / 100} per technician per hour. We bill for a maximum of ${CHANGE_ORDER_TECH_CAP} technicians at a time, up to $${CHANGE_ORDER_TECH_RATE_CENTS * CHANGE_ORDER_TECH_CAP / 100} per hour total.
 
 Content
 

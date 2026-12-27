@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { changeOrderTechnicians } from '../field-change';
 import {
   CREW_KEYS,
   GROUP_BY,
@@ -252,7 +253,10 @@ export const quoteLineSchema = z.object({
   optionGroup: text(LIMITS.group).default(''),
   laborType: text(LIMITS.group).default(''),
   laborRateCents: centsSchema.nullable().default(null),
-  /** Added equipment keeps the change rate and exact device minutes without overriding contract labor. */
+  /** Actual headcount and combined hourly price. Older crew-priced equipment has only the rate. */
+  changeOrderTechnicians: changeOrderTechnicians.optional(),
+  /** Approved lifecycle projections keep their original staffing. */
+  changeOrderStaffingLocked: z.literal(true).optional(),
   changeOrderCrewRateCents: centsSchema.optional(),
   laborCostCents: centsSchema.nullable().default(null),
   imageUrl: imageUrlSchema.default(''),

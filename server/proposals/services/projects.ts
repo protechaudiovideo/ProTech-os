@@ -1,4 +1,4 @@
-import { CHANGE_ORDER_CREW_RATE_CENTS } from '@shared/field-change';
+import { changeOrderHourlyCents } from '@shared/field-change';
 import { allocatePayments, isLineIncluded } from '@shared/proposals/calc';
 import { DEFAULT_TASKS, LIMITS } from '@shared/proposals/constants';
 import type { ChangeOrder, Project, ProjectAcceptedRef, QuoteContentPatch } from '@shared/proposals/schemas';
@@ -210,7 +210,8 @@ export async function createChangeOrder(env: WriteEnv, projectId: string, title:
   return id;
 }
 
-export async function saveChangeOrder(env: WriteEnv, id: string, fields: { title?: string; reason?: string; patch?: QuoteContentPatch }): Promise<string> {
+export async function saveChangeOrder(env: WriteEnv, id: string, fields: { title?: string; reason?: string; patch?: QuoteContentPatch },
+  origin: 'editor' | 'approved_projection' = 'editor'): Promise<string> {
   const co = await requireChangeOrder(env, id);
   const source = await changeSource(env, co);
   if (source?.field || source?.document_id) throw conflict('Keep the signed scope intact. Prepare a new change on the job.', 'change_order_locked');
@@ -219,16 +220,32 @@ export async function saveChangeOrder(env: WriteEnv, id: string, fields: { title
   let proposed = co.proposed;
   let delta = co.deltaCents;
   if (fields.patch) {
-    // The replacement includes the entire contract. Price only additions and
-    // preserve existing lines, explicit overrides and converted approved rates.
-    const prior = new Set(co.proposed.lines.map(l => l.id));
+    // The editor submits the full replacement contract. Leave historical lines
+    // alone, but derive new labor prices server-side even on partial resaves.
+    const prior = new Map(co.proposed.lines.map(l => [l.id, l]));
+    const base = new Set(co.baseLines.map(l => l.id));
     const patch = { ...fields.patch };
-    if (patch.lines) patch.lines = patch.lines.map(line => {
-      if (prior.has(line.id)) return line;
-      if (line.kind === 'labor') return line.priceOverride ? line : { ...line, priceCents: CHANGE_ORDER_CREW_RATE_CENTS };
-      if ((line.kind ?? 'equipment') === 'equipment' && line.laborRateCents == null && line.laborHours)
-        return { ...line, changeOrderCrewRateCents: CHANGE_ORDER_CREW_RATE_CENTS };
-      return line;
+    if (origin === 'editor' && patch.lines) patch.lines = patch.lines.map(line => {
+      const old = prior.get(line.id);
+      const kind = line.kind ?? old?.kind ?? 'equipment';
+      const added = !old || old.kind !== kind || (line.productId !== undefined && old.productId !== line.productId)
+        || (!old.laborHours && !!line.laborHours);
+      if (!added && old?.changeOrderTechnicians == null) {
+        if (line.changeOrderTechnicians != null || (line.changeOrderCrewRateCents != null && line.changeOrderCrewRateCents !== old?.changeOrderCrewRateCents))
+          throw invalid('Add a separate change line for work with a different crew.');
+        return line;
+      }
+      if (kind !== 'labor' && !(line.laborHours ?? old?.laborHours)) return line;
+      const technicians = line.changeOrderTechnicians ?? old?.changeOrderTechnicians;
+      if (technicians == null) throw invalid('Enter the actual number of technicians for each new labor charge.');
+      const frozen = old?.changeOrderStaffingLocked || base.has(line.id);
+      if (frozen && technicians !== old?.changeOrderTechnicians)
+        throw invalid('Keep the approved staffing. Add a separate line for new work.');
+      const rate = old?.changeOrderTechnicians === technicians && old.changeOrderCrewRateCents != null
+        ? old.changeOrderCrewRateCents : changeOrderHourlyCents(technicians);
+      return { ...line, changeOrderTechnicians: technicians, changeOrderCrewRateCents: rate,
+        changeOrderStaffingLocked: old?.changeOrderStaffingLocked, laborRateCents: null,
+        ...(kind === 'labor' ? { priceCents: rate } : {}) };
     });
     const { content, totals } = validateContentOrThrow(mergeContentPatch(co.proposed, patch));
     proposed = content;

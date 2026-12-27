@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { and, asc, eq, gt, ilike, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Request } from 'express';
 import { changeOrderItems, changeOrders, clientDocuments, products, projects, timelineEvents } from '@shared/schema';
-import { FIELD_RATE_CENTS, fieldPrice, needsOwnerReview, type FieldChangeInput } from '@shared/field-change';
+import { CHANGE_ORDER_TECH_RATE_CENTS, fieldPrice, needsOwnerReview, type FieldChangeInput } from '@shared/field-change';
 import { isCatchAll } from '@shared/lifecycle';
 import type { Db } from '../db';
 import { audit } from '../core/audit';
@@ -35,14 +35,10 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
   const customerId = job.customerId;
   if (!customerId) throw conflict('Link a customer to this job first.');
   const free = input.kind === 'courtesy';
-  const { totalCents } = fieldPrice(input);
-  const { billableMinutes, totalCents: fullPrice } = fieldPrice({ ...input, kind: 'addition', discountCents: 0 });
 
   if (isCatchAll(input.description)) throw badRequest('Describe the specific work or equipment.');
   if (input.kind === 'correction' && !input.review.ourMistake) throw badRequest('A ProTech correction must be marked as our mistake.');
-  if (free && (input.discountCents || !input.reason || !fullPrice)) throw badRequest('Record the work, equipment or time and the reason for this proposed courtesy.');
   if (!!input.sourceItemId !== !!input.sourceDescription) throw badRequest('Reopen the original change item before converting it.');
-  if (fullPrice > 2_147_483_647) throw badRequest('Check the equipment quantities and crew time.');
   if (input.discountCents && !input.reason) throw badRequest('Explain the discount for the office.');
   if ((input.kind === 'extension') !== !!input.parentId) throw badRequest('Choose the signed change this additional work belongs to.');
   const ids = input.items.map(i => i.productId);
@@ -64,16 +60,21 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
       const stored = await totalsFor(tx, prior);
       return { coId: prior.id, seq: prior.seq, totalCents: stored.totalCents, status: prior.status, repeated: true };
     }
-    if (!free && (!input.schedule || totalCents <= 0 || totalCents > 2_147_483_647)) throw badRequest('Check the schedule and enter a positive total, or record a courtesy note.');
     const [note] = await tx.select().from(timelineEvents).where(and(eq(timelineEvents.module, 'lifecycle'), eq(timelineEvents.sourceRef, sourceRef)));
     if (note) {
       if (!free || note.actorUserId !== p.userId || note.body !== input.description) throw retryConflict();
-      return { coId: null, seq: null, totalCents, repeated: true };
+      return { coId: null, seq: null, totalCents: 0, repeated: true };
     }
+    if ((input.minutes || input.separateTrip) && input.technicians == null) throw badRequest('Enter the number of technicians for this visit.');
+    const { totalCents } = fieldPrice(input);
+    const { billableMinutes, totalCents: fullPrice } = fieldPrice({ ...input, kind: 'addition', discountCents: 0 });
+    if (free && (input.discountCents || !input.reason || !fullPrice)) throw badRequest('Record the work, equipment or time and the reason for this proposed courtesy.');
+    if (fullPrice > 2_147_483_647) throw badRequest('Check the equipment quantities and crew time.');
+    if (!free && (!input.schedule || totalCents <= 0 || totalCents > 2_147_483_647)) throw badRequest('Check the schedule and enter a positive total, or record a courtesy note.');
     let sourceReview: FieldChangeInput['review'] | null = null;
     if (input.revisionOf) {
       // A returned field quote is revised as a complete fixed price. Never move its
-      // labor into the office draft or apply the technician rate to that labor.
+      // labor into the office draft or reprice the source quote.
       const [old] = await tx.select().from(changeOrders).where(and(eq(changeOrders.jobId, job.id), eq(changeOrders.id, input.revisionOf)));
       const [next] = await tx.select({ id: changeOrders.id }).from(changeOrders).where(and(eq(changeOrders.jobId, job.id),
         sql`${changeOrders.field} ->> 'revisionOf' = ${input.revisionOf}`));
@@ -122,12 +123,12 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
     const [{ seq }] = await tx.select({ seq: sql<number>`coalesce(max(${changeOrders.seq}), 0)::int + 1` }).from(changeOrders).where(eq(changeOrders.jobId, job.id));
     const now = new Date();
     const [co] = await tx.insert(changeOrders).values({ jobId: job.id, seq, title: 'Change order ' + seq, status: review ? 'ready' : 'approved', reviewedSite, fieldCosts,
-      decidedById: review ? null : p.userId, decidedAt: review ? null : now, readyById: p.userId, readyAt: now, field: input, laborUnit: 'elapsed_crew_hour', laborRateCents: FIELD_RATE_CENTS }).returning();
+      decidedById: review ? null : p.userId, decidedAt: review ? null : now, readyById: p.userId, readyAt: now, field: input, laborUnit: 'capped_technician_hour', laborRateCents: CHANGE_ORDER_TECH_RATE_CENTS }).returning();
     const common = { changeOrderId: co.id, jobId: job.id, source: 'field', createdById: p.userId, createdByName: p.name };
     await tx.insert(changeOrderItems).values([
       { ...common, kind: 'note', description: input.description },
       ...equipment.map(item => ({ ...common, ...item })),
-      ...(billableMinutes ? [{ ...common, kind: 'labor', description: 'Installation', technicians: 1, hours: billableMinutes / 60 }] : []),
+      ...(billableMinutes ? [{ ...common, kind: 'labor', description: 'Installation', technicians: input.technicians, hours: billableMinutes / 60 }] : []),
       ...(input.discountCents ? [{ ...common, kind: 'credit', description: 'Agreed discount', creditCents: input.discountCents,
         promiseNote: 'Included in the fixed price', promisedBy: p.name }] : []),
     ]);

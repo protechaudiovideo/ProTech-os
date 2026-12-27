@@ -42,6 +42,10 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
   expect(discovery.body).toContainEqual(expect.objectContaining({
     name: 'proposals_workspace', input: expect.objectContaining({ properties: { opportunityId: expect.objectContaining({ type: 'string' }) } }),
   }));
+  expect(discovery.body.find((t: { name: string }) => t.name === 'proposals_pricing_check')).toMatchObject({
+    description: expect.stringContaining('$125 per technician per hour'),
+    input: { properties: { technicians: { type: 'integer', minimum: 1, maximum: 20 } } },
+  });
   await call('workspace', { opportunityId }, denied).expect(403);
   await call('workspace', { opportunityId }, other).expect(403);
   await call('workspace', { opportunity: opportunityId }).expect(400);
@@ -62,7 +66,14 @@ it('reads fixed copies, acceptance and handoff without changing the proposal or 
   await call('history', { quoteId, accept: true }).expect(400);
   await call('history', { quoteId: 'missing' }).expect(404);
   expect(await read('pricing_check', { quoteId })).toMatchObject({ checked: true, quoteStatus: 'open',
-    newChangeOrder: { rateCents: 12_500, laborUnit: 'elapsed_crew_hour' } });
+    newChangeOrder: { rateCents: 12_500, laborUnit: 'capped_technician_hour', technicianCap: 2, technicians: null, hourlyCents: null } });
+  for (const technicians of [1, 2, 3, 20]) {
+    expect((await read('pricing_check', { quoteId, technicians })).newChangeOrder).toMatchObject({
+      technicians, billedTechnicians: Math.min(technicians, 2), hourlyCents: technicians === 1 ? 12_500 : 25_000,
+    });
+  }
+  for (const technicians of [0, 1.5, 21]) await call('pricing_check', { quoteId, technicians }).expect(400);
+  await call('pricing_check', { quoteId, technicians: 3 }, denied).expect(403);
   expect((await read('history', { quoteId })).publications).toEqual([]);
   const expectedFingerprint = (await session.get('/api/proposals/proposals?quoteId=' + quoteId).expect(200)).body.current.fingerprint;
   const publicationId = (await session.post('/api/proposals/proposals')

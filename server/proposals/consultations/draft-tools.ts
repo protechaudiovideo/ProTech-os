@@ -105,8 +105,9 @@ export class DraftState {
       laborRates: {
         [CREW_LABELS.standard]: usd(r.laborRates.standardCents),
         [CREW_LABELS.with_alman]: usd(r.laborRates.withAlmanCents),
-        changeOrderPerCrewHour: usd(r.laborRates.changeOrderCrewCents),
-        note: 'ProTech OS sets the crew and rate when saving. Give hours only. For new change orders count elapsed crew time once, regardless of headcount.',
+        changeOrderPerTechnicianHour: usd(r.laborRates.changeOrderTechnicianCents),
+        changeOrderTechnicianCap: r.laborRates.changeOrderTechnicianCap,
+        note: 'ProTech OS sets installation rates. For new change orders record elapsed hours and actual technician count separately. Bill at most two technicians. Ask if the count is unknown.',
       },
       addedAutomatically: [
         `${pp.pmLabel}: ${pp.pmPercent}% of equipment + labor`,
@@ -248,7 +249,7 @@ export const DRAFT_TOOLS: Anthropic.Beta.Messages.BetaTool[] = [
   },
   {
     name: 'get_pricing_rules',
-    description: 'ProTech’s pricing rules: labor rates by crew, what ProTech OS adds automatically when the draft is saved (project management, mobilization, UniFi markup, service plans, payment terms, validity). Read-only.',
+    description: 'ProTech’s pricing rules include installation rates by crew, the separate per-technician change order rate and cap, and what ProTech OS adds automatically when the draft is saved (project management, mobilization, UniFi markup, service plans, payment terms, validity). Read-only.',
     input_schema: obj({}),
   },
   {

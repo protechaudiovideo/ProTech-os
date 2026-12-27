@@ -172,8 +172,8 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const { quoteId } = (await ben.post('/api/proposals/os/proposals').send({ customerId, name: 'Focused estimate' }).expect(201)).body;
     const original = (await ws(ben)).quotes.find((q: { id: string }) => q.id === quoteId);
     expect(original).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS, summary: '', terms: '' });
-    expect(original.serviceTerms).toContain('$125 per elapsed crew hour');
-    expect(original.serviceTerms).not.toContain('$125/hr per technician');
+    expect(original.serviceTerms).toContain('$125 per technician per hour');
+    expect(original.serviceTerms).toContain('maximum of 2 technicians at a time, up to $250 per hour total');
 
     const network = '• Network · 8/16 ports (6 PoE, 1 LAN, 0 extra drops, 1 uplink). Known PoE 91.68 W, 110.02/130 W with 20% allowance.';
     const rack = '• Rack · 7/10U occupied including 3U of vents. 3U empty (30%).';
@@ -395,19 +395,30 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
       .send({ command, revision: (await ws(ben)).revision }).expect(200)).body.selectedId;
     const changeOrderId = await command({ type: 'changeOrder.create', projectId, title: 'Add audio', reason: 'Client request' });
     const lines = [...base.lines,
-      line({ id: 'added', name: 'Additional labor', kind: 'labor', quantity: 1.5, priceCents: base.laborRateCents }),
-      line({ id: 'speaker', name: 'Speaker', laborHours: 0.25, deviceLabor: { installMinutes: 10, programmingMinutes: 5, catalogVersion: 2 } }),
-      line({ id: 'override', name: 'Special labor', kind: 'labor', priceCents: 11_000, priceOverride: true }),
+      line({ id: 'added', name: 'Additional labor', kind: 'labor', quantity: 1.5, priceCents: base.laborRateCents, changeOrderTechnicians: 1 }),
+      line({ id: 'speaker', name: 'Speaker', laborHours: 0.25, changeOrderTechnicians: 3, laborRateCents: 99_999,
+        deviceLabor: { installMinutes: 10, programmingMinutes: 5, catalogVersion: 2 } }),
+      line({ id: 'override', name: 'Special labor', kind: 'labor', priceCents: 11_000, priceOverride: true, changeOrderTechnicians: 2 }),
     ];
+    const missing = [...base.lines, line({ id: 'no_count', name: 'Unknown crew', kind: 'labor', priceOverride: true })];
+    await ben.post('/api/proposals/workspace').send({ command: { type: 'changeOrder.save', changeOrderId,
+      patch: { lines: missing } }, revision: (await ws(ben)).revision }).expect(422);
     await command({ type: 'changeOrder.save', changeOrderId, patch: { lines } });
     const proposed: QuoteContent = (await ws(ben)).changeOrders[0].proposed;
     expect(proposed.laborRateCents).toBe(base.laborRateCents);
     expect(proposed.lines.slice(0, base.lines.length)).toEqual(base.lines);
     const totals = calculateQuote(proposed);
     expect(totals.lines.added?.laborCents).toBe(18_750);
-    expect(totals.lines.speaker).toMatchObject({ installMinutes: 10, programmingMinutes: 5, laborCents: 3_125 });
-    expect(totals.lines.override?.laborCents).toBe(11_000);
-    expect(totals.laborCents - calculateQuote(base).laborCents).toBe(32_875);
+    expect(totals.lines.speaker).toMatchObject({ installMinutes: 10, programmingMinutes: 5, laborCents: 6_250 });
+    expect(totals.lines.override?.laborCents).toBe(25_000);
+    expect(totals.laborCents - calculateQuote(base).laborCents).toBe(50_000);
+    expect(proposed.lines.find(l => l.id === 'speaker')).toMatchObject({ changeOrderTechnicians: 3, changeOrderCrewRateCents: 25_000 });
+    const revised = proposed.lines.map(l => l.id === 'added'
+      ? { ...l, changeOrderTechnicians: 20, changeOrderCrewRateCents: 99_999, priceCents: 99_999 } : l);
+    await command({ type: 'changeOrder.save', changeOrderId, patch: { lines: revised } });
+    const updated: QuoteContent = (await ws(ben)).changeOrders[0].proposed;
+    expect(updated.lines.find(l => l.id === 'added')).toMatchObject({ changeOrderTechnicians: 20, changeOrderCrewRateCents: 25_000, priceCents: 25_000 });
+    expect(calculateQuote(updated).lines.added?.laborCents).toBe(37_500);
   });
 
   it('FLD-123 a lifecycle change order becomes a change-order proposal on the same job', async () => {
@@ -416,7 +427,7 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const [j] = (await db.execute(sql`insert into core.projects (customer_id, name, dtools_id) values (${customerId}, 'Smith house', 'dt-1') returning id`)).rows as Array<{ id: string }>;
     const add = (body: object) => ben.post(`/api/lifecycle/jobs/${j!.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, ...body });
     expect((await add({ kind: 'equipment', description: 'Sonos Arc', quantity: 1, unitPriceCents: 89_900 })).status).toBeLessThan(300);
-    expect((await add({ kind: 'labor', description: 'Mount soundbar', technicians: 2, hours: 1.5 })).status).toBeLessThan(300);
+    expect((await add({ kind: 'labor', description: 'Mount soundbar', technicians: 3, hours: 1.5 })).status).toBeLessThan(300);
     const cos = (await ben.get(`/api/lifecycle/jobs/${j!.id}/change-orders`)).body;
     const coId = (cos.changeOrders ?? cos)[0].id as string;
     await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({}).expect(409);
@@ -427,10 +438,13 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     expect(made.body).toMatchObject({ kind: 'quote', created: true });
     await ben.post(`/api/client-portal/change-orders/${coId}/link`).send({}).expect(409);
     const q = (await ws(ben)).quotes.find((x: { id: string }) => x.id === made.body.refId);
-    expect(q).toMatchObject({ crew: '', laborRateCents: 12_500, laborRateName: 'Change-order labor (per crew hour)' });
-    expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 1.5, 12_500]]);
-    expect(q.lines[1].description).toBe('1.5 crew hr at $125.00 per crew hour');
-    expect(calculateQuote(q).standaloneLaborCents).toBe(18_750);
+    expect(q).toMatchObject({ crew: '', laborRateCents: 12_500, laborRateName: 'Change-order labor (per technician, maximum two)' });
+    expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 1.5, 25_000]]);
+    expect(q.lines[1]).toMatchObject({ changeOrderTechnicians: 3, changeOrderCrewRateCents: 25_000, changeOrderStaffingLocked: true,
+      description: '1.5 hr, 3 on site, 2 billed at $125.00/hr each' });
+    expect(calculateQuote(q).standaloneLaborCents).toBe(37_500);
+    await ben.post('/api/proposals/workspace').send({ command: { type: 'quote.save', quoteId: q.id,
+      patch: { lines: [q.lines[0], { ...q.lines[1], priceCents: 75_000 }] } }, revision: (await ws(ben)).revision }).expect(422);
     expect((await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({})).body).toMatchObject({ created: false, refId: made.body.refId });
     expect((await ben.get(`/api/jobs/${j!.id}/summary`)).body.source).toBe('dtools');
     expect((await ben.get(`/api/proposals/os/jobs/${j!.id}/change-order-proposals`)).body.links).toHaveLength(1);

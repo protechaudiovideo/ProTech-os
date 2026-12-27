@@ -24,7 +24,8 @@ interface RulesResponse { rules: Partial<BusinessRules>; meta: { defaults: Busin
 
 const LABELS: Record<string, string> = {
   standardCents: 'Standard rate (per hour)', standardLabel: 'Standard rate applies to', withAlmanCents: 'Rate with Alman (per hour)', withAlmanLabel: 'Alman rate applies to',
-  changeOrderCrewCents: 'Change orders (per crew hour)', changeOrderPerTechCents: 'Service fallback (per tech hour)',
+  changeOrderTechnicianCents: 'Change orders',
+  changeOrderPerTechCents: 'Service fallback (per tech hour)',
   newConstruction: 'New construction', wholeHome: 'Legacy whole-home schedule (saved proposals)', neverFullUpfront: 'Never 100% upfront',
   primary: 'Delivery address', line1: 'Street', line2: 'Street (line 2)', postalCode: 'ZIP', siteOptionLabel: 'Client-site option name', siteOptionEnabled: 'Offer the client-site option',
   rules: 'Naming guidance', businessExpensesLabel: 'Name for orders not for a job', routes: 'Routes', items: 'Items', steps: 'Vendors, in order',
@@ -108,6 +109,14 @@ export function BusinessRulesPage() {
   );
 }
 
+// Keep the two fixed settings together without changing the values sent on save.
+function displayEntries(value: Record<string, Json>) {
+  const { changeOrderTechnicianCents: rate, changeOrderTechnicianCap: cap } = value;
+  if (typeof rate !== 'number' || typeof cap !== 'number') return Object.entries(value);
+  const { changeOrderTechnicianCap: _, ...other } = value;
+  return Object.entries({ ...other, changeOrderTechnicianCents: `${dollars(rate)}/hr per tech · max ${cap}` });
+}
+
 function RuleView({ value, depth = 0 }: { value: Json; depth?: number }) {
   if (value === null || typeof value !== 'object') return <span>{String(value)}</span>;
   if (Array.isArray(value)) {
@@ -116,7 +125,7 @@ function RuleView({ value, depth = 0 }: { value: Json; depth?: number }) {
   }
   return (
     <dl className={depth === 0 ? 'grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2' : 'grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2'}>
-      {Object.entries(value).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => (
+      {displayEntries(value).filter(([, v]) => v !== '' && v !== null).map(([k, v]) => (
         <div key={k} className={typeof v === 'object' || (typeof v === 'string' && v.length > 48) ? 'sm:col-span-2 [overflow-wrap:anywhere]' : 'min-w-0 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 max-sm:[&>dd]:max-w-[60%] max-sm:[&>dd]:text-right max-sm:[overflow-wrap:anywhere]'}>
           <dt className="text-xs text-muted-foreground">{label(k)}</dt>
           <dd className="mt-0.5 break-words" data-testid={`rule-value-${k}`}>
@@ -176,15 +185,15 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
       </label>
     );
   }
+  if (name === 'changeOrderTechnicianCents' && typeof value === 'string') {
+    return (
+      <label className={fieldLabelClass}>
+        <span className="text-xs text-muted-foreground">{label(name)} · Fixed</span>
+        <Input id={id} variant="readout" value={value} />
+      </label>
+    );
+  }
   if (typeof value === 'number') {
-    if (name === 'changeOrderCrewCents') {
-      return (
-        <label className={fieldLabelClass}>
-          <span className="text-xs text-muted-foreground">{label(name)} · Fixed</span>
-          <Input id={id} variant="readout" value={dollars(value)} />
-        </label>
-      );
-    }
     const cents = name.endsWith('Cents');
     return (
       <label className={fieldLabelClass}>
@@ -237,7 +246,7 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
     );
   }
   if (value && typeof value === 'object') {
-    const entries = Object.entries(value);
+    const entries = displayEntries(value);
     return (
       <div className={!root && name.startsWith('milestones-') ? 'grid grid-cols-[minmax(0,1fr)_5rem] gap-2' : 'grid gap-3 sm:grid-cols-2'}>
         {entries.map(([k, v]) => (

@@ -1,10 +1,11 @@
 // ProTech OS actions on proposals (plan 5.9): the CRM customer as the client, the pricing rules, a draft job
 // for "Design racks", and change-order proposals from the job's lifecycle change orders.
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { billedTechnicians, changeOrderHourlyCents, changeOrderTechnicians } from '@shared/field-change';
 import { calculateQuote } from '@shared/proposals/calc';
 import { todayIn, compareDateOnly } from '@shared/proposals/dates';
 import { termsForConstruction, applyPricingRules, checkPricingRules, CREW_LABELS, minimumExpiry, NEW_PROPOSAL_CREW, type RuleIssue } from '@shared/proposals/pricing-rules';
-import { clientInputSchema, type QuoteContentPatch, type QuoteLine, type Adjustment } from '@shared/proposals/schemas';
+import { clientInputSchema, quoteContentPatchSchema, type QuoteContentPatch, type QuoteLine, type Adjustment } from '@shared/proposals/schemas';
 import { LIMITS, type CrewKey, type PaymentTermsKey } from '@shared/proposals/constants';
 import { changeOrderItems, changeOrders, contacts, customers, products, properties, type ClientDocument } from '@shared/schema';
 import type { Principal as CorePrincipal } from '../../access/permissions';
@@ -17,6 +18,8 @@ import type { AppContext, Principal } from '../context';
 import { linkClientsToCustomers } from '../customers';
 import { newId } from '../ids';
 import { contentOf, getOpportunity, getProduct, getQuote, getTenant } from '../services/repo';
+import { runMutation } from '../services/env';
+import { saveChangeOrder } from '../services/projects';
 import { executeMutation } from '../services/workspace';
 import { IMPORTED_READ_ONLY } from '../services/quotes';
 import { fieldlinePrincipal, os } from './context';
@@ -106,8 +109,9 @@ export async function rulesFor(db: Db, quoteId?: string, source?: { ctx: AppCont
     crews: (['standard', 'with_alman'] as const).map((k) => ({ key: k, label: CREW_LABELS[k], rateCents: k === 'standard' ? rules.laborRates.standardCents : rules.laborRates.withAlmanCents })),
     paymentTerms: (['standard', 'newConstruction'] as const).map((k) => ({ key: k, name: rules.paymentTerms[k].name, milestones: rules.paymentTerms[k].milestones })),
     proposalPricing: rules.proposalPricing,
-    changeOrderRateCents: rules.laborRates.changeOrderCrewCents,
-    changeOrderLaborUnit: 'elapsed_crew_hour' as const,
+    changeOrderRateCents: rules.laborRates.changeOrderTechnicianCents,
+    changeOrderTechnicianCap: rules.laborRates.changeOrderTechnicianCap,
+    changeOrderLaborUnit: 'capped_technician_hour' as const,
     /** The sections the editor's live check needs (Proposals users see money sections anyway). */
     rules: { laborRates: rules.laborRates, paymentTerms: rules.paymentTerms, proposalPricing: rules.proposalPricing },
   };
@@ -212,6 +216,7 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
   if (!priced.length) throw badRequest('This change order has no lines yet.');
   const rate = co.laborRateCents ?? (await changeOrderRateCents(db));
   const crew = co.laborUnit === 'elapsed_crew_hour';
+  const capped = co.laborUnit === 'capped_technician_hour';
   const [job] = (await db.execute(sql`select id, name, customer_id from core.projects where id = ${co.jobId}`)).rows as Row[];
   if (!job) throw notFound('Job not found.');
   const title = `${String(job.name)}: change order ${co.seq}`.slice(0, 120);
@@ -256,14 +261,19 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
     }
     if (i.kind === 'equipment') lines.push({ ...base, kind: 'equipment', name: i.description.slice(0, 120), quantity: Number(i.quantity) || 1, priceCents: i.unitPriceCents ?? 0, taxable: true });
     else if (i.kind === 'labor') {
+      if (capped && !changeOrderTechnicians.safeParse(i.technicians).success)
+        throw conflict('Confirm the actual number of technicians before converting this change order.');
       const techs = i.technicians ?? 1;
-      const hours = Math.round((crew ? 1 : techs) * Number(i.hours ?? 0) * 100) / 100;
+      const hours = Math.round((crew || capped ? 1 : techs) * Number(i.hours ?? 0) * 100) / 100;
+      const priceCents = capped ? changeOrderHourlyCents(techs, rate) : rate;
       const hourly = `$${(rate / 100).toFixed(2)}`;
-      const description = crew
-        ? `${hours} crew hr at ${hourly} per crew hour`
+      const description = capped
+        ? `${hours} hr, ${techs} on site, ${billedTechnicians(techs)} billed at ${hourly}/hr each`
+        : crew ? `${hours} crew hr at ${hourly} per crew hour`
         : `${techs} technician${techs === 1 ? '' : 's'} × ${Number(i.hours ?? 0)} hr at ${hourly}/hr per technician`;
       lines.push({ ...base, kind: 'labor', laborType: 'Change order', name: `Labor: ${i.description}`.slice(0, 120),
-        quantity: hours || 1, priceCents: rate, priceOverride: true, description });
+        ...(capped ? { changeOrderTechnicians: techs, changeOrderCrewRateCents: priceCents, changeOrderStaffingLocked: true as const } : {}),
+        quantity: hours, priceCents, priceOverride: true, description });
     } else if (i.kind === 'credit' && i.creditCents) adjustments.push({ id: newId('adj', 8), label: `Credit: ${i.description}`.slice(0, 120), amountCents: -i.creditCents, taxable: false });
     else lines.push({ ...base, kind: 'allowance', name: i.description.slice(0, 120), quantity: Number(i.quantity) || 1, priceCents: i.unitPriceCents ?? 0 });
   }
@@ -276,7 +286,11 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
     refId = (await run(ctx, principal, { type: 'changeOrder.create', projectId: String(project.id), title, reason: `From the job's change order ${co.seq} in ProTech OS.` }))!;
     const fresh = await ctx.db.prepare('SELECT proposed FROM change_orders WHERE tenant_id = ? AND id = ?').get(tenantId, refId) as Row;
     const proposed = JSON.parse(String(fresh.proposed)) as { lines: QuoteLine[]; adjustments: Adjustment[] };
-    await run(ctx, principal, { type: 'changeOrder.save', changeOrderId: refId, patch: { lines: [...proposed.lines, ...lines], adjustments: [...proposed.adjustments, ...adjustments] } });
+    // These lines have already been priced and approved. Keep this exception
+    // internal so a submitted draft cannot opt into converted legacy rates.
+    const patch = quoteContentPatchSchema.parse({ lines: [...proposed.lines, ...lines], adjustments: [...proposed.adjustments, ...adjustments] });
+    await runMutation(ctx, principal, { revision: await revision(ctx, tenantId), operation: 'workspace:changeOrder.save', args: { refId, patch } },
+      env => saveChangeOrder(env, refId, { patch }, 'approved_projection'));
   } else {
     if (co.field) throw conflict('This change order is recorded directly on the job.', 'field_job_only');
     if (!job.customer_id) throw conflict('This job has no customer yet; link it to a customer first.', 'no_customer');
@@ -289,7 +303,8 @@ export async function changeOrderProposal(db: Db, p: CorePrincipal, lifecycleCha
     await run(ctx, principal, {
       type: 'quote.save', quoteId: refId,
       patch: {
-        lines, adjustments, crew: '', laborRateCents: rate, laborRateName: crew ? 'Change-order labor (per crew hour)' : 'Change-order labor (per technician)',
+        lines, adjustments, crew: '', laborRateCents: rate, laborRateName: capped ? 'Change-order labor (per technician, maximum two)'
+          : crew ? 'Change-order labor (per crew hour)' : 'Change-order labor (per technician)',
         summary: `Change order ${co.seq} for ${String(job.name)}.`,
         paymentSchedule: [{ id: 'change_order', label: 'Change order', basisPoints: 10_000, due: 'On approval' }],
         expiresOn: minimumExpiry(rules, todayIn(ctx.config.timeZone, ctx.clock.now())),

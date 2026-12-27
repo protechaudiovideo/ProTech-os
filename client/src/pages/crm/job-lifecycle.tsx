@@ -28,13 +28,13 @@ import { ApiError, del, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CO_KIND_LABELS, CO_STATUS_LABELS, type ChangeLaborUnit } from '@shared/lifecycle';
 import { ChangeOrderClientRow } from './change-order-client';
-import { FieldChangeDialog, fieldKinds } from './field-change-dialog';
+import { FieldChangeDialog, fieldKinds, technicianCount } from './field-change-dialog';
 import { FieldVisits } from './field-visits';
 import { MaterialsReview } from './materials-review';
 import type { MaterialsLinkReview } from '@shared/job-links';
 import { TemporaryAccess } from './job-access';
 import { ReviewFields, ReviewSummary, emptyReview, reviewComplete, type ReviewDraft } from './change-review';
-import { CHANGE_ORDER_CREW_RATE_CENTS, type ChangeReview, type FieldChangeInput } from '@shared/field-change';
+import { CHANGE_ORDER_TECH_CAP, CHANGE_ORDER_TECH_RATE_CENTS, type ChangeReview, type FieldChangeInput } from '@shared/field-change';
 
 // ---------- Types (server answers) ----------
 
@@ -503,7 +503,7 @@ function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposal
             </div>}
             <p className="whitespace-pre-wrap">{co.field.description}</p>
             {co.privateEquipmentCostCents !== undefined && <p className="text-[13px]">Private equipment cost · {co.privateEquipmentCostCents == null ? 'Incomplete' : usd(co.privateEquipmentCostCents)}</p>}
-            {courtesy && <p className="text-[13px]">{co.field.minutes} crew minutes · {co.status === 'courtesy' ? 'No invoice' : 'Proposed no charge'}</p>}
+            {courtesy && <p className="text-small">{co.field.technicians ? `${co.field.technicians} × ${co.field.minutes} min` : `${co.field.minutes} crew minutes`} · {co.status === 'courtesy' ? 'No invoice' : 'Proposed no charge'}</p>}
             <p className="text-muted-foreground">{co.field.schedule}</p>
             {p.canFieldChange && co.field.reason && <p className="text-muted-foreground">Private note · {co.field.reason}</p>}
           </div>
@@ -563,9 +563,11 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, laborUnit, o
   const [pending,setPending] = useState(false);
   const priceable = p.money && editable && (l.kind === 'scope' || l.kind === 'equipment');
   const detail = l.kind === 'labor'
-    ? laborUnit === 'elapsed_crew_hour' || fixedPrice
+    ? laborUnit === 'elapsed_crew_hour'
       ? `${l.hours ?? '?'} crew hr${rate != null ? ` at ${usd(rate)}/hr` : ''}${!fixedPrice && l.technicians ? ` · ${l.technicians} tech${l.technicians === 1 ? '' : 's'}` : ''}`
-      : `${l.technicians ?? '?'} tech × ${l.hours ?? '?'} h${rate ? ` at ${usd(rate)}/h per tech` : ''}`
+      : laborUnit === 'capped_technician_hour' && l.technicians && l.technicians > CHANGE_ORDER_TECH_CAP && p.money
+        ? `${l.technicians} techs · ${CHANGE_ORDER_TECH_CAP} billed × ${l.hours ?? '?'} hr${rate != null ? ` at ${usd(rate)}/hr each` : ''}`
+        : `${l.technicians ?? '?'} tech${l.technicians === 1 ? '' : 's'} × ${l.hours ?? '?'} hr${rate != null ? ` at ${usd(rate)}/hr each` : ''}`
     : l.kind === 'credit' && l.promise ? `Promised by ${l.promise.by}${l.promise.on ? ` on ${shortDate(l.promise.on)}` : ''}: ${l.promise.note}`
       : l.quantity !== 1 ? `Qty ${l.quantity}` : null;
   return (
@@ -656,9 +658,12 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
     queryKey: [`/api/lifecycle/jobs/${jobId}/change-orders`], enabled: kind === 'labor',
   });
   const draft = orders.data?.changeOrders.find(co => co.status === 'draft' && !co.fixedPrice);
-  const crew = draft?.laborUnit !== 'technician_hour';
-  const rate = draft?.laborRateCents ?? CHANGE_ORDER_CREW_RATE_CENTS;
-  const [techs, setTechs] = useState('1');
+  const unit = draft?.laborUnit ?? 'capped_technician_hour';
+  const crew = unit === 'elapsed_crew_hour';
+  const rate = draft?.laborRateCents ?? CHANGE_ORDER_TECH_RATE_CENTS;
+  const [techs, setTechs] = useState('');
+  const technicians = technicianCount(techs);
+  const missingCount = !technicians && (!crew || !!techs);
   const [hours, setHours] = useState('');
   const [credit, setCredit] = useState('');
   const [promiseNote, setPromiseNote] = useState('');
@@ -673,7 +678,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
       const photoFileId = photo ? await uploadPhoto(photo) : undefined;
       const body: Record<string, unknown> = { kind, description, ...(reviewComplete(review) && { review }), note: note || undefined, photoFileId };
       if (kind === 'equipment' || kind === 'scope') { body.quantity = Number(qty) || 1; if (money && price) body.unitPriceCents = Math.round(Number(price) * 100); }
-      if (kind === 'labor') { body.technicians = Number(techs) || 1; body.hours = Number(hours) || undefined; }
+      if (kind === 'labor') { body.technicians = technicians; body.hours = Number(hours) || undefined; }
       if (kind === 'credit') { body.creditCents = Math.round(Number(credit) * 100); body.promiseNote = promiseNote; body.promisedBy = promisedBy; }
       const res = await post<{ seq: number; deduped: boolean }>(`/api/lifecycle/jobs/${jobId}/change-orders/items`, body);
       toast({ title: res.deduped ? 'Already on the change order' : `Added to change order ${res.seq}` });
@@ -691,7 +696,9 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
               : orders.isError ? 'Reopen this form to check the labor rate.'
               : !orders.data ? 'Checking draft…'
               : crew ? (money ? `${usd(rate)}/hr for the whole crew.` : 'Enter elapsed time once for the crew.')
-              : `This draft uses hours per technician${money ? ` at ${usd(rate)}/hr` : ''}.`}
+              : !money ? 'Count everyone who worked. Enter hours per tech.'
+              : unit === 'capped_technician_hour' ? `${usd(rate)}/hr per tech. Up to ${CHANGE_ORDER_TECH_CAP} billed.`
+              : `This draft uses ${usd(rate)}/hr per technician.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -710,7 +717,11 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
           )}
           {kind === 'labor' && (
             <div className="grid grid-cols-2 gap-3">
-              <FieldStack><Label htmlFor="co-techs">Technicians</Label><Input id="co-techs" inputMode="numeric" value={techs} onChange={(e) => setTechs(e.target.value)} data-testid="input-co-techs" /></FieldStack>
+              <FieldStack>
+                <Label htmlFor="co-techs">Technicians</Label>
+                <Input id="co-techs" inputMode="numeric" required={!crew} placeholder={crew ? 'Optional' : '1–20'} value={techs} onChange={(e) => setTechs(e.target.value)} data-testid="input-co-techs" />
+                {techs && missingCount && <p className="text-small text-destructive">Enter 1 to 20.</p>}
+              </FieldStack>
               <FieldStack><Label htmlFor="co-hours">{crew ? 'Crew hours' : 'Hours each'}</Label><Input id="co-hours" inputMode="decimal" value={hours} onChange={(e) => setHours(e.target.value)} data-testid="input-co-hours" /></FieldStack>
             </div>
           )}
@@ -735,7 +746,7 @@ export function AddChangeDialog({ jobId, money, onClose }: { jobId: string; mone
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={busy || !description.trim() || (kind === 'labor' && (!orders.data || orders.isError))} data-testid="button-save-change">{busy ? 'Saving…' : 'Add'}</Button>
+          <Button onClick={save} disabled={busy || !description.trim() || (kind === 'labor' && (!orders.data || orders.isError || missingCount))} data-testid="button-save-change">{busy ? 'Saving…' : 'Add'}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

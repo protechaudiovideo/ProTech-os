@@ -69,7 +69,7 @@ it('returns task-specific navigation to administrators only, using current setti
   const change = (await rest(allowed, { task: 'change_order' }).expect(200)).body.result;
   expect(change).toMatchObject({ authorizesAction: false, liveNotionChecked: false,
     softwareSettings: [{ section: 'laborRates', tool: 'business_rules_get' }] });
-  expect(change.verify).toMatch(/field or office.*changeOrderCrewCents.*elapsed crew hour.*labor unit.*owner.*sourceItemId.*revisedById.*client signature/);
+  expect(change.verify).toMatch(/field or office.*changeOrderTechnicianCents.*changeOrderTechnicianCap.*labor unit.*owner.*sourceItemId.*revisedById.*client signature/);
   const ids = change.sources.flatMap((s: {references: Array<{read:string}>}) => s.references.map(ref => ref.read));
   expect(ids).toEqual(expect.arrayContaining(['S55','S65','S122','S135','S147']));
   const oldIndex = await taskSources(db, { task: 'change_order', indexEditedAt: '2022-01-01T12:00:00.000Z' });

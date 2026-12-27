@@ -260,7 +260,7 @@ it('keeps a signed field change visible and blocks only the affected room until 
   const original = await f.take();
   const { coId, totalCents } = (await f.pm.post(f.job + '/field-change').send({
     requestId: randomUUID(), review: { requestedBy: 'Client', ourMistake:false, exception:'standard' },
-    kind: 'addition', description: 'Patio volume control calibration', items: [], minutes:60, separateTrip:false,
+    kind: 'addition', description: 'Patio volume control calibration', items: [], technicians:1, minutes:60, separateTrip:false,
     schedule:'During this visit', discountCents:0, reason:'',
   }).expect(201)).body;
   expect((await f.read()).version).toBe(original.version);

@@ -79,8 +79,13 @@ test('an admin edits a business rule and puts it back to the default', async ({ 
   await expect(page.getByTestId('text-page-title')).toHaveText('Business rules');
   const labor = page.getByTestId('card-rule-laborRates');
   await expect(labor.getByTestId('rule-value-withAlmanCents')).toHaveText('$295');
-  await expect(labor.getByTestId('rule-value-changeOrderCrewCents')).toHaveText('$125');
+  await expect(labor.getByTestId('rule-value-changeOrderTechnicianCents')).toHaveText('$125/hr per tech · max 2');
   await expect(labor.getByTestId('rule-value-changeOrderPerTechCents')).toHaveText('$125');
+  await labor.getByTestId('button-edit-rule-laborRates').click();
+  const fixedRate = labor.locator('#rule-changeOrderTechnicianCents');
+  await expect(fixedRate).toHaveValue('$125/hr per tech · max 2');
+  await expect(fixedRate).not.toBeEditable();
+  await labor.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('card-rule-shipTo').getByText('1800 N American St')).toBeVisible();
 
   const card = page.getByTestId('card-rule-cardSplit');

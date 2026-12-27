@@ -11,6 +11,7 @@ import { assertChangeBench } from '../../engineering/bench-sync';
 import type { Request } from 'express';
 import { and, eq, sql } from 'drizzle-orm';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { billedTechnicians } from '@shared/field-change';
 import { CO_KIND_LABELS, approvesChangeOrders, lineAmountCents } from '@shared/lifecycle';
 import { changeOrders, clientDocuments, customers, projects, signDocuments, signFields, signRecipients, type ChangeOrder, type ClientDocument, type ClientPortal } from '@shared/schema';
 import type { Principal as CorePrincipal } from '../../access/permissions';
@@ -207,8 +208,9 @@ export async function portalChangeOrder(db: Db, portal: ClientPortal, coId: stri
     lines: co.field ? [] : t.items.filter((i) => i.kind !== 'note').map((i) => ({
       kind: i.kind, kindLabel: CO_KIND_LABELS[i.kind] ?? i.kind, description: i.description, quantity: Number(i.quantity),
       detail: i.kind === 'labor'
-        ? co.laborUnit === 'elapsed_crew_hour'
-          ? `${Number(i.hours ?? 0)} crew hr × ${money(t.rate)}`
+        ? co.laborUnit === 'capped_technician_hour' && i.technicians
+          ? `${Number(i.hours)} hr, ${i.technicians} on site, ${billedTechnicians(i.technicians)} billed at ${money(t.rate)}/hr each`
+          : co.laborUnit === 'elapsed_crew_hour' ? `${Number(i.hours ?? 0)} crew hr × ${money(t.rate)}`
           : `${i.technicians ?? 1} technician${(i.technicians ?? 1) === 1 ? '' : 's'} × ${Number(i.hours ?? 0)} hr`
         : i.kind === 'credit' ? 'Credit' : Number(i.quantity) !== 1 ? `${Number(i.quantity)} × ${i.unitPriceCents == null ? '' : money(i.unitPriceCents)}` : '',
       amountCents: lineAmountCents(i, t.rate, co.laborUnit) ?? 0,

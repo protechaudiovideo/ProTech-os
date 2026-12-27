@@ -75,7 +75,7 @@ const routes = {
   },
   change_order: {
     references: [55, 65, 122, 135, 147, 163], sections: ['laborRates'],
-    verify: 'Identify field or office work. New orders use changeOrderCrewCents per elapsed crew hour once. Preserve older rates and units. Match the signed scope, the dated field decision, the current instructions and the actual calculator. Verify the labor unit before quoting. Hold conflicting terms for the owner. Follow sourceItemId and revisedById so a converted line is counted once. Check who can release this exact version. Internal approval cannot replace the client signature.',
+    verify: 'Identify field or office work. New orders use changeOrderTechnicianCents for actual technicians up to changeOrderTechnicianCap (two). Split intervals where staffing changes. Preserve older rates and units. Match the signed scope, the dated field decision, the current instructions and the actual calculator. Verify the labor unit before quoting. Hold conflicting terms for the owner. Follow sourceItemId and revisedById so a converted line is counted once. Check who can release this exact version. Internal approval cannot replace the client signature.',
   },
   proposal_draft: {
     references: [65, 66, 67, 71, 72, 73, 119, 121, 130, 160, 175, 176, 177],

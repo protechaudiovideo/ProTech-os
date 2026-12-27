@@ -1,6 +1,6 @@
 import { Table } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
-import { CHANGE_ORDER_CREW_RATE_CENTS } from '@shared/field-change';
+import { CHANGE_ORDER_TECH_CAP, CHANGE_ORDER_TECH_RATE_CENTS, changeOrderHourlyCents, changeOrderTechnicians } from '@shared/field-change';
 import { catalogLabor, stockEdit } from '@shared/proposals/crew-plan';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -11,12 +11,17 @@ import type { CatalogPageResult } from './types';
 import { productLinePrice, canAddProduct } from '../../lib/quoteView';
 import type { ChangeOrder, Product, Project, QuoteLine } from '@shared/proposals/schemas';
 import { PricingBadge } from '../../components/StatusBadges';
-import { Banner, Button, ConfirmDialog, Dialog, Field, Input, IssueList, ProductThumb, Textarea, useToast } from '../../components/ui';
+import { Banner, Button, ConfirmDialog, Dialog, Field, Input, IssueList, ProductThumb, Select, Textarea, useToast } from '../../components/ui';
 import { apiFetch, errorMessage } from '../../lib/api';
 import { useCommand, useWs } from '../../lib/workspace';
 
 let lineSeq = 0;
 const newLineId = () => `col-${Date.now().toString(36)}-${(lineSeq++).toString(36)}`;
+
+const technicianCounts = Array.from({ length: changeOrderTechnicians.maxValue! }, (_, i) => i + 1);
+function staffingLabel(count: number, rate: number) {
+  return `${count} ${count === 1 ? 'tech' : 'techs'} · ${formatCents(rate, { whole: true })}/hr`;
+}
 
 export function NewChangeOrderDialog({ open, onOpenChange, project, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; project: Project; onCreated: (id: string) => void }) {
   const { run, pending } = useCommand();
@@ -81,6 +86,12 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
   const proposedTotal = totals?.totalCents ?? calculateQuote(co.proposed).totalCents;
   const delta = proposedTotal - co.baseContractCents;
   const dirty = title !== co.title || reason !== co.reason || JSON.stringify(lines) !== JSON.stringify(co.proposed.lines);
+  // Existing drafts may contain historical labor with no recorded headcount.
+  const savedIds = useMemo(() => new Set(co.proposed.lines.map(l => l.id)), [co.proposed.lines]);
+  const baseIds = useMemo(() => new Set(co.baseLines.map(l => l.id)), [co.baseLines]);
+  const needsCount = (l: QuoteLine) => !savedIds.has(l.id) && (l.kind === 'labor' || l.laborHours > 0) && l.changeOrderTechnicians == null;
+  const unpriced = lines.some(needsCount);
+  const blocked = pending || stale || unpriced || issues.length > 0 || !title.trim();
 
   const update = (id: string, patch: Partial<QuoteLine>) => setLines((ls) => ls.map((l) => (l.id === id ? stockEdit({ ...l, ...patch }, l) : l)));
 
@@ -89,15 +100,20 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
     try {
       const res = await run({ type: 'changeOrder.save', changeOrderId: co.id, title, reason, patch: { lines } }, { revision: baseRevision });
       setBaseRevision(res.revision);
+      // Keep server-normalized prices and fields without discarding a newer local edit.
+      const saved = res.workspace.changeOrders.find(order => order.id === co.id);
+      if (saved) setLines(current => current === lines ? saved.proposed.lines : current);
       toast.show({ kind: 'success', message: `${co.number} saved` });
+      return true;
     } catch (e) {
       setError(e);
+      return false;
     }
   };
   const transition = async (to: 'open' | 'presented' | 'accepted' | 'declined') => {
     setError(null);
     try {
-      if (dirty && editable) await save();
+      if (dirty && editable && !(await save())) return;
       const res = await run({ type: 'changeOrder.transition', changeOrderId: co.id, to });
       setBaseRevision(res.revision);
       toast.show({ kind: 'success', message: `${co.number} marked ${to}` });
@@ -119,7 +135,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
       footer={
         <>
           {ws.canRelease && editable && (
-            <Button onClick={() => transition('presented')} disabled={pending || stale || issues.length > 0}>
+            <Button onClick={() => transition('presented')} disabled={blocked}>
               Mark presented
             </Button>
           )}
@@ -148,7 +164,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
           )}
           <span className="grow" />
           {editable && (
-            <Button variant="primary" pending={pending} disabled={!dirty || issues.length > 0 || !title.trim()} onClick={save}>
+            <Button variant="primary" pending={pending} disabled={!dirty || blocked} onClick={save}>
               Save draft
             </Button>
           )}
@@ -168,20 +184,19 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
             <IssueList error={error} />
           </Banner>
         )}
-        <div className="grid-3">
+        <div className="grid-3 co-totals">
           <div className="card stat">
             <span className="stat-label">Contract when drafted</span>
             <span className="stat-value">{formatCents(co.baseContractCents)}</span>
           </div>
           <div className="card stat">
             <span className="stat-label">Proposed contract</span>
-            <span className="stat-value">{formatCents(proposedTotal)}</span>
+            <span className="stat-value">{unpriced ? '—' : formatCents(proposedTotal)}</span>
           </div>
           <div className="card stat">
             <span className="stat-label">Change</span>
             <span className="stat-value" style={{ color: delta >= 0 ? 'var(--fl-ink)' : 'var(--fl-success)' }}>
-              {delta >= 0 ? '+' : '−'}
-              {formatCents(Math.abs(delta))}
+              {unpriced ? '—' : (delta >= 0 ? '+' : '−') + formatCents(Math.abs(delta))}
             </span>
           </div>
         </div>
@@ -205,11 +220,18 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
             </thead>
             <tbody>
               {lines.map((l) => (
-                <CoLineRow key={l.id} line={l} editable={editable} onChange={(p) => update(l.id, p)} onRemove={() => setLines((ls) => ls.filter((x) => x.id !== l.id))} />
+                <CoLineRow key={l.id} line={l} editable={editable} needsCount={needsCount(l)} inContract={baseIds.has(l.id)}
+                  onChange={(p) => update(l.id, p)} onRemove={() => setLines((ls) => ls.filter((x) => x.id !== l.id))} />
               ))}
             </tbody>
           </Table>
         </div>
+        {(unpriced || lines.some(l => (l.changeOrderTechnicians ?? 0) > CHANGE_ORDER_TECH_CAP)) && (
+          <div className="small muted">
+            {unpriced && 'Select the actual crew size. '}
+            {formatCents(CHANGE_ORDER_TECH_RATE_CENTS, { whole: true })}/hr per technician · {CHANGE_ORDER_TECH_CAP} billed at most
+          </div>
+        )}
         {issues.length > 0 && (
           <Banner kind="warn" title="Fix before saving">
             <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -230,7 +252,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
               onClick={() =>
                 setLines((ls) => [
                   ...ls,
-                  { id: newLineId(), productId: null, name: 'Additional crew labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: CHANGE_ORDER_CREW_RATE_CENTS, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '', msrpCents: null },
+                  { id: newLineId(), productId: null, name: 'Additional crew labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: 0, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '', msrpCents: null },
                 ])
               }
             >
@@ -252,7 +274,6 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                   costCents: p.costCents,
                   priceCents: productLinePrice(p) ?? p.priceCents,
                   ...catalogLabor(p, p.laborHours),
-                  changeOrderCrewRateCents: CHANGE_ORDER_CREW_RATE_CENTS,
                   location,
                   system: p.category,
                   phase: '',
@@ -300,19 +321,45 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
   );
 }
 
-function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine; editable: boolean; onChange: (p: Partial<QuoteLine>) => void; onRemove: () => void }) {
+function CoLineRow({ line: l, editable, needsCount, inContract, onChange, onRemove }: {
+  line: QuoteLine; editable: boolean; needsCount: boolean; inContract: boolean;
+  onChange: (p: Partial<QuoteLine>) => void; onRemove: () => void;
+}) {
   const [price, setPrice] = useState(centsToInput(l.priceCents));
   const [priceErr, setPriceErr] = useState(false);
+  const counted = needsCount || l.changeOrderTechnicians != null;
+  const frozen = !editable || inContract || l.changeOrderStaffingLocked;
   return (
     <tr>
       <td>
         <div className="row" style={{ flexWrap: 'nowrap' }}>
-          {l.kind !== 'labor' && <ProductThumb src={l.imageUrl} alt={l.name} />}
+          {l.kind !== 'labor' && !counted && <ProductThumb src={l.imageUrl} alt={l.name} />}
           <div style={{ minWidth: 0 }}>
             <div style={{ fontWeight: 650 }} className="truncate">
               {l.name}
             </div>
-            {l.kind === 'labor' && <div className="xs muted">Labor (hours)</div>}
+            {counted && !frozen && (
+              <Select
+                sizeVariant="s"
+                className="min-w-44"
+                aria-label={`Technicians for ${l.name}`}
+                required
+                value={l.changeOrderTechnicians ?? ''}
+                onChange={e => {
+                  const count = Number(e.target.value);
+                  const rate = changeOrderHourlyCents(count);
+                  onChange({ changeOrderTechnicians: count, changeOrderCrewRateCents: rate,
+                    ...(l.kind === 'labor' ? { priceCents: rate } : {}) });
+                }}
+              >
+                <option value="" disabled>Select technicians</option>
+                {technicianCounts.map(count => <option key={count} value={count}>{staffingLabel(count, changeOrderHourlyCents(count))}</option>)}
+              </Select>
+            )}
+            {frozen && l.changeOrderTechnicians != null && l.changeOrderCrewRateCents != null && (
+              <div className="xs muted">{staffingLabel(l.changeOrderTechnicians, l.changeOrderCrewRateCents)}</div>
+            )}
+            {!counted && l.kind === 'labor' && <div className="xs muted">Labor (hours)</div>}
           </div>
         </div>
       </td>
@@ -322,18 +369,20 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
       <td className="r">
         <Input
           sizeVariant="s"
-          aria-label={`Quantity for ${l.name}`}
+          aria-label={`${l.kind === 'labor' ? 'Hours' : 'Quantity'} for ${l.name}`}
           type="number"
           min={0.01}
           step="any"
           value={l.quantity}
-          disabled={!editable}
+          disabled={!editable || l.changeOrderStaffingLocked}
           onChange={(e) => onChange({ quantity: Number(e.target.value) })}
           className="w-20 text-right"
         />
       </td>
       <td className="r">
-        <Input
+        {counted && l.kind === 'labor' ? (
+          <span className="num">{needsCount ? '—' : `${formatCents(l.priceCents, { whole: true })}/hr`}</span>
+        ) : <Input
           sizeVariant="s"
           aria-label={`Unit price for ${l.name}`}
           aria-invalid={priceErr || undefined}
@@ -351,7 +400,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
             }
           }}
           className="w-28 text-right"
-        />
+        />}
       </td>
       <td className="r">
         {l.optional ? (

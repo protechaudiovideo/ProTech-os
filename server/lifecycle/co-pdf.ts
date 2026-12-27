@@ -3,6 +3,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage } from 'pdf-lib';
+import { billedTechnicians } from '@shared/field-change';
 import { CO_KIND_LABELS, CO_STATUS_LABELS, lineAmountCents } from '@shared/lifecycle';
 import type { ChangeOrder, ChangeOrderItem } from '@shared/schema';
 
@@ -115,10 +116,12 @@ export async function renderChangeOrderPdf(input: {
   } else head();
   for (const i of scope ? [] : input.items.filter((x) => x.kind !== 'note')) {
     const amount = lineAmountCents(i, input.rateCents, input.co.laborUnit);
+    const capped = input.co.laborUnit === 'capped_technician_hour';
+    const count = capped && i.technicians ? billedTechnicians(i.technicians) : i.technicians;
     const detail = i.kind === 'labor'
       ? input.co.laborUnit === 'elapsed_crew_hour'
         ? `${i.hours} crew h at ${money(input.rateCents)} per crew hour`
-        : `${i.technicians} technician${i.technicians === 1 ? '' : 's'} x ${i.hours} h at ${money(input.rateCents)}/h per technician`
+        : `${count} technician${count === 1 ? '' : 's'} x ${i.hours} h at ${money(input.rateCents)}/h per technician${capped ? ' (maximum 2 billed)' : ''}`
       : i.kind === 'credit'
         ? `Credit. Promised by ${i.promisedBy ?? ''}${i.promisedOn ? ` on ${i.promisedOn}` : ''}: ${i.promiseNote ?? ''}`
         : `${CO_KIND_LABELS[i.kind] ?? i.kind}${i.quantity !== 1 ? `, ${i.quantity} x ${i.unitPriceCents == null ? '' : money(i.unitPriceCents)}` : ''}`;
