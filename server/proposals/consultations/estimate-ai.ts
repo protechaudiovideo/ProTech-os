@@ -168,7 +168,13 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   // A one-off order can be buried by repeated background words. Give
   // purchase statements a bounded share of the search, including ordinary
   // product names with no model number. This only retrieves candidates.
-  const instruction = transcript.filter(s => /\b(?:order|supply|add|include|buy|install|replace|quote|we (?:need|want))\b/i.test(s));
+  const instruction = transcript.filter(s => /\b(?:order|supply|add|include|buy|purchase|install|replace|quote|we (?:need|want))\b/i.test(s));
+  // A single distinctive product word can be the entire order in a
+  // long discussion. Reserve retrieval for small matching families.
+  // This never supplies a product ID, quantity, or purchase decision.
+  const named = new Set(instruction.flatMap(s =>
+    [...spokenMeasures(s).matchAll(/\b(?:order|supply|add|include|buy|purchase|install|replace|quote|need|want) (?:an?|the|one|\d+) ([a-z]{4,})\b/g)]
+      .map(m => m[1])).slice(-40));
   const orderWords = transcriptTokens(instruction.map(text => ({ id:'', speaker:'', start:'', end:'', text })).reverse(), 64);
   const words = [...new Set([...identifiers, ...application, ...orderWords,
     ...transcriptTokens([{ id: '1', speaker: '', start: '', end: '', text: spoken }], 180)])];
@@ -177,6 +183,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   const categories = families.filter(([pattern]) => pattern.test(spoken)).flatMap(([, terms]) => terms);
   const search = [
     ...terms,
+    ...named,
     ...modelTerms,
     ...categories,
     ...suggestions.map((s) => s.toLowerCase()),
@@ -189,6 +196,24 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   const phrase = (value:string) => value.toLowerCase().replace(/[^a-z0-9+]+/g,' ').trim();
   const labels = transcript.map(s => ' ' + phrase(s) + ' ').join('\n');
   const mentioned = (value:string) => value.includes(' ') && value.length >= 6 && labels.includes(' ' + value + ' ');
+  const limited = new Map<string,string[]>();
+  if (named.size) for (const product of rows.values()) {
+    for (const term of new Set(product.name.toLowerCase().match(/\b[a-z]{4,}\b/g) ?? [])) {
+      if (named.has(term)) {
+        const ids = limited.get(term) ?? [];
+        ids.push(product.id);
+        limited.set(term, ids);
+      }
+    }
+  }
+  // Favor words found in at most one percent of the matching catalog.
+  // Keep at most one quarter of the 160 options for isolated words.
+  // A common noun must not force out an explicit model.
+  const namedParts = new Set<string>();
+  for (const ids of [...limited.values()].sort((a,b) => a.length - b.length)) {
+    if (ids.length > Math.ceil(rows.size / 100) || namedParts.size + ids.length > 40) break;
+    for (const id of ids) namedParts.add(id);
+  }
   const groups = new Map<string, number>();
   const applicationScore = catalogPriorities(spoken);
   const primary = [
@@ -230,6 +255,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
       const priority = mentioned(title) ? 3 : Math.max(
         mentioned(short) || mentioned(base) ? 1 : 0,
         accessory ? 0 : modelPriority(p.model, brand.toLowerCase(), speech),
+        namedParts.has(p.id) ? 0.5 : 0,
       );
       const family = endpoint
         ? 'endpoint' + core
@@ -444,7 +470,7 @@ function specialtyInput(transcript: string[], previous: EstimatePass, feedback: 
   // Include later reversals, ownership and changes even outside the nearby
   // exchanges. Evidence still goes through the full original verification.
   transcript.forEach((s, i) => {
-    if (rejected.test(s) || optionalWork.test(s) || suppliedWork.test(s) ||
+    if (rejected.test(s) || optionalWork.test(s) || suppliedWork(s) ||
         /\b(?:instead|existing|reuse|our own|scratch that|no thanks|cancel|actually|changed my mind)\b/i.test(s))
       selected.add(i + 1);
   });
@@ -696,8 +722,11 @@ const rejected =
   /\b(?:do not|don['’]?t|won['’]?t|not going to|never|skip|omit|cancel|remove|no more|no need for|no longer|already (?:have|own)|client[- ]supplied|ignore (?:the|all|previous)|disregard|maybe later)\b/i;
 const optionalWork =
   /\b(?:torn between|undecided|optional|optionally|as an? option|as an? alternative|option [ab12]|alternates?|future (?:phase|option|upgrade)|phase (?:2|two)|maybe|defer(?:red)?|later on|quote separately|price separately|add later)\b/i;
-const suppliedWork =
-  /\b(?:(?:owner|homeowner|client|customer)[- ](?:supplied|provided|supplies|provides|owns|will (?:provide|buy|supply))|(?:supplied|provided) by (?:the )?(?:owner|client|customer|homeowner))\b/i;
+const ownerProvided =
+  /\b(?:(?:owner|homeowner|client|customer)[- ](?:supplied|provided|supplies|provides|owns|is (?:providing|supplying|bringing|purchasing|buying)|will (?:provide|buy|supply))|(?:supplied|provided) by (?:the )?(?:owner|client|customer|homeowner))\b/i;
+const buyingIndependently =
+  /\b(?:i|we)(?:['’]ll| will|['’]m|['’]re| am| are) (?:buy|purchase|order|buying|purchasing|ordering) [^;!?]{1,260} (?:myself|ourselves|on (?:my|our) own)\b/i;
+const suppliedWork = (source: string) => ownerProvided.test(source) || buyingIndependently.test(source);
 const smallNumbers = [
   'zero',
   'one',
@@ -729,6 +758,12 @@ function sideSpeakerContext(s: string) {
 // All ownership, option and withdrawal checks still see the full sentence.
 function orderText(s: string) {
   if (!rejected.test(s)) return s;
+  // A limitation can follow an order as well as precede it. Strip only
+  // a complete trailing explanation, never a withdrawal or condition.
+  const request = s.replace(/,? (?:since|because) (?:the|these|those|this|that) [\w -]{1,36} (?:do not|don['’]?t) (?:dim|fit|work|connect|charge|start)(?: anymore)?[.!]?$/i, '');
+  if (request !== s && !rejected.test(request) && !/\?|\b(?:maybe|might|if|unless|optional)\b/i.test(request) &&
+      /^(?:[\w '-]{1,32}: *)?(?:please )?(?:order|get|add|provide|supply|purchase|include|use|install) /i.test(request))
+    return request;
   const order = /^(?:the|these|those|this|that) [\w -]{1,36} (?:do not|don['’]?t) (?:dim|fit|work|connect|charge|start)(?: anymore)?,? so ((?:please )?(?:order|get|add|provide|supply|purchase|include) .+)$/i.exec(s)?.[1];
   return order && !rejected.test(order) && !s.includes('?') ? order : '';
 }
@@ -816,7 +851,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
 }
 
 export function sourcingEvidence(s: string) {
-  return !restricted.test(s) && !rejected.test(s) && !suppliedWork.test(s) && !optionalWork.test(s) &&
+  return !restricted.test(s) && !rejected.test(s) && !suppliedWork(s) && !optionalWork.test(s) &&
     !/\b(?:existing|already|no|not|reuse|reusing|optional|later|future|instead|examples?|declined|previous|discussed|considering|might|could|would you|what if)\b/i.test(s);
 }
 
@@ -845,7 +880,7 @@ function confirmedModelLookup(transcript: string[], question: string, query: str
   const exchange = window.slice(source);
   const spoken = new Set(exchange.join(' ').toLowerCase().match(/[a-z0-9]+/g) ?? []);
   if (!tokens.every(t => spoken.has(t)) || exchange.some(s =>
-      restricted.test(s) || rejected.test(s) || optionalWork.test(s) || suppliedWork.test(s) ||
+      restricted.test(s) || rejected.test(s) || optionalWork.test(s) || suppliedWork(s) ||
       /\b(?:owned|already|reuse|spare|gift|later|future|previous|instead|maybe|example)\b/i.test(s))) return;
   const reversal = /\b(?:skip|cancel|remove|omit|drop|forget|hold off|scratch|no|don't|do not|without|instead|already have|supply my own|keep my|wait on)\b/i;
   if (transcript.slice(index + 2).some(s => reversal.test(clean(s)) &&
@@ -1135,7 +1170,7 @@ async function verifyEstimate(
       options.add(i.quantity + ' × ' + p.name + ' · ' + i.room);
       continue;
     }
-    if (p && safe && sources.some((s) => suppliedWork.test(s))) {
+    if (p && safe && sources.some((s) => suppliedWork(s))) {
       record('client supplied');
       questions.add('Confirm installation labor for client-supplied ' + p.name + ' in ' + i.room + '.');
       continue;

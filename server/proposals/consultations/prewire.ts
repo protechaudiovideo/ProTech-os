@@ -359,7 +359,7 @@ function provisionNetwork(
       count -= n;
     }
   }
-  const completed = completedNetworkFeeds(text, verified);
+  const completed = completedNetworkFeeds(text, verified, slots);
   for (const slot of slots) if (completed.has(slot.endpoint)) slot.left = 0;
   if (!slots.some((d) => d.left)) return verified;
   const clauses = text

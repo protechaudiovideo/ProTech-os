@@ -78,10 +78,22 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await expect(room).toContainText('$3,000.00');
     await expect(page.locator('.pdoc-item-equipment').first()).not.toContainText('$');
     const option = page.getByRole('checkbox').filter({ hasText: 'Sonos Arc soundbar' });
-    await option.click();
+    // The checkbox changes first. The room keeps its previous subtotal until
+    // the server has priced this selection and the reader has applied it.
+    const [price] = await Promise.all([
+      page.waitForResponse(r => r.request().method() === 'POST' &&
+        new URL(r.url()).pathname.endsWith('/price') && r.request().postDataJSON().choices?.options?.length === 1,
+      { timeout: 20_000 }),
+      option.click().then(() => expect(option).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 })),
+    ]);
+    expect(price.status()).toBe(200);
+    expect((await price.json()).groups[0].subtotalCents).toBe(399_900);
+    const priced = page.getByTestId('text-total-updated');
+    await expect(priced).toBeVisible({ timeout: 15_000 });
     await expect(room).toContainText('$3,999.00');
     await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toContainText('$999.00');
     await option.click();
+    await expect(option).toHaveAttribute('aria-checked', 'false');
     await expect(room).toContainText('$3,000.00');
     await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toHaveCount(0);
     await page.getByRole('button', {name:'View pricing'}).click();
@@ -98,10 +110,10 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     const frequency = page.getByLabel('Support billing frequency');
     await expect(none).toHaveAttribute('tabindex', '0');
     await priority.click();
-    await expect(page.getByTestId('text-total-updated')).toBeVisible();
+    await expect(priced).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('summary-plan')).toContainText('$1,825.20/year');
     await frequency.selectOption('monthly');
-    await expect(page.getByTestId('text-total-updated')).toBeVisible();
+    await expect(priced).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('summary-plan')).toContainText('$169.00/month');
     await priority.press('Space');
     await expect(frequency).toHaveValue('monthly');
@@ -118,7 +130,7 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await expect(priority).toHaveAttribute('aria-checked', 'true');
     await expect(none).toHaveAttribute('tabindex', '-1');
     await expect(frequency).toHaveValue('annual');
-    await expect(page.getByTestId('text-total-updated')).toBeVisible();
+    await expect(priced).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId('text-total')).toHaveText(total);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 

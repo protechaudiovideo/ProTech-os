@@ -1,3 +1,4 @@
+import { spokenMeasures } from './installation-ownership';
 import type { EstimateReport } from '@shared/estimating';
 import type { DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 
@@ -261,9 +262,11 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
 // A completed site-wide or device-wide test can be the only wiring statement
 // in a device installation. This prevents an inferred pull, never cancels a
 // verified route, supplies a missing count, or resolves a disputed feed.
-export function completedNetworkFeeds(transcript: string, verified: PrewireRoute[]) {
+export function completedNetworkFeeds(
+  transcript: string, verified: PrewireRoute[], endpoints: { room: string; endpoint: 'camera' | 'ap'; left: number }[] = [],
+) {
   const ready = new Set<'ap' | 'camera'>();
-  if (!/\b(?:tested|certified)\b/i.test(transcript)) return ready;
+  if (!/\b(?:passed|tested|certified)\b/i.test(transcript)) return ready;
   const plain = (s: string) => s.trim().toLowerCase()
     .replace(/^\[?\d{1,2}:\d\d(?::\d\d)?\]?\s*/, '')
     .replace(/^(?:speaker \d+|[\w'’-]+(?: [\w'’-]+)?):\s*/, '');
@@ -276,6 +279,20 @@ export function completedNetworkFeeds(transcript: string, verified: PrewireRoute
   if (sentences.some(s => change.test(s) || (!priced.has(s) && pull.test(s.replace(/\bno new\b/g, ''))))) return ready;
   const otherWork = /\b(?:speaker|shade|alarm|hdmi|coax|audio|television|tv) (?:wiring|cabling|cables?|lines?|wires?|runs?|drops?)\b/i.test(transcript);
   for (const s of sentences) {
+    // A passed test for an exact group can settle an inferred cable
+    // allowance even if the reading contains no separate reuse row.
+    // Never match an incomplete count or spread it across installations.
+    const passed = /(?:^|, | and )(?:the |our )?(both|\d+) (?:(exterior|outside|outdoor) )?(?:(network|data|ethernet|camera|access point|ap|poe) )?(?:drops|lines|feeds|cables|runs) (?:have )?passed (?:their |the )?tests?[.! ]*$/.exec(spokenMeasures(s));
+    if (passed && endpoints.length && !verified.length && !/\?|\b(?:if|unless|maybe|previously|never|not|except|only|before|might|would|but|other|guess|believe|think|assume|hope|not sure)\b/.test(s)) {
+      const count = passed[1] === 'both' ? 2 : Number(passed[1]);
+      const family = passed[3] === 'camera' ? 'camera' : /^(?:access point|ap)$/.test(passed[3]) ? 'ap' : undefined;
+      const group = endpoints.filter(d => !family || d.endpoint === family);
+      const exterior = /\b(?:exterior|outside|outdoor|driveway|carport|patio|porch|yard|garden|deck|terrace|gate)\b/i;
+      if ((passed[3] || (!otherWork && /\b(?:poe|network|ethernet)\b/.test(s))) &&
+          (!passed[2] || group.every(d => exterior.test(d.room))) &&
+          count === group.reduce((n,d) => n+d.left, 0))
+        for (const d of group) ready.add(d.endpoint);
+    }
     const match = /^(?:all (?:of )?(?:the |our )?|every (?:single )?)(?:(network|ethernet|cat[ -]?(?:[56]a?|six)|data|camera|access point|wap|ap) )?(?:drops?|lines?|feeds?|cables?|runs?|wiring|cabling) (?:is|are|(?:has|have) (?:already )?been) (?:already )?([\w ,]+)[.!]?$/.exec(s);
     if (!match || (!match[1] && otherWork)) continue;
     const state = match[2].replace(/\band (?:are|is) /g, 'and ');

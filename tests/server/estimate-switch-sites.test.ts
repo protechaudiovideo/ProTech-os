@@ -172,3 +172,25 @@ it('preserves sales units of separately ordered cable bars on an existing rack',
   expect(bars()).toEqual([2]);
   expect(bars('The cable bars are already included.')).toEqual([]);
 });
+
+it('checks power controls and signed off vent dimensions in an existing rack', () => {
+  const skus = ['WB-800-IPVM-6','WB-800-FP','SR-VENT-1U','SR-VENT-2U'];
+  const order = (text:string, sku:string) => {
+    const rows:Requirement[] = [
+      { ...request('Office',2), role:'rack', state:'existing' },
+      { ...request('Office',3), role:'power', model:skus[0] },
+      { ...request('Office',3), role:'faceplate', model:skus[1] },
+    ];
+    const r=run([text, 'Keep the existing rack in the office.',
+      'Install one WattBox 800 series six outlet power conditioner in the office with one front display panel.'],
+      rows,[part(sku,'Office',3)],[],skus.map(s=>part(s)));
+    return r.plan;
+  };
+  const direct='Use three Strong two space vent panels in the office.';
+  const sold=order(direct,'SR-VENT-2U');
+  expect(sold.lines.filter(l=>l.sku==='SR-VENT-2U').map(l=>l.quantity)).toEqual([3]);
+  expect(sold.lines.filter(l=>l.sku==='WB-800-FP').map(l=>l.quantity),JSON.stringify([sold.openQuestions,sold.lines.map(l => l.sku)])).toEqual([1]);
+  expect(sold.openQuestions.join(' ')).not.toMatch(/verify requested model for faceplate/i);
+  expect(order(direct,'SR-VENT-1U').lines.some(l=>l.sku==='SR-VENT-1U')).toBe(false);
+  expect(order(direct.replace('Use','Maybe use'),'SR-VENT-2U').lines.some(l=>l.sku==='SR-VENT-2U')).toBe(false);
+});

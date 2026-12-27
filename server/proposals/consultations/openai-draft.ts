@@ -61,8 +61,12 @@ Record missing equipment, uncertainties and work requiring labor estimates as qu
 // Drop whole sentences with financial details, contact information or internal instructions.
 // Keep original substrings so a quote can only be verified against actual words on the recording.
 const sensitive = /[$€£¥%]|\b(?:usd|dollars?|bucks?|cents?|price[ds]?|pricing|costs?|rates?|budget|margin|markup|discount|profit|msrp|retail|wholesale|dealer|deposit|payment|internal|confidential|private|off the record|password|passcode)\b|\b\d+[.,]\d{2,}\b|https?:|@|(?:\d[ ().+-]*){9}/i;
+// Keep the original evidence and sentence numbers. Explicit equipment
+// ratings can resemble amounts. Always screen the original for long numbers.
+const rating = /\b\d{1,3},\d{3}(?=[ -]*(?:ft|feet|foot|lumens?|lm|watts?|w|k?va|lbs?)\b(?!\/))|\b\d{1,3}\.\d{2,3}(?=\s*kva\b)/ig;
 export function excerpts(text: string) {
-  return text.split(/\r?\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s && !sensitive.test(s));
+  return text.split(/\r?\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s &&
+    !/(?:\d[ ().+-]*){9}/.test(s) && !sensitive.test(s.replace(rating, 'measurement')));
 }
 
 type Row = {
@@ -82,7 +86,7 @@ export function catalogUpc(sku: string) {
 
 function specText(value: string) {
   // A decimal measurement is not a price. Leave the original data unchanged.
-  return value.replace(/\b(\d{1,3}),(\d{3})(?=\s*(?:ft|feet|foot|lumens?|lm|watts?|w)\b)/ig, '$1$2')
+  return value.replace(rating, 'measurement')
     .replace(/\b\d{1,3}\.\d{2,3}(?=\s*(?:kva|m|mm|cm|ft|inch(?:es)?|ghz|mhz)\b)/ig, 'measurement');
 }
 
@@ -100,7 +104,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
     from proposals.products p left join core.products c on c.id = p.core_product_id
     where p.tenant_id = ${PROTECH_TENANT} and p.pricing_status = 'verified'
       and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true and ${match}
-    order by ${rank} limit ${estimating && !selected ? 2500 : 120}`);
+    order by ${rank} limit ${estimating ? (selected ? 160 : 2500) : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
     !Object.entries(identity(p)).some(([field, value]) => {

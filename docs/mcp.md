@@ -348,6 +348,20 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v48, use the same private tools to check short product names in a long
+walkthrough. The first reading can offer up to 160 catalog choices. A
+candidate is never a purchase on its own. Compare the selected product,
+quantity, supporting sentence numbers and final items. When a customer
+keeps a system, check its new accessories separately, then check the labor
+for each supplied device. Check ownership, full model, generation, finish
+when named, location and the work requested. A retained alarm panel needs a check
+of compatibility and spare capacity. Do not use a second product search
+to verify information that only a site check can resolve. Include an
+exactly named retained product outside the usual device families as a
+negative check. Repeat with the model name alone and equipment the owner
+will buy independently. Preserve explicit equipment ratings in the walkthrough
+while excluding prices, private details and contact numbers.
+
 For v47, compare a complete video recorder with a separate drive. The
 recorder retains both catalog times even when its model describes
 internal storage. Verify installation and programming on each item

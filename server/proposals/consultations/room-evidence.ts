@@ -130,7 +130,12 @@ export function retiredEero(sentences: string[]) {
 
 export function switchRequest(text: string, model: string) {
   if (model) return hardwareFor(model)?.kind === 'switch' ? model : null;
-  const spoken = dimensions(lanEvidence(text)).replace(/\baraknis (\d) hundred (?:and )?(\d\d)\b/g, 'araknis $1$2');
+  const request = dimensions(lanEvidence(text)).replace(/\baraknis (\d) hundred (?:and )?(\d\d)\b/g, 'araknis $1$2');
+  // A final, discarded port count cannot compete with the selected
+  // size. Keep both counts on questions and conditional comparisons.
+  const spoken = /\b(?:want|choose|order|install|add|supply|provide|use|include)\b.+\b\d+ ports?\b.+\bswitch\b/.test(request) &&
+    !/\?|\b(?:maybe|if|or|unless|might|could|never|not|no|don['’]t|example|existing|owned|instead of .*instead of)\b/.test(request)
+    ? request.replace(/\b(?:instead of|rather than) (?:an? |the )?\d+ ports?(?: switch| 1)?[.! ]*$/, '') : request;
   // A six-port WattBox on the same rack list is a separate power item.
   // Keep every other count, including an unspecified second device.
   const switchText = spoken.replace(/\b\d+ ports? (?:\d+ )?(?:watt ?box|power strip)\b/g, '');

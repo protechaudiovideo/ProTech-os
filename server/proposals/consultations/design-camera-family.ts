@@ -302,7 +302,12 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   const [family] = families;
   const dualView = family === 'UVC-G6-180' || family === 'UVC-AI-MS-2';
   if ((dual.test(text) && !dualView) || (wireless.test(text) && family !== 'UVC-G6-INS')) return null;
-  const named = specs.find(({ s }) => order(s) && !/\b(?:how|unless|whether|we have|you have|we own)\b/.test(s));
+  // “We have Wi-Fi and an outlet” establishes local services, not
+  // ownership of a new camera. Scope this to the exact trailing clause.
+  const named = specs.find(({ s }) => {
+    const command = s.replace(/\bwhere (?:we|you) have (?:wi[ -]?fi|power|an? (?:power )?outlet)(?: and (?:wi[ -]?fi|power|an? (?:power )?outlet))?[.! ]*$/, '');
+    return order(command) && !/\b(?:how|unless|whether|we have|you have|we own)\b/.test(command);
+  });
   // A comparison can be followed by a clear decision to take one dual
   // camera. Require both citations and a reference to the chosen format.
   const decision = named ?? (dualView && row.quantity === 1 && specs.length === 1 && dual.test(specs[0].s) &&
@@ -325,6 +330,10 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
     // "I don't know how the camera works" is not a withdrawal. A bare
     // "cancel that" can only refer to the immediate topic.
     if (offset < 2 && cancelledOrder.test(s)) return true;
+    // Restricting viewers is an instruction about access, not removal
+    // of the camera. Do not ignore any accompanying purchase decision.
+    if (/^(?:we|i) (?:don't|do not) want (?:(?:anyone|anybody)(?: else| but (?:us|me))|others) (?:seeing|viewing|watching|accessing) (?:the|that|this) [\w -]{0,40}(?:view|feed|footage|video|stream)(?: in the app)?[.! ]*$/.test(s) &&
+        !/\b(?:cancel|drop|skip|omit|remove|hold|instead|and)\b/.test(s)) return false;
     if (onlyCameraHardware(s) || !(field.test(s) || special(s) || dual.test(s))) return false;
     if (!(special(s) || dual.test(s) || inRoom(s, row.room) || /\b(?:the|these|those|all|no) cameras?\b/.test(s))) return false;
     return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|i'll buy|we'll provide|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);

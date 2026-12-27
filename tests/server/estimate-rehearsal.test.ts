@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 import { os } from '../../server/proposals/os/context';
 import { setProposalsContext } from '../../server/proposals';
+import { catalog } from '../../server/proposals/consultations/openai-draft';
 import { selectionSources } from '../../server/proposals/consultations/estimate';
 import { ESTIMATE_VERSION } from '../../server/proposals/consultations/estimate-store';
 
@@ -47,6 +48,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         const result = body.find((item:{name:string}) => item.name === id);
         expect(result.description).toContain('recorder labor separately from bundled drives');
         expect(result.description).toContain('shared packs and exact models');
+        expect(result.description).toContain('short product names, equipment ratings and retained devices');
       }
       expect(tool.description).toContain('selection.sources');
       expect(tool.description).toContain('citation from ordered');
@@ -166,4 +168,16 @@ it('preserves row positions and leaves ambiguous or missing source references bl
   const speech = ['Use the old one.', 'Order a white panel.', 'Use the old one.', 'Get a quote on a rack.', 'Repair the screen.'];
   expect(selectionSources(speech,[{evidence:speech[0]}, {evidence:'white panel'}, {}, {evidence:'a'}, {evidence:'ceiling unit'}, {evidence:'pair'}, {evidence:'scree'}],
     [{evidence:speech[3]}, {evidence:'Use the old one.'}])).toEqual({items:[null,2,null,null,null,null,null], pendingProducts:[4,null]});
+});
+
+it('can recheck all 100 sales and 35 client installations without dropping the last catalog IDs', async () => {
+  const ids = Array.from({length:135}, (_, i) => 'catalog-case-' + i);
+  await db.execute(sql`insert into proposals.products
+    (id,tenant_id,name,manufacturer,sku,sku_norm,pricing_status,search_text,cost_cents,price_cents,labor_hours,created_at,updated_at)
+    select 'catalog-case-'||n, 'protech', 'Demo speaker '||n, 'Demo', 'T-'||n, 't'||n,
+      'verified','demo speaker',5000,10000,0.5,'2026','2026' from generate_series(0,134) n`);
+  const selected = await catalog(db, ids, true, true);
+  expect([...selected.keys()].sort()).toEqual([...ids].sort());
+  await db.execute(sql`update proposals.products set pricing_status='needs_price' where id='catalog-case-129'`);
+  expect((await catalog(db, ids, true, true)).has('catalog-case-129')).toBe(false);
 });

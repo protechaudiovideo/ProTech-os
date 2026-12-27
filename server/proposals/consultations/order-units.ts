@@ -13,6 +13,7 @@ type Stock = { name: string; sku: string; model: string; manufacturer: string; u
 type Count = { sales: number; physical: number; quote: string };
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const hardware = /\b(?:bars|screws|anchors|inserts|blanks|jacks|connectors|couplers|couplings|straps|blocks|cards|brackets|tiles|cables|channels)\b/i;
+const uncertain = /\?|\b(?:if|or|unless|maybe|might|could|would|example|per|each|already|existing|reuse|optional|later|instead of)\b|\b\d+ to \d+\b/i;
 
 // Respect explicit catalog packaging, including products whose sales
 // unit is "Each" because each sale contains a pair or a whole pack.
@@ -36,6 +37,9 @@ export function packagedQuantity(
   const label = ' ' + normalize(withoutDimensions([stock.name.slice(0, bundle?.index), stock.model, stock.manufacturer].join(' '))) + ' ';
   const inLabel = (term: string) => label.includes(' ' + normalize(term) + ' ');
 
+  // A literal catalog title ending in "(Pair)" or "(N-Pack)" names
+  // the selling unit. Preserve the original citation and all qualifications.
+  const title = bundle && head ? spokenMeasures(stock.name.trim()) : '';
   const place = normalize(spokenMeasures(scope?.room ?? '')).replace(/^the /, '');
   // Reusing the connecting wire is independent of buying a new device.
   const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
@@ -86,7 +90,7 @@ export function packagedQuantity(
             (singular(word) && /^(?:1|an?)$/.test(words[i]))) {
           const unit = pack ?? suffix;
           if (standalone?.[0].endsWith('s') || (pack && suffix) || unit?.[1] === '0') return null;
-          if (/\?|\b(?:if|or|unless|maybe|might|could|would|example|per|each|already|existing|reuse|optional|later|instead of)\b|\b\d+ to \d+\b/i.test(words.join(' '))) return null;
+          if (uncertain.test(words.join(' '))) return null;
           const n = Number(words[i]) || 1;
           if (unit) {
             const stated = unit[0].startsWith('pair') ? 2 : Number(unit[1]) || size;
@@ -109,9 +113,13 @@ export function packagedQuantity(
   const required = new Set<string>();
   for (const quote of quotes) {
     // Normalize compound spoken numbers before breaking up an order.
-    const spoken = quote.split(/\bhundred\b/i).map(spokenMeasures).join('hundred')
+    let spoken = quote.split(/\bhundred\b/i).map(spokenMeasures).join('hundred')
       .replace(/\b([1-9]|a) hundred(?: (?:and )?(\d{1,2}))?\b/g,
         (_, n, rest) => String((Number(n) || 1) * 100 + Number(rest || 0)));
+    if (title && spoken.includes(title)) {
+      spoken = spoken.replaceAll(title, (_, offset) =>
+        /\b(?:[1-9]\d{0,2}|an?) $/.test(spoken.slice(0, offset)) ? size + '-pack ' + head : title);
+    }
     const locations = scope?.byQuote.get(quote);
     const rooms = locations && locations.size > 1 ? [...locations].map(r => normalize(spokenMeasures(r))) : [];
     // A new pack and a final physical count can revise an earlier
@@ -136,7 +144,15 @@ export function packagedQuantity(
     let packOrder = false;
     let placed = false;
     const local = new Map<string, Count>();
-    for (const clause of spoken.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
+    // A first-person "would like" immediately followed by a count is
+    // a request. Check the whole sentence before splitting purchases,
+    // so a trailing condition or change still holds the order.
+    const direct = spoken.replace(/^(?:[\w -]{1,32}:\s*)?(?:i|we) would like (?=(?:an?|\d+)\b)/, '');
+    const order = direct !== spoken && !uncertain.test(direct) &&
+      !/\b(?:but|option|pending|future|instead|when|until|assuming|provided|cancel|skip|omit|no|not|don't|own|wait|hold|never mind|additional|extra)\b/.test(direct) &&
+      !/\b(?:i|we)(?:'ll| will| can)\b/.test(direct)
+      ? direct : spoken;
+    for (const clause of order.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
       // A single line cannot silently consume only the first of two
       // purchases, even when the second omits the repeated noun.
       if (!rooms.length && placed &&
