@@ -489,6 +489,15 @@ With approval and Proposals write access, use `proposals_openrouter_test` for on
 
 Read the original pending list with `consultations_get` and the current one with `proposals_proposal`. The workspace count and quote totals exclude pending products from billing. To resolve one, use `proposals_edit_proposal` with the current revision and an addItems entry containing the verified product, quantity, location, system and zero-based pendingIndex. Read back the quote to verify the line and remaining holds. Removal without replacement is a staff decision in the editor.
 
+For an explicitly approved paid comparison using real records, use
+`proposals_openrouter_compare` as an admin with Proposals manage. Supply a
+completed blind `runId` and the original `consultationId` or matching transcript
+and recorder summary. Verify readiness for free. Only with approval to send
+those inputs through OpenRouter to Gemini set `confirmPaid: true`. Poll with
+`runId` alone. The run is unique per baseline. Check receipts, cost in
+millionths of a dollar, correction holds and the resulting equipment list.
+A missing cost is unknown. No customer record, quote or catalog change is made.
+
 ### Rehearsing a fictional consultation
 
 Use `proposals_openrouter_estimate_test` with an empty object for a free

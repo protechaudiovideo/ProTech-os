@@ -1,3 +1,4 @@
+import './consultation-comparison';
 import './estimate-test';
 import { createHash } from 'node:crypto';
 import { Router } from 'express';

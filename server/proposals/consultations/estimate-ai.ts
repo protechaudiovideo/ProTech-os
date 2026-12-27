@@ -61,7 +61,7 @@ export interface EstimateOptions {
   apiKey: string;
   signal: AbortSignal;
   fetch?: FetchLike;
-  /** In-memory synthetic evaluations only. No provider credentials or usage receipts. */
+  /** Isolated readings only. The caller handles any provider credentials and usage. */
   rehearsal?: (request: string) => unknown;
   onUsage: (usage: { inputTokens: number; outputTokens: number; cachedTokens: number }) => Promise<void>;
 }
@@ -417,7 +417,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
   if (opts.rehearsal) {
     if (!opts.blind || opts.apiKey) throw new Error('Rehearsal must be isolated.');
     // Exercise the actual strict provider schema, including all required arrays.
-    const reading = opts.rehearsal(body);
+    const reading = await opts.rehearsal(body);
     // Replays can also use complete version 16 readings. Do not invent
     // evidence for new capabilities they never captured.
     const schema = reading && typeof reading === 'object' && 'laborEvidence' in reading

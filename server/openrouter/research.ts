@@ -176,7 +176,8 @@ async function reserve(tx: Pick<Db, 'execute'>, job: Job) {
     if (cached) return { prior: cached };
   }
   // One bounded request per model, including a maximum of three Exa results.
-  const reserveMicros = job.task === 'products' ? 100_000 : testReserveMicros;
+  const reserveMicros = job.task === 'products' ? 100_000 :
+    job.requestKey.startsWith('estimate-test:blind:') ? replayReservation : testReserveMicros;
   const current = await usage(tx);
   const assignment = settings.assignments[job.task];
   if (
@@ -200,6 +201,13 @@ export function reserveSelection(tx: Pick<Db, 'execute'>, id: string, models: Ro
     query: 'Fictional equipment selection v1 · ' + models.join(', '),
     requestKey: 'estimate-test:' + id + ':' + index,
   });
+}
+
+// Up to three passes at 325k input bytes and 12k output tokens each.
+// $0.30/M input and $1.80/M output, with headroom for request framing.
+export const replayReservation = 375_000;
+export function reserveReplay(tx: Pick<Db, 'execute'>, requestKey: string, model: RouterModel) {
+  return reserve(tx, { task: 'tests', query: 'Private consultation replay', model, requestKey });
 }
 
 export async function runLookup(db: Db, job: Job): Promise<RouterRun> {
