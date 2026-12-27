@@ -1070,7 +1070,7 @@ async function completeJourney({
     expect(await decisions("change_order_send")).toEqual([]);
     const pending = await response("Request owner review after return", pm.post(job + "/field-change").send({
       requestId: randomUUID(), kind: "addition", review, description, sourceItemId: extra.id,
-      sourceDescription: description, minutes: 60, separateTrip: true, items: [], schedule: "Future visit",
+      sourceDescription: description, technicians: 1, minutes: 60, separateTrip: true, items: [], schedule: "Future visit",
       discountCents: 1000, reason: "Optional bundle discount",
     }), 201);
     expect(pending.status).toBe("ready");

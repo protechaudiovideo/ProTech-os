@@ -23,10 +23,11 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
   const meta: BusinessRulesMeta = { defaults: [], updatedAt: {} };
   for (const key of BUSINESS_RULE_KEYS) {
     const row = rows.find((r) => r.key === key);
-    // A prior fixed crew rate saved alongside editable settings must not invalidate custom project rates.
+    // Refresh fixed policy fields without resetting custom installation and service rates.
     const value = row?.value;
     const current = key === 'laborRates' && value && typeof value === 'object' && !Array.isArray(value)
-      ? { ...value, changeOrderCrewCents: DEFAULT_BUSINESS_RULES.laborRates.changeOrderCrewCents } : value;
+      ? { ...value, changeOrderTechnicianCents: DEFAULT_BUSINESS_RULES.laborRates.changeOrderTechnicianCents,
+          changeOrderTechnicianCap: DEFAULT_BUSINESS_RULES.laborRates.changeOrderTechnicianCap } : value;
     const parsed = row ? BUSINESS_RULE_SCHEMAS[key].safeParse(current) : null;
     if (parsed?.success) {
       (rules as Record<string, unknown>)[key] = parsed.data;
@@ -37,7 +38,8 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
     }
   }
   // Upgrade only previously saved stock labels. Preserve custom labels and percentages.
-  if (rules.laborRates.notes === 'Change-order labor is billed per technician per hour (D-41).')
+  if (rules.laborRates.notes === 'Change-order labor is billed per technician per hour (D-41).' ||
+      rules.laborRates.notes === 'New change orders use elapsed crew time once, regardless of crew size.')
     rules.laborRates.notes = DEFAULT_BUSINESS_RULES.laborRates.notes;
   const terms = rules.paymentTerms;
   const equipment = terms.standard.milestones[1];

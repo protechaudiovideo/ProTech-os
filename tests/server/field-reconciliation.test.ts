@@ -102,11 +102,11 @@ it('separates signed additions from original work and holds unsigned and per-tec
   });
   expect(unmatched.issues.join(' ')).toMatch(/specific signed change/);
   const crew = randomUUID();
-  await db.insert(changeOrders).values({ id: crew, jobId, seq: 3, status: 'sent', laborUnit: 'elapsed_crew_hour', laborRateCents: 15000 });
+  await db.insert(changeOrders).values({ id: crew, jobId, seq: 3, status: 'sent', laborUnit: 'capped_technician_hour', laborRateCents: 12500 });
   await db.insert(changeOrderItems).values({ changeOrderId: crew, jobId, kind: 'labor', description: 'New crew work', technicians: 3, hours: 2, source: 'office' });
   await db.insert(clientDocuments).values({
     jobId, customerId, kind: 'change_order', changeOrderId: crew, refId: crew, title: 'Crew work',
-    acceptedTotalCents: 30000, signedAt: at('10:00'), acceptedAt: at('10:00'),
+    acceptedTotalCents: 50000, signedAt: at('10:00'), acceptedAt: at('10:00'),
   });
   expect(await read()).toMatchObject({ signedFieldHours: 3, signedTechnicianHours: null, approvedChangeHours: 3 });
   const office = randomUUID();

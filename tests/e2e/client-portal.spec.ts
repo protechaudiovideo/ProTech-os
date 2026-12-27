@@ -331,7 +331,7 @@ test('a change order: Ben copies the link, the client sees the new contract tota
     await client.goto(new URL(link).pathname);
     await expect(client.getByTestId('text-co-title')).toContainText('Change order 1');
     await expect(client.getByTestId('card-co-lines')).toContainText('Second subwoofer');
-    await expect(client.getByTestId('text-co-total')).toContainText('$1,625.00');
+    await expect(client.getByTestId('text-co-total')).toContainText('$1,750.00');
     await expect(client.getByTestId('card-co-contract')).toContainText('This change order');
     await noSidewaysScroll(client);
     await signHere(client, 'Kim Lee', /Accept and sign the change order/);

@@ -166,6 +166,19 @@
   }
 }
 @media (max-width: 600px) {
+  /* Keep staffing, pricing and the save action in view on phones. */
+  .fl-root .co-totals {
+    gap: var(--fl-space-1);
+  }
+  .fl-root .co-totals .stat {
+    flex-flow: row wrap;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--fl-space-2) var(--fl-space-3);
+  }
+  .fl-root .co-totals .stat-value {
+    font-size: var(--fl-text-l);
+  }
   .fl-root .grid-2,
   .fl-root .grid-3,
   .fl-root .grid-4 {

@@ -678,10 +678,10 @@ describe('CLP-050..058 change orders through the portal', () => {
 
     const token = tokenOf(res.body.url);
     const view = (await request(app).get(`/api/public/portal/${token}/change-orders/${coId}`)).body;
-    const total = 150_000 + 1.5 * 12_500;
-    expect(view.lines[1].detail).toBe('1.5 crew hr × $125.00');
+    const total = 150_000 + 2 * 1.5 * 12_500;
+    expect(view.lines[1].detail).toBe('1.5 hr, 2 on site, 2 billed at $125.00/hr each');
     expect(view).toMatchObject({ state: 'open', number: 1, totalCents: total, contractBeforeCents: 1_000_000, newContractCents: 1_000_000 + total });
-    expect(view.lines.map((l: { description: string; amountCents: number }) => [l.description, l.amountCents])).toEqual([['Second subwoofer', 150_000], ['Run wire to the sub', 18_750]]);
+    expect(view.lines.map((l: { description: string; amountCents: number }) => [l.description, l.amountCents])).toEqual([['Second subwoofer', 150_000], ['Run wire to the sub', 37_500]]);
     await request(app).post(`/api/public/portal/${token}/change-orders/${coId}/view`).send({});
 
     const accept = await request(app).post(`/api/public/portal/${token}/change-orders/${coId}/accept`).send({ signerName: 'Jane Smith' });

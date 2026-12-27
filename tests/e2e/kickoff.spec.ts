@@ -118,6 +118,57 @@ test('03 · an accepted quantity increase keeps the populated list intact and sh
   }
 });
 
+test('a proposal change order requires actual staffing and bills no more than two technicians', async ({ page }, info) => {
+  const { quoteId, post, lines } = await sellJob(page, 'staffing-' + info.project.name);
+  const workspace = async () => (await page.request.get('/api/proposals/workspace')).json();
+  const { projects, revision } = await workspace();
+  const projectId = projects.find((p: { quoteId: string }) => p.quoteId === quoteId).id;
+  const title = 'Add a patio speaker';
+  const { selectedId } = await post('/api/proposals/workspace', {
+    command: { type: 'changeOrder.create', projectId, title }, revision,
+  });
+  await page.goto('/proposals/projects/' + projectId);
+  const open = () => page.getByText(title, { exact: true }).click();
+  await open();
+  const dialog = page.getByRole('dialog');
+  const save = dialog.getByRole('button', { name: 'Save draft' });
+  const staffing = dialog.getByLabel('Technicians for Additional crew labor');
+  await dialog.getByRole('button', { name: 'Add labor hours' }).click();
+  await expect(staffing).toHaveValue('');
+  await expect(save).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: 'Mark presented' })).toBeDisabled();
+  await expect(dialog.getByLabel('Unit price for Additional crew labor')).toHaveCount(0);
+  for (const count of [1, 2, 3]) {
+    await staffing.click();
+    await page.getByRole('listbox').getByText(new RegExp('^' + count + ' tech')).click();
+    await expect(dialog).toContainText(count === 1 ? '+$125.00' : '+$250.00');
+  }
+  await save.click();
+  await expect(page.getByText(/^CO-\d+ saved$/)).toBeVisible();
+  await expect(save).toBeDisabled();
+  await page.reload();
+  await open();
+  await expect(staffing).toHaveValue('3');
+  await expect(dialog).toContainText('+$250.00');
+  const saved = (await workspace()).changeOrders.find((c: { id: string }) => c.id === selectedId);
+  expect(saved.proposed.lines.slice(0, 2)).toEqual(saved.baseLines);
+  expect(saved.proposed.lines[2]).toMatchObject({ changeOrderTechnicians: 3, changeOrderCrewRateCents: 25000, priceCents: 25000 });
+
+  // Catalog equipment keeps its sale price and independently prices its installation.
+  await page.route('**/api/proposals/catalog?**', route => route.fulfill({ json: { products: [{
+    ...lines[1], id: 'item', name: 'Extra speaker', category: 'Audio', pricingStatus: 'verified',
+  }] } }));
+  await dialog.getByRole('button', { name: 'Add from catalog' }).click();
+  await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(save).toBeDisabled();
+  const install = dialog.getByLabel('Technicians for Extra speaker');
+  await install.selectOption('1');
+  await expect(dialog).toContainText('+$675.00');
+  await install.selectOption('3');
+  await expect(dialog).toContainText('+$800.00');
+  await expect(dialog.getByLabel('Unit price for Extra speaker')).toHaveValue('300.00');
+});
+
 test('a project manager reviews a sold job at kickoff', async ({ page }, info) => {
   test.setTimeout(90000);
   const phone = info.project.name === 'phone';

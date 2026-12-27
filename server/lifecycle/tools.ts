@@ -4,7 +4,7 @@
 // stage and never see logins.
 import type { Principal } from '../access/permissions';
 import { fieldProducts } from './field-change';
-import { changeReviewSchema, fieldPrice, FIELD_RATE_CENTS } from '@shared/field-change';
+import { changeReviewSchema, fieldPrice, billedTechnicians, changeOrderHourlyCents, changeOrderTechnicians, CHANGE_ORDER_TECH_RATE_CENTS, CHANGE_ORDER_TECH_CAP } from '@shared/field-change';
 import { createJobDraft, jobComms, prepareComms } from './comms';
 import { messageContext } from './message-context';
 import { jobAccessStatus } from './job-access';
@@ -29,15 +29,15 @@ import { deliveryStates } from '../proposals/portal/delivery';
 registerTool({
   name: 'change_order_add_item', module: 'crm', prefix: 'change_order', access: 'write', strictInput: true,
   permitted: p => isFieldUser(p) || runsJobs(p),
-  description: 'Add a scope change to a job’s rolling change-order draft (from a call, text or meeting summary). Name the item or the work; catch-all lines like "extra parts" are refused. The same sourceRef is added once. Office draft only. Include review only for an identified requester and confirmed classification. Unconfirmed details stay pending manager review. For Mike’s fixed price use change_order_field_preview without submitting. The office prices and sends it; nothing reaches the client.',
+  description: 'Add a scope change to a job’s rolling change-order draft (from a call, text or meeting summary). Name the item or the work; catch-all lines like "extra parts" are refused. The same sourceRef is added once. Office draft only. For new labor, include actual technicians and elapsed hours per technician. Billing caps at two technicians. Split intervals where staffing changes. Include review only for an identified requester and confirmed classification. Unconfirmed details stay pending manager review. For Mike’s fixed price use change_order_field_preview without submitting. The office prices and sends it; nothing reaches the client.',
   input: {
     jobId: z.string().uuid().describe('The CRM job (project) id'),
     description: z.string().min(1).max(500).describe('What changed, e.g. "Add 2 in-ceiling speakers in the den"'),
     review: changeReviewSchema.optional(),
-    kind: z.enum(['scope', 'equipment', 'labor', 'note']).optional().describe('scope (default), equipment, labor (give elapsed crew hours once on new orders, headcount optional) or note'),
+    kind: z.enum(['scope', 'equipment', 'labor', 'note']).optional().describe('scope (default), equipment, labor (give actual technicians and hours per technician) or note'),
     quantity: z.number().positive().max(10_000).optional(),
-    technicians: z.number().int().min(1).max(20).optional(),
-    hours: z.number().positive().max(500).optional().describe('Elapsed hours once for crew pricing. Use hours per technician only on a legacy technician_hour draft.'),
+    technicians: changeOrderTechnicians.optional().describe('Required on new labor lines. Give actual headcount even above two.'),
+    hours: z.number().positive().max(500).optional().describe('Elapsed hours for this group. Do not multiply by technician count.'),
     note: z.string().max(2000).optional().describe('Where it came from, e.g. "Call with client 12/3"'),
     sourceRef: z.string().max(200).optional().describe('An id for the source (call or message id): the same id is added only once'),
   },
@@ -129,7 +129,7 @@ registerTool({
 
 registerTool({
   name: 'change_order_list', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. Labor lines label laborUnit. Use elapsed_crew_hour once regardless of headcount for new office and field work. Only older office changes use technician_hour. These are calculation units only. Check signed scope and resolve conflicts before quoting. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
+  description: 'Managers with field pricing access can verify courtesy status only. Read fixedPrice, clientSigned, clientDeclined, scopeAccepted and linked sourceItemId. Labor lines label laborUnit. New office and field changes use capped_technician_hour. Read technicians for staffing and billableTechnicians for the cap of two. Preserve legacy elapsed_crew_hour and technician_hour. These are calculation units only. Check signed scope and resolve conflicts before quoting. A converted office line finds its field quote. Approved is internal only. A sent change with sentAt=null has a client link but no confirmed send. A send date alone does not establish receipt or approval. Managers with pricing access can inspect delivery by channel. Sent means provider acceptance. When heldForVerification is true, never retry. A line with reviewComplete false needs manager classification. Only a signed and accepted change authorizes work. List a CRM job’s change orders, newest first, or find one by exact changeOrderId, lineId, status or line description. Returns all active lines on matching orders. Use to verify change_order_add_item. No pricing, approval notes, promises or attachments.',
   input: {
     jobId: z.string().uuid(), changeOrderId: z.string().uuid().optional(), lineId: z.string().uuid().optional(),
     fixedPrice: z.boolean().optional().describe('True for field changes only, false for ordinary office change orders.'),
@@ -163,6 +163,7 @@ registerTool({
         lines: lines.map(({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete }) =>
           ({ id, kind, description, quantity, technicians, hours, source, createdAt, reviewComplete,
             ...(kind === 'labor' && { laborUnit }),
+            ...(kind === 'labor' && laborUnit === 'capped_technician_hour' && technicians && { billableTechnicians: billedTechnicians(technicians) }),
           })),
       })),
     };
@@ -217,12 +218,15 @@ registerTool({
 registerTool({
   permitted: canPreviewField,
   name: 'change_order_field_preview', module: 'crm', prefix: 'change_order', access: 'read', strictInput: true,
-  description: 'Preview fixed field labor for a manager. New office changes share the crew rate but use entered hours without field rounding. Enter estimated elapsed crew minutes once, regardless of headcount. Returns laborUnit elapsed_crew_hour. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
-  input: { minutes: z.number().int().min(0).max(60000), separateTrip: z.boolean() },
+  description: 'Preview fixed field labor for a manager. Enter actual technicians and elapsed minutes once. Returns capped_technician_hour with at most two billed. Office changes use entered hours without field rounding. Excludes equipment and discounts. Never creates, authorizes, sends or invoices a change.',
+  input: { minutes: z.number().int().min(0).max(60000), separateTrip: z.boolean(),
+    technicians: changeOrderTechnicians.describe('Actual headcount, even if more than two. The calculator applies the billing limit.') },
   async handler(args, { principal }) {
     if (!canPreviewField(principal)) throw forbidden();
     const { billableMinutes, laborCents } = fieldPrice({ ...args, kind: 'addition', items: [], discountCents: 0 });
-    return { laborUnit: 'elapsed_crew_hour', crewRateCents: FIELD_RATE_CENTS, billableMinutes, laborCents, requiresClientSignature: true };
+    return { laborUnit: 'capped_technician_hour', technicians: args.technicians, billableTechnicians: billedTechnicians(args.technicians),
+      technicianCap: CHANGE_ORDER_TECH_CAP, technicianRateCents: CHANGE_ORDER_TECH_RATE_CENTS,
+      crewRateCents: changeOrderHourlyCents(args.technicians), billableMinutes, laborCents, requiresClientSignature: true };
   },
 });
 

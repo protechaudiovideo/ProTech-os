@@ -99,6 +99,11 @@ export function mergeContentPatch(base: QuoteContent, patch: QuoteContentPatch, 
       const merged: Record<string, unknown> = prior ? { ...prior } : {};
       for (const [k, v] of Object.entries(l)) if (v !== undefined) merged[k] = v;
       checkLineOwnership(merged, prior, initialDraft);
+      // Converted approved lines may also live on a stand-alone job proposal.
+      if (prior?.changeOrderStaffingLocked && (merged.changeOrderTechnicians !== prior.changeOrderTechnicians
+        || merged.changeOrderCrewRateCents !== prior.changeOrderCrewRateCents || merged.priceCents !== prior.priceCents
+        || merged.quantity !== prior.quantity || merged.kind !== prior.kind))
+        throw invalid('Keep the approved labor and staffing. Add a separate change for new work.');
       if (merged.kind !== 'equipment' || (prior && l.deviceLabor === undefined &&
         (prior.productId !== merged.productId || prior.laborHours !== merged.laborHours)))
         delete merged.deviceLabor;

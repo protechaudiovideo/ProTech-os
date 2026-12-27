@@ -1,4 +1,4 @@
-import { CHANGE_ORDER_CREW_RATE_CENTS } from './field-change';
+import { CHANGE_ORDER_TECH_RATE_CENTS, CHANGE_ORDER_TECH_CAP } from './field-change';
 import { standardPlanRules } from './proposals/service-plans';
 // The business rules (plan 4.2 and Phase 7, SPN-030): one typed settings store that replaces the rules copied
 // across dozens of Notion pages and bot prompts. Each section is validated with zod and has a default taken
@@ -18,8 +18,9 @@ export const laborRatesSchema = z.object({
   /** Project labor when Alman is on the project (D-40: most projects). */
   withAlmanCents: money,
   withAlmanLabel: text(200),
-  /** Shared with the field calculator. Old stored settings have no crew rate. */
-  changeOrderCrewCents: z.literal(CHANGE_ORDER_CREW_RATE_CENTS).default(CHANGE_ORDER_CREW_RATE_CENTS),
+  /** New orders use the same per-person rate and simultaneous headcount limit across all calculators. */
+  changeOrderTechnicianCents: z.literal(CHANGE_ORDER_TECH_RATE_CENTS).default(CHANGE_ORDER_TECH_RATE_CENTS),
+  changeOrderTechnicianCap: z.literal(CHANGE_ORDER_TECH_CAP).default(CHANGE_ORDER_TECH_CAP),
   /** Service fallback and legacy office orders only. */
   changeOrderPerTechCents: money,
   notes: optText(1000),
@@ -185,9 +186,10 @@ export const DEFAULT_BUSINESS_RULES: BusinessRules = {
     standardLabel: 'Mike and Jules',
     withAlmanCents: 29_500,
     withAlmanLabel: 'With Alman on the project (most projects)',
-    changeOrderCrewCents: CHANGE_ORDER_CREW_RATE_CENTS,
+    changeOrderTechnicianCents: CHANGE_ORDER_TECH_RATE_CENTS,
+    changeOrderTechnicianCap: CHANGE_ORDER_TECH_CAP,
     changeOrderPerTechCents: 12_500,
-    notes: 'New change orders use elapsed crew time once, regardless of crew size.',
+    notes: 'Change orders bill each technician’s time, up to two technicians at a time.',
   },
   paymentTerms: {
     standard: {

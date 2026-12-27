@@ -3,7 +3,7 @@ import { assertChangeBench } from '../engineering/bench-sync';
 //  - One rolling draft per job (a partial unique index keeps it to one). Field captures (photo + note), the daily
 //    report's scope changes, bots (MCP change_order_add_item) and Purchasing (orders outside the accepted scope)
 //    all add to it, with duplicates removed (a dedupe key per job) and no catch-all "extra parts" line.
-//  - New orders lock elapsed crew pricing. Existing orders retain their original unit and rate.
+//  - New orders lock the per-technician rate with a two-person billing limit. Existing orders retain their original unit and rate.
 //  - A credit needs a recorded promise (what was promised, by whom, when).
 //  - "Send" locks the draft as "Ready for Ben" (nothing goes to the client) and the next capture opens a new
 //    draft. Ben approves it (then it is ready to send, with a PDF) or sends it back (its lines return to the
@@ -12,7 +12,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { clientDocuments, changeOrderItems, changeOrders, type ChangeOrder, type ChangeOrderItem } from '@shared/schema';
 import { changeOrderTotals, isCatchAll, lineAmountCents, normText, type CoItemKind, type CoSource } from '@shared/lifecycle';
 import type { Db } from '../db';
-import { CHANGE_ORDER_CREW_RATE_CENTS, type ChangeReview } from '@shared/field-change';
+import { CHANGE_ORDER_TECH_RATE_CENTS, type ChangeReview } from '@shared/field-change';
 import { getOperationsOwnerId } from '../access/owner';
 import { addTimeline } from '../crm/timeline';
 import { jobOr404 } from './store';
@@ -58,7 +58,7 @@ export async function getOrCreateDraft(db: Db, jobId: string): Promise<ChangeOrd
     const [again] = await tx.select().from(changeOrders).where(and(eq(changeOrders.jobId, jobId), eq(changeOrders.status, 'draft')));
     if (again) return again;
     const [{ n }] = (await tx.execute(sql`select coalesce(max(seq), 0)::int + 1 as n from core.change_orders where job_id = ${jobId}`)).rows as Array<{ n: number }>;
-    const [row] = await tx.insert(changeOrders).values({ jobId, seq: Number(n), status: 'draft', laborUnit: 'elapsed_crew_hour', laborRateCents: CHANGE_ORDER_CREW_RATE_CENTS }).returning();
+    const [row] = await tx.insert(changeOrders).values({ jobId, seq: Number(n), status: 'draft', laborUnit: 'capped_technician_hour', laborRateCents: CHANGE_ORDER_TECH_RATE_CENTS }).returning();
     return row!;
   });
 }
@@ -132,9 +132,12 @@ async function insertItem(db: Db, input: AddItemInput) {
   }
   let draft = await getOrCreateDraft(db, input.jobId);
   // A cleared draft is hidden from the office. Its next capture starts a fresh quote.
-  if ((draft.laborUnit !== 'elapsed_crew_hour' || draft.laborRateCents !== CHANGE_ORDER_CREW_RATE_CENTS) && !(await activeItems(db, draft.id)).length) {
-    [draft] = await db.update(changeOrders).set({ laborUnit: 'elapsed_crew_hour', laborRateCents: CHANGE_ORDER_CREW_RATE_CENTS })
+  if ((draft.laborUnit !== 'capped_technician_hour' || draft.laborRateCents !== CHANGE_ORDER_TECH_RATE_CENTS) && !(await activeItems(db, draft.id)).length) {
+    [draft] = await db.update(changeOrders).set({ laborUnit: 'capped_technician_hour', laborRateCents: CHANGE_ORDER_TECH_RATE_CENTS })
       .where(eq(changeOrders.id, draft.id)).returning();
+  }
+  if (draft.laborUnit === 'capped_technician_hour' && input.kind === 'labor' && input.technicians == null) {
+    throw badRequest('Enter the number of technicians for this labor line.');
   }
   const [item] = await db.insert(changeOrderItems).values({
     changeOrderId: draft.id, jobId: input.jobId, review: input.review, kind: input.kind, description, quantity: input.quantity ?? 1,
@@ -178,6 +181,9 @@ async function updateLine(db: Db, itemId: string, patch: ItemPatch, userId?: str
   const co = await loadChangeOrder(db, item.changeOrderId);
   if (co.status !== 'draft' || co.field) throw conflict('Return this change order to the draft before editing.', 'locked');
   const next = { ...item, ...Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined)) } as ChangeOrderItem;
+  if (co.laborUnit === 'capped_technician_hour' && item.kind === 'labor' && next.technicians == null) {
+    throw badRequest('Enter the number of technicians for this labor line.');
+  }
   const clearsHold = item.review && patch.review &&
     ((item.review.ourMistake && !patch.review.ourMistake) || (item.review.exception !== 'standard' && patch.review.exception === 'standard'));
   if (clearsHold && (!userId || await getOperationsOwnerId(db) !== userId)) throw conflict('Ben must clear an existing scope or mistake flag.');

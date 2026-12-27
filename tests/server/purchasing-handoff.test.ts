@@ -194,7 +194,7 @@ it.each([
   { scope: 'increased quantity', lines: [{ ...speaker, quantity: 2 }], difference: /2 accepted, 1 listed/ },
   {
     scope: 'additional model',
-    lines: [speaker, { ...speaker, id: 'bracket', name: 'Wall bracket', sku: 'BR-2', model: 'BR-2' }],
+    lines: [speaker, { ...speaker, changeOrderTechnicians: 1, id: 'bracket', name: 'Wall bracket', sku: 'BR-2', model: 'BR-2' }],
     difference: /bracket|BR-2/i,
   },
 ])('holds a stale populated list after an accepted revision with $scope', async ({ lines, difference }) => {

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { CalendarDays } from 'lucide-react';
 import { ReviewFields, emptyReview, reviewComplete, type ReviewDraft } from './change-review';
-import { FIELD_RATE_CENTS, fieldPrice, needsOwnerReview, type ChangeReview, type FieldChangeInput } from '@shared/field-change';
+import { CHANGE_ORDER_TECH_CAP, CHANGE_ORDER_TECH_RATE_CENTS, billedTechnicians, changeOrderTechnicians, fieldPrice, needsOwnerReview, type ChangeReview, type FieldChangeInput } from '@shared/field-change';
 import { formatCents, parseUsdToCents } from '@shared/proposals/money';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,10 @@ type Props = {
   onSaved: () => void;
 };
 
+export function technicianCount(value: string) {
+  return /^\d+$/.test(value) ? changeOrderTechnicians.safeParse(Number(value)).data : undefined;
+}
+
 function parseDiscount(value: string) {
   try {
     const amount = parseUsdToCents(value) ?? 0;
@@ -54,6 +58,8 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
   const [description, setDescription] = useState(previous?.description ?? '');
   const [items, setItems] = useState<Selection[]>(revision?.items ?? []);
   const [minutes, setMinutes] = useState(String(previous?.minutes ?? 30));
+  // Reconfirm the actual crew for every quote, including revisions.
+  const [techs, setTechs] = useState('');
   const [trip, setTrip] = useState(previous?.separateTrip ?? false);
   const [discount, setDiscount] = useState(previous?.discountCents ? String(previous.discountCents / 100) : '');
   const [reason, setReason] = useState(previous?.reason ?? '');
@@ -65,6 +71,8 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
   const courtesy = kind === 'courtesy';
   const reduction = parseDiscount(discount);
   const validTime = /^\d+$/.test(minutes) && Number(minutes) <= 60000;
+  const needsTechs = trip || Number(minutes) > 0;
+  const technicians = needsTechs ? technicianCount(techs) : undefined;
   const scopeComplete = !!description.trim() && items.every(validItem) && reviewComplete(review);
   const input: FieldChangeInput = {
     requestId, kind, description: description.trim(),
@@ -75,6 +83,7 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
       productId: product.id, quantity: Number(quantity), unitPriceCents: product.priceCents,
     })),
     minutes: Number(minutes),
+    ...(technicians && { technicians }),
     separateTrip: trip,
     schedule: courtesy ? '' : schedule.trim(),
     discountCents: courtesy ? 0 : reduction ?? 0,
@@ -82,7 +91,7 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
     ...(parent && { parentId: parent.id }),
   };
   const ownerReview = needsOwnerReview(input,source?.review) || !!revision;
-  const price = scopeComplete && validTime && (courtesy || reduction !== null) ? fieldPrice({ ...input, kind: courtesy ? 'addition' : kind }) : null;
+  const price = scopeComplete && validTime && (!needsTechs || technicians) && (courtesy || reduction !== null) ? fieldPrice({ ...input, kind: courtesy ? 'addition' : kind }) : null;
   const ready = price && price.totalCents > 0 && price.totalCents <= 2_147_483_647 && (courtesy || !!input.schedule) && (!(courtesy || input.discountCents) || !!input.reason);
 
   function move(next: Step) {
@@ -151,16 +160,26 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
         {step === 'estimate' && (
           <>
             <div className="space-y-1">
-              <FieldStack>
-                <Label htmlFor="field-minutes">{parent ? 'Extra crew time (minutes)' : 'Estimated crew time (minutes)'}</Label>
-                <Input id="field-minutes" inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} />
-                {!validTime && <p className="text-[13px] text-destructive">Enter 0 to 60,000 whole minutes.</p>}
-              </FieldStack>
+              <div className="grid grid-cols-2 gap-3">
+                <FieldStack>
+                  <Label htmlFor="field-techs">Technicians</Label>
+                  <Input id="field-techs" inputMode="numeric" required={needsTechs} disabled={!needsTechs}
+                    placeholder={needsTechs ? '1–20' : 'None'} value={needsTechs ? techs : ''} onChange={e => setTechs(e.target.value)} />
+                </FieldStack>
+                <FieldStack>
+                  <Label htmlFor="field-minutes">{parent ? 'Extra min each' : 'Minutes each'}</Label>
+                  <Input id="field-minutes" inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)} />
+                </FieldStack>
+              </div>
+              {needsTechs && techs && !technicians && <p className="text-small text-destructive">Enter 1 to 20 technicians.</p>}
+              {!validTime && <p className="text-small text-destructive">Enter 0 to 60,000 whole minutes.</p>}
               <Label className="flex min-h-9 items-center gap-2">
                 <Checkbox checked={trip} onCheckedChange={v => { setTrip(v === true); setSchedule(''); }} /> Separate trip
                 <span className="ml-auto text-[13px] font-normal text-muted-foreground">{trip ? '1 hr minimum' : '30 min on site'}</span>
               </Label>
-              <p className="text-[13px] text-muted-foreground">Crew labor rounds to the nearest half hour at {formatCents(FIELD_RATE_CENTS, { whole: true })}/hr. {trip ? 'The trip minimum also applies to equipment delivery.' : 'Enter 0 for equipment only.'}</p>
+              <p className="text-small text-muted-foreground">
+                {formatCents(CHANGE_ORDER_TECH_RATE_CENTS, { whole: true })}/hr per tech, up to {CHANGE_ORDER_TECH_CAP} billed. Time rounds to the nearest half hour. {trip ? 'Trip minimum includes deliveries.' : 'Enter 0 min for equipment only.'}
+              </p>
             </div>
             <div className="space-y-2">
               {!courtesy && <FieldStack>
@@ -176,7 +195,7 @@ export function FieldChangeDialog({ jobId, parent, source, revision, calendar, o
             {price && (
               <div className="space-y-1 rounded-lg bg-muted p-3 text-sm tabular-nums" aria-live="polite">
                 <p className="flex justify-between gap-2">Equipment <span>{formatCents(price.equipmentCents)}</span></p>
-                <p className="flex justify-between gap-2">Labor · {price.billableMinutes} min <span>{formatCents(price.laborCents)}</span></p>
+                <p className="flex justify-between gap-2">Labor · {technicians && `${billedTechnicians(technicians)} × `}{price.billableMinutes} min <span>{formatCents(price.laborCents)}</span></p>
                 {!courtesy && !!reduction && <p className="flex justify-between gap-2">Discount <span>−{formatCents(reduction)}</span></p>}
                 {price.totalCents > 2_147_483_647 ? <p className="text-destructive">This total exceeds the order limit. Check quantities.</p> : price.totalCents > 0 ? <p className="flex justify-between gap-2 border-t pt-2 font-semibold">{courtesy ? 'Proposed write-off' : parent ? 'Additional price' : 'Fixed price'} <span>{formatCents(price.totalCents)}</span></p> :
                   <p className="text-destructive">Enter a price above zero or log free work as a courtesy.</p>}

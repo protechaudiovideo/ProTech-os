@@ -61,6 +61,22 @@ test('technicians can record a change but cannot quote a field price', async ({ 
   await expect(page.getByTestId('button-field-change')).toHaveCount(0);
 });
 
+test('an office draft records three technicians and bills two', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto(`/projects/${(await fieldJob()).id}?tab=change-orders`);
+  await page.getByTestId('button-add-change').click();
+  await page.getByTestId('select-co-kind').selectOption('labor');
+  await page.getByTestId('input-co-description').fill('Install the patio speakers');
+  await page.getByTestId('input-co-hours').fill('2');
+  await expect(page.getByTestId('button-save-change')).toBeDisabled();
+  await page.getByTestId('input-co-techs').fill('3');
+  await page.getByTestId('button-save-change').click();
+  await expect(page.getByTestId('total-change-order-1')).toHaveText('$500.00');
+  await page.reload();
+  await expect(page.getByTestId('card-change-order-1')).toContainText('3 techs · 2 billed');
+  await fits(page);
+});
+
 test('a PM quotes a catalog item and rounded labor, then the client signs the fixed price', async ({ page, browser, isMobile }) => {
   test.setTimeout(90_000);
   await login(page, 'pm@e2e.test');
@@ -77,11 +93,33 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await dialog.locator('#field-minutes').fill('105');
   await expect(dialog.getByRole('button', { name: 'Review price' })).toBeDisabled();
   await dialog.locator('#field-schedule').fill('During today’s visit');
-  await dialog.getByRole('button', { name: 'Review price' }).click();
+  const count = dialog.locator('#field-techs');
+  const review = dialog.getByRole('button', { name: 'Review price' });
+  await expect(count).toHaveValue('');
+  await expect(review).toBeDisabled();
+  await expect(dialog.getByText(/^Labor ·/)).toHaveCount(0);
+  await dialog.locator('#field-minutes').fill('0');
+  await expect(count).toBeDisabled();
+  await expect(review).toBeEnabled();
+  await dialog.getByRole('checkbox', { name: /Separate trip/ }).click();
+  await dialog.locator('#field-schedule').fill('Friday');
+  await expect(review).toBeDisabled();
+  await dialog.getByRole('checkbox', { name: /Separate trip/ }).click();
+  await dialog.locator('#field-schedule').fill('During today’s visit');
+  await dialog.locator('#field-minutes').fill('105');
+  await count.fill('21');
+  await expect(review).toBeDisabled();
+  await count.fill('1');
   await expect(dialog).toContainText('$949.00');
+  for (const technicians of ['2', '3']) {
+    await count.fill(technicians);
+    await expect(dialog).toContainText('$1,199.00');
+  }
+  await dialog.getByRole('button', { name: 'Review price' }).click();
+  await expect(dialog).toContainText('$1,199.00');
   await fits(page);
   await dialog.getByRole('button', { name: 'Create change order' }).click();
-  await expect(page.getByTestId('total-change-order-1')).toContainText('$949.00');
+  await expect(page.getByTestId('total-change-order-1')).toContainText('$1,199.00');
   await expect(page.getByTestId('button-extend-change-order-1')).toHaveCount(0);
 
   // Copy only. A separate, unauthenticated browser signs without sending mail or paying.
@@ -90,7 +128,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   try {
     if (isMobile) await client.setViewportSize({ width: 320, height: 700 });
     await client.goto(link);
-    await expect(client.getByTestId('text-co-total')).toContainText('$949.00');
+    await expect(client.getByTestId('text-co-total')).toContainText('$1,199.00');
     const scope = client.getByTestId('card-co-lines');
     await expect(scope).toContainText('Install amplifier for the patio speakers');
     await expect(scope).toContainText('During today’s visit');
@@ -119,6 +157,7 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await dialog.locator('#field-description').fill('Replace damaged speaker wire');
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('checkbox', { name: /Separate trip/ }).click();
+  await dialog.locator('#field-techs').fill('1');
   await dialog.locator('#field-schedule').fill('Return Friday');
   await dialog.locator('#field-discount').fill('25');
   await expect(dialog.getByRole('button', { name: 'Review price' })).toBeDisabled();
@@ -152,13 +191,16 @@ test('a PM quotes a catalog item and rounded labor, then the client signs the fi
   await expect(dialog.locator('#field-description')).toHaveValue('Replace damaged speaker wire');
   await dialog.locator('#field-description').fill('Repair the damaged section near the speaker');
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await expect(dialog.locator('#field-techs')).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Review price' })).toBeDisabled();
+  await dialog.locator('#field-techs').fill('2');
   await dialog.getByRole('button', { name: 'Review price' }).click();
   await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
   await expect(page.getByTestId('status-change-order-3')).toHaveText('Ready for Ben');
   await expect(page.getByTestId('card-change-order-2')).toContainText('A newer revision is on this job');
   await expect(page.getByTestId('button-send-client-change-order-3')).toHaveCount(0);
   await expect(page.getByTestId('client-status-change-order-1')).toContainText('Accepted by Taylor Reed');
-  await expect(page.getByTestId('total-change-order-1')).toContainText('$949.00');
+  await expect(page.getByTestId('total-change-order-1')).toContainText('$1,199.00');
 });
 
 test('a courtesy needs a decision, stays private and cannot be sent or billed', async ({ page, browser }) => {
@@ -171,6 +213,7 @@ test('a courtesy needs a decision, stays private and cannot be sent or billed', 
   await classify(page);
   await dialog.locator('#field-description').fill('Rebooted the router');
   await dialog.getByRole('button', { name: 'Next' }).click();
+  await dialog.locator('#field-techs').fill('1');
   await dialog.locator('#field-reason').fill('We offered this small favor.');
   await dialog.getByRole('button', { name: 'Review price' }).click();
   await dialog.getByRole('button', { name: 'Ask Ben to review' }).click();
@@ -197,6 +240,7 @@ test('converting a disputed office issue keeps one active quote and preserves th
   await page.locator('#field-description').fill('Install additional cable on the patio');
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button',{ name:'Next' }).click();
+  await dialog.locator('#field-techs').fill('1');
   await dialog.locator('#field-schedule').fill('During this visit');
   await dialog.getByRole('button',{ name:'Review price' }).click();
   await dialog.getByRole('button',{ name:'Ask Ben to review' }).click();
