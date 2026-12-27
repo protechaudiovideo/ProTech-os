@@ -248,13 +248,6 @@ test("location dropdown retains all choices and project address follows project 
   await page.getByTestId("button-edit-save").click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(api.writes.at(-1)?.body).toMatchObject({ address: null, projectId: null, locationType: "remote" });
-
-  // Assigning remote time to a job cannot place the worker at the customer’s address.
-  await openEdit(page);
-  await page.getByTestId(`button-edit-project-${otherProject.id}`).click();
-  await page.getByTestId("button-edit-save").click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  expect(api.writes.at(-1)?.body).toMatchObject({ address: null, projectId: otherProject.id, locationType: "remote" });
 });
 
 test("clearing clock-out date saves an open entry", async ({ page }) => {
@@ -338,7 +331,7 @@ test("SPA navigation unmounts open editor without leaving pointer events disable
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).pointerEvents)).toBe("auto");
   // ProTech OS: the app's theme switch was removed (D-41; the shell owns the theme), so the module menu proves
   // the page still takes clicks.
-  await page.getByRole("button", { name: "Timeclock sections" }).click();
+  await page.getByRole("button", { name: "Timeclock menu" }).click();
   await expect(page.getByTestId("menu-item-settings")).toBeVisible();
   await page.keyboard.press("Escape");
   }

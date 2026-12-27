@@ -104,26 +104,6 @@ describe('Timeclock module', () => {
     expect((await t.get('/api/timeclock/time-entries/active')).status).toBe(403);
   });
 
-  it('links a remote block without copying the customer address and retains its explicit tag', async () => {
-    await createUser({ email: 'tech@example.com', role: 'technician' });
-    const tech = await loggedIn('tech@example.com');
-    const project = await acceptedProject();
-    const path = '/api/timeclock/time-entries/';
-    await tech.post(path+'clock-in').send({ locationType: 'remote', projectId: 'unknown' }).expect(400);
-    await tech.post(path+'clock-in').send({ locationType: 'drive', projectId: project.id }).expect(400);
-    const block = await tech.post(path+'clock-in').send({ locationType: 'remote', projectId: project.id, notes:'[programming]' }).expect(201);
-    expect(block.body).toMatchObject({ projectId: project.id, address: null, locationType: 'remote' });
-    const change = await tech.post(path+'switch').send({
-      currentEntryId: block.body.id, locationType: 'remote', projectId: project.id, notes: '[training]',
-      previousNotes: 'Driver update',
-    }).expect(200);
-    expect(change.body.previousEntry.notes).toBe('[programming]\nDriver update');
-    expect(change.body.entry.clockInTime).toBe(change.body.previousEntry.clockOutTime);
-    const done = await tech.post(path+'clock-out').send({ notes: 'Hand-off' }).expect(200);
-    expect(done.body.notes).toBe('[training] Hand-off');
-    await tech.post(path+'clock-in').send({ locationType: 'remote' }).expect(201);
-  });
-
   it('clocks in with GPS and a project, switches, breaks and clocks out; managers get the clock events', async () => {
     await createUser({ email: 'admin@example.com', role: 'admin' });
     await createUser({ email: 'tech@example.com', role: 'technician', name: 'Terry Tech' });

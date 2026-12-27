@@ -32,7 +32,7 @@ export function LocationChoice({ icon: Icon, label, selected, className, ...prop
       type="button"
       variant={selected ? "secondary" : "outline"}
       aria-pressed={selected}
-      className={cn("min-w-0 whitespace-normal border px-1 only:col-span-2 no-hover-interaction-elevate no-active-interaction-elevate", className)}
+      className={cn("min-w-0 whitespace-normal border px-1 only:col-span-2", className)}
       {...props}
     >
       <Icon aria-hidden />

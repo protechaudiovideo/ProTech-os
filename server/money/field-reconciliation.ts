@@ -4,10 +4,27 @@
 import { sql } from 'drizzle-orm';
 import { calculateQuote } from '@shared/proposals/calc';
 import { quoteContentSchema } from '@shared/proposals/schemas';
-import { WORK_TYPES, workType, type WorkType } from '@shared/timeclock/work-type';
 import type { Db } from '../db';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { billingIdentities } from './identity';
+
+// Read explicit labels only. Unclassified notes never establish working time by category.
+const WORK_TYPES = [
+  'installation', 'prewire', 'programming', 'troubleshooting', 'addition',
+  'warranty', 'training', 'preparation',
+] as const;
+type WorkType = typeof WORK_TYPES[number];
+
+function prefix(notes?: string | null) {
+  const match = /^\s*\[([a-z]+)\](?:[ \t]+|(?=\r?\n|$))/i.exec(notes ?? '');
+  const type = WORK_TYPES.find(t => t === match?.[1]?.toLowerCase());
+  return type && match ? { type, length: match[0].length } : null;
+}
+
+function workType(notes?: string | null): WorkType | null {
+  const first = prefix(notes);
+  return first && !prefix(notes?.slice(first.length)) ? first.type : null;
+}
 
 type Job = {
   id: string; name: string; completed: string | null; customer: string | null; historical: boolean;

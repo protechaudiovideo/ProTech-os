@@ -28,6 +28,16 @@ function measurements(text, css) {
   }
   return result;
 }
+// Rolling back a held release can restore measurements removed in that
+// release. Accept only an exact file from the preceding verified release.
+// A partial rollback or even one additional edit gets the normal check.
+function restoredReleaseFile(path, contents) {
+  const releases = git('log', '-2', '--first-parent', '--format=%s', ref).split('\n');
+  if (releases.length !== 2 || !releases.every(s => /^Release verified demo [a-f0-9]{40}$/.test(s))) return false;
+  if (!git('ls-tree', ref + '^', '--', path)) return false;
+  const old = execFileSync('git', [...(archive ? ['-C', archive] : []), 'show', ref + '^:' + path], { maxBuffer: 32e6 });
+  return old.equals(contents);
+}
 let checked = 0;
 const tracked = new Set(git('ls-tree', '-rz', '--name-only', ref, '--', 'client/src').split('\0'));
 for (const path of files) {
@@ -38,11 +48,18 @@ for (const path of files) {
   if (tracked.has(path)) {
     for (const [key] of measurements(git('show', ref + ':' + path), css)) old.set(key, (old.get(key) ?? 0) + 1);
   }
-  const lines = readFileSync(path, 'utf8');
+  const contents = readFileSync(path);
+  const lines = contents.toString('utf8');
+  let restored;
   const source = lines.split('\n');
   for (const [key, line] of measurements(lines, css)) {
     if (old.get(key)) old.set(key, old.get(key) - 1);
     else if (!/design-exception: .{12,}/.test(source[line - 1])) {
+      restored ??= restoredReleaseFile(path, contents);
+      if (restored) {
+        console.log('Identical to preceding verified release: ' + path);
+        break;
+      }
       console.error(path + ':' + line + ' ' + key + ' — use a shared token or document necessary geometry on this line.');
       process.exitCode = 1;
     }

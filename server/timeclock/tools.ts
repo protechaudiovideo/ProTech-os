@@ -10,8 +10,6 @@
 //  - get_payroll_hours_summary uses the one overtime rule (D-11, D-12).
 // Self-service reads have separate worker checks and log access without storing the result.
 import "./worker-tools";
-import { WORK_TYPES, withWorkType, workType } from "@shared/timeclock/work-type";
-import { workReview } from "./work-review";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
@@ -222,12 +220,12 @@ tool("update_user", "write", "Update an employee or tracking-only subcontractor:
 
 tool("list_projects", "read", "List projects and their status.", {}, (_input, ctx) => run(ctx, "list_projects", {}, listProjects));
 
-tool("list_time_entries", "read", "List time entries for at most 31 days. Coordinates are redacted. workType is an explicit block tag. suggestedWorkType comes from notes. possibleProjectId is the only site project seen for this worker that Eastern day in these results. Confirm suggestions independently. Never apply automatically.",
+tool("list_time_entries", "read", "List time entries for at most 31 days. Coordinates are redacted.",
   { start: isoDate, end: isoDate, userId: z.string().optional() },
   async ({ start, end, userId }, ctx) => {
     const from = new Date(start); const to = new Date(end);
     if (to <= from || to.getTime() - from.getTime() > 31 * 86400000) throw new Error("Date range must be 1-31 days");
-    return run(ctx, "list_time_entries", { start, end, userId }, async () => workReview(await listTimeEntries(from, to, userId)));
+    return run(ctx, "list_time_entries", { start, end, userId }, () => listTimeEntries(from, to, userId));
   });
 
 tool("review_weekly_inconsistencies", "read", "Review one Monday-Sunday week in America/New_York for overlaps, open shifts, invalid breaks, missing projects, unusual durations, drive exclusions, and billable totals.",
@@ -237,7 +235,7 @@ tool("review_weekly_inconsistencies", "read", "Review one Monday-Sunday week in 
 tool("get_time_entry_snapshot", "read", "Read a time entry snapshot for safe compare-and-swap updates.", { id: z.string() },
   ({ id }, ctx) => run(ctx, "get_time_entry_snapshot", { id }, async () => {
     const entry = await getTimeEntryForAdmin(id);
-    return { entry: redactForMcp(entry), workType: workType(entry?.notes), expectedSnapshot: await getEntrySnapshot(id) };
+    return { entry: redactForMcp(entry), expectedSnapshot: await getEntrySnapshot(id) };
   }));
 
 tool("preview_delete_time_entry", "read", "Preview a time-entry deletion and receive a short-lived confirmation token.", { id: z.string() },
@@ -247,13 +245,13 @@ tool("delete_time_entry", "write", "Permanently delete the exact time entry prev
   { ...mutationFields, id: z.string(), confirmationToken: z.string().min(20) },
   (input, ctx) => mutate(ctx, "delete_time_entry", input, () => deleteTimeEntryConfirmed(input.id, input.confirmationToken), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 
-tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId. Optional projectId for remote work. workType tags a whole work block in notes. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. Requires a reason and idempotency key.",
-  { ...mutationFields, userId: z.string(), clockInTime: isoDate, clockOutTime: isoDate.nullable().optional(), workType: z.enum(WORK_TYPES).optional(), locationType: z.enum(LOCATION_TYPES), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).default(0), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
-  (input, ctx) => mutate(ctx, "create_time_entry", input, () => createTimeEntry({ userId: input.userId, clockInTime: new Date(input.clockInTime), clockOutTime: input.clockOutTime ? new Date(input.clockOutTime) : null, locationType: input.locationType, projectId: input.projectId || null, breakMinutes: input.breakMinutes, notes: input.workType ? withWorkType(input.notes, input.workType) : input.notes || null, address: input.address || null, isManual: true }), { type: "time_entry" }));
+tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId, optionally linked to a project. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. Requires a reason and idempotency key.",
+  { ...mutationFields, userId: z.string(), clockInTime: isoDate, clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).default(0), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
+  (input, ctx) => mutate(ctx, "create_time_entry", input, () => createTimeEntry({ userId: input.userId, clockInTime: new Date(input.clockInTime), clockOutTime: input.clockOutTime ? new Date(input.clockOutTime) : null, locationType: input.locationType, projectId: input.projectId || null, breakMinutes: input.breakMinutes, notes: input.notes || null, address: input.address || null, isManual: true }), { type: "time_entry" }));
 
-tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first. Remote work can have a projectId. workType updates a whole work block tag. Set null to clear. Never apply inferred work or project links without confirmation.",
-  { ...mutationFields, id: z.string(), expectedSnapshot: z.string().min(10), clockInTime: isoDate.optional(), clockOutTime: isoDate.nullable().optional(), workType: z.enum(WORK_TYPES).nullable().optional(), locationType: z.enum(LOCATION_TYPES).optional(), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).optional(), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
-  (input, ctx) => mutate(ctx, "update_time_entry", input, () => updateTimeEntry(input.id, { clockInTime: input.clockInTime ? new Date(input.clockInTime) : undefined, clockOutTime: input.clockOutTime === undefined ? undefined : (input.clockOutTime ? new Date(input.clockOutTime) : null), locationType: input.locationType, projectId: input.projectId, breakMinutes: input.breakMinutes, notes: input.notes, address: input.address }, input.expectedSnapshot, "mcp", input.workType), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
+tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first.",
+  { ...mutationFields, id: z.string(), expectedSnapshot: z.string().min(10), clockInTime: isoDate.optional(), clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES).optional(), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).optional(), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
+  (input, ctx) => mutate(ctx, "update_time_entry", input, () => updateTimeEntry(input.id, { clockInTime: input.clockInTime ? new Date(input.clockInTime) : undefined, clockOutTime: input.clockOutTime === undefined ? undefined : (input.clockOutTime ? new Date(input.clockOutTime) : null), locationType: input.locationType, projectId: input.projectId, breakMinutes: input.breakMinutes, notes: input.notes, address: input.address }, input.expectedSnapshot), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 
 tool("deactivate_user", "write", "Archive an employee or subcontractor, preserving all time history and project reporting.", { ...mutationFields, userId: z.string() },
   (input, ctx) => mutate(ctx, "deactivate_user", input, () => setUserActive(input.userId, false), { type: "user", id: input.userId }, () => getUserForAdmin(input.userId)));
