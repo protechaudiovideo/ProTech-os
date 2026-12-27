@@ -79,16 +79,24 @@ it('restricts syncing to admins, honors a busy lease and disables Partner Store 
   expect(scan).not.toHaveBeenCalled();
 });
 
-it('only opts in the dedicated production feed and respects a subsequent pause', async () => {
+it('adds only the Partner Store feed to the production baseline and keeps an explicit pause', async () => {
   vi.stubEnv('VERCEL_ENV', 'production');
   vi.stubEnv('LIVE_DATABASE_URL', process.env.DATABASE_URL);
   vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');
+  vi.stubEnv('DTOOLS_API_KEY', undefined);
+  vi.stubEnv('PARTNER_STORE_GMAIL_DAILY', undefined);
+  resetEnvCache();
+  const active = async () => (await getJobHealth(db)).filter(j => j.active).map(j => j.name).sort();
+  const baseline = await active();
+  // job-controls.test.ts owns the exact baseline. This switch must add one job and leave all others alone.
+  expect(baseline).not.toContain('balances-snapone');
   vi.stubEnv('PARTNER_STORE_GMAIL_DAILY', 'true');
   resetEnvCache();
-  expect((await getJobHealth(db)).filter(j => j.active).map(j => j.name)).toEqual(['balances-snapone']);
+  expect(await active()).toEqual([...baseline, 'balances-snapone'].sort());
   const admin = await loggedIn('admin@company.test');
   await admin.post('/api/admin/health/jobs/balances-snapone').send({ enabled: false }).expect(200);
-  expect((await runJob(db, 'balances-snapone')).status).toBe('skipped');
+  expect(await active()).toEqual(baseline);
+  expect(await runJob(db, 'balances-snapone')).toEqual({ status: 'skipped', detail: 'Schedule is paused.' });
 });
 
 it('uses a single matching invoice to distinguish amended confirmations, leaving other conflicts unresolved', async () => {
