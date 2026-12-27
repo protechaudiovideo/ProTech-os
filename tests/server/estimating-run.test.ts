@@ -544,7 +544,7 @@ it('delivers a signed sales consultation into the worker, reuses the contact, an
   const id = initial.body.consultationId;
   const [old] = await db.select().from(consultations);
   expect(old.status).toBe('draft_ready');
-  const notes = 'The two Den speakers use existing cable.';
+  const notes = 'This is an existing home. The two Den speakers use existing cable.';
   await user.post(path + '/' + id + '/redraft').send({ notes }).expect(400);
   expect(fetch).toHaveBeenCalledTimes(1);
   const response = await user

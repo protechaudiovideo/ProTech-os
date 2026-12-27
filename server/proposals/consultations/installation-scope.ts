@@ -1750,7 +1750,7 @@ export function installationScope(
       Number.isFinite(l.quantity) &&
       !/^(?:optional|alternative|excluded|deferred|pending|future)\b/i.test(l.note.trim()),
   );
-  const jobs = active
+  const selected = active
     .map<Work>((line) => {
       const kind = role(line);
       const pair = kind === 'speaker' && (/\bpair\b/i.test(line.name) || /^(?:OS60|OS80|CIW65)$/i.test(line.sku));
@@ -1769,6 +1769,10 @@ export function installationScope(
         (!work.excluded.has(w.line) ||
           (work.wiringOnly && ['wallRack', 'patch', 'wire', 'termination'].includes(w.role))),
     );
+  // The normal room descriptions include commissioning. Keep installation-only
+  // lines separate so that they cannot generate a promise to program equipment.
+  const installed = selected.filter(w => work.installOnly.has(w.line));
+  const jobs = selected.filter(w => !work.installOnly.has(w.line));
   const supplied = unique(
     active.filter((l) => work.supplyLines.has(l) && role(l) !== 'supplies').map((l) => location(l.room)),
   );
@@ -1786,8 +1790,8 @@ export function installationScope(
       'and test playback on the existing display. No new equipment is included.';
     return;
   }
-  const equipmentVisit = visitHandoff(plan, jobs, tasks, transcript, suggestion);
-  const handoff = equipmentVisit ?? suppliedCableHandoff(plan, transcript, tasks);
+  const equipmentVisit = installed.length ? undefined : visitHandoff(plan, jobs, tasks, transcript, suggestion);
+  const handoff = installed.length ? undefined : equipmentVisit ?? suppliedCableHandoff(plan, transcript, tasks);
   if (handoff) {
     // Route the evidence decision back to the gap review. Only the three
     // public copy fields belong on the saved plan.
@@ -1796,7 +1800,7 @@ export function installationScope(
     return equipmentVisit?.verifiedAmpReuse ? 'verified-amp-reuse' : undefined;
   }
   const delegatedOnly = finishingByOthers(plan.prewire ?? [], tasks) > 0;
-  if (!jobs.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) {
+  if (!selected.length && !tasks.some((t) => t.newRuns) && !supplied.length && !delegatedOnly) {
     // Never carry a model-written promise of installation into an empty
     // renovation estimate. Keep the route evidence for the reviewer.
     if (!plan.lines.length && !tasks.some(t => (t.hours ?? 0) > 0) && !plan.labor.some(l => l.hours > 0) &&
@@ -1822,8 +1826,18 @@ export function installationScope(
     block.add(name === title ? paragraph : title + ' — ' + paragraph);
     sections.set(name, block);
   };
+  for (const room of rooms(installed)) {
+    const labels: Partial<Record<Role, string>> = {
+      tv: 'TV', ap: 'access point', control: 'controller', switch: 'network switch', camera: 'camera',
+      router: 'router', speaker: 'speaker', bar: 'soundbar', projector: 'projector', receiver: 'receiver',
+    };
+    const parts = installed.filter(w => w.room === room);
+    const names = Array.from(new Set(parts.map(w => w.role)), role =>
+      equipment(choose(parts, role), labels[role] ?? 'device'));
+    add(room, 'We’ll install ' + list(names) + ' without programming.');
+  }
   if (supplied.length) {
-    const mixed = supplied.some((room) => jobs.some((w) => w.room === room));
+    const mixed = supplied.some((room) => selected.some((w) => w.room === room));
     add(
       'Equipment Supply',
       (mixed ? 'The supply-only items for ' : 'The equipment listed for ') +
@@ -2045,8 +2059,9 @@ export function installationScope(
   siteHandoff(plan, jobs, transcript, tasks, add);
   accessPhoneHandoff(plan, jobs, transcript, add);
   zoneScope(plan,transcript,add);
+  if (installed.length && !jobs.length) goals.push('install the listed equipment without programming');
   const wiringOnly =
-    (budget || delegatedOnly) && jobs.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
+    (budget || delegatedOnly) && selected.every((w) => ['wire', 'wallRack', 'patch', 'termination', 'accessory'].includes(w.role));
   if (wiringOnly) {
     headline.push('Structured Wiring');
     goals.push(delegatedOnly && !budget ? 'finish and test the wiring your contractor pulls' : 'prepare the wiring now so you can add equipment later');
@@ -2150,7 +2165,7 @@ export function installationScope(
     plan.finished = false;
     return;
   }
-  const equipmentOnly = !jobs.length && supplied.length;
+  const equipmentOnly = !selected.length && supplied.length;
   plan.title = headline.length ? list(headline) : equipmentOnly ? 'Equipment Supply' : 'Equipment Installation';
   if (plan.title.length > 150) plan.title = 'Equipment Installation and Setup';
   plan.summary = goals.length

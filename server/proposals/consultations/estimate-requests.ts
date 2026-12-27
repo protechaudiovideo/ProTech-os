@@ -7,8 +7,61 @@ const fold = (value?: string) => (value || '').toLowerCase().replace(/[^a-z0-9+]
 
 // Catalog stock is not a substitute for equipment the installer
 // expressly ordered to specification. A model label alone is insufficient.
-export function quotedToOrder(item:PendingProduct) {
+export function quotedToOrder(item: Pick<PendingProduct, 'evidence'>) {
   return !!item.evidence && /\b(?:(?:built|made|cut|fabricated)[ -]to[ -](?:order|measure|size)|custom[ -](?:sized|built|fabricated)|requires? (?:a )?(?:factory|supplier|dealer|manufacturer) quote)\b/i.test(item.evidence);
+}
+
+// Keep conflicting counts and separately quoted work distinct at intake
+// and after a correction. Repetition alone never authorizes another sale.
+export function requestKey(item: PendingProduct) {
+  return [fold(item.query), fold(item.room), item.quantity, quotedToOrder(item)].join(':');
+}
+
+const words = (s: string): string[] =>
+  s
+    .toLowerCase()
+    .replace(/\brack[ -]?mount(?:ed)?\b/g, 'rack mount')
+    .replace(/\b(?:honeywell (?:home )?resideo|resideo honeywell(?: home)?)\b/g, 'resideo')
+    .replace(/\b(?:u[ -]?biquiti uni[ -]?fi|uni[ -]?fi u[ -]?biquiti)\b/g, 'unifi')
+    .replace(/\bpro[ -]series\b/g, 'proseries')
+    .replace(/\bsound[ -]bar\b/g, 'soundbar')
+    .replace(/\b(flood) sensor\b/g, '$1 detector')
+    .replace(/\b(?:transmitter receiver|wireless|hdmi) (?=kit|flood|indoor|4k)/g, '')
+    .replace(/\b(?:speakers|mounts|stakes)\b/g, (w) => w.slice(0, -1))
+    .replace(/\b(inch(?:es)?|kit|series|pair|with|for|the|and)\b/g, ' ')
+    .match(/[a-z0-9]+/g) ?? [];
+
+// Check entire room labels. For example, "Garden" is not evidence for "Den".
+export function lookupLocation(room: string, text: string) {
+  const phrase = (s: string) => ' ' + s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+  return phrase(room).length > 2 && phrase(text).includes(phrase(room));
+}
+
+// A comparison or fit question can justify a lookup. Only a decision supports pricing.
+export function purchaseLookup(item: Pick<PendingProduct, 'evidence'>) {
+  return !!item.evidence && !quotedToOrder(item) &&
+    !/\?|\b(?:either|or|compare|comparing|alternatives?|undecided|deciding between|if|unless|until|hold|pending|rejected|current)\b/i.test(item.evidence);
+}
+
+// Stock numbers can repeat across brands. Check the qualifiers the buyer
+// actually said. Never infer a model from a prefix or a similar family name.
+export function compatibleLookup(
+  item: Pick<PendingProduct, 'query' | 'evidence'>,
+  product: { manufacturer: string; sku: string; name?: string; model?: string; category?: string },
+) {
+  if (!item.evidence || !purchaseLookup(item)) return false;
+  const label = [product.manufacturer, product.sku, product.model, product.name, product.category].join(' ');
+  const codes = (text: string) => (text.toLowerCase().match(/\b[a-z][a-z0-9+-]*\d[a-z0-9+-]*\b/g) ?? [])
+    .map(fold).filter(t => t.length >= 4);
+  const spoken = codes(item.evidence);
+  const named = codes(item.query).filter(t => spoken.includes(t));
+  if (!named.length && spoken.length === 1 && !/[,;]|\b(?:and|plus|for|with)\b/i.test(item.evidence))
+    named.push(spoken[0]);
+  const models = new Set([...codes(label), fold(product.sku), fold(product.model)]);
+  if (named.some(t => !models.has(t))) return false;
+  const said = new Set(words(item.evidence));
+  const terms = new Set(words(label));
+  return words(item.query).every(t => !said.has(t) || terms.has(t) || terms.has(t + 's'));
 }
 
 // This only reconciles an outstanding lookup with *already verified* equipment.
@@ -45,19 +98,6 @@ export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
     !/\b(?:matrix|splitter|rack|[5-9]k|8k|fiber|[\d]+m|arc|ethernet|usb|cat5)\b/i.test(item.query)
   )
     return true;
-  const words = (s: string): string[] =>
-    s
-      .toLowerCase()
-      .replace(/\brack[ -]?mount(?:ed)?\b/g, 'rack mount')
-      .replace(/\b(?:honeywell (?:home )?resideo|resideo honeywell(?: home)?)\b/g, 'resideo')
-      .replace(/\b(?:u[ -]?biquiti uni[ -]?fi|uni[ -]?fi u[ -]?biquiti)\b/g, 'unifi')
-      .replace(/\bpro[ -]series\b/g, 'proseries')
-      .replace(/\bsound[ -]bar\b/g, 'soundbar')
-      .replace(/\b(flood) sensor\b/g, '$1 detector')
-      .replace(/\b(?:transmitter receiver|wireless|hdmi) (?=kit|flood|indoor|4k)/g, '')
-      .replace(/\b(?:speakers|mounts|stakes)\b/g, (w) => w.slice(0, -1))
-      .replace(/\b(inch(?:es)?|kit|series|pair|with|for|the|and)\b/g, ' ')
-      .match(/[a-z0-9]+/g) ?? [];
   const label = [line.manufacturer, line.sku, line.model, line.name, line.category].join(' ');
   const terms = new Set(words(label));
   const query = words(item.query);
@@ -96,7 +136,7 @@ export function reconcileRequests(previous: PendingProduct[] | undefined, curren
   const open = new Map<string, PendingProduct>();
   for (const item of [...(previous ?? []), ...(current.plan.pendingProducts ?? [])]) {
     if (current.plan.lines.some((line) => fulfillsRequest(item, line))) continue;
-    const key = [fold(item.query), fold(item.room), item.quantity].join(':');
+    const key = requestKey(item);
     const old = open.get(key);
     if (!old || (!old.evidence && item.evidence)) open.set(key, item);
   }

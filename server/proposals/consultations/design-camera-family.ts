@@ -148,12 +148,23 @@ export function proTurretFor(
             .some((q) => /^[^:]{1,30}:/.test(q) || withdrawn.test(clean(q)) || other.test(q)))),
   );
   if (!point) return null;
+  const anotherPosition = (s: string, cite?: number) =>
+    !near(s) && selected.some(r => {
+      if (r === row || r.role !== 'camera') return false;
+      const room = r.room.split(/\s+[-–—]\s+/)[0];
+      return inRoom(s, room) && (!cite || (r.state === 'include' && r.cites.includes(cite) && verifiedLocation(room, s)));
+    });
   if (
     sentences.some((raw, i) => {
       const s = clean(raw);
       if (i <= spec.at) return false;
       if (cancelledOrder.test(s)) return true;
       if (isBox.test(s) && !pro.test(s) && !/\bcameras? (?:and|or|plus)\b/.test(s)) return false;
+      // A later purchase of another model at its own cited position is
+      // independent. Keep changes to the group and all withdrawals in scope.
+      if (other.test(s) && !pro.test(s) && order(s) && anotherPosition(s, i + 1) &&
+          !groupOrder.test(s) && !/\b(?:both|all|every|change|swap|replace|move|switch|convert)\b/.test(s))
+        return false;
       const subject =
         near(s) ||
         pro.test(s) ||
@@ -191,8 +202,6 @@ export function proTurretFor(
   )
     return null;
   const mounting = selected.find((r) => r.role === 'junction' && place(r.room) === place(row.room));
-  const anotherPosition = (s: string) =>
-    !near(s) && selected.some((r) => r !== row && r.role === 'camera' && inRoom(s, r.room.split(/\s+[-–—]\s+/)[0]));
   const holdBox = sentences.some((raw) => {
     const s = clean(raw);
     if (anotherPosition(s)) return false;

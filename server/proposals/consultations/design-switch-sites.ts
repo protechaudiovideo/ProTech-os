@@ -37,14 +37,19 @@ function decision(row: Order, sentences: string[]) {
     const named = /\b(?:install|provide|supply|order|quote|add|include|get|use|put(?: in)?) (?:an? |the |1 |another |additional |new |separate |brand )*/;
     const tail = named.exec(words);
     const product = tail ? words.slice(tail.index + tail[0].length) : words.replace(/^(?:an? |1 )?brand new /, '');
-    const literal = exact && product.startsWith(row.model.toLowerCase());
+    const requested = switchRequest(words, row.model);
+    if (!requested) return [];
+    const spec = hardwareFor(requested);
+    // Manufacturers often put the word “switch” before the series
+    // and port count. Accept a full catalog designation only when the
+    // existing profile resolver independently chose that exact model.
+    const title = spec && (spec.brand + ' Switch ' + spec.name).toLowerCase();
+    const literal = (exact && product.startsWith(row.model.toLowerCase())) ||
+      (title && product.startsWith(title) && /^(?:$|[,.!]| (?:in|at|for|by|to)\b)/.test(product.slice(title.length)));
     if (!literal && (words.match(/\bswitch\b/g) ?? []).length !== 1) return [];
     if (!tail && !(product !== words && /\brack\b.*\b(?:include|hold|have|get)\b/i.test(sentences[n - 2] ?? ''))) return [];
     const ports = /^(?:(?:araknis|ubiquiti|uni[ -]?fi|series|\d{3}|pro|max|standard|managed|poe|network|ethernet) )*(16|24|48)[ -]ports? (?:poe |network |managed |ethernet )*switch\b/.exec(product);
     if (!literal && (!ports || !/\bpoe\b/.test(words))) return [];
-    const requested = switchRequest(words, row.model);
-    if (!requested) return [];
-    const spec = hardwareFor(requested);
     if (spec) {
       const copper = spec.ports?.filter(p => p.media === 'copper').length ?? 0;
       if (spec.kind !== 'switch' || spec.feed !== 'AC' || !spec.budgets?.AC || copper < 16 ||

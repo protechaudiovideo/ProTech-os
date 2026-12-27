@@ -4,7 +4,7 @@ import type { Requirement } from './design';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
 
-const words = (s: string) => spokenMeasures(s)
+const words = (s: string): string[] => spokenMeasures(s)
   .replace(/\b(uni|wi)[ -]fi\b/g, '$1fi')
   .replace(/\bpro[ -]series\b/g, 'proseries')
   .replace(/\bpro[ -]?a[ -]?7[ -]?(?:plus\b|\+)/g, 'proa7plus')
@@ -31,7 +31,13 @@ export function matchesDesignation(model: string, product: DraftLine, quote: str
   if (label.has('speaker'))
     for (const token of said) if (/^[a-z]+\d+s$/.test(token)) said.add(token.slice(0, -1));
   const terms = words(model);
-  return terms.length > 0 && terms.every(t => said.has(t) && label.has(t));
+  // A model number spoken in full can establish the manufacturer when
+  // the reader added the brand to the model field. Never infer a suffix,
+  // size or variant, or match a number in the middle of a different SKU.
+  const code = product.sku.toLowerCase();
+  const maker = new Set(words(product.manufacturer));
+  const named = /^[a-z]+\d+[a-z]*$/.test(code) && said.has(code) && terms.includes(code);
+  return terms.length > 0 && terms.every(t => label.has(t) && (said.has(t) || named && maker.has(t)));
 }
 
 // Repeated products can have different counts in one instruction.
@@ -87,7 +93,7 @@ function orderCount(order: string, row: Requirement, subject: RegExp) {
     subject);
   if (count === null || !['camera', 'contact', 'junction'].includes(row.role)) return count;
   const each = /\b(?:at|over|above|in|on|by|outside|inside|behind|under|for|next to) each of (?:the |our |these |those )?(\d{1,2}) (?:\w+ ){0,2}(?:bays|doors|windows|entrances|openings|gates|cameras)\b/.exec(order);
-  const both = row.role === 'junction' && /\b(?:at|for|on) both (?:\w+ ){0,3}cameras\b/.test(order);
+  const both = row.role === 'junction' && /\b(?:at|for|on|behind|under|above) both (?:\w+ ){0,3}cameras\b/.test(order);
   if (!each && !both) return count;
   if (count !== undefined && count !== 1) return null;
   return each ? Number(each[1]) : 2;
@@ -113,7 +119,7 @@ function purchase(row: Requirement, product: DraftLine, quote: string, sentences
   const order = replacement?.[1] ?? speech;
   if (retained.test(order) || withdrawn.test(order)) return;
   if (row.role === 'alarm' && /\bpro[ -]?a[ -]?7\b(?![ -]?(?:plus\b|\+))/.test(order)) return;
-  if (!replacement && !revised.test(order) && !/\b(?:install|supply|put|provide|include|order|add|need|want|quote|get|use|place)\b/.test(speech)) return;
+  if (!replacement && !revised.test(order) && !/\b(?:install|supply|put|provide|include|order|add|need|want|quote|get|use|place|give (?:me|us))\b/.test(speech)) return;
   const i = sentences.indexOf(quote);
   if (i < 0) return;
   // "We can supply ..." needs assent. A reason following a direct

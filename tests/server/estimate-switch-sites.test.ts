@@ -142,3 +142,33 @@ it('respects two different explicit models and preserves a repeated recap as one
   expect(run(words, exact).switches).toEqual([first, ['Workshop', large, 1]]);
   expect(run([root, remote, remote], [orders[0], request('Workshop', 2, 3)]).switches).toEqual([first, second]);
 });
+
+it('uses the full manufacturer switch name without turning a different series or a veto into a second order', () => {
+  const sku = 'USW-Pro-24-POE';
+  const u = {...part(sku), name:'UniFi Switch Pro 24 PoE', model:'Pro 24 PoE'};
+  const quote = (variant:string) => run([
+    'Supply one UniFi Switch Pro 24 PoE for the workshop.',
+    variant,
+  ],[{ ...request('Workshop',1),model:u.name },{ ...request('Office',2),model:u.name }],[],[],[u]);
+  const result = quote('Order a UniFi Switch Pro 24 PoE in the office.');
+  expect(result.switches).toHaveLength(2);
+  expect(result.switches).toContainEqual(['Office',sku,1]);
+  expect(result.switches).toContainEqual(['Workshop',sku,1]);
+  for (const phrase of ['Maybe install a UniFi Switch Pro 24 PoE in the office.',
+    'Order a UniFi Switch Pro Max 24 PoE in the office.', 'Order a UniFi Switch Pro 24 PoE adapter in the office.']) {
+    expect(quote(phrase).switches.some(([room])=>room==='Office')).toBe(false);
+  }
+});
+
+it('preserves sales units of separately ordered cable bars on an existing rack', () => {
+  const item = {
+    ...part('SR-LACEBAR-H-OFF2', 'Office', 2), manufacturer: 'Strong',
+    name: 'Strong 2" Offset Cable Bars (5-Pack)', model: 'Horizontal Lacing L Bar with 2" Offset - Pack of 5',
+  };
+  const rack: Requirement = { ...request('Office',2), role: 'rack', state: 'existing' };
+  const bars = (...later: string[]) => run(['Order eight cable bars for the office.',
+    'Keep the existing rack in the office.', ...later], [rack], [{ ...item }], [], [item]).plan.lines
+    .filter(l => l.sku === item.sku).map(l => l.quantity);
+  expect(bars()).toEqual([2]);
+  expect(bars('The cable bars are already included.')).toEqual([]);
+});

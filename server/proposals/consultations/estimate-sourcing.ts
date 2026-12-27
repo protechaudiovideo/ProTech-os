@@ -1,7 +1,7 @@
 import { makerSites } from '../../engineering/manufacturers';
 import { randomUUID } from 'node:crypto';
 import type { PendingProduct } from '@shared/estimating';
-import { quotedToOrder } from './estimate-requests';
+import { compatibleLookup, lookupLocation, purchaseLookup, quotedToOrder } from './estimate-requests';
 import { normalizePart, partKey } from '@shared/proposals/catalogIdentity';
 import { researchProduct } from '../../openrouter/research';
 import { os, systemPrincipal } from '../os/context';
@@ -136,7 +136,7 @@ function exact(product: Identity, item: PendingProduct, request?: Request) {
   const code = normalizePart(product.sku);
   if (!item.evidence || code.length < 4 || !/\d/.test(code)) return false;
   const sku = new RegExp('(?:^|[^a-z0-9+/-])' + code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:$|[^a-z0-9+/-])', 'i');
-  return sku.test(item.query) && sku.test(item.evidence);
+  return sku.test(item.query) && sku.test(item.evidence) && compatibleLookup(item, product);
 }
 
 async function lookup(request: Request, db: EstimateOptions['db'], estimateId: string, signal: AbortSignal) {
@@ -281,9 +281,9 @@ export async function sourceProducts(
       const p = local[0];
       Object.assign(item, { productId: p.id, name: p.name.slice(0, 200), manufacturer: p.manufacturer.slice(0, 100), sku: p.sku.slice(0, 100) });
       if (request?.sku === '') continue;
-      if (!isStandardEstimatePart(p.sku) && !draft.plan.lines.some(l => matches(l) &&
+      if (purchaseLookup(item) && !isStandardEstimatePart(p.sku) && !draft.plan.lines.some(l => matches(l) &&
           compact(l.room) === compact(item.room || '')) && item.quantity && item.evidence &&
-          item.room && item.evidence.toLowerCase().includes(item.room.toLowerCase())) {
+          item.room && lookupLocation(item.room, item.evidence)) {
         items.push({ productId: p.id, room: item.room, system: p.category || 'Equipment', quantity: item.quantity,
           basis: 'requested', citations: [item.evidence], reason: '' });
       }

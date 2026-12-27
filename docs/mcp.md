@@ -348,6 +348,18 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v47, compare a complete video recorder with a separate drive. The
+recorder retains both catalog times even when its model describes
+internal storage. Verify installation and programming on each item
+against delivery-only instructions. Check for shared packs across
+locations, distinct quantities and separate devices with similar model
+names. Confirm that a specialty match preserves the requested model,
+manufacturer, location and quantity. A made-to-order item needs its own
+price. Check the final lines and pending products together. A price
+appearing on both lists for the same unconfirmed order requires review.
+Rehearse changes privately with the existing input format. No new
+permissions, billing actions or automatic catalog writes are needed.
+
 In v46, check each separately ordered rack switch against its own site,
 attached equipment, available ports, PoE and uplink. Owner equipment uses
 power and data connections without becoming another purchase. A recap or

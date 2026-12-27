@@ -401,7 +401,7 @@ function acceptedPackQuestion(raw: string, quote: string) {
 
 // undefined = no independent purchase. null = a request was made but cannot
 // be priced safely. In the second case even a provisional box must be held.
-function packOrder(raw: string, source: string[], kind: Kind, capacity: number) {
+function packOrder(raw: string, source: string[], kind: Kind, capacity: number, inventory: DraftLine[], rooms: string[]) {
   let order: { quote: string; count: number; spec: string } | undefined;
   const candidate = (s: string) => packCandidate(s) && topics[kind].test(normalized(s));
   const requests = source.filter(candidate);
@@ -411,10 +411,19 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number) 
   for (const sentence of requests) {
     const quote = sentence.replace(speakerLabel, '');
     const spec = normalized(quote);
-    const words = spokenMeasures(spec)
+    let words = spokenMeasures(spec)
       .replace(/\b(\d) hundred\b/g, (_, n) => n + '00')
       .replace(/\bthousand\b/g, '1000')
       .replace(/^(?:(?:please|just|also|and|then|yes|okay|let's|i want you to|we want you to)[, ]+)+/, '');
+    // A location can lead the instruction. Only remove a known room
+    // name and never a conditional, negative or third-party clause.
+    for (const room of rooms) {
+      const prefix = 'under ' + spokenMeasures(normalized(room));
+      if (words.startsWith(prefix + ' ') || words.startsWith(prefix + ', ')) {
+        words = words.slice(prefix.length).replace(/^,? +/, '');
+        break;
+      }
+    }
     const request =
       /^(?:(can|could|would|will) you (?:please )?)?(?:include|add|quote|order|supply|provide|bring|furnish|deliver|ship|put) (?:us |me )?(a|\d{1,3}) (?:full )?(?:\d{3,4}[ -]?(?:foot|ft|feet)[ -])?(?:box(?:es)?|spools?|rolls?|reels?)\b/.exec(
         words,
@@ -431,7 +440,14 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number) 
     )
       return null;
     const count = request[2] === 'a' ? 1 : Number(request[2]);
-    if (!containsWire(kind, words.slice(request[0].length))) return null;
+    // A named brand may qualify the contents of a package. It must
+    // match the stock actually chosen by the cable specification.
+    const sku = selectWire(kind, spec, false);
+    const product = inventory.find(p => equal(p.sku, sku ?? ''));
+    const maker = product?.manufacturer?.trim().toLowerCase();
+    const suffix = ' ' + words.slice(request[0].length).trim() + ' ';
+    const contents = maker && maker.length >= 3 ? suffix.replace(' ' + maker + ' ', ' ') : suffix;
+    if (!containsWire(kind, contents)) return null;
     const lengths = [...words.matchAll(/\b(\d+)[ -]?(?:ft\b|feet\b|foot\b|['′])/g)];
     if (
       !count ||
@@ -891,7 +907,7 @@ export function addInstallationMaterials(
   let dataSku: string | undefined;
   for (const kind of ['data', 'speaker', 'alarm'] as const) {
     const capacity = kind === 'data' ? 1000 : 500;
-    const purchase = packOrder(transcript, source, kind, capacity);
+    const purchase = packOrder(transcript, source, kind, capacity, inventory, [...plan.rooms, baseRoom]);
     const delivery = kind === 'data' ? allocation.delivery : undefined;
     if (noInstallation && purchase === undefined && delivery === undefined) continue;
     const routes = group(kind);
@@ -1037,6 +1053,16 @@ export function addInstallationMaterials(
     );
     const sku = selectWire(kind, spec, outside);
     const units = stockUnits(material, kind, capacity, purchase?.count);
+    const selected = inventory.find(p => equal(p.sku, sku ?? ''));
+    const described = (model: string) => {
+      if (!purchase || !selected || !sku) return false;
+      const words = (s: string): string[] => normalized(s).match(/[a-z0-9]+/g) ?? [];
+      const color = sku.endsWith('-BLK') ? 'black' : sku.endsWith('-BLU') ? 'blue' : 'white';
+      const label = words([selected.manufacturer, selected.name, selected.model, color].join(' '));
+      const terms = words(model);
+      const order = words(purchase.spec);
+      return terms.some(t => /^cat6a?$/.test(t)) && terms.every(t => label.includes(t) && order.includes(t));
+    };
     const customData =
       kind === 'data' &&
       requirements.some(
@@ -1045,7 +1071,7 @@ export function addInstallationMaterials(
           r.state === 'include' &&
           r.model &&
           !equal(r.model, sku ?? '') &&
-          !/^cat ?6$/i.test(r.model),
+          !/^cat ?6$/i.test(r.model) && !described(r.model),
       );
     if (kind === 'data' && outlet && cut !== undefined && sku === dataStock[0] && !customData) {
       const total = cut ? cut * runs : 0;

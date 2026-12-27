@@ -53,6 +53,31 @@ it('includes camera boxes and drive installation with parent equipment, preservi
   expect(keys(p)).not.toContain('standards.labor');
 });
 
+it.each([
+  ['LUM-221-NVR-8CH-4T', '221 Series 8-Channel NVR - 4TB HDD'],
+  ['LUM-221-NVR-8CH-0T', '221 Series 8-Channel NVR - 0TB HDD'],
+  ['DVR-16CH', 'Digital video recorder with hard disk drive'],
+  ['NVR8', 'Video recorder without a hard drive'],
+  ['RAID-4', '4-bay NAS with 4 TB HDD'],
+])('keeps reviewed setup on %s and never lends its internal disk to a different recorder', (sku, model) => {
+  const p = draft(item(sku, { model, laborHoursPerUnit: 3 }), item('UNVR'));
+  applyBundledLabor(p);
+  expect(p.lines[0].laborHoursPerUnit).toBe(3);
+  expect(keys(p)).toContain('standards.storage');
+});
+
+it('distinguishes standalone drives from products that contain or accept drives', () => {
+  const p = draft(item('WD', {name:'Surveillance hard drive for NVR'}), item('UNVR'));
+  applyBundledLabor(p);
+  expect(p.lines.map(l => l.laborHoursPerUnit)).toEqual([0,1]);
+  expect(keys(p)).not.toContain('standards.storage');
+  expect(keys(draft(item('UNVR', {name:'Network video recorder with a 16 TB hard drive included'}))))
+    .not.toContain('standards.storage');
+  expect(keys(draft(item('UNVR', {name:'Network video recorder without hard drive'})))).toContain('standards.storage');
+  expect(keys(draft(item('UNVR', {name:'Recorder with 4 HDD bays'})))).toContain('standards.storage');
+  expect(keys(draft(item('UNVR'),item('mini', {model:'Desktop computer with SSD'})))).toContain('standards.storage');
+});
+
 it('checks the camera finish and quantity, defers catalog searches until scope calls for hardware', () => {
   const p = draft(camera, item('UACC-Camera-JB-B'));
   expect(standardsGaps(p, 'Keep the existing NVR.')).toMatchObject([{ key: 'standards.mount', searches: [] }]);

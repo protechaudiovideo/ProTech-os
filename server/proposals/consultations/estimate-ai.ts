@@ -1,4 +1,4 @@
-import { packagedQuantity, withoutDimensions } from './order-units';
+import { packagedQuantity, sharedPackConflicts, withoutDimensions, type PackRounding } from './order-units';
 import { isDeepStrictEqual } from 'node:util';
 import { catalogPriorities, citedSpeech, decidedSources, verifiedTotals } from './equipment-selection';
 import { isResearchEnabled } from '../../openrouter/research';
@@ -20,7 +20,7 @@ import {
 import { zoneOrder } from './installation-zone-order';
 import { namesProTurret } from './design-camera-family';
 import { addInstallationLinks, linkSkus } from './installation-links';
-import { fulfillsRequest, quotedToOrder } from './estimate-requests';
+import { compatibleLookup, fulfillsRequest, lookupLocation, purchaseLookup, quotedToOrder, requestKey } from './estimate-requests';
 // One metered OpenAI call per pass. Product discovery, evidence validation and pricing are local.
 // This function cannot create a customer, save a quote, contact a vendor or place an order.
 import { z } from 'zod';
@@ -42,7 +42,7 @@ import type { FetchLike } from './transcribe';
 
 export const ESTIMATE_MODEL = 'gpt-6.3-astra';
 
-export type EstimateEvidence = { lineKey: string; quote: string };
+export type EstimateEvidence = { lineKey: string; quote: string; rounding?: PackRounding };
 export interface EstimatePass {
   plan: DraftPlan;
   evidence: EstimateEvidence[];
@@ -434,7 +434,7 @@ async function rejection(response: Response): Promise<string> {
 function specialtyInput(transcript: string[], previous: EstimatePass, feedback: Feedback) {
   const selected = new Set<number>();
   const requests = (previous.plan.pendingProducts ?? []).slice(0, 32).flatMap(r => {
-    if (!r.evidence || restricted.test(r.query) || restricted.test(r.room ?? '') || r.productId || r.sourceUrl) return [];
+    if (!r.evidence || !purchaseLookup(r) || restricted.test(r.query) || restricted.test(r.room ?? '') || r.productId || r.sourceUrl) return [];
     const cites = transcript.flatMap((s, i) => s.includes(r.evidence!) ? [i + 1] : []);
     if (!cites.length || cites.length > 4) return [];
     for (const n of cites)
@@ -571,11 +571,16 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     const allowed = new Set(focus.sentences.map(s => s.split(' ')[0]));
     return keep(items.flatMap(({request, ...item}) => {
       const target = focus.requests[request - 1];
-      if (!target || items.filter(x => x.request === request).length !== 1 ||
+      const product = products.find(p => p.id === item.productId);
+      if (!target || !product || items.filter(x => x.request === request).length !== 1 ||
           (target.quantity && target.quantity !== item.quantity) ||
           (target.room && compact(target.room) !== compact(item.room)) ||
           !item.citations.every(c => allowed.has(c)) ||
-          !target.cites.some(n => item.citations.includes('[' + n + ']'))) return [];
+          !target.cites.some(n => item.citations.includes('[' + n + ']') &&
+            compatibleLookup({ query: target.query, evidence: transcript[n - 1] }, product))) return [];
+      // A room elsewhere in the walkthrough cannot confirm this destination.
+      const cited = item.citations.map(c => transcript[Number(c.slice(1, -1)) - 1]);
+      if (target.room && !cited.some(s => lookupLocation(item.room, s))) return [];
       return [item];
     }));
   }
@@ -806,7 +811,7 @@ function evidenceFor(item: z.infer<typeof line>, product: ReturnType<typeof iden
     pattern.test(s.toLowerCase()) && (pattern.test(label) || terms.some(t => label.includes(t)))));
   return {
     quote: pack?.quote || device || sidePair || switchOrder || decision || productQuote || subject || verified[0],
-    quantity: pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
+    rounding: pack?.rounding, quantity: pack?.sales ?? item.quantity, sidePair: !!sidePair, counted: count, partial: !matches || verified.length !== item.citations.length,
   };
 }
 
@@ -892,7 +897,7 @@ function pendingRequests(searches: NonNullable<z.infer<typeof readOutput>['searc
           item.quantity = quantity;
       }
     }
-    const key = compact(query) + ':' + compact(item.room ?? '');
+    const key = requestKey(item);
     if (!unique.has(key)) unique.set(key, item);
   }
   return [...unique.values()];
@@ -1064,6 +1069,7 @@ async function verifyEstimate(
   const counts = new Map<string, number>();
   for (const i of orders) counts.set(pair(i), (counts.get(pair(i)) || 0) + 1);
   const trace = opts.selection;
+  const roundedRows = new Map<string, number>();
   if (trace) {
     for (const {role, state, quantity, cites} of draft.requirements ?? []) {
       if (!correction) trace.requirements.push({role, state, quantity, cites:cites.filter(n => n <= transcript.length)});
@@ -1171,7 +1177,7 @@ async function verifyEstimate(
       );
       continue;
     }
-    record('verified');
+    const position = record('verified');
     const room = plan.rooms.find((room) => compact(room) === compact(i.room)) || i.room;
     if (!plan.rooms.includes(room)) plan.rooms.push(room);
     let index = plan.lines.length + 1;
@@ -1197,12 +1203,27 @@ async function verifyEstimate(
       taxable: p.taxable,
       imageUrl: p.image,
     });
-    evidence.push({ lineKey: key, quote: speakerOrder?.quote ?? proof.quote });
+    evidence.push({ lineKey: key, quote: speakerOrder?.quote ?? proof.quote,
+      ...(proof.rounding && { rounding: proof.rounding }) });
+    if (position && proof.rounding) roundedRows.set(key, position - 1);
     if (proof.partial || (!proof.counted && i.quantity > 1)) {
       questions.add(
         'Verify ' + i.quantity + ' × ' + p.name + ' in ' + room + '. ' + (restricted.test(i.reason) ? '' : i.reason),
       );
     }
+  }
+  const conflicts = sharedPackConflicts(plan.lines, evidence, prior?.plan.lines.length ?? 0);
+  if (conflicts.size) {
+    plan.lines = plan.lines.filter(l => {
+      if (!conflicts.has(l.key)) return true;
+      const position = roundedRows.get(l.key);
+      if (trace && position !== undefined) trace.items[position].decision = 'package quantity';
+      questions.add('Review omitted equipment, evidence and quantity in ' + l.room + ' (' + l.name +
+        '). Confirm how many complete packs to buy across rooms.');
+      return false;
+    });
+    for (let i = evidence.length - 1; i >= 0; i--) if (conflicts.has(evidence[i].lineKey)) evidence.splice(i, 1);
+    plan.rooms = plan.rooms.filter(room => prior?.plan.rooms.includes(room) || plan.lines.some(l => l.room === room));
   }
   if (!plan.lines.length && !draft.requirements?.length && !installations.length)
     questions.add(

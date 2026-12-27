@@ -1261,6 +1261,15 @@ export function verifyPrewire(
   const covered = new Set<WireRequirement>();
   const named = new Map<PrewireRoute, string>();
   const safe = transcript.map((s) => (restricted.test(s) ? '' : s));
+  // Accept a numbered reference only when it points to a safe, cited
+  // statement. Run the full text through the ordinary route checks.
+  routes = routes.map(row => {
+    const ref = /^\[([1-9]\d{0,5})\]$/.exec(row.evidence);
+    if (!ref) return row;
+    const id = Number(ref[1]);
+    const quote = safe[id - 1];
+    return { ...row, evidence: quote && quote.length <= 400 && row.cites?.includes(id) ? quote : '' };
+  });
   routes = reconcileSubwooferRows(routes, safe, transcript);
   routes = reconcileCommitments(routes, safe, requirements, restricted, reject);
   const accepted = groupedRoutes(routes, safe);
@@ -1432,6 +1441,9 @@ export function verifyPrewire(
       r.status = input.status;
       r.locations = bundle.locations;
       r.cablesPerLocation = bundle.cablesPerLocation;
+      // "Together to each" groups cables at a destination, not every
+      // destination in the room into a single pull.
+      if ('distributed' in bundle && bundle.distributed) r.path = '';
     } else if (valid && !revoked && !conditionalLead(transcript, sourceIndex) && site.has(input)) {
       r.status = input.status;
       r.locations = input.locations;

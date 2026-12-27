@@ -1,3 +1,4 @@
+import { packagedQuantity } from './order-units';
 import { edgeFeedFits, rackSwitchOrders, switchInstruction } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
 import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
@@ -17,7 +18,7 @@ import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialty
 import { matchesDesignation, standardOrder, junctionSku, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
-import { applyBundledLabor } from './standards-checks';
+import { applyBundledLabor, includesStorage, separateDrive } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
 import { bulkWire } from './prewire';
 import {
@@ -63,7 +64,7 @@ const anchors = {
   ceilingSpeaker: /\b(?:speakers?|d8[57]s?)\b/i,
   tiltMount: /\b(?:tilt|mount\w*|hang\w*)\b/i,
   power: /\b(?:wattbox|power management|surge protection|power strip)\b/i,
-  faceplate: /\b(?:face ?plate|wattbox\b.{0,35}\b(?:display|panel))\b/i,
+  faceplate: /\b(?:face ?plate|front (?:panel |restart )?controls?|wattbox\b.{0,35}\b(?:display|panel))\b/i,
   customPanel:
     /\b(?:custom (?:[\w-]+ ){0,4}panel|branded panel|blank panel|(?:rack|wattbox|cable bars|patch panel)\b.{0,65}\bour panel)\b/i,
 };
@@ -848,7 +849,7 @@ export function compileDesign(
           r.role === 'drive' ? retentionSkus.find(s => disk.length === 1 && driveCapacities(s)[0] === disk[0]) :
           r.role === 'router' ? dreamMachine(text, citations, null) ?? mapping.router[0] :
           r.role === 'ceilingSpeaker' && new Set(speaker).size === 1 ? speaker[0] :
-          ['ap','outdoorAP','tiltMount','recorder'].includes(r.role) ? mapping[r.role as keyof typeof mapping][0] :
+          ['ap','outdoorAP','tiltMount','recorder','doorbell'].includes(r.role) ? mapping[r.role as keyof typeof mapping][0] :
           null;
         const product = fixed && candidates.get(key(fixed));
         if (product && product.length === 1 && !withdrawnPurchase(product[0], asserted, r.room, sentences) &&
@@ -863,7 +864,12 @@ export function compileDesign(
         const descriptor = r.role === 'faceplate' ? /\b(?:wattbox|front|restart|display|face ?plate|rack|panel)\b/gi :
           /\b(?:protech|service|custom|rack|panel|branded|blank|one|unit|1u)\b/gi;
         const words = r.model.toLowerCase().match(descriptor);
-        if (words?.length && !r.model.replace(descriptor,'').trim() &&
+        // A matching front panel follows the managed strip. The
+        // strip's series number identifies the parent, not a panel SKU.
+        if (r.role === 'faceplate' && /\bmatching\b/i.test(quote) &&
+            citations.some(s => affirmative(s, 'power') && verifiedLocation(r.room, s) && managedPower(s, '', 0) &&
+              normalize(s).includes(normalize(r.model)))) r = { ...r, model: '' };
+        else if (words?.length && !r.model.replace(descriptor,'').trim() &&
             words.every(w => quote!.toLowerCase().includes(w)) &&
             (r.role === 'faceplate' ? /\bwattbox\b/i.test(quote) : /\b(?:custom|branded|protech)\b/i.test(quote)))
           r = { ...r, model: '' };
@@ -1273,6 +1279,17 @@ export function compileDesign(
       // A UPS is independent of the rack's managed power strip. Keep a
       // specifically ordered form factor, never infer runtime or capacity.
       const source = proofOf(l) ?? '';
+      // A confirmed purchase of packaged rack hardware has its own
+      // count. An automatic allowance based on the load cannot replace it.
+      if (same(l.sku, 'SR-LACEBAR-H-OFF2') && (existingRack || rack) && same(l.room, rackRoom) &&
+          !heldPart(l.room,l) && verifiedLocation(l.room, source) && positiveClause(source) &&
+          /\b(?:order|add|include|quote|install|need|provide|supply|buy)\b/i.test(source) &&
+          /\b(?:lacing|cable) bars?\b/i.test(source) &&
+          !sentences.some(s => /\b(?:lacing|cable) bars?\b/i.test(s) &&
+            (!positiveClause(s) || /\b(?:keep|reuse|already|provided|included)\b/i.test(s)))) {
+        const order = packagedQuantity({ ...l, unit:'Each' }, l.quantity, [source]);
+        if (order?.sales === l.quantity) return true;
+      }
       // Preserve an explicit vent order instead of silently substituting
       // the automatic rack layout. Floor kits include vents already.
       if (/^SR-VENT-[12]U$/i.test(l.sku) && (existingRack || rack && rackRequest(rack.text, rack.model)?.floor === false) &&
@@ -1841,7 +1858,7 @@ export function compileDesign(
   const gateway = parent(/^UDM-/i);
   const disk = find('drive');
   if (!host && gateway && disk && disk.quantity === 1 && !storageVeto(transcript) &&
-      !existing(/HDD|hard drive|surveillance drive/i) && !heldElsewhere('drive', gateway.room) &&
+      !includesStorage(gateway) && !plan.lines.some(separateDrive) && !heldElsewhere('drive', gateway.room) &&
       /\b(?:cameras?|protect|surveillance|dream machine|udm)\b/i.test(disk.text) &&
       !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(disk.text)) {
     const sizes = driveCapacities(disk.text);
@@ -1858,13 +1875,33 @@ export function compileDesign(
       ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
     }
   }
+  // A retained recorder can accept a specifically ordered disk. Require
+  // the cited room, an available bay, one explicit capacity and a single
+  // known host. Never infer storage sales from a retained recorder alone.
+  const kept = rows.filter(r => r.role === 'recorder' && r.state === 'existing');
+  const existingHost = !host && !gateway && disk && disk.quantity === 1 &&
+    kept.length === 1 && kept[0].quantity === 1 && same(disk.room, kept[0].room) &&
+    /\bunvr\b(?![ -](?:pro|instant|g2))/i.test(kept[0].text) &&
+    /\b(?:open|free|spare|available|empty|unused) (?:drive |disk |hard drive )?bay\b/i.test(kept[0].text) &&
+    verifiedLocation(disk.room, kept[0].text) && verifiedLocation(disk.room, disk.quote) &&
+    driveCapacities(disk.quote).length === 1 && /\b(?:drives?|disks?|hdd)\b/i.test(disk.quote) &&
+    /\b(?:include|supply|order|add|provide|install|quote|buy) (?:1|a|an|the)\b/.test(spokenMeasures(disk.quote)) &&
+    !/\?|\b(?:if|pending|or|replac\w*|existing drive|optional|additional|second|maybe)\b/i.test(disk.quote) &&
+    !sentences.some(s =>
+      /\b(?:no (?:free|open|empty|available) bays?|bays? (?:are |is )?full|failed (?:disk|drive)|raid\d*|mirror(?:ing|ed)? (?:the |those )?(?:drives?|disks?)|redundan\w* (?:drives?|disks?))\b/i.test(s) ||
+      (/\b(?:drives?|disks?|hdd|unvr|recorder|instead|actually)\b/i.test(s) &&
+        (/\b(?:change|replace|swap|cancel|remove)\b/i.test(s) ||
+          driveCapacities(s).some(tb => tb !== driveCapacities(disk.quote)[0]))))
+    ? kept[0] : undefined;
+  const storage = host ?? existingHost;
   if (
-    host &&
-    !heldElsewhere('drive', host.room) &&
+    storage &&
+    !(host && includesStorage(host)) &&
+    !heldElsewhere('drive', storage.room) &&
     !storageVeto(transcript) &&
     !plan.lines.some(
       (l) =>
-        (!find('drive') || same(l.room, host.room)) && /HDD|hard drive|surveillance drive/i.test(l.sku + ' ' + l.name),
+        (!find('drive') || same(l.room, storage.room)) && separateDrive(l),
     )
   ) {
     const requested = find('drive');
@@ -1878,7 +1915,7 @@ export function compileDesign(
     const continuous = /\b(?:continuous(?:ly)?|24\s*\/\s*7|around the clock|always recording)\b/i.test(recording);
     const days = retentionDays(references);
     if (
-      host.quantity !== 1 ||
+      storage.quantity !== 1 ||
       (requested?.quantity ?? 1) > 1 ||
       /\b(?:raid|redundan\w*|mirror\w*)\b/i.test(recording)
     ) {
@@ -1891,7 +1928,7 @@ export function compileDesign(
       });
       if (sized.note) calculations.push(sized.note);
       if (sized.issue) ask(sized.issue);
-      if (sized.sku) add(sized.sku, 1, host.room, 'Surveillance', requested?.quote ?? proofOf(host));
+      if (sized.sku) add(sized.sku, 1, storage.room, 'Surveillance', requested?.quote ?? proofOf(host));
     }
   }
   const aps = plan.lines.filter((l) => /^(?:AN-\d+-AP-|U[67]-|E7\b)/i.test(l.sku));

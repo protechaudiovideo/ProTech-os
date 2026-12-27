@@ -191,3 +191,15 @@ it('reserves space for ordered vent panels without duplicating the order or qual
   expect(fit.issues.join(' ')).toContain('vent panels');
   expect(rackCapacity([sw,{...vent,quantity:12}],{requested:'SR-WMS-12U'}).sku).toBeNull();
 });
+
+it('accepts a spoken full speaker model with its catalog maker and rejects changed designations', () => {
+  const item = part('D87', 'In-ceiling Speaker', 'D87', 'Origin Acoustics');
+  for (const spoken of ['Quote two D87s for the study.', 'Install a D87 in the library.']) {
+    expect(matchesDesignation('Origin Acoustics D87', item, spoken)).toBe(true);
+    expect(matchesDesignation('Another D87', item, spoken)).toBe(false);
+    expect(matchesDesignation('D87S', item, spoken)).toBe(false);
+  }
+  for (const other of ['D870', 'D87X', 'D89', '87', 'a speaker']) {
+    expect(matchesDesignation('Origin Acoustics D87', item, 'Install ' + other + '.')).toBe(false);
+  }
+});

@@ -9,7 +9,7 @@ import { audioSpeaker } from './audio-matching';
 import type { EstimatePass } from './estimate-ai';
 import { installationWork } from './estimate-labor';
 import { retentionDays } from './room-evidence';
-import { isBundledAccessory } from './standards-checks';
+import { isBundledAccessory, separateDrive } from './standards-checks';
 
 const bundles = [
   {
@@ -261,7 +261,7 @@ function networkIssue(lines: DraftLine[], transcript: string) {
 function storageIssue(lines: DraftLine[], transcript: string) {
   const hosts = lines.filter((l) => /^UNVR\b/i.test(l.sku));
   if (qty(hosts) !== 1 || !/^UNVR$/i.test(hosts[0].sku)) return;
-  const drives = lines.filter((l) => /\b(?:HDD|hard drive|surveillance drive)\b/i.test(l.sku + ' ' + l.name));
+  const drives = lines.filter(separateDrive);
   if (
     qty(drives) !== 1 ||
     /\b(?:raid|mirroring|redundan\w*|existing drives?|reuse (?:the )?drives?)\b/i.test(transcript)

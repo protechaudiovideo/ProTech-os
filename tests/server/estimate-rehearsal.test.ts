@@ -43,6 +43,11 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('reviewRanges');
       expect(tool.description).toContain('separate rack switches');
       expect(tool.description).toContain('catalog selling units');
+      for (const id of [name, 'proposals_blind_result', 'proposals_sandbox_result']) {
+        const result = body.find((item:{name:string}) => item.name === id);
+        expect(result.description).toContain('recorder labor separately from bundled drives');
+        expect(result.description).toContain('shared packs and exact models');
+      }
       expect(tool.description).toContain('selection.sources');
       expect(tool.description).toContain('citation from ordered');
       expect(tool.description).toContain('timestamped turns');
