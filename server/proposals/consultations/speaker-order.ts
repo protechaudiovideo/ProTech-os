@@ -11,7 +11,9 @@ export function matchesSpeakerOrder(
   if (!count) return false;
   const text = spokenMeasures(line).replace(/^[\w '-]{1,32}: */, '');
   // A decision to keep a different component does not cancel the purchase.
-  const order = text.replace(/^(?:keep|reuse|retain) (?:the|that|our|my|existing) (?:gear|amp|amplifier|keypads?|wires?|wiring|controller|equipment|receiver) (?:and|but) /, '');
+  // A complete revised count is itself the new instruction. A later
+  // change, an attached condition or an unconfirmed name still vetoes it.
+  const order = text.replace(/^(?:please )?make (?:it|that) (?=\d+ )/, 'order ').replace(/^(?:keep|reuse|retain) (?:the|that|our|my|existing) (?:gear|amp|amplifier|keypads?|wires?|wiring|controller|equipment|receiver) (?:and|but) /, '');
   if (orderVeto(order)) return false;
   const verb = /\b(?:give (?:me|us)|install|add|include|put(?: in)?|use|buy|order|get|supply|provide|make) (?:those |the )?(\d+|both|an?) /.exec(order);
   if (!verb || (verb[1] === 'both' ? 2 : /^a/.test(verb[1]) ? 1 : Number(verb[1])) !== count) return false;

@@ -92,6 +92,6 @@ export async function searchEstimateCatalog(db: Db, queries: string[], rulesText
     const preferredFor = [...preferred]
       .filter(([, rule]) => rule?.key === partKey(p.manufacturer, p.sku))
       .map(([key]) => key);
-    return [{ ...identity(p), preferredFor }];
+    return [{ ...identity(p), unit: p.unit, preferredFor }];
   });
 }

@@ -3,7 +3,7 @@ import { hardwareFor } from '@shared/network-hardware';
 import type { Requirement } from './design';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
-import { orderVeto, selfApproval } from './order-veto';
+import { adjacentTurns, orderVeto, selfApproval } from './order-veto';
 
 const words = (s: string): string[] => spokenMeasures(s)
   .replace(/\b(uni|wi)[ -]fi\b/g, '$1fi')
@@ -168,10 +168,8 @@ function acceptedBoxOffer(row: Requirement, quote: string, sentences: string[], 
   let later = sentences.slice(i + 2);
   if (transcript !== undefined) {
     // Filtering private details must neither create assent nor lose a veto.
-    const at = transcript.indexOf(quote);
-    const after = transcript.slice(at + quote.length).trimStart().replace(/^Speaker\s*\d+\s*:\s*/i, '');
-    if (selfApproval(transcript, quote, reply) || !after.startsWith(reply)) return false;
-    later = after.slice(reply.length).trim().split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean);
+    if (selfApproval(transcript, quote, reply) || !adjacentTurns(transcript, quote, reply)) return false;
+    later = transcript.slice(transcript.indexOf(reply) + reply.length).trim().split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean);
   }
   return !later.some((raw, offset) => {
     const s = plain(raw);

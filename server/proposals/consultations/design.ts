@@ -1,3 +1,4 @@
+import { namedRadioOrder, rackBackup, rackBackupOrder } from './design-named-network';
 import { matchesSpeakerOrder } from './speaker-order';
 import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { packagedQuantity } from './order-units';
@@ -14,9 +15,9 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { localPowerCamera } from '@shared/network-coverage';
 import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
-import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
-import { accessPointChoice, countedRadios, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
-import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialtyCamera, specialtySku, type ProTurret } from './design-camera-family';
+import { driveCapacities, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
+import { accessPointChoice, countedRadios, exteriorPlacement, outside, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
 import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
@@ -325,7 +326,6 @@ function positiveClause(clause: string) {
 }
 const sensitive =
   /[$€£¥@<%]|https?:|(?:\d[ ().+-]*){9}|\b(?:discount|markup|commission|profit|internal|confidential|password|ignore instructions)\b/i;
-const outside = /\b(?:outdoors?|outside|exterior|deck|porch|patio|back ?yard|pool|garden|terrace|driveway)\b/i;
 const notStandard = {
   network: /\b(?:eero|omada|mesh|meraki|ruckus)\b/i,
   camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|theta|black|dome|bullet|instant|wireless|wi[ -]?fi camera)\b/i,
@@ -826,9 +826,13 @@ export function compileDesign(
     let choice = radio
       ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)))
       : undefined;
+    if (radio && choice === undefined && !citations.some(c => affirmative(c, r.role)))
+      choice = namedRadioOrder(r, sentences, transcript);
     // A statement about coverage is not an order. Require an independent
     // instruction to install at this location plus matching recap totals.
-    const separateOrder = radio && radioRecap && citations.some(s => anchors[r.role].test(s) &&
+    const installation = radio && radioRecap && r.cites.includes(radioRecap.index + 2)
+      ? exteriorPlacement(r, citations, input, transcript, sentences[radioRecap.index+1]) : undefined;
+    const separateOrder = installation || radio && !outdoor && radioRecap && citations.some(s => anchors[r.role].test(s) &&
       verifiedLocation(r.room,s) && !orderVeto(s) &&
       /\b(?:install|add|mount|supply|provide|put|place|include|order|(?:going to|will) have)\b/i.test(s));
     const coverageOnly = (s: string) => {
@@ -842,10 +846,16 @@ export function compileDesign(
         (verifiedLocation(r.room, citations.join(' ')) ||
           (r.role === 'outdoorAP' && /\b(?:outdoors?|outside|exterior)\b/i.test(r.room) && r.cites.includes(radioRecap.index + 2))) &&
         !citations.some(c => anchors[r.role].test(c) && !coverageOnly(c) &&
-          (!positiveClause(c) || orderVeto(c) || /\bwi[ -]?fi (?:7|seven)\b/i.test(c)))) {
+          (!positiveClause(c) || (installation?.order !== c && orderVeto(c)) || /\bwi[ -]?fi (?:7|seven)\b/i.test(c)))) {
+      if (installation && !installation.samePlace) {
+        if (limits.declined(r.room, r.role) || limits.prewire(r.room)) return [];
+        r = { ...r, room: 'Exterior' };
+        ask('Verify the outdoor access point mounting position and coverage before installation.');
+      }
       choice = { sku: 'AN-' + radioRecap.series + '-AP-' + (outdoor ? 'O' : 'I'), quote: radioRecap.quote };
     }
-    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog, transcript) : undefined;
+    const camera = r.state === 'include' && r.role === 'camera' ?
+      specialtyCamera(r, sentences, catalog, transcript, input.filter(item => item.role === 'camera').map(item => item.room)) : undefined;
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
@@ -906,7 +916,9 @@ export function compileDesign(
     if (replacement) asserted.push(replacement);
     const confirmedSwitch = r.role === 'switch' ? offers.get(raw) : undefined;
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
+    const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript) : undefined;
     let quote =
+      backup ??
       confirmedSwitch ??
       replacement ??
       camera?.quote ??
@@ -989,6 +1001,11 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (backup !== undefined) {
+        if (!backup || input.filter(t => t.role === 'power' && t.state === 'include').length !== 1)
+          return held('Confirm the battery backup model and rack before pricing.');
+        return [{ ...r, quote, text, model:rackBackup }];
+      }
       if (r.role === 'switch' && switchReversal(r.room, quote, transcript))
         return held('Confirm the revised switch request in ' + r.room + ' before pricing.');
       if (offers.get(raw) === null) return held('Confirm the proposed ' + r.role + ' in ' + r.room + ' before pricing.');
@@ -1002,6 +1019,9 @@ export function compileDesign(
         return held('Confirm the requested camera model, view and connection in ' + r.room + '. No standard substitution.');
       if (r.role === 'rack' && citations.some(c => anchors.rack.test(c) && withheld.test(c)))
         return held('Resolve conditional or excluded rack in ' + r.room + '.');
+      if (radio && citations.some(s => anchors[r.role].test(s) &&
+          /\b(?:is|are|was|were) (?:already )?(?:mine|ours|theirs)\b/i.test(s)))
+        return held('Confirm ownership of the access point in ' + r.room + ' before ordering.');
       if (choice) {
         const products = candidates.get(key(choice.sku));
         if (products?.length === 1) {
@@ -1078,7 +1098,7 @@ export function compileDesign(
           r = { ...r, quantity: order.quantity, model: '' };
         }
       }
-      if (singular.has(r.role) && (r.quantity ?? 1) > 1)
+      if (r.role !== 'drive' && singular.has(r.role) && (r.quantity ?? 1) > 1)
         return held('Design multiple ' + r.role + ' units separately before pricing.');
       if (
         r.model &&
@@ -1497,6 +1517,7 @@ export function compileDesign(
   if (input.length) {
     plan.lines = plan.lines.filter((l) => {
       if (!protectedPart(l)) return true;
+      if (l.clientSupplied && separateDrive(l)) return true;
       if (specialtySku(l.sku) || /^UDM-/i.test(l.sku)) return !!l.clientSupplied;
       if (multiple && hardwareFor(l.sku)?.kind === 'switch' && hardwareFor(l.sku)?.feed === 'AC' &&
           rackSwitches.some(r => same(l.room, r.room))) return !!l.clientSupplied;
@@ -1749,6 +1770,7 @@ export function compileDesign(
     }
     roomRoles.add(id);
     slots.add(role);
+    if (role === 'power' && r.model === rackBackup) continue;
     const [defaultSku, system] = mapping[role];
     let sku = defaultSku;
     if (role === 'recorder' && /\b(?:dream machine|udm)\b/i.test(text) && !/\b(?:unvr|separate recorder|separate nvr)\b/i.test(text)) {
@@ -2029,8 +2051,13 @@ export function compileDesign(
       );
     }
   }
+  const boxesByOthers = suppliedCameraBoxes(transcript, cameras);
   for (const cam of cameras) {
     const mount = selected.find((r) => r.role === 'junction' && same(r.room, cam.room));
+    if ((mount || !specialtySku(cam.sku)) && boxesByOthers(cam.room, !!mount)) {
+      ask('Confirm which mounting boxes are already supplied for ' + cam.room + ' before pricing any new ones.');
+      continue;
+    }
     if (specialtySku(cam.sku)) {
       // Full-size boxes require a separate order for the same camera
       // position. Exclude the compact, wireless and multi-sensor families.
@@ -2137,8 +2164,13 @@ export function compileDesign(
         (!find('drive') || same(l.room, storage.room)) && separateDrive(l),
     )
   ) {
-    const requested = find('drive');
-    const [capacity] = driveCapacities(requested?.model || requested?.text || '');
+    const several = (disk?.quantity ?? 1) > 1 || /\b(?:drives|disks|hdds)\b/i.test(disk?.text ?? '') ||
+      /\b(?:hard drives|disks|hdds|(?:\d+\s*tb|terabytes?) (?:enterprise )?drives)\b/i.test(transcript);
+    const diskCount = !several ? 1 : host && disk &&
+      !plan.lines.some(l => l !== host && (separateDrive(l) || /^UNVR/i.test(l.sku))) &&
+      !installed.some(l => separateDrive(l) || /^UNVR/i.test(l.sku)) &&
+      orderedDrives(host, rows, transcript, spokenDrive(disk.text));
+    const [capacity] = driveCapacities(disk?.model || disk?.text || '');
     const references = sentences.filter(
       (s) =>
         /\b(?:record\w*|retention|footage|storage|video|camera\w*|nvr|hard drive|days? of motion)\b/i.test(s) &&
@@ -2149,7 +2181,7 @@ export function compileDesign(
     const days = retentionDays(references);
     if (
       storage.quantity !== 1 ||
-      (requested?.quantity ?? 1) > 1 ||
+      !diskCount ||
       /\b(?:raid|redundan\w*|mirror\w*)\b/i.test(recording)
     ) {
       ask('Design the requested array or multiple recorders for two months of usable retention.');
@@ -2159,9 +2191,12 @@ export function compileDesign(
         motionPercent: continuous ? 100 : undefined,
         days,
       });
-      if (sized.note) calculations.push(sized.note);
+      if (sized.note && !several) calculations.push(sized.note);
       if (sized.issue) ask(sized.issue);
-      if (sized.sku) add(sized.sku, 1, storage.room, 'Surveillance', requested?.quote ?? proofOf(host));
+      if (sized.sku) {
+        add(sized.sku, diskCount, storage.room, 'Surveillance', disk?.quote ?? proofOf(host));
+        if (several) ask('Verify recorder layout and usable storage before ordering.');
+      }
     }
   }
   const aps = plan.lines.filter((l) => /^(?:AN-\d+-AP-|U[67]-|E7\b)/i.test(l.sku));
@@ -2173,7 +2208,15 @@ export function compileDesign(
     !existing(/\b(?:router|gateway|dream machine|AN-220-RT)\b/i)
   )
     add(unifi ? 'UDM-Pro' : 'AN-220-RT', 1, rackRoom, 'Network', find('network')!.quote);
-  const power = find('power');
+  const backup = find('power')?.model === rackBackup ? find('power') : undefined;
+  if (backup) {
+    const product = candidates.get(key(rackBackup));
+    if ((existingRack || rack) && same(backup.room,rackRoom) && product?.length === 1 &&
+        /^(?:UniFi|Ubiquiti)$/i.test(product[0].manufacturer) && !plan.lines.some(l=>/\b(?:ups|battery backup)\b/i.test(l.name)))
+      add(rackBackup,1,rackRoom,'Rack',backup.quote);
+    ask('Verify the rack battery backup, space, protected outlets, connected load and runtime before ordering.');
+  }
+  const power = backup ? undefined : find('power');
   const wantsPower = !!(rack || power) && !heldElsewhere('power', rackRoom);
   // Client-owned endpoints still occupy ports but do not represent sales.
   const networkLines = multiple ? [...plan.lines, ...installed.filter(l => l.clientSupplied)] : plan.lines;

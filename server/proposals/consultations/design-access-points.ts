@@ -1,6 +1,7 @@
 import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
 import { roomLimits, verifiedLocation } from './room-evidence';
+import { immediateVeto, orderVeto } from './order-veto';
 import { unitsForRoom } from './design-standard-orders';
 
 // Distinguish a direction to use a particular product from a description
@@ -267,6 +268,50 @@ export function countedRadios(rows: Requirement[], sentences: string[]) {
     sentences.flatMap(models).some(m => m.series !== series) ||
     sentences.slice(index+2).some(s => namedAP.test(s) && /\b(?:cancel|instead|skip|optional|decline|keep|reuse|suppl(?:y|ied)|owner|scratch that|no|not|later|defer|only)\b/i.test(s))) return;
   return { index, series, quote: sentences[index] };
+}
+
+// The point serving a yard may mount on the building. A coverage remark
+// cannot place an order. A physical installation and an independent,
+// balanced inside/outside count can agree on one unit without a precise pin.
+export const outside = /\b(?:outdoors?|outside|exterior|deck|porch|patio|back ?yard|pool|garden|terrace|driveway)\b/i;
+
+const exposure = /\b(?:roof(?:top|line)?|eaves?|soffit)\b/i;
+const exteriorSite = (s: string) => outside.test(s) || exposure.test(s);
+export function exteriorPlacement(row: Requirement, citations: string[], rows: Requirement[], raw: string, total: string) {
+  if (row.role !== 'outdoorAP' || row.quantity !== 1 || !exteriorSite(row.room) ||
+      rows.filter(r => r.role === 'outdoorAP').length !== 1 ||
+      citations.some(s => /\b(?:unifi|ubiquiti|ruckus|omada|meraki|wi[ -]?fi (?:7|seven))\b/i.test(s))) return;
+  const orders = citations.filter(s => {
+    // Match a complete placement. The area must belong to the point,
+    // not to another device or to a view through a window.
+    const text = instruction(s);
+    if (uncertain.test(s) || orderVeto(text.replace(/\bwe(?:'ll| will) have (?=(?:an?|one|1) )/g, 'install '))) return false;
+    const part = text.split(/,? (?:and|but) /)[0];
+    const order = /\b(?:install|add|mount|put|place|include|(?:we're going to|we are going to|we will|we'll) have) (?:one|1|an?) (?:new )?(?:outdoor )?(?:wi\s*-?\s*fi |wireless )?(?:ap|access point)\b/;
+    const pieces = part.split(order);
+    if (pieces.length !== 2) return false;
+    const [before, after] = pieces.map(t => t.trim().replace(/,$/,''));
+    const location = before || after;
+    return (!before || !after || after === 'there') && exteriorSite(location) &&
+      /^(?:(?:up|out) here )?(?:at|by|under|over|on|in|above) (?:the )?[a-z]+(?: [a-z]+)?$/.test(location);
+  });
+  const order = orders[0];
+  if (orders.length !== 1) return;
+  const at = raw.indexOf(order);
+  if (at < 0 || at !== raw.lastIndexOf(order) || at >= raw.indexOf(total)) return;
+  const tail = (from: string) => raw.slice(raw.indexOf(from) + from.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+  const after = tail(order);
+  const reverses = (s: string) => immediateVeto(s) ||
+    /^(?:no\b|wait\b|mine\b|ours\b|wrong\b|hold on\b|not yet\b)/.test(instruction(s));
+  if (reverses(after[0]) || reverses(tail(total)[0]) || after.some(s => {
+    const area = exteriorSite(s) && !otherEquipment.test(s.toLowerCase()) &&
+      /\b(?:unit|one|it|radio|device|work|anything|nothing|no|cancel|skip|leave out|scratch|drop|omit|remove|without|instead)\b/i.test(s);
+    return (area || namedAP.test(s)) && (orderVeto(s.replace(/\bdrop[ -]ceiling\b/gi, 'ceiling')) ||
+      /\b(?:change|move|later|phase|defer|hold|postpone|remove|suppl\w+|buy\w*|provid\w+|purchas\w+)\b/i.test(s));
+  })) return;
+  const retained = raw.split(/[.!?\n]/).some(s => (exteriorSite(s) || namedAP.test(s)) &&
+    /\b(?:owner[- ]supplied|supplied by|already (?:have|own)|ours|mine|by others|labor only|prewire only|(?:buy|supply|provide) (?:it|the (?:outside|outdoor) one))\b/i.test(s));
+  if (!retained) return { order, samePlace:verifiedLocation(row.room,order) };
 }
 
 // Only the wire is existing. Keep all other caveats and the original evidence.

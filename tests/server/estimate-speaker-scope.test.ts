@@ -3,6 +3,8 @@ import { matchesSpeakerOrder } from '../../server/proposals/consultations/speake
 
 const stock = {name:'Valley Coaxial Ceiling Speaker',sku:'Z924',manufacturer:'Valley Audio'};
 it.each([
+  'Make it four Z924s for the cafe.',
+  'Please make that four Valley Audio Z924s in the cafe.',
   'Put four Valley Z924 speakers in the cafe where the wire comes out.',
   'The cafe is where we meet so make the four in the ceiling the upgraded Valley Z924s.',
   'In the cafe, add four Z924 speakers.',
@@ -13,6 +15,8 @@ it.each([
   expect(matchesSpeakerOrder(text,stock,4,'Lounge',true)).toBe(false);
 });
 it.each([
+  'Make it four Z924s for the cafe unless we can use the existing ones.',
+  'Make that two Z924s and four mounts for the cafe.',
   'Order four subwoofers plus a Z924 for the cafe.',
   'Maybe install four Z924s in the cafe.',
   'Install four existing Valley Z924s in the cafe.',

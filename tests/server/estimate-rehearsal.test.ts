@@ -48,6 +48,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         const result = body.find((item:{name:string}) => item.name === id);
         if (result.name !== 'proposals_rehearse_estimate')
           expect(result.description).toContain('costCents estimates token usage including any reported writes');
+        expect(result.description).toContain('Check each named purchase against its own quantity, destination and supplier. Verify unitsPerSale, separate disks and trade-supplied mounting hardware.');
+        expect(result.description).toContain('For v54, check agreed device counts separately from coverage and mounting locations.');
         expect(result.description).toContain('For v53, verify a room and quantity against the specific order. Check later decisions on replacements, switches and confirmed wiring.');
         expect(result.description).toContain('For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names.');
         expect(result.description).toContain('v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours');
