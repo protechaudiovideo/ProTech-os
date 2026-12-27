@@ -172,6 +172,8 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     const { quoteId } = (await ben.post('/api/proposals/os/proposals').send({ customerId, name: 'Focused estimate' }).expect(201)).body;
     const original = (await ws(ben)).quotes.find((q: { id: string }) => q.id === quoteId);
     expect(original).toMatchObject({ companyIntro: PROTECH_INTRO, serviceTerms: PROTECH_TERMS, summary: '', terms: '' });
+    expect(original.serviceTerms).toContain('$150 per elapsed crew hour');
+    expect(original.serviceTerms).not.toContain('$125/hr per technician');
 
     const network = '• Network · 8/16 ports (6 PoE, 1 LAN, 0 extra drops, 1 uplink). Known PoE 91.68 W, 110.02/130 W with 20% allowance.';
     const rack = '• Rack · 7/10U occupied including 3U of vents. 3U empty (30%).';
@@ -385,6 +387,27 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     expect(again.body).toMatchObject({ created: false, coreProjectId: handoff.coreProjectId });
     expect((await db.execute(sql`select count(*)::int as n from projects.projects`)).rows[0]).toEqual({ n: 1 });
     expect((await db.execute(sql`select count(*)::int as n from core.projects`)).rows[0]).toEqual({ n: 1 });
+
+    // The proposals editor sends the entire contract, including old labor and new additions.
+    const projectId = win.body.selectedId;
+    const base: QuoteContent = (await ws(ben)).projects[0].contractQuote;
+    const command = async (command: object) => (await ben.post('/api/proposals/workspace')
+      .send({ command, revision: (await ws(ben)).revision }).expect(200)).body.selectedId;
+    const changeOrderId = await command({ type: 'changeOrder.create', projectId, title: 'Add audio', reason: 'Client request' });
+    const lines = [...base.lines,
+      line({ id: 'added', name: 'Additional labor', kind: 'labor', quantity: 1.5, priceCents: base.laborRateCents }),
+      line({ id: 'speaker', name: 'Speaker', laborHours: 0.17, deviceLabor: { installMinutes: 10, programmingMinutes: 0, catalogVersion: 2 } }),
+      line({ id: 'override', name: 'Special labor', kind: 'labor', priceCents: 11_000, priceOverride: true }),
+    ];
+    await command({ type: 'changeOrder.save', changeOrderId, patch: { lines } });
+    const proposed: QuoteContent = (await ws(ben)).changeOrders[0].proposed;
+    expect(proposed.laborRateCents).toBe(base.laborRateCents);
+    expect(proposed.lines.slice(0, base.lines.length)).toEqual(base.lines);
+    const totals = calculateQuote(proposed);
+    expect(totals.lines.added?.laborCents).toBe(22_500);
+    expect(totals.lines.speaker).toMatchObject({ installMinutes: 10, laborCents: 2_500 });
+    expect(totals.lines.override?.laborCents).toBe(11_000);
+    expect(totals.laborCents - calculateQuote(base).laborCents).toBe(36_000);
   });
 
   it('FLD-123 a lifecycle change order becomes a change-order proposal on the same job', async () => {
@@ -404,8 +427,10 @@ describe('FLD-110..122 a ProTech OS proposal from customer to job', () => {
     expect(made.body).toMatchObject({ kind: 'quote', created: true });
     await ben.post(`/api/client-portal/change-orders/${coId}/link`).send({}).expect(409);
     const q = (await ws(ben)).quotes.find((x: { id: string }) => x.id === made.body.refId);
-    expect(q).toMatchObject({ crew: '', laborRateCents: 12_500 });
-    expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 3, 12_500]]);
+    expect(q).toMatchObject({ crew: '', laborRateCents: 15_000, laborRateName: 'Change-order labor (per crew hour)' });
+    expect(q.lines.map((l: QuoteLine) => [l.kind, l.quantity, l.priceCents])).toEqual([['equipment', 1, 89_900], ['labor', 1.5, 15_000]]);
+    expect(q.lines[1].description).toBe('1.5 crew hr at $150.00 per crew hour');
+    expect(calculateQuote(q).standaloneLaborCents).toBe(22_500);
     expect((await ben.post(`/api/proposals/os/change-orders/${coId}/proposal`).send({})).body).toMatchObject({ created: false, refId: made.body.refId });
     expect((await ben.get(`/api/jobs/${j!.id}/summary`)).body.source).toBe('dtools');
     expect((await ben.get(`/api/proposals/os/jobs/${j!.id}/change-order-proposals`)).body.links).toHaveLength(1);

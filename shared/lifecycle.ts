@@ -171,24 +171,27 @@ export function isCatchAll(description: string): boolean {
 /** Normalised text for de-duplicating change-order lines and purchase requests. */
 export const normText = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+export type ChangeLaborUnit = 'elapsed_crew_hour' | 'technician_hour';
 export interface CoLineMoney { kind: string; quantity: number; unitPriceCents: number | null; technicians: number | null; hours: number | null; creditCents: number | null }
 
 /** One line's amount in cents (credits negative); null when it is not priced yet. */
-export function lineAmountCents(l: CoLineMoney, laborRateCents: number): number | null {
+export function lineAmountCents(l: CoLineMoney, laborRateCents: number, unit?: ChangeLaborUnit | null): number | null {
   switch (l.kind) {
     case 'scope':
     case 'equipment': return l.unitPriceCents == null ? null : Math.round(l.unitPriceCents * l.quantity);
-    case 'labor': return l.technicians && l.hours ? Math.round(laborRateCents * l.technicians * l.hours) : null;
+    case 'labor':
+      if (unit === 'elapsed_crew_hour') return l.hours ? Math.round(laborRateCents * l.hours) : null;
+      return l.technicians && l.hours ? Math.round(laborRateCents * l.technicians * l.hours) : null;
     case 'credit': return l.creditCents == null ? null : -Math.abs(l.creditCents);
     default: return 0;
   }
 }
 
-export function changeOrderTotals(lines: CoLineMoney[], laborRateCents: number) {
+export function changeOrderTotals(lines: CoLineMoney[], laborRateCents: number, unit?: ChangeLaborUnit | null) {
   let total = 0;
   let unpriced = 0;
   for (const l of lines) {
-    const a = lineAmountCents(l, laborRateCents);
+    const a = lineAmountCents(l, laborRateCents, unit);
     if (a == null) unpriced++;
     else total += a;
   }

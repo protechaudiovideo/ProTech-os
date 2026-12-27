@@ -621,7 +621,7 @@ When `reviewReply` is true, open the matching `issueId` and review the recorded 
 
 Start with `business_task_sources` for `change_order` when authorized. Compare the dated owner decision, current instructions, signed terms and calculator for this job. Hold the quote if the unit or the rate conflicts. The directory never releases a change.
 
-Each labor line in `change_order_list` labels the calculation used for that record. For `technician_hour`, the office calculator multiplies hours by the technician count. For `elapsed_crew_hour`, use the crew duration once. A field line stores a multiplier of one even when several people work together. Neither line proves who attended or how long to pay them. Use the field preview only for the latter workflow, with the existing pricing permission.
+Each labor line in `change_order_list` labels the calculation used for that record. New orders use `business_rules_get` → `laborRates.changeOrderCrewCents` ($150) for each elapsed crew hour. Office orders use entered hours. Field quotes keep visit rounding and the separate-trip minimum. For legacy `technician_hour`, the office calculator multiplies hours by the technician count. For `elapsed_crew_hour`, use the crew duration once. A field line stores a multiplier of one even when several people work together. Neither line proves who attended or how long to pay them. Use the field preview only for the latter workflow, with the existing pricing permission.
 
 Read `change_order_list` by CRM job ID. Use `lineId` to follow an office item through field conversion
 and returns. `sourceItemId` identifies the original and `revisedById` points to the replacement.

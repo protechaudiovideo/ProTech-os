@@ -112,30 +112,30 @@ it('holds a discounted field change until signed, then applies the agreed scope 
   const { body: { url } } = await pm.post(link).send({}).expect(200);
   const path = '/api/public' + new URL(url).pathname;
   const page = await request(app).get(path).expect(200);
-  expect(page.body).toMatchObject({ totalCents: 114900, lines: [], fixedScope: {
+  expect(page.body).toMatchObject({ totalCents: 94900, lines: [], fixedScope: {
     description: body.description, schedule: body.schedule, equipment: [{ name: 'Patio amplifier', quantity: 1 }],
   } });
   expect(JSON.stringify(page.body)).not.toMatch(/negotiation|minutes|discount|unitPrice|technician|hour|costCents|labor/i);
   const first = await request(app).post(path + '/accept').send(signer).expect(200);
   const [d] = await db.select().from(clientDocuments).where(eq(clientDocuments.changeOrderId, coId));
   const [document] = await db.select().from(signDocuments).where(eq(signDocuments.id, d!.signDocumentId!));
-  expect(d.signingTotalCents).toBe(114900);
+  expect(d.signingTotalCents).toBe(94900);
   const text = await pdfText(document!.originalKey);
   expect(text).toContain(body.description);
   expect(text).toContain(body.schedule);
   expect(text).toContain('Patio amplifier');
-  expect(text).toContain('Fixed price $1,149.00');
-  expect(text).not.toMatch(/negotiation|discount|technician|\$699|\$500|\$250|\/hr/i);
+  expect(text).toContain('Fixed price $949.00');
+  expect(text).not.toMatch(/negotiation|discount|technician|\$699|\$300|\$150|\/hr/i);
   await expectHeld('sent');
   await sign(first.body.signToken, true);
   await expectNoPayment(gateway);
   const audit = await db.select({action: signAudit.action}).from(signAudit).where(eq(signAudit.documentId, d!.signDocumentId!));
   for (const action of ['Electronic signature consent', 'Signed', 'Completed']) expect(audit.filter(a => a.action === action)).toHaveLength(1);
   expect(await db.select().from(clientDocuments).where(eq(clientDocuments.changeOrderId, coId)))
-    .toMatchObject([{ signedAt: expect.any(Date), acceptedAt: expect.any(Date), acceptedTotalCents: 114900 }]);
+    .toMatchObject([{ signedAt: expect.any(Date), acceptedAt: expect.any(Date), acceptedTotalCents: 94900 }]);
   expect(await getChange()).toMatchObject({ id: coId, status: 'sent', scopeAccepted: true, clientSigned: true });
   const bills = await db.select().from(invoices).where(eq(invoices.changeOrderId, coId));
-  expect(bills).toMatchObject([{ amountCents: 114900, paidCents: 0, pendingCents: 0, sourceKey: 'change-order:' + coId }]);
+  expect(bills).toMatchObject([{ amountCents: 94900, paidCents: 0, pendingCents: 0, sourceKey: 'change-order:' + coId }]);
   await pm.post(link).send({}).expect(409);
   expect((await request(app).post(path + '/accept').send(signer)).body.accepted).toBe(true);
   const payment = (await request(app).post(path + '/pay').send({}).expect(200)).body;
@@ -144,7 +144,7 @@ it('holds a discounted field change until signed, then applies the agreed scope 
   expect(await db.select().from(invoices).where(eq(invoices.changeOrderId, coId))).toHaveLength(1);
   await expectNoPayment(gateway);
   const [updated] = (await db.execute<{ contract_cents: string; bom: string }>(sql`select contract_cents, bom from proposals.projects where quote_id = ${quoteId}`)).rows;
-  expect(Number(updated!.contract_cents)).toBe(Number(project!.contract_cents) + 114900);
+  expect(Number(updated!.contract_cents)).toBe(Number(project!.contract_cents) + 94900);
   const bom = typeof updated!.bom === 'string' ? JSON.parse(updated!.bom) : updated!.bom;
   expect(bom.filter((item: { sku: string }) => item.sku === 'AMP-TEST'))
     .toMatchObject([{ name: 'Patio amplifier', productId: expect.any(String), costCents: 32000, taxable: true }]);
@@ -159,7 +159,7 @@ it('holds a discounted field change until signed, then applies the agreed scope 
   const intent = await request(app).post(`/api/public/pay/${bills[0].payToken}/intent`)
     .set('Origin', 'http://127.0.0.1').set('Host', '127.0.0.1').send({ method: 'ach' }).expect(200);
   expect(gateway.calls).toMatchObject([{op: 'createPaymentIntent'}]);
-  expect(gateway.intents.get(intent.body.intentId)).toMatchObject({amount: 114900, status: 'requires_payment_method', latest_charge: null, payment_method: null});
+  expect(gateway.intents.get(intent.body.intentId)).toMatchObject({amount: 94900, status: 'requires_payment_method', latest_charge: null, payment_method: null});
 });
 
 it.each(['standard', 'major', 'dispute', 'margin'])('holds %s scope through an open signature and a decline, including link retries', async exception => {

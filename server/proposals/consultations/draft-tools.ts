@@ -105,8 +105,8 @@ export class DraftState {
       laborRates: {
         [CREW_LABELS.standard]: usd(r.laborRates.standardCents),
         [CREW_LABELS.with_alman]: usd(r.laborRates.withAlmanCents),
-        changeOrderPerTechnician: usd(r.laborRates.changeOrderPerTechCents),
-        note: 'Rates are per hour. The crew and rate are set by ProTech OS when the draft is saved; you only give hours.',
+        changeOrderPerCrewHour: usd(r.laborRates.changeOrderCrewCents),
+        note: 'ProTech OS sets the crew and rate when saving. Give hours only. For new change orders count elapsed crew time once, regardless of headcount.',
       },
       addedAutomatically: [
         `${pp.pmLabel}: ${pp.pmPercent}% of equipment + labor`,

@@ -1,5 +1,6 @@
 import { Table } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
+import { CHANGE_ORDER_CREW_RATE_CENTS } from '@shared/field-change';
 import { catalogLabor, stockEdit } from '@shared/proposals/crew-plan';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Search, Trash2 } from 'lucide-react';
@@ -229,7 +230,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
               onClick={() =>
                 setLines((ls) => [
                   ...ls,
-                  { id: newLineId(), productId: null, name: 'Additional labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: co.proposed.laborRateCents, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '', msrpCents: null },
+                  { id: newLineId(), productId: null, name: 'Additional crew labor', sku: '', quantity: 1, costCents: co.proposed.laborCostCents, priceCents: CHANGE_ORDER_CREW_RATE_CENTS, laborHours: 0, location: '', system: '', phase: '', category: '', taxable: true, kind: 'labor', description: '', optional: false, selected: true, optionGroup: '', laborType: '', laborRateCents: null, laborCostCents: null, imageUrl: '', manufacturer: '', model: '', ruleKey: '', msrpCents: null },
                 ])
               }
             >
@@ -251,6 +252,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
                   costCents: p.costCents,
                   priceCents: productLinePrice(p) ?? p.priceCents,
                   ...catalogLabor(p, p.laborHours),
+                  changeOrderCrewRateCents: CHANGE_ORDER_CREW_RATE_CENTS,
                   location,
                   system: p.category,
                   phase: '',
@@ -343,7 +345,7 @@ function CoLineRow({ line: l, editable, onChange, onRemove }: { line: QuoteLine;
             try {
               const c = parseUsdToCents(e.target.value);
               setPriceErr(c === null);
-              if (c !== null) onChange({ priceCents: c });
+              if (c !== null) onChange(l.kind === 'labor' ? { priceCents: c, priceOverride: true } : { priceCents: c });
             } catch {
               setPriceErr(true);
             }

@@ -156,7 +156,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_pricing_check',
-  description: 'Check an Open proposal against current pricing rules, including unresolved pending equipment, crew labor, PM, mobilization, validity, discounts and payment terms. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
+  description: 'Check an Open proposal against current pricing rules, including unresolved pending equipment, crew labor, PM, mobilization, validity, discounts and payment terms. Includes the current rate for new change orders, billed once per elapsed crew hour. Existing terms remain unchanged. For other statuses checked=false and blockingCount=null. This check does not authorize sharing or change pricing.',
   input: { quoteId: recordId.describe('Proposal id from proposals_workspace') },
   handler: ({ quoteId }, { db }) => readProposal(async () => {
     const r = await rulesFor(db, quoteId, source());
@@ -164,6 +164,7 @@ registerTool({
     return {
       quoteId, quoteStatus: r.quoteStatus, checked, blockingCount: checked ? r.issues.filter(i => i.blocking).length : null,
       issues: r.issues, minimumExpiry: r.minimumExpiry,
+      newChangeOrder: { rateCents: r.changeOrderRateCents, laborUnit: r.changeOrderLaborUnit },
     };
   }),
 });

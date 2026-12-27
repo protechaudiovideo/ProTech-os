@@ -101,6 +101,14 @@ it('separates signed additions from original work and holds unsigned and per-tec
     approvedChangeHours: 1, additionHours: 1, unmatchedAdditionHours: 1, originalHours: 4, varianceHours: null,
   });
   expect(unmatched.issues.join(' ')).toMatch(/specific signed change/);
+  const crew = randomUUID();
+  await db.insert(changeOrders).values({ id: crew, jobId, seq: 3, status: 'sent', laborUnit: 'elapsed_crew_hour', laborRateCents: 15000 });
+  await db.insert(changeOrderItems).values({ changeOrderId: crew, jobId, kind: 'labor', description: 'New crew work', technicians: 3, hours: 2, source: 'office' });
+  await db.insert(clientDocuments).values({
+    jobId, customerId, kind: 'change_order', changeOrderId: crew, refId: crew, title: 'Crew work',
+    acceptedTotalCents: 30000, signedAt: at('10:00'), acceptedAt: at('10:00'),
+  });
+  expect(await read()).toMatchObject({ signedFieldHours: 3, signedTechnicianHours: null, approvedChangeHours: 3 });
   const office = randomUUID();
   await db.insert(changeOrders).values({ id: office, jobId, seq: 2, status: 'sent' });
   await db.insert(changeOrderItems).values({ changeOrderId: office, jobId, kind: 'labor', description: 'Extra', technicians: 2, hours: 3, dedupeKey: 'extra', source: 'office' });
@@ -108,7 +116,7 @@ it('separates signed additions from original work and holds unsigned and per-tec
     jobId, customerId, kind: 'change_order', changeOrderId: office, refId: office, title: 'Addition',
     acceptedTotalCents: 80000, signedAt: at('10:00'), acceptedAt: at('10:00'),
   });
-  expect(await read()).toMatchObject({ signedFieldHours: 1, signedTechnicianHours: 6, approvedChangeHours: null });
+  expect(await read()).toMatchObject({ signedFieldHours: 3, signedTechnicianHours: 6, approvedChangeHours: null });
 });
 
 it('withholds incomplete and conflicting shifts, missing time, ambiguous work and unlinked remote time', async () => {

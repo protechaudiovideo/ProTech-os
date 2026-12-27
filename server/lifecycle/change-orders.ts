@@ -3,7 +3,7 @@ import { assertChangeBench } from '../engineering/bench-sync';
 //  - One rolling draft per job (a partial unique index keeps it to one). Field captures (photo + note), the daily
 //    report's scope changes, bots (MCP change_order_add_item) and Purchasing (orders outside the accepted scope)
 //    all add to it, with duplicates removed (a dedupe key per job) and no catch-all "extra parts" line.
-//  - Labor is billed at the change-order rate from the business rules ($125/hr per technician, D-41).
+//  - New orders lock elapsed crew pricing. Existing orders retain their original unit and rate.
 //  - A credit needs a recorded promise (what was promised, by whom, when).
 //  - "Send" locks the draft as "Ready for Ben" (nothing goes to the client) and the next capture opens a new
 //    draft. Ben approves it (then it is ready to send, with a PDF) or sends it back (its lines return to the
@@ -12,7 +12,7 @@ import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { clientDocuments, changeOrderItems, changeOrders, type ChangeOrder, type ChangeOrderItem } from '@shared/schema';
 import { changeOrderTotals, isCatchAll, lineAmountCents, normText, type CoItemKind, type CoSource } from '@shared/lifecycle';
 import type { Db } from '../db';
-import type { ChangeReview } from '@shared/field-change';
+import { CHANGE_ORDER_CREW_RATE_CENTS, type ChangeReview } from '@shared/field-change';
 import { getOperationsOwnerId } from '../access/owner';
 import { addTimeline } from '../crm/timeline';
 import { jobOr404 } from './store';
@@ -41,6 +41,10 @@ export interface AddItemInput {
   by: { userId: string | null; name: string };
 }
 
+export const changeLaborUnit = (co: Pick<ChangeOrder, 'laborUnit' | 'field'>) =>
+  co.laborUnit ?? (co.field ? 'elapsed_crew_hour' : 'technician_hour');
+
+/** Fallback for pre-policy office drafts only. */
 export async function changeOrderRateCents(db: Db): Promise<number> {
   return (await getBusinessRule(db, 'laborRates')).changeOrderPerTechCents;
 }
@@ -54,7 +58,7 @@ export async function getOrCreateDraft(db: Db, jobId: string): Promise<ChangeOrd
     const [again] = await tx.select().from(changeOrders).where(and(eq(changeOrders.jobId, jobId), eq(changeOrders.status, 'draft')));
     if (again) return again;
     const [{ n }] = (await tx.execute(sql`select coalesce(max(seq), 0)::int + 1 as n from core.change_orders where job_id = ${jobId}`)).rows as Array<{ n: number }>;
-    const [row] = await tx.insert(changeOrders).values({ jobId, seq: Number(n), status: 'draft' }).returning();
+    const [row] = await tx.insert(changeOrders).values({ jobId, seq: Number(n), status: 'draft', laborUnit: 'elapsed_crew_hour', laborRateCents: CHANGE_ORDER_CREW_RATE_CENTS }).returning();
     return row!;
   });
 }
@@ -126,7 +130,12 @@ async function insertItem(db: Db, input: AddItemInput) {
       return { item: dupe, changeOrder: co!, deduped: true };
     }
   }
-  const draft = await getOrCreateDraft(db, input.jobId);
+  let draft = await getOrCreateDraft(db, input.jobId);
+  // A cleared draft is hidden from the office. Its next capture starts a fresh quote.
+  if (draft.laborUnit !== 'elapsed_crew_hour' && !(await activeItems(db, draft.id)).length) {
+    [draft] = await db.update(changeOrders).set({ laborUnit: 'elapsed_crew_hour', laborRateCents: CHANGE_ORDER_CREW_RATE_CENTS })
+      .where(eq(changeOrders.id, draft.id)).returning();
+  }
   const [item] = await db.insert(changeOrderItems).values({
     changeOrderId: draft.id, jobId: input.jobId, review: input.review, kind: input.kind, description, quantity: input.quantity ?? 1,
     unitPriceCents: input.kind === 'equipment' || input.kind === 'scope' ? input.unitPriceCents ?? null : null,
@@ -197,7 +206,7 @@ async function removeLine(db: Db, itemId: string, userId: string | null) {
 export async function totalsFor(db: Db, co: ChangeOrder) {
   const items = await activeItems(db, co.id);
   const rate = co.laborRateCents ?? (await changeOrderRateCents(db));
-  const totals = changeOrderTotals(items, rate);
+  const totals = changeOrderTotals(items, rate, changeLaborUnit(co));
   return { items, rate, ...totals, totalCents: co.field?.kind === 'courtesy' ? 0 : totals.totalCents };
 }
 
@@ -212,7 +221,7 @@ async function submitDraft(db: Db, coId: string, userId: string) {
   const { items, rate, unpriced } = await totalsFor(db, co);
   const billable = items.filter((i) => i.kind !== 'note');
   if (!billable.length) throw badRequest('Add at least one line before sending.', 'empty');
-  if (unpriced) throw badRequest(`${unpriced} line${unpriced === 1 ? ' needs' : 's need'} a price (or technicians and hours) before sending.`, 'unpriced');
+  if (unpriced) throw badRequest(`${unpriced} line${unpriced === 1 ? ' needs' : 's need'} a price or labor details before sending.`, 'unpriced');
   if (billable.some(line => !line.review)) throw badRequest('Record who requested each change and whether we made a mistake before review.', 'review_required');
   const reviewedSite = await currentChangeSite(db, co);
   const [after] = await db.update(changeOrders).set({ reviewedSite, status: 'ready', readyAt: new Date(), readyById: userId, laborRateCents: rate, updatedAt: new Date() })
@@ -245,6 +254,13 @@ async function decideLocked(db: Db, coId: string, decision: 'approve' | 'decline
     const items = await activeItems(db, coId);
     if (items.length) {
       const draft = await getOrCreateDraft(db, co.jobId);
+      // Returning lines must never change the price of either set of labor.
+      if (items.some(i => i.kind === 'labor') && (changeLaborUnit(co) !== changeLaborUnit(draft) || co.laborRateCents !== draft.laborRateCents)) {
+        if ((await activeItems(db, draft.id)).some(i => i.kind === 'labor')) {
+          throw conflict('Finish the current draft before returning labor with a different rate or billing unit.');
+        }
+        await db.update(changeOrders).set({ laborUnit: changeLaborUnit(co), laborRateCents: co.laborRateCents }).where(eq(changeOrders.id, draft.id));
+      }
       await db.update(changeOrderItems).set({ changeOrderId: draft.id }).where(and(eq(changeOrderItems.changeOrderId, coId), isNull(changeOrderItems.removedAt)));
     }
   }
@@ -280,6 +296,7 @@ export interface CoLineView {
   unitPriceCents?: number | null; creditCents?: number | null; amountCents?: number | null;
 }
 export interface CoView {
+  laborUnit: ReturnType<typeof changeLaborUnit>;
   id: string; seq: number; status: string; title: string | null; readyAt: string | null; decidedAt: string | null; decisionNote: string | null; sentAt: string | null;
   field?: ChangeOrder['field'];
   fixedPrice?: boolean;
@@ -312,7 +329,8 @@ export async function listChangeOrders(db: Db, jobId: string, money: boolean, ca
     if (co.status === 'draft' && !items.length) continue;
     if (!canReviewField && co.field?.kind === 'courtesy') continue;
     const rate = co.laborRateCents ?? defaultRate;
-    const t = money ? changeOrderTotals(items, rate) : null;
+    const laborUnit = changeLaborUnit(co);
+    const t = money ? changeOrderTotals(items, rate, laborUnit) : null;
     const doc = byOrder.get(co.id);
     const scopeAccepted = !!(doc?.signedAt && doc.acceptedAt && !doc.declinedAt && doc.acceptedTotalCents != null && co.status === 'sent');
     const costs = co.fieldCosts;
@@ -320,7 +338,7 @@ export async function listChangeOrders(db: Db, jobId: string, money: boolean, ca
       await db.select({review:changeOrderItems.review}).from(changeOrderItems)
         .where(and(eq(changeOrderItems.jobId,job.id),eq(changeOrderItems.id,co.field.sourceItemId))) : [];
     out.push({
-      scopeAccepted,
+      laborUnit, scopeAccepted,
       ...(source?.review && { sourceReview: source.review }),
       ...(co.field?.kind === 'courtesy' && { courtesy: true }),
       ...(co.field?.sourceItemId && { sourceItemId: co.field.sourceItemId }),
@@ -338,7 +356,7 @@ export async function listChangeOrders(db: Db, jobId: string, money: boolean, ca
         ...(money && canReviewField && { review: i.review }),
         photoUrl: i.photoFileId ? `/api/files/${i.photoFileId}` : null, source: i.source, createdByName: i.createdByName, createdAt: i.createdAt.toISOString(),
         promise: money && i.kind === 'credit' && i.promiseNote ? { note: i.promiseNote, by: i.promisedBy ?? '', on: i.promisedOn } : null,
-        ...(money ? { unitPriceCents: i.unitPriceCents, creditCents: i.creditCents, amountCents: lineAmountCents(i, rate) } : {}),
+        ...(money ? { unitPriceCents: i.unitPriceCents, creditCents: i.creditCents, amountCents: lineAmountCents(i, rate, laborUnit) } : {}),
       })),
       ...(t ? { laborRateCents: rate, totalCents: scopeAccepted ? doc!.acceptedTotalCents! : co.field?.kind === 'courtesy' ? 0 : t.totalCents, unpriced: t.unpriced } : {}),
     });

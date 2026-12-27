@@ -10,7 +10,7 @@ import { addTimeline } from '../crm/timeline';
 import { badRequest, conflict } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 import { requestChangeOrderApproval } from './approvals';
-import { currentChangeSite, lockChangeJob } from './change-orders';
+import { currentChangeSite, lockChangeJob, totalsFor } from './change-orders';
 import type { JobRef } from './store';
 
 const eligible = and(eq(products.isActive, true), sql`${products.isDiscontinued} is not true`,
@@ -43,7 +43,6 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
   if (free && (input.discountCents || !input.reason || !fullPrice)) throw badRequest('Record the work, equipment or time and the reason for this proposed courtesy.');
   if (!!input.sourceItemId !== !!input.sourceDescription) throw badRequest('Reopen the original change item before converting it.');
   if (fullPrice > 2_147_483_647) throw badRequest('Check the equipment quantities and crew time.');
-  if (!free && (!input.schedule || totalCents <= 0 || totalCents > 2_147_483_647)) throw badRequest('Check the schedule and enter a positive total, or record a courtesy note.');
   if (input.discountCents && !input.reason) throw badRequest('Explain the discount for the office.');
   if ((input.kind === 'extension') !== !!input.parentId) throw badRequest('Choose the signed change this additional work belongs to.');
   const ids = input.items.map(i => i.productId);
@@ -61,8 +60,11 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
     const retryConflict = () => conflict('This request has already been used. Refresh the job and review the existing change.');
     if (prior) {
       if (prior.readyById !== p.userId || !isDeepStrictEqual(prior.field, input)) throw retryConflict();
-      return { coId: prior.id, seq: prior.seq, totalCents, status: prior.status, repeated: true };
+      // Replays of a prior quote must use its locked amount, including pre-policy discounts.
+      const stored = await totalsFor(tx, prior);
+      return { coId: prior.id, seq: prior.seq, totalCents: stored.totalCents, status: prior.status, repeated: true };
     }
+    if (!free && (!input.schedule || totalCents <= 0 || totalCents > 2_147_483_647)) throw badRequest('Check the schedule and enter a positive total, or record a courtesy note.');
     const [note] = await tx.select().from(timelineEvents).where(and(eq(timelineEvents.module, 'lifecycle'), eq(timelineEvents.sourceRef, sourceRef)));
     if (note) {
       if (!free || note.actorUserId !== p.userId || note.body !== input.description) throw retryConflict();
@@ -120,7 +122,7 @@ export async function issueFieldChange(db: Db, req: Request, job: JobRef, input:
     const [{ seq }] = await tx.select({ seq: sql<number>`coalesce(max(${changeOrders.seq}), 0)::int + 1` }).from(changeOrders).where(eq(changeOrders.jobId, job.id));
     const now = new Date();
     const [co] = await tx.insert(changeOrders).values({ jobId: job.id, seq, title: 'Change order ' + seq, status: review ? 'ready' : 'approved', reviewedSite, fieldCosts,
-      decidedById: review ? null : p.userId, decidedAt: review ? null : now, readyById: p.userId, readyAt: now, field: input, laborRateCents: FIELD_RATE_CENTS }).returning();
+      decidedById: review ? null : p.userId, decidedAt: review ? null : now, readyById: p.userId, readyAt: now, field: input, laborUnit: 'elapsed_crew_hour', laborRateCents: FIELD_RATE_CENTS }).returning();
     const common = { changeOrderId: co.id, jobId: job.id, source: 'field', createdById: p.userId, createdByName: p.name };
     await tx.insert(changeOrderItems).values([
       { ...common, kind: 'note', description: input.description },

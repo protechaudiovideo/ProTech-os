@@ -1,3 +1,4 @@
+import { CHANGE_ORDER_CREW_RATE_CENTS } from '@shared/field-change';
 import { allocatePayments, isLineIncluded } from '@shared/proposals/calc';
 import { DEFAULT_TASKS, LIMITS } from '@shared/proposals/constants';
 import type { ChangeOrder, Project, ProjectAcceptedRef, QuoteContentPatch } from '@shared/proposals/schemas';
@@ -218,7 +219,18 @@ export async function saveChangeOrder(env: WriteEnv, id: string, fields: { title
   let proposed = co.proposed;
   let delta = co.deltaCents;
   if (fields.patch) {
-    const { content, totals } = validateContentOrThrow(mergeContentPatch(co.proposed, fields.patch));
+    // The replacement includes the entire contract. Price only additions and
+    // preserve existing lines, explicit overrides and converted approved rates.
+    const prior = new Set(co.proposed.lines.map(l => l.id));
+    const patch = { ...fields.patch };
+    if (patch.lines) patch.lines = patch.lines.map(line => {
+      if (prior.has(line.id)) return line;
+      if (line.kind === 'labor') return line.priceOverride ? line : { ...line, priceCents: CHANGE_ORDER_CREW_RATE_CENTS };
+      if ((line.kind ?? 'equipment') === 'equipment' && line.laborRateCents == null && line.laborHours)
+        return { ...line, changeOrderCrewRateCents: CHANGE_ORDER_CREW_RATE_CENTS };
+      return line;
+    });
+    const { content, totals } = validateContentOrThrow(mergeContentPatch(co.proposed, patch));
     proposed = content;
     delta = totals.totalCents - co.baseContractCents;
   }

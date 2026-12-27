@@ -24,7 +24,8 @@ interface RulesResponse { rules: Partial<BusinessRules>; meta: { defaults: Busin
 
 const LABELS: Record<string, string> = {
   standardCents: 'Standard rate (per hour)', standardLabel: 'Standard rate applies to', withAlmanCents: 'Rate with Alman (per hour)', withAlmanLabel: 'Alman rate applies to',
-  changeOrderPerTechCents: 'Change-order labor (per technician per hour)', newConstruction: 'New construction', wholeHome: 'Legacy whole-home schedule (saved proposals)', neverFullUpfront: 'Never 100% upfront',
+  changeOrderCrewCents: 'Change orders (per crew hour)', changeOrderPerTechCents: 'Service fallback (per tech hour)',
+  newConstruction: 'New construction', wholeHome: 'Legacy whole-home schedule (saved proposals)', neverFullUpfront: 'Never 100% upfront',
   primary: 'Delivery address', line1: 'Street', line2: 'Street (line 2)', postalCode: 'ZIP', siteOptionLabel: 'Client-site option name', siteOptionEnabled: 'Offer the client-site option',
   rules: 'Naming guidance', businessExpensesLabel: 'Name for orders not for a job', routes: 'Routes', items: 'Items', steps: 'Vendors, in order',
   autoApproveWhenAll: 'Approved automatically when all of these hold', otherwiseApprover: 'Otherwise approved by', neverWithoutApproval: 'Always needs approval',
@@ -61,7 +62,7 @@ const RULE_USE: Partial<Record<BusinessRuleKey, { label: string; detail: ReactNo
   },
   laborRates: {
     label: 'Shared rates',
-    detail: 'Proposals use the project rates. Service Tickets uses the change-order rate unless a separate service rate has been set.',
+    detail: 'The service fallback also applies to older per-tech drafts.',
   },
 };
 
@@ -176,6 +177,14 @@ function Field({ name, value, onChange, root }: { name: string; value: Json; onC
     );
   }
   if (typeof value === 'number') {
+    if (name === 'changeOrderCrewCents') {
+      return (
+        <label className={fieldLabelClass}>
+          <span className="text-xs text-muted-foreground">{label(name)} · Fixed</span>
+          <Input id={id} variant="readout" value={dollars(value)} />
+        </label>
+      );
+    }
     const cents = name.endsWith('Cents');
     return (
       <label className={fieldLabelClass}>

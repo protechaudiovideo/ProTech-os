@@ -118,7 +118,7 @@ Settings (all optional, all off without them): `QBO_CLIENT_ID`, `QBO_CLIENT_SECR
 | SVC-004 | Work log per ticket (remote fix, phone, on site), with "free" for Ben's 10–30 minute remote fixes; free work over 30 days on the Service page. | "see how much free work you're doing" | `POST /tickets/:id/logs`, `freeWorkSummary` | S, B |
 | SVC-005 | Review possible duplicates between service-call time and the ticket log. Count the same work once. | §5.8 | `timeclockMinutes`, `reconcileTime` | S |
 | SVC-006 | Billing: billable minutes (Timeclock + logged, minus free; covered/warranty never billed) × the service hourly rate, rounded up to the quarter hour → **pending approval** (`requestServiceBillingApproval`) → Ben approves (admin) → the office records the invoice number. Project managers prepare it but see hours, not amounts. | §5.8 "hours plus rate, approval, then the invoice" | `prepareBilling`, routes | S |
-| SVC-007 | Service hourly rate: a setting (admins); until set, the business rules' change-order labor rate ($125/h per technician, D-41). | Decision for Ben | `serviceRateCents`, `PUT /api/service/settings` | S |
+| SVC-007 | Service hourly rate: a setting (admins); until set, the business rules' legacy service fallback ($125/h per technician, D-41). | Decision for Ben | `serviceRateCents`, `PUT /api/service/settings` | S |
 | SVC-020 | Client sites: customer, property, name, address, OvrC deep link (https only), UniFi host id, notes. | §5.8 | `server/service/sites.ts` | S |
 | SVC-021 | Equipment register: name, brand, model, room, quantity, serial, MAC, IP (split from Projects' "serial / MAC / IP" text), installed date, warranty date, notes; add by hand; remove = hidden. | §5.8 | `splitSerialMac`, routes | S, B |
 | SVC-022 | The site page links the jobs' logins (Logins tab) and racks (Rack Builder; rack printouts on the closeout). | §5.8 "logins and the rack printout" | `siteLinks` | – |
@@ -138,7 +138,7 @@ Settings (all optional, all off without them): `QBO_CLIENT_ID`, `QBO_CLIENT_SECR
 - **The deposit.** Marking the deposit milestone paid also confirms "Deposit cleared" on the job (one flag with Purchasing). Undoing the payment does not undo the stage; use the stage's Undo on the job.
 - **Final 10%.** "Substantial completion" is when a project manager triggers the final invoice at closeout (or the job is marked Complete).
 - **Coverage.** An active plan makes a new ticket "covered" (remote and phone help). What each tier includes beyond that is Ben's to define; on-site work can be switched to billable on the ticket.
-- **Service rate.** Until Ben sets it, service billing uses the change-order rate ($125/h per technician). Billable time rounds up to the quarter hour.
+- **Service rate.** Until Ben sets it, service billing uses the legacy service fallback ($125/h per technician). Billable time rounds up to the quarter hour.
 - **Renewals.** A renewal waits for Ben's approval 30 days out; if nobody decides, the plan stays active and keeps showing as "Renewal waiting for Ben".
 - **QuickBooks.** Read only. Invoices are matched to milestones by invoice number, so record the QuickBooks/D-Tools number exactly.
 - **Labor budget from D-Tools.** Since the D-Tools move-out (D-43), accepted D-Tools quotes linked to a job give its budget hours when it has no ProTech OS proposal (MNY-057). A typed budget always wins.

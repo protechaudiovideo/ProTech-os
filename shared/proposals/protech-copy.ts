@@ -1,4 +1,6 @@
-// ProTech's D-Tools proposal Q-224 v3, Dec 23 2026. Section titles restored from the document outline.
+import { CHANGE_ORDER_CREW_RATE_CENTS } from '../field-change';
+
+// Based on D-Tools proposal Q-224 v3, with the current change-order rate for new terms.
 export const PROTECH_INTRO = `Philosophy
 We would like to thank you for allowing ProTech Audio & Video the opportunity to provide you with a comprehensive home audio/video installation proposal. With new technologies on the horizon, ProTech Audio & Video delivers results-driven solutions built on over 10 years of diverse and extensive industry experience. We understand that each client faces unique challenges, and we leverage our deep expertise to craft tailored strategies that drive measurable success. Our commitment to integrity, open communication, creative problem-solving, and unwavering passion ensures that we not only meet, but exceed, expectations.
 
@@ -128,7 +130,7 @@ The Company's total liability for any claims related to this Agreement shall not
 
 Change Orders
 
-Any changes to the Scope of Work (additions, deletions, modifications) after Proposal acceptance require a written Change Order. Change orders will be billed at an hourly rate of $125/hr per technician on site.
+Any changes to the Scope of Work (additions, deletions, modifications) after Proposal acceptance require a written Change Order. Change Order labor is billed at $${CHANGE_ORDER_CREW_RATE_CENTS / 100} per elapsed crew hour, regardless of the number of technicians on site.
 
 Content
 

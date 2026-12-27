@@ -12,7 +12,7 @@ registerTool({
   module: 'core',
   access: 'read',
   description:
-    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, whole-charge rewards card threshold and who sees what. These are current software settings. For policy, verify the applicable owner decision and signed terms. Settings alone never authorize an action. Money values are in cents.',
+    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, whole-charge rewards card threshold and who sees what. These are current software settings. For policy, verify the applicable owner decision and signed terms. Settings alone never authorize an action. Money values are in cents. For new change orders use laborRates.changeOrderCrewCents once per elapsed hour. changeOrderPerTechCents is a service and legacy fallback.',
   input: { section: z.enum(BUSINESS_RULE_KEYS as [string, ...string[]]).optional() },
   async handler({ section }, { db, principal }) {
     const rules = visibleRules(await getBusinessRules(db), principal);

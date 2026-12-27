@@ -33,6 +33,8 @@ export async function getBusinessRulesWithMeta(db: Db): Promise<{ rules: Busines
     }
   }
   // Upgrade only previously saved stock labels. Preserve custom labels and percentages.
+  if (rules.laborRates.notes === 'Change-order labor is billed per technician per hour (D-41).')
+    rules.laborRates.notes = DEFAULT_BUSINESS_RULES.laborRates.notes;
   const terms = rules.paymentTerms;
   const equipment = terms.standard.milestones[1];
   if (equipment?.due === 'First install day (equipment delivery day)' && equipment.label === 'Equipment' && equipment.percent === 40) {
