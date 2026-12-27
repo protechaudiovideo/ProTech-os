@@ -359,7 +359,7 @@ function channelIssue(lines: DraftLine[], transcript: string, amps: Catalog['amp
 // An option is free text, not an assignment of individual devices to a
 // package. Call out competing instructions without guessing which shared
 // cable, gateway, drive, taxes or labor to remove from the total.
-function securityOptions(lines: DraftLine[], options: readonly string[]) {
+function separatePackages(lines: DraftLine[], options: readonly string[]) {
   const products = lines.filter(l => !l.clientSupplied && l.priceCents > 0 && l.quantity > 0);
   // A package can be partially priced even when its hub, recorder or
   // controller is missing. Check system membership independently of the SKU.
@@ -367,13 +367,16 @@ function securityOptions(lines: DraftLine[], options: readonly string[]) {
     !!stream((networkCoverage(l)?.sku ?? l.sku).toUpperCase()));
   const alarm = products.some(l => /^(?:alarm|intrusion)$/i.test(l.system.trim()) ||
     /^(?:QC-)?PROA7(?:PLUS)?(?:-|$)/i.test(l.sku));
-  if (!alarm && !camera) return;
-  let video = false, intrusion = false;
+  if (!products.length) return;
+  const system = (s: string) => s.toLowerCase().trim().replace(/[- ]+/g, ' ');
+  const installed = new Set(products.map(p => system(p.system)).filter(name =>
+    name.length >= 3 && !/^(?:general|other|equipment|hardware|materials|supplies|miscellaneous)$/.test(name)));
+  let video = false, intrusion = false, overlap = false;
   for (const option of options) {
     const text = option.trim().split(/[.!?;\n]/, 1)[0].toLowerCase();
     if (/\b(?:no|not|never|don't|don’t|instead of|additional|extra|existing|only the|upgrade to)\b/.test(text)) continue;
     if (/\b(?:monitoring|plans?|subscription|maintenance|support|service|training)\b/.test(text.split(':', 1)[0])) continue;
-    if (!/\b(?:equipment|hardware|system|package|bundle)\b/.test(text)) continue;
+    if (!/\b(?:equipment|hardware|systems?|packages?|bundles?)\b/.test(text)) continue;
     const split = /^(?:a )?separate\b/.test(text) ||
       /\b(?:separately|independently) (?:selectable|priced|quoted|optional)\b/.test(text) ||
       /^(?:present|price|quote|offer|show|list|provide)\b.{0,150}\b(?:separately|as a separate (?:option|decision|proposal|quote|package))\b/.test(text);
@@ -381,10 +384,17 @@ function securityOptions(lines: DraftLine[], options: readonly string[]) {
     // An optional alternative to a base system is not an option on the base
     // itself. Limit the subject to the part before the comparison.
     const subject = text.split(/\b(?:from|alongside|in addition to|on top of|outside of)\b/, 1)[0];
+    // Match a complete named system. A room-specific add-on, a different
+    // system named after "from", and a device upgrade do not name the base.
+    const phrase = subject.trim()
+      .replace(/^(?:present|price|quote|offer|show|list|provide) /, '')
+      .replace(/^(?:an? |the )?(?:separate |complete |entire )?/, '');
+    const named = phrase.replace(/ (?:equipment|hardware|systems?|packages?|bundles?)(?: (?:is |are )?(?:separately|independently)(?: (?:selectable|priced|quoted|optional))?)?$/, '');
+    if (named !== phrase && installed.has(system(named))) overlap = true;
     if (camera && /\b(?:cameras?|surveillance|video (?:entry|doorbells?))\b/.test(subject)) video = true;
     if (alarm && /\b(?:alarm|intrusion|proa7\w*|proseries)\b/.test(subject)) intrusion = true;
   }
-  const bundle = video && intrusion ? 'Camera and alarm packages' : video ? 'Camera package' : intrusion ? 'Alarm package' : '';
+  const bundle = video && intrusion ? 'Camera and alarm packages' : video ? 'Camera package' : intrusion ? 'Alarm package' : overlap ? 'Equipment package' : '';
   if (bundle) return bundle + ' listed separately, but the base price includes related hardware. Confirm what belongs in the base and separate any optional hardware and labor.';
 }
 
@@ -399,7 +409,7 @@ export function checkFinalDesign(plan: DraftPlan, transcript: string, amps: Cata
   const add = (kind: string, question?: string) => {
     if (question) gaps.push({ key: 'design.' + kind, question, critical: true, searches: [] });
   };
-  add('options', securityOptions(plan.lines, options));
+  add('options', separatePackages(plan.lines, options));
   add('network', networkIssue(lines, transcript));
   add('storage', storageIssue(lines, transcript));
   add('channels', channelIssue(lines, transcript, amps));

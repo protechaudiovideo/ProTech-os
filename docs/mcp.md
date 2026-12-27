@@ -373,6 +373,27 @@ sold speakers separately in each room. Check for later objections, including
 financial remarks that cannot be used as evidence. Keep a proposed disk
 separate from a capacity specification or an existing drive.
 
+When a quote separates a named package, compare the purchase instructions,
+`report.selection`, final items and `report.completeness.options`. Rehearse
+a package member and an independently ordered purchase of the same model.
+A separate package assignment can keep its dedicated purchases and routes
+out of the base. A name in a generated option note is insufficient. Check
+mixed or missing assignments and approval changes before presenting.
+This does not create a second quote or send anything.
+
+For v57, check final product choices and who provides each device.
+An explicit order with a complete catalog title, count and destination
+can correct a missing or conflicting product in the reading. Check
+`selection.items` for a purchase conflict and the resulting verified line.
+The same description can name more than one product. Check unresolved
+models before ordering. An order for a single model with no eligible
+catalog candidates can reach pendingProducts with zero readings. Supply
+a reading only if requested. Comparisons, withdrawn orders and items another
+party supplies are separate from purchases. A separately priced system
+with hardware also in the base raises a design question. Verify the
+equipment, shared work and labor in each total before sharing.
+All three private estimate tools keep their existing permissions.
+
 For v56, compare quantity, location, and sales unit with the customer's
 final order. Distinguish a complete kit from its individual parts and a
 retained device from the item going beside it. A confirmed equipment purchase

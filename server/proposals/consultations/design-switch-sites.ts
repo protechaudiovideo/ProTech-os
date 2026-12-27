@@ -58,6 +58,24 @@ export function switchSubject(room: string, quote: string, proposal = false) {
   if (/^(?:uni[ -]?fi |araknis |ubiquiti )?(?:5 port (?:poe )?switch|(?:16|24|48) port poe switch|usw[ -]flex)$/.test(order[1])) return order[1];
 }
 
+// A second installation has its own scope. "Maybe put the camera in
+// that corner" is about a camera. A change to the order still takes priority.
+function revisedByReply(next: string) {
+  const text = switchInstruction(next);
+  if (/\b(?:skip|omit|cancel|remove|drop|scratch|forget) (?:it|that|this|those)(?: (?:ones?|items?|orders?|purchases?))?(?=$|[,.!]| (?:and|but|instead|for now|please)\b)|\binstead[.! ]*$/.test(text)) return true;
+  if (/\b(?:keep|retain|reuse|supply|provide) (?:all (?:the |existing )?equipment|everything)\b/.test(text)) return true;
+  if (!immediateVeto(next)) return false;
+  const other = /^(?:(?:we'll|we will|let's|maybe|probably|just|please) )*(?:put|install|add|mount|move|order|use|include) (?:the |a |an |1 )?(?:new )?(?:access point|ap|camera|router|outlet|speaker|tv|display|projector|doorbell)\b/;
+  return !other.test(text) || /\b(?:only if|unless|instead|cancel|forget|skip|omit|remove|drop|leave out|never mind|scratch|buy|provide|supply)\b/.test(text);
+}
+
+// A plain inventory can precede a new purchase in the same room. Keep
+// descriptions of models, room changes and instructions to reuse gear.
+function oldInventory(room: string, source: string, quote: string, raw: string) {
+  const prior = /^(?:i|we|you) (?:have|own|got) (?:an? |the )?(?:old |current |existing )?switch(?: in (?:the )?([a-z -]+))?[.!]?$/.exec(switchInstruction(source.trim()));
+  return prior && (!prior[1] || prior[1] === room.toLowerCase()) && /\bnew\b/i.test(quote) &&
+    raw.lastIndexOf(source) < raw.indexOf(quote);
+}
 // Use the original wording for reversals only. A missing price or other
 // filtered remark must not turn a later withdrawal into a purchase.
 export function switchReversal(room: string, quote: string, raw: string) {
@@ -78,11 +96,11 @@ export function switchReversal(room: string, quote: string, raw: string) {
       destination !== room.trim().toLowerCase() && switchSubject(destination, quote)) return true;
   const noun = /\b(?:switch(?:es)?|usw[ -]flex|flex mini)\b/i;
   const next = raw.slice(at + quote.length).trim().split(/\r?\n|(?<=[.!?])\s+/, 1)[0];
-  if (!noun.test(next) && immediateVeto(next) && !/\b(?:maybe|optional) (?:use|order|install|add|include)\b/i.test(next)) return true;
+  if (!noun.test(next) && revisedByReply(next)) return true;
   return raw.split(/\r?\n|(?<=[.!?])\s+/).some(s => {
     if (!noun.test(s)) return false;
     const words = switchInstruction(s);
-    if (words === instruction) return false;
+    if (words === instruction || oldInventory(room, s, quote, raw)) return false;
     if (!identifies(room, s) && !/\b(?:all|both) switches\b/i.test(s) &&
         !(s === next && /\b(?:the|that|this|a) switch\b/.test(words) && !/\b(?:in|for|at) (?:the )?\w+/.test(words))) return false;
     if (subject && switchSubject(room, s, true) === subject && raw.lastIndexOf(s) < at) return false;
@@ -95,7 +113,7 @@ export function switchReversal(room: string, quote: string, raw: string) {
 
 // A port count is not a number of switches. Require an independent
 // purchase for one powered rack switch, with its own location and size.
-function decision(row: Order, sentences: string[]) {
+function decision<T extends Requirement>(row: T, sentences: string[]) {
   if (row.quantity !== 1) return;
   const choices = row.cites.flatMap(n => {
     const quote = sentences[n - 1];
@@ -141,11 +159,46 @@ function decision(row: Order, sentences: string[]) {
   return choice;
 }
 
+// Reuse the same verified rack decision for the initial product check
+// and the final port and power calculations. Earlier generic discussions
+// of getting a new switch are neither supplier assignments nor a second
+// order. A different model, quantity, owner or destination stays unresolved.
+export function settledRackOrder(row: Requirement, sentences: string[]) {
+  if (row.state !== 'include' || row.role !== 'switch') return;
+  const order = decision(row, sentences);
+  if (!order) return;
+  const words = switchInstruction(order.quote);
+  const rackList = /^(?:a |1 )?brand new /.test(words) && !orderVeto(sentences[order.n-2] ?? '') &&
+    /\brack\b.*\b(?:include|hold|have|get)\b/i.test(sentences[order.n-2] ?? '');
+  if (!/\bnew\b/.test(words) || orderVeto(words) || (!rackList && !switchSubject(row.room, order.quote))) return;
+  const other = row.cites.filter(n => n !== order.n && /\b(?:switch(?:es)?|usw[ -]|poe|power over ethernet)\b/i.test(sentences[n-1] ?? ''));
+  if (other.every(n => {
+    const text = switchInstruction(sentences[n-1]);
+    if (n >= order.n || veto.test(text) || /\?|\b(?:if|unless|or|poe|ports?|future|pending|later|my|our|bought|owner|client|customer|builder|contractor|electrician)\b/.test(text) ||
+        /\b(?:i|we)(?:'ll| will| shall| am| are| can| could) (?:buy|order|supply|provide|get(?! (?:you|your)\b))\b/.test(text)) return false;
+    const target = /\b(?:get|add|install|provide|supply|put in|use) (?:you |us )?(?:your |the |a |1 )?new (?:network )?switch(?: (?:for|in|at) (?:the )?([a-z -]+))?[.!]?$/.exec(text);
+    return target && (!target[1] || identifies(row.room,target[1]) || /^(?:rack|cabinet|enclosure)$/.test(target[1]));
+  })) return order;
+}
+
+// A statement about installed hardware may coexist with an independently
+// ordered new rack unit. Keep every supply, retention and later change.
+export function priorSwitchInventory(held: Order, planned: Order, speech: string[]) {
+  if (held.state !== 'existing' || held.model || held.quantity !== 1 || planned.state !== 'include' ||
+      held.room.toLowerCase() !== planned.room.toLowerCase() || held.cites.some(n => n >= speech.indexOf(planned.quote)+1)) return false;
+  const sources = held.cites.map(n => switchInstruction(speech[n-1]));
+  const inventory = sources.filter(s => /\bswitch(?:es)?\b/.test(s));
+  return inventory.some(s => /\b(?:have|got|own|are|is) (?:a |the |our |your |my |an |old |existing )*switch(?:es)?\b/.test(s)) &&
+    !inventory.some(s => /\b(?:keep|use|retain|reuse|replace|buy|bought|mine|theirs|ours|purchase\w*|new|already|cancel|skip|omit|supply|supplied|provide\w*|order\w*|ports?|poe|instead|only|don't|do not)\b/.test(s)) &&
+    !sources.some(s => /\b(?:keep|retain|reuse|suppl\w*|provid\w*) (?:it|that|those|everything|all|both)\b|\bno new\b/.test(s));
+}
+
 export function rackSwitchOrders(rows: Order[], sentences: string[], rackRoom: string, transcript: string) {
   // Redacted details (e.g. a price) can remove a sentence from the
   // citation list. Unfiltered speech may veto a sale, never justify one.
   const holds = transcript.split(/[.!?\n]/).filter(s => /\bswitch(?:es)?\b/i.test(s) && veto.test(switchInstruction(s)));
-  const approved = rows.filter(r => !holds.some(s => identifies(r.room, s) || /\b(?:all|both) switches\b/i.test(s)))
+  const approved = rows.filter(r => !holds.some(s => !oldInventory(r.room, s, r.quote, transcript) &&
+      (identifies(r.room, s) || /\b(?:all|both) switches\b/i.test(s))))
     .flatMap(r => decision(r, sentences) ?? []);
   // An alternate room label, overlapping evidence, or a repeated recap
   // cannot authorize a second sale. Conflicting sizes need review.
