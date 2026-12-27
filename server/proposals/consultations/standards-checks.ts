@@ -8,10 +8,28 @@ const matches = (line: DraftLine, pattern: RegExp) =>
   [line.sku, line.model, line.name].some((s) => pattern.test(s?.trim() || ''));
 const count = (lines: DraftLine[]) => lines.reduce((n, l) => n + l.quantity, 0);
 
+const media = /\b(?:HDD|SSD|hard (?:disk )?drives?|hard disks?|surveillance drives?|recording storage)\b/i;
+const host = /\b(?:(?:u?nvr|[dhx]vr)\d*|recorder|nas|server|pc|computer|laptop|gateway|dream machine|cloud key|UDM|UCK|enclosure)\b/i;
+
+// A recorder advertised with a drive (even “0 TB HDD”) is still a
+// recorder. Its disk cannot cover a second host or waive recorder labor.
+export function separateDrive(line: DraftLine) {
+  if (!matches(line, media)) return false;
+  return [line.sku, line.name, line.model].every(label =>
+    !host.test((label || '').split(/\s+(?:for|compatible with)\s+/i)[0]));
+}
+
+export function includesStorage(line: DraftLine) {
+  return [line.name, line.model].some(label => media.test(label) &&
+    !/\b(?:no|without|optional|supports?|up to|empty|bays?|slots?|not included|sold separately|0\s*TB)\b/i.test(label) &&
+    /\b(?:with|includes?|included|pre[ -]?installed|built[ -]?in)\b/i.test(label));
+}
+
 // Included in the camera or recorder installation. Do not overwrite the
 // active price list, import or manually itemized service work.
 export function isBundledAccessory(line: DraftLine) {
-  return matches(line, /^UACC-Camera-C?JB(?:-[BW])?$|^UACC-HDD(?:-[A-Z]+)?-\d+TB$|\b(?:hard (?:disk )?drive|HDD)\b/i)
+  return matches(line, /^UACC-Camera-C?JB(?:-[BW])?$/i)
+    || (separateDrive(line) && matches(line, /\b(?:hard (?:disk )?drive|HDD)\b/i))
     || (/^(?:UniFi|Ubiquiti)\b/i.test(line.manufacturer + ' ' + line.name) && /\bcamera junction box\b/i.test(line.name));
 }
 
@@ -53,7 +71,6 @@ export function standardsGaps(plan: DraftPlan, transcript: string): EstimateGap[
   const turrets = rows(/^UVC-G6-(?:Pro-)?Turret(?:-[WB])?$/i);
   const recorder =
     /\b(?:UNVR|NVR|network video recorder|dream machine (?:pro|se|special edition)|UDM-Pro|UDM-SE|cloud ?key plus|UCK-G2-PLUS)\b|\bcloud ?key\+/i;
-  const media = /\b(?:HDD|SSD|hard drives?|hard disks?|recording storage)\b/i;
   if (turrets.length) {
     const mounts = available.filter((l) =>
       matches(l, /^UACC-Camera-(?:C?JB|DM)(?:-[BW])?$|\bcamera (?:junction box|mount|bracket)\b/i),
@@ -117,8 +134,8 @@ export function standardsGaps(plan: DraftPlan, transcript: string): EstimateGap[
       );
   }
   if (
-    has(/^UNVR(?:-Pro|-G2|-Instant)?$/i) &&
-    !available.some((l) => matches(l, media)) &&
+    rows(/^UNVR(?:-Pro|-G2|-Instant)?$/i).some(l => !includesStorage(l)) &&
+    !available.some(separateDrive) &&
     !reuse(media) &&
     !reuse(/\b(?:drives?|storage)\b/i)
   )

@@ -105,3 +105,24 @@ for (const [key, noun] of [['cameras','camera'],['projectors','projector'],['doo
   for (const [text, n] of cases) check('bounded change', text, n ? {[key]: n} : {});
   });
 }
+
+test('confirmed equipment series numbers are independent of the ordered count', () => {
+  const listed = [{ name:'Fairview Studio 18 Speakers (Pair)', sku:'FV18', quantity:1 }];
+  check('numeric series','Order a pair of Fairview Studio 18 speakers.',{},listed);
+  check('multiple numeric series','Order three pairs of Fairview Studio 18 speakers.',{speakers:6},listed);
+  check('retained explicit demand','Supply 18 speakers.',{speakers:18},listed);
+  check('one model among several rooms','Supply two Fairview Studio 18 speakers in the kitchen. Add two speakers in the bedroom.',
+    {speakers:4},listed);
+  check('confirmed hold','Buy a camera. Hold the camera until we agree.');
+  check('unrelated hold','Buy three cameras. Hold the camera in the garage until after wiring.',{cameras:3});
+  check('new order after hold','Buy a projector. Hold the projector for now. Actually order two projectors.',{projectors:2});
+});
+
+test('a retained network gateway is not a new order, but a later replacement still matters', () => {
+  const gaps = (text:string) => checkDependencies({summary:'',scope:'',lines:[
+    {name:'Wireless Access Point',sku:'AP',quantity:4}
+  ]},text).some(g=>g.key==='network.router');
+  expect(gaps('Keep our gateway and existing Wi-Fi controller.')).toBe(false);
+  expect(gaps('Keep our gateway and existing Wi-Fi controller. Actually add a new router.')).toBe(true);
+  expect(gaps('Keep our alarm gateway and Wi-Fi controller.')).toBe(true);
+});

@@ -294,6 +294,26 @@ function decision(route: PrewireRoute, sentences: string[], index: number, n: nu
   return handoff(local, delegated, cited);
 }
 
+// A count *per* outlet is different from the total and from a number
+// of boxes. Price all pulls, but only the data conductors consume Cat stock.
+export function distributedPull(source: string) {
+  const text = spokenMeasures(plain(source));
+  const order = /^(?:please )?(?:run|pull|fish) (.+?) (?:to |for |at )?each (?:of )?(?:the )?([1-9]\d{0,2}) (?:future )?(desk|workstation|outlet|tv|television|display|speaker|camera|access point|ap)s?(?: locations?| positions?| spots?)? (?:in|at) (?:the )?([\w -]+?)(?: too| as well)?[.!]?$/.exec(text);
+  if (!order || uncertain.test(order[4]) || /\b(?:and|instead|next|except|only|by|plus|later)\b/.test(order[4])) return;
+  const endpoint = /^(?:tv|television|display)$/.test(order[3]) ? 'display' :
+    /^(?:ap|access point)$/.test(order[3]) ? 'ap' :
+    order[3] === 'camera' || order[3] === 'speaker' ? order[3] : 'data';
+  let total = 0, data = 0;
+  for (const part of order[1].replace(/ together$/, '').split(/ (?:and|plus) /)) {
+    const line = /^([1-9]\d?) (?:new |dedicated )?(?:blue |white |black )?(cat[ -]?[5-8][ea]?|ethernet|data|rg[ -]?6|coax(?:ial)?|(?:(?:12|14|16|18)[/-][24] )?speaker)(?: cables?| wires?| lines?| runs?| drops?)?$/.exec(part);
+    if (!line || line[2].endsWith('speaker') !== (endpoint === 'speaker')) return;
+    total += Number(line[1]);
+    if (/^(?:cat|ethernet|data)/.test(line[2])) data += Number(line[1]);
+  }
+  if (!data && endpoint !== 'speaker') return;
+  return { room:key(order[4]), locations:Number(order[2]), cablesPerLocation:total, data, endpoint };
+}
+
 // An approved route may be described over several turns. Restrict this
 // recovery to a cited, named, single destination and corroborating scope.
 // Return undefined for other kinds of evidence. Null means this reading
@@ -306,6 +326,17 @@ export function verifiedBundle(
   cites: number[],
   requirement?: { state: string; quantity: number | null },
 ) {
+  const group = route.status === 'new' && plain(route.evidence) === plain(safe[index]) && distributedPull(safe[index]);
+  if (group && cites.includes(index + 1)) {
+    const {room,locations,cablesPerLocation,endpoint} = group;
+    if (room !== key(route.room) || endpoint !== route.endpoint ||
+        route.locations !== locations || route.cablesPerLocation !== cablesPerLocation ||
+        (requirement && (requirement.state !== 'include' || requirement.quantity && requirement.quantity !== group.data * locations)) ||
+        sentences.slice(index + 1).some(s => correction.test(s) || trade.test(s) ||
+          /\b(?:cancel|omit|remove|skip|scratch|drop|no longer|do not|don't|instead|already (?:wired|pulled))\b/i.test(s) &&
+          /\b(?:that|those|it|them|all|everything|wire|wiring|cables?|lines?|drops?|runs?)\b/i.test(s))) return null;
+    return { locations, cablesPerLocation, open:false, cuts:false, distributed:true };
+  }
   const ordered = orderedBundle(route, sentences, safe, index, cites, requirement);
   if (ordered !== undefined) return ordered;
   const n = destinationCount(route, sentences[index]);

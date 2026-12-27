@@ -28,16 +28,31 @@ export function packagedQuantity(
   const models = [stock.sku, stock.model.split('(')[0]].map(s => s.trim().toLowerCase())
     .filter(m => /^[a-z][a-z0-9-]*\d[a-z0-9-]*$/.test(m));
   const head = normalize(stock.name.split(/[([]|\bwith\b/i)[0]).split(' ').at(-1)!;
+  // A singular noun after a larger number often modifies a system
+  // description (e.g. a seven speaker layout), not a direct count.
+  const singular = (w: string) => w + 's' === head ||
+    (head.endsWith('ies') && w === head.slice(0, -3) + 'y');
+  const article = (w: string) => w === head || w === head + 's';
   const label = ' ' + normalize(withoutDimensions([stock.name.slice(0, bundle?.index), stock.model, stock.manufacturer].join(' '))) + ' ';
   const inLabel = (term: string) => label.includes(' ' + normalize(term) + ' ');
+
+  const place = normalize(spokenMeasures(scope?.room ?? '')).replace(/^the /, '');
+  // Reusing the connecting wire is independent of buying a new device.
+  const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
+    s.replace(/ using (?:the |our |your )?(?:cables?|wires?|wiring) (?:that(?:'s| is| are) )?(?:already )?(?:there|in place)[.! ]*$/, '');
 
   // Count the article immediately after the number. Do not jump over a
   // different purchase, a second quantity or an unrelated location.
   let unresolved = false;
   function countFor(clause: string, quote: string, continuation?: string): Count | undefined | null {
-    // "Two packs" counts sales. "Two eight-packs" and "two packs
-    // of eight" specify both a sale count and a package size.
-    const words = withoutDimensions(clause)
+    // “Replace six in the hall with ...” still gives a physical count.
+    // Only cross the verified destination, never an arbitrary description.
+    const replacement = clause.replace(
+      /\b((?:replace|swap out|change out) (?:all )?\d+) (?:in|at|on) (?:the )?([a-z0-9 -]{1,60}?) (?:with|for) (?:the )?/,
+      (whole, order, room) => place && normalize(room) === place ? order + ' ' : whole,
+    );
+    // “Two packs” counts sales. “Two eight-packs” states both a sale count and a package size.
+    const words = withoutDimensions(orderPart(replacement))
       .replace(/\banother (?=pairs?\b|packs?\b)/g, 'a ')
       .replace(/\b(\d+) more\b/g, '$1')
       .replace(/\b(\d+|an?)\s+(\d+)[ -]packs?\b/g, '$1 $2pack')
@@ -51,13 +66,13 @@ export function packagedQuantity(
       if ((!standalone && !/^(?:[1-9]\d{0,2}|an?)$/.test(words[i])) || (i && inLabel(words[i-1]+' '+words[i]))) continue;
       let j = i + 1;
       // Color and finish may qualify the package or its contents.
-      while (/^(?:new|black|white|oak|walnut|silver|gray|grey)$/.test(words[j])) j++;
+      while (/^(?:new|single|black|white|oak|walnut|silver|gray|grey)$/.test(words[j])) j++;
       const pack = standalone ?? /^(?:(\d+)?packs?|pairs?)$/.exec(words[j]);
       // An unrecognized qualifier cannot erase an explicit count and
       // turn a request for several units into an assumed single sale.
       if (Number(words[i]) > 1 && (pack || words.slice(j, j+6).some(w => {
         const term = normalize(w);
-        return term === head || term === head + 's' || models.includes(term);
+        return article(term) || models.includes(term);
       }))) unresolved = true;
       if (pack && !standalone) j++;
       for (; j < words.length && j - i <= 9; j++) {
@@ -66,8 +81,9 @@ export function packagedQuantity(
         // e.g. "two speakers for the den and two for the loft".
         const tail = continuation && /^(?:in|for)$/.test(word) &&
           normalize(words.slice(j+1).join(' ')).replace(/^the /, '') === continuation;
-        const suffix = word + 's' === head || word === head ? /^(\d+)packs?[.!]?$/.exec(words[j+1]) : null;
-        if (models.some(m => word === m || word === m + 's') || word === head || word === head + 's' || tail || suffix) {
+        const suffix = article(word) || singular(word) ? /^(?:(\d+)?packs?|pairs?)[.!]?$/.exec(words[j+1]) : null;
+        if (models.some(m => word === m || word === m + 's') || article(word) || tail || suffix ||
+            (singular(word) && /^(?:1|an?)$/.test(words[i]))) {
           const unit = pack ?? suffix;
           if (standalone?.[0].endsWith('s') || (pack && suffix) || unit?.[1] === '0') return null;
           if (/\?|\b(?:if|or|unless|maybe|might|could|would|example|per|each|already|existing|reuse|optional|later|instead of)\b|\b\d+ to \d+\b/i.test(words.join(' '))) return null;
@@ -98,6 +114,24 @@ export function packagedQuantity(
         (_, n, rest) => String((Number(n) || 1) * 100 + Number(rest || 0)));
     const locations = scope?.byQuote.get(quote);
     const rooms = locations && locations.size > 1 ? [...locations].map(r => normalize(spokenMeasures(r))) : [];
+    // A new pack and a final physical count can revise an earlier
+    // order. Verify the arithmetic and destination before superseding it.
+    if (accepted && !rooms.length && /\b(?:another|a second|1 more) (?:pack|pair)\b/.test(spoken)) {
+      const addition = /^([^,;]+)[,;]\s*(\d+ [a-z -]+ (?:in )?total)[.! ]*$/.exec(spoken);
+      if (!addition || !/\b(?:put|add|quote|supply|buy|include|provide|order|install|use|need) (?:another|a second|1 more) (?:pack|pair)\b/.test(addition[1]) ||
+          /\b(?:not|no|don't|skip|leave out|instead|cancel|except|remove|without|pending|future|optional|example)\b/.test(spoken)) return null;
+      const here = (s: string) => {
+        const sentence = normalize(orderPart(spokenMeasures(s))).replace(/\bthe /g, '').replace(/ (?:too|as well)$/, '');
+        return ['in', 'on', 'for', 'at'].some(prep => sentence.endsWith(' ' + prep + ' ' + place));
+      };
+      const extra = countFor(addition[1].replace(/\b(?:a second|another|1 more) /, '1 '), quote);
+      const final = countFor(addition[2], quote);
+      if (!place || !here(accepted.quote) || !here(addition[1]) || !extra || !final ||
+          extra.physical !== size || final.physical !== accepted.physical + size ||
+          (addition[1].includes('a second ') && accepted.physical !== size)) return null;
+      accepted = final;
+      continue;
+    }
     let total: Count | undefined;
     let packOrder = false;
     let placed = false;
@@ -124,6 +158,8 @@ export function packagedQuantity(
     }
     const stated = /\b(\d+) (?:boxes|packs?|pairs?) (?:in )?total\b/.exec(spoken);
     if (total && stated && Number(stated[1]) !== total.sales) return null;
+    const recap = /[,;]\s*(?:that(?:'s| is)|which (?:is|makes)|so) (\d+) (packs?|pairs?)(?: (?:in )?total)?[.! ]*$/.exec(spoken);
+    if (recap && (!total || Number(recap[1]) !== total.sales || (recap[2].startsWith('pair') && size !== 2))) return null;
     // A shared quote cannot sell the same pack once in each room.
     // Require separate allocations, and reconcile a stated overall total.
     if (rooms.length && (total || local.size)) {
@@ -147,5 +183,32 @@ export function packagedQuantity(
   // A correct sales count is already converted. A third, unsubstantiated
   // number cannot be repaired by guessing which units the reader used.
   if (accepted && quantity !== accepted.physical && quantity !== accepted.sales) return null;
-  return accepted;
+  if (!accepted) return;
+  const spare = accepted.sales * size - accepted.physical;
+  return { ...accepted, rounding: spare ? { spare, size } : undefined };
+}
+
+// Several rooms can each require part of a stock pack. Count spare parts
+// across independently cited purchases, even if no two rooms share a
+// sentence. An explicitly ordered full pack never contributes spare parts.
+export type PackRounding = { spare: number; size: number };
+
+export function sharedPackConflicts(
+  lines: readonly { key: string; productId?: string | null }[],
+  evidence: readonly { lineKey: string; rounding?: PackRounding }[],
+  priorCount: number,
+) {
+  const counts = new Map(evidence.map(e => [e.lineKey, e.rounding]));
+  const products = new Map<string, { spare: number; size: number; keys: string[] }>();
+  lines.forEach(({ key, productId }, index) => {
+    const count = counts.get(key);
+    if (!count || !productId) return;
+    const group = products.get(productId) ?? { spare: 0, size: count.size, keys: [] };
+    group.spare += count.spare;
+    // A correction can only add to an earlier sale. Never remove that
+    // earlier purchase or guess how to divide its unused contents.
+    if (index >= priorCount) group.keys.push(key);
+    products.set(productId, group);
+  });
+  return new Set([...products.values()].flatMap(g => g.spare >= g.size ? g.keys : []));
 }

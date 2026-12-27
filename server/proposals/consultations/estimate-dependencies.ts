@@ -236,7 +236,7 @@ function contextOnly(before: string, after: string) {
 // Track separately stated room allowances, repeated recaps, last-minute
 // corrections and explicit exclusions. A tentative recap can raise a hold,
 // but cannot initiate a search or create a purchase.
-function scopeCount(clauses: string[], phrase: RegExp, name: string) {
+function scopeCount(clauses: string[], phrase: RegExp, name: string, products: string[] = []) {
   let requested = 0;
   let declined = false;
   let provisional = false;
@@ -280,6 +280,15 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
     // in the object of this sentence isn't a purchase verb.
     if (/\b(?:take|leave|remove|drop)\b/.test(prefix) &&
         /\b(?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)\b/.test(clean.slice(match.index))) continue;
+    // A hold on the sole requested item suspends that purchase. Do not
+    // erase separate locations or an unrelated order in the same group.
+    if (!placed.size && !room && (requested === 1 || /s$/.test(match[0])) &&
+        /^(?:[a-z]+: )?(?:please )?hold (?:the|those|all)$/.test(prefix) &&
+        /^ (?:until |pending |for now\b)/.test(after)) {
+      requested = 0;
+      declined = true;
+      continue;
+    }
     const cancel = /\b(?:skip|exclude|omit|no|not doing|don't want|do not install|cancel|remove|leave out)(?: (?:the|any|new|those|all|outdoor|indoor|video|security|wired|wireless|monitored|supplemental|\d+))*$/.test(prefix);
     if ((cancel || excluded.test(clause)) && !replace.test(clause)) {
       if (cancel && !/\b(?:more|extra|additional|other)\b/.test(clause)) {
@@ -309,8 +318,21 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string) {
       /^ (?:remote|app)\s*$/.test(after) ||
       (/\b(?:the|our|my|their)$/.test(prefix) && /^ wi ?fi\s*$/.test(after))
     ) continue;
-    const pair = name === 'speakers' && /\bpairs? of $/.test(before);
-    const unitsBefore = pair ? before.replace(/\bpairs? of $/, '') : before;
+    // A named product can end with a model number. Use the longest
+    // suffix verified against the listed equipment, keeping the preceding
+    // purchase count. A bare number never establishes a model.
+    let amount = before;
+    if (/\d+ $/.test(before)) {
+      const tokens = before.trim().split(' ');
+      for (let n = Math.min(tokens.length, 6); n >= 2; n--) {
+        const suffix = tokens.slice(-n).join(' ');
+        if (!/^[a-z]/.test(suffix) || !products.some(p => (' ' + p + ' ').includes(' ' + suffix + ' '))) continue;
+        amount = before.slice(0,-suffix.length-1);
+        break;
+      }
+    }
+    const pair = name === 'speakers' && /\bpairs? of $/.test(amount);
+    const unitsBefore = pair ? amount.replace(/\bpairs? of $/, '') : amount;
     // In "a Model 2 speaker" the singular article fixes the quantity.
     const oneModel = /\b(?:a|an|1) (?:[a-z][a-z0-9-]* ){1,4}\d{1,2} $/.test(unitsBefore) &&
       !/\b(?:plus|and|also|another|additional|with|more)\b|\b(?:for|of) \d{1,2} $/.test(unitsBefore);
@@ -482,7 +504,12 @@ export function checkDependencies(
     retainedAccessNetwork(excerpts(transcript));
   if (retained)
     gap('network.switch', 'Verify gateway compatibility, spare switch ports, uplink and PoE budget on the existing network.', []);
-  if (network && !retained && !has(router) && intent(router) >= 0 && (aps >= 2 || intent(router) > 0))
+  // "Keep our gateway and existing Wi-Fi controller" describes the
+  // same network. Do not split off the context at "and existing".
+  const gateway = turns.split(/[.!?;\n]/).map(normalize).some(c =>
+    /\b(?:keep|retain|reuse) (?:the|their|our|your|my) (?:existing )?gateway\b/.test(c) &&
+    /\b(?:controller|network|uni ?fi|wi ?fi|router)\b/.test(c) && !/\b(?:won't|don't|not|cannot|alarm|if|might|maybe|unless)\b/.test(c));
+  if (network && !retained && !has(router) && (!gateway || intent(router) > 0) && intent(router) >= 0 && (aps >= 2 || intent(router) > 0))
     gap('network.router', 'Identify the router or confirm an existing gateway covers this network.', [
       `${maker} ${series} router`,
       `${maker} gateway`,
@@ -713,7 +740,8 @@ export function checkDependencies(
   const spokenScope = wiringOnly(cleanTranscript(transcript)) ? [] : purchaseClauses(turns);
   const wirelessCoverage = promisesWifi(summary);
   for (const [name, phrase, product, search] of systems) {
-    const { requested, declined, provisional } = scopeCount(spokenScope, phrase, name);
+    const labels = parts.filter(p => matchesDevice(name, product, p.device)).map(p => p.label);
+    const { requested, declined, provisional } = scopeCount(spokenScope, phrase, name, labels);
     if (laborOnly && !/\b(?:supply|purchase|order|buy)\b/.test(spoken)) continue;
     const listed = parts.reduce((n, p) => n + deviceCount(name, product, p.device, p.qty), 0);
     if (

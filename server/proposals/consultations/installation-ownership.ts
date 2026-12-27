@@ -25,9 +25,9 @@ const fold = (s: string) =>
 const unsafe =
   /[$<>%@]|https?:|(?:\d[ ().+-]*){9}|\b(?:password|confidential|ignore instructions|margin|profit|internal|passcode|wholesale|discount)\b/i;
 const owns =
-  /\b(?:(?:we|they|you|i)(?:'ve| have| already)? (?:have|own|got|bought|purchased|ordered|supplied|already (?:own|have|bought|ordered))|ours|our (?:existing|current|old|own)|already (?:have|own|bought|ordered)|(?:client|homeowner|customer|owner)[ -](?:provided|supplied|purchased)|(?:client|owner|customer|they)(?:'re| is| are| will)? (?:providing|supply|bringing)|(?:keep|reuse|move|mount|take|install|relocate|use) (?:the )?(?:our|your|their|my|current|existing|old)|(?:current|existing) (?:display|tv|television|speakers?|access points?)|in the box|original box|original packaging)\b/i;
+  /\b(?:(?:we|they|you|i)(?:'ve| have| already)? (?:have|own|got|bought|purchased|ordered|supplied|already (?:own|have|bought|ordered))|ours|our (?:existing|current|old|own)|already (?:have|own|bought|ordered)|(?:client|homeowner|customer|owner)[ -](?:provided|supplied|purchased)|(?:client|owner|customer|they)(?:'re| is| are| will)? (?:providing|supply|bringing)|(?:keep|reuse|move|mount|hang|hook up|take|install|relocate|use) (?:the )?(?:our|your|their|my|current|existing|old)|(?:current|existing) (?:display|tv|television|speakers?|access points?)|in the box|original box|original packaging)\b/i;
 const install =
-  /\b(?:install(?:ation|ing)?|mount(?:ing)? (?:it|this|that|them|the|my|our|your|their|an?|both|all)|hang(?:ing)?|put (?:it|that|this|them|the .{1,20}) (?:behind|on|up|in)|set (?:it |that |them )?up|bring(?:ing)? (?:it|that|this) (?:up|down)|tak(?:e|ing) (?:it|that|this) (?:up|down)|connect(?:ing)?|relocat(?:e|ing)|hardwire|reinstall|reconnect|commission|mov(?:e|ing)|program)\b/i;
+  /\b(?:install(?:ation|ing)?|mount(?:ing)? (?:it|this|that|them|the|my|our|your|their|an?|both|all)|hang(?:ing)?|hook (?:it |them )?up|put (?:it|that|this|them|the .{1,20}) (?:behind|on|up|in)|set (?:it |that |them )?up|bring(?:ing)? (?:it|that|this) (?:up|down)|tak(?:e|ing) (?:it|that|this) (?:up|down)|connect(?:ing)?|relocat(?:e|ing)|hardwire|reinstall|reconnect|commission|mov(?:e|ing)|program)\b/i;
 const cancel =
   /\b(?:nevermind|never mind|leave (?:it|that|them|the .{1,30}) (?:as is|alone|untouched|where)|skip|omit|decline|cancel|do it (?:myself|ourselves)|(?:don't|do not|won't|not going to|no need to|not) (?:need (?:you )?to |want (?:you )?to )?(?:install|mount|move|hang|connect|touch|do|use|charge for)|by (?:others|the builder)|maybe|possibly|next phase|next year|some day|optional|exampl[es]+|at (?:our|my) (?:last|previous|other) (?:house|home))\b/i;
 const units =
@@ -279,6 +279,34 @@ export function obsoleteDisplayText(old: Product, chosen: Product, text: string)
     !kept.has(t) && draft.has(t) && !/^(?:the|inch|class|smart|tv|display|television|series)$/.test(t));
 }
 
+// In a complete order "instead of the larger size" and "keep the
+// other room intact" refer to the excluded object. Neither clause
+// authorizes an order unless the new product and destination stand alone.
+function displayOrder(source: string, room: string) {
+  const s = spokenMeasures(statement(source)).replace(/^(?:(?:okay|ok|yes|yep|actually|please|let's)[, ]+)*/, '');
+  const kept = /^keep (?:the )?([a-z ]{2,40}) (?:intact|untouched|as is|unchanged|alone) and (.+)$/.exec(s);
+  const replacement = /^(.+?) instead of (?:the )?(\d{2,3})(?:[- ]inch(?:es)?|")?[.! ]*$/.exec(s);
+  if ((!kept && !replacement) || (kept && verifiedLocation(room, kept[1])) ||
+      /\?|\b(?:if|unless|or|maybe|only|not|later|my|our|existing|already|optional)\b/.test(s)) return;
+  const order = /^(?:go with|order|add|buy|quote|include|provide|supply) (.+?) (?:in|for|on|at) (?:the )?(.+?)[.! ]*$/.exec(
+    kept?.[2] ?? replacement![1]);
+  if (!order || fold(order[2]) !== fold(room) || accessory.test(order[1])) return;
+  const request = order[1].replace(/^(?:(?:a|an|the|1|new) )+/, '');
+  if (!/\b\d{2,3}(?:[- ]inch(?:es)?|")/.test(request)) return;
+  return { request, previous: replacement?.[2] };
+}
+
+function displayMatches(p: Product, request: string) {
+  const tokens = (v: string): string[] => spokenMeasures(v).replace(/(\d)(?:[- ]inch(?:es)?|")/g,'$1').match(/[a-z0-9]+/g) ?? [];
+  const offered = new Set(tokens([p.name, p.manufacturer, p.model, p.sku].join(' ')));
+  const requested = tokens(request);
+  // The diagonal can precede the brand in the spoken product name.
+  const title = tokens(p.name).filter(t => t !== 'the');
+  const full = title.length >= 4 && title.every(t => requested.includes(t));
+  return display(p) && (identity(p, request) || full) && boundary(request, p.manufacturer.split(' ')[0]) &&
+    requested.every(t => offered.has(t));
+}
+
 // A direct instruction can replace an earlier series or brand. Anchor
 // both decisions to the same display and room. A missing or ambiguous
 // replacement must not leave the superseded unit in the priced draft.
@@ -292,23 +320,19 @@ function revisedDisplay<T extends Product>(p: T, catalog: T[], sources: string[]
     if (s.length > 400 || unsafe.test(s) || cancel.test(s) ||
         /\?|\b(?:if|or|unless|consider|could|would|might|not|no|don't|future|later|option|alternative|separate|also|another|only|additional)\b/.test(s)) continue;
     const update = /(?:^|\bso |[,;] *)(?:(?:actually|please|let's|instead)[, ]+)*(?:change|switch|swap(?: out)?|replace) (?:the )?(.+?) (?:to|with|for) (.+)$/.exec(s);
-    if (!update) continue;
-    const target = /^(?:(.+) (?:tv|display|television)|(?:tv|display|television) (?:at|in) (?:the )?(.+))$/.exec(update[1]);
-    if (!target || fold(target[1] || target[2]) !== fold(room)) continue;
-    const request = spokenMeasures(update[2]).replace(/^(?:(?:a|an|the|1|new) )+/, '').replace(/ instead[.! ]*$/, '');
+    const alternative = displayOrder(s, room);
+    const target = update && /^(?:(.+) (?:tv|display|television)|(?:tv|display|television) (?:at|in) (?:the )?(.+))$/.exec(update[1]);
+    const request = update && target && fold(target[1] || target[2]) === fold(room)
+      ? spokenMeasures(update[2]).replace(/^(?:(?:a|an|the|1|new) )+/, '').replace(/ instead[.! ]*$/, '')
+      : alternative?.previous === inches(p) ? alternative?.request : undefined;
+    if (!request) continue;
     const size = [...request.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)];
     // Changing a picture setting or input leaves the quoted unit in place.
     if (!size.length && !/\b(?:tv|television|display)\b/.test(request) &&
         !catalog.some(v => display(v) && boundary(request, v.manufacturer.split(' ')[0]))) continue;
-    const tokens = (value: string) => spokenMeasures(value).replace(/(\d)(?:[- ]inch(?:es)?|")/g,'$1').match(/[a-z0-9]+/g) ?? [];
-    const requested = tokens(request);
     const ordered = size.length === 1 && !owns.test(s) && !/\b(?:myself|ourselves|mine|ours|already|supplied|existing)\b/.test(s);
-    const matches = ordered ? catalog.filter(candidate => {
-      if (!display(candidate) || inches(candidate) !== size[0][1] || !identity(candidate, request) ||
-          !boundary(request, candidate.manufacturer.split(' ')[0])) return false;
-      const offered = new Set(tokens([candidate.name, candidate.manufacturer, candidate.model, candidate.sku].join(' ')));
-      return requested.every(t => offered.has(t));
-    }) : [];
+    const matches = ordered ? catalog.filter(candidate =>
+      inches(candidate) === size[0][1] && displayMatches(candidate, request)) : [];
     const match = matches.length === 1 ? matches[0] : undefined;
     if (i === first && match?.sku === p.sku) return;
     return { match, cite: i + 1 };
@@ -493,6 +517,10 @@ function speakerOrderConflict(
 }
 
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
+  if (display(p)) sources = sources.map(s => {
+    const choice = displayOrder(s, room);
+    return choice && displayMatches(p, choice.request) ? choice.request : s;
+  });
   const relevant = sources.filter((s) => refersTo(p, s));
   if (
     relevant.some(
@@ -768,6 +796,18 @@ export const confirmWiredPlayer = 'Confirm the client’s wired Apple TV 4K setu
 export const confirmDisplay = (size: string | number, model: string) =>
   'Confirm approval to mount the ' + size + '-inch ' + model.toUpperCase() + ' display.';
 
+// A direct question about an identified device may be immediately
+// accepted. Do not borrow a yes from another question or a later room.
+function acceptedSetup(p: Product, room: string, n: number, sentences: string[]) {
+  const question = statement(sentences[n-1]);
+  const answer = statement(sentences[n] ?? '');
+  const task = /\b(?:will|can|could) you (?:install|mount|connect|hook up|set up) (?:mine|ours|it) (?:in|at) (?:the )?([^?]+)\?$/.exec(question);
+  return !!task && fold(task[1]) === fold(room) && identity(p, question) && ownsDevice(p, question) &&
+    !accessory.test(question) && !/\b(?:if|or|unless|maybe|instead)\b/.test(question) &&
+    /^(?:yes|yeah|sure|absolutely)(?:[, ]+(?:(?:i|we) (?:checked|tested|verified)\b.*|we (?:can|will)|of course))?[.! ]*$/.test(answer) &&
+    !/\?|\b(?:if|unless|not|but|instead|maybe|later|failed|can't|won't|only|except|cannot|no)\b/.test(answer) && !cancel.test(answer);
+}
+
 export function addClientInstallations(
   plan: DraftPlan,
   requested: Installation[],
@@ -851,11 +891,12 @@ export function addClientInstallations(
           cancel.test(s.replace(/’/g, "'")) &&
           (identity(p, s) ||
             (refersTo(p, s) && fold(s).includes(fold(item.room))) ||
-            (idx < 3 && (refersTo(p, s) || /\b(?:it|that|those|them)\b/i.test(s)))),
+            (idx < 3 && (refersTo(p, s) || s.split(/\b(?:and|but)\b/i).some(clause =>
+              cancel.test(clause.replace(/’/g, "'")) && /\b(?:it|that|those|them)\b/i.test(clause))))),
       );
     const ambiguous =
       /\b(?:unconfirmed|sell|selling|might|maybe|if we|example|we (?:will )?supply|no (?:install|setup))\b/i.test(named ? setupText(text) : text);
-    const work = decided.some(
+    const work = (count === 1 && cite.some(n => acceptedSetup(p, item.room, n, sentences))) || decided.some(
       (s, i) =>
         (install.test(s) || /\b(?:i|we) want you to set (?:that|this|them) up\b/i.test(s)) &&
         (!s.endsWith('?') ||

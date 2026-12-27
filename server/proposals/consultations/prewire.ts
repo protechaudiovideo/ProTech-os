@@ -7,7 +7,7 @@ import { changedWire } from './prewire-review';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
 import { completedNetworkFeeds } from './prewire-confirmed';
 import { matchesRouteRoom } from './prewire-locations';
-import { openingMinutes, passedFeed, testedFeeds, verifiedFinish } from './prewire-bundle';
+import { distributedPull, openingMinutes, passedFeed, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
 import { surfaceAccess } from './prewire-surface';
 import { unresolvedFeed } from './prewire-evidence-locations';
@@ -627,6 +627,15 @@ export function plannedRoutes(
   return audioRoutes(plan, provisionNetwork(routes, devices, text, ask), text, ask);
 }
 
+// A shared outlet can include coax. Count all cables for the pull, but
+// only Ethernet for Cat stock and credits against data-jack termination.
+function dataConductors(r: Route) {
+  const mixed = r.evidence && distributedPull(r.evidence);
+  const n = r.locations ?? 0;
+  return n * (mixed && mixed.locations === n && mixed.cablesPerLocation === r.cablesPerLocation
+    ? mixed.data : r.cablesPerLocation ?? 0);
+}
+
 /** Cable demand is measured at destinations. Wire packaging/footage is a separate decision. */
 export function routeDemand(routes: Route[]) {
   let networkRuns = 0,
@@ -638,7 +647,7 @@ export function routeDemand(routes: Route[]) {
     if (!Number.isSafeInteger(wires) || wires <= 0) continue;
     const type = routeCableType(r);
     if (type === 'shade') shadeRuns += wires;
-    else if (type === 'data') networkRuns += wires;
+    else if (type === 'data') networkRuns += dataConductors(r);
     else continue;
     provisional ||= !!r.provisional;
   }
@@ -973,7 +982,7 @@ export function prewireAllowance(
     runs += wires;
     locations += n;
     if (routeCableType(r) === 'data') {
-      dataFinishes.set(area, (dataFinishes.get(area) ?? 0) + wires * cableFinish);
+      dataFinishes.set(area, (dataFinishes.get(area) ?? 0) + dataConductors(r) * cableFinish);
     }
     const flags = [
       access === 'basement' && r.accessDetail === 'open_joists' ? 'open joists below' :

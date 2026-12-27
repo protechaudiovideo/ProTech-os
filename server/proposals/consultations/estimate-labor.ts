@@ -51,7 +51,7 @@ function spend(remaining: CreditByRoom, area: string, hours: number, scope?: Cre
 // Newly selected catalog stock carries no labor. This happens on the
 // independent draft copy, before any one-off reviewed allowances exist.
 export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
-  const { excluded } = installationWork(plan, transcript);
+  const { excluded, installOnly } = installationWork(plan, transcript);
   for (const line of plan.lines) {
     if (bulkWire(line) || excluded.has(line)) {
       line.laborHoursPerUnit = 0;
@@ -60,14 +60,21 @@ export function prepareCatalogLabor(plan: DraftPlan, transcript = '') {
     }
     // A stored split, including a deliberate zero, takes precedence over
     // the default for a fresh catalog selection. Never infer a family time.
-    if (line.deviceLabor) {
-      line.laborHoursPerUnit = deviceHours(line.deviceLabor);
-      continue;
+    if (!line.deviceLabor) {
+      line.laborHoursPerUnit = defaultCatalogHours(line, line.laborHoursPerUnit);
+      if (line.laborHoursPerUnit > 0.01 || reviewedDeviceMinutes(line)) {
+        const split = deviceDefaults(line, line.laborHoursPerUnit);
+        if (split) line.deviceLabor = split;
+      }
     }
-    line.laborHoursPerUnit = defaultCatalogHours(line, line.laborHoursPerUnit);
-    if (line.laborHoursPerUnit > 0.01 || reviewedDeviceMinutes(line)) {
-      const split = deviceDefaults(line, line.laborHoursPerUnit);
-      if (split) line.deviceLabor = split;
+    if (line.deviceLabor) {
+      // Preserve the installation component. A fixed split also prevents
+      // reintroducing shared Wi-Fi setup when programming was declined.
+      if (installOnly.has(line)) {
+        const split = { ...line.deviceLabor, programmingMinutes: 0, fixed: true };
+        line.deviceLabor = split;
+      }
+      line.laborHoursPerUnit = deviceHours(line.deviceLabor);
     }
   }
 }
@@ -85,17 +92,14 @@ const checkInstall = [
   { product: /\bgolf (?:room|simulator) kits?\b/i, work: /\bgolf (?:room|simulator) (?:kits?|enclosures?)\b/i },
 ];
 const coverageSuffix = '. Verify included installation, programming and final tests before presenting. No additional labor was assumed.';
-const deliveryOnly = /\b(?:delivery|deliver|drop[ -]?off)[ -]only\b/i;
 
 // A delivery in one room must not excuse installation elsewhere. This is
 // only used for the review prompt and cannot change any quoted hours.
 function deliveryForReview(line: DraftLine, work: RegExp, rooms: string[], source: string) {
-  if (deliveryOnly.test(line.note)) return true;
-  if (!deliveryOnly.test(source) && !supplyOnly.test(source)) return false;
+  if (!supplyOnly.test(source)) return false;
   return source.split(/[.!;\n]|\bbut\b/i).some((s) => {
     if (/\?|\b(?:not|maybe|if|might|instead|cancel|scratch)\b/i.test(s)) return false;
-    if (!deliveryOnly.test(s) && !supplyOnly.test(s)) return false;
-    if (/^(?:delivery|deliver|drop[ -]?off)[ -]only$/i.test(s.replace(/^.*?:\s*/, '').trim())) return true;
+    if (!supplyOnly.test(s)) return false;
     if (!work.test(s)) return false;
     const local = rooms.map(roomKey).filter((r) => r && (' ' + roomKey(s) + ' ').includes(' ' + r + ' '));
     return !local.length || local.includes(roomKey(line.room));
@@ -189,21 +193,25 @@ export function historicalWiringRate(
 }
 
 const supplyOnly =
-  /\b(?:supply[ -]only|equipment[ -]only|no installation|installation (?:by others|excluded|not included)|no labor)\b/i;
+  /\b(?:(?:supply|equipment|delivery|deliver|drop[ -]?off)[ -]only|no (?:install(?:ation)?|labor)|install(?:ation|ed) (?:by (?:others|(?:the )?(?:client|homeowner|owner|customer))|excluded|not included)|(?:do not|don't) (?:include )?install(?:ation)?|leave (?:it |them )?(?:boxed|uninstalled))\b/i;
+const installationOnly =
+  /\b(?:installation[ -]only|install-only|install only(?=$| (?:in|on|for)\b)|no (?:programming|setup)|(?:programming|setup) (?:by (?:others|(?:the )?(?:client|homeowner|owner|customer))|excluded|not included)|(?:do not|don't) (?:include )?program(?:ming)?)\b/i;
 const prewireOnly = /\b(?:pre[ -]?wir\w*|rough[ -]?in|wiring|cabling)[ -]only\b/i;
 const wiringPart = (l: DraftLine) =>
   bulkWire(l) ||
   terminations.test(l.name) ||
   /\b(?:wall plate|blank cover|low[ -]voltage bracket|brush plate|back box|mud ring)s?\b/i.test(l.name);
 const lineFamilies = [
-  /\b(?:tv|television|display|projector)s?\b/i,
+  /\b(?:tv|television|display)s?\b/i,
   /\b(?:access points?|w?aps?)\b/i,
   /\b(?:camera|turret)s?\b/i,
   /\bdoorbells?\b/i,
   /\b(?:router|gateway)s?\b/i,
   /\bswitch(?:es)?\b/i,
   /\b(?:alarm|intrusion|proseries|proa7\w*)\b/i,
-  /\b(?:speakers?|soundbars?)\b/i,
+  /\bspeakers?\b/i,
+  /\bsoundbars?\b/i,
+  /\bprojectors?\b/i,
   /\b(?:shades?|blinds?)\b/i,
 ];
 
@@ -211,9 +219,11 @@ const lineFamilies = [
 // project into a parts order. Explicit wire routes are separate from devices.
 export function installationWork(plan: DraftPlan, transcript: string) {
   const supplyLines = new Set(plan.lines.filter((l) =>
-    supplyOnly.test(l.note) || supplyOnly.test(l.name) ||
-    /\b(?:shelf spare|sealed spare|spare for stock|spare only|leave (?:it |them )?(?:boxed|uninstalled))\b/i.test(l.note),
+    (supplyOnly.test(l.note) && !/\?|\b(?:not (?!included)|maybe|if|might|optional)\b/i.test(l.note)) || supplyOnly.test(l.name) ||
+    /\b(?:shelf spare|sealed spare|spare for stock|spare only)\b/i.test(l.note),
   ));
+  const installOnly = new Set<DraftLine>();
+  const restored = new Set<DraftLine>();
   const excluded = new Set(plan.lines.filter((l) => prewireOnly.test(l.note) && !wiringPart(l)));
   const rooms = [
     ...new Set([...plan.rooms, ...plan.lines.map((l) => l.room), ...(plan.prewire ?? []).map((r) => r.room)]),
@@ -226,54 +236,81 @@ export function installationWork(plan: DraftPlan, transcript: string) {
   const clauses = text
     .toLowerCase()
     .replace(/\[(?:\d+:)*\d+\]\s*/g, '')
-    .split(/[.!;\n]|(?<=\?)\s+|,\s+(?=(?:we|install|supply|provide|but|however)\b)|\bbut\b/);
-  for (const clause of clauses) {
+    .replace(/\b(actually|instead),\s+/g, '$1 ')
+    .replace(/’/g, "'")
+    .split(/[.!;\n]|(?<=\?)\s+|,\s+(?=(?:we|install|supply|provide|but|however|no|programming)\b)|\bbut\b/)
+    .map(raw => raw.trim().replace(/^[a-z]+(?: \d+)?:\s*/, ''))
+    .filter(Boolean);
+  for (const [index, clause] of clauses.entries()) {
     const wire = prewireOnly.test(clause);
     const mountingOnly = /\b(?:no mounting|mounting by others)\b/;
     const noMount = mountingOnly.test(clause);
-    if (
-      (!wire && !noMount && !supplyOnly.test(clause)) ||
-      /\?|\b(?:maybe|if|could|might|optional|not (?:equipment|supply|wiring|prewire)[ -]only)\b/.test(clause)
-    )
+    const delivery = supplyOnly.test(clause);
+    const limited = installationOnly.test(clause);
+    const resume = /\b(?:actually|instead|after all)\b/.test(clause) &&
+      /^(?:(?:actually|instead) )?(?:please )?(?:include |add )?(install(?:ation)?|program(?:ming)?)\b/.exec(clause);
+    const instruction = wire ? prewireOnly : noMount ? mountingOnly : delivery ? supplyOnly : limited ? installationOnly : resume && resume[0];
+    if (!instruction ||
+      /\?|\b(?:maybe|if|could|might|optional|not (?:equipment|supply|delivery|wiring|install(?:ation)?|prewire)[ -]only)\b/.test(clause))
       continue;
-    const words = ' ' + clause.replace(/[^a-z0-9]+/g, ' ') + ' ';
+    // "Supply the office TV. Delivery only." is about that order.
+    // Only an immediately adjacent, affirmative order can supply a subject.
+    let subject = clause.replace(instruction, '').trim();
+    if ((delivery || limited) && /^(?:it|please(?: include)?|needed|required)?$/.test(subject)) {
+      const order = /^(?:please )?(?:supply|order|deliver|provide|quote|add|install|mount) (?:(?:a|an|the|one) )?(?:new )?([^?]+)$/.exec(clauses[index - 1] ?? '');
+      if (order && !/\b(?:or|and|if|maybe|unless|might)\b/.test(order[1])) subject = order[1];
+    }
+    const words = ' ' + subject.replace(/[^a-z0-9]+/g, ' ') + ' ';
     const local = rooms.filter((r) => words.includes(' ' + r.replace(/[^a-z0-9]+/g, ' ') + ' '));
-    const family = noMount ? lineFamilies[0] : lineFamilies.find((f) => f.test(clause));
-    if (!local.length) {
-      // A named room can disappear when the purchase was excluded upstream.
-      // Promote only an unqualified or explicitly project-wide restriction.
-      const rest = clause
-        .replace(/^[a-z]+(?: \d+)?:\s*/, '')
-        .replace(wire ? prewireOnly : noMount ? mountingOnly : supplyOnly, '')
-        .replace(family ?? '', '')
-        .replace(
-          /\b(?:that|this|the|it's|it|is|a|an|are|we're|we|i|our|want|need|just|only|do|doing|whole|entire|all|everything|everywhere|please|throughout|for|job|phase|order|project|quote|estimate|scope|house|home|now|here|will|be)\b/g,
-          '',
-        )
-        .replace(/[^a-z0-9]+/g, '');
-      if (rest) continue;
-      if (!family) {
-        if (wire) wiringOnly = true;
-        else supply = true;
+    const family = noMount ? /\b(?:tv|television|display|projector)s?\b/i : lineFamilies.find((f) => f.test(subject));
+    // Require every qualifier to identify the item. A named location or
+    // different product must never turn an entire room into a parts order.
+    let rest = subject.replace(family ?? '', '');
+    for (const room of local) rest = rest.replace(room, '');
+    const terms = rest.replace(
+      /\b(?:that|this|the|it's|it|is|a|an|are|we're|we|i|our|want|need|just|only|do|doing|whole|entire|all|everything|everywhere|please|throughout|for|job|phase|order|project|quote|estimate|scope|house|home|now|here|will|be|needed|required|include|in|on|instead|after all|actually)\b/g, '',
+    ).match(/[a-z0-9]+/g) ?? [];
+    if (!local.length && !family && !terms.length) {
+      if (wire) wiringOnly = true;
+      if (delivery && !wire) {
+        supply = true;
+        restored.clear();
         continue;
       }
     }
+    if (terms.length && (wire || noMount) && !local.length) continue;
     for (const line of plan.lines) {
       if (local.length && !local.includes(line.room.trim().toLowerCase())) continue;
       if (family && !family.test(line.name) && !family.test(networkFamily(line) ?? '') &&
         !(family === lineFamilies[1] && accessPoint(line))) continue;
       if (noMount && !/\bmounts?\b/i.test(line.name)) continue;
-      if (!wire && !noMount) supplyLines.add(line);
-      else if (!wire || !wiringPart(line)) excluded.add(line);
+      if (wire || noMount) {
+        if (!wire || !wiringPart(line)) excluded.add(line);
+        continue;
+      }
+      const identity = ' ' + [line.name, line.manufacturer, line.model, line.sku]
+        .join(' ').toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ';
+      if (terms.some(t => !identity.includes(' ' + t + ' '))) continue;
+      if (delivery) {
+        supplyLines.add(line);
+        restored.delete(line);
+      } else if (limited) {
+        if (!wiringPart(line)) installOnly.add(line);
+      } else if (resume && resume[1].startsWith('program')) installOnly.delete(line);
+      else if (supply || supplyLines.has(line)) {
+        restored.add(line);
+        supplyLines.delete(line);
+      }
     }
   }
   for (const line of plan.lines) {
     if (wiringOnly && !wiringPart(line)) excluded.add(line);
-    else if (supply && !wiringOnly) supplyLines.add(line);
+    else if (supply && !wiringOnly && !restored.has(line)) supplyLines.add(line);
   }
   for (const line of supplyLines) excluded.add(line);
   return {
-    supply: supply && !wiringOnly,
+    supply: supply && !wiringOnly && !restored.size,
+    installOnly,
     wiringOnly,
     excluded,
     supplyLines,

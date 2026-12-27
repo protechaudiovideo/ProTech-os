@@ -223,3 +223,32 @@ it('separates a camera expansion date from the time recordings are kept', () => 
   expect(retentionDays(['Keep the camera recordings for five years.'])).toBe(1830);
   expect(retentionDays(['We need 4 months of video.'])).toBe(124);
 });
+
+describe('storage upgrades on verified retained hardware', () => {
+  const existing = 'The existing UNVR in the equipment closet has a free drive bay.';
+  const install = 'Please order one 16 TB hard drive for the recorder in the equipment closet.';
+  function upgrade(site=existing, purchase=install, later='') {
+    const plan: DraftPlan = { title:'',summary:'',scope:'',lines:[],rooms:[],labor:[],openQuestions:[],assumptions:[],finished:false };
+    compileDesign(plan, [
+      {...base,role:'recorder',state:'existing',model:'UNVR',cites:[1]},
+      {...base,role:'camera',room:'Garage',quantity:2,cites:[2]},
+      {...base,cites:[3]},
+    ],catalog,[site,'Install two cameras at the garage.',purchase,later].join('\n'),[],[]);
+    return plan.lines.filter(l=>retentionSkus.includes(l.sku) || l.sku==='UNVR').map(l=>l.sku);
+  }
+  it('keeps a specifically ordered disk without selling a second host', () => {
+    expect(upgrade()).toEqual(['UACC-HDD-E-16TB']);
+  });
+  it('holds unresolved hosts, mismatched sites, opt-outs and uncertain numbers', () => {
+    expect(upgrade('The UNVR in the equipment closet is full.')).toEqual([]);
+    expect(upgrade(existing.replace('equipment closet','upstairs bedroom'))).toEqual([]);
+    expect(upgrade(existing,install,'The client will supply the hard drive.')).toEqual([]);
+    expect(upgrade(existing,install.replace('one 16','one 8 or 16'))).toEqual([]);
+    expect(upgrade(existing,install.replace('one 16','two 16'))).toEqual([]);
+    expect(upgrade(existing,install.replace('Please order','Maybe order'))).toEqual([]);
+    expect(upgrade(existing,install,'Actually the bays are full.')).toEqual([]);
+    expect(upgrade(existing,install,'We need RAID across those drives.')).toEqual([]);
+    expect(upgrade(existing,install,'Actually make it an 8 TB drive instead.')).toEqual([]);
+    expect(upgrade(existing,install,'Replace the recorder instead.')).toEqual([]);
+  });
+});
