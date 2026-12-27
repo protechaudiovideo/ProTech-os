@@ -46,6 +46,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
       expect(tool.description).toContain('catalog selling units');
       for (const id of [name, 'proposals_blind_result', 'proposals_sandbox_result']) {
         const result = body.find((item:{name:string}) => item.name === id);
+        expect(result.description).toContain('v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours');
+        expect(result.description).toContain('Anonymous speaker changes are context only');
         expect(result.description).toContain('v49, check shared wiring, retained systems and new equipment separately');
         expect(result.description).toContain('recorder labor separately from bundled drives');
         expect(result.description).toContain('shared packs and exact models');

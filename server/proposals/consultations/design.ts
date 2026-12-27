@@ -15,7 +15,7 @@ import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus 
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
 import { accessPointChoice, countedRadios, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialtyCamera, specialtySku, type ProTurret } from './design-camera-family';
-import { matchesDesignation, standardOrder, junctionSku, cameraInstruction } from './design-standard-orders';
+import { matchesDesignation, standardOrder, namedPanel, junctionSku, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
 import { applyBundledLabor, includesStorage, separateDrive } from './standards-checks';
@@ -51,7 +51,7 @@ const anchors = {
   junction: /\b(?:junction box\w*|(?:matching|camera) box(?:es)?|box behind (?:each|the) camera|mount\w*|direct\w*)\b/i,
   doorbell: /\b(?:door ?bells?|ring|g6 entry|video entry)\b/i,
   rack: /\b(?:racks?|equipment (?:closet|cabinet)|server cabinet)\b/i,
-  alarm: /\b(?:alarm\w*|intrusion|security system|burglar|honeywell|resideo)\b/i,
+  alarm: /\b(?:alarm\w*|intrusion|security system|burglar|honeywell|resideo|pro[ -]?a[ -]?7(?:plus)?)\b/i,
   keypad:
     /\b(?:keypads?|(?:secondary|second|additional) (?:wireless )?(?:alarm )?(?:panels?|touch[ -]?screens?)|wireless panel|main panel[^.!?]{0,60}sub[ -]?panel|alarm system[^.!?]{0,44}touch[ -]?screen for both|prowl(?:touch)?)\b/i,
   cellular: /\b(?:cellular|lte|communicator|cell (?:service|unit|module)|at&t module|sim card)\b/i,
@@ -117,6 +117,8 @@ const mapping = {
 export const designSkus = [
   ...new Set([
     ...Object.values(mapping).map((x) => x[0]),
+    'PROA7-FA',
+    'QC-PROWIFI',
     'AN-220-SW-R-24-POE',
     'AN-530-AP-I',
     'AN-320-AP-I',
@@ -143,10 +145,37 @@ export const designSkus = [
 const protectedPart = (l: DraftLine) =>
   designSkus.some((s) => same(s, l.sku)) ||
   (/\b(?:cat[ -]?6|category six)\b/i.test(l.name) && bulkWire(l));
+const withoutTimes = (raw:string) =>
+  raw.replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*/gm, '');
+const utterances = (raw:string) => excerpts(raw)
+  .map(s => s.replace(/^Speaker\s*\d+\s*:\s*/i, ''))
+  .filter(Boolean);
 export function cleanTranscript(raw: string) {
-  return excerpts(raw.replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*/gm, ''))
-    .map((s) => s.replace(/^Speaker\s*\d+\s*:\s*/i, ''))
-    .filter(Boolean);
+  return utterances(withoutTimes(raw));
+}
+
+// Give the reader the change of voice between an offer and a reply.
+// The numbers refer only to retained sentences, never to hidden text.
+// Keep this navigation hint separate from the evidence used to price work.
+export function speakerChanges(raw: string, speech: string[], subset?: string[]) {
+  const selected = subset && new Set(subset.map(s => Number(/^\[(\d+)\]/.exec(s)?.[1])));
+  const changes: string[] = [];
+  const speakers = new Set<string>();
+  let offset = 0, previous = '';
+  for (const line of withoutTimes(raw).split(/\r?\n/)) {
+    const id = /^\s*Speaker\s*(\d{1,2})\s*:/i.exec(line)?.[1];
+    const speaker = id ? 'S' + id : '?';
+    for (const s of utterances(line)) {
+      if (speech[offset++] !== s) return;
+      if (selected && !selected.has(offset)) continue;
+      if (speaker !== previous) {
+        if (id) speakers.add(id);
+        changes.push(offset+'='+speaker);
+        previous = speaker;
+      }
+    }
+  }
+  return offset === speech.length && speakers.size > 1 ? changes.join(' ') : undefined;
 }
 
 // A walkthrough describes the eventual installation as well as the
@@ -897,6 +926,13 @@ export function compileDesign(
             (r.role === 'faceplate' ? /\bwattbox\b/i.test(quote) : /\b(?:custom|branded|protech)\b/i.test(quote)))
           r = { ...r, model: '' };
       }
+      const panel = r.role === 'alarm' ? namedPanel(r, citations, sentences) : undefined;
+      if (panel === null || (panel && candidates.get(key(panel.sku))?.length !== 1))
+        return held('Confirm the exact alarm panel and available version before pricing.');
+      if (panel) {
+        quote = panel.quote;
+        r = { ...r, model: '' };
+      }
       let verifiedCount = false;
       // Descriptive labels and actual SKUs share the same evidence check.
       // Resolve the order first, then let the regular assembly select it.
@@ -941,6 +977,7 @@ export function compileDesign(
       if (
         anchored &&
         anchored !== extension?.retained &&
+        anchored !== camera?.acceptedOffer &&
         anchors[r.role].test(anchored) &&
         !affirmative(anchored, r.role) &&
         !asserted.some((c) => c.toLowerCase().includes(anchor!.toLowerCase()))
@@ -962,6 +999,7 @@ export function compileDesign(
           return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
         r = { ...r, model: '' };
       }
+      if (panel) r = { ...r, model: panel.sku };
       if (camera) r = { ...r, model: camera.sku };
       if (choice) r = { ...r, model: choice.sku };
       if (extension)
@@ -1696,7 +1734,7 @@ export function compileDesign(
       (alarmRoles.includes(role) && alarmConflict) ||
       (role === 'camera' && !turret && !specialty && notStandard.camera.test(text)) ||
       (incompatibleVideo && ['camera', 'doorbell', 'recorder'].includes(role));
-    if (conflict && (!r.model || accessPointRole(role) || role === 'camera')) {
+    if (conflict && (!r.model || accessPointRole(role) || role === 'camera' || role === 'alarm')) {
       ask('Verify the requested ' + role + ' family in ' + room + '. No standard substitution.');
       continue;
     }
@@ -1710,6 +1748,7 @@ export function compileDesign(
         !designSkus.some((s) => same(s, exact[0].sku)) ||
         !(
           same(exact[0].sku, sku) ||
+          (role === 'alarm' && same(exact[0].sku, 'PROA7-FA')) ||
           (namedCeiling && same(exact[0].sku, r.model)) ||
           anchors[role].test(exact[0].name + ' ' + exact[0].category)
         )
@@ -1776,6 +1815,14 @@ export function compileDesign(
     else ask('Confirm the alarm panel or identify a compatible existing system.');
   }
   const panel = parent(/^(?:QC-)?PROA7(?:PLUS)?-FA$/i);
+  // One Wi-Fi path per new base panel, not per touch keypad. The
+  // Plus has it built in. Existing or separately specified modules need
+  // compatibility review, not a second automatic charge.
+  if (panel && same(panel.sku, 'PROA7-FA') && has(mapping.keypad[0]) && !existing(/PROWIFI|Wi[ -]?Fi module/i)) {
+    if (/\b(?:prowifi\w*|(?:wi[ -]?fi|z[ -]?wave) (?:module|radio)|no wi[ -]?fi)\b/i.test(transcript))
+      ask('Verify the Wi-Fi module for the base panel and wireless keypad.');
+    else add('QC-PROWIFI', 1, panel.room, 'Alarm', proofOf(panel));
+  }
   const carrierException = rows.some(
     (r) =>
       ['alarm', 'cellular'].includes(r.role) &&

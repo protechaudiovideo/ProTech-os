@@ -175,3 +175,26 @@ it('does not count the two sensors or two independent directions as two physical
   const result = build('Install one camera with two independently aimed lenses.', [request('camera', [1], 'Studio', '', 2)]);
   expect(result.skus).toEqual([]);
 });
+
+it('requires both a cited dual-view offer and the approval when the anchor names the proposed hardware', () => {
+  const offer = 'We could fit one dual camera with a panoramic 180-degree view in the studio.';
+  const agreement = 'Yes, one dual camera is fine.';
+  const row = {...request('camera',[1,2,3]), anchor:'dual camera with a panoramic 180-degree view'};
+  const check = (first:string,reply:string, middle='We have the wire in place.', tail='') =>
+    build([first,middle,reply,tail].filter(Boolean).join(' '),[row]);
+  const result = check(offer, agreement);
+  expect(result.skus).toEqual([pano]);
+  expect(result.proof.at(-1)?.quote).toBe(agreement);
+  for(const refusal of ['Maybe one dual camera later.', 'Yes, it is fine.', 'No, skip the dual.', 'Yes, one dual only if it fits.',
+    'Can we do one dual camera?','Yes, one dual camera might be fine.'])
+    expect(check(offer,refusal).skus,refusal).toEqual([]);
+  for(const context of ['Forget the dual camera.', 'We already own that dual camera.', 'Instead use the dual with two independent views.',
+    'We may buy our own dual camera first.', 'No cameras now.', 'How about a different dual camera?'])
+    expect(check(offer,agreement,context).skus,context).toEqual([]);
+  for(const end of ['We will buy that dual camera ourselves.', 'No more cameras, remove the dual.', 'Never mind, skip it.'])
+    expect(check(offer,agreement,undefined,end).skus,end).toEqual([]);
+  for(const prefix of ['As an example, ', 'If we change the quote, ', 'Later ', 'In our old home ', 'We already have that one. '])
+    expect(check(prefix+offer,agreement).skus,prefix).toEqual([]);
+  expect(build(offer+' '+agreement,[{...row,cites:[1]}]).skus).toEqual([]);
+  expect(build(offer+' '+agreement,[{...row,cites:[1,2],quantity:2}]).skus).toEqual([]);
+});

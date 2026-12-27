@@ -4,7 +4,7 @@ import { spokenMeasures } from './installation-ownership';
 // words remain available to every other check and to the reviewer.
 export function withoutDimensions(sentence: string) {
   return spokenMeasures(sentence).replace(/\d*[¼½¾]"/g, ' ').replace(
-    /\b\d+(?:\.\d+)?(?:[ -]?(?:inches|inch|feet|foot|ft|yards?|met(?:er|re)s?|mm|cm|m|watts?|w|volts?|v|ports?|ghz|tb|gb|u)\b|\s*(?:["'′″°]|in\.))|\b\d+\.\d+\b/g,
+    /\b\d+(?:\.\d+)?(?:[ -]?(?:inches|inch|feet|foot|ft|yards?|met(?:er|re)s?|mm|cm|m|watts?|w|volts?|v|ports?|ghz|tb|terabytes?|gb|gigabytes?|u)\b|\s*(?:["'′″°]|in\.))|\b\d+\.\d+\b/g,
     ' ',
   );
 }
@@ -40,7 +40,8 @@ export function packagedQuantity(
   // A literal catalog title ending in "(Pair)" or "(N-Pack)" names
   // the selling unit. Preserve the original citation and all qualifications.
   const title = bundle && head ? spokenMeasures(stock.name.trim()) : '';
-  const place = normalize(spokenMeasures(scope?.room ?? '')).replace(/^the /, '');
+  const roomName = (room: string) => normalize(spokenMeasures(room)).replace(/^the /, '');
+  const place = roomName(scope?.room ?? '');
   // Reusing the connecting wire is independent of buying a new device.
   const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
     s.replace(/ using (?:the |our |your )?(?:cables?|wires?|wiring) (?:that(?:'s| is| are) )?(?:already )?(?:there|in place)[.! ]*$/, '');
@@ -121,7 +122,7 @@ export function packagedQuantity(
         /\b(?:[1-9]\d{0,2}|an?) $/.test(spoken.slice(0, offset)) ? size + '-pack ' + head : title);
     }
     const locations = scope?.byQuote.get(quote);
-    const rooms = locations && locations.size > 1 ? [...locations].map(r => normalize(spokenMeasures(r))) : [];
+    const rooms = locations && locations.size > 1 ? [...new Set([...locations].map(roomName))] : [];
     // A new pack and a final physical count can revise an earlier
     // order. Verify the arithmetic and destination before superseding it.
     if (accepted && !rooms.length && /\b(?:another|a second|1 more) (?:pack|pair)\b/.test(spoken)) {
@@ -152,16 +153,23 @@ export function packagedQuantity(
       !/\b(?:but|option|pending|future|instead|when|until|assuming|provided|cancel|skip|omit|no|not|don't|own|wait|hold|never mind|additional|extra)\b/.test(direct) &&
       !/\b(?:i|we)(?:'ll| will| can)\b/.test(direct)
       ? direct : spoken;
+    if (rooms.length && uncertain.test(order)) return null;
     for (const clause of order.split(/[,;]|\b(?:and|but|then|plus)\b/i)) {
-      // A single line cannot silently consume only the first of two
-      // purchases, even when the second omits the repeated noun.
-      if (!rooms.length && placed &&
-          /^\s*(?:another|an?|\d+)(?: more)?(?: (?:pairs?|packs?))? (?:for|in) (?!each\b|every\b|all\b)/.test(clause)) return null;
-      const targets = rooms.filter(room => (' ' + normalize(clause) + ' ').includes(' ' + room + ' '));
+      // A named destination must match in full, including when one room
+      // name is part of another. Keep room-first phrasing as a fallback.
+      const text = normalize(orderPart(clause));
+      const ending = /^.*\b(\w+) (?:in|for|on|at) (?:the )?(.+)$/.exec(text);
+      const destination = ending && article(ending[1]) && ending[2] !== 'total' ? ending[2] : undefined;
+      const targets = rooms.filter(room => destination ? destination === room : (' ' + text + ' ').includes(' ' + room + ' '));
+      // Do not silently lose a second purchase that omits the noun.
+      if (!targets.length && (placed || local.size || (total && rooms.length)) &&
+          /^(?:another|an?|\d+)(?: more)?(?: (?:pairs?|packs?))? (?:for|in|on|at) (?!each\b|every\b|all\b)/.test(text)) return null;
       const follow = packOrder && targets.length ? clause.replace(/^\s*another (?=(?:for|in) )/, 'a pack ') : clause;
       const result = countFor(follow, quote, total || local.size ? targets[0] : undefined);
       if (result === undefined) continue;
       if (!result || targets.length > 1) return null;
+      // Even a model with just one line cannot borrow another room's count.
+      if (destination && locations?.size && !targets.length && destination !== place) return null;
       packOrder = /\b(?:pairs?|packs?)\b/.test(follow);
       if (targets.length) {
         if (local.has(targets[0])) return null;
@@ -169,7 +177,7 @@ export function packagedQuantity(
       } else {
         if (total) return null;
         total = result;
-        placed = /\b(?:for|in)\b/.test(clause);
+        placed = /\b(?:for|in|on|at)\b/.test(clause);
       }
     }
     const stated = /\b(\d+) (?:boxes|packs?|pairs?) (?:in )?total\b/.exec(spoken);
@@ -183,13 +191,14 @@ export function packagedQuantity(
       const physical = [...local.values()].reduce((n, item) => n + item.physical, 0);
       if (total && physical !== total.physical) return null;
       // Rounding each room separately can bill the same spare parts twice.
-      if ([...local.values()].reduce((n, item) => n + item.sales, 0) > Math.ceil(physical / size)) return null;
+      const sales = [...local.values()].reduce((n, item) => n + item.sales, 0);
+      if (sales > Math.ceil(physical / size) || (stated && Number(stated[1]) !== sales)) return null;
       for (const [room, item] of local) {
         if (allocations.has(room) && allocations.get(room)!.physical !== item.physical) return null;
         allocations.set(room, item);
       }
     }
-    const result = rooms.length ? local.get(normalize(spokenMeasures(scope!.room))) : total;
+    const result = rooms.length ? local.get(place) : total;
     if (result && accepted && accepted.physical !== result.physical) return null;
     accepted = result ?? accepted;
   }

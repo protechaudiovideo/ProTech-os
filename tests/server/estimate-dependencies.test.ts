@@ -260,3 +260,41 @@ it('preserves wiring checks while reserving cable searches for new work', () => 
   expect(cabling('Run three new Cat6 cables to this room.')?.searches).toContain('Cat 6 cable');
   expect(cabling('Please prewire the whole addition.')?.searches).toContain('Cat6 bulk cable');
 });
+
+it('distinguishes keeping an existing fixture from ordering another one', () => {
+  expect(check('Please add a camera at the side gate and leave the existing doorbell alone.', 'Outdoor IP Camera').map(g => g.key))
+    .not.toContain('scope.doorbells');
+  expect(check('Add a camera at the gate and leave the back doorbell alone.', 'IP camera').map(g => g.key))
+    .not.toContain('scope.doorbells');
+  expect(check('Leave the existing doorbell alone. Install a doorbell at the workshop.', 'Outdoor IP Camera').map(g => g.key))
+    .toContain('scope.doorbells');
+});
+it('does not order a new enclosure just because the switch goes in an existing rack', () => {
+  const parts = ['Network router','16 port PoE switch'];
+  for (const source of ['The office rack has space for the switch.', 'There is space left in the rack.']) {
+    const review = check(source+' Add a network switch.',...parts);
+    expect(review.find(g => g.key === 'rack.enclosure')?.searches ?? []).toEqual([]);
+  }
+  expect(check('The rack has room for a switch. Add a new rack in the garage.',...parts)
+    .find(g => g.key === 'rack.enclosure')?.searches.length).toBeGreaterThan(0);
+});
+
+it('checks whether the selected network gateway routes before asking for another router', () => {
+  const gateway = {name:'Ten port PoE Gateway',sku:'DEVICE',category:'Networking > Routers & Gateways',quantity:1};
+  function lookup(overrides = {}, extra = '') {
+    return checkDependencies({ summary:'', scope:'', lines: [
+      {...gateway,...overrides}, {name:'Wireless Access Point', sku:'AP', quantity:2},
+    ] }, 'Provide two wireless access points. '+extra).find(g => g.key==='network.router');
+  }
+  expect(lookup()).toMatchObject({critical:true,searches:[]});
+  expect(lookup({},'Order a separate router. ' )?.searches).toContain('router');
+  expect(lookup({quantity:0})?.searches).toContain('router');
+  expect(lookup({category:'Lighting',name:'Lighting Gateway'})?.searches).toContain('router');
+  expect(lookup({name:'SuperLink Gateway',sku:'USL-Gateway'})?.searches).toContain('router');
+  expect(lookup({name:'Mount for PoE Gateway'})?.searches).toContain('router');
+});
+it.each(['The rack has barely any room.', 'There is no space left in the rack.', 'Maybe there is room in the rack.',
+  'We are out of space in the rack.', 'Check whether the rack has space.', 'If the rack has space.'])('does not assume capacity when uncertain (%s)', source => {
+  const gap = check(source+' Add two network switches.', 'Network router','16 port PoE switch').find(g => g.key==='rack.enclosure');
+  if (gap) expect(gap.searches.length).toBeGreaterThan(0);
+});

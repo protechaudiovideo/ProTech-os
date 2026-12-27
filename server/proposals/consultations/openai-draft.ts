@@ -84,6 +84,10 @@ export function catalogUpc(sku: string) {
     [...sku].reduce((sum, digit, i) => sum + Number(digit) * (i % 2 ? 1 : 3), 0) % 10 === 0;
 }
 
+// "Internal" in this hardware term describes a disk form factor. Send
+// only the shorter label. Never apply this to speech, notes or descriptions.
+export const catalogLabel = (value: string) => value.replace(/\binternal hard drive\b/ig, 'hard drive');
+
 function specText(value: string) {
   // A decimal measurement is not a price. Leave the original data unchanged.
   return value.replace(rating, 'measurement')
@@ -114,11 +118,9 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
       // calculation. Search results and all other identity fields retain the privacy filter.
       if (exactSku && !selected && field === 'sku' && value === '46324290879637' &&
           /^(?:UniFi|Ubiquiti)$/i.test(p.manufacturer) && /^Pro XG 24$/i.test(p.model)) return false;
-      // "Internal hard drive" describes the form factor. Recognize only this
-      // noun phrase during local assembly lookup. Check the rest of each field
-      // as usual and keep all transcript and model-facing filters unchanged.
-      const text = exactSku ? value.replace(/\binternal hard drive\b/ig, 'hard drive')
-        .replace(/\b(\d+),(\d{3})(?=\s*(?:w|watts?)\b)/ig, '$1$2') : value;
+      const text = exactSku ? catalogLabel(value)
+        .replace(/\b(\d+),(\d{3})(?=\s*(?:w|watts?)\b)/ig, '$1$2')
+        : (field === 'sku' || field === 'model') && /\bhard drive\b/i.test(p.name) ? catalogLabel(value) : value;
       return sensitive.test(['model','name','sku'].includes(field) ? specText(text) : text);
     })).map(({ coreImage, ...p }) => [p.id, { ...p, image: productImage(p.image, coreImage) }] as const));
 }

@@ -278,3 +278,30 @@ it('preserves compatibility, ownership, conditional scope and safety decisions i
   const merged = ownerConfirmations(plan, report, [modelRequest, detailed]);
   expect(merged.filter((q) => q.includes('turntable'))).toEqual([detailed]);
 });
+
+it('quotes the provisional allowance once only when the pricing and routing agree', () => {
+  const {plan,report} = fixture();
+  const task = {task:'Cable pulls',newRuns:6,provisionalRuns:6,hours:4.5,credit:0,basis:'independent check'};
+  report.laborTasks = [task];
+  const summary = () => ownerConfirmations(plan,report,[]);
+  expect(summary().join(' ')).toContain('6 runs and 4.5 crew hours allowed');
+  expect(summary().join(' ')).toContain('who pulls each run');
+  expect(summary().join(' ')).toContain('full rolls');
+  expect(summary().join(' ')).toContain('Incomplete estimate');
+  for (const tasks of [[], [task,task],[{...task,newRuns:7}],[{...task,hours:4.6}],[{...task,credit:1}],
+    [{...task,provisionalRuns:5}]]) {
+    report.laborTasks = tasks;
+    expect(summary().join(' ')).not.toContain('crew hours allowed');
+  }
+});
+
+it('distinguishes unresolved rows in different rooms even when the device name repeats', () => {
+  const {plan,report} = fixture();
+  const pending = {name:'Custom speaker', query:'Custom speaker',status:'needs_match' as const};
+  report.pendingProducts = [{ ...pending,room:'Study', quantity:2 },{ ...pending,room:'Pool', quantity:1 }];
+  const text = ownerConfirmations(plan,report,[]).join(' ');
+  expect(text).toContain('2 × Custom speaker in Study');
+  expect(text).toContain('1 × Custom speaker in Pool');
+  report.pendingProducts = Array.from({length:11},(_,i) => ({...pending,room:'Room '+(i+1)}));
+  expect(ownerConfirmations(plan,report,[]).join(' ')).toContain('11 pending requests');
+});

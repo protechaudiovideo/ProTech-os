@@ -64,10 +64,11 @@ export function citedSpeech(citations: string[], transcript: string[], numbered:
 // from the same cited exchange. Keep true alternatives, separate phases,
 // declined purchases and mixed ownership out of the included list.
 export function decidedSources(
-  product: { name:string; sku:string }, sources:string[], transcript:string[], optional:RegExp,
+  product: { name:string; sku:string; category?:string }, sources:string[], transcript:string[], optional:RegExp,
 ) {
   const label = product.name.toLowerCase();
-  const projector = /\bprojector\b/.test(label) && !/driver|cage|lens|kit/.test(label);
+  const projector = (/\bprojector\b/.test(label) || /(?:^|>\s*)projectors?$/i.test(product.category?.trim() ?? '')) &&
+    !/driver|cage|lens|kit|bracket|screen|filter|cable|lamp|adapter/.test(label);
   const display = /\b(?:tv|television|oled|qled)\b/.test(label) && !/mount|bracket|apple tv|frame kit/.test(label);
   if (!projector && !display) return sources;
   const mount = projector && /mount/.test(label);

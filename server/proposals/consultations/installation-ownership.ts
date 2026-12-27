@@ -205,7 +205,27 @@ function deviceClass(text: string) {
   if (matches.length === 1) return matches[0];
 }
 const qualifiedOrder = /\?|\b(?:if|or|unless|when|once|until|maybe|might|could|future|next year|later|optional|provided that|before|after|instead|cancel|skip|only|except|don['’]t|not|no)\b/i;
+// A statement about who supplies a device may also mention compatible
+// hardware. If that part has a separate order, do not assign it to the
+// customer or charge for it until the two instructions agree.
+export function separateAccessoryRequest(name: string, supplied: string[], others: string[]) {
+  const part = accessory.exec(name)?.[0];
+  return !!part && supplied.some(s => {
+    const [device, attached] = s.split(/\s+with\s+/i);
+    return attached && !boundary(device, part) && boundary(attached, part);
+  }) && others.some(s => !qualifiedOrder.test(s) && boundary(s, part) &&
+    /\b(?:order|supply|include|provide|buy|quote|add)\b/i.test(s));
+}
+
 export function purchaseClause(name: string, sentence: string): string {
+  // "Skip X and order Y" contains two complete commands. A shared
+  // verb, an unresolved pronoun or the same device must stay together.
+  const changed = /^(?:[\w '-]{1,32}:\s*)?(?:please )?(?:skip|omit|cancel) (.+?) (?:and|but) ((?:please )?(?:give (?:me|us)|order|buy|supply|provide|add|include|install) (?:an? |the |one |new |\d+ ).+)$/i.exec(sentence);
+  if (changed && !qualifiedOrder.test(changed[2]) && !/\b(?:if|unless|instead|or|and|only|with|my|our|it|them|that|this|those)\b/i.test(changed[1])) {
+    const family = deviceClass(name);
+    if (family && family.test(changed[2]) && !family.test(changed[1]) &&
+        !/\b(?:same|that|those|other|another|provided|supplied|existing|instead)\b/i.test(changed[2])) return changed[2];
+  }
   // The existing host is not the new accessory. Only isolate a
   // trailing host preposition after an explicit, independent order.
   const part = /\b(?:kits?|adapters?|brackets?|mounts?|holders?|cables?|shelves|shelf)\b/i.exec(name)?.[0];
@@ -586,7 +606,31 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
     const choice = displayOrder(s, room);
     return choice && displayMatches(p, choice.request) ? choice.request : s;
   });
-  const relevant = sources.flatMap(s => {
+  // A connection or a cable run can be in place before the endpoint
+  // is ordered. Keep any independent statement of device ownership.
+  const speaker = /\bspeakers?\b/i.test(p.name) && !accessory.test(p.name) &&
+    !/\b(?:wires?|wiring|cables?|brackets?|mounts?|grilles?|stands?|enclosures?)\b/i.test(p.name);
+  const wiringOnly = (s:string) => {
+    const target = s.replace(/\bspeaker (?:cables?|lines?|wire|wiring|leads?|loops?|runs?)\b/gi,'wiring')
+      .replace(/\b(?:wiring|wires?|runs?|cables?) for (?:a |an |one |\w+ )?(?:ceiling |in-wall |outdoor )?speakers?\b/gi,'wiring');
+    return target !== s && !refersTo(p,target);
+  };
+  if (speaker && sources.some(wiringOnly)) {
+    const rest = sources.filter(s => !wiringOnly(s));
+    if (!rest.some(s => !qualifiedOrder.test(s) && refersTo(p,s) &&
+        /\b(?:put|start with|order|supply|add|install|buy|provide|include)\b/i.test(s))) return true;
+    sources = rest;
+  }
+  const relevant = sources.flatMap(source => {
+    let s = source;
+    // The rest of the system stays. That does not retain a component
+    // the same instruction specifically orders or replaces.
+    if (/\b(?:add|install|order|use|replace|provide|supply|recess|include|buy)\b/i.test(s) &&
+        !/\?|\b(?:if|unless|maybe|except|only|later)\b/i.test(s)) {
+      const order = s.replace(/\s+and keep (?:the (?:rest|remainder) of (?:our |my |the |your )?(?:gear|equipment|system)(?: here)?|(?:the )?(?:floors?|walls?|aisles?|posts?|windows?|doors?|walkways?|ceilings?) clear)[.!]?$/i,'')
+        .replace(/\s+instead of (?:moving|relocating|carrying|passing) [^.!?,;]+[.!]?$/i,'');
+      if (order !== s && refersTo(p,order) && !refersTo(p,s.slice(order.length))) s = order;
+    }
     const context = ownershipEvidence(p, s, room);
     return context ? [context] : refersTo(p, s) ? [s] : [];
   });

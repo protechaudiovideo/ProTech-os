@@ -58,8 +58,11 @@ function build(text: string, rows: Requirement[], catalog = inventory, initial: 
 }
 
 describe('spoken scope and equipment decisions', () => {
-  it('prices the chosen panel family after a rejected platform, including a wireless control and contacts', () => {
-    const speech = "We discussed Ring. We're not going to do Ring. We're going to do Honeywell. We'll do a Honeywell Pro A7. Add a wireless panel in the bedroom. Install three door window sensors. Add three glass breaks.";
+  it.each([
+    ['Pro A7','PROA7-FA'],
+    ['Pro A7 Plus','QC-PROA7PLUS-FA'],
+  ])('prices the chosen %s panel after a rejected platform, including a wireless control and contacts', (version,sku) => {
+    const speech = "We discussed Ring. We're not going to do Ring. We're going to do Honeywell. We'll do a Honeywell "+version+". Add a wireless panel in the bedroom. Install three door window sensors. Add three glass breaks.";
     const rows = [
       { ...requirement('alarm',4), cites:[1,2,3,4] },
       requirement('keypad',5,1,'Bedroom'),
@@ -67,11 +70,67 @@ describe('spoken scope and equipment decisions', () => {
       requirement('glass',7,3),
     ];
     const result = build(speech,rows);
-    expect(result.parts).toEqual(expect.arrayContaining(['QC-PROA7PLUS-FA','QC-PROWLTOUCH']));
+    expect(result.parts).toEqual(expect.arrayContaining([sku,'QC-PROWLTOUCH']));
+    expect(result.qty('QC-PROWIFI')).toBe(sku === 'PROA7-FA' ? 1 : 0);
     expect(result.qty('QC-PROSIXCTV')).toBe(3);
     expect(result.qty('QC-PROSIXGB')).toBe(3);
-    expect(build(speech + ' Actually keep Ring.',rows).parts).not.toContain('QC-PROA7PLUS-FA');
-    expect(build(speech.replace("We're not going to do Ring.","We're considering Ring."),rows).parts).not.toContain('QC-PROA7PLUS-FA');
+    expect(build(speech + ' Actually keep Ring.',rows).parts.filter(s => /PROA7/.test(s))).toEqual([]);
+    expect(build(speech.replace("We're not going to do Ring.","We're considering Ring."),rows).parts.filter(s => /PROA7/.test(s))).toEqual([]);
+  });
+
+  it.each(['PROA7-FA','First Alert PROA7-FA','Pro A7',''])(
+    'uses a named base panel independently of the reader label %s and shares one Wi-Fi module', (model) => {
+      const speech = 'Install a First Alert PROA7-FA alarm panel at the side entry. Add two wireless touch keypads in the lobby.';
+      const result = build(speech, [{...requirement('alarm',1,1,'Side Entry'),model},requirement('keypad',2,2,'Lobby')]);
+      expect(result.qty('PROA7-FA')).toBe(1);
+      expect(result.qty('QC-PROA7PLUS-FA')).toBe(0);
+      expect(result.qty('QC-PROWLTOUCH')).toBe(2);
+      expect(result.qty('QC-PROWIFI')).toBe(1);
+      expect(result.qty('QC-PROLTE-A2')).toBe(1);
+    });
+  it('keeps Plus Wi-Fi included and leaves the standard family choice on generic orders', () => {
+    for (const model of ['Pro A7 Plus','PROA7PLUS-FA','ProSeries','']) {
+      const result = build('Provide a Honeywell ' + model + ' alarm panel at the bar. Install a wireless touch keypad in the lobby.',
+        [requirement('alarm',1),requirement('keypad',2,1,'Lobby')]);
+      expect(result.qty('QC-PROA7PLUS-FA')).toBe(1);
+      expect(result.qty('PROA7-FA')).toBe(0);
+      expect(result.qty('QC-PROWIFI')).toBe(0);
+    }
+  });
+  it('separates the ProSeries version from the location and the other orders', () => {
+    const rows = [{...requirement('alarm',1),cites:[1,2,3,4],model:'Honeywell PROA7'},requirement('keypad',5,1,'Lobby'),
+      requirement('contact',6,4),requirement('glass',7,2)];
+    const speech = "Skip Ring. We will use Honeywell. We do a Honeywell Pro A7 with all the hardware. We'll do a panel by the door. Put a wireless panel in the lobby. Supply four door sensors. Add two glass breaks.";
+    const r = build(speech,rows);
+    expect(r.qty('PROA7-FA')).toBe(1);
+    expect(r.qty('QC-PROA7PLUS-FA')).toBe(0);
+    expect(r.qty('QC-PROSIXCTV')).toBe(4);
+    expect(r.qty('QC-PROSIXGB')).toBe(2);
+    expect(r.qty('QC-PROWLTOUCH')).toBe(1);
+    expect(r.qty('QC-PROWIFI')).toBe(1);
+    for(const text of [speech + ' Keep Ring instead.', speech.replace('Skip Ring.','We might do Ring.')]) {
+      expect(build(text,rows).parts).not.toContain('PROA7-FA');
+    }
+  });
+  it.each(['Keep the existing PROA7-FA alarm panel.', 'Should we order the PROA7-FA alarm panel?',
+    'If the first panel fails, install a PROA7-FA alarm panel.', 'Supply a PROA7-FA or a PROA7PLUS-FA alarm panel.',
+    'Supply a PROA7-FA alarm panel. Cancel that panel.', 'Supply two PROA7-FA alarm panels.',
+    'Buy a PROA7-FA alarm panel. Change that to a PROA7 Plus alarm panel.'])(
+    'does not force a single panel for uncertain or incompatible orders such as %s', speech => {
+      const r = build(speech,[{...requirement('alarm',1),model:'PROA7-FA'}]);
+      expect(r.parts.filter(s => /PROA7|PROLTE|PROWIFI/.test(s))).toEqual([]);
+    });
+  it('keeps a model mismatch, unavailable product or accessory conflict out of pricing', () => {
+    const speech = 'Install a First Alert PROA7-FA alarm panel at the door.';
+    const row = {...requirement('alarm',1),model:'PROA7-FA'};
+    for (const model of ['PROA7PLUS-FA','Unknown panel','PROA7C','Qolsys PROA7']) {
+      expect(build(speech,[{...row,model}]).parts.filter(s => /PROA7|PROLTE/.test(s))).toEqual([]);
+    }
+    expect(build(speech,[row],inventory.filter(l => l.sku !== 'PROA7-FA')).parts.filter(s => /PROA7/.test(s))).toEqual([]);
+    expect(build(speech,[row]).parts).not.toContain('QC-PROWIFI');
+    const r = build(speech+' Add a wireless panel in the library. We already own the PROWIFI module.',
+      [row,requirement('keypad',2,1,'Library')]);
+    expect(r.parts).not.toContain('QC-PROWIFI');
   });
 
   it('accepts a secondary location on a replacement touchscreen alarm order', () => {

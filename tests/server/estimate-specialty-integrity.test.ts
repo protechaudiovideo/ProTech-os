@@ -132,3 +132,23 @@ it('accepts a matching model with a different distributor stock number', async (
   expect(plan.lines).toMatchObject([{ sku: 'ST-002', model: requested.sku, room: 'Den', quantity: 1 }]);
   expect(plan.pendingProducts).toBeUndefined();
 });
+
+it('keeps a separately cited room decision with the same ordered product on the focused pass', async () => {
+  const reference = 'Supply one Studio AM-700 amplifier.';
+  const aside = 'The walls are blue. '.repeat(9);
+  const correction = {...sale(),citations:['[1]','[11]']};
+  const review = (last:string) => run(reference+' '+aside+last, [lookup('Den','[1]',1,'Studio amplifier')], requested, correction);
+  expect((await review(den)).plan.lines).toMatchObject([{room:'Den',sku:'AM-700',quantity:1}]);
+  for(const unrelated of ['I like the Den.', 'Supply the Studio AM-700 amplifier in the Garden.',
+    'Install a Studio AM-700X amplifier in the Den.', 'The Den already has a Studio AM-700.',
+    'We only discussed an AM-700 in the Den.', 'Order one Studio AM-900 amplifier in the Den.']) {
+    expect((await review(unrelated)).plan.lines,unrelated).toEqual([]);
+  }
+});
+
+it('does not mistake Garden for Den or transfer the lookup to an unspoken room', async () => {
+  const result=await run('Order one Studio AM-700 amplifier in the Garden.', [lookup('Den','[1]',1,'Studio amplifier')],
+    requested,sale());
+  expect(result.plan.lines).toEqual([]);
+  expect(result.plan.pendingProducts?.[0]?.room).toBeUndefined();
+});
