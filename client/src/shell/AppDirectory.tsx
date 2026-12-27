@@ -184,7 +184,7 @@ export function AppDirectory({ variant, className, onPick, rail = false }: {
               const count = item.count === 'inbox' ? open : 0;
               const hint = drawerHints[item.key] ?? item.description ?? allModules.find(m => m.key === item.key)?.description;
               const link = (
-                <Link href={item.href} className="os-app-link" data-testid={item.testId}
+                <Link href={item.href} data-action-surface="directory-row" className="os-app-link" data-testid={item.testId}
                   aria-current={selected ? 'page' : undefined} onClick={onPick}>
                   <span aria-hidden className="os-app-icon"><NavIcon icon={item.icon} /></span>
                   <span className={rail ? 'sr-only' : 'min-w-0 flex-1'}>

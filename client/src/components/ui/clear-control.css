@@ -57,7 +57,6 @@
   border-color: transparent;
   box-shadow: none;
   text-shadow: none;
-  transition: background-color 130ms ease, color 130ms ease, filter 130ms ease, scale 140ms ease;
 }
 :root :is([data-clear-control=outline],[data-clear-control=select]) {
   background: var(--control-face);
@@ -205,7 +204,6 @@
   line-height: var(--control-leading);
   letter-spacing: -.01em;
   caret-color: hsl(var(--brand-ink));
-  transition: background-color 140ms ease, border-color 140ms ease;
 }
 :root textarea.kit-field:not([data-design-search] *, [data-kit-off] *, [data-sign-field]) {
   border-radius: var(--field-multiline-radius);
@@ -265,12 +263,76 @@
 }
 :root[data-solid-surfaces] :is([data-clear-control], [data-design-search]) { box-shadow:none; }
 
-@media (prefers-reduced-motion:no-preference) {
-  :root :is(select,[data-clear-control]):not([aria-expanded=true]):active:not(:disabled){scale:.985}
+/* Keep the hit box stationary. Tint the fill beneath the white label on a
+   primary action. Secondary controls already supply a press overlay. */
+:root .btn-primary:active:not(:disabled, [aria-disabled=true], .bg-destructive, .text-destructive) {
+  filter: none;
+  background-color: color-mix(in srgb, var(--action-blue) 77%, black);
+}
+:root .btn-primary.active-elevate-2:active::after { background-color: transparent; }
+
+/* Only label and row surfaces opt in. Drag handles, document controls and
+   media tools retain their own gesture and selection feedback. */
+:root :is([data-action-surface=row], [data-action-surface=directory-row],
+          [data-action-surface=detail-row], [data-action-surface=picker-row],
+          [data-action-surface=dialog-row], [data-action-surface=choice-row],
+          [data-action-surface=tool], [data-action-surface=caption],
+          [data-action-surface=record], [data-action-surface=result],
+          [data-action-surface=sort]):not(:disabled, [aria-disabled=true], [draggable=true]) {
+  transition: background-color var(--pt-press-exit) var(--pt-ease-out);
+  &:active {
+    background-color: var(--elevate-2);
+    transition-duration: var(--pt-press-enter);
+  }
+}
+
+:root :is([data-clear-control], .btn-primary, .active-elevate-2) {
+  transition-property: background-color, color, filter;
+  transition-timing-function: var(--pt-ease-out);
+  transition-duration: var(--pt-press-exit);
+  &:active:not(:disabled, [aria-disabled=true], [draggable=true]) {
+    transition-duration: var(--pt-press-enter);
+  }
+}
+:root .active-elevate-2::after {
+  transition: background-color var(--pt-press-exit) var(--pt-ease-out);
+}
+:root .active-elevate-2:active::after { transition-duration: var(--pt-press-enter); }
+
+/* The outline and caret are immediate. Only blend the fill. An embedded
+   input leaves its parent in charge, including the search renderer. */
+:root :is(input.kit-field, textarea.kit-field, select.kit-field, .kit-filter, [data-design-search]):not([data-design-search] *, .kit-filter *, [data-kit-off] *, [data-sign-field]) {
+  transition-property: background-color, border-color;
+  transition-duration: var(--pt-focus-exit);
+  transition-timing-function: var(--pt-ease-out);
+  &:focus-within {
+    transition-duration: var(--pt-focus-enter);
+    @media (forced-colors: none) and (not (prefers-contrast: more)) {
+      background-color: color-mix(in srgb, var(--control-face) 95%, hsl(var(--foreground)));
+      &[data-design-search] {
+        background-color: color-mix(in srgb, hsl(var(--surface)) 95%, hsl(var(--foreground)));
+      }
+    }
+  }
+}
+/* WebGL owns the background when ready. Draw the same focus wash over
+   the lens without changing its blur, the interactive rect or its hit test. */
+:root [data-design-search][data-glass-ready]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  transition: background-color var(--pt-focus-exit) var(--pt-ease-out);
+}
+:root [data-design-search][data-glass-ready]:focus-within::after {
+  transition-duration: var(--pt-focus-enter);
+  background-color: hsl(var(--foreground) / .05);
 }
 
 @media (prefers-reduced-motion:reduce) {
-  :root :is([data-clear-control],.kit-field,.kit-filter) {transition:none}
+  :root :is([data-clear-control], .btn-primary, [data-action-surface], .active-elevate-2, .kit-field, .kit-filter, [data-design-search]),
+  :root .active-elevate-2::after, :root [data-design-search]::after { transition: none !important; }
 }
 @media (prefers-contrast:more) {
   :root, .light, .dark {--action-blue:var(--action-contrast)}

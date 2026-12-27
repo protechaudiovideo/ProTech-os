@@ -25,6 +25,41 @@
   }
 }
 
+/* The marker travels independently of label paint. Separate stages and
+   their reset share the same color change, without crossing a gap. */
+.pt-choices > :is(button, a, label),
+.pt-choices > [data-choice-summary] > :is(button, a):first-child {
+  transition: color var(--pt-choice-enter) ease, background-color var(--pt-choice-enter) ease;
+}
+.sliding-highlight { transition: transform var(--pt-selection-enter) var(--pt-ease-out); }
+[data-kit-choice][role="switch"] {
+  transition: background-color var(--pt-selection-enter) var(--pt-ease-out);
+}
+
+/* Keep both indicators mounted so a rapid toggle can reverse in place.
+   Preserve the native checkbox's ::after hit area and Radix semantics. */
+[data-kit-choice]:is([role="radio"], [role="checkbox"]) {
+  --choice-time: var(--pt-check-exit);
+  transition: background-color var(--choice-time) ease-out, border-color var(--choice-time) ease-out;
+  &:is(:checked, :indeterminate, [role="radio"][data-state="checked"]) {
+    --choice-time: var(--pt-check-enter);
+  }
+  &::before, & > span[data-state] {
+    transition: opacity var(--choice-time) ease-out;
+  }
+  &[role="checkbox"]:not(:checked, :indeterminate)::before, & > span[data-state="unchecked"] {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-choices > :is(button, a, label),
+  .pt-choices > [data-choice-summary] > :is(button, a):first-child,
+  .sliding-highlight, [data-kit-choice], [data-kit-choice]::before, [data-kit-choice] > span[data-state] {
+    transition-property: none;
+  }
+}
+
 /* Count visible controls before promoting All. A group that started with
    four controls keeps three separate peers when its reset moves up. */
 @variant max-md {

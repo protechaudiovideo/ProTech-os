@@ -66,7 +66,7 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(
           choiceClass,
           'peer grid size-4 appearance-none place-content-center rounded-[5px] border border-input p-0 text-[var(--action-label)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
           'checked:border-[var(--action-blue)] checked:bg-[var(--action-blue)] indeterminate:border-[var(--action-blue)] indeterminate:bg-[var(--action-blue)]',
-          'before:size-3 checked:before:bg-current checked:before:[clip-path:polygon(8%_52%,18%_42%,37%_61%,81%_17%,91%_27%,37%_81%)] indeterminate:before:bg-current indeterminate:before:[clip-path:inset(43%_13%)]',
+          'before:size-3 before:bg-current before:[clip-path:polygon(8%_52%,18%_42%,37%_61%,81%_17%,91%_27%,37%_81%)] indeterminate:before:[clip-path:inset(43%_13%)]',
           'forced-colors:appearance-auto forced-colors:before:hidden',
           density === 'compact' && 'size-3.5',
           density === 'prominent' && 'size-5',

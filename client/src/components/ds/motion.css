@@ -6,8 +6,8 @@
   transition-duration: var(--pt-enter, var(--pt-results-enter));
   transition-timing-function: var(--pt-ease-out);
 }
-.pt-motion-center { --pt-rest: scale(.935); }
-.pt-motion-menu { --pt-rest: scale(.96); transform-origin: var(--pt-origin, center); }
+.pt-motion-center { --pt-rest: scale(.975); }
+.pt-motion-menu { --pt-rest: scale(.98); transform-origin: var(--pt-origin, center); }
 [data-pt-side] { --pt-rest-opacity: 1; }
 [data-pt-side="right"] { --pt-rest: translateX(100%); }
 [data-pt-side="left"] { --pt-rest: translateX(-100%); }
@@ -36,24 +36,40 @@
      Keep rotation available for disclosure chevrons. */
   :where(button, a[href], [role="tab"]):not(:disabled, [aria-disabled="true"], [draggable="true"], [data-glass-button], [data-glass-control], [role="switch"]) > svg.lucide:not(.animate-spin),
   [data-bar-icon] > svg {
-    transition: scale 260ms var(--pt-ease-out), rotate var(--pt-results-enter) var(--pt-ease-out), transform var(--pt-results-enter) var(--pt-ease-out);
+    transition: scale var(--pt-press-exit) var(--pt-ease-out), rotate var(--pt-disclosure-enter) var(--pt-ease-out), transform var(--pt-disclosure-enter) var(--pt-ease-out);
   }
   :where(button, a[href], [role="tab"]):not(:disabled, [aria-disabled="true"], [draggable="true"], [data-glass-button], [data-glass-control], [role="switch"]):active > svg.lucide:not(.animate-spin),
   :active > [data-bar-icon] > svg {
-    scale: .89;
-    transition-duration: 70ms, var(--pt-results-enter), var(--pt-results-enter);
+    scale: .94;
+    transition-duration: var(--pt-press-enter), var(--pt-disclosure-enter), var(--pt-disclosure-enter);
     transition-timing-function: ease-out, var(--pt-ease-out), var(--pt-ease-out);
   }
   [data-slot="sidebar-gap"], [data-slot="sidebar-container"] {
-    transition-duration: var(--pt-results-enter);
+    transition-duration: var(--pt-panel-enter);
     transition-timing-function: var(--pt-ease-out);
   }
   [role="switch"]:not([data-glass-control]) > span[data-state] {
-    transition: translate var(--pt-centered-enter) var(--pt-ease-out);
+    transition: translate var(--pt-selection-enter) var(--pt-ease-out);
+  }
+  [data-slot="sidebar"][data-state="collapsed"] :is([data-slot="sidebar-gap"], [data-slot="sidebar-container"]) {
+    transition-duration: var(--pt-panel-exit);
+  }
+  [data-slot="disclosure-chevron"] {
+    transition: rotate var(--pt-disclosure-exit) var(--pt-ease-out);
+  }
+  :is([aria-expanded="true"], details[open] > summary) > span > [data-slot="disclosure-chevron"] {
+    transition-duration: var(--pt-disclosure-enter);
+  }
+  /* Native CRM search must still open and focus inside the iOS tap. */
+  dialog[data-crm-search][open], dialog[data-crm-search][open]::backdrop {
+    animation: pt-search-in var(--pt-centered-enter) var(--pt-ease-out);
   }
   .pt-results-enter { animation: pt-results-in var(--pt-results-enter) var(--pt-ease-out); }
+  /* A newly mounted route already owns its reveal. Don't replay a nested list. */
+  [data-route-revealing] .pt-results-enter { animation-duration: 0s; }
 }
-@keyframes pt-results-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pt-search-in { from { opacity: 0; } }
+@keyframes pt-results-in { from { opacity: .4; } to { opacity: 1; } }
 
 @media (prefers-reduced-motion: reduce) {
   .pt-motion-pair[data-state] { animation: none; transition: none; }

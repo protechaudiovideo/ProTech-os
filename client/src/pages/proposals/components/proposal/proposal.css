@@ -281,9 +281,14 @@
   }
 }
 @media (prefers-reduced-motion:no-preference) {
-  @keyframes pdoc-lift { from { opacity: 0; transform: translateY(18px); } }
-  .pdoc-group-head svg, .pdoc-plan, .pdoc-choice { transition: all .3s ease; }
-  .pdoc-group[open] .pdoc-items { animation: pdoc-lift .34s ease-out; }
+  .pdoc-group-head svg { transition: transform var(--pt-disclosure-exit) var(--pt-ease-out); }
+  .pdoc-group[open] .pdoc-group-head svg { transition-duration: var(--pt-disclosure-enter); }
+  .pdoc-plan, .pdoc-choice {
+    transition-property: color, background-color, border-color;
+    transition-duration: var(--pt-choice-enter);
+    transition-timing-function: var(--pt-ease-out);
+  }
+  .pdoc-group[open] .pdoc-items { animation: pt-results-in var(--pt-results-enter) var(--pt-ease-out); }
 }
 @container proposal (min-width: 760px) {
   .proposal-paper .pdoc-plan-features { columns: 2; column-gap: 4cqi; }

@@ -4,6 +4,24 @@ import ts from 'typescript';
 
 const row = new Set(['flex','items-center','min-w-0','flex-wrap']);
 const stack = new Set(['flex','flex-col','min-w-0']);
+// Shared roles own their clock. Check new page overrides in the same delta
+// comparison as geometry, without interfering with canvas or drag animation.
+const timed = new Set([
+  'Button', 'IconButton', 'SearchAddButton', 'Input', 'Textarea', 'ReplyField', 'SearchField', 'SelectTrigger',
+  'Switch', 'Checkbox', 'RadioGroupItem', 'Segmented', 'Tabs', 'TabsTrigger', 'DisclosureButton',
+  'DialogContent', 'AlertDialogContent', 'SheetContent', 'DrawerContent', 'DropdownMenuContent',
+  'PopoverContent', 'SelectContent', 'TooltipContent',
+]);
+function localClock(node, file) {
+  return node.attributes.properties.some(attr => {
+    if (!ts.isJsxAttribute(attr)) return false;
+    const key = attr.name.getText(file);
+    const value = attr.initializer?.getText(file) ?? '';
+    if (key === 'className') return /\bduration-(?:\d+|\[\.?\d)/.test(value);
+    return key === 'style' && /\b(?:transition|animation)(?:Duration)?\s*:\s*['"`][^'"`]*\d(?:ms|s)\b/.test(value);
+  });
+}
+
 export function layoutFindings(path, text) {
   if (!path.endsWith('.tsx') || !path.startsWith('client/src/pages/')) return [];
   const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
@@ -18,6 +36,7 @@ export function layoutFindings(path, text) {
         return value && ts.isStringLiteralLike(value) ? value.text : '';
       }
       const warn = reason => issues.push(['Layout: ' + reason, file.getLineAndCharacterOfPosition(node.getStart(file)).line + 1]);
+      if (timed.has(tag) && localClock(node, file)) warn('use the shared motion timing on ' + tag);
       const classes = literal('className').split(/\s+/).filter(Boolean);
       if (tag === 'div' && classes.includes('flex') && classes.some(t => /^gap-[1234]$/.test(t))) {
         const other = classes.filter(t => !/^gap-[1234]$/.test(t));

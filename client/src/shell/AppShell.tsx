@@ -23,7 +23,7 @@ import { post } from '@/lib/api';
 import type { ModuleWithLevel } from '@/lib/types';
 import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
 import { buildNav, currentModule, isOsPage } from './nav-model';
-import { iosMotion } from '@/components/ds/motion';
+import { useRouteReveal } from './useRouteReveal';
 import { AppsPanel } from './AppsPanel';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
@@ -54,32 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [phone, location]);
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
-  const appKey = app?.label;
-  const main = useRef<HTMLElement>(null);
-  const section = appKey ?? location.split('/')[1];
-  const previous = useRef(section);
-  useLayoutEffect(() => {
-    const changed = section !== previous.current;
-    previous.current = section;
-    const content = main.current;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (!changed || !content || reduced.matches || !content.animate) return;
-
-    // Never hide or remount the page. Wait for the lazy route, not a network
-    // request, and never transform the ancestor of fixed controls.
-    let animation: Animation | undefined;
-    const reveal = () => {
-      if (content.querySelector('[data-app-opening]')) return;
-      observer.disconnect();
-      if (!reduced.matches) animation = content.animate([{ opacity: .84 }, { opacity: 1 }], {
-        duration: iosMotion.results.enter, easing: iosMotion.easeOut,
-      });
-    };
-    const observer = new MutationObserver(reveal);
-    observer.observe(content, { childList: true, subtree: true });
-    reveal();
-    return () => { observer.disconnect(); animation?.cancel(); };
-  }, [section]);
+  const main = useRouteReveal(location);
   return (
     <PilotUser.Provider value={user}>
     <AppBackProvider>

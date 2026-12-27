@@ -75,7 +75,7 @@
   --fl-sidebar-w: 248px;
   --fl-topbar-h: 60px;
   --fl-ease: var(--pt-ease-out);
-  --fl-dur: var(--pt-menu-enter);
+  --fl-dur: var(--pt-hover-enter);
   color-scheme: light;
 }
 .dark .fl-root {
