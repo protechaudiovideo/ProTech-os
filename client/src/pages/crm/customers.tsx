@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { PageTools } from '@/shell/PageTools';
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
 // Overview, Jobs, Proposals, Documents, Messages, Calls, Service and Timeline tabs, with quick actions (customer-hub.tsx).
@@ -81,7 +82,7 @@ export function CustomersPage() {
       />
       <PageTools
         search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Name, email, phone, address or number" label="Search clients" testId="input-customer-search" />}
-        action={canEdit(level) && <Button aria-label="New client" size="sm" onClick={() => setAdding(true)} data-testid="button-new-customer"><Plus /> <span>New<span className="hidden md:inline"> client</span></span></Button>}
+        action={canEdit(level) && <SearchAddButton label="New client" onClick={() => setAdding(true)} data-testid="button-new-customer" />}
       />
       <div className="mb-4 space-y-2">
         <div className={directoryFilters}>

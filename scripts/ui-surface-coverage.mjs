@@ -163,7 +163,13 @@ for (const [file, hook] of [
   }
 }
 if (!controls.get(provider).forwardsVariant) throw new Error('Check SearchSurface variant forwarding');
-for (const file of ['shell/DrawerCrmSearch.tsx', 'shell/PageTools.tsx', 'shell/PilotHeader.tsx', 'shell/SidebarTools.tsx']) {
+const dock = 'components/ds/search-dock.tsx';
+for (const file of ['shell/PageTools.tsx', 'shell/PilotHeader.tsx']) {
+  if (!graph.has(file) || !imports.get(file)?.has(dock) || !sources.get(file)?.includes('<SearchDock ')) {
+    throw new Error('Route toolbar search through SearchDock in ' + file);
+  }
+}
+for (const file of ['shell/DrawerCrmSearch.tsx', dock, 'shell/SidebarTools.tsx']) {
   const searches = controls.get(file)?.searches;
   if (!graph.has(file) || !searches?.size || (file === 'shell/DrawerCrmSearch.tsx' && !searches.has('crm'))) {
     throw new Error('Review shared search surface in ' + file);

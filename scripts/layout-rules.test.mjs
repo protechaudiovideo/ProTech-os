@@ -21,3 +21,14 @@ test('shared layout, custom canvas placement and unrelated forms are allowed', (
     {/* <Input type="search" /> */}
   `), []);
 });
+
+test('dock creation has one shared plus while other actions retain their labels', () => {
+  for (const tag of ['PageTools', 'PilotHeader']) {
+    const dock = action => scan(`<${tag} search={<SearchField />} action={${action}} />`);
+    assert.equal(dock('<Button><Plus />New rack</Button>').length, 1);
+    assert.equal(dock('<Button asChild><Link><FilePlus2 />New</Link></Button>').length, 1);
+    assert.deepEqual(dock('<SearchAddButton label="New rack" />'), []);
+    assert.deepEqual(dock('<Button><ScanLine />Scan</Button>'), []);
+  }
+  assert.deepEqual(scan('<PageTools action={<Button><Plus />New rack</Button>} />'), []);
+});

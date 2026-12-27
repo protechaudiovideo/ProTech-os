@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { SearchField } from '@/components/ui/search-field';
 import { Table } from '@/components/ui/table';
@@ -15,7 +16,7 @@ import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOriginAccess } from "./lib/access";
-import { Plus, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 
 const API = "/api/origin";
@@ -29,9 +30,7 @@ function CatalogTools({ kind, search, onChange, add }: {
       <SearchField inToolbar className="flex-1" value={search} onChange={e => onChange(e.target.value)}
           label={label} placeholder={label} data-testid={`input-search-${kind}s`} />
     }
-    action={add && <Button size="sm" aria-label={"Add " + kind} data-testid="button-add" onClick={add}>
-      <Plus /> Add<span className="hidden sm:inline">{kind}</span>
-    </Button>}
+    action={add && <SearchAddButton label={"Add " + kind} data-testid="button-add" onClick={add} />}
   />;
 }
 

@@ -50,8 +50,8 @@
 @media (max-width: 767px) {
   .pilot-slot + [data-shell-main] { padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
   .pilot-row h1 { font-size: clamp(19px,6.2vw,24px); }
-    /* Keep the trigger focusable while a closing dialog restores focus. */
-  :root:has([data-covers-bar]) .pilot-dock { opacity: 0; }
+  /* Keep dialog focus restoration. The apps drawer owns its own continuous fade. */
+  :root:has([data-covers-bar]:not([data-apps-panel-scrim])) .pilot-dock { opacity: 0; }
   :root:has([data-covers-bar]) .pilot-dock * { pointer-events: none; }
   /* Keep a focused search 8px above the keyboard and restore the safe
      area immediately on blur, even before WebKit updates visualViewport. */

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -11,7 +12,7 @@ import { LoadError } from '@/components/load-error';
 import { useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, ChevronRight, CheckCircle2, CircleAlert, PackageCheck, Plus, ShoppingCart } from 'lucide-react';
+import { AlertTriangle, ChevronRight, CheckCircle2, CircleAlert, PackageCheck, ShoppingCart } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -80,7 +81,7 @@ export function ToOrderPage() {
       />
       <PageTools
         search={!detail && clients.length > 0 && <PageSearch aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
-        action={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> <span>Add item</span></Button>}
+        action={meta?.canEdit && <SearchAddButton label="Add item" onClick={() => setAdding(true)} data-testid="button-add-request" />}
       />
       {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length && !hasExpenses ? (
         <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-nothing-to-order">Nothing to order for active, accepted projects.</p></Section>

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { ReplyField } from '@/components/ui/reply-field';
@@ -515,7 +516,7 @@ export function DesignPage() {
               </DropdownMenuContent>
             </DropdownMenu>
             <SearchField label="Sample search" placeholder="Search" />
-            <Button onClick={say('Add package')} aria-label="Add package" data-testid="design-fab"><Plus /></Button>
+            <SearchAddButton label="Add package" onClick={say('Add package')} data-testid="design-fab" />
           </div>
         </Section>
 

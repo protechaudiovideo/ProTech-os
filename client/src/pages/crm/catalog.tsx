@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -6,7 +7,7 @@ import { PageTools } from '@/shell/PageTools';
 // The CRM's Projects (jobs) list and the product catalog.
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
-import { Link, useLocation } from 'wouter';
+import { useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -153,7 +154,7 @@ export function ProductsPage() {
       />
       <PageTools
         search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" />}
-        action={showCost && <Button aria-label="New product" size="sm" onClick={() => setDetails('new')} data-testid="button-new-product"><Plus /> <span>New<span className="hidden md:inline"> product</span></span></Button>}
+        action={showCost && <SearchAddButton label="New product" onClick={() => setDetails('new')} data-testid="button-new-product" />}
       />
       <Card density="compact">
         <CardContent className="p-0">

@@ -1,9 +1,10 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { listSurface, rowTitle } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useListDocuments, getListDocumentsQueryKey, DocumentStatus } from "@/pages/sign/lib/api";
-import { FilePlus2, FileText, Search } from "lucide-react";
+import { FileText, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -43,7 +44,7 @@ export default function Documents() {
             <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search documents" placeholder="Search documents" leadingIconInset data-testid="input-search" />
           </div>
         }
-        action={<Button size="sm" asChild><Link href="/sign/documents/new" aria-label="New document" data-testid="link-new-document"><FilePlus2 /><span>New<span className="hidden md:inline"> document</span></span></Link></Button>}
+        action={<SearchAddButton label="New document" href="/sign/documents/new" data-testid="link-new-document" />}
       />
       <div className="mb-4 grid grid-cols-2 gap-2 @[38rem]:flex">
         <Select value={status} onValueChange={setStatus}>

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ds/empty-state';
 import { LayoutRow } from '@/components/ui/layout-stack';
@@ -40,7 +41,7 @@ export function SitesPage() {
       <PageHeader title="Sites and equipment" description="Each client site’s installed equipment, from the job’s installed lines at closeout." className="mb-4" />
       <PageTools
         search={<PageSearch aria-label="Search client or address" placeholder="Search sites" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-site-search" />}
-        action={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> <span>New site</span></Button>}
+        action={data?.permissions.runs && <SearchAddButton label="New site" onClick={() => setAdding(true)} data-testid="button-new-site" />}
       />
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
         <Section>

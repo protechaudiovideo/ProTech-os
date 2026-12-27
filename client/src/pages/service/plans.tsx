@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -13,7 +14,6 @@ import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -51,7 +51,7 @@ export function PlansPage() {
       <PageHeader title="Service plans" description="Review coverage, renewal dates and pending approvals." className="mb-4" />
       <PageTools
         search={<PageSearch aria-label="Search plans" placeholder="Search plans" value={query} onChange={e => setQuery(e.target.value)} />}
-        action={perm?.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-plan"><Plus /> <span>Enroll<span className="max-[375px]:sr-only"> a client</span></span></Button>}
+        action={perm?.runs && <SearchAddButton label="Enroll a client" onClick={() => setAdding(true)} data-testid="button-new-plan" />}
         filters={<ChoiceField density="compact" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which plans"><option value="active">Active</option><option value="cancelled">Ended</option><option value="all">All</option></ChoiceField>}
       />
       {data && (

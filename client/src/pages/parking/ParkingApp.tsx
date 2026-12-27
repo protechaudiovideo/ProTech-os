@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
@@ -71,7 +72,7 @@ function ListPage() {
           <SearchField inToolbar value={q} onChange={e => setQ(e.target.value)} placeholder="Search tickets"
             label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
         )}
-        action={a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" aria-label="New parking ticket" data-testid="button-new-ticket"><Camera /> <span>New</span></Link></Button>}
+        action={a.capture && <SearchAddButton label="New parking ticket" href="/parking-tickets/new" data-testid="button-new-ticket" />}
       />
       <div className="mb-3 flex flex-wrap items-start gap-2">
         <ChoiceField aria-label="Ticket status" className="flex-1 lg:hidden" value={status} onChange={e => setStatus(e.target.value)}>
@@ -101,7 +102,7 @@ function ListPage() {
           onClearFilter={() => { setQ(''); setDebounced(''); }} />
       ) : (
         <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">
-          {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “New”.' : ''}
+          {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? (a.manage ? ' Tap + to add a ticket.' : ' Tap New parking ticket to add one.') : ''}
         </p>
       ))}
       <div className={cn(groupedRows, !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">

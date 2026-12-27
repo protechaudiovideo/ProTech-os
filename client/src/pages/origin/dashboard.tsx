@@ -1,11 +1,12 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { SavedDesignActions } from "./components/saved-design-actions";
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from "@/shell/PageTools";
 import { useState, useEffect, useCallback } from "react";
-import { useLocation, Link } from "wouter";
+import { useLocation } from "wouter";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
-import { Plus, Loader2, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { Loader2, FolderOpen, Calendar, Briefcase } from "lucide-react";
 import { SearchField } from "@/components/ui/search-field";
 import { EmptyState } from "@/components/ds/empty-state";
 import { Button } from "@/components/ui/button";
@@ -121,11 +122,7 @@ export default function Dashboard() {
           <SearchField inToolbar label="Search designs" value={search} className="flex-1"
             onChange={e => setSearch(e.target.value)} />
         )}
-        action={<Button asChild size="sm">
-          <Link href={originPath("project-builder")} title="New design" data-testid="link-new-project">
-            <Plus /> New design
-          </Link>
-        </Button>}
+        action={<SearchAddButton label="New design" href={originPath("project-builder")} data-testid="link-new-project" />}
       />
       <h2 className="text-[15px] font-semibold text-ink" data-testid="text-origin-section">Saved designs</h2>
 

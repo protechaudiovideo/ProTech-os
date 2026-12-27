@@ -12,6 +12,7 @@ test.beforeEach(async ({ page, baseURL }) => {
     deliveryLocation: 'Warehouse', currentLocation: 'Sample', photos: [], labels: [], isArchived: false,
   }));
   const data: Record<string, unknown> = {
+    '/api/rackbuilder/home': { jobs: [], unlinked: [] },
     '/api/auth/state': { user }, '/api/modules': modules, '/api/inbox/count': { open: 0 },
     '/api/notifications': { items: [], unread: 0 }, '/api/notifications/preferences': { categories: [] },
     '/api/inventory/auth/me': { user }, '/api/inventory/locations': [{ id: 'wh', slug: 'warehouse', name: 'Warehouse', type: 'warehouse' }],
@@ -96,7 +97,29 @@ for (const reduced of [false, true]) {
       await expect(toggle).toBeFocused();
     });
 
-    for (const route of ['/more', '/inventory', '/protrack']) {
+    test('the dock fades with a tapped drawer in both directions', async ({ page }) => {
+      await page.goto('/rack-builder');
+      const dock = page.locator('.pilot-dock');
+      await expect(dock.getByRole('button', { name: 'New rack' })).toBeVisible();
+      // Listen before the click, including on faster devices. Reduced motion
+      // still hides covered controls, with no animated settle in either direction.
+      await dock.evaluate(el => {
+        el.addEventListener('transitionrun', event => {
+          if (event.target === el && (event as TransitionEvent).propertyName === 'opacity') {
+            el.setAttribute('data-opacity-runs', String(Number(el.getAttribute('data-opacity-runs')) + 1));
+          }
+        });
+      });
+      await page.getByTestId('button-sidebar-toggle').click();
+      await expect(dock).toHaveCSS('opacity', '0');
+      await expect(page.getByTestId('apps-panel')).toBeInViewport({ ratio: .99 });
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('apps-panel')).toHaveCount(0);
+      await expect(dock).toHaveCSS('opacity', '1');
+      expect(Number(await dock.getAttribute('data-opacity-runs'))).toBe(reduced ? 0 : 2);
+    });
+
+    for (const route of ['/more', '/inventory', '/protrack', '/rack-builder']) {
       test(route + ' restores the header after a reversed and cancelled sidebar swipe', async ({ page }) => {
         await page.goto(route);
         const toggle = page.getByTestId('button-sidebar-toggle');
@@ -116,8 +139,16 @@ for (const reduced of [false, true]) {
           await touch('touchmove', 5 + distance);
           await expect.poll(() => drawer.evaluate(el => Math.round(el.getBoundingClientRect().right))).toBe(distance);
           await expect(page.locator('[data-apps-panel-root]')).toHaveAttribute('inert', '');
-          return page.locator('[data-apps-panel-scrim]').evaluate(el => Number(getComputedStyle(el).opacity));
+          const dim = await page.locator('[data-apps-panel-scrim]').evaluate(el => Number(getComputedStyle(el).opacity));
+          if (hasDock) {
+            expect(await dock.evaluate(el => Number(getComputedStyle(el).opacity))).toBeCloseTo(1 - dim, 2);
+            await expect(dock.locator('.pilot-action button')).toHaveCSS('pointer-events', 'none');
+          }
+          return dim;
         };
+        const dock = page.locator('.pilot-dock');
+        const hasDock = route === '/protrack' || route === '/rack-builder';
+        if (hasDock) await expect(dock.locator('.pilot-action button')).toBeVisible();
         await expect.poll(interactive).toBe(true);
         await touch('touchstart', 5);
         const first = await pull(80);
@@ -131,6 +162,10 @@ for (const reduced of [false, true]) {
         }
         await touch('touchcancel', 0);
         await expect(drawer).toHaveCount(0);
+        if (hasDock) {
+          await expect(dock).toHaveCSS('opacity', '1');
+          await expect(dock.locator('.pilot-action button')).toHaveCSS('pointer-events', 'auto');
+        }
         if (reduced) expect(await interactive()).toBe(true);
         await expect.poll(interactive).toBe(true);
       });
