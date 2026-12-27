@@ -279,6 +279,21 @@ export function purchaseClause(name: string, sentence: string): string {
   return sentence;
 }
 
+// Resolve a reference to "the one in ...", including "the upstairs one".
+// Match the entire place. A shared last word does not make two rooms equal.
+// Only cross other orders in an uninterrupted list of this very same product.
+function sameRoomReference(p: Product, target: string, room: string, transcript: string[], last: number, end: number) {
+  const place = /^(?:(?:the|that|this) ones?|those|these|it|them) (?:in|at|for|by|on) (?:the )?(.+?)[.! ]*$/.exec(target)?.[1] ??
+    /^(?:the|that|those|this|these) (.+?) ones?[.! ]*$/.exec(target)?.[1];
+  if (!place || fold(place) !== fold(room.replace(/^the /i, '')) || !verifiedLocation(room, transcript[last])) return false;
+  for (let k = last + 1; k < end; k++) {
+    const turn = statement(transcript[k]);
+    if (!boundary(turn, p.name) || !/\b(?:include|quote|add|provide|order|buy|supply)\b/.test(turn) ||
+        /\?|\b(?:and|or|also|but|instead|with|if|unless)\b/.test(turn)) return false;
+  }
+  return true;
+}
+
 // Later explicit cancellations may follow intervening discussion.
 // Pronouns only refer to adjacent turns. A distant cancellation needs the
 // same device and an explicit location or a uniquely identified model.
@@ -298,6 +313,7 @@ function cancellation(p: Product, sources: string[], room: string, transcript: s
     const target = off ? off[1] + off[2] :
       /^(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/.exec(sentence)?.[1];
     if (!target) continue;
+    if (sameRoomReference(p, target, room, transcript, last, j)) return j;
     if (adjacent && /^(?:it|that|those|them|that one)(?: (?:on|in|from) (?:this|the|our|my) (?:order|estimate|proposal|quote|list))?(?: after all)?[.! ]*$/.test(target)) return j;
     if (display(p) && (accessory.test(target) ||
         [...spokenMeasures(target).matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].some(m => m[1] !== inches(p)))) continue;
@@ -593,6 +609,16 @@ function ownershipEvidence(p: Product, source: string, room: string) {
       (family?.exec(object)?.[0] === object && boundary(p.name, object))) return order;
 }
 
+// A verbatim product title may describe a component that ships separately.
+// Ignore only that title's parenthetical label in the negation check. Keep
+// all ownership and purchase restrictions, including any words outside it.
+function orderWording(p: Product, s: string) {
+  if (!/\(no [a-z -]+\)$/i.test(p.name) || !boundary(s, p.name) ||
+      !/\b(?:supply|quote|order|add|buy|include|provide|purchase)\b/i.test(s)) return s;
+  const start = s.toLowerCase().indexOf(p.name.toLowerCase());
+  return s.slice(0, start) + p.name.replace(/\(no [a-z -]+\)$/i, '') + s.slice(start + p.name.length);
+}
+
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
@@ -639,7 +665,7 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
       (s) =>
         ownsDevice(p, s) ||
         /\b(?:no |not buying|existing |keep (?:it(?! (?:tight|flush|level|low|close|straight))|our|the)|(?:may|might) (?:buy|get|add|do)|if we |later|next year|in the future|optional|already owned|instead of|do not (?:include|buy)|don't (?:include|buy))/i.test(
-          (s === approvedPlacement ? statement(s).replace(placement, '') : s).replace(
+          (s === approvedPlacement ? statement(s).replace(placement, '') : orderWording(p, s)).replace(
             /\b(?:black|white|silver) (?:mount|bracket|finish) if we can[.!]?$/i,
             '',
           ),

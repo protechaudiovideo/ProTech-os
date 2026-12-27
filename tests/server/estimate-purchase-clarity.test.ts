@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { addClientInstallations, changedDisplay, contradictsPurchase, withdrawnPurchase } from '../../server/proposals/consultations/installation-ownership';
 
@@ -83,3 +83,47 @@ it('keeps ownership, work and the destination together on an accepted installati
     expect(owned([other, 'Yes.'], player), other).toEqual([]);
   expect(owned([owner,'How many cables?', 'Yes.'], player)).toEqual([]);
 });
+
+describe('room-specific order changes', () => {
+  const lamp = { ...screen, name: 'Lumen Stage Light', model: 'SL-200', sku: 'A-SL-200' };
+  const first = 'Include one Lumen Stage Light for the North Hall.';
+  const second = 'Please order a Lumen Stage Light for the Hall.';
+  it.each([
+    ['Actually, remove the one for the Hall.', false, true],
+    ['Leave the one in the North Hall off the list.', true, false],
+    ['Drop the Hall one.', false, true],
+    ['Skip those in the North Hall.', true, false],
+    ['Skip that one by the fireplace.', false, false],
+    ['Should we cancel the one in the Hall?', false, false],
+    ['Take the one in the Hall off the estimate if it costs too much.', false, false],
+    ['Take the one in the Hall off the wall.', false, false],
+    ['Leave the one in the Hall off the quote next year.', false, false],
+    ['Remove the one in the Hall closet.', false, false],
+  ] as const)('uses the destination when a later instruction refers back to just one order (%s)', (later, a, b) => {
+    const transcript = [first, second, later];
+    expect(withdrawnPurchase(lamp, [first], 'North Hall', transcript)).toBe(a);
+    expect(withdrawnPurchase(lamp, [second], 'Hall', transcript)).toBe(b);
+  });
+  it('does not attach a pronoun to earlier equipment after changing the subject', () => {
+    const next = 'Order a table and chair for the North Hall.';
+    const transcript = [first, next, 'Cancel the one in the North Hall.'];
+    expect(withdrawnPurchase(lamp, [first], 'North Hall', transcript)).toBe(false);
+  });
+  it('keeps the location and explicit model for accessory orders', () => {
+    const mount = { ...lamp, name: 'Fresco Display Bracket', model:'V3', sku:'BX-82' };
+    const order = 'Please provide a Fresco Display Bracket in Music Room 2.';
+    expect(withdrawnPurchase(mount, [order], 'Music Room 2', [order, 'Cancel the one in Music Room 2.'])).toBe(true);
+    expect(withdrawnPurchase(mount, [order], 'Music Room 2', [order, 'Cancel the one in Music Room 1.'])).toBe(false);
+  });
+});
+
+it.each(['Storage Chassis (No Disks)', 'Dynamo Light (No Transformer)', 'Garden Power Supply (No Battery)'])(
+  'keeps a verbatim component exclusion inside a sold model name (%s)', name => {
+    const product = { ...screen, name, sku:'BX-345', model:'BX-345' };
+    const text = 'Supply one ' + name + ' in the Booth.';
+    expect(contradictsPurchase(product, [text], 'Booth')).toBe(false);
+    expect(contradictsPurchase(product, ['No ' + name + ' in the Booth.'], 'Booth')).toBe(true);
+    expect(contradictsPurchase(product, ['Supply one ' + name + ' in the Booth, no new purchases.'], 'Booth')).toBe(true);
+    expect(contradictsPurchase(product, [text.replace('Supply one','Keep my existing')], 'Booth')).toBe(true);
+  },
+);

@@ -83,6 +83,13 @@ export function namedPanel(row: Requirement, citations: string[], sentences: str
       version(row.model) !== sku)) return null;
 
   const order = /\b(?:install|provide|supply|include|add|buy|order|quote|we(?:'ll| will| are going to|'re going to) (?:do|use|get)|let's (?:do|use))\b/i;
+  // A direct request can name the panel without using an install verb.
+  // Require the product as the object, so "need information about" does
+  // not place an order. Ownership, alternatives and withdrawals still win.
+  const selects = (s: string) => {
+    const before = plain(s).split(proSeries, 1)[0];
+    return /\b(?:(?:i|we) (?:want|need)|put(?: in)?|set up|place) (?:(?:an?|the|1) )?(?:new )?(?:(?:first alert|honeywell|resideo) )?(?:qc-)?$/.test(before);
+  };
   const clear = (s: string) => {
     const text = plain(s);
     return !veto.test(text) && !retained.test(text) && !withdrawn.test(text) &&
@@ -90,7 +97,7 @@ export function namedPanel(row: Requirement, citations: string[], sentences: str
   };
   if (!named.every(s => version(s) === sku && clear(s) && !proSeries.test(s.replace(proSeries,'')))) return null;
   // A model and the instruction to install it may be separate statements.
-  const quote = named.find(s => order.test(s)) ?? named.find(s =>
+  const quote = named.find(s => order.test(s) || selects(s)) ?? named.find(s =>
     /\bwe do\b/i.test(s) && citations.some(c => order.test(c) && clear(c) &&
       /\b(?:an?|one|the) (?:alarm )?panel\b/i.test(c) &&
       sentences.indexOf(c) > sentences.indexOf(s) && sentences.indexOf(c) - sentences.indexOf(s) <= 6));

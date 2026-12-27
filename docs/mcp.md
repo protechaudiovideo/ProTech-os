@@ -357,6 +357,18 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v51, rehearse the same product in two locations. Cancel the order for
+one room by referring to its location. Inspect the priced items and their
+labor. A pronoun should stay with the current order or an uninterrupted
+list of that same product. Check a changed subject, a similar room name
+and an actual refusal before relying on the result. A purchased product
+can exclude an accessory in its own title. Keep that distinction separate
+from the client's instructions. Verify direct orders of a specific alarm
+panel. For packaged speakers, verify the installation location separately
+from its channel, mounting position and amplifier location.
+Use the existing private rehearsal and
+result tools with the same access and no customer writes.
+
 For v50, use the same private result and rehearsal tools. Compare the
 PROA7 base and Plus, including the Wi-Fi path for wireless touch keypads.
 A generic order still uses the standard panel. Check distinct locations
