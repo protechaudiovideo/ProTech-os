@@ -397,9 +397,10 @@ body { letter-spacing: -0.006em; -webkit-font-smoothing: antialiased; }
 @layer base {
   :where(button, a[href], [role="tab"], [role="menuitem"]) {
     transition-property: background-color, color, border-color, box-shadow, opacity;
-    transition-duration: var(--pt-menu-enter);
+    transition-duration: var(--pt-press-exit);
     transition-timing-function: var(--pt-ease-out);
   }
+  :where(button, a[href], [role="tab"], [role="menuitem"]):active { transition-duration: var(--pt-press-enter); }
 }
 .topbar-shadow { box-shadow: 0 0.5px 0 var(--hairline), 0 1px 12px -6px hsl(240 10% 10% / .12); }
 .btn-primary { background: var(--action-blue); color: var(--action-label); }

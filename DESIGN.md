@@ -48,7 +48,7 @@ Use `text-control`, `text-pane-title`, `rounded-surface`, `rounded-menu`, `round
 
 ## Search actions and motion
 
-Read the [motion plan](ANIMATIONS.md) before changing interaction feedback or transitions. Check at least one intermediate frame, cancellation, recovery and reduced motion. Keep the visible controls compact.
+Read the [motion plan](ANIMATIONS.md) before changing interaction feedback or transitions. The approved Safari Half speed profile is built into the shared controls. Do not multiply it again, add a local duration or animate a second page wrapper. Check at least one intermediate frame, cancellation, recovery and reduced motion. Keep the visible controls compact.
 
 Use `SearchAddButton` from `@/components/ds/search-dock` for creating a record beside directory search. Pass an action-specific `label` for assistive technology and hover. Show only the centered plus on both phone and desktop. Keep unrelated camera, scan, save and upload actions distinct. The shared `SearchDock` in `PageTools` and `PilotHeader` restores the label when the search slot is absent. On phones the whole search row follows the sidebar continuously, including reversed swipes. Avoid independent hide rules for the drawer.
 

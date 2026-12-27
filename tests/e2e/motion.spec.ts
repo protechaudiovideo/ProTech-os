@@ -172,7 +172,7 @@ for (const reduced of [false, true]) {
     }
 
     for (const [route, trigger, enter, exit] of [
-      ['/inventory', 'button-filters', 420, 320],
+      ['/inventory', 'button-filters', 490, 390],
       ['/sign/contacts', 'button-add-contact', 360, 240],
     ] as const) {
       test(route + ' keeps the panel and backdrop in sync', async ({ page }) => {
@@ -240,7 +240,7 @@ for (const reduced of [false, true]) {
           const style = getComputedStyle(el);
           return style.animationName === 'none' ? 0 : Math.round(parseFloat(style.animationDuration) * 1000);
         });
-        expect(ms).toBe(reduced ? 0 : 220);
+        expect(ms).toBe(reduced ? 0 : 240);
         await expect(cards.last()).toHaveCSS('opacity', '1');
         const container = await results.elementHandle();
         await search.fill('Cable 22');
@@ -360,14 +360,14 @@ test.describe('Shared motion', () => {
 
   test('Apps and filters use the same clock without a comparison link', async ({ page }) => {
     await page.goto('/inventory');
-    await exercisePanel(page, 'button-sidebar-toggle', 420, 320);
-    await exercisePanel(page, 'button-filters', 420, 320);
+    await exercisePanel(page, 'button-sidebar-toggle', 490, 390);
+    await exercisePanel(page, 'button-filters', 490, 390);
     await expect(page.locator('#root')).not.toHaveAttribute('inert', '');
   });
 
   test('a previous comparison URL opens the ordinary app', async ({ page }) => {
     await page.goto('/inventory?motion=35');
-    await exercisePanel(page, 'button-filters', 420, 320);
+    await exercisePanel(page, 'button-filters', 490, 390);
     await expect(page.getByTestId('motion-check')).toHaveCount(0);
   });
 
@@ -378,7 +378,7 @@ test.describe('Shared motion', () => {
     await trigger.press('Enter');
     const menu = page.getByRole('menu');
     await expect(menu).toBeVisible();
-    await expect(menu).toHaveCSS('transition-duration', '0.18s');
+    await expect(menu).toHaveCSS('transition-duration', '0.29s');
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -391,7 +391,7 @@ test.describe('Shared motion', () => {
     await category.click();
     const options = page.getByRole('listbox');
     await expect(options).toBeVisible();
-    await expect(options).toHaveCSS('transition-duration', '0.18s');
+    await expect(options).toHaveCSS('transition-duration', '0.29s');
     await page.keyboard.press('Escape');
     await expect(options).toHaveCount(0);
     await expect(category).toBeFocused();
@@ -410,8 +410,8 @@ test.describe('Shared motion', () => {
     const resting = await layout();
     await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
     await page.mouse.down();
-    await expect(trigger.locator('svg')).toHaveCSS('scale', '0.89');
-    // The pressed surface scales visually. The layout and the four original edges must still take the tap.
+    await expect(trigger.locator('svg')).toHaveCSS('scale', '0.94');
+    // Only the pressed glyph scales visually. The layout and the four original edges must still take the tap.
     expect(await layout()).toEqual(resting);
     expect(await trigger.evaluate((el, { x, y, width, height }) => [
       [x + .5, y + height / 2], [x + width - .5, y + height / 2],
@@ -428,7 +428,7 @@ for (const reduced of [false, true]) {
     test('overlays open from the shared controls, restore input and release the page', async ({ page }) => {
       await page.goto('/design');
       for (const [sample, role, duration] of [
-        ['kit-menu', 'menu', 180], ['kit-select', 'listbox', 180], ['kit-popover', 'dialog', 180],
+        ['kit-menu', 'menu', 290], ['kit-select', 'listbox', 290], ['kit-popover', 'dialog', 290],
         ['kit-dialog', 'dialog', 360], ['kit-alert', 'alertdialog', 360],
       ] as const) {
         const trigger = page.getByTestId('design-' + sample);
@@ -456,7 +456,7 @@ for (const reduced of [false, true]) {
       await expect(overlay).toBeVisible();
       for (const surface of [drawer, overlay]) {
         const duration = await surface.evaluate(el => Math.round(parseFloat(getComputedStyle(el).animationDuration) * 1000));
-        expect(duration).toBe(reduced ? 0 : 420);
+        expect(duration).toBe(reduced ? 0 : 490);
       }
       await drawer.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(drawer).toHaveCount(0);

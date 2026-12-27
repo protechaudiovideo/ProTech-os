@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Camera, Mic, Settings2, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { motionStyle } from '@/components/ds/motion';
 import { Button } from '@/components/ui/button';
 
 export function CameraAccess({ disabled }: { disabled: boolean }) {
@@ -14,10 +15,10 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
         </Button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-[160] bg-black/60" />
-        <Dialog.Content data-covers-bar="" data-testid="camera-access-help"
-          className="fixed inset-x-3 bottom-3 z-[161] mx-auto max-w-sm overflow-y-auto rounded-3xl border border-white/10 bg-[#1c1c1e] p-5 text-white shadow-xl outline-none"
-          style={{ maxHeight: '85dvh', paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
+        <Dialog.Overlay style={motionStyle('panel')} className="pt-motion-pair fixed inset-0 z-[160] bg-black/60" />
+        <Dialog.Content data-pt-side="bottom" data-covers-bar="" data-testid="camera-access-help"
+          className="pt-motion-pair fixed inset-x-3 bottom-3 z-[161] mx-auto max-w-sm overflow-y-auto rounded-3xl border border-white/10 bg-[#1c1c1e] p-5 text-white shadow-xl outline-none"
+          style={{ ...motionStyle('panel'), maxHeight: '85dvh', paddingBottom: 'max(20px, env(safe-area-inset-bottom))' }}>
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-lg font-semibold">Camera &amp; microphone</Dialog.Title>
             <Dialog.Close asChild>

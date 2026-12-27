@@ -32,3 +32,17 @@ test('dock creation has one shared plus while other actions retain their labels'
   }
   assert.deepEqual(scan('<PageTools action={<Button><Plus />New rack</Button>} />'), []);
 });
+
+test('page controls inherit shared motion while gestures and token references remain available', () => {
+  const issues = scan(`
+    <Button className={cn('active:duration-200', extra)} />
+    <SelectContent className="duration-[.2s]" />
+    <Input style={{transition: 'background 125ms ease'}} />
+    <SheetContent style={{animationDuration: "0.4s"}} />
+    <PopoverContent className="duration-(--pt-menu-enter)" />
+    <Switch style={{ transitionDuration: 'var(--pt-selection-enter)' }} />
+    <canvas style={{transition: 'opacity 100ms'}} />
+  `);
+  assert.deepEqual(issues.map(([key]) => key), ['Button','SelectContent','Input','SheetContent']
+    .map(tag => 'Layout: use the shared motion timing on ' + tag));
+});

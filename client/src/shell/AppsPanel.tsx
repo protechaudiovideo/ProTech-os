@@ -140,8 +140,8 @@ export function AppsPanel({ open, onOpenChange }: { open: boolean; onOpenChange:
     const speed = Math.max(0, Math.min(3, releaseVelocity.current * (open ? 1 : -1)));
     releaseVelocity.current = 0;
     const duration = reducedMotion() || distance < 0.001 ? 0
-      : Math.round(100 + (full - 100) * distance / (1 + speed / 2));
-    let ease: string = open || distance < 1 ? iosMotion.easeOut : iosMotion.easeIn;
+      : Math.round(full * distance / (1 + speed / 2));
+    let ease: string = iosMotion.drawerEase;
     if (duration && speed) {
       // A cubic's initial slope is y1/x1. Match the finger's speed, then
       // decelerate to rest without letting the panel overshoot its edge.

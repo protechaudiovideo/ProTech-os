@@ -57,7 +57,7 @@ function DisclosureLabel({ children, secondary, contentClassName }: Pick<Disclos
         <ChevronRight
           aria-hidden
           data-slot="disclosure-chevron"
-          className="size-4 shrink-0 text-ink-muted motion-safe:transition-transform motion-safe:duration-150 [details[open]>summary>span>&]:rotate-90 [button[aria-expanded=true]>span>&]:rotate-90"
+          className="size-4 shrink-0 text-ink-muted [details[open]>summary>span>&]:rotate-90 [button[aria-expanded=true]>span>&]:rotate-90"
         />
       </span>
       {secondary != null && <span className="block text-xs font-normal text-ink-muted">{secondary}</span>}

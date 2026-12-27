@@ -13,7 +13,6 @@ import { DragDropProvider } from "@/pages/inventory-app/lib/drag-drop";
 import { SelectionProvider } from "@/pages/inventory-app/lib/selection-context";
 import { AddActionProvider } from "@/pages/inventory-app/lib/add-action-context";
 import { AddItemProvider } from "@/pages/inventory-app/lib/add-item-context";
-import { NavigationDirectionProvider, useNavigationDirection } from "@/pages/inventory-app/lib/navigation-direction";
 import { ReservationsPage } from "./components/reservations";
 import { MainLayout } from "@/pages/inventory-app/components/layout/main-layout";
 import NotFound from "@/pages/inventory-app/pages/not-found";
@@ -31,17 +30,6 @@ const LowStockPage = lazySection(() => import("@/pages/inventory-app/pages/low-s
 const LowStockLocationPage = lazySection(() => import("@/pages/inventory-app/pages/low-stock-location"));
 /** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
 const SECTIONS = [HomePage, LocationPage, SearchPage, LogsPage, SettingsPage, LowStockPage, LowStockLocationPage];
-
-function AnimatedPageWrapper({ children }: { children: React.ReactNode }) {
-  const { direction } = useNavigationDirection();
-  // Fade only within Inventory. Translating this wrapper would move Back
-  // targets and make fixed children relative to the transitioning page.
-  return (
-    <div className={`flex-1 flex flex-col${direction === "none" ? "" : " pt-results-enter"}`}>
-      {children}
-    </div>
-  );
-}
 
 function ProtectedRoutes() {
   usePreloadSections(SECTIONS);
@@ -66,8 +54,8 @@ function ProtectedRoutes() {
 
   return (
     <MainLayout>
-      {/* A retained exit would render the live Switch at the new URL twice. */}
-      <AnimatedPageWrapper key={pageKey}>
+      {/* The shell handles route motion. Keep just one live Switch for this page. */}
+      <div key={pageKey} className="flex-1 flex flex-col">
         <Suspense fallback={<AppOpening />}>
           <Switch>
             <Route path="/">
@@ -104,7 +92,7 @@ function ProtectedRoutes() {
             </Route>
           </Switch>
         </Suspense>
-      </AnimatedPageWrapper>
+      </div>
     </MainLayout>
   );
 }
@@ -132,25 +120,23 @@ export default function InventoryApp() {
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
-          <AuthProvider>
-            <NavigationDirectionProvider>
-              <EditModalProvider>
-                <DragDropProvider>
-                  <SelectionProvider>
-                    <AddActionProvider>
-                      <AddItemProvider>
-                        <WouterRouter base={INVENTORY_BASE}>
-                          <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
-                            <Router />
-                          </div>
-                        </WouterRouter>
-                      </AddItemProvider>
-                    </AddActionProvider>
-                  </SelectionProvider>
-                </DragDropProvider>
-              </EditModalProvider>
-            </NavigationDirectionProvider>
-          </AuthProvider>
+        <AuthProvider>
+          <EditModalProvider>
+            <DragDropProvider>
+              <SelectionProvider>
+                <AddActionProvider>
+                  <AddItemProvider>
+                    <WouterRouter base={INVENTORY_BASE}>
+                      <div className="inventory-app -m-4 sm:-m-6" data-testid="page-inventory">
+                        <Router />
+                      </div>
+                    </WouterRouter>
+                  </AddItemProvider>
+                </AddActionProvider>
+              </SelectionProvider>
+            </DragDropProvider>
+          </EditModalProvider>
+        </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>
   );

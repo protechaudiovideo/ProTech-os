@@ -173,9 +173,10 @@
 }
 @media (prefers-reduced-motion:no-preference) {
   .os-directory .os-app-link, .os-drawer-close, .os-section-button, .os-app-icon {
-    transition: background-color 150ms ease, color 150ms ease, transform 150ms ease;
+    transition-property: background-color, color;
+    transition-duration: var(--pt-press-exit);
+    transition-timing-function: var(--pt-ease-out);
   }
-  .os-directory .os-app-link:active { transform: scale(.985); }
 }
 :is(.os-directory, .os-profile) :is(button,a):focus-visible, .os-drawer-close:focus-visible {
   outline: 2px solid var(--nav-active);

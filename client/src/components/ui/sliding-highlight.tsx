@@ -26,8 +26,9 @@ export function useSelectionTravel(node: HTMLElement | null, value: string | und
     const from = previous.current;
     const to = node?.querySelector<HTMLElement>('[data-glass-highlight]') ?? null;
     previous.current = to;
-    if (!node || !to || !from || from === to || !node.contains(from) ||
-        !to.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!node || !to || !from || from === to || !node.contains(from) || !to.animate) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (reduced.matches) return;
     const a = from.getBoundingClientRect();
     running.current?.cancel();
     const b = to.getBoundingClientRect();
@@ -40,13 +41,22 @@ export function useSelectionTravel(node: HTMLElement | null, value: string | und
     const motion = to.animate([
       { transform: `translate(${x}px, ${y}px) scale(${a.width / b.width}, ${a.height / b.height})` },
       { transform: 'none' },
-    ], { duration: iosMotion.centered.enter, easing: iosMotion.easeOut, fill: 'forwards' });
+    ], { duration: iosMotion.selection.enter, easing: iosMotion.easeOut, fill: 'forwards' });
     running.current = motion;
+    // An OS preference change can arrive in the middle of a slide. Removing
+    // the transform reveals the already-selected option immediately.
+    const stop = () => {
+      motion.cancel();
+      if (running.current === motion) running.current = null;
+    };
+    const cleanup = () => reduced.removeEventListener('change', stop);
+    reduced.addEventListener('change', stop, { once: true });
+    motion.oncancel = cleanup;
     motion.onfinish = () => {
+      cleanup();
       requestAnimationFrame(() => {
         if (running.current !== motion) return;
-        motion.cancel();
-        running.current = null;
+        stop();
       });
     };
   }, [node, value]);

@@ -44,7 +44,7 @@
   color: hsl(var(--foreground));
 }
 @media (prefers-reduced-motion: no-preference) {
-  [data-clear-menu] :is([role^="menuitem"], [role="option"]) { transition-duration: 90ms; }
+  [data-clear-menu] :is([role^="menuitem"], [role="option"]) { transition-duration: var(--pt-hover-enter); }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-clear-menu] :is([role^="menuitem"], [role="option"]) { transition: none; }
