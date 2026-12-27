@@ -3,33 +3,36 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
-  test:
+  server:
     runs-on: ubuntu-latest
-    timeout-minutes: 150 # Server tests and both browser profiles run in sequence and take about 100 minutes.
+    timeout-minutes: 150
     services:
       postgres:
         image: postgres:16
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: protech_os_test
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_test
-      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_e2e
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Create test databases
-        run: |
-          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_test'
-          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c 'create database protech_os_e2e'
+      - name: Verify release check selection
+        run: node --test scripts/release-checks.test.mjs
       - name: Typecheck
         run: npm run check
       # Vercel ships only the files its tracer finds; a package loaded indirectly is left out and the server
@@ -45,5 +48,53 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Server tests
         run: npm test
+
+  # Always collect both browser profiles, including when the server suite fails.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: protech_os_e2e
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_e2e
+      OUTBOUND_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Install browser
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
+          npx playwright install --with-deps chromium
       - name: Browser tests
         run: npx playwright test --trace off
+
+  # Keep the original required check name. A failed, cancelled or skipped job
+  # must never make the combined result look green.
+  test:
+    needs: [server, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require both suites to pass
+        env:
+          SERVER_RESULT: ${{ needs.server.result }}
+          BROWSER_RESULT: ${{ needs.browser.result }}
+        run: |
+          echo "Server $SERVER_RESULT, browser $BROWSER_RESULT"
+          test "$SERVER_RESULT" = success && test "$BROWSER_RESULT" = success

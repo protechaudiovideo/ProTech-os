@@ -9,10 +9,20 @@ jobs:
   verify:
     if: github.repository == 'protechaudiovideo/ProTech-os' && !github.event.forced && !github.event.created && !startsWith(github.event.head_commit.message, '[demo-only]')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       statuses: read
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: protech_os_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     outputs:
       production: ${{ steps.candidate.outputs.production }}
       tree: ${{ steps.candidate.outputs.tree }}
@@ -44,10 +54,15 @@ jobs:
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
           mkdir "$RUNNER_TEMP/candidate"
           git archive "$tree" | tar -x -C "$RUNNER_TEMP/candidate"
+          # Select tests from the actual production delta, never the preview branch's history.
+          git diff --no-renames --diff-filter=AMT --name-only -z "$main" "$tree" > "$RUNNER_TEMP/candidate-files"
+          printf 'Checking tree `%s` on main `%s` from demo `%s`.\n' "$tree" "$main" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 22
       - name: Check the production candidate
+        env:
+          PROTECH_CANDIDATE_FILES: ${{ runner.temp }}/candidate-files
         run: |
           cd "$RUNNER_TEMP/candidate"
           npm ci
@@ -55,6 +70,25 @@ jobs:
           npx vite build
           node scripts/build-server.mjs --vercel
           node scripts/vercel-trace-check.mjs
+      - name: Prepare isolated candidate checks
+        id: fixtures
+        working-directory: ${{ runner.temp }}/candidate
+        run: |
+          node --test scripts/release-checks.test.mjs
+          PGPASSWORD=postgres createdb -h 127.0.0.1 -U postgres protech_os_e2e
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod*
+          npx playwright install --with-deps chromium
+      - name: Candidate authorization, worker controls, owner decisions and changed server tests
+        working-directory: ${{ runner.temp }}/candidate
+        env:
+          TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_test
+        run: node scripts/release-checks.mjs server "$RUNNER_TEMP/candidate-files"
+      - name: Candidate phone workflows and changed phone specifications
+        if: ${{ !cancelled() && steps.fixtures.outcome == 'success' }}
+        working-directory: ${{ runner.temp }}/candidate
+        env:
+          E2E_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/protech_os_e2e
+        run: node scripts/release-checks.mjs phone "$RUNNER_TEMP/candidate-files"
       - name: Require Vercel success for this exact demo revision
         env:
           GH_TOKEN: ${{ github.token }}

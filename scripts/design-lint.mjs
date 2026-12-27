@@ -12,7 +12,11 @@ if (!archive && !existsSync('.git') && !process.argv[2]) {
   process.exit(0);
 }
 const ref = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}');
-const files = new Set(archive ? git('diff', '--name-only', '-z', '--diff-filter=AM', 'HEAD^', 'HEAD', '--', 'client/src').split('\0') : [
+// A single promotion can contain several commits and exclude held preview files.
+// Inspect the same main-to-candidate delta used to select the release tests.
+if (archive && !process.env.PROTECH_CANDIDATE_FILES) throw new Error('The production candidate file list was not supplied.');
+const files = new Set(archive ? readFileSync(process.env.PROTECH_CANDIDATE_FILES, 'utf8')
+  .split('\0').filter(path => path.startsWith('client/src/')) : [
   ...git('diff', '--no-renames', '--name-only', '-z', '--diff-filter=AM', ref, '--', 'client/src').split('\0'),
   ...git('ls-files', '-zo', '--exclude-standard', '--', 'client/src').split('\0'),
 ]);
@@ -42,7 +46,11 @@ function restoredReleaseFile(path, contents) {
 let checked = 0;
 const tracked = new Set(git('ls-tree', '-rz', '--name-only', ref, '--', 'client/src').split('\0'));
 for (const path of files) {
-  if (!/\.(?:[jt]sx?|css)$/.test(path) || !existsSync(path)) continue;
+  if (!/\.(?:[jt]sx?|css)$/.test(path)) continue;
+  if (!existsSync(path)) {
+    if (archive) throw new Error('Missing candidate file ' + path);
+    continue;
+  }
   checked++;
   const css = path.endsWith('.css');
   const findings = text => [...measurements(text, css), ...layoutFindings(path, text)];

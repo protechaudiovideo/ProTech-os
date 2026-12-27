@@ -34,6 +34,10 @@ describe('independent deployment controls', () => {
   const worker = vi.fn(async () => 'done');
   beforeEach(async () => {
     await resetDb();
+    // Other production pilots must not depend on a developer's provider settings.
+    vi.stubEnv('PARTNER_STORE_GMAIL_DAILY', undefined);
+    vi.stubEnv('SERVICE_RECONCILE_ENABLED', undefined);
+    vi.stubEnv('DTOOLS_API_KEY', undefined);
     deployment('preview');
     worker.mockClear();
     registerJob({ name: sample, schedule: '*/5 * * * *', leaseSeconds: 45, run: worker });
@@ -42,6 +46,29 @@ describe('independent deployment controls', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     resetEnvCache();
+  });
+
+  it('keeps meeting follow-through independent of the launch hold, subject to credentials and an explicit pause', async () => {
+    const job = 'meeting-follow-through';
+    const admin = await loggedIn('test-admin@example.com');
+    const route = '/api/admin/health/jobs/' + job;
+    const preflight = async () => (await admin.get(route + '/preflight').expect(200)).body;
+    expect(await preflight()).toMatchObject({ enabled: false, active: false, wouldRun: false });
+    deployment('production');
+    expect((await getJobHealth(db)).filter(j => !j.blockedReason).map(j => j.name)).toEqual([job]);
+    expect(await preflight()).toMatchObject({ enabled: true, active: true, wouldRun: true, runCount: 0 });
+    const secret = process.env.CRON_SECRET;
+    vi.stubEnv('CRON_SECRET', undefined);
+    resetEnvCache();
+    expect(await preflight()).toMatchObject({ enabled: true, active: false, wouldRun: false });
+    expect(await runJob(db, job)).toMatchObject({ status: 'skipped', detail: 'Scheduler credentials are missing.' });
+    vi.stubEnv('CRON_SECRET', secret);
+    resetEnvCache();
+    await admin.post(route).send({ enabled: false }).expect(200);
+    deployment('production', true);
+    expect(await preflight()).toMatchObject({ enabled: false, active: false, wouldRun: false, runCount: 0 });
+    expect(await runJob(db, job)).toMatchObject({ status: 'skipped', detail: 'Schedule is paused.' });
+    expect(await db.select().from(jobs)).toHaveLength(0);
   });
 
   it('limits the service opt-in to the individually approved worker and preserves its credential and pause checks', async () => {
@@ -74,6 +101,7 @@ describe('independent deployment controls', () => {
     vi.stubEnv('PRODUCTION_JOBS_ENABLED', 'protrack-email-checks');
     const admin = await loggedIn('test-admin@example.com');
     const packageJob = '/api/admin/health/jobs/protrack-email-checks';
+    expect((await getJobHealth(db)).filter(j => j.active).map(j => j.name)).toEqual(['meeting-follow-through']);
     expect((await admin.get(packageJob + '/preflight')).body.wouldRun).toBe(false);
     await admin.post(packageJob).send({ enabled: true }).expect(200);
     expect((await admin.get(packageJob + '/preflight')).body.wouldRun).toBe(true);
