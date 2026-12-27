@@ -1,4 +1,5 @@
 // Shared pieces of the service pages: the section tabs, the customer picker and the permissions the server sends.
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { CustomerMatches } from '../crm/customer-matches';
 import { useState } from 'react';
 import { useLocation } from 'wouter';
@@ -34,10 +35,10 @@ export function CustomerPicker({ value, onChange, testId = 'input-customer-searc
   const [q, setQ] = useState('');
   const { data, isLoading, isError } = useQuery<{ items: Array<{ id: string; displayName: string; city: string | null }> }>({ queryKey: [`/api/crm/customers?q=${encodeURIComponent(q)}`], enabled: q.trim().length >= 2 });
   if (value) {
-    return <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-1 text-sm"><span className="min-w-0 font-medium [overflow-wrap:anywhere]" data-testid="text-picked-customer">{value.name}</span><Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button></div>;
+    return <LayoutRow wrap={false} className="justify-between rounded-xl border border-line bg-surface px-3 py-1 text-sm"><span className="min-w-0 font-medium [overflow-wrap:anywhere]" data-testid="text-picked-customer">{value.name}</span><Button size="sm" variant="ghost" onClick={() => onChange(null)}>Change</Button></LayoutRow>;
   }
   return (
-    <div className="space-y-1">
+    <LayoutStack space="tight">
       <Input id={testId} placeholder="Name, email or phone" value={q} onChange={(e) => setQ(e.target.value)} data-testid={testId} />
       {q.trim().length >= 2 && (
         <div role="status" className="text-sm text-muted-foreground empty:hidden">
@@ -50,7 +51,7 @@ export function CustomerPicker({ value, onChange, testId = 'input-customer-searc
           onPick={(c) => onChange({ id: c.id, name: c.displayName })}
         />
       )}
-    </div>
+    </LayoutStack>
   );
 }
 

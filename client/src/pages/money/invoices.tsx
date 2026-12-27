@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { listSurface, rowTitle } from '@/components/ui/collection-styles';
 import { DToolsArchive } from './dtools-archive';
 // The Invoices overview (plan 5.7; MNY-060..063), for admins and Account Balances users only (business finances,
@@ -8,7 +9,7 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, Bell, BriefcaseBusiness, ChevronDown, ChevronRight, Ellipsis, RefreshCw, Search } from 'lucide-react';
+import { Archive, Bell, BriefcaseBusiness, ChevronDown, ChevronRight, Ellipsis, RefreshCw } from 'lucide-react';
 import { PilotHeader } from '@/shell/PilotHeader';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { INVOICE_STATUS_LABELS } from '@shared/payments';
@@ -69,12 +70,9 @@ function Invoices() {
     <div className="min-w-0">
       <PilotHeader kind="invoices"
         search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" aria-label="Search invoices" value={search} maxLength={100}
+          <SearchField inToolbar className="flex-1" label="Search invoices" value={search} maxLength={100}
               onChange={e => { setSearch(e.target.value); scrollPageTop(); }}
-              placeholder="Search invoices" leadingIconInset className="min-w-0" data-testid="input-invoice-search" />
-          </div>
+              placeholder="Search invoices" data-testid="input-invoice-search" />
         }
         filters={
           <DropdownMenu>

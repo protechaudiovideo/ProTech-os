@@ -2,7 +2,9 @@
 // (business finances, D-39; the server enforces it). QuickBooks Online: the connection, the "Send to QuickBooks"
 // switch and options, the item and account mapping, the review list for customers with several possible matches,
 // the sync log (what, when, QuickBooks link, status, the error in plain words, Retry) and the backfill. Admins change
-// things; Account Balances users look. Works on a phone: cards stack, rows wrap, buttons are at least 40px tall.
+// things; Account Balances users look. Works on a phone: cards stack and matching customers use the shared result rows.
+import { ClientResult, ClientResults } from '@/components/ds/client-result';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { QuickBooksStatus } from './qbo-status';
 import { LoadError } from '@/components/load-error';
@@ -143,7 +145,7 @@ function Sending({ data }: { data: Status }) {
           <Switch checked={data.sendEnabled} disabled={!change} onCheckedChange={(v) => save({ sendEnabled: v }, v ? 'Sending to QuickBooks is on' : 'Sending to QuickBooks is off')} data-testid="switch-send" aria-label="Send to QuickBooks" />
         </label>
         <p className={`text-xs ${data.writing ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground'}`} data-testid="text-sending">{data.sendingLabel}</p>
-        <div className="space-y-3 border-t border-line pt-3">
+        <LayoutStack className="border-t border-line pt-3">
           <label className="flex min-h-9 items-center justify-between gap-3">
             <span>Each job is a sub-customer</span>
             <Switch checked={data.config.jobsAsSubCustomers} disabled={!change} onCheckedChange={(v) => save({ config: { jobsAsSubCustomers: v } }, 'Saved')} data-testid="switch-subcustomers" aria-label="Each job is a sub-customer" />
@@ -160,7 +162,7 @@ function Sending({ data }: { data: Status }) {
             <Switch checked={data.config.feesEnabled} disabled={!change} onCheckedChange={(v) => save({ config: { feesEnabled: v } }, 'Saved')} data-testid="switch-fees" aria-label="Record Stripe fees as an expense" />
           </label>
           <p className="text-xs text-muted-foreground">Amounts go exactly as ProTech OS invoiced them: lines are non-taxable in QuickBooks, so its total always matches what the client paid.</p>
-        </div>
+        </LayoutStack>
       </Pad>
     </Section>
   );
@@ -189,7 +191,7 @@ function MappingCard({ data }: { data: Status }) {
     <Section title="Items and accounts" testId="card-mapping">
       <Pad>
         {!data.connected ? (
-          <div className="space-y-2 text-muted-foreground" data-testid="text-mapping-defaults">
+          <LayoutStack space="related" className="text-muted-foreground" data-testid="text-mapping-defaults">
             <p>Connect QuickBooks to pick its items and accounts. Until then these defaults are used:</p>
             <ul className="list-disc space-y-0.5 pl-5 text-xs">
               {ITEM_KEYS.map((k) => <li key={k}>{ITEM_LABELS[k].label}: “{data.config.items[k]?.name ?? ITEM_LABELS[k].defaultName}” (found or created)</li>)}
@@ -197,7 +199,7 @@ function MappingCard({ data }: { data: Status }) {
               <li>Stripe fees: {data.config.feesAccount?.name ?? 'Merchant fees'} (expense)</li>
               <li>Refunds paid from: {data.config.refundAccount?.name ?? 'the deposit account'}</li>
             </ul>
-          </div>
+          </LayoutStack>
         ) : error ? <LoadError label="QuickBooks accounts" error={error} retry={() => void refetch()} /> : isLoading || !m?.defaults ? <p className="text-muted-foreground">Reading QuickBooks…</p> : (
           <>
             {ITEM_KEYS.map((k) => (
@@ -231,20 +233,22 @@ function ReviewList({ change }: { change: boolean }) {
     <Section title="Pick the QuickBooks customer" testId="card-review">
       <Pad>
         {data.records.map((r) => (
-          <div key={r.id} className="space-y-2 border-b border-line pb-3 last:border-0 last:pb-0" data-testid={`review-${r.id}`}>
+          <LayoutStack space="related" key={r.id} className="border-b border-line pb-3 last:border-0 last:pb-0" data-testid={`review-${r.id}`}>
             <div className="font-medium">{r.summary.replace(/^Customer · /, '')}</div>
             <p className="text-xs text-muted-foreground">{r.waitingFor}</p>
-            <div className="flex flex-wrap gap-2">
-              {(r.candidates ?? []).map((c) => (
-                <Button key={c.qboId} variant="outline" className="flex-col items-start whitespace-normal text-left" disabled={!change}
-                  onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} data-testid={`button-pick-${c.qboId}`}>
-                  <span className="font-medium">{c.name}</span>
-                  <span className="text-xs text-muted-foreground">{[c.email, c.phone, c.why].filter(Boolean).join(' · ')}</span>
-                </Button>
-              ))}
-              <Button size="sm" variant="ghost" disabled={!change} onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { createNew: true }), 'A new QuickBooks customer will be created')} data-testid={`button-create-new-${r.id}`}>Create a new one</Button>
-            </div>
-          </div>
+            {!!r.candidates?.length && (
+              <ClientResults aria-label="Matching QuickBooks customers">
+                {r.candidates.map((c) => (
+                  <li key={c.qboId}>
+                    <ClientResult displayName={c.name} detail={[c.email, c.phone, c.why].filter(Boolean).join(' · ')}
+                      disabled={!change} data-testid={`button-pick-${c.qboId}`}
+                      onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} />
+                  </li>
+                ))}
+              </ClientResults>
+            )}
+            <Button className="self-start" size="sm" variant="ghost" disabled={!change} onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { createNew: true }), 'A new QuickBooks customer will be created')} data-testid={`button-create-new-${r.id}`}>Create a new one</Button>
+          </LayoutStack>
         ))}
       </Pad>
     </Section>
@@ -274,8 +278,10 @@ function SyncLog({ change }: { change: boolean }) {
           <TabsContent value={filter} className="mt-2 space-y-3">
             {error && <LoadError label="the sync log" error={error} retry={() => void refetch()} />}
             {isLoading && <p className="text-muted-foreground">Loading…</p>}
-            {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">Nothing here yet. Issued invoices and recorded payments show up here as they happen.</p>}
-            <ul className="-mx-4 divide-y divide-line border-t border-line" data-testid="list-sync-log">
+            {data && data.records.length === 0 && <p className="text-muted-foreground" data-testid="text-log-empty">{filter === 'all'
+              ? 'Nothing here yet. Issued invoices and recorded payments show up here as they happen.'
+              : { waiting: 'No records waiting to sync.', review: 'No records need review.', failed: 'No failed syncs.', sent: 'No records sent yet.' }[filter]}</p>}
+            <ul className="-mx-4 divide-y divide-line border-t border-line empty:hidden" data-testid="list-sync-log">
               {data?.records.map((r) => <LogRow key={r.id} r={r} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
             </ul>
             {data?.more && <Button size="sm" variant="outline" className="w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
@@ -295,9 +301,13 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
   const title = includesTotal && r.amountCents != null && r.summary.endsWith(suffix)
     ? r.summary.slice(0, -suffix.length) : r.summary;
   const note = r.status === 'failed' ? r.lastError : r.status === 'waiting' || r.status === 'pending' || r.status === 'review' ? r.waitingFor : r.detail;
+  const retry = change && (r.status === 'failed' || r.status === 'waiting')
+    ? <Button variant="outline" size="sm" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>
+    : null;
+  const inlineRetry = !note && !r.qboUrl;
   return (
     <li className="px-4 py-2.5" data-testid={`log-${r.id}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
+      <LayoutRow className="items-start justify-between">
         <div className="min-w-0 flex-1 max-sm:basis-full">
           <div className="break-words font-medium">{title}</div>
           <div className="text-xs text-muted-foreground">
@@ -305,17 +315,18 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
             {r.status === 'failed' && r.nextAttemptAt ? ` · tries again ${when(r.nextAttemptAt)}` : ''}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <LayoutRow className="max-w-full">
           {r.amountCents != null && <span className="tabular-nums">{amount}</span>}
           <Chip tone={STATUS_TONE[r.status]} testId={`status-${r.id}`}>{RECORD_STATUS_LABELS[r.status]}</Chip>
-        </div>
-      </div>
+          {inlineRetry && retry}
+        </LayoutRow>
+      </LayoutRow>
       {note && <p className={`mt-1 break-words text-xs ${r.status === 'failed' ? 'text-red-700 dark:text-red-400' : 'text-muted-foreground'}`} data-testid={`note-${r.id}`}>{note}</p>}
-      {(r.qboUrl || (change && (r.status === 'failed' || r.status === 'waiting'))) && (
-        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+      {(r.qboUrl || (!inlineRetry && retry)) && (
+        <LayoutRow className="mt-1.5">
           {r.qboUrl && <a href={r.qboUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 text-xs underline" data-testid={`link-qbo-${r.id}`}>QuickBooks {r.qboType} {r.qboId} <ExternalLink className="size-3" /></a>}
-          {change && (r.status === 'failed' || r.status === 'waiting') && <Button variant="outline" size="lg" inset="standard" onClick={onRetry} data-testid={`button-retry-${r.id}`}>Retry</Button>}
-        </div>
+          {retry}
+        </LayoutRow>
       )}
     </li>
   );
@@ -332,7 +343,7 @@ function BackfillCard() {
         <p className="text-xs text-muted-foreground">Invoices issued and payments recorded before the sync existed. Check the list first; queued ones go out only while “Send to QuickBooks” is on. An invoice QuickBooks already has (same number, customer and amount) is linked, not made twice.</p>
         <Button size="sm" variant="outline" onClick={async () => { try { setPreview(await get<Backfill>('/api/accounting/backfill')); } catch (err) { toast({ title: 'Not done', description: errorText(err), variant: 'destructive' }); } }} data-testid="button-backfill-preview">Check what would be sent</Button>
         {preview && (
-          <div className="space-y-2" data-testid="list-backfill">
+          <LayoutStack space="related" data-testid="list-backfill">
             <p className="text-xs" data-testid="text-backfill-counts">{preview.counts.new} new · {preview.counts.queued} already queued · {preview.counts.sent} already sent</p>
             <ul className="max-h-72 space-y-1 overflow-y-auto">
               {preview.rows.map((r) => (
@@ -343,12 +354,12 @@ function BackfillCard() {
               ))}
             </ul>
             {fresh.length > 0 && (
-              <Button size="sm" onClick={async () => {
+              <Button className="self-start" size="sm" onClick={async () => {
                 const out = await act(() => post<{ invoices: number; payments: number; held: string | null }>('/api/accounting/backfill', {}), (o) => `Queued ${o.invoices} invoice(s) and ${o.payments} payment(s)${o.held ? `. ${o.held}` : ''}`);
                 if (out) setPreview(await get<Backfill>('/api/accounting/backfill'));
               }} data-testid="button-backfill-queue">Queue {fresh.length}</Button>
             )}
-          </div>
+          </LayoutStack>
         )}
       </Pad>
     </Section>

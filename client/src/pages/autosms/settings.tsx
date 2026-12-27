@@ -1,3 +1,5 @@
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Settings (protech-auto-sms `client/src/pages/settings.tsx`): the same tabs, cards and single Save button.
 // Changed for ProTech OS:
@@ -161,17 +163,17 @@ export default function SettingsPage() {
     return (
       <div className="p-6 space-y-6 max-w-4xl mx-auto">
         <Skeleton className="h-8 w-48" />
-        <div className="space-y-4">
+        <LayoutStack space="section">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-40 w-full" />
           ))}
-        </div>
+        </LayoutStack>
       </div>
     );
   }
 
   return (
-    <div className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-w-4xl mx-auto">
+    <div className="p-4 sm:p-6 space-y-4 max-w-4xl mx-auto">
       <PageHeader title="Settings" testId="text-settings-title"
         actions={
           <Button
@@ -205,8 +207,8 @@ export default function SettingsPage() {
                 Company Info
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <LayoutStack className="px-4 pb-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldStack>
                   <Label htmlFor="sms-company-name">Company Name</Label>
                   <Input id="sms-company-name"
@@ -242,7 +244,7 @@ export default function SettingsPage() {
                   </SelectContent>
                 </Select>
               </FieldStack>
-            </div>
+            </LayoutStack>
           </div>
 
           <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
@@ -252,8 +254,8 @@ export default function SettingsPage() {
                 Delivery preferences
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
-              <div className="flex items-center justify-between gap-4">
+            <LayoutStack className="px-4 pb-3">
+              <LayoutRow wrap={false} space="section" className="justify-between">
                 <div>
                   <p className="font-medium text-sm">Enable Auto SMS</p>
                   <p className="text-xs text-muted-foreground">Subject to company texting and provider availability.</p>
@@ -263,7 +265,7 @@ export default function SettingsPage() {
                   onCheckedChange={(v) => updateField("globalSendEnabled", v)}
                   data-testid="switch-global-send"
                 />
-              </div>
+              </LayoutRow>
               <Separator />
               <FieldStack>
                 <Label htmlFor="sms-mode">Configured mode</Label>
@@ -287,7 +289,7 @@ export default function SettingsPage() {
                   {delivery(settings).status === "Log only" && " — messages are recorded without sending."}
                 </p>}
               </FieldStack>
-            </div>
+            </LayoutStack>
           </div>
 
           <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
@@ -297,11 +299,11 @@ export default function SettingsPage() {
                 Notifications
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
+            <LayoutStack className="px-4 pb-3">
               <p className="text-sm text-muted-foreground" data-testid="text-notifications">
                 When a client confirms or requests to reschedule an appointment, everyone who can work in Auto SMS gets a ProTech OS notification (in the app and on their phone). Slack is no longer used.
               </p>
-            </div>
+            </LayoutStack>
           </div>
           </fieldset>
         </TabsContent>
@@ -314,24 +316,24 @@ export default function SettingsPage() {
                 ClickSend connection
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
+            <LayoutStack className="px-4 pb-3">
               <div className="divide-y divide-line rounded-xl border border-line" aria-label="Connection checks" role="group">
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
+                <LayoutRow className="justify-between p-3 text-sm">
                   <span>Provider credentials</span>
                   <span className="font-medium">{settings.clicksend.usernameSet && settings.clicksend.apiKeySet ? 'Configured' : 'Setup required'}</span>
-                </div>
-                <div className="flex items-center gap-2 p-3 text-sm" data-testid="text-outbound-state">
+                </LayoutRow>
+                <LayoutRow wrap={false} className="p-3 text-sm" data-testid="text-outbound-state">
                   {settings?.outboundEnabled ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
                   {settings?.outboundEnabled ? "Texting is on in ProTech OS" : "Texting is off in ProTech OS: texts are saved as held"}
-                </div>
-                <div className="flex items-center gap-2 p-3 text-sm" data-testid="text-webhook-state">
+                </LayoutRow>
+                <LayoutRow wrap={false} className="p-3 text-sm" data-testid="text-webhook-state">
                   {settings?.webhookConfigured ? <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" /> : <XCircle className="w-4 h-4 shrink-0 text-muted-foreground" />}
                   {settings?.webhookConfigured ? "Client replies (YES / NO / STOP) are received" : "Client replies are unavailable until the connection is configured."}
-                </div>
+                </LayoutRow>
               </div>
               <details className="rounded-xl bg-surface-sunk px-3">
                 <DisclosureSummary data-testid="provider-details" className="py-2">Provider details</DisclosureSummary>
-                <div className="space-y-3 pb-3">
+                <LayoutStack className="pb-3">
                   <p className="text-xs text-muted-foreground" data-testid="text-clicksend-source">
                     ProTech OS manages this connection. Contact your administrator to change provider credentials.
                   </p>
@@ -347,7 +349,7 @@ export default function SettingsPage() {
                     <Label htmlFor="sms-from">From Phone Number</Label>
                     <Input id="sms-from" readOnly tabIndex={-1} variant="readout" value={settings?.clicksend.fromNumber || "Not set"} data-testid="input-clicksend-from" />
                   </FieldStack>
-                </div>
+                </LayoutStack>
               </details>
               <Separator />
               <fieldset disabled={!canManage} className="min-w-0 grid grid-cols-1 gap-y-1.5">
@@ -373,7 +375,7 @@ export default function SettingsPage() {
                   </Button>
                 </div>
               </fieldset>
-            </div>
+            </LayoutStack>
           </div>
         </TabsContent>
 
@@ -386,12 +388,12 @@ export default function SettingsPage() {
                 Quiet Hours
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
+            <LayoutStack className="px-4 pb-3">
               <p className="text-sm text-muted-foreground">
                 Delivery window · {String(form.quietHoursEnd ?? 8).padStart(2, '0')}:00 to {String(form.quietHoursStart ?? 21).padStart(2, '0')}:00 ({form.defaultTimezone || displayTimezone()})
                 <span className="mt-1 block text-xs">Reminders delayed by more than an hour are marked Missed.</span>
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FieldStack>
                   <Label htmlFor="sms-quiet-start">Don't Send After (PM)</Label>
                   <Select
@@ -448,7 +450,7 @@ export default function SettingsPage() {
                   The background job runs every 10 minutes. A reminder may go out up to this many minutes before its send time.
                 </p>
               </FieldStack>
-            </div>
+            </LayoutStack>
           </div>
           </fieldset>
         </TabsContent>
@@ -476,7 +478,7 @@ export default function SettingsPage() {
                 Opt-Out List
               </h2>
             </div>
-            <div className="px-4 pb-3 space-y-4">
+            <LayoutStack className="px-4 pb-3">
               <p className="text-sm text-muted-foreground">
                 Phone numbers on this list will never receive automated SMS. Replies with "STOP" automatically add to this list.
               </p>
@@ -501,9 +503,9 @@ export default function SettingsPage() {
               {optError ? <LoadError label="opt-outs" error={optError} retry={() => void retryOptOuts()} /> : loadingOptOuts ? <Skeleton className="h-10" /> : optOuts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No phone numbers opted out</p>
               ) : (
-                <div className="space-y-2">
+                <LayoutStack space="related">
                   {optOuts.map((opt) => (
-                    <div key={opt.id} className="flex items-center justify-between gap-4 p-2 bg-muted rounded-md">
+                    <LayoutRow key={opt.id} wrap={false} space="section" className="justify-between p-2 bg-muted rounded-md">
                       <div>
                         <span className="font-medium text-sm">{formatPhone(opt.phone)}</span>
                         {opt.reason && <span className="text-xs text-muted-foreground ml-2">({opt.reason})</span>}
@@ -518,11 +520,11 @@ export default function SettingsPage() {
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
-                    </div>
+                    </LayoutRow>
                   ))}
-                </div>
+                </LayoutStack>
               )}
-            </div>
+            </LayoutStack>
           </div>
         </TabsContent>
       </Tabs>
@@ -610,9 +612,9 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             Shared Google Calendar
           </h2>
         </div>
-        <div className="px-4 pb-3 space-y-4">
+        <LayoutStack className="px-4 pb-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               {calStatus?.connected ? (
                 <CheckCircle2 className="w-5 h-5 text-green-600 shrink-0" />
               ) : (
@@ -638,7 +640,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                   </p>
                 )}
               </div>
-            </div>
+            </LayoutRow>
             {calStatus?.connected && canEdit && (
               <Button
                 variant="outline"
@@ -660,7 +662,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
 
           <Separator />
 
-          <div className="flex items-center justify-between gap-4">
+          <LayoutRow wrap={false} space="section" className="justify-between">
             <div>
               <p className="font-medium text-sm">Auto-Sync</p>
               <p className="text-xs text-muted-foreground">
@@ -674,8 +676,8 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               disabled={!calStatus?.connected}
               data-testid="switch-calendar-sync"
             />
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutStack>
       </div>
 
       {calStatus?.connected && (
@@ -686,29 +688,29 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
               Calendars for Auto SMS
             </h2>
           </div>
-          <div className="px-4 pb-3 space-y-3">
+          <LayoutStack className="px-4 pb-3">
             <p className="text-sm text-muted-foreground">
               Select specific work calendars or leave all unchecked to use every shared calendar. Save changes before syncing.
             </p>
             {hasUnavailable && (
-              <div className="space-y-2 text-sm text-destructive" role="alert">
+              <LayoutStack space="related" className="text-sm text-destructive" role="alert">
                 <p>Some saved calendars are no longer shared. Choose a current calendar and remove unavailable choices before saving.</p>
-                <Button size="sm" variant="outline" disabled={!selectedIds.some(id => availableIds.has(id))}
+                <Button className="self-start" size="sm" variant="outline" disabled={!selectedIds.some(id => availableIds.has(id))}
                   onClick={() => updateField("calendarIds", selectedIds.filter(id => availableIds.has(id)))}>
                   Remove unavailable choices
                 </Button>
-              </div>
+              </LayoutStack>
             )}
             {listError ? <LoadError label="calendars" error={listError} retry={() => void retryList()} /> : calendarsLoading ? (
-              <div className="space-y-2">
+              <LayoutStack space="related">
                 {[1, 2, 3].map((i) => (
                   <Skeleton key={i} className="h-10 w-full" />
                 ))}
-              </div>
+              </LayoutStack>
             ) : calendars.length === 0 ? (
               <p className="text-sm text-muted-foreground">No calendars found</p>
             ) : (
-              <div className="space-y-2">
+              <LayoutStack space="related">
                 {calendars.map((cal) => {
                   const isSelected = (form.calendarIds || []).includes(cal.id);
                   return (
@@ -722,9 +724,9 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
                     </Label>
                   );
                 })}
-              </div>
+              </LayoutStack>
             )}
-          </div>
+          </LayoutStack>
         </div>
       )}
 
@@ -735,7 +737,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             Event Filters
           </h2>
         </div>
-        <div className="px-4 pb-3 space-y-4">
+        <LayoutStack className="px-4 pb-3">
           <p className="text-sm text-muted-foreground">
             Only import events that match your keywords. Leave empty to import all events. Save settings after making changes.
           </p>
@@ -760,7 +762,7 @@ function CalendarSettings({ form, updateField, toast, canEdit }: CalendarSetting
             filters={form.calendarFilters || []}
             onChange={(filters) => updateField("calendarFilters", filters)}
           />
-        </div>
+        </LayoutStack>
       </div>
 
       <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
@@ -833,7 +835,7 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
   });
 
   return (
-    <div className="space-y-4">
+    <LayoutStack>
       <FieldStack>
         <Label htmlFor="sms-rule-event-type">Event Type</Label>
         <Select value={eventType} onValueChange={setEventType}>
@@ -850,7 +852,7 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
         </Select>
       </FieldStack>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <FieldStack>
           <Label htmlFor="sms-rule-hours">Hours Before Event</Label>
           <Input id="sms-rule-hours"
@@ -890,10 +892,10 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
         </Select>
       </FieldStack>
 
-      <div className="flex items-center gap-2">
+      <LayoutRow wrap={false}>
         <Switch id="sms-rule-active" checked={isActive} onCheckedChange={setIsActive} data-testid="switch-rule-active" />
         <Label htmlFor="sms-rule-active">Active</Label>
-      </div>
+      </LayoutRow>
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>Cancel</Button>
@@ -905,7 +907,7 @@ function RuleForm({ rule, onClose }: { rule?: SchedulingRule; onClose: () => voi
           {saveMutation.isPending ? "Saving..." : rule ? "Update" : "Create"}
         </Button>
       </DialogFooter>
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -957,10 +959,10 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <p className="font-medium text-sm">Scheduling Rules</p>
-          <p className="text-xs text-muted-foreground">Configure when SMS messages are sent relative to events</p>
+      <LayoutRow className="justify-between">
+        <div className="flex-1">
+          <h2 className="text-heading">Scheduling Rules</h2>
+          <p className="text-small text-ink-muted">When to text before each event.</p>
         </div>
         {canManage && <Dialog open={isOpen} onOpenChange={setIsOpen}>
           {rules.length > 0 && <DialogTrigger asChild>
@@ -976,29 +978,25 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
             <RuleForm rule={editingRule} onClose={handleClose} />
           </DialogContent>
         </Dialog>}
-      </div>
+      </LayoutRow>
 
       {error ? <LoadError label="scheduling rules" error={error} retry={() => void refetch()} /> : isLoading ? (
-        <div className="space-y-4">
+        <LayoutStack space="section">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />
           ))}
-        </div>
+        </LayoutStack>
       ) : rules.length === 0 ? (
-        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-          <div className="px-4 py-3 p-12 text-center">
-            <Clock className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
-            <p className="text-muted-foreground font-medium">No scheduling rules yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Create rules to automatically send SMS at specific times before events</p>
-            {canManage && <Button className="mt-3" onClick={openNew} data-testid="button-new-rule">Add Rule</Button>}
-          </div>
-        </div>
+        <EmptyState density="compact" title="No scheduling rules yet" icon={Clock}
+          description="Scheduling rules set how long before an event a text is sent."
+          action={canManage && <Button onClick={openNew} data-testid="button-new-rule">Add Rule</Button>}
+        />
       ) : (
-        <div className="space-y-6">
+        <LayoutStack space="section">
           {Object.entries(groupedRules).map(([type, typeRules]) => (
             <div key={type}>
-              <h3 className="text-sm font-semibold text-muted-foreground mb-3 capitalize">{type === "unknown" ? "All Types" : type}</h3>
-              <div className="space-y-2">
+              <h3 className="text-row text-ink-muted mb-2 capitalize">{type === "unknown" ? "All Types" : type}</h3>
+              <LayoutStack space="related">
                 {typeRules
                   .sort((a, b) => (b.offsetHours * 60 + b.offsetMinutes) - (a.offsetHours * 60 + a.offsetMinutes))
                   .map((rule) => (
@@ -1010,10 +1008,10 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                               <Clock className="w-4 h-4 text-primary" />
                             </div>
                             <div className="min-w-0">
-                              <p className="font-medium text-sm truncate">
+                              <p className="font-medium text-sm [overflow-wrap:anywhere]">
                                 {formatOffset(rule.offsetHours, rule.offsetMinutes)} before event
                               </p>
-                              <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                              <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">
                                 {rule.templateId ? "Uses specific template" : "Uses default template"}
                               </p>
                             </div>
@@ -1033,10 +1031,10 @@ function SchedulingRulesSection({ canManage }: { canManage: boolean }) {
                       </div>
                     </div>
                   ))}
-              </div>
+              </LayoutStack>
             </div>
           ))}
-        </div>
+        </LayoutStack>
       )}
     </>
   );
@@ -1085,7 +1083,7 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
         </Button>
       </div>
       {filters.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <LayoutRow>
           {filters.map((keyword, i) => (
             <Badge key={i} variant="secondary" wrap>
               <span className="min-w-0 [overflow-wrap:anywhere]">{keyword}</span>
@@ -1099,7 +1097,7 @@ function FilterKeywordManager({ filters, onChange }: { filters: string[]; onChan
               </Button>
             </Badge>
           ))}
-        </div>
+        </LayoutRow>
       ) : (
         <p className="text-xs text-muted-foreground">No filters set — all events will be imported</p>
       )}

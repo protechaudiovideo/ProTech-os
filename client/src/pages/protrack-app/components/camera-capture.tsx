@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Input } from '@/components/ui/input';
 import { useRef, useState, useEffect } from "react";
 import { Camera, Loader2, ImagePlus, Image, Package, CheckCircle, Trash2 } from "lucide-react";
@@ -202,7 +203,7 @@ export function CameraCapture({ showCamera, packageId, packageName, onPhotoAdded
         data-testid="input-gallery-file"
       />
       
-      <div className="flex items-center gap-1">
+      <LayoutRow space="tight" wrap={false}>
         {variant === "card" && photoCount > 0 && (
           <div 
             className="flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-primary text-primary-foreground text-xs font-medium"
@@ -245,7 +246,7 @@ export function CameraCapture({ showCamera, packageId, packageName, onPhotoAdded
             <ImagePlus className={variant === "card" ? "h-3.5 w-3.5" : "h-4 w-4"} />
           )}
         </Button>
-      </div>
+      </LayoutRow>
 
       <Dialog open={showTakeAnotherDialog} onOpenChange={setShowTakeAnotherDialog}>
         <DialogContent closeFirst className="max-w-[340px] sm:max-w-sm">

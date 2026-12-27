@@ -226,6 +226,22 @@ Use the shared Button. Use `size="icon"` alongside an input. For an icon in a co
 
 In the rendered page, measure the **inner button** at 320, 393, 820 and 1440 px. Check each width where the label disappears. Require equal width and height within one CSS pixel for circular buttons and verify the icon is centered. Inspect disabled, loading and selected states. Include forms and opened menus. Track embedded clear actions, split buttons, grip handles and canvas tools separately. Record exceptions with evidence. Check for clipped labels and row loss before accepting fixes. A page-level overflow check alone misses these failures.
 
+### Evidence by page and interaction
+
+Use the [layout guide](../../DESIGN.md#composing-compact-screens) and the working search and results example in `/design#ds-kit`. `npm run check` compares new JSX layout conflicts against the base revision. It covers common copied rows and stacks, local search inputs, redundant search hosts, hard-coded shared gaps and conflicting dialog action directions. This is a partial static check. Dynamic styles and visual hierarchy need a rendered review.
+
+Keep a row for each combination of route pattern, fixture, role, state, viewport and theme. Start from the route inventory and follow redirects to the destination. Record unreachable branches with their reason. Save matched screenshots and separate automated measurements from visual inspection. Never count an error boundary, a permission denial or an empty collection as coverage of a populated page. Include the original problem as a failing baseline whenever possible.
+
+| Screen | Required scenarios when supported |
+| --- | --- |
+| Directory | First load, genuinely empty, populated with long labels, filter on, no matches, clear, search failure, retry, first and last visible rows |
+| Editable list | Add first item, autocomplete open, keyboard selection, edit, selection on and off, filter, clear, remove last item, read-only |
+| Form and overlay | Pristine, focused, invalid, submitting, failure with draft retained, success on a disposable fixture, Escape and focus return, short keyboard viewport |
+| Navigation | First and nested screen, section menu open, drawer, back action, wide and collapsed sidebar, long title, safe-area and motion settings |
+| Private document or portal | Loading, inactive link, valid link, long content, zoom, jump to a field, sticky footer and final reachable action |
+
+Use `npm run design:inspect` with a separate output folder per state and theme. Run `node --test .agents/skills/protech-frontend/scripts/check-layout.test.mjs` for the WebKit and Chromium checks. `LAYOUT_SCREENSHOTS=1` retains transition screenshots in the Playwright output for `tests/e2e/layout-interactions.spec.ts`. Re-run affected states after a correction and carry any unreviewed states forward.
+
 ## Daily and on-demand UI review
 
 Run daily in the dedicated Codex conversation or whenever Ben asks for a UI review. A named screen takes priority. Use the last successfully reviewed production SHA from the thread as the cursor. Retain unresolved routes on the next pass. If the cursor is absent, inspect the last 24 hours and any backlog. Never discard changes because a scheduled run was missed.

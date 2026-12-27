@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // Pipeline board (one column per stage), lead dialogs and the follow-ups list.
 import { ListGroup } from '@/components/ds/list';
 import { CustomerMatches } from './customer-matches';
@@ -181,7 +182,7 @@ function PipelineBoard() {
                         {canEdit(level) && status === 'open' && (
                           // Plan 5.11: one clear "next stage" button instead of a stage dropdown on every card; any
                           // other stage is in the menu next to it.
-                          <div className="flex items-center gap-1">
+                          <LayoutRow space="tight" wrap={false}>
                             {next ? (
                               <Button
                                 variant="secondary" size="sm" className="min-w-0 flex-1 justify-start"
@@ -203,7 +204,7 @@ function PipelineBoard() {
                                 </DropdownMenuRadioGroup>
                               </DropdownMenuContent>
                             </DropdownMenu>
-                          </div>
+                          </LayoutRow>
                         )}
                       </li>
                     );

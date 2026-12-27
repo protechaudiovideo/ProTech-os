@@ -1,3 +1,5 @@
+import { peerRow } from "@/components/ui/peer-row";
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useEffect, useState } from "react";
@@ -171,6 +173,11 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
               <div className="min-w-0 flex-1 space-y-1">
                 <Label htmlFor={`feature-toggle-${id}`} className="text-sm font-medium">{label}</Label>
                 <p className="text-xs leading-4 text-muted-foreground">{description}</p>
+                {blocked && (
+                  <span id={`feature-state-${id}`} aria-live="polite" className="block text-xs text-amber-800 dark:text-amber-300">
+                    {pending ? "Saving…" : state} · Requires {blocked}.
+                  </span>
+                )}
                 {id === "calendar_sync" && <p className="text-xs text-muted-foreground" data-testid="text-calendar-sync-managed">
                   {calendars ? `${calendars.length} calendar${calendars.length === 1 ? "" : "s"} shared with Projects.` : "Calendar connection unverified."}
                 </p>}
@@ -185,9 +192,9 @@ function ProjectFeatures({ section, canManage, osAdmin }: {
                   aria-describedby={`feature-state-${id}`} data-testid={`switch-feature-${id}`}
                   onCheckedChange={enabled => mutation.mutate({ id, enabled })}
                   disabled={usesClaude || mutation.isPending || !!parentOff} />}
-                <span id={`feature-state-${id}`} aria-live="polite">{pending ? "Saving…" : state}
-                  {blocked && <span className="block text-amber-800 dark:text-amber-300">Requires {blocked}.</span>}
-                </span>
+                {!blocked && (
+                  <span id={`feature-state-${id}`} className="block text-xs text-muted-foreground" aria-live="polite">{pending ? "Saving…" : state}</span>
+                )}
               </div>
               </div>
             </div>
@@ -309,12 +316,12 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
       <p className="text-xs text-muted-foreground">
         Shared across Projects. {canManage ? "Edit the choices and their order." : canAdd ? "You can add choices. Other changes require Projects manage access." : "You have read-only access."}
       </p>
-      <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-3" aria-label="List categories" role="group">
+      <div className={`${peerRow("columns")} @container grid-cols-2 gap-1.5 lg:grid-cols-3`} aria-label="List categories" role="group">
         {dropdownCategories.map(({ type, label, icon: Icon }) => (
           <Button surface="tab-card" type="button" key={type} onClick={() => setActiveDropdownTab(type)} aria-pressed={activeDropdownTab === type}
             data-testid={`tab-${type}`}>
-            <Icon className="size-4 shrink-0" />
-            <span className="min-w-0 flex-1">{label}</span>
+            <Icon className="size-4 shrink-0 @max-xs:hidden" />
+            <span className="min-w-0 flex-1 @max-xs:text-label">{label}</span>
             <span className="tabular-nums text-muted-foreground">{options?.filter(o => o.type === type).length}</span>
           </Button>
         ))}
@@ -349,7 +356,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                 {option.value}
               </span>
               {canManage ? (
-                <div className="flex items-center gap-1">
+                <LayoutRow space="tight" wrap={false}>
                   <Switch checked={option.isActive ?? true} aria-label={`Active · ${option.value}`} disabled={updateMutation.isPending}
                     onCheckedChange={() => handleToggleActive(option)} data-testid={`switch-active-${option.id}`} />
                   {(["up", "down"] as const).map((direction) => (
@@ -364,7 +371,7 @@ function ProjectLists({ canManage, canAdd }: { canManage: boolean; canAdd: boole
                   <Button variant="ghost" size="icon" aria-label={`Delete ${option.value}`} disabled={deleteMutation.isPending}
                     onClick={() => { if (window.confirm(`Delete “${option.value}” from this list?`)) deleteMutation.mutate(option.id); }}
                     data-testid={`button-delete-${option.id}`}><Trash2 className="size-4 text-destructive" /></Button>
-                </div>
+                </LayoutRow>
               ) : <span className="text-xs text-muted-foreground">{option.isActive === false ? "Inactive" : "Active"}</span>}
             </li>
           ))}

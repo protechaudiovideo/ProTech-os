@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds/segmented';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { PageTools } from '@/shell/PageTools';
@@ -8,9 +9,10 @@ import { ReleaseHandoff } from "./release-handoff";
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { CircleAlert, LockKeyhole, RefreshCw, Search } from 'lucide-react';
+import { CircleAlert, LockKeyhole, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { ApiError, get, post } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -76,7 +78,7 @@ function Row({name, subtitle, tag, tone, children}: {
         tone === 'bad' ? 'bg-destructive/10 text-destructive' :
         tone === 'warn' ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300' : 'bg-muted text-ink-muted')}>{tag}</span>
     </DisclosureSummary>
-    <div className="space-y-2 px-3.5 pb-4 text-[13px] leading-5 text-ink-muted">{children}</div>
+    <LayoutStack space="related" className="px-3.5 pb-4 text-[13px] leading-5 text-ink-muted">{children}</LayoutStack>
   </details>;
 }
 function PackageCheck({carrier}:{carrier:string}) {
@@ -147,15 +149,15 @@ function useStorageReview() {
   return useMutation({mutationFn:()=>post<{total:number,missing:number,groups:{name:string,count:number}[]}>(base+'/storage/review')});
 }
 function StorageReview({scan}:{scan:ReturnType<typeof useStorageReview>}) {
-  return <div className="space-y-2">
+  return <LayoutStack space="related">
     <p>Compare database references across apps with the private store’s file list. No file contents are downloaded or changed.</p>
-    <Button type="button" variant="secondary" className="max-w-full whitespace-normal" disabled={scan.isPending} onClick={()=>scan.mutate()}>{scan.isPending?'Comparing files…':'Compare file list'}</Button>
+    <Button type="button" variant="secondary" className="self-start max-w-full whitespace-normal" disabled={scan.isPending} onClick={()=>scan.mutate()}>{scan.isPending?'Comparing files…':'Compare file list'}</Button>
     {scan.isError && <p role="alert">Could not verify the full storage list. Try again later.</p>}
     {scan.data && <div role="status">
       <p className="font-medium text-foreground">{scan.data.total.toLocaleString()} references · {scan.data.missing.toLocaleString()} unmatched</p>
       {scan.data.groups.map(g=><p key={g.name}>{g.name} · {g.count}</p>)}
     </div>}
-  </div>;
+  </LayoutStack>;
 }
 
 export function IntegrationHealthPage() {
@@ -200,13 +202,13 @@ export function IntegrationHealthPage() {
       <p>{c.detail}</p>
       {c.issue && <p className="text-destructive">{c.issue}</p>}
       <p>Last success · {stamp(c.lastSuccess)}</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {c.href && <Button asChild variant="link"><Link href={c.href}>Open settings</Link></Button>}
         {c.id==='amazon-business'
           ? <AmazonReports connection={c} onStart={()=>setAmazon(null)} onCheck={()=>void query.refetch()}/>
           : <Check key={data?.checkedAt} url={base+'/connections/'+c.id+'/check'} label="Check setup"/>}
         {(['ups','usps','fedex'].includes(c.id) && c.status!=='missing' || (c.id==='gmail' && data?.environment==='Demo')) && <PackageCheck carrier={c.id}/>}
-      </div>
+      </LayoutRow>
       {c.id==='gmail' && <ParcelComparison demo={data?.environment==='Demo'}/>}
     </Row>);
   }
@@ -220,10 +222,10 @@ export function IntegrationHealthPage() {
       <p>Last completed · {stamp(j.lastSuccessAt)}<br/>Next run · {j.active?stamp(j.nextRunAt):'Paused'}<br/>Runs · {j.runCount}</p>
       {pending && <p>{pending.name} · {pending.value??'Unavailable'}<br/>{pending.detail}</p>}
       <p className="break-words text-xs">{j.name} · {j.schedule} UTC</p>
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {control({group:'jobs',title,id:j.name,enabled:!j.enabled}, j.blockedReason)}
         <Check key={data?.checkedAt} url={base+'/jobs/'+j.name+'/preflight'} label="Check schedule"/>
-      </div>
+      </LayoutRow>
     </Row>);
   }
   if (tab==='delivery') for(const d of data?.delivery ?? []) {
@@ -265,7 +267,7 @@ export function IntegrationHealthPage() {
   };
   return <>
     <AdminNav/>
-    <div className="mx-auto max-w-3xl space-y-3 pb-6" data-testid="integration-health">
+    <LayoutStack className="mx-auto max-w-3xl pb-6" data-testid="integration-health">
       <PageHeader title="Integration Health"
         description={<span role="status">{data ? data.environment+' · '+(query.isError?'Last known status ':'Checked ')+stamp(data.checkedAt) : query.isLoading?'Checking services…':'Status unavailable'}</span>}
         actions={<Button variant="ghost" size="sm" aria-label="Refresh health" iconOnly="always" disabled={query.isFetching} onClick={()=>query.refetch()}>
@@ -294,25 +296,23 @@ export function IntegrationHealthPage() {
           />
         </fieldset>
         <p className="text-[13px] leading-5 text-ink-muted">{info[tab]}</p>
-        <PageTools
-          search={
-            <div className="relative flex min-w-0 flex-1 items-center">
-              <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-              <Input type="search" aria-label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()} leadingIconInset className="min-w-0" value={search} onChange={e=>setSearch(e.target.value)} />
-            </div>
-          }
-        />
-        {tab!=='delivery' && <Button variant="outline" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
+        <PageTools search={
+          <SearchField inToolbar className="flex-1" label="Search health" placeholder={'Search '+tabs[tab].toLowerCase()}
+            value={search} onChange={e=>setSearch(e.target.value)} />
+        } />
+        {tab!=='delivery' && <Button className="self-start" variant="outline" aria-pressed={attention} onClick={()=>setAttention(!attention)}>
           <CircleAlert className="size-4"/>Needs review
         </Button>}
         {save.isError && <p role="alert" className="text-sm text-destructive">Could not change this control. Refresh to check its current status.</p>}
         {save.isSuccess && !query.isError && <p className="text-sm text-brand-ink" role="status">{save.variables.title} {save.variables.enabled?'enabled':'paused'}.</p>}
         <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
           {data[tab]===null ? <p className="p-4 text-sm text-destructive" role="alert">Status unavailable. Refresh to try again.</p> :
-            results.length ? results : <p className="p-4 text-sm text-ink-muted">No matches for these filters.</p>}
+            results.length ? results : <EmptyState density="compact"
+              title={search || attention ? "No matches for these filters." : "No entries yet."}
+              onClearFilter={search || attention ? () => { setSearch(''); setAttention(false); } : undefined} />}
         </div>
       </>}
-    </div>
+    </LayoutStack>
     <AlertDialog open={!!change} onOpenChange={open=>{if(!open)setChange(null);}}>
       <AlertDialogContent>
         <AlertDialogHeader><AlertDialogTitle>{change?.enabled?'Enable':'Pause'} {change?.title}?</AlertDialogTitle>

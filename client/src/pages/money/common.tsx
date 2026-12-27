@@ -1,7 +1,6 @@
 // Small shared pieces for the money and service pages (docs/features/money-service.md): formatting, the action
 // helper (toast + refresh), status chips and the native select style the CRM pages use.
-import { Input } from '@/components/ui/input';
-import { Search } from 'lucide-react';
+import { SearchField } from '@/components/ui/search-field';
 import { scrollPageTop } from '@/lib/scroll-page';
 import type { ComponentProps } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -47,14 +46,9 @@ export { Tag as Chip } from '../clean-kit';
 
 export const MILESTONE_TONE: Record<string, 'muted' | 'warn' | 'bad' | 'good' | 'info'> = { not_invoiced: 'muted', issued: 'warn', invoiced: 'info', paid: 'good', overdue: 'bad' };
 
-export function PageSearch({ onChange, ...props }: ComponentProps<'input'>) {
-  return (
-    <div className="relative flex min-w-0 flex-1 items-center">
-      <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-      <Input type="search" {...props} onChange={event => {
-        onChange?.(event);
-        scrollPageTop();
-      }} leadingIconInset className="min-w-0" />
-    </div>
-  );
+export function PageSearch({ onChange, 'aria-label': label, ...props }: Omit<ComponentProps<'input'>, 'type' | 'className'>) {
+  return <SearchField {...props} inToolbar className="flex-1" label={label ?? props.placeholder ?? 'Search'} onChange={event => {
+    onChange?.(event);
+    scrollPageTop();
+  }} />;
 }

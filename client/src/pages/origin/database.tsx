@@ -1,3 +1,5 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { Table } from '@/components/ui/table';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +15,7 @@ import { LoadError } from '@/components/load-error';
 import { useState, useEffect, useMemo, useId } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useOriginAccess } from "./lib/access";
-import { Plus, Search, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, Trash2, X, Check, ChevronDown, ChevronUp } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 
 const API = "/api/origin";
@@ -24,11 +26,8 @@ function CatalogTools({ kind, search, onChange, add }: {
   const label = "Search " + kind + "s";
   return <PageTools
     search={
-      <div className="relative flex min-w-0 flex-1 items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-        <Input type="search" value={search} onChange={e => onChange(e.target.value)}
-          aria-label={label} placeholder={label} data-testid={`input-search-${kind}s`} leadingIconInset className="min-w-0" />
-      </div>
+      <SearchField inToolbar className="flex-1" value={search} onChange={e => onChange(e.target.value)}
+          label={label} placeholder={label} data-testid={`input-search-${kind}s`} />
     }
     action={add && <Button size="sm" aria-label={"Add " + kind} data-testid="button-add" onClick={add}>
       <Plus /> Add<span className="hidden sm:inline">{kind}</span>
@@ -401,12 +400,12 @@ function SpeakerCard({
     <div className="rounded-lg" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }} data-testid="card-item">
       <div className="px-3 py-2.5 cursor-pointer" onClick={isAdmin && !editing ? onEdit : onToggleExpand}>
         <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
+          <LayoutRow wrap={false} className="max-w-1/2 shrink-0">
             {expanded ? <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
-            <span className="font-medium text-[hsl(var(--foreground))] text-[13px] truncate">{s.name}</span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0 ml-2">
-            {s.category && <span className="text-[10px] px-1.5 py-0.5 rounded" style={{ background: "hsl(var(--foreground)/0.05)", color: "hsl(var(--muted-foreground))" }}>{s.category}</span>}
+            <span className="min-w-0 text-small font-medium text-ink [overflow-wrap:anywhere]">{s.name}</span>
+          </LayoutRow>
+          <div className="flex min-w-0 items-center gap-1.5 ml-2">
+            {s.category && <span className="min-w-0 text-[10px] px-1.5 py-0.5 rounded [overflow-wrap:anywhere]" style={{ background: "hsl(var(--foreground)/0.05)", color: "hsl(var(--muted-foreground))" }}>{s.category}</span>}
             {isAdmin && (
               <AdminActions editing={editing} deleting={deleting} saving={saving} onEdit={onEdit} onDelete={onDelete} onConfirmDelete={onConfirmDelete} onCancelDelete={onCancelDelete} />
             )}
@@ -482,10 +481,10 @@ function SpeakerRow({
         onClick={isAdmin && !editing ? onEdit : onToggleExpand}
       >
         <Td>
-          <div className="flex items-center gap-2">
+          <LayoutRow wrap={false}>
             {expanded ? <ChevronUp className="w-3 h-3 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3 h-3 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
             <span className="font-medium text-[hsl(var(--foreground))]">{s.name}</span>
-          </div>
+          </LayoutRow>
         </Td>
         <Td>{s.series || "—"}</Td>
         <Td>{s.category || "—"}</Td>
@@ -637,17 +636,17 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
         <div className="mb-3 rounded-lg bg-muted p-3">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div className="text-sm font-medium">Hi-Z transformer taps</div>
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => addTap("70V")}>+ 70V tap</Button>
               <Button type="button" size="sm" variant="outline" inset="compact" onClick={() => addTap("100V")}>+ 100V tap</Button>
-            </div>
+            </LayoutRow>
           </div>
           {hiZTaps.length === 0 ? (
             <div className="text-[11px]" style={{ color: "hsl(var(--muted-foreground))" }}>No taps yet — add at least one for this Hi-Z speaker to be usable in projects.</div>
           ) : (
-            <div className="flex flex-col gap-2">
+            <LayoutStack space="related">
               {hiZTaps.map((t, i) => (
-                <div key={i} className="flex items-center gap-2">
+                <LayoutRow key={i} wrap={false}>
                   <Input
                     aria-label={`Wattage of tap ${i + 1}`}
                     type="number"
@@ -674,9 +673,9 @@ function SpeakerForm({ initial, onSave, onCancel, saving }: {
                   >
                     <X className="w-3.5 h-3.5" />
                   </Button>
-                </div>
+                </LayoutRow>
               ))}
-            </div>
+            </LayoutStack>
           )}
         </div>
       )}
@@ -863,10 +862,10 @@ function AmpCard({
     <div className="rounded-lg" style={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--foreground)/0.08)" }} data-testid="card-item">
       <div className="px-3 py-2.5 cursor-pointer" onClick={isAdmin && !editing ? onEdit : onToggleExpand}>
         <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2 min-w-0">
+          <LayoutRow wrap={false}>
             {expanded ? <ChevronUp className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
-            <span className="font-medium text-[hsl(var(--foreground))] text-[13px] truncate">{a.model}</span>
-          </div>
+            <span className="min-w-0 text-small font-medium text-ink [overflow-wrap:anywhere]">{a.model}</span>
+          </LayoutRow>
           <div className="flex items-center gap-1.5 shrink-0 ml-2">
             {a.price != null && <span className="text-[11px] font-medium" style={{ color: "hsl(var(--o-green))" }}>${a.price.toLocaleString()}</span>}
             {isAdmin && (
@@ -875,10 +874,10 @@ function AmpCard({
           </div>
         </div>
         <div className="flex items-center gap-2 text-[11px] mb-2 ml-5.5" style={{ color: "hsl(var(--muted-foreground))" }}>
-          <span>{a.series}</span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{a.series}</span>
           {a.formFactor && <><span style={{ color: "hsl(var(--muted-foreground)/0.45)" }}>·</span><span>{a.formFactor}</span></>}
           <span style={{ color: "hsl(var(--muted-foreground)/0.45)" }}>·</span>
-          <span>{a.channelsRaw || `${a.lowZChannels} Lo-Z / ${a.hiZChannels} Hi-Z`}</span>
+          <span className="min-w-0 max-w-1/2 shrink-0 [overflow-wrap:anywhere]">{a.channelsRaw || `${a.lowZChannels} Lo-Z / ${a.hiZChannels} Hi-Z`}</span>
         </div>
         <div className="flex items-center gap-3 ml-5.5">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -946,10 +945,10 @@ function AmpRow({
         onClick={isAdmin && !editing ? onEdit : onToggleExpand}
       >
         <Td>
-          <div className="flex items-center gap-2">
+          <LayoutRow wrap={false}>
             {expanded ? <ChevronUp className="w-3 h-3 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} /> : <ChevronDown className="w-3 h-3 shrink-0" style={{ color: "hsl(var(--muted-foreground)/0.85)" }} />}
             <span className="font-medium text-[hsl(var(--foreground))]">{a.model}</span>
-          </div>
+          </LayoutRow>
         </Td>
         <Td>{a.series || "—"}</Td>
         <Td>{a.formFactor || "—"}</Td>

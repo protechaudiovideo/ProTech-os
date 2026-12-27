@@ -1,3 +1,6 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -40,7 +43,11 @@ export function SitesPage() {
         action={data?.permissions.runs && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-site"><Plus /> <span>New site</span></Button>}
       />
       {error ? <LoadError label="service sites" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.sites.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-sites">No sites yet. They are added at a job’s closeout (Closeout → Add to the service register).</p></Section>
+        <Section>
+          <EmptyState density="compact" testId="text-no-sites" title={q ? 'No matching sites.' : 'No sites yet'}
+            description={q ? undefined : 'Add sites at job closeout using Add to the service register.'}
+            onClearFilter={q ? () => setQ('') : undefined} />
+        </Section>
       ) : (
         <Section bodyClassName={rows}>
           {data.sites.map((s) => (
@@ -77,7 +84,7 @@ function NewSiteDialog({ onClose }: { onClose: () => void }) {
           <FieldStack><Label htmlFor="s-name">Site name (required)</Label><Input id="s-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></FieldStack>
           <FieldStack><Label htmlFor="s-addr">Address</Label><Input id="s-addr" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></FieldStack>
           <details>
-            <summary className="min-h-10 cursor-pointer py-2 text-sm text-brand">Additional details</summary>
+            <DisclosureSummary className="text-brand">Additional details</DisclosureSummary>
             <FieldStack><Label htmlFor="s-ovrc">OvrC link</Label><Input id="s-ovrc" placeholder="https://www.ovrc.com/…" value={form.ovrcUrl} onChange={(e) => setForm({ ...form, ovrcUrl: e.target.value })} /></FieldStack>
           </details>
           {(!customer || !form.name.trim()) && <p role="status" className="text-sm text-muted-foreground">Select a client and enter a site name to add this site.</p>}
@@ -121,10 +128,10 @@ export function SiteDetailPage({ id }: { id: string }) {
     <div className="mx-auto max-w-6xl">
       <ServiceTabs />
       <PageHeader title={data.customerName} description={[site.name, site.address].filter(Boolean).join(' · ')}
-        actions={<div className="flex flex-wrap gap-2">
+        actions={<LayoutRow>
           {site.ovrcUrl && <Button size="sm" variant="outline" asChild><a href={site.ovrcUrl} target="_blank" rel="noreferrer" data-testid="link-ovrc">Open in OvrC <ExternalLink /></a></Button>}
           {perm.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-equipment"><Plus /> Add equipment</Button>}
-        </div>} />
+        </LayoutRow>} />
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Section title="Equipment">
@@ -142,7 +149,7 @@ export function SiteDetailPage({ id }: { id: string }) {
                           <TableCell className="max-sm:col-span-2">
                             <span className="hidden font-mono text-xs sm:inline [overflow-wrap:anywhere]">{[e.serial, e.mac, e.ip].filter(Boolean).join(' · ') || '—'}</span>
                             {(e.serial || e.mac || e.ip) && <details className="text-sm sm:hidden">
-                              <summary className="cursor-pointer py-2 text-brand">Device identifiers</summary>
+                              <DisclosureSummary className="text-brand">Device identifiers</DisclosureSummary>
                               {([['Serial', e.serial], ['MAC', e.mac], ['IP', e.ip]] as const).map(([label, value]) =>
                                 value && <div key={label}>{label} <span className="font-mono text-xs">{value}</span></div>)}
                             </details>}
@@ -193,12 +200,12 @@ export function SiteDetailPage({ id }: { id: string }) {
             <Pad className="space-y-2" testId="card-unifi">
               <div className="text-muted-foreground" data-testid="text-unifi-state">{data.unifi.label}</div>
               {data.unifi.state === 'ok' && data.unifi.devices.map((d) => (
-                <div key={`${d.name}-${d.mac}`} className="flex items-center justify-between gap-2"><span>{d.name}<span className="text-xs text-muted-foreground"> {[d.model, d.ip].filter(Boolean).join(' · ')}</span></span><Chip tone={d.online ? 'good' : 'bad'}>{d.online ? 'Online' : 'Offline'}</Chip></div>
+                <LayoutRow wrap={false} key={`${d.name}-${d.mac}`} className="justify-between"><span className="min-w-0 [overflow-wrap:anywhere]">{d.name}<span className="text-xs text-muted-foreground"> {[d.model, d.ip].filter(Boolean).join(' · ')}</span></span><Chip tone={d.online ? 'good' : 'bad'}>{d.online ? 'Online' : 'Offline'}</Chip></LayoutRow>
               ))}
               {perm.runs && (
-                <div className="flex flex-wrap items-end gap-2 pt-1">
-                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" density="compact" className="w-56 max-w-full" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></FieldStack>
-                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" density="compact" className="w-64 max-w-full" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></FieldStack>
+                <div className="grid grid-cols-1 items-end gap-2 pt-1 sm:grid-cols-2">
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="unifi-host">UniFi host id</Label><Input id="unifi-host" density="compact" defaultValue={site.unifiHostId ?? ''} onBlur={(e) => e.target.value !== (site.unifiHostId ?? '') && saveSite({ unifiHostId: e.target.value || null })} /></FieldStack>
+                  <FieldStack><Label className="text-xs text-ink-muted" htmlFor="ovrc-url">OvrC link</Label><Input id="ovrc-url" density="compact" placeholder="https://" defaultValue={site.ovrcUrl ?? ''} onBlur={(e) => e.target.value !== (site.ovrcUrl ?? '') && saveSite({ ovrcUrl: e.target.value })} data-testid="input-site-ovrc" /></FieldStack>
                 </div>
               )}
             </Pad>
@@ -294,7 +301,7 @@ function EquipmentDialog({siteId,item,jobs,onClose}:{siteId:string;item:Equipmen
         </FieldStack>
         <div className="sm:col-span-2">{field('manualUrl','Public manufacturer guide for this model',{type:'url'})}</div>
         <details className="sm:col-span-2">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm text-brand">Network details · staff only</summary>
+          <DisclosureSummary density="row" className="text-brand">Network details · staff only</DisclosureSummary>
           <div className="grid gap-3 sm:grid-cols-2">{field('mac','MAC')}{field('ip','IP')}</div>
         </details>
         {item&&<Button variant="ghost" tone="destructive" className="justify-self-start" onClick={()=>setRemoving(true)}>Remove unit</Button>}

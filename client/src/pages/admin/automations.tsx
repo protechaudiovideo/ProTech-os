@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // Admin → Automations (docs/features/automations.md, AUT-001..AUT-005): every rule as "When … → then …" with its
 // on/off switch, its timing numbers (stored once in the business rules' order timing; edited here or there), when it
 // last ran or fired, and what it did recently. Admins switch rules; project managers can read the page. The server
@@ -39,10 +40,10 @@ export function AutomationsPage() {
           description="What ProTech OS does by itself, and when. Each rule can be switched off. Nothing goes to clients or vendors from here, and GrokBot is only told when its switch and sending (OUTBOUND_ENABLED) are both on."
         />
         {error && !data ? <LoadError label="automations" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-          <div className="space-y-3" data-testid="list-automations">
+          <LayoutStack data-testid="list-automations">
             {!data.canEdit && <p className="text-sm text-muted-foreground" data-testid="text-read-only">Only an admin can switch these rules.</p>}
             {data.rules.map((r) => <RuleCard key={r.key} rule={r} view={data} />)}
-          </div>
+          </LayoutStack>
         )}
       </div>
     </>
@@ -61,7 +62,7 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-automation-${rule.key}`}>
       <div className="px-4 pb-2 pt-3">
-        <div className="flex items-start justify-between gap-3">
+        <LayoutRow wrap={false} space="group" className="items-start justify-between">
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
               {rule.title}
@@ -69,7 +70,7 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
             </h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{RUNS[rule.runs]}{rule.isDefault ? '' : rule.changedBy ? ` · switched by ${rule.changedBy}${rule.changedAt ? `, ${when(rule.changedAt)}` : ''}` : ''}</p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <LayoutRow wrap={false} className="shrink-0">
             <Label htmlFor={`switch-automation-${rule.key}`} className="text-[13px] text-muted-foreground" data-testid={`text-switch-${rule.key}`}>{rule.enabled ? 'On' : 'Off'}</Label>
             <Switch
               id={`switch-automation-${rule.key}`}
@@ -79,10 +80,10 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
               aria-label={`${rule.title} on or off`}
               data-testid={`switch-automation-${rule.key}`}
             />
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutRow>
       </div>
-      <div className="space-y-1 px-4 pb-2 text-sm">
+      <LayoutStack space="tight" className="px-4 pb-2 text-sm">
         <details><DisclosureSummary>Trigger and action</DisclosureSummary>
         <div className="grid gap-2 pb-2 sm:grid-cols-[1fr_auto_1fr] sm:items-start">
           <p><span className="font-medium">When </span>{lower(rule.when)}</p>
@@ -98,7 +99,7 @@ function RuleCard({ rule, view }: { rule: AutomationRuleView; view: AutomationsV
           </p>
         )}
         <details><DisclosureSummary>Recent activity ({rule.activity.length})</DisclosureSummary><Activity rule={rule} /></details>
-      </div>
+      </LayoutStack>
     </section>
   );
 }
@@ -125,22 +126,22 @@ function Timing({ rule, canEdit }: { rule: AutomationRuleView; canEdit: boolean 
     onError: (err) => toast({ title: 'Not saved', description: errorText(err), variant: 'destructive' }),
   });
   return (
-    <div className="flex flex-wrap items-end justify-between gap-2 rounded-lg bg-surface-sunk/60 px-3 py-2" data-testid={`timing-${rule.key}`}>
+    <LayoutRow className="items-end justify-between rounded-lg bg-surface-sunk/60 px-3 py-2" data-testid={`timing-${rule.key}`}>
       <div className="min-w-0">
         <div className="text-xs text-muted-foreground">Timing</div>
         <div data-testid={`text-timing-${rule.key}`}>{t.label}</div>
         {t.field && <div className="text-xs text-muted-foreground">{canEdit ? <Link href="/admin/business-rules?section=orderTiming" className="underline">Business rules → Order timing</Link> : 'Business rules → Order timing'} · Shared with Purchasing</div>}
       </div>
       {t.field && canEdit && (
-        <div className="flex items-end gap-2">
+        <LayoutRow wrap={false} className="items-end">
           <FieldStack>
             <Label htmlFor={`days-${rule.key}`} className="text-xs">Days before</Label>
             <Input id={`days-${rule.key}`} density="compact" className="w-20" type="number" min={0} max={60} inputMode="numeric" placeholder={String(t.days ?? '')} value={days} onChange={(e) => setDays(e.target.value)} data-testid={`input-days-${rule.key}`} />
           </FieldStack>
           <Button size="sm" variant="outline" disabled={!days.trim() || save.isPending} onClick={() => save.mutate()} data-testid={`button-save-days-${rule.key}`}>Save</Button>
-        </div>
+        </LayoutRow>
       )}
-    </div>
+    </LayoutRow>
   );
 }
 
@@ -148,7 +149,7 @@ function Activity({ rule }: { rule: AutomationRuleView }) {
   const [open, setOpen] = useState(false);
   const shown = open ? rule.activity : rule.activity.slice(0, 3);
   return (
-    <div className="-mx-4 space-y-2 border-t border-line px-4 pt-2.5" data-testid={`activity-${rule.key}`}>
+    <LayoutStack space="related" className="-mx-4 border-t border-line px-4 pt-2.5" data-testid={`activity-${rule.key}`}>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span data-testid={`text-last-fired-${rule.key}`}>Last did something: {rule.lastFiredAt ? when(rule.lastFiredAt) : 'not yet'}</span>
         {rule.runs !== 'event' && <span data-testid={`text-last-run-${rule.key}`}>Last checked: {rule.lastRunAt ? `${when(rule.lastRunAt)}${rule.lastRunSummary ? ` · ${rule.lastRunSummary}` : ''}` : 'not yet'}</span>}
@@ -157,10 +158,10 @@ function Activity({ rule }: { rule: AutomationRuleView }) {
         <ul className="divide-y divide-line">
           {shown.map((a) => (
             <li key={a.id} className="space-y-0.5 py-1.5 text-xs first:pt-0" data-testid={`activity-item-${rule.key}`}>
-              <div className="flex items-center justify-between gap-2">
+              <LayoutRow wrap={false} className="justify-between">
                 <Tag tone={a.status === 'error' ? 'bad' : 'muted'}>{FIRING_STATUS_LABELS[a.status] ?? a.status}</Tag>
                 <span className="shrink-0 text-muted-foreground">{when(a.at)}</span>
-              </div>
+              </LayoutRow>
               <p className="min-w-0 break-words">
                 {a.jobId && a.jobName ? <><Link href={`/projects/${a.jobId}`} className="font-medium underline">{a.jobName}</Link>: </> : a.jobName ? <span className="font-medium">{a.jobName}: </span> : null}
                 {a.summary}
@@ -169,7 +170,7 @@ function Activity({ rule }: { rule: AutomationRuleView }) {
           ))}
         </ul>
       )}
-      {rule.activity.length > 3 && <Button variant="ghost" size="sm" className="-ml-3" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Show all ${rule.activity.length}`}</Button>}
-    </div>
+      {rule.activity.length > 3 && <Button variant="ghost" size="sm" className="self-start -ml-3" onClick={() => setOpen(!open)}>{open ? 'Show less' : `Show all ${rule.activity.length}`}</Button>}
+    </LayoutStack>
   );
 }

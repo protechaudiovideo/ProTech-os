@@ -22,7 +22,7 @@ import {
   Save,
   Sparkles,
   ThumbsDown,
-  Trophy,
+  FolderPlus,
   Clipboard,
   Printer,
   GitBranchPlus,
@@ -270,9 +270,10 @@ function Editor({ quoteId }: { quoteId: string }) {
             </Button>
           )}
           {quote.status === 'accepted' && !imported && !project && !oppProject && (
-            <Button variant="primary" icon={<Trophy aria-hidden />} onClick={() => setDialog('win')}>
-              Create project
-            </Button>
+            <ActionButton type="button" iconOnly="below-sm" title="Create project" aria-label="Create project" onClick={() => setDialog('win')}>
+              <FolderPlus aria-hidden />
+              <span className="hidden sm:inline">Create project</span>
+            </ActionButton>
           )}
           {!phone && (project || oppProject) && (
             <ActionButton asChild size="sm"><Link to={`/projects/${(project ?? oppProject)!.id}`}>

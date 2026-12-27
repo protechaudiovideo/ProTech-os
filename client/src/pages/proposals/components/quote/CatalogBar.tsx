@@ -1,16 +1,18 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { SuggestionMenu, SuggestionLabel, SuggestionOption, navigateSuggestions } from '@/components/ui/suggestion-menu';
 import { useQuery } from '@tanstack/react-query';
-import { Loader2, Plus, Search } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { isPricePerQuote } from '@shared/proposals/catalogPricing';
 import { formatCents } from '@shared/proposals/money';
 import type { Product } from '@shared/proposals/schemas';
 import { apiFetch } from '../../lib/api';
 import { canAddProduct, productLinePrice } from '../../lib/quoteView';
-import { Button, Input, ProductThumb } from '../ui';
+import { Button, ProductThumb } from '../ui';
 
 /** Quick-add uses the same eligibility and price rules as the full picker. */
-export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void }) {
+export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse }: { hidden: boolean; room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void }) {
   const id = useId();
   const [value, setValue] = useState('');
   const [term, setTerm] = useState('');
@@ -20,7 +22,7 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
     const timeout = setTimeout(() => setTerm(value.trim()), 200);
     return () => clearTimeout(timeout);
   }, [value]);
-  const open = focused && !!value.trim() && !disabled;
+  const open = !hidden && focused && !!value.trim() && !disabled;
   const query = useQuery({
     queryKey: ['catalog-picker', term, '', 0, 6],
     queryFn: ({ signal }) => apiFetch<{ products: Product[] }>(`/api/catalog?q=${encodeURIComponent(term)}&offset=0&limit=6`, { signal }),
@@ -40,15 +42,15 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
     setIndex(0);
   };
   const activeId = open && results[index] ? id + index : undefined;
+  // Keep a partially typed product lookup when switching to the line filter.
+  if (hidden) return null;
   const field = (
-    <div className="le-catalog">
-      <span aria-hidden className="pointer-events-none absolute left-3 z-10 text-ink-muted">
-        {open && loading ? <Loader2 size={16} className="spin" /> : <Plus size={16} />}
-      </span>
-      <Input
-        leadingIconInset className="flex-1"
+    <LayoutRow className="le-catalog" wrap={false}>
+      <SearchField
+        className="flex-1"
         role="combobox"
-        aria-label="Find a product to add"
+        label="Find a product to add"
+        aria-busy={open && loading}
         aria-controls={open ? id : undefined}
         aria-expanded={open}
         aria-autocomplete="list"
@@ -73,10 +75,10 @@ export function CatalogBar({ room, disabled, onAdd, onBrowse }: { room: string; 
           if (open) navigateSuggestions(e, index, results.length, setIndex, i => add(results[i]));
         }}
       />
-      <Button size="s" inset="compact" icon={<Search aria-hidden />} aria-label="Add from catalog" onClick={() => { setFocused(false); onBrowse(); }} disabled={disabled}>
+      <Button size="s" inset="compact" icon={<BookOpen aria-hidden />} aria-label="Add from catalog" onClick={() => { setFocused(false); onBrowse(); }} disabled={disabled}>
         Catalog
       </Button>
-    </div>
+    </LayoutRow>
   );
   return (
     <SuggestionMenu anchor={field} open={open} onDismiss={() => setFocused(false)}

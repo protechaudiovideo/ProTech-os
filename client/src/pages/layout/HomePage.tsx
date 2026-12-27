@@ -1,12 +1,12 @@
+import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
 // Layout home (D-49): design plans grouped by job, with search; "New plan" picks the job first.
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { DraftingCompass, Plus, Search } from 'lucide-react';
+import { DraftingCompass, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { EmptyState, ListGroup } from '@/components/ds';
-import { Input } from '@/components/ui/input';
 import { LoadError } from '@/components/load-error';
 import { PageHeader } from '@/components/page-chrome';
 import { get } from '@/lib/api';
@@ -39,10 +39,7 @@ export default function HomePage() {
       <LayoutNav />
       <PageTools
         search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans" leadingIconInset className="min-w-0" aria-label="Search plans" data-testid="input-plan-search" />
-          </div>
+          <SearchField inToolbar className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search plans" label="Search plans" data-testid="input-plan-search" />
         }
         action={canEdit && <Button size="sm" onClick={() => setPicking(true)} data-testid="button-new-plan"><Plus /> New plan</Button>}
       />

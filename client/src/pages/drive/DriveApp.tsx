@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
@@ -7,12 +8,11 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { Users, RotateCcw, Search, Upload, Trash2 } from 'lucide-react';
+import { Users, RotateCcw, Upload, Trash2 } from 'lucide-react';
 import { previewKind, type DriveSearchHit, type DriveTrashEntry } from '@shared/drive';
 import { ModuleTabs } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/use-auth';
 import { useToast } from '@/hooks/use-toast';
 import { del, post } from '@/lib/api';
@@ -64,10 +64,7 @@ export default function DriveApp() {
           </ChoiceField>
         )}
         search={
-          <div className="relative">
-            <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} leadingIconInset aria-label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
-          </div>
+          <SearchField inToolbar value={q} onChange={(e) => { setQ(e.target.value); if (local && at === 'customers') setClientSearch(e.target.value); }} placeholder={local ? prompt : 'Search files'} label={prompt} data-testid={local ? 'input-drive-filter' : 'input-drive-search'} />
         }
       />
       {!local && q.trim().length >= 2 ? (

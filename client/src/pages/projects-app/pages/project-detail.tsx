@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { PageTools } from '@/shell/PageTools';
 import { ProjectLabor, LaborLine } from "../components/project-labor";
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
@@ -998,7 +999,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <header className="min-w-0 space-y-1" data-testid="project-header">
           <div className="flex items-start gap-1.5">
             {editingName ? (
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 <Input
                   value={nameText}
                   onChange={(e) => setNameText(e.target.value)}
@@ -1042,7 +1043,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 >
                   <X className="h-4 w-4" />
                 </Button>
-              </div>
+              </LayoutRow>
             ) : (
               <>
                 <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">

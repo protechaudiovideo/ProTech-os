@@ -1,3 +1,6 @@
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 import { PageTools } from '@/shell/PageTools';
 // Auto SMS Message Logs (protech-auto-sms `client/src/pages/messages.tsx`), unchanged except for ProTech OS's extra
@@ -5,12 +8,10 @@ import { PageTools } from '@/shell/PageTools';
 import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useState } from "react";
 import {
-  Search,
   Send,
   ArrowDownLeft,
   FileText,
@@ -58,6 +59,7 @@ export default function Messages() {
     queryKey: ["/api/autosms/messages"],
   });
 
+  const filtering = !!searchTerm || statusFilter !== "all" || directionFilter !== "all";
   const filteredMessages = messages
     .filter((m) => {
       if (statusFilter !== "all" && smsOutcome(m) !== statusFilter) return false;
@@ -71,71 +73,64 @@ export default function Messages() {
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   return (
-    <div className="p-4 space-y-4 sm:p-6 sm:space-y-6">
+    <LayoutStack space="section" className="p-4 sm:p-6">
       <PageHeader title="Message Logs" testId="text-messages-title" />
-      <PageTools
-        search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search className="absolute left-3 z-10 pointer-events-none top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              aria-label="Search messages"
-              placeholder="Search messages"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              leadingIconInset
-              data-testid="input-search-messages"
-            />
-          </div>
-        }
-      />
-
-      <div className="grid grid-cols-2 items-center gap-2 sm:max-w-sm">
-        <Select value={directionFilter} onValueChange={setDirectionFilter}>
-          <SelectTrigger className="w-full min-w-0" aria-label="Message direction" data-testid="select-direction-filter">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All directions</SelectItem>
-            <SelectItem value="outbound">Outbound</SelectItem>
-            <SelectItem value="inbound">Inbound</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-full min-w-0" aria-label="Message status" data-testid="select-status-filter">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All statuses</SelectItem>
-            <div className="px-2 pt-2 text-xs text-ink-muted">Delivery</div>
-            <SelectItem value="queued">Queued</SelectItem>
-            <SelectItem value="sent">Sent</SelectItem>
-            <SelectItem value="delivered">Delivered</SelectItem>
-            <SelectItem value="failed">Failed</SelectItem>
-            <SelectItem value="unknown">Check delivery</SelectItem>
-            <div className="mt-1 border-t px-2 pt-2 text-xs text-ink-muted">Held or simulated</div>
-            <SelectItem value="dry_run">Dry Run</SelectItem>
-            <SelectItem value="held">Held</SelectItem>
-            <SelectItem value="missed">Missed</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {(messages.length > 0 || filtering) && <>
+        <PageTools search={
+          <SearchField inToolbar className="flex-1" label="Search messages" data-testid="input-search-messages"
+            value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} />
+        } />
+        <div className="grid grid-cols-2 items-center gap-2 sm:max-w-sm">
+          <Select value={directionFilter} onValueChange={setDirectionFilter}>
+            <SelectTrigger className="w-full min-w-0" aria-label="Message direction" data-testid="select-direction-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All directions</SelectItem>
+              <SelectItem value="outbound">Outbound</SelectItem>
+              <SelectItem value="inbound">Inbound</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-full min-w-0" aria-label="Message status" data-testid="select-status-filter">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All statuses</SelectItem>
+              <div className="px-2 pt-2 text-xs text-ink-muted">Delivery</div>
+              <SelectItem value="queued">Queued</SelectItem>
+              <SelectItem value="sent">Sent</SelectItem>
+              <SelectItem value="delivered">Delivered</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="unknown">Check delivery</SelectItem>
+              <div className="mt-1 border-t px-2 pt-2 text-xs text-ink-muted">Held or simulated</div>
+              <SelectItem value="dry_run">Dry Run</SelectItem>
+              <SelectItem value="held">Held</SelectItem>
+              <SelectItem value="missed">Missed</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </>}
 
       {error ? <LoadError label="messages" error={error} retry={() => void refetch()} /> : isLoading ? (
-        <div className="space-y-3">
+        <LayoutStack>
           {[1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />
           ))}
-        </div>
+        </LayoutStack>
       ) : filteredMessages.length === 0 ? (
-        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-          <div className="px-4 py-3 p-12 text-center">
-            <FileText className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
-            <p className="text-muted-foreground font-medium">No messages found</p>
-            <p className="text-xs text-muted-foreground mt-1">Messages will appear here when SMS are sent or received</p>
-          </div>
-        </div>
+        <EmptyState
+          title="No messages found" titleAs="h2" density="compact"
+          icon={filtering ? undefined : FileText}
+          description={filtering ? "Try a different search, direction or status." : "Messages appear here when a text is sent or received."}
+          onClearFilter={filtering ? () => {
+            setSearchTerm("");
+            setDirectionFilter("all");
+            setStatusFilter("all");
+          } : undefined}
+        />
       ) : (
-        <div className="space-y-2">
+        <LayoutStack space="related">
           {filteredMessages.map((msg) => {
             const status = smsOutcome(msg);
             const StatusIcon = statusIcon[status] || Clock;
@@ -151,7 +146,7 @@ export default function Messages() {
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
+                      <LayoutRow>
                         <span className="font-medium text-sm">{formatPhone(msg.phone)}</span>
                         <Badge variant={msg.direction === "outbound" ? "outline" : "secondary"}>
                           {msg.direction}
@@ -160,9 +155,9 @@ export default function Messages() {
                           <StatusIcon className="w-3 h-3" />
                           {status === "unknown" ? "Check delivery" : status.replace(/_/g, " ")}
                         </span>
-                      </div>
+                      </LayoutRow>
                       <p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{msg.body}</p>
-                      <div className="flex items-center gap-3 mt-1 text-xs text-muted-foreground flex-wrap">
+                      <LayoutRow space="group" className="mt-1 text-xs text-muted-foreground">
                         <span>{formatDateEST(msg.createdAt, "PPp")}</span>
                         {msg.providerMessageId && (
                           <span className="font-mono truncate max-w-[200px]">ID: {msg.providerMessageId}</span>
@@ -170,15 +165,15 @@ export default function Messages() {
                         {msg.errorDetails && (
                           <span className="text-red-500">{msg.errorDetails}</span>
                         )}
-                      </div>
+                      </LayoutRow>
                     </div>
                   </div>
                 </div>
               </div>
             );
           })}
-        </div>
+        </LayoutStack>
       )}
-    </div>
+    </LayoutStack>
   );
 }

@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { peerRow } from '@/components/ui/peer-row';
 import { Segmented } from '@/components/ds/segmented';
 import { GroupSection, type GroupSectionProps } from '@/components/ds/list';
@@ -60,10 +61,7 @@ export function DirectorySearch({ label, hint, value, onChange, testId, classNam
   label: string; hint: string; value: string; onChange: ChangeEventHandler<HTMLInputElement>; testId: string; className?: string;
 }) {
   return (
-    <div className={cn('relative flex min-w-0 flex-1 items-center', className)}>
-      <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" value={value} onChange={onChange} leadingIconInset
-        placeholder={label} aria-label={label} title={hint} data-testid={testId} />
-    </div>
+    <SearchField inToolbar className={cn('flex-1', className)} value={value} onChange={onChange}
+        placeholder={label} label={label} title={hint} data-testid={testId} />
   );
 }

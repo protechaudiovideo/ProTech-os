@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // The job lifecycle on the job hub (plan 5.3, 5.5, 5.6; docs/features/lifecycle.md): the stage bar with "what's
 // blocking", schedule and crew, client messages, the Readiness tab (kickoff checklist, T-2 readiness, pull list,
 // van sundries), Change orders, Daily reports and Logins. The server decides who may do what; the page only
@@ -114,7 +115,7 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
       <CardContent className="space-y-2.5 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <span className="text-muted-foreground">Project stage:</span>
               {view.permissions.runsJobs ? (
                 <Select value={view.projectStage ?? ''} onValueChange={(v) => act(() => put(`/api/lifecycle/jobs/${jobId}/project-stage`, { stage: v }))} disabled={busy}>
@@ -124,7 +125,7 @@ export function StageBar({ jobId, view }: { jobId: string; view: LifecycleView }
               ) : (
                 <span className="font-semibold" data-testid="text-project-stage">{view.projectStage ?? '—'}</span>
               )}
-            </div>
+            </LayoutRow>
             <div>
               <span className="text-muted-foreground">Next step: </span>
               <span className="font-semibold" data-testid="text-current-stage">{view.current?.label ?? 'Service'}</span>
@@ -482,10 +483,10 @@ function ChangeOrderCard({ jobId, co, p, onExtend, onConvert, onRevise, proposal
   return (
     <Card density="compact" data-testid={`card-change-order-${co.seq}`}>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
-        <div className="flex flex-wrap items-center gap-2">
+        <LayoutRow>
           <CardTitle>Change order {co.seq}</CardTitle>
           <Badge variant={STATUS_VARIANT[co.status] ?? 'outline'} data-testid={`status-change-order-${co.seq}`}>{co.fixedPrice ? fieldStatus : co.status === 'sent' && !co.sentAt ? 'Link ready' : CO_STATUS_LABELS[co.status] ?? co.status}</Badge>
-        </div>
+        </LayoutRow>
         {p.money && co.totalCents != null && <div className="text-sm font-semibold tabular-nums" data-testid={`total-change-order-${co.seq}`}>{usd(co.totalCents)}{co.unpriced ? <span className="ml-1 text-xs font-normal text-amber-700"> · {co.unpriced} to price</span> : null}</div>}
       </CardHeader>
       <CardContent className="space-y-3 p-0">
@@ -576,7 +577,7 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, onConvert }:
           <div className="text-[13px] text-muted-foreground [overflow-wrap:anywhere]">{[CO_KIND_LABELS[l.kind] ?? l.kind, detail, l.note, l.createdByName ? `by ${l.createdByName}` : null].filter(Boolean).join(' · ')}</div>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {p.canFieldChange && editable && !fixedPrice && l.kind === 'scope' && l.unitPriceCents == null &&
           <Button variant="outline" onClick={onConvert}>Quote on site</Button>}
         {p.runsJobs && p.money && editable && l.kind !== 'note' && (
@@ -607,7 +608,7 @@ function CoLineRow({ line: l, p, editable, jobId, rate, fixedPrice, onConvert }:
         {p.runsJobs && editable && (
           <Button size="icon" variant="ghost" aria-label="Remove line" onClick={async () => { if (!window.confirm('Remove this line?')) return; try { await del(`/api/lifecycle/change-order-items/${l.id}`); await refresh(); } catch (err) { fail(err); } }} data-testid={`button-remove-line-${l.id}`}><Trash2 /></Button>
         )}
-      </div>
+      </LayoutRow>
     </li>
   );
 }
@@ -774,7 +775,7 @@ export function LoginsList({ jobId, logins, canEdit, canReveal }: { jobId: strin
       {logins.map((l) => (
         <li key={l.id} className="space-y-1 px-3 py-2.5" data-testid={`login-${l.id}`}>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2"><KeyRound className="size-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{l.label}</span><Badge variant="outline" className="shrink-0">{l.kind === 'wifi' ? 'Wi-Fi' : l.kind}</Badge></div>
+            <LayoutRow wrap={false}><KeyRound className="size-4 shrink-0 text-muted-foreground" /><span className="truncate font-medium">{l.label}</span><Badge variant="outline" className="shrink-0">{l.kind === 'wifi' ? 'Wi-Fi' : l.kind}</Badge></LayoutRow>
             <div className="flex shrink-0 gap-1">
               {canReveal && <Button size="sm" variant="outline" onClick={() => reveal(l.id)} data-testid={`button-reveal-${l.id}`}>{shown[l.id] ? <><EyeOff /> Hide</> : <><Eye /> Show</>}</Button>}
               {canEdit && !l.expiresAt && <Button size="icon" variant="ghost" aria-label="Remove login" onClick={async () => { if (!window.confirm(`Remove “${l.label}”?`)) return; try { await del(`/api/lifecycle/jobs/${jobId}/logins/${l.id}`); await refresh(); } catch (err) { fail(err); } }}><Trash2 /></Button>}

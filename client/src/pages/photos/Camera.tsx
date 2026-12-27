@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { Camera, Captions, PencilLine } from 'lucide-react';
@@ -108,13 +109,13 @@ function Review({ shot, label, onRetake, onSave }: {
               <PencilLine className="size-4" />{markup ? 'Edit markup' : 'Markup'}
             </Button>
           </div>}
-        <div className="flex items-center gap-2">
+        <LayoutRow wrap={false}>
           <Textarea ref={description} value={caption} onChange={e => setCaption(e.target.value)} rows={2}
             className={cn(darkControlClass, "dark min-h-0 flex-1 resize-none")}
             maxLength={2000} aria-label="Description" data-testid="camera-input" placeholder="Type or dictate a description" />
           <Dictation value={caption} onChange={setCaption} maxLength={2000}
             onListeningChange={active => { if (active) clip.current?.pause(); setListening(active); }} onStatus={setStatus} />
-        </div>
+        </LayoutRow>
         <div role="status" className={cn('flex items-center gap-2 px-1', listening ? 'text-sm text-white' : 'text-xs text-white/70')}>
           {listening && <span aria-hidden className="size-2 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />}
           <span>{status || (movie ? 'Saved below the video.' : 'Saved below the photo.')}</span>

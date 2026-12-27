@@ -1,3 +1,6 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
@@ -7,7 +10,7 @@ import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { post } from '@/lib/api';
 import { CalendarDays, Download } from 'lucide-react';
-import { Group, GroupNote } from '../grouped';
+import { Group } from '../grouped';
 import { Segmented } from '@/components/ds/segmented';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
@@ -144,6 +147,7 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
     'cancellation',
     ...(money ? (['billing_owner', 'collection', 'next_bill'] as const) : []),
   ];
+  const filtering = Boolean(q.trim() || missing || Object.values(filters).some(Boolean));
   const matches = items.filter(
     (c) =>
       [c.customer, c.site, c.address, c.project, c.proposal_ref, c.source_ref, c.number, c.provider, label(c.tier)]
@@ -163,7 +167,7 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
         </Button>}
       />
       <details>
-        <summary className="cursor-pointer py-2.5 font-medium text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</summary>
+        <DisclosureSummary className="text-brand">Filters · {matches.length} {matches.length === 1 ? 'agreement' : 'agreements'}</DisclosureSummary>
         <div className={formGrid}>
           {keys.map((k) => (
             <label key={k} className={fieldLabelClass}>
@@ -194,9 +198,9 @@ function Filters({ items, money, today }: { items: Contract[]; money: boolean; t
       </details>
       <Group as="div">
         {!matches.length && (
-          <GroupNote>
-            No matching agreements. Check the filters or review provider records in Transition.
-          </GroupNote>
+          <EmptyState density="compact" testId="text-no-agreements"
+            title={filtering ? 'No matching agreements.' : 'No agreements yet'}
+            onClearFilter={filtering ? () => { setQ(''); set({}); show(false); } : undefined} />
         )}
         {matches.map((c) => (
           <Link
@@ -974,7 +978,7 @@ export function ContractDetail({ id }: { id: string }) {
     <div className="mx-auto max-w-5xl space-y-3 text-sm [overflow-wrap:anywhere]">
       <ServiceTabs />
       <PageHeader title={c.customer} description={c.site + ' · ' + (c.address || 'Confirm address')} />
-      <div className="flex flex-wrap gap-4">
+      <LayoutRow space="section">
         <Link className={link} href={'/customers/' + c.customer_id}>
           CRM
         </Link>
@@ -986,7 +990,7 @@ export function ContractDetail({ id }: { id: string }) {
             {c.project}
           </Link>
         )}
-      </div>
+      </LayoutRow>
       <section className={box}>
         <h2 className="text-lg font-semibold">
           #{c.number} · {label(c.tier)}
@@ -1049,9 +1053,9 @@ export function ContractDetail({ id }: { id: string }) {
         ([k, items]) =>
           items && (
             <details className={box} key={k}>
-              <summary className="cursor-pointer font-medium">
+              <DisclosureSummary density="inline" className="font-medium">
                 {k} · {items.length}
-              </summary>
+              </DisclosureSummary>
               {items.map((x, i) => (
                 <div key={i} className="border-t py-2">
                   <Facts data={{ ...x }} />
@@ -1146,7 +1150,7 @@ export function TicketActions({
         </Link>
       )}
       <details>
-        <summary className="cursor-pointer py-2">Commitments and conversation · {q.data?.thread.length ?? 0}</summary>
+        <DisclosureSummary>Commitments and conversation · {q.data?.thread.length ?? 0}</DisclosureSummary>
         {t && <Facts data={t as unknown as Record<string, unknown>} />}
         {q.data?.thread.map((x, i) => (
           <div className="my-2 border-t py-2" key={i}>

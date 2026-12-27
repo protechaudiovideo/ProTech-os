@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // Admin → Business rules (plan 4.2, SPN-030..033): one page for the rules the app and GrokBot follow
 // (rates, payment terms, ship-to, PO naming, vendor routing, approvals, order timing, card split, who sees
 // what). Each section is edited on its own; the server validates it and records every change in the audit log.
@@ -74,15 +75,15 @@ export function BusinessRulesPage() {
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Business rules" description="Company defaults and policy notes for the team and GrokBot. Each change is recorded." />
       {error && !data ? <LoadError label="business rules" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
-        <div className="space-y-4">
+        <LayoutStack space="section">
           {BUSINESS_RULE_KEYS.filter((k) => data.rules[k] !== undefined).sort(order).map((k) => (
             <section key={k} className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-rule-${k}`}>
-              <div className="flex items-start justify-between gap-2 px-4 pb-2 pt-3 max-sm:[&>div]:min-w-0 max-sm:[&>button]:shrink-0">
+              <LayoutRow wrap={false} className="items-start justify-between px-4 pb-2 pt-3 max-sm:[&>div]:min-w-0 max-sm:[&>button]:shrink-0">
                 <div>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <LayoutRow>
                     <h2 className="text-[15px] font-semibold leading-5">{BUSINESS_RULE_TITLES[k].title}</h2>
                     <Tag tone={RULE_USE[k]?.label === 'Policy reference' ? 'warn' : 'info'}>{RULE_USE[k]?.label ?? 'Workflow default'}</Tag>
-                  </div>
+                  </LayoutRow>
                   <p className="mt-0.5 text-[13px] text-muted-foreground">
                     {RULE_USE[k]?.detail ?? BUSINESS_RULE_TITLES[k].description}{' '}
                     {data.meta.defaults.includes(k) ? <span>(default)</span> : data.meta.updatedAt[k] ? <span>(changed {new Date(data.meta.updatedAt[k]!).toLocaleDateString()})</span> : null}
@@ -91,7 +92,7 @@ export function BusinessRulesPage() {
                 {data.canEdit && editing !== k && (
                   <Button variant="outline" size="sm" onClick={() => setEditing(k)} data-testid={`button-edit-rule-${k}`}><EditIcon /> Edit</Button>
                 )}
-              </div>
+              </LayoutRow>
               <div className="px-4 pb-3">
                 {editing === k
                   ? <RuleEditor ruleKey={k} value={data.rules[k] as unknown as Json} isDefault={data.meta.defaults.includes(k)} onDone={() => setEditing(null)} />
@@ -99,7 +100,7 @@ export function BusinessRulesPage() {
               </div>
             </section>
           ))}
-        </div>
+        </LayoutStack>
       )}
     </div>
     </>
@@ -110,7 +111,7 @@ function RuleView({ value, depth = 0 }: { value: Json; depth?: number }) {
   if (value === null || typeof value !== 'object') return <span>{String(value)}</span>;
   if (Array.isArray(value)) {
     if (value.every((v) => typeof v !== 'object' || v === null)) return <ul className="list-disc space-y-0.5 pl-5">{value.map((v, i) => <li key={i}>{String(v)}</li>)}</ul>;
-    return <div className="space-y-2">{value.map((v, i) => <div key={i} className="rounded-lg bg-surface-sunk/60 p-2"><RuleView value={v} depth={depth + 1} /></div>)}</div>;
+    return <LayoutStack space="related">{value.map((v, i) => <div key={i} className="rounded-lg bg-surface-sunk/60 p-2"><RuleView value={v} depth={depth + 1} /></div>)}</LayoutStack>;
   }
   return (
     <dl className={depth === 0 ? 'grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2' : 'grid gap-x-4 gap-y-1 text-sm sm:grid-cols-2'}>
@@ -147,10 +148,10 @@ function RuleEditor({ ruleKey, value, isDefault, onDone }: { ruleKey: BusinessRu
     }
   }
   return (
-    <div className="space-y-4">
+    <LayoutStack space="section">
       <Field name={ruleKey} value={draft} onChange={setDraft} root />
       {error && <p className="text-sm text-destructive" data-testid="text-rule-error">{error}</p>}
-      <div className="flex flex-wrap justify-between gap-2">
+      <LayoutRow className="justify-between">
         {!isDefault ? (
           <Button variant="ghost" disabled={busy} onClick={() => run(() => del(`/api/business-rules/${ruleKey}`), 'Back to the default')}><RotateCcw /> Use default</Button>
         ) : <span />}
@@ -158,8 +159,8 @@ function RuleEditor({ ruleKey, value, isDefault, onDone }: { ruleKey: BusinessRu
           <Button variant="ghost" onClick={onDone}>Cancel</Button>
           <Button disabled={busy} onClick={() => run(() => put(`/api/business-rules/${ruleKey}`, clean(draft)), 'Saved')} data-testid={`button-save-rule-${ruleKey}`}>Save</Button>
         </div>
-      </div>
-    </div>
+      </LayoutRow>
+    </LayoutStack>
   );
 }
 

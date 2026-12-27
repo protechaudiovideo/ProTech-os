@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -172,7 +173,7 @@ export function LabelManager() {
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {labels.map((label) => (
-                <div key={label.id} className="flex items-center gap-1">
+                <LayoutRow key={label.id} space="tight" wrap={false}>
                   <LabelBadge label={label} />
                   <Popover>
                     <PopoverTrigger asChild>
@@ -202,7 +203,7 @@ export function LabelManager() {
                       </div>
                     </PopoverContent>
                   </Popover>
-                </div>
+                </LayoutRow>
               ))}
               {labels.length === 0 && (
                 <p className="text-sm text-muted-foreground">No labels yet. Create one to get started.</p>

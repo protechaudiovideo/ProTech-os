@@ -1,3 +1,9 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Label } from '@/components/ui/label';
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
@@ -133,7 +139,7 @@ function TransitionDesk() {
             Open the private transition.json file to compare sites. The file stays in this browser. Previewing one match
             checks it with ProTech OS. Only a confirmed match saves a pending record.
           </p>
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <Input
               density="prominent"
               className="min-w-0 max-w-sm"
@@ -152,7 +158,7 @@ function TransitionDesk() {
                 Clear preview
               </Button>
             )}
-          </div>
+          </LayoutRow>
           {error && (
             <p role="alert" className="text-destructive">
               {error}
@@ -168,7 +174,7 @@ function TransitionDesk() {
           )}
           {!!data.length && (
             <p role="status" className="text-ink-muted">
-              {data.length} evidence records ·{' '}
+              {data.length} evidence {data.length === 1 ? 'record' : 'records'} ·{' '}
               {Object.entries(sourceNames)
                 .map(([key, name]) => name + ' ' + data.filter((x) => x.source === key).length)
                 .join(' · ')}
@@ -179,9 +185,8 @@ function TransitionDesk() {
       {!!data.length && (
         <>
           <div className="grid min-w-0 gap-2 sm:grid-cols-[1fr_auto]">
-            <Input
-              type="search"
-              aria-label="Search transition evidence"
+            <SearchField
+              label="Search transition evidence"
               placeholder="Client, site, source or reference"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -200,8 +205,9 @@ function TransitionDesk() {
               ))}
             </ChoiceField>
           </div>
-          <Section title={shown.length + ' records'} bodyClassName={rows}>
-            {!shown.length && <Pad>No matching evidence.</Pad>}
+          <Section title={shown.length + (shown.length === 1 ? ' record' : ' records')} bodyClassName={rows}>
+            {!shown.length && <EmptyState density="compact" title="No matching evidence."
+              onClearFilter={() => { setQuery(''); setFilter(''); }} />}
             {shown.map((x) => (
               <Button surface="detail-row"
                 type="button"
@@ -326,7 +332,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
               {sourceNames[x.source]} · {[x.sourceRef, x.crmNumber, x.project, x.proposal].filter(Boolean).join(' · ')}
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-1">
+          <LayoutStack space="tight">
             <p>{x.site || 'Verify site'}</p>
             <p className="font-medium">
               {x.plan} · {usd(x.amountCents)} {x.cadence}
@@ -344,7 +350,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                     : 'Term unverified'}{' '}
               · {x.paidThrough ? 'Paid through ' + longDay(x.paidThrough) : 'Payment unverified'}
             </p>
-          </div>
+          </LayoutStack>
           <div>
             <p className="font-semibold">Evidence</p>
             <p>{x.evidence}</p>
@@ -375,10 +381,11 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                 setError('');
               }}
             >
-              <label className={fieldLabelClass}>
-                Find a service site for {x.crmNumber}
-                <Input
-                  type="search"
+              <FieldStack>
+                <Label htmlFor="transition-address">Find a service site for {x.crmNumber}</Label>
+                <SearchField
+                  id="transition-address"
+                  label={`Find a service site for ${x.crmNumber}`}
                   placeholder="Search by address"
                   maxLength={100}
                   value={search}
@@ -387,11 +394,14 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                     setSiteId('');
                   }}
                 />
-              </label>
+              </FieldStack>
               {sites.error ? (
                 <p role="alert">Unable to load service sites.</p>
               ) : sites.isLoading ? (
                 <p>Loading sites…</p>
+              ) : !matches.length && search ? (
+                <EmptyState density="compact" title="No matching addresses." testId="text-no-transition-sites"
+                  onClearFilter={() => setSearch('')} />
               ) : !matches.length ? (
                 <p>
                   No property found under this CRM number.{' '}
@@ -462,7 +472,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                     contact.
                   </p>
                   {preview ? (
-                    <div role="status" className="space-y-2">
+                    <LayoutStack space="related" role="status">
                       <p>
                         {preview.customer}
                         {preview.customer !== preview.site && ' · ' + preview.site} · {usd(preview.chargeToday)} charged
@@ -478,7 +488,7 @@ function Match({ x, linked, close, ready }: { x: Entry; linked?: string; close: 
                           Confirm pending record
                         </Button>
                       )}
-                    </div>
+                    </LayoutStack>
                   ) : (
                     <Button disabled={!valid || busy} onClick={() => void check(false)}>
                       Preview match
@@ -543,12 +553,14 @@ function Readiness() {
           const review = saved.get(item);
           return (
             <details className="px-4" key={item}>
-              <summary className="min-h-11 cursor-pointer py-3">
-                {item}{' '}
-                <Tag className="ml-1" tone={review ? 'info' : 'muted'}>
-                  {review ? 'Recorded ' + longDay(review.updated_at) : 'Needs evidence'}
-                </Tag>
-              </summary>
+              <DisclosureSummary density="row">
+                <span className="inline-flex max-w-full flex-wrap items-center gap-2">
+                  {item}
+                  <Tag tone={review ? 'info' : 'muted'}>
+                    {review ? 'Recorded ' + longDay(review.updated_at) : 'Needs evidence'}
+                  </Tag>
+                </span>
+              </DisclosureSummary>
               <p>{task}</p>
               {review && <p className="mt-2 text-ink-muted">{review.evidence}</p>}
               <form

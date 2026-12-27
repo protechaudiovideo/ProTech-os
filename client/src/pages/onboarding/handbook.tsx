@@ -1,3 +1,4 @@
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { BookOpen } from 'lucide-react';
@@ -69,11 +70,11 @@ function HandbookProcedure({ topic, manage }: { topic: ProcedureTopic; manage: b
   const valid = confirm && confirm.decisionId === review?.decisionId &&
     (confirm.action === 'approve' ? confirm.revision === candidate?.revision : review?.canWithdraw);
   return (
-    <div className="min-w-0 space-y-3 text-body">
-      <div className="flex flex-wrap items-center gap-2">
+    <LayoutStack className="text-body">
+      <LayoutRow>
         <StatusBadge tone={p.status === 'approved' ? 'ok' : 'warn'}>{labels[p.status]}</StatusBadge>
         <span className="text-small text-ink-muted">Checked {when(p.checkedAt)}</span>
-      </div>
+      </LayoutRow>
       {p.status === 'approved'
         ? <p className="text-small text-ink-muted">Approved {when(p.approvedAt)}</p>
         : <p role="status" data-testid="procedure-stop">{p.reason} {review ? 'Check the source before using it.' : 'Ask the owner before proceeding.'}</p>}
@@ -86,19 +87,19 @@ function HandbookProcedure({ topic, manage }: { topic: ProcedureTopic; manage: b
         <p className="text-small">{confirm.action === 'approve'
           ? 'Staff and assistants can read this exact wording until the source changes or you withdraw approval.'
           : 'Staff and assistants will lose access through ProTech OS. The original page stays in Notion.'}</p>
-        <div className="flex flex-wrap gap-2">
+        <LayoutRow>
           <Button variant="outline" onClick={() => setConfirm(null)} disabled={decide.isPending}>Cancel</Button>
           <Button onClick={() => decide.mutate(confirm)} disabled={decide.isPending}>
             {confirm.action === 'approve' ? 'Confirm approval' : 'Confirm withdrawal'}
           </Button>
-        </div>
-      </> : <div className="flex flex-wrap gap-2">
+        </LayoutRow>
+      </> : <LayoutRow>
         <Button variant="outline" onClick={refresh}>Check again</Button>
         {review?.canWithdraw && review.decisionId && <Button variant="outline"
           onClick={() => setConfirm({ action: 'withdraw', decisionId: review.decisionId! })}>Withdraw approval</Button>}
         {review && candidate && <Button
           onClick={() => setConfirm({ action: 'approve', revision: candidate.revision, decisionId: review.decisionId })}>Approve procedure</Button>}
-      </div>}
-    </div>
+      </LayoutRow>}
+    </LayoutStack>
   );
 }

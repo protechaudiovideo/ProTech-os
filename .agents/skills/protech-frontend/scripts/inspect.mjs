@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, devices, webkit } from '@playwright/test';
+import { checkLayout } from './check-layout.mjs';
 
 const string = { type: 'string' };
 const { positionals, values } = parseArgs({
@@ -63,6 +64,9 @@ for (const [name, engine, profile, width, height] of [
     });
     if (new URL(page.url()).pathname !== target.pathname) throw Error('Unexpected redirect to ' + page.url());
     const view = await page.evaluate(measure);
+    const layout = await page.evaluate(checkLayout);
+    view.errors.push(...layout.errors);
+    view.review = [...new Set([...view.review, ...layout.review])];
     if (view.width !== width) view.errors.push('Viewport differs from requested width ' + width);
     const previous = baseline?.views[name];
     if (previous && view.rows < previous.rows) view.review.push('Fewer visible rows than before (' + previous.rows + ')');

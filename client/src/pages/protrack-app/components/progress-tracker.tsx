@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Check } from "lucide-react";
 import type { PackageStatus } from "@shared/schema/protrack";
 
@@ -28,7 +29,7 @@ export function ProgressTracker({ status, compact = false }: ProgressTrackerProp
 
   if (compact) {
     return (
-      <div className="flex items-center gap-1">
+      <LayoutRow space="tight" wrap={false}>
         {stages.map((stage, index) => {
           const isCompleted = currentStep >= index;
           const isCurrent = currentStep === index;
@@ -51,7 +52,7 @@ export function ProgressTracker({ status, compact = false }: ProgressTrackerProp
             </div>
           );
         })}
-      </div>
+      </LayoutRow>
     );
   }
 

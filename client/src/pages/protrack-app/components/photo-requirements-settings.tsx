@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -47,7 +48,7 @@ export function PhotoRequirementsSettings() {
       <CardContent className="space-y-3">
         {updateSettings.isError && <p role="alert" className="text-sm text-destructive">Could not save photo requirements. Try again.</p>}
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             <div className="flex shrink-0">
               {isEnabled ? (
                 <Camera className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -65,7 +66,7 @@ export function PhotoRequirementsSettings() {
                   : "Single and bulk processing allow packages without photos."}
               </p>
             </div>
-          </div>
+          </LayoutRow>
         </div>
 
         <div className="flex items-center justify-between">

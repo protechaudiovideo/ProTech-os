@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "wouter";
 import { useQueryClient } from "@tanstack/react-query";
@@ -238,11 +239,11 @@ export function FieldEditor({ doc }: { doc: Document }) {
                   const c = colorFor(i);
                   return (
                     <div key={r.id} className={cn("space-y-3 rounded-lg border bg-card p-4", activeRid === r.id && "ring-1 ring-primary/30")} onClick={() => setActiveRid(r.id)} data-testid={`card-recipient-${i}`}>
-                      <div className="flex items-center gap-2">
+                      <LayoutRow wrap={false}>
                         <span className="h-3 w-3 rounded-full" style={{ background: c.border }} />
                         <span className="text-xs font-medium text-muted-foreground">Recipient {i + 1}</span>
                         <IconButton icon={Trash2} tone="danger" className="ml-auto" onClick={(e) => { e.stopPropagation(); removeRecipient(r.id); }} aria-label="Remove recipient" testId={`button-remove-recipient-${i}`} />
-                      </div>
+                      </LayoutRow>
                       <Input placeholder="Full name" value={r.name} maxLength={150} onChange={(e) => patchRecipient(r.id, { name: e.target.value })} aria-label={`Recipient ${i + 1} full name`} data-testid={`input-recipient-name-${i}`} />
                       <Input placeholder="Email" type="email" value={r.email} onChange={(e) => patchRecipient(r.id, { email: e.target.value })} aria-label={`Recipient ${i + 1} email`} data-testid={`input-recipient-email-${i}`} />
                       <div className="flex gap-2">

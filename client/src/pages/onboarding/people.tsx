@@ -1,6 +1,8 @@
 // People, a person's training record, practical sign-off and Reviews (ONB-070..ONB-085). Managers see everyone and
 // assign paths here (Admin → Users only creates the login); mentors see the people they mentor and sign off their
 // practicals. Readiness approval sits on the person's page, with what still blocks it.
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
@@ -105,7 +107,7 @@ function AssignSheet({ person, onClose }: { person: { userId: string; name: stri
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={`Assign a path to ${person.name}`} description="Their steps are set from the path as it is published today." testId="sheet-assign"
       footer={<Button className="w-full sm:w-auto" disabled={!templateId || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: () => { onClose(); go(`/onboarding/people/${person.userId}`); } })} data-testid="button-assign-save">Assign path</Button>}>
-      <div className="space-y-3">
+      <LayoutStack>
         <Segmented aria-label="Employee or contractor" fill value={employmentType} onChange={(v) => { setType(v); setTemplate(''); }} options={[{ value: 'employee', label: 'Employee' }, { value: 'contractor', label: 'Contractor' }]} />
         <Field label="Path" htmlFor="assign-path" hint={chosen?.description ?? undefined}>
           <ChoiceField id="assign-path" className="w-full" value={templateId} onChange={(e) => setTemplate(e.target.value)} data-testid="select-assign-path">
@@ -128,7 +130,7 @@ function AssignSheet({ person, onClose }: { person: { userId: string; name: stri
             </ChoiceField>
           </Field>
         </div>
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }
@@ -166,12 +168,12 @@ export function PersonPage({ id }: { id: string }) {
       />
 
       <section className="rounded-xl bg-surface p-4 shadow-card" data-testid="card-readiness">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <LayoutRow className="justify-between">
           <StatusBadge tone={READINESS_TONE[r.current]} testId="badge-person-readiness">{READINESS_LABEL[r.current]}</StatusBadge>
           {forManager && r.current !== 'independent_tasks' && <Button size="sm" variant={r.supervisedEligible || r.independentEligible ? 'default' : 'secondary'} onClick={() => setSheet({ kind: 'readiness' })} data-testid="button-open-readiness"><ShieldCheck /> Approve readiness</Button>}
-        </div>
+        </LayoutRow>
         <div className="mt-3"><p className="mb-1 text-small">{s.requiredDone} of {s.requiredTotal} done · {s.requiredTotal - s.requiredDone} remaining</p><Progress value={s.percent} label="Required steps done" /></div>
-        <details key={view} open={view === 'steps'} className="mt-2"><summary className="min-h-10 cursor-pointer py-2 text-sm font-medium">Readiness details</summary>
+        <details key={view} open={view === 'steps'} className="mt-2"><DisclosureSummary>Readiness details</DisclosureSummary>
         <p className="mt-2 text-small text-ink-muted">
           {r.supervisedEligible ? 'Ready to approve for supervised field work.' : `${r.supervisedBlockers.length} ${r.supervisedBlockers.length === 1 ? 'step' : 'steps'} before supervised field work.`}
           {r.supervisedEligible && !r.independentEligible ? ` ${r.independentBlockers.length} before independent work.` : ''}
@@ -249,7 +251,7 @@ function ReadinessSheet({ person, url, canOverride, onClose }: { person: PersonD
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={!eligible && canOverride ? "Override readiness requirements" : "Approve readiness"} description={person.user.name} testId="sheet-readiness"
       footer={<Button className="w-full sm:w-auto" disabled={scope.trim().length < 10 || (!eligible && (!canOverride || reason.trim().length < 15)) || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: onClose })} data-testid="button-approve-readiness">{eligible ? 'Approve' : 'Approve with override'}</Button>}>
-      <div className="space-y-3">
+      <LayoutStack>
         <Segmented aria-label="Level" fill value={level} onChange={setLevel} options={[{ value: 'supervised_field_work', label: 'Supervised' }, { value: 'independent_tasks', label: 'Independent' }]} />
         {eligible ? <p className="rounded-lg bg-ok-soft px-3 py-2 text-small">Every requirement is met.</p> : (
           <div id="ready-blockers" className="rounded-lg bg-warn-soft px-3 py-2 text-small">
@@ -262,7 +264,7 @@ function ReadinessSheet({ person, url, canOverride, onClose }: { person: PersonD
         {!eligible && (canOverride
           ? <Field label="Why approve before every requirement is met?" htmlFor="ready-reason" hint="At least 15 characters. Recorded in the audit trail."><Textarea aria-describedby="ready-blockers" id="ready-reason" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} data-testid="input-override-reason" /></Field>
           : <p className="text-small text-ink-muted">Only an admin can approve before every requirement is met.</p>)}
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }
@@ -276,16 +278,16 @@ function StepSheet({ v, url, onClose }: { v: OnbTaskView; url: string; onClose: 
   const canConfirm = !v.done && (v.kind === 'checkin' || (v.kind === 'external_doc' && v.status === 'pending_verification'));
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={v.title} description={stepMeta(v)} testId="sheet-step">
-      <div className="space-y-3">
+      <LayoutStack>
         {v.waitingReason && !v.done && <p className="text-small text-ink-muted">{v.waitingReason}</p>}
         <Field label={v.done ? 'Why reopen it?' : 'Note'} htmlFor="step-note"><Input id="step-note" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-step-note" /></Field>
-        <div className="flex flex-wrap gap-2">
+        <LayoutRow>
           {canConfirm && <Button size="sm" onClick={() => confirm.mutate(undefined, { onSuccess: onClose })} data-testid="button-step-confirm">{v.kind === 'checkin' ? 'Check-in held' : 'Confirm it’s done'}</Button>}
           {!v.done && v.kind !== 'app_access' && <Button size="sm" variant="outline" disabled={note.trim().length < 5} onClick={() => na.mutate(undefined, { onSuccess: onClose })} data-testid="button-step-na">Not needed</Button>}
           {v.done && v.kind !== 'app_access' && <Button size="sm" variant="destructive" disabled={note.trim().length < 5} onClick={() => reopen.mutate(undefined, { onSuccess: onClose })} data-testid="button-step-reopen">Reopen</Button>}
-        </div>
+        </LayoutRow>
         {v.kind === 'app_access' && <p className="text-small text-ink-muted">Change this on the Tools tab.</p>}
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }
@@ -301,8 +303,8 @@ function ToolSheet({ app, url, onClose }: { app: AppRow; url: string; onClose: (
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={app.name} description={`Now: ${ACCESS_LABEL[app.state]}`} testId="sheet-tool"
       footer={to && <Button className="w-full sm:w-auto" disabled={save.isPending || (to === 'verified' && !role.trim()) || (['blocked', 'not_required', 'revoked'].includes(to) && !note.trim())} onClick={() => save.mutate(undefined, { onSuccess: onClose })} data-testid="button-tool-save">Save</Button>}>
-      <div className="space-y-3">
-        {app.adminSetupUrl && <a href={app.adminSetupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-small text-brand"><ExternalLink className="size-4" /> Open the admin console</a>}
+      <LayoutStack>
+        {app.adminSetupUrl && <a href={app.adminSetupUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 self-start text-small text-brand"><ExternalLink className="size-4" /> Open the admin console</a>}
         {app.verificationMethod && <p className="text-small text-ink-muted">How to check: {app.verificationMethod}</p>}
         <RadioGroup aria-label="Change to" value={to ?? ''} onValueChange={(value) => setTo(value as OnbAccessState)}
           className="flex flex-wrap gap-x-3 gap-y-1.5">
@@ -326,7 +328,7 @@ function ToolSheet({ app, url, onClose }: { app: AppRow; url: string; onClose: (
           </>
         )}
         {to && to !== 'verified' && <Field label={['blocked', 'not_required', 'revoked'].includes(to) ? 'Reason' : 'Note (optional)'} htmlFor="tool-note"><Input id="tool-note" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-tool-note" /></Field>}
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }
@@ -339,11 +341,11 @@ function EquipmentSheet({ userId, url, onClose }: { userId: string; url: string;
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title="Issue an item" description="They confirm it on their phone. Never record access codes." testId="sheet-equipment"
       footer={<Button className="w-full sm:w-auto" disabled={description.trim().length < 2 || save.isPending} onClick={() => save.mutate(undefined, { onSuccess: onClose })} data-testid="button-equipment-save">Issue</Button>}>
-      <div className="space-y-3">
+      <LayoutStack>
         <Field label="Type" htmlFor="eq-type"><ChoiceField id="eq-type" className="w-full" value={itemType} onChange={(e) => setType(e.target.value as keyof typeof EQUIPMENT_TYPES)}>{Object.entries(EQUIPMENT_TYPES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</ChoiceField></Field>
         <Field label="Item" htmlFor="eq-desc"><Input id="eq-desc" value={description} onChange={(e) => setDesc(e.target.value)} placeholder="DeWalt drill kit" data-testid="input-equipment-desc" /></Field>
         <Field label="Serial or tag (optional)" htmlFor="eq-ref"><Input id="eq-ref" value={reference} onChange={(e) => setRef(e.target.value)} /></Field>
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }
@@ -397,17 +399,17 @@ export function PracticalPage({ id }: { id: string }) {
               </li>
             ))}
           </Group>
-          <div className="mt-4 space-y-3 rounded-xl bg-surface p-4 shadow-card">
+          <LayoutStack className="mt-4 rounded-xl bg-surface p-4 shadow-card">
             <Segmented aria-label="How" fill value={method} onChange={setMethod} options={[{ value: 'observed', label: 'I watched them' }, { value: 'self_attestation', label: 'They told me' }]} />
             {method === 'self_attestation' && <p className="text-small text-ink-muted">Kept as evidence only: it doesn’t sign the practical off.</p>}
             <Field label="Date" htmlFor="pr-date"><Input id="pr-date" type="date" style={{ colorScheme: "light dark" }} value={assessedOn} onChange={(e) => setOn(e.target.value)} /></Field>
             <Field label="Feedback" htmlFor="pr-comments"><Textarea id="pr-comments" rows={3} value={comments} onChange={(e) => setComments(e.target.value)} data-testid="input-practical-comments" /></Field>
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               <Button disabled={!rated || !criticalOk || save.isPending} onClick={() => save.mutate('pass', { onSuccess: () => go(`/onboarding/people/${data.task.userId}`) })} data-testid="button-practical-pass">Pass</Button>
               <Button variant="outline" disabled={!rated || comments.trim().length < 10 || save.isPending} onClick={() => save.mutate('needs_work')} data-testid="button-practical-needs-work">Needs more practice</Button>
-            </div>
+            </LayoutRow>
             {rated && !criticalOk && <p className="text-small text-danger">A pass needs every critical item met.</p>}
-          </div>
+          </LayoutStack>
         </>
       )}
       {data.history.length > 0 && (
@@ -435,7 +437,7 @@ export function ReviewsPage() {
       {empty && <EmptyState icon={ClipboardCheck} title="Nothing to review" description="When someone sends a practical or says they can log in, it shows here." />}
       {data && !empty && (
         <details className="mb-3 rounded-xl border border-line px-3 text-sm">
-          <summary className="min-h-11 cursor-pointer py-3 font-medium">What needs review?</summary>
+          <DisclosureSummary density="row">What needs review?</DisclosureSummary>
           <dl className="space-y-2 pb-3 text-ink-muted [&_dt]:font-medium [&_dt]:text-ink">
             {data.practicals.length > 0 && <div><dt>Practicals · {data.practicals.length}</dt><dd>Score the observed task against its required criteria.</dd></div>}
             {data.access.length > 0 && <div><dt>Tool access · {data.access.length}</dt><dd>Review requests and verify access after the person reports a successful sign-in.</dd></div>}

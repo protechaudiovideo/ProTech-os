@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { FileText, Info, Loader2, X } from "lucide-react";
@@ -90,10 +91,10 @@ export function SpeakerSpecsPopover({ speakerId, speakerName }: { speakerId: str
           ) : (
             <div className="space-y-2">
               {(specs.series || specs.speakerType) && (
-                <div className="flex flex-wrap items-center gap-2">
+                <LayoutRow>
                   {specs.series && <Badge density="compact" wrap>{specs.series}</Badge>}
                   {specs.speakerType && <span className={rowMeta}>{specs.speakerType}</span>}
-                </div>
+                </LayoutRow>
               )}
               <dl className="divide-y divide-line">
                 <SpecRow label="Power" value={specs.powerRaw || (specs.powerWatts ? `${specs.powerWatts}W` : null)} />

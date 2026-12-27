@@ -22,7 +22,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 
 | Family | JSX sites |
 | --- | ---: |
-| adapter-field | 156 |
+| adapter-field | 152 |
 | button | 10 |
 | combobox | 7 |
 | dialog | 3 |
@@ -30,7 +30,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 987 |
+| kit-field | 943 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -46,9 +46,10 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | local-Switch | 1 |
 | local-Tabs | 1 |
 | local-Textarea | 1 |
-| native | 116 |
+| native | 117 |
 | slider | 1 |
-| summary | 108 |
+| styled-select | 1 |
+| summary | 92 |
 | table | 2 |
 
 ## Source locations
@@ -61,13 +62,12 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [components/job-link.tsx](../../client/src/components/job-link.tsx) | combobox 1, kit-field 1, listbox 1 |
 | [components/network/Power.tsx](../../client/src/components/network/Power.tsx) | kit-field 3 |
 | [components/network/Workspace.tsx](../../client/src/components/network/Workspace.tsx) | kit-field 16, summary 4 |
-| [pages/admin/archive-folders.tsx](../../client/src/pages/admin/archive-folders.tsx) | kit-field 7 |
+| [pages/admin/archive-folders.tsx](../../client/src/pages/admin/archive-folders.tsx) | kit-field 5 |
 | [pages/admin/automations.tsx](../../client/src/pages/admin/automations.tsx) | kit-field 1 |
 | [pages/admin/business-rules.tsx](../../client/src/pages/admin/business-rules.tsx) | kit-field 4, local-Field 1 |
 | [pages/admin/client-portal-card.tsx](../../client/src/pages/admin/client-portal-card.tsx) | kit-field 6 |
 | [pages/admin/companycam-card.tsx](../../client/src/pages/admin/companycam-card.tsx) | kit-field 1 |
-| [pages/admin/companycam-move.tsx](../../client/src/pages/admin/companycam-move.tsx) | kit-field 3 |
-| [pages/admin/health.tsx](../../client/src/pages/admin/health.tsx) | kit-field 1 |
+| [pages/admin/companycam-move.tsx](../../client/src/pages/admin/companycam-move.tsx) | kit-field 1 |
 | [pages/admin/integrations.tsx](../../client/src/pages/admin/integrations.tsx) | kit-field 10, native 2 |
 | [pages/admin/openrouter-card.tsx](../../client/src/pages/admin/openrouter-card.tsx) | kit-field 4 |
 | [pages/admin/parcel-comparison.tsx](../../client/src/pages/admin/parcel-comparison.tsx) | kit-field 1 |
@@ -75,14 +75,14 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/admin/roles.tsx](../../client/src/pages/admin/roles.tsx) | kit-field 4 |
 | [pages/admin/source-review.tsx](../../client/src/pages/admin/source-review.tsx) | kit-field 1 |
 | [pages/admin/tokens.tsx](../../client/src/pages/admin/tokens.tsx) | kit-field 3 |
-| [pages/admin/users.tsx](../../client/src/pages/admin/users.tsx) | kit-field 7 |
+| [pages/admin/users.tsx](../../client/src/pages/admin/users.tsx) | kit-field 6 |
 | [pages/admin/vendor-credentials.tsx](../../client/src/pages/admin/vendor-credentials.tsx) | kit-field 2 |
 | [pages/auth.tsx](../../client/src/pages/auth.tsx) | kit-field 1, local-Field 1 |
-| [pages/autosms/dashboard.tsx](../../client/src/pages/autosms/dashboard.tsx) | kit-field 5, native 1 |
-| [pages/autosms/messages.tsx](../../client/src/pages/autosms/messages.tsx) | kit-field 3 |
+| [pages/autosms/dashboard.tsx](../../client/src/pages/autosms/dashboard.tsx) | kit-field 4, native 1 |
+| [pages/autosms/messages.tsx](../../client/src/pages/autosms/messages.tsx) | kit-field 2 |
 | [pages/autosms/settings.tsx](../../client/src/pages/autosms/settings.tsx) | kit-field 19 |
-| [pages/autosms/templates.tsx](../../client/src/pages/autosms/templates.tsx) | kit-field 6 |
-| [pages/balances/PayInvoicesDialog.tsx](../../client/src/pages/balances/PayInvoicesDialog.tsx) | dialog 1, kit-field 1, table 1 |
+| [pages/autosms/templates.tsx](../../client/src/pages/autosms/templates.tsx) | kit-field 5 |
+| [pages/balances/PayInvoicesDialog.tsx](../../client/src/pages/balances/PayInvoicesDialog.tsx) | dialog 1, kit-field 1, native 1, table 1 |
 | [pages/balances/home.tsx](../../client/src/pages/balances/home.tsx) | summary 1 |
 | [pages/balances/invoices.tsx](../../client/src/pages/balances/invoices.tsx) | table 1 |
 | [pages/balances/partner-ledger.tsx](../../client/src/pages/balances/partner-ledger.tsx) | kit-field 1, summary 2 |
@@ -90,17 +90,16 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/crm/calls-to-make.tsx](../../client/src/pages/crm/calls-to-make.tsx) | kit-field 5, native 2 |
 | [pages/crm/catalog.tsx](../../client/src/pages/crm/catalog.tsx) | kit-field 8 |
 | [pages/crm/change-review.tsx](../../client/src/pages/crm/change-review.tsx) | kit-field 2 |
-| [pages/crm/client-archive.tsx](../../client/src/pages/crm/client-archive.tsx) | kit-field 2, native 1 |
-| [pages/crm/client-invoices.tsx](../../client/src/pages/crm/client-invoices.tsx) | kit-field 1 |
+| [pages/crm/client-archive.tsx](../../client/src/pages/crm/client-archive.tsx) | kit-field 1, native 1 |
 | [pages/crm/client-profile.tsx](../../client/src/pages/crm/client-profile.tsx) | summary 1 |
 | [pages/crm/common.tsx](../../client/src/pages/crm/common.tsx) | summary 2 |
 | [pages/crm/customers.tsx](../../client/src/pages/crm/customers.tsx) | kit-field 27 |
 | [pages/crm/daily-reports.tsx](../../client/src/pages/crm/daily-reports.tsx) | kit-field 2, native 1 |
 | [pages/crm/field-change-dialog.tsx](../../client/src/pages/crm/field-change-dialog.tsx) | kit-field 5 |
-| [pages/crm/field-equipment.tsx](../../client/src/pages/crm/field-equipment.tsx) | kit-field 2 |
+| [pages/crm/field-equipment.tsx](../../client/src/pages/crm/field-equipment.tsx) | kit-field 1 |
 | [pages/crm/field-visits.tsx](../../client/src/pages/crm/field-visits.tsx) | summary 1 |
 | [pages/crm/inquiries.tsx](../../client/src/pages/crm/inquiries.tsx) | kit-field 18, native 1 |
-| [pages/crm/inquiry-detail.tsx](../../client/src/pages/crm/inquiry-detail.tsx) | kit-field 7 |
+| [pages/crm/inquiry-detail.tsx](../../client/src/pages/crm/inquiry-detail.tsx) | kit-field 6 |
 | [pages/crm/inquiry-sources.tsx](../../client/src/pages/crm/inquiry-sources.tsx) | kit-field 1 |
 | [pages/crm/installation-evidence.tsx](../../client/src/pages/crm/installation-evidence.tsx) | kit-field 3, native 1 |
 | [pages/crm/job-access.tsx](../../client/src/pages/crm/job-access.tsx) | kit-field 5 |
@@ -117,11 +116,11 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/crm/review.tsx](../../client/src/pages/crm/review.tsx) | kit-field 4 |
 | [pages/crm/visit-dialogs.tsx](../../client/src/pages/crm/visit-dialogs.tsx) | kit-field 18, native 2, summary 1 |
 | [pages/customer-link.tsx](../../client/src/pages/customer-link.tsx) | summary 1 |
-| [pages/design.tsx](../../client/src/pages/design.tsx) | kit-field 8 |
+| [pages/design.tsx](../../client/src/pages/design.tsx) | kit-field 7 |
 | [pages/design/catalog.tsx](../../client/src/pages/design/catalog.tsx) | kit-field 2 |
-| [pages/drive/DriveApp.tsx](../../client/src/pages/drive/DriveApp.tsx) | kit-field 2 |
+| [pages/drive/DriveApp.tsx](../../client/src/pages/drive/DriveApp.tsx) | kit-field 1 |
 | [pages/drive/DriveBrowser.tsx](../../client/src/pages/drive/DriveBrowser.tsx) | kit-field 6, native 2 |
-| [pages/grouped.tsx](../../client/src/pages/grouped.tsx) | kit-field 1, local-FilterSwitch 1 |
+| [pages/grouped.tsx](../../client/src/pages/grouped.tsx) | local-FilterSwitch 1 |
 | [pages/intake/IntakePage.tsx](../../client/src/pages/intake/IntakePage.tsx) | kit-field 4 |
 | [pages/intake/Questionnaire.tsx](../../client/src/pages/intake/Questionnaire.tsx) | kit-field 5 |
 | [pages/inventory-app/components/inventory/add-folder-modal.tsx](../../client/src/pages/inventory-app/components/inventory/add-folder-modal.tsx) | kit-field 1 |
@@ -137,19 +136,17 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/inventory-app/components/inventory/item-row.tsx](../../client/src/pages/inventory-app/components/inventory/item-row.tsx) | kit-field 2 |
 | [pages/inventory-app/components/inventory/move-items-modal.tsx](../../client/src/pages/inventory-app/components/inventory/move-items-modal.tsx) | kit-field 4 |
 | [pages/inventory-app/components/inventory/section-divider.tsx](../../client/src/pages/inventory-app/components/inventory/section-divider.tsx) | kit-field 1 |
-| [pages/inventory-app/components/reservations.tsx](../../client/src/pages/inventory-app/components/reservations.tsx) | kit-field 1, summary 3 |
+| [pages/inventory-app/components/reservations.tsx](../../client/src/pages/inventory-app/components/reservations.tsx) | summary 3 |
 | [pages/inventory-app/pages/home.tsx](../../client/src/pages/inventory-app/pages/home.tsx) | summary 1 |
-| [pages/inventory-app/pages/location.tsx](../../client/src/pages/inventory-app/pages/location.tsx) | kit-field 6 |
+| [pages/inventory-app/pages/location.tsx](../../client/src/pages/inventory-app/pages/location.tsx) | kit-field 5 |
 | [pages/inventory-app/pages/logs.tsx](../../client/src/pages/inventory-app/pages/logs.tsx) | kit-field 1, summary 1 |
 | [pages/inventory-app/pages/product-check.tsx](../../client/src/pages/inventory-app/pages/product-check.tsx) | kit-field 6, native 1, summary 1 |
-| [pages/inventory-app/pages/search.tsx](../../client/src/pages/inventory-app/pages/search.tsx) | kit-field 4, summary 1 |
+| [pages/inventory-app/pages/search.tsx](../../client/src/pages/inventory-app/pages/search.tsx) | kit-field 3, summary 1 |
 | [pages/inventory-app/pages/serial-field.tsx](../../client/src/pages/inventory-app/pages/serial-field.tsx) | kit-field 1 |
-| [pages/inventory-app/pages/staging-board.tsx](../../client/src/pages/inventory-app/pages/staging-board.tsx) | kit-field 2 |
-| [pages/inventory-app/pages/staging.tsx](../../client/src/pages/inventory-app/pages/staging.tsx) | kit-field 17, native 1, summary 2 |
+| [pages/inventory-app/pages/staging-board.tsx](../../client/src/pages/inventory-app/pages/staging-board.tsx) | kit-field 1 |
+| [pages/inventory-app/pages/staging.tsx](../../client/src/pages/inventory-app/pages/staging.tsx) | kit-field 16, native 1, summary 2 |
 | [pages/job-settings.tsx](../../client/src/pages/job-settings.tsx) | kit-field 4 |
 | [pages/kgear/calculator.tsx](../../client/src/pages/kgear/calculator.tsx) | kit-field 5 |
-| [pages/layout/HomePage.tsx](../../client/src/pages/layout/HomePage.tsx) | kit-field 1 |
-| [pages/layout/IconsPage.tsx](../../client/src/pages/layout/IconsPage.tsx) | kit-field 1 |
 | [pages/layout/editor/AutoGenerate.tsx](../../client/src/pages/layout/editor/AutoGenerate.tsx) | kit-field 4 |
 | [pages/layout/editor/DraftSelection.tsx](../../client/src/pages/layout/editor/DraftSelection.tsx) | kit-field 1 |
 | [pages/layout/editor/Editor.tsx](../../client/src/pages/layout/editor/Editor.tsx) | kit-field 1, native 1 |
@@ -164,24 +161,21 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/money/accounting.tsx](../../client/src/pages/money/accounting.tsx) | kit-field 3 |
 | [pages/money/billing.tsx](../../client/src/pages/money/billing.tsx) | kit-field 8, native 2 |
 | [pages/money/collection-review.tsx](../../client/src/pages/money/collection-review.tsx) | kit-field 2 |
-| [pages/money/common.tsx](../../client/src/pages/money/common.tsx) | kit-field 1 |
 | [pages/money/dtools-archive.tsx](../../client/src/pages/money/dtools-archive.tsx) | kit-field 2, summary 1 |
 | [pages/money/follow-up.tsx](../../client/src/pages/money/follow-up.tsx) | kit-field 2, native 1 |
 | [pages/money/invoice-delivery.tsx](../../client/src/pages/money/invoice-delivery.tsx) | kit-field 3, native 1 |
 | [pages/money/invoice-detail.tsx](../../client/src/pages/money/invoice-detail.tsx) | summary 1 |
-| [pages/money/invoices.tsx](../../client/src/pages/money/invoices.tsx) | kit-field 4 |
+| [pages/money/invoices.tsx](../../client/src/pages/money/invoices.tsx) | kit-field 3 |
 | [pages/money/payments.tsx](../../client/src/pages/money/payments.tsx) | kit-field 9, native 2 |
 | [pages/my-day.tsx](../../client/src/pages/my-day.tsx) | summary 1 |
-| [pages/onboarding/home.tsx](../../client/src/pages/onboarding/home.tsx) | summary 1 |
-| [pages/onboarding/learner.tsx](../../client/src/pages/onboarding/learner.tsx) | kit-field 4, summary 1 |
-| [pages/onboarding/manage.tsx](../../client/src/pages/onboarding/manage.tsx) | kit-field 6, summary 1 |
-| [pages/onboarding/people.tsx](../../client/src/pages/onboarding/people.tsx) | kit-field 16, local-Field 1, native 2, summary 2 |
-| [pages/onboarding/step.tsx](../../client/src/pages/onboarding/step.tsx) | kit-field 3, summary 1 |
-| [pages/origin/dashboard.tsx](../../client/src/pages/origin/dashboard.tsx) | kit-field 1 |
-| [pages/origin/database.tsx](../../client/src/pages/origin/database.tsx) | kit-field 4 |
+| [pages/onboarding/learner.tsx](../../client/src/pages/onboarding/learner.tsx) | kit-field 3 |
+| [pages/onboarding/manage.tsx](../../client/src/pages/onboarding/manage.tsx) | kit-field 6 |
+| [pages/onboarding/people.tsx](../../client/src/pages/onboarding/people.tsx) | kit-field 16, local-Field 1, native 2 |
+| [pages/onboarding/step.tsx](../../client/src/pages/onboarding/step.tsx) | kit-field 3 |
+| [pages/origin/database.tsx](../../client/src/pages/origin/database.tsx) | kit-field 3 |
 | [pages/origin/project-builder.tsx](../../client/src/pages/origin/project-builder.tsx) | button 1, kit-field 5 |
 | [pages/owner-review.tsx](../../client/src/pages/owner-review.tsx) | summary 3 |
-| [pages/parking/ParkingApp.tsx](../../client/src/pages/parking/ParkingApp.tsx) | kit-field 4, summary 2 |
+| [pages/parking/ParkingApp.tsx](../../client/src/pages/parking/ParkingApp.tsx) | kit-field 3, summary 2 |
 | [pages/parking/capture.tsx](../../client/src/pages/parking/capture.tsx) | kit-field 5, native 2 |
 | [pages/parking/ticket.tsx](../../client/src/pages/parking/ticket.tsx) | kit-field 4 |
 | [pages/pay/PayPage.tsx](../../client/src/pages/pay/PayPage.tsx) | kit-field 2 |
@@ -189,7 +183,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/photos/CameraCapture.tsx](../../client/src/pages/photos/CameraCapture.tsx) | button 1 |
 | [pages/photos/MarkupIcons.tsx](../../client/src/pages/photos/MarkupIcons.tsx) | kit-field 1 |
 | [pages/photos/PhotosPage.tsx](../../client/src/pages/photos/PhotosPage.tsx) | kit-field 8, native 2 |
-| [pages/photos/components.tsx](../../client/src/pages/photos/components.tsx) | kit-field 4, native 2 |
+| [pages/photos/components.tsx](../../client/src/pages/photos/components.tsx) | kit-field 3, native 2 |
 | [pages/photos/markup.tsx](../../client/src/pages/photos/markup.tsx) | kit-field 1 |
 | [pages/photos/projects.tsx](../../client/src/pages/photos/projects.tsx) | kit-field 2 |
 | [pages/photos/viewer.tsx](../../client/src/pages/photos/viewer.tsx) | kit-field 2 |
@@ -213,25 +207,22 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/projects-app/pages/dashboard.tsx](../../client/src/pages/projects-app/pages/dashboard.tsx) | kit-field 1 |
 | [pages/projects-app/pages/manuals.tsx](../../client/src/pages/projects-app/pages/manuals.tsx) | kit-field 3, native 1 |
 | [pages/projects-app/pages/project-detail.tsx](../../client/src/pages/projects-app/pages/project-detail.tsx) | kit-field 5 |
-| [pages/projects-app/pages/reports.tsx](../../client/src/pages/projects-app/pages/reports.tsx) | kit-field 2 |
+| [pages/projects-app/pages/reports.tsx](../../client/src/pages/projects-app/pages/reports.tsx) | kit-field 1 |
 | [pages/proposals/components/CommandPalette.tsx](../../client/src/pages/proposals/components/CommandPalette.tsx) | kit-field 1 |
-| [pages/proposals/components/DToolsRecordsView.tsx](../../client/src/pages/proposals/components/DToolsRecordsView.tsx) | kit-field 1, summary 1 |
+| [pages/proposals/components/DToolsRecordsView.tsx](../../client/src/pages/proposals/components/DToolsRecordsView.tsx) | summary 1 |
 | [pages/proposals/components/DToolsSync.tsx](../../client/src/pages/proposals/components/DToolsSync.tsx) | summary 3 |
-| [pages/proposals/components/DirectoryTools.tsx](../../client/src/pages/proposals/components/DirectoryTools.tsx) | kit-field 1 |
 | [pages/proposals/components/catalog/CatalogManuals.tsx](../../client/src/pages/proposals/components/catalog/CatalogManuals.tsx) | summary 1 |
 | [pages/proposals/components/catalog/ImageUpload.tsx](../../client/src/pages/proposals/components/catalog/ImageUpload.tsx) | adapter-field 1, kit-field 1, native 1 |
 | [pages/proposals/components/catalog/ProductForm.tsx](../../client/src/pages/proposals/components/catalog/ProductForm.tsx) | adapter-field 11 |
 | [pages/proposals/components/payments/PaymentFlow.tsx](../../client/src/pages/proposals/components/payments/PaymentFlow.tsx) | adapter-field 3 |
 | [pages/proposals/components/proposal/ProposalDocument.tsx](../../client/src/pages/proposals/components/proposal/ProposalDocument.tsx) | kit-field 1, summary 1 |
 | [pages/proposals/components/protech/CustomerProposalDialog.tsx](../../client/src/pages/proposals/components/protech/CustomerProposalDialog.tsx) | adapter-field 4, listbox 1 |
-| [pages/proposals/components/quote/CatalogBar.tsx](../../client/src/pages/proposals/components/quote/CatalogBar.tsx) | adapter-field 1, combobox 1 |
+| [pages/proposals/components/quote/CatalogBar.tsx](../../client/src/pages/proposals/components/quote/CatalogBar.tsx) | combobox 1 |
 | [pages/proposals/components/quote/LineEditor.tsx](../../client/src/pages/proposals/components/quote/LineEditor.tsx) | adapter-field 1, kit-field 2 |
 | [pages/proposals/components/quote/ProductPicker.tsx](../../client/src/pages/proposals/components/quote/ProductPicker.tsx) | adapter-field 5 |
 | [pages/proposals/components/quote/QuoteItemDrawer.tsx](../../client/src/pages/proposals/components/quote/QuoteItemDrawer.tsx) | adapter-field 4, summary 1 |
 | [pages/proposals/components/quote/inputs.tsx](../../client/src/pages/proposals/components/quote/inputs.tsx) | adapter-field 4 |
 | [pages/proposals/components/ui/index.tsx](../../client/src/pages/proposals/components/ui/index.tsx) | kit-field 3, local-Badge 1, local-Button 1, local-Checkbox 1, local-Dialog 1, local-Field 1, local-Input 1, local-Menu 1, local-Segmented 1, local-Select 1, local-Tabs 1, local-Textarea 1 |
-| [pages/proposals/pages/DToolsHistory.tsx](../../client/src/pages/proposals/pages/DToolsHistory.tsx) | adapter-field 1 |
-| [pages/proposals/pages/accounting/Accounting.tsx](../../client/src/pages/proposals/pages/accounting/Accounting.tsx) | adapter-field 1 |
 | [pages/proposals/pages/agents/AgentConnections.tsx](../../client/src/pages/proposals/pages/agents/AgentConnections.tsx) | adapter-field 2 |
 | [pages/proposals/pages/catalog/Catalog.tsx](../../client/src/pages/proposals/pages/catalog/Catalog.tsx) | adapter-field 2 |
 | [pages/proposals/pages/catalog/CatalogMaintenance.tsx](../../client/src/pages/proposals/pages/catalog/CatalogMaintenance.tsx) | kit-field 1, native 1 |
@@ -255,7 +246,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/proposals/pages/projects/ProjectDetail.tsx](../../client/src/pages/proposals/pages/projects/ProjectDetail.tsx) | adapter-field 3, native 1 |
 | [pages/proposals/pages/proposal/PublicationView.tsx](../../client/src/pages/proposals/pages/proposal/PublicationView.tsx) | summary 1 |
 | [pages/proposals/pages/quotes/QuoteEditor.tsx](../../client/src/pages/proposals/pages/quotes/QuoteEditor.tsx) | adapter-field 6, summary 1 |
-| [pages/proposals/pages/quotes/QuotesDirectory.tsx](../../client/src/pages/proposals/pages/quotes/QuotesDirectory.tsx) | adapter-field 5 |
+| [pages/proposals/pages/quotes/QuotesDirectory.tsx](../../client/src/pages/proposals/pages/quotes/QuotesDirectory.tsx) | adapter-field 4 |
 | [pages/proposals/pages/quotes/editor/CrewPlan.tsx](../../client/src/pages/proposals/pages/quotes/editor/CrewPlan.tsx) | adapter-field 1 |
 | [pages/proposals/pages/quotes/editor/PresentationSettings.tsx](../../client/src/pages/proposals/pages/quotes/editor/PresentationSettings.tsx) | adapter-field 3 |
 | [pages/proposals/pages/quotes/editor/ProTechTab.tsx](../../client/src/pages/proposals/pages/quotes/editor/ProTechTab.tsx) | adapter-field 2 |
@@ -269,38 +260,34 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/protrack-app/components/label-manager.tsx](../../client/src/pages/protrack-app/components/label-manager.tsx) | kit-field 2 |
 | [pages/protrack-app/components/package-card.tsx](../../client/src/pages/protrack-app/components/package-card.tsx) | kit-field 5 |
 | [pages/protrack-app/components/package-detail.tsx](../../client/src/pages/protrack-app/components/package-detail.tsx) | kit-field 5 |
-| [pages/protrack-app/components/photo-match.tsx](../../client/src/pages/protrack-app/components/photo-match.tsx) | kit-field 1 |
-| [pages/protrack-app/components/tracking-review.tsx](../../client/src/pages/protrack-app/components/tracking-review.tsx) | kit-field 2 |
-| [pages/protrack-app/pages/audit-logs.tsx](../../client/src/pages/protrack-app/pages/audit-logs.tsx) | kit-field 5, native 2 |
-| [pages/protrack-app/pages/home.tsx](../../client/src/pages/protrack-app/pages/home.tsx) | kit-field 4, native 1 |
-| [pages/protrack-app/pages/returns.tsx](../../client/src/pages/protrack-app/pages/returns.tsx) | kit-field 1 |
+| [pages/protrack-app/components/tracking-review.tsx](../../client/src/pages/protrack-app/components/tracking-review.tsx) | kit-field 1 |
+| [pages/protrack-app/pages/audit-logs.tsx](../../client/src/pages/protrack-app/pages/audit-logs.tsx) | kit-field 4, native 2 |
+| [pages/protrack-app/pages/home.tsx](../../client/src/pages/protrack-app/pages/home.tsx) | kit-field 3, native 1 |
 | [pages/protrack-app/pages/unassigned-photos.tsx](../../client/src/pages/protrack-app/pages/unassigned-photos.tsx) | kit-field 2, native 2 |
 | [pages/purchasing/ledger.tsx](../../client/src/pages/purchasing/ledger.tsx) | kit-field 3, native 1, summary 2 |
-| [pages/purchasing/more.tsx](../../client/src/pages/purchasing/more.tsx) | kit-field 14, native 1, summary 3 |
-| [pages/purchasing/native-returns.tsx](../../client/src/pages/purchasing/native-returns.tsx) | kit-field 20, local-Field 1, native 1, summary 1 |
+| [pages/purchasing/more.tsx](../../client/src/pages/purchasing/more.tsx) | kit-field 14, native 1, styled-select 1, summary 3 |
+| [pages/purchasing/native-returns.tsx](../../client/src/pages/purchasing/native-returns.tsx) | kit-field 19, local-Field 1, native 1, summary 1 |
 | [pages/purchasing/orders.tsx](../../client/src/pages/purchasing/orders.tsx) | kit-field 4, summary 1 |
 | [pages/purchasing/procurement.tsx](../../client/src/pages/purchasing/procurement.tsx) | kit-field 14 |
 | [pages/purchasing/returns.tsx](../../client/src/pages/purchasing/returns.tsx) | kit-field 11, native 1 |
 | [pages/purchasing/to-order.tsx](../../client/src/pages/purchasing/to-order.tsx) | kit-field 9 |
 | [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | kit-field 2 |
-| [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 6, native 1, summary 3 |
+| [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 5, native 1, summary 3 |
 | [pages/rackbuilder/Elevation.tsx](../../client/src/pages/rackbuilder/Elevation.tsx) | button 3 |
 | [pages/rackbuilder/EquipmentArt.tsx](../../client/src/pages/rackbuilder/EquipmentArt.tsx) | kit-field 1, summary 1 |
-| [pages/rackbuilder/HomePage.tsx](../../client/src/pages/rackbuilder/HomePage.tsx) | kit-field 1 |
 | [pages/rackbuilder/RackPanelArt.tsx](../../client/src/pages/rackbuilder/RackPanelArt.tsx) | local-Switch 1 |
 | [pages/rackbuilder/Wiring.tsx](../../client/src/pages/rackbuilder/Wiring.tsx) | button 2, kit-field 3, summary 1 |
 | [pages/rackbuilder/common.tsx](../../client/src/pages/rackbuilder/common.tsx) | kit-field 3 |
 | [pages/service/CaseWork.tsx](../../client/src/pages/service/CaseWork.tsx) | kit-field 4, native 1 |
 | [pages/service/CheckIns.tsx](../../client/src/pages/service/CheckIns.tsx) | kit-field 2, native 1 |
-| [pages/service/Contracts.tsx](../../client/src/pages/service/Contracts.tsx) | kit-field 16, local-Field 1, summary 3 |
-| [pages/service/OwnerGuide.tsx](../../client/src/pages/service/OwnerGuide.tsx) | kit-field 5, native 2, summary 1 |
-| [pages/service/ServiceApp.tsx](../../client/src/pages/service/ServiceApp.tsx) | kit-field 18, native 1, summary 1 |
+| [pages/service/Contracts.tsx](../../client/src/pages/service/Contracts.tsx) | kit-field 16, local-Field 1 |
+| [pages/service/OwnerGuide.tsx](../../client/src/pages/service/OwnerGuide.tsx) | kit-field 5, native 2 |
+| [pages/service/ServiceApp.tsx](../../client/src/pages/service/ServiceApp.tsx) | kit-field 18, native 1 |
 | [pages/service/ServicePortal.tsx](../../client/src/pages/service/ServicePortal.tsx) | kit-field 4, summary 1 |
-| [pages/service/Transition.tsx](../../client/src/pages/service/Transition.tsx) | kit-field 9, native 1, summary 1 |
+| [pages/service/Transition.tsx](../../client/src/pages/service/Transition.tsx) | kit-field 7, native 1 |
 | [pages/service/common.tsx](../../client/src/pages/service/common.tsx) | kit-field 1 |
-| [pages/service/plans.tsx](../../client/src/pages/service/plans.tsx) | kit-field 4, native 1, summary 1 |
-| [pages/service/sites.tsx](../../client/src/pages/service/sites.tsx) | kit-field 9, native 1, summary 3 |
-| [pages/settings-hub.tsx](../../client/src/pages/settings-hub.tsx) | kit-field 1 |
+| [pages/service/plans.tsx](../../client/src/pages/service/plans.tsx) | kit-field 4, native 1 |
+| [pages/service/sites.tsx](../../client/src/pages/service/sites.tsx) | kit-field 9, native 1 |
 | [pages/sign/components/field-editor.tsx](../../client/src/pages/sign/components/field-editor.tsx) | kit-field 10 |
 | [pages/sign/components/signature-dialog.tsx](../../client/src/pages/sign/components/signature-dialog.tsx) | kit-field 1 |
 | [pages/sign/contacts.tsx](../../client/src/pages/sign/contacts.tsx) | kit-field 5 |

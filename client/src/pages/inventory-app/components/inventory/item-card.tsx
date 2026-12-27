@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useRef, useEffect } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -287,7 +288,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
 
           {/* Header */}
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-3 min-w-0">
+            <LayoutRow space="group" wrap={false}>
               {selectable ? (
                 <div
                   className={cn(
@@ -341,7 +342,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   ))}
                 </div>
               </div>
-            </div>
+            </LayoutRow>
 
             {canEdit && (
               <DropdownMenu>
@@ -439,7 +440,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
           {item.category === "wire" && (
             <div className="flex items-center justify-center gap-2">
               {editingLength ? (
-                <div className="flex items-center gap-2">
+                <LayoutRow wrap={false}>
                   <Input
                     type="number"
                     inputMode="numeric"
@@ -453,7 +454,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                     data-testid={`input-length-${item.id}`}
                   />
                   <span className="text-sm text-muted-foreground">ft</span>
-                </div>
+                </LayoutRow>
               ) : (
                 <Button surface="cell" type="button"
                   onClick={() => canEdit && setEditingLength(true)}
@@ -530,7 +531,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
 
           {editingBarcode && (
             <div className="pt-2 border-t space-y-2">
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 <ScanLine className="w-4 h-4 text-muted-foreground flex-shrink-0" />
                 <Input
                   type="text"
@@ -543,7 +544,7 @@ export function ItemCard({ item, selectable, selected, onSelectChange, hideProje
                   aria-label={`Barcode for ${item.name}`}
                   data-testid={`input-barcode-${item.id}`}
                 />
-              </div>
+              </LayoutRow>
               <div className="flex gap-2">
                 <Button
                   variant="outline"

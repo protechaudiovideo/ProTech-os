@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { cn } from "@/lib/utils";
 import { useTemporaryArchive } from "../contexts/temporary-archive";
 import { cleanItemTitle } from "@shared/protrack-titles";
@@ -50,7 +52,7 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
   const label = item.title;
   return (
     <li className="space-y-2 px-3 py-2">
-      <div className="flex items-center gap-2">
+      <LayoutRow wrap={false}>
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
             <span className="min-w-0 break-words text-sm font-semibold">{label}</span>
@@ -77,7 +79,7 @@ function ReviewRow({ item }: { item: ReviewItem & { title: string } }) {
             </a>
           </Button>
         )}
-      </div>
+      </LayoutRow>
       {confirmDismiss ? (
         <div className="flex flex-wrap items-center justify-end gap-1 text-sm">
           <span className="mr-auto">Dismiss this email?</span>
@@ -173,8 +175,8 @@ export function TrackingReview({ userId, returns = false, onOpenPackage }: { use
       <CollapsibleContent className={returns ? undefined : "col-span-full row-start-2 min-w-0 pb-2"}>
         {(count > 1 || search) && (
           <div className="px-3 pb-2">
-            <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
-              aria-label="Filter tracking review" placeholder="Filter by item, vendor or issue" />
+            <SearchField value={search} onChange={event => setSearch(event.target.value)}
+             label="Filter tracking review" placeholder="Filter by item, vendor or issue" />
           </div>
         )}
         <div className="max-h-[48dvh] overflow-y-auto">

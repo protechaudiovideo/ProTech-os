@@ -1,0 +1,23 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { layoutFindings } from './layout-rules.mjs';
+const scan = jsx => layoutFindings('client/src/pages/test.tsx', 'const page = <>\n' + jsx + '</>');
+test('new local stacks, rows, conflicting footer widths and duplicated search surfaces fail', () => {
+  const findings = scan(`
+    <div className="min-w-0 flex-col gap-2 flex" />
+    <div className="flex flex-wrap items-center gap-1"/>
+    <LayoutStack className="gap-y-6" />
+    <DialogFooter className="max-md:flex-row" />
+    <Input type={'search'} />
+    <SearchSurface><SearchField label="Search jobs" /></SearchSurface>
+  `);
+  assert.deepEqual(findings.map(([,line]) => line), [3,4,5,6,7,8]);
+});
+test('shared layout, custom canvas placement and unrelated forms are allowed', () => {
+  assert.deepEqual(scan(`
+    <LayoutStack space="group"><LayoutRow><SearchField label="Filter" /></LayoutRow></LayoutStack>
+    <DialogFooter layout="compact"/><Input type="text"/>
+    <div className="absolute flex gap-2 items-center" />
+    {/* <Input type="search" /> */}
+  `), []);
+});

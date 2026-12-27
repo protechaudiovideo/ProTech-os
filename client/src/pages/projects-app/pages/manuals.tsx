@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from "@/components/ds/use-phone";
 import { rowTitle } from "@/components/ui/collection-styles";
 import { PageTools } from '@/shell/PageTools';
@@ -524,7 +525,7 @@ export default function Manuals() {
       </Card>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         <Badge variant="secondary" data-testid="text-manual-count">
           {error ? "Unavailable" : isLoading ? "Loading…" : `${manuals.length} manual${manuals.length !== 1 ? "s" : ""}`}
         </Badge>
@@ -577,7 +578,7 @@ export default function Manuals() {
             </a>
           </Button>
         )}
-      </div>
+      </LayoutRow>
 
       {manuals.length > 0 && (
         <Segmented
@@ -593,8 +594,8 @@ export default function Manuals() {
       )}
 
       {isEditMode && filteredManuals.length > 0 && (
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
+        <LayoutRow space="group" wrap={false}>
+          <LayoutRow wrap={false}>
             <Checkbox
               checked={selectedManualIds.size === filteredManuals.length && filteredManuals.length > 0}
               onCheckedChange={toggleSelectAll}
@@ -603,8 +604,8 @@ export default function Manuals() {
             <span className="text-sm text-muted-foreground">
               {selectedManualIds.size > 0 ? `${selectedManualIds.size} selected` : "Select all"}
             </span>
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutRow>
       )}
 
       {aiMatchResults && (
@@ -832,7 +833,7 @@ function ManualRow({
   const nameClass = cn(rowTitle, "block break-words [overflow-wrap:anywhere]");
 
   const name = editing ? (
-    <div className="flex items-center gap-2">
+    <LayoutRow wrap={false}>
       <Input
         ref={editInputRef}
         value={editingName}
@@ -851,7 +852,7 @@ function ManualRow({
       <Button variant="ghost" size="sm" iconOnly="always" aria-label="Cancel rename" onClick={onCancelEditing} data-testid={`button-cancel-rename-${manual.id}`}>
         <X className="h-4 w-4" />
       </Button>
-    </div>
+    </LayoutRow>
   ) : isEditMode ? (
     <Button surface="record" type="button" data-tap="inline" className={nameClass} onClick={onStartEditing} title="Tap to rename" data-testid={`text-manual-name-${manual.id}`}>
       {manual.name}

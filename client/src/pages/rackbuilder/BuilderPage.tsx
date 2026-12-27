@@ -1,3 +1,5 @@
+import { peerRow } from '@/components/ui/peer-row';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { SearchSurface } from '@/components/ui/design-surface';
 import { Segmented } from '@/components/ds/segmented';
 import { PageHeader } from '@/components/page-chrome';
@@ -345,7 +347,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
           {server.job && <Link href={`/jobs/${server.job.id}`} className="text-brand">{server.job.name} · </Link>}
           {rackSize(doc.rack)}{server.job?.customerName ? ` · ${server.job.customerName}` : ''} · <SaveStatus state={saveState} readOnly={readOnly} locked={!!server.locked} onRetry={() => void flush()} />
         </p>
-        <div className="flex flex-wrap items-center gap-2">
+        <LayoutRow>
           {!readOnly && (
             <>
               <Button variant="outline" size="icon" onClick={doUndo} disabled={!undo.length} aria-label="Undo" data-testid="button-undo"><Undo2 /></Button>
@@ -373,7 +375,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
               <DropdownMenuItem onClick={choosePrint}><Printer /> Print rack</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-        </div>
+        </LayoutRow>
       </div>
 
       {armed && armedDevice && (
@@ -435,10 +437,12 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
             onFlip={() => flip(selectedPlacement.id)} onRemove={() => remove(selectedPlacement.id)} onClose={() => setSelected(null)} />
         ) : (
-          <div className="flex gap-2">
-            {!readOnly && <Button className="flex-1" onClick={() => setListOpen(true)} data-testid="button-add-device"><Plus /> Add device</Button>}
-            {!readOnly && <Button variant="outline" className="flex-1" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
-            <Button variant={readOnly ? 'default' : 'outline'} className="flex-1" onClick={choosePrint} aria-label={canManage ? "Print rack" : "Print technician copy without prices"} data-testid="button-print"><Printer /> Print</Button>
+          <div className={cn(peerRow('fill'), '@container gap-2')}>
+            {!readOnly && <Button inset="compact" aria-label="Add device" onClick={() => setListOpen(true)} data-testid="button-add-device">
+              <Plus /><span>Add<span className="@max-xs:hidden"> device</span></span>
+            </Button>}
+            {!readOnly && <Button variant="outline" inset="compact" onClick={() => setDialog('arrange')} data-testid="button-auto-arrange"><Sparkles /> Arrange</Button>}
+            <Button variant={readOnly ? 'default' : 'outline'} inset="compact" onClick={choosePrint} aria-label={canManage ? "Print rack" : "Print technician copy without prices"} data-testid="button-print"><Printer /> Print</Button>
           </div>
         )}
       </div>

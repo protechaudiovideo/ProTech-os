@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -40,16 +41,16 @@ function ConnectionCheck(){
   const line=!d.configured?'Webhook setup required':!d.tokenReady?'One active GrokBot bridge token required':
     ok?'Verified in both directions':d.failedAt?'Webhook delivery unconfirmed':
     d.retryAt?'Waiting for GrokBot to call MCP':d.sentAt?'Check expired without confirmation':'Ready to test';
-  return <div className="space-y-2 border-b border-line pb-3">
+  return <LayoutStack space="related" className="border-b border-line pb-3">
     <p className="font-medium" role="status">GrokBot connection · {line}</p>
     <p className="text-xs text-ink-muted">{d.acceptedAt && 'Webhook accepted '+new Date(d.acceptedAt).toLocaleString()+' '}{d.confirmedAt && 'MCP confirmed '+new Date(d.confirmedAt).toLocaleString()}</p>
     <p className="text-xs text-ink-muted">Sends a one-time check. Orders, payroll and scheduled jobs stay unchanged.</p>
-    <div className="flex flex-wrap gap-2">
+    <LayoutRow>
       {ready && <Button size="sm" disabled={!!d.retryAt||check.isPending||status.isError} onClick={()=>check.mutate()}>Test connection</Button>}
       <Button size="sm" variant="secondary" onClick={()=>{void status.refetch();void cache.invalidateQueries({queryKey:[url]});}}>Refresh connection</Button>
-    </div>
+    </LayoutRow>
     {check.error&&<p role="alert">{check.error.message}</p>}
-  </div>;
+  </LayoutStack>;
 }
 
 export function ReleaseHandoff(){
@@ -69,7 +70,7 @@ export function ReleaseHandoff(){
   const remote=pending==='publishing'?d.canPublish:pending==='dispatching'&&d.ready;
   return <details className="rounded-2xl border border-line bg-surface px-4 text-sm">
     <DisclosureSummary className="py-2">GrokBot handoff · {!d.live?'Preview':next?next[1]:'Acknowledged'}</DisclosureSummary>
-    <div className="space-y-3 pb-4">
+    <LayoutStack className="pb-4">
       {d.live && <ConnectionCheck/>}
       <p>{d.title} · {d.sha?.slice(0,8)??'Local build'}</p>
       <p className="text-xs text-ink-muted">Company mailbox feed {d.setup.ledgerFeed?'enabled':'off'} · Slack intake {d.setup.slack?'configured':'off'} · EasyPost quotes {d.setup.rates?'configured':'off'}</p>
@@ -87,6 +88,6 @@ export function ReleaseHandoff(){
         </form>}
         {save.error&&<p role="alert">{save.error.message}</p>}
       </>}
-    </div>
+    </LayoutStack>
   </details>;
 }

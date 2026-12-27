@@ -1,6 +1,7 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { ReplyField } from '@/components/ui/reply-field';
-import { SearchSurface } from '@/components/ui/design-surface';
+import { SearchField } from '@/components/ui/search-field';
 import { FieldStack } from '@/components/ui/field-stack';
 import { BoardPreview, CardPreview, CatalogMenu, RoomPickerPreview, Section, StylePreview } from './design/catalog';
 import { useState, type ReactNode } from 'react';
@@ -91,6 +92,7 @@ function Specimen({ label, children, className }: { label: string; children: Rea
 
 export function DesignPage() {
   const { toast } = useToast();
+  const [exampleQuery, setExampleQuery] = useState('');
   const [reply, setReply] = useState('');
   const [exampleAnswer, setExampleAnswer] = useState('');
   const [preview, setPreview] = useState<'light' | 'dark'>(() => (document.documentElement.classList.contains('dark') ? 'dark' : 'light'));
@@ -147,7 +149,7 @@ export function DesignPage() {
         </Section>
 
         <Section id="buttons" note="Use flat white labels and icons on ProTech sky blue. Keep destructive labels red. Use compact buttons in rows.">
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <Button data-testid="design-button-primary" onClick={say('Sample marked delivered')}>Mark delivered</Button>
             <Button data-testid="design-button-row" size="row" variant="secondary" onClick={say('Add a note to the sample')}>Add note</Button>
             <Button variant="outline" onClick={say('Canceled')}>Cancel</Button>
@@ -156,7 +158,7 @@ export function DesignPage() {
             <Button disabled={saving} onClick={() => { setSaving(true); setTimeout(() => setSaving(false), 1500); }}>{saving ? 'Saving…' : 'Save'}</Button>
             <Button disabled>Disabled</Button>
             <Button variant="secondary" size="icon" aria-label="More actions" asChild><a href="#ds-kit"><MoreHorizontal /></a></Button>
-          </div>
+          </LayoutRow>
           <FieldStack className="mt-4 max-w-sm">
             <Label htmlFor="design-po">P.O. number</Label>
             <Input id="design-po" placeholder="PO-3101" />
@@ -165,13 +167,13 @@ export function DesignPage() {
         </Section>
 
         <Section id="edit" note="Use the same 12px edit icon in buttons, menus and rows. Keep the full button tappable and give icon-only buttons a descriptive label.">
-          <div className="flex flex-wrap items-center gap-4">
+          <LayoutRow space="section">
             <Button variant="outline" size="sm" onClick={say('Edit package')}><EditIcon /> Edit package</Button>
             <div className="inline-flex items-center gap-1 text-body-strong">
               Sonos Amp
               <IconButton icon={EditIcon} aria-label="Rename Sonos Amp" onClick={say('Rename Sonos Amp')} />
             </div>
-          </div>
+          </LayoutRow>
         </Section>
 
         <Section id="badges" note="Use a short status with a consistent meaning. Keep custom labels neutral.">
@@ -188,7 +190,7 @@ export function DesignPage() {
         <Section id="kit" note="Menus offer actions. Selectors set a value. Use a popover for a small group of controls or a dialog for a decision.">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <Specimen label="Menu, select list and popover">
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="outline" data-testid="design-kit-menu"><MoreHorizontal /> Actions</Button>
@@ -227,10 +229,10 @@ export function DesignPage() {
                   </TooltipTrigger>
                   <TooltipContent>Copy tracking number</TooltipContent>
                 </Tooltip>
-              </div>
+              </LayoutRow>
             </Specimen>
             <Specimen label="Dialog and confirm">
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <TextActionDialog
                   title="Add a note" label="Note" description="This is a preview. Nothing is sent or saved."
                   minLength={1} submitLabel="Add note" onConfirm={say('Sample note added')}
@@ -252,7 +254,7 @@ export function DesignPage() {
                     </AlertDialogFooter>
                   </AlertDialogContent>
                 </AlertDialog>
-              </div>
+              </LayoutRow>
             </Specimen>
             <Specimen label="Text, choices, notes and replies">
               <div className="grid max-w-sm gap-2">
@@ -282,30 +284,42 @@ export function DesignPage() {
             </Specimen>
             <Specimen label="Choices: checkbox, switch, radio">
               <div className="grid gap-3">
-                <div className="flex items-center gap-2"><Checkbox id="design-kit-check" defaultChecked /><Label htmlFor="design-kit-check">Text the customer when it ships</Label></div>
-                <div className="flex items-center gap-2"><Switch id="design-kit-switch" defaultChecked /><Label htmlFor="design-kit-switch">Show delivered packages</Label></div>
+                <LayoutRow wrap={false}><Checkbox id="design-kit-check" defaultChecked /><Label htmlFor="design-kit-check">Text the customer when it ships</Label></LayoutRow>
+                <LayoutRow wrap={false}><Switch id="design-kit-switch" defaultChecked /><Label htmlFor="design-kit-switch">Show delivered packages</Label></LayoutRow>
                 <RadioGroup defaultValue="shop" className="flex gap-4">
-                  <div className="flex items-center gap-2"><RadioGroupItem value="shop" id="design-kit-r1" /><Label htmlFor="design-kit-r1">Shop</Label></div>
-                  <div className="flex items-center gap-2"><RadioGroupItem value="site" id="design-kit-r2" /><Label htmlFor="design-kit-r2">Job site</Label></div>
+                  <LayoutRow wrap={false}><RadioGroupItem value="shop" id="design-kit-r1" /><Label htmlFor="design-kit-r1">Shop</Label></LayoutRow>
+                  <LayoutRow wrap={false}><RadioGroupItem value="site" id="design-kit-r2" /><Label htmlFor="design-kit-r2">Job site</Label></LayoutRow>
                 </RadioGroup>
               </div>
             </Specimen>
             <Specimen label="Kit badges (Badge): default, secondary, destructive, outline">
-              <div className="flex flex-wrap items-center gap-2" data-testid="design-kit-badges">
+              <LayoutRow data-testid="design-kit-badges">
                 <Badge>3 new</Badge>
                 <Badge variant="secondary">Draft</Badge>
                 <Badge variant="destructive">Overdue</Badge>
                 <Badge variant="outline">Sonos</Badge>
-              </div>
+              </LayoutRow>
             </Specimen>
             <Specimen label="Small buttons and icon buttons (toolbars, rows)">
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <Button size="sm"><Plus /> Add</Button>
                 <RoomPickerPreview />
                 <Button size="sm" variant="ghost"><Camera /> Photo</Button>
                 <Button size="icon" variant="ghost" aria-label="Edit"><EditIcon /></Button>
                 <Button size="icon" variant="ghost" aria-label="Delete"><Trash2 /></Button>
-              </div>
+              </LayoutRow>
+            </Specimen>
+            <Specimen label="Search and results">
+              <LayoutStack space="related" data-testid="design-search-stack">
+                <SearchField label="Search example items" value={exampleQuery}
+                  onChange={event => setExampleQuery(event.target.value)} />
+                {'ceiling speaker'.includes(exampleQuery.trim().toLowerCase()) ? (
+                  <LayoutRow className="justify-between">
+                    <span className="text-row">Ceiling speaker</span>
+                    <Badge variant="secondary">In stock</Badge>
+                  </LayoutRow>
+                ) : <EmptyState density="compact" title="No matching items" onClearFilter={() => setExampleQuery('')} />}
+              </LayoutStack>
             </Specimen>
           </div>
         </Section>
@@ -500,7 +514,7 @@ export function DesignPage() {
                 {['Packages', 'Returns', 'History'].map(name => <DropdownMenuItem key={name} onSelect={() => setSection(name)} aria-current={section === name ? 'page' : undefined}>{name}</DropdownMenuItem>)}
               </DropdownMenuContent>
             </DropdownMenu>
-            <SearchSurface><Input type="search" variant="embedded" className="px-3" aria-label="Sample search" placeholder="Search" /></SearchSurface>
+            <SearchField label="Sample search" placeholder="Search" />
             <Button onClick={say('Add package')} aria-label="Add package" data-testid="design-fab"><Plus /></Button>
           </div>
         </Section>

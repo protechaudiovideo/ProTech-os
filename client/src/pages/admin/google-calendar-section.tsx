@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // One shared, read-only calendar connection per ProTech OS environment.
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -64,7 +65,7 @@ export function GoogleCalendarConnectionSection({ connection }: { connection: Ca
 
   if (!connection.connected) {
     return (
-      <div className="space-y-2 rounded-md border p-3" data-testid="section-calendar-connection">
+      <LayoutStack space="related" className="rounded-md border p-3" data-testid="section-calendar-connection">
         <p className="flex gap-2" data-testid="text-calendar-connection">
           <CircleAlert className="mt-0.5 size-4 shrink-0" />
           <span>
@@ -73,7 +74,7 @@ export function GoogleCalendarConnectionSection({ connection }: { connection: Ca
           </span>
         </p>
         <Button
-          size="sm" className="gap-1" disabled={!connection.ready}
+          size="sm" className="self-start gap-1" disabled={!connection.ready}
           onClick={() => window.location.assign(`${BASE}/connect`)}
           data-testid="button-calendar-connect"
         >
@@ -82,7 +83,7 @@ export function GoogleCalendarConnectionSection({ connection }: { connection: Ca
         {!connection.ready && (
           <p className="text-xs text-muted-foreground" data-testid="text-calendar-missing">Needs {connection.missing.join(' and ')} in the settings first.</p>
         )}
-      </div>
+      </LayoutStack>
     );
   }
   return <Connected key={connection.connectedAt} connection={connection} onChange={refresh} />;
@@ -127,7 +128,7 @@ function Connected({ connection, onChange }: { connection: CalendarConnection; o
   const busy = check.isPending || save.isPending || reload.isPending || disconnect.isPending;
 
   return (
-    <div className="space-y-3 rounded-md border p-3" data-testid="section-calendar-connection">
+    <LayoutStack className="rounded-md border p-3" data-testid="section-calendar-connection">
       <div className="space-y-0.5">
         <p className="flex gap-2" data-testid="text-calendar-connection">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" />
@@ -170,7 +171,7 @@ function Connected({ connection, onChange }: { connection: CalendarConnection; o
         {!changed && check.isError && <p className="text-xs text-destructive" role="alert">{errorText(check.error)}</p>}
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <LayoutRow>
         <Button size="sm" onClick={() => save.mutate()} disabled={!changed || ticked.length === 0 || busy} data-testid="button-calendar-save">Save calendars</Button>
         <Button size="sm" variant="outline" onClick={() => check.mutate()} disabled={changed || !ticked.length || busy} data-testid="button-calendar-check">
           {check.isPending ? 'Checking…' : 'Test access'}
@@ -188,8 +189,8 @@ function Connected({ connection, onChange }: { connection: CalendarConnection; o
             <Unplug className="size-3" /> Disconnect
           </Button>
         )}
-      </div>
+      </LayoutRow>
       {confirming && <p className="text-xs text-muted-foreground">Disconnecting stops all apps here from reading Google Calendar. It leaves Google sign-in unchanged.</p>}
-    </div>
+    </LayoutStack>
   );
 }

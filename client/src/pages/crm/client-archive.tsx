@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, CheckCircle2, ChevronRight, FileUp, Link2 } from 'lucide-react';
@@ -101,14 +103,14 @@ function ArchivePanel({ busy, setBusy }: { busy: boolean; setBusy: (value: boole
       {notice && <p role="status" className="flex items-center gap-2 text-sm text-ok"><CheckCircle2 className="size-4" />{notice}</p>}
       {tab === 'import' ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <Button type="button" variant="outline" disabled={busy} onClick={() => picker.current?.click()}
               data-testid="button-archive-choose"><FileUp />{preview ? 'Choose another file' : 'Choose file'}</Button>
             <span className="text-xs text-ink-muted">JSON · up to 3.5 MB</span>
             <Input ref={picker} type="file" accept=".json,application/json" disabled={busy} hidden
               data-testid="input-client-archive"
               onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) choose(file); }} />
-          </div>
+          </LayoutRow>
           {preview && counts ? (
             <>
               <div className="divide-y divide-line rounded-xl border border-line text-sm" data-testid="archive-preview">
@@ -190,7 +192,7 @@ function Choices<T extends Waiting | Client>({ label, items, select }: { label: 
     .toLowerCase().includes(search.trim().toLowerCase()));
   return (
     <>
-      <Input type="search" aria-label={label} placeholder={label} value={search} onChange={e => setSearch(e.target.value)}
+      <SearchField label={label} placeholder={label} value={search} onChange={e => setSearch(e.target.value)}
         data-testid="input-archive-search" />
       <div className="max-h-[36dvh] overflow-y-auto overscroll-contain rounded-xl border border-line divide-y divide-line" data-testid="archive-results">
         {filtered.map(row => (

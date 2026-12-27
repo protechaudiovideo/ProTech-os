@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { CheckCircle2, MapPin } from 'lucide-react';
@@ -68,7 +69,7 @@ export function IntakeSitePanel({ site, customerId, canEdit, formAddress, confir
         </label>
       )}
       {error && <div role="alert" className="text-destructive">{error} <Button variant="link" onClick={() => void work(refresh)}>Refresh intake</Button></div>}
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {site.canConfirm && <Button disabled={!choice || !checked} onClick={() => void work(() => confirm(choice))}>
           {site.choices ? 'Confirm job and intake' : 'Confirm site'}
         </Button>}
@@ -78,7 +79,7 @@ export function IntakeSitePanel({ site, customerId, canEdit, formAddress, confir
         )}
         {canEdit && job && (site.currentId || (site.readOnly && !site.hasContract)) && <Button variant={site.canConfirm ? 'outline' : 'default'} onClick={() => void work(start)}>Start new intake</Button>}
         {job && <Button variant="link" asChild><Link href={job + '?tab=documents'}>Job documents</Link></Button>}
-      </div>
+      </LayoutRow>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -73,14 +74,14 @@ function Activity({ run, expanded }: { run: RouterRun; expanded?: boolean }) {
       </DisclosureSummary>
       {run.error && <p className="mt-2 text-destructive">{run.error}</p>}
       {result && (
-        <div className="mt-2 space-y-1 rounded-lg bg-surface-sunk p-3 text-[13px]">
+        <LayoutStack space="tight" className="mt-2 rounded-lg bg-surface-sunk p-3 text-[13px]">
           <div className="font-medium">{result.manufacturer} · {result.sku}</div>
           <p>{result.name}</p>
           <p>{result.description}</p>
           <p>Reference price {result.priceCents === null ? 'unavailable' : amount(result.priceCents)}</p>
           {result.sources.filter(url => url.startsWith('https://')).map(url =>
             <a className="block text-brand-ink underline" href={url} target="_blank" rel="noreferrer" key={url}>{url}</a>)}
-        </div>
+        </LayoutStack>
       )}
     </details>
   );
@@ -116,14 +117,14 @@ function Research({ data, disabled }: { data: RouterStatus; disabled: boolean })
         <Button variant="secondary" disabled={disabled || run.isPending || query.trim().length < 3}
           onClick={() => run.mutate('products')}>{run.isPending && run.variables === 'products' ? 'Looking up…' : 'Look up'}</Button>
       </div>
-      <div className="flex items-end gap-2">
+      <LayoutRow wrap={false} className="items-end">
         <div className="min-w-0 flex-1">
           <ChooseModel id="router-comparison" label={'Compare ' + modelLabel(primary) + ' with'} value={alternate}
             exclude={primary} onChange={setCompare} />
         </div>
         <Button variant="secondary" disabled={disabled || run.isPending}
           onClick={() => run.mutate('tests')}>{run.isPending && run.variables === 'tests' ? 'Testing…' : alternate ? 'Compare' : 'Test model'}</Button>
-      </div>
+      </LayoutRow>
       <p className={note}>Model tests use the same sample product for each model.</p>
       {run.isError && <p role="alert" className="text-destructive">{run.error instanceof ApiError ? run.error.message : 'Request failed.'}</p>}
       {run.data && <div aria-live="polite" className="grid gap-3 sm:grid-cols-2">
@@ -178,16 +179,16 @@ export function OpenRouterCard({ router, connection }: { router: Connection; con
     setDraft({ ...settings, assignments: { ...settings.assignments, [task]: next } });
   }
   return (
-    <div className="space-y-4" data-testid="card-openrouter">
+    <LayoutStack space="section" data-testid="card-openrouter">
       <form onSubmit={event => { event.preventDefault(); action.mutate('save'); }}
         onReset={() => { setDraft(undefined); setKey(''); action.reset(); }}>
         <fieldset disabled={action.isPending} className={card} data-glass-off>
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <h2 className="text-base font-semibold">OpenRouter</h2>
             <OpenRouterState router={router} />
             {data.connected && <Button type="button" size="sm" variant="secondary" className="ml-auto"
               disabled={dirty} onClick={() => action.mutate('check')}><RefreshCw />Check connection</Button>}
-          </div>
+          </LayoutRow>
           {connection === 'error' && !data.connected && <p role="alert" className="text-destructive">Couldn’t connect OpenRouter. Retry or enter an API key.</p>}
           {!data.connected && <>
             <p className={note}>Connect to research missing products and compare models. Connecting enables OpenRouter with the limits below.</p>
@@ -205,41 +206,41 @@ export function OpenRouterCard({ router, connection }: { router: Connection; con
           )}
           <details className="text-sm">
             <DisclosureSummary className="py-0 text-brand-ink">{data.connected ? 'Manage API key' : 'Enter an API key instead'}</DisclosureSummary>
-            <div className="mt-2 space-y-2">
+            <LayoutStack space="related" className="mt-2">
               <Input aria-label="OpenRouter API key" type="password" autoComplete="new-password" spellCheck={false} value={key}
                 onChange={event => setKey(event.target.value)} placeholder="sk-or-…" />
-              {data.connected && !disconnecting && <Button type="button" size="sm" variant="destructive"
+              {data.connected && !disconnecting && <Button className="self-start" type="button" size="sm" variant="destructive"
                 onClick={() => setDisconnecting(true)}>Disconnect</Button>}
-              {disconnecting && <div className="flex flex-wrap gap-2">
+              {disconnecting && <LayoutRow>
                 <Button type="button" variant="outline" size="sm" onClick={() => setDisconnecting(false)}>Cancel</Button>
                 <Button type="button" variant="destructive" size="sm" onClick={() => action.mutate('disconnect')}>Disconnect OpenRouter</Button>
-              </div>}
-            </div>
+              </LayoutRow>}
+            </LayoutStack>
           </details>
-          <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
+          <LayoutRow wrap={false} className="justify-between border-t border-line pt-3">
             <Label htmlFor="openrouter-enabled">Enable OpenRouter</Label>
             <Switch id="openrouter-enabled" checked={settings.enabled} disabled={!canUse || action.isPending}
               onCheckedChange={enabled => setDraft({ ...settings, enabled })} />
-          </div>
-          <div className="flex items-center justify-between gap-2">
+          </LayoutRow>
+          <LayoutRow wrap={false} className="justify-between">
             <div>
               <Label htmlFor="openrouter-zdr">Zero retention for model requests</Label>
               <p className={note}>Web searches use Exa, which has its own retention policy.</p>
             </div>
             <Switch id="openrouter-zdr" checked={settings.zdr} onCheckedChange={zdr => setDraft({ ...settings, zdr })} />
-          </div>
-          <div className="flex items-center justify-between gap-4">
+          </LayoutRow>
+          <LayoutRow wrap={false} space="section" className="justify-between">
             <Label htmlFor="openrouter-limit">Monthly spending limit ($)</Label>
             <div className="w-24"><Limit id="openrouter-limit" key={data.settings.monthlyLimitCents} value={data.settings.monthlyLimitCents} label=""
               onChange={monthlyLimitCents => setDraft({ ...settings, monthlyLimitCents })} /></div>
-          </div>
+          </LayoutRow>
           {routerTasks.map(task => {
             const assigned = settings.assignments[task];
-            return <div className="space-y-2 border-t border-line pt-3" key={task}>
-              <div className="flex items-center justify-between gap-2">
+            return <LayoutStack space="related" className="border-t border-line pt-3" key={task}>
+              <LayoutRow wrap={false} className="justify-between">
                 <h3 className="font-semibold">{taskLabel[task]}</h3>
                 <span className={note}>{usage(data.taskSpentMicros[task])} used or reserved</span>
-              </div>
+              </LayoutRow>
               <div className="grid grid-cols-[minmax(0,1fr)_6rem] items-end gap-2 sm:grid-cols-[1fr_1fr_7rem]">
                 <ChooseModel id={task + '-model'} label="Model" value={assigned.model}
                   onChange={model => model && updateTask(task, { model })} />
@@ -252,7 +253,7 @@ export function OpenRouterCard({ router, connection }: { router: Connection; con
                     onChange={limitCents => updateTask(task, { limitCents })} />
                 </div>
               </div>
-            </div>;
+            </LayoutStack>;
           })}
           {action.isError && <p role="alert" className="text-destructive">{action.error instanceof ApiError ? action.error.message : 'Couldn’t update OpenRouter.'}</p>}
           <div className="flex justify-end gap-2">
@@ -269,6 +270,6 @@ export function OpenRouterCard({ router, connection }: { router: Connection; con
         </div>
         <div className="divide-y divide-line">{data.history.map(run => <Activity run={run} key={run.id} />)}</div>
       </section>}
-    </div>
+    </LayoutStack>
   );
 }

@@ -79,7 +79,7 @@ export function ToOrderPage() {
         className="mb-4"
       />
       <PageTools
-        search={!detail && clients.length > 0 && <PageSearch type="text" aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
+        search={!detail && clients.length > 0 && <PageSearch aria-label="Search clients" placeholder="Search clients" value={search} onChange={e => { setSearch(e.target.value); setPage(0); }} />}
         action={meta?.canEdit && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-add-request"><Plus /> <span>Add item</span></Button>}
       />
       {error ? <LoadError label="items to order" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : !clients.length && !hasExpenses ? (

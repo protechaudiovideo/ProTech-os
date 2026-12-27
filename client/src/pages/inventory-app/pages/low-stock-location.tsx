@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { LoadError } from '@/components/load-error';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link, useParams } from "wouter";
@@ -159,7 +160,7 @@ export default function LowStockLocationPage() {
     <>
       <div className="flex-1 md:overflow-y-auto md:pb-20 lg:pb-6">
         <div className="px-4 pt-3 pb-4 space-y-4">
-          <div className="flex items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             <div className="flex items-center gap-2 flex-1 min-w-0">
               <LocationIcon 
                 className={cn(
@@ -177,7 +178,7 @@ export default function LowStockLocationPage() {
                 </p>
               </div>
             </div>
-          </div>
+          </LayoutRow>
 
           {isLoading && (
             <div className="space-y-3">
@@ -247,10 +248,10 @@ export default function LowStockLocationPage() {
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <LayoutRow wrap={false}>
                             <Progress value={progress} className="h-1.5 flex-1" />
                             <span className="text-xs text-muted-foreground">{progress}%</span>
-                          </div>
+                          </LayoutRow>
                           
                           <p className="text-xs text-muted-foreground flex items-center gap-1">
                             <TrendingDown className="w-3 h-3" />

@@ -1,6 +1,8 @@
 // Managers' screens (ONB-090..ONB-095): content (preview as a technician sees it, mark reviewed, a text revision with
 // optional reassignment, retire), policies (publishing the approved text opens the acknowledgment steps) and the
 // append-only audit trail.
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -95,10 +97,10 @@ export function ContentItemPage({ id }: { id: string }) {
           {v.status === 'published' && v.reviewedAt && !v.ownerApproved && data.canApprove && <Button onClick={() => setApproving(v)} disabled={decision.isPending} data-testid="button-owner-approve">Approve training</Button>}
           {v.status === 'published' && <Button variant="outline" onClick={() => setEditing(data)} disabled={decision.isPending} data-testid="button-edit-content">Edit text</Button>}
         </>} />
-      <div className="mb-4 flex flex-wrap items-center gap-2" aria-live="polite" data-testid="review-status">
+      <LayoutRow className="mb-4" aria-live="polite" data-testid="review-status">
         <StatusBadge className="max-w-full whitespace-normal" tone={v.ownerApproved ? 'ok' : 'warn'}>{trainingLabel(v)}</StatusBadge>
         {decisionHistory(v) && <span className="text-small text-ink-muted">{decisionHistory(v)}</span>}
-      </div>
+      </LayoutRow>
       {approving && <BottomSheet open onOpenChange={o => !o && setApproving(null)} title={`Approve training version ${approving.version}?`}
         description={approving.title} footer={<>
           <Button variant="outline" disabled={decision.isPending} onClick={() => setApproving(null)}>Cancel</Button>
@@ -127,7 +129,7 @@ export function ContentItemPage({ id }: { id: string }) {
       <Group title="Versions">{data.history.map((h) => <Row key={h.id} title={`Version ${h.version} · ${h.status}`} meta={[h.publishedAt ? shortDate(h.publishedAt) : null, h.changeNote, decisionHistory(h, true)].filter(Boolean).join(' · ')} />)}</Group>
       {v.status === 'published' && (
         <details className="mt-5 rounded-xl border p-3">
-          <summary className="cursor-pointer py-1 text-sm font-semibold">Other actions</summary>
+          <DisclosureSummary density="inline" className="py-1 font-semibold">Other actions</DisclosureSummary>
           <p className="my-3 text-small text-ink-muted">Retiring removes this item from the library. Assigned steps keep their copy.</p>
           <Button variant="outline" tone="destructive" onClick={() => retire.mutate()} disabled={retire.isPending}>Retire this item</Button>
         </details>
@@ -156,7 +158,7 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
   return (
     <BottomSheet open onOpenChange={(o) => !o && onClose()} title={<span className="flex items-center justify-between">Edit text<Button type="button" variant="link" size="inline" onClick={onClose} className="md:hidden">Close</Button></span>} description="Publishing creates a new training version that needs a fresh review and owner approval. Questions and rubric stay the same."  testId="sheet-edit-content"
       footer={<Button className="w-full sm:w-auto" disabled={note.trim().length < 3 || save.isPending} onClick={() => save.mutate()} data-testid="button-publish-revision">Publish</Button>}>
-      <div className="space-y-3">
+      <LayoutStack>
         <FieldStack><label htmlFor="ed-title" className="text-small font-medium">Title</label><Input id="ed-title" value={title} onChange={(e) => setTitle(e.target.value)} /></FieldStack>
         <FieldStack><label htmlFor="ed-summary" className="text-small font-medium">Summary</label><Textarea id="ed-summary" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} /></FieldStack>
         {blocks.map((b, i) => (b.type === 'text' || b.type === 'callout') ? (
@@ -167,7 +169,7 @@ function EditSheet({ preview, url, onClose, onDone }: { preview: Preview; url: s
         <FieldStack><label htmlFor="ed-note" className="text-small font-medium">What changed</label><Input id="ed-note" value={note} onChange={(e) => setNote(e.target.value)} data-testid="input-change-note" /></FieldStack>
         <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={reassign} onCheckedChange={(x) => setReassign(!!x)} className="mt-0.5" /><span>Give everyone who has this step the new version (their earlier completion is kept on record)</span></label>
         <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-xl bg-surface-sunk p-3 text-body"><Checkbox checked={confirmSensitive} onCheckedChange={(x) => setConfirm(!!x)} className="mt-0.5" /><span>If it mentions costs, pay or bank terms: I confirm it was written for technicians</span></label>
-      </div>
+      </LayoutStack>
     </BottomSheet>
   );
 }

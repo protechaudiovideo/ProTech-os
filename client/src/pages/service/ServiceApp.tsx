@@ -1,3 +1,6 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { FilterSwitch } from '../grouped';
@@ -100,7 +103,7 @@ function TicketsPage() {
           { label: 'Open tickets', value: summary.open, testId: 'stat-open' }, { label: 'High or urgent', value: summary.urgent, testId: 'stat-urgent', tone: summary.urgent ? 'warn' : undefined },
         ]} />
         <details className="mb-3">
-          <summary className="cursor-pointer py-1.5 text-sm text-brand">Service reports</summary>
+          <DisclosureSummary className="text-brand">Service reports</DisclosureSummary>
           <StatLine items={[
           { label: 'Clients on a plan', value: summary.plans, testId: 'stat-plans' },
           { label: 'Free work, 30 days', value: `${hours(summary.freeWork.minutes)} · ${summary.freeWork.tickets} ticket${summary.freeWork.tickets === 1 ? '' : 's'}`, testId: 'stat-free-work' },
@@ -109,7 +112,12 @@ function TicketsPage() {
         </div>
       )}
       {error ? <LoadError label={summaryError ? "service tickets and totals" : "service tickets"} error={error} retry={() => { void refetch(); if (summaryError) void retrySummary(); }} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : data.tickets.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">{q ? 'No matching tickets.' : status === 'open' ? <>No open tickets. <Button type="button" variant="link" size="inline" className="underline" onClick={() => setStatus('closed')}>View resolved tickets</Button></> : 'No tickets here.'}</p></Section>
+        <Section>
+          <EmptyState density="compact" testId="text-no-tickets"
+            title={q ? 'No matching tickets.' : status === 'open' ? 'No open tickets' : 'No tickets here'}
+            onClearFilter={q ? () => setQ('') : undefined}
+            action={!q && status === 'open' && <Button type="button" variant="link" size="inline" onClick={() => setStatus('closed')}>View resolved tickets</Button>} />
+        </Section>
       ) : (
         <Section>
           <div className="hidden md:block">
@@ -254,32 +262,32 @@ function TicketPage({ id }: { id: string }) {
             <TimeReview id={t.id} matches={t.timeMatches} entries={t.timeclock.entries} canReview={perm.runs&&!['pending_approval','approved','invoiced'].includes(t.billingStatus)}/>
             <div className="grid grid-cols-4 divide-x divide-line border-b border-line py-2 text-sm">
               {[['Logged', t.minutes.logged], ['Free', t.minutes.free], ['Timeclock', t.minutes.timeclock], ['Billable', t.minutes.billable]].map(([k, v]) => (
-                <div key={String(k)} className="min-w-0 px-3"><div className="font-semibold tabular-nums" data-testid={`text-minutes-${String(k).toLowerCase()}`}>{hours(Number(v))}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>
+                <div key={String(k)} className="min-w-0 px-3 max-sm:px-2"><div className="font-semibold tabular-nums" data-testid={`text-minutes-${String(k).toLowerCase()}`}>{hours(Number(v))}</div><div className="text-[11px] text-muted-foreground">{k}</div></div>
               ))}
             </div>
-            <div className="space-y-3 text-sm">
+            <LayoutStack className="text-sm">
               <div className={rows}>
                 {t.logs.length === 0 && t.timeclock.entries.length === 0 && <p className="px-4 py-2.5 text-muted-foreground">Nothing logged yet.</p>}
                 {t.logs.map((l) => (
-                  <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2">
+                  <LayoutRow key={l.id} className="justify-between px-4 py-2">
                     <div><span className="font-medium">{WORK_KIND_LABELS[l.kind]}</span> · {l.userName} · {shortDay(l.workedOn)}{l.note ? <div className="text-xs text-muted-foreground">{l.note}</div> : null}</div>
                     <div className="flex items-center gap-1.5">{l.disposition==="courtesy" ? <Chip tone="good">Courtesy</Chip> : <Chip>{COVERAGE_LABELS[l.disposition]}</Chip>}<span className="tabular-nums">{hours(l.minutes)}</span></div>
-                  </div>
+                  </LayoutRow>
                 ))}
                 {t.timeclock.entries.map((e) => (
-                  <div key={e.id} className="flex items-center justify-between gap-2 px-4 py-2 text-muted-foreground">
+                  <LayoutRow wrap={false} key={e.id} className="justify-between px-4 py-2 text-muted-foreground">
                     <span className="min-w-0 [overflow-wrap:anywhere]">Time Clock service call · {e.worker} · {shortDay(e.date)}</span>
                     <span className="shrink-0 whitespace-nowrap tabular-nums">{hours(e.minutes)}</span>
-                  </div>
+                  </LayoutRow>
                 ))}
               </div>
               {perm.works && (
-                <div className="grid grid-cols-[1fr_5rem] gap-2 border-t border-line bg-surface-sunk/40 px-4 py-3 sm:grid-cols-[1fr_6rem_1fr_auto] sm:items-end">
+                <div className="grid grid-cols-[1fr_5rem] gap-2 border-t border-line bg-surface-sunk/40 px-4 py-3 sm:grid-cols-[1fr_6rem_1fr] sm:items-end">
                   <FieldStack><Label className="text-xs" htmlFor="log-kind">Work</Label>
                     <ChoiceField id="log-kind" className="w-full" value={log.kind} onChange={(e) => setLog({ ...log, kind: e.target.value as WorkKind, free: e.target.value === 'remote_fix' })}>{WORK_KINDS.map((k) => <option key={k} value={k}>{WORK_KIND_LABELS[k]}</option>)}</ChoiceField></FieldStack>
                   <FieldStack><Label className="text-xs" htmlFor="log-min">Minutes</Label><Input id="log-min" type="number" min={1} value={log.minutes} onChange={(e) => setLog({ ...log, minutes: e.target.value })} data-testid="input-log-minutes" /></FieldStack>
-                  <FieldStack><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></FieldStack>
-                  <div className="col-span-2 flex flex-wrap items-center justify-between gap-2">
+                  <FieldStack className="max-sm:col-span-full"><Label className="text-xs" htmlFor="log-note">Note</Label><Input id="log-note" value={log.note} onChange={(e) => setLog({ ...log, note: e.target.value })} /></FieldStack>
+                  <LayoutRow className="col-span-full justify-between">
                     <FilterSwitch
                       label="Work billing"
                       value={log.free ? 'free' : 'billable'}
@@ -292,10 +300,10 @@ function TicketPage({ id }: { id: string }) {
                     <Button size="sm" disabled={!Number(log.minutes)} data-testid="button-log-work" onClick={async () => {
                       if (await act(() => post(`/api/service/tickets/${t.id}/logs`, { kind: log.kind, minutes: Number(log.minutes), free: log.free, note: log.note || undefined, workedOn: todayYmd() }), 'Logged ' + log.minutes + (log.free ? ' min · Free' : ' min · Billable'))) setLog({ ...log, note: '' });
                     }}>Log {log.minutes || 0} min · {log.free ? 'Free' : 'Billable'}</Button>
-                  </div>
+                  </LayoutRow>
                 </div>
               )}
-            </div>
+            </LayoutStack>
           </Section>
           <Section title="Coverage and returns">
             <div className="grid gap-3 px-4 py-3 text-sm">
@@ -329,14 +337,14 @@ function TicketPage({ id }: { id: string }) {
                   <Button size="sm" onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/prepare`), 'Sent to Ben for approval')} disabled={t.timeMatches.some(m=>m.sameWork===null)||t.timeclock.entries.some(e=>e.allocation==='held')} data-testid="button-prepare-billing">Prepare billing for approval</Button>
                 )}
                 {perm.approve && t.billingStatus === 'pending_approval' && (
-                  <div className="flex gap-2">
+                  <LayoutRow wrap={false}>
                     <Button size="sm" onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/decide`, { decision: 'approve' }), 'Approved')} data-testid="button-approve-billing">Approve</Button>
                     <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/decide`, { decision: 'decline' }), 'Sent back')}>Send back</Button>
-                  </div>
+                  </LayoutRow>
                 )}
                 {perm.finances && t.billingStatus === 'approved' && (
-                  <div className="flex gap-2"><Input density="compact" aria-label="Invoice number" placeholder="Invoice number" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
-                    <Button size="sm" disabled={!invoice.trim()} onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/invoiced`, { invoiceNumber: invoice.trim() }), 'Invoice recorded')}>Save</Button></div>
+                  <LayoutRow wrap={false}><Input density="compact" aria-label="Invoice number" placeholder="Invoice number" value={invoice} onChange={(e) => setInvoice(e.target.value)} />
+                    <Button size="sm" disabled={!invoice.trim()} onClick={() => act(() => post(`/api/service/tickets/${t.id}/billing/invoiced`, { invoiceNumber: invoice.trim() }), 'Invoice recorded')}>Save</Button></LayoutRow>
                 )}
                 <p className="text-xs text-muted-foreground">Billable time rounds up to the quarter hour. The invoice itself is made in QuickBooks.</p>
               </Pad>

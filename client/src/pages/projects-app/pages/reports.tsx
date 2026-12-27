@@ -1,5 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
-import { Search } from "lucide-react";
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
@@ -9,7 +9,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { peerLabel, peerRow } from "@/components/ui/peer-row";
 import { cn } from "@/lib/utils";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -162,18 +161,15 @@ export default function Reports() {
             <CardContent className="@container space-y-3 py-4">
               <h3 className="text-sm font-medium">{projectsLoading ? "Loading projects…" : projects?.length ? "Open a report" : "No projects available"}</h3>
               {!!projects?.length && <PageTools search={
-                <div className="relative">
-                  <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input type="search" aria-label="Search project reports" placeholder="Search projects"
-                    leadingIconInset value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
-                </div>
+                <SearchField inToolbar label="Search project reports" placeholder="Search projects"
+                    value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
               } />}
               <div className={cn("gap-1.5", wideNames
                 ? [peerRow("commands"), "@4xl:grid-cols-5"]
                 : [peerRow("columns"), "auto-rows-auto grid-cols-2 @xs:grid-cols-3 @2xl:grid-cols-5"])}>
                 {reportChoices?.map(project => (
                   <Button key={project.id} type="button" variant="outline" size="sm" inset="compact" className={cn(peerLabel, "min-w-0 text-center")} onClick={() => setSelectedProjectId(project.id)}>
-                    {project.name}
+                    <span className="min-w-0 py-0.5">{project.name}</span>
                   </Button>
                 ))}
                 {filter && !reportChoices?.length &&

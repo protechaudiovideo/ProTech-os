@@ -106,9 +106,6 @@
   "pages/customer-link.tsx": [
     ["CustomerLinkPage Button appearance #38db1157571d","active:bg-surface-sunk","border","hover:bg-surface-sunk/60","max-[375px]:pr-8","max-[375px]:py-2","min-h-11","p-3","rounded-md","text-inherit","text-sm"]
   ],
-  "pages/design.tsx": [
-    ["DesignPage Input appearance #4c045c6851bf","px-3"]
-  ],
   "pages/design/catalog.tsx": [
     ["RoomPickerPreview PopoverContent appearance","p-1"]
   ],
@@ -535,8 +532,7 @@
   ],
   "pages/protrack-app/components/photo-match.tsx": [
     ["PhotoPicker Button appearance #ef963ba22a8c","aria-pressed:bg-primary/10","border-b","border-border","hover:bg-muted","last:border-b-0","px-3","py-2.5"],
-    ["PhotoPicker DialogContent appearance #13913d7e238e","max-h-[85dvh]"],
-    ["PhotoPicker Input appearance #f3333c52ebd3","text-base"]
+    ["PhotoPicker DialogContent appearance #13913d7e238e","max-h-[85dvh]"]
   ],
   "pages/protrack-app/components/status-selector.tsx": [
     ["StatusSelector Button appearance #fec7695e53d6","h-8"]

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useMemo, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -311,7 +312,7 @@ export function MoveItemsModal({
                 <Hash className="w-4 h-4 text-muted-foreground" />
                 Quantity to Move
               </Label>
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 <Button
                   type="button"
                   variant="outline"
@@ -347,7 +348,7 @@ export function MoveItemsModal({
                 >
                   <Plus className="w-4 h-4" />
                 </Button>
-              </div>
+              </LayoutRow>
               <p className="text-xs text-muted-foreground">
                 Moving {moveQuantity} of {itemMaxQuantity} total
               </p>
@@ -355,7 +356,7 @@ export function MoveItemsModal({
           )}
         </div>
 
-        <DialogFooter className="flex-row gap-3 sm:justify-end">
+        <DialogFooter layout="compact">
           <Button
             variant="outline"
             onClick={handleClose}

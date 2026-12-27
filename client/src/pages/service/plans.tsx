@@ -1,3 +1,6 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { LayoutRow } from '@/components/ui/layout-stack';
+import { EmptyState } from '@/components/ds/empty-state';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -66,7 +69,11 @@ export function PlansPage() {
         {data && <span className="text-xs text-muted-foreground" data-testid="text-stripe-status">{data.stripe.label}</span>}
       </div>
       {error ? <LoadError label="service plans" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : matches.length === 0 ? (
-        <Section><p className="px-4 py-8 text-center text-sm text-muted-foreground" data-testid="text-no-plans">{query.trim() ? 'No matching plans.' : 'No plans here.'}</p></Section>
+        <Section>
+          <EmptyState density="compact" testId="text-no-plans"
+            title={query.trim() ? 'No matching plans.' : status === 'active' ? 'No active plans' : status === 'cancelled' ? 'No ended plans' : 'No plans yet'}
+            onClearFilter={query.trim() ? () => setQuery('') : undefined} />
+        </Section>
       ) : (
         <Section bodyClassName={rows}>
           {matches.map((p) => (
@@ -75,21 +82,21 @@ export function PlansPage() {
                   <Link href={`/customers/${p.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{p.customerName}</Link>
                   <div className="text-xs text-muted-foreground">{planTier(p.tier)?.name ?? p.tier} · {p.billingPeriod === 'annual' ? 'yearly' : 'monthly'}{p.priceCents != null ? ` · ${usd(p.priceCents)}` : ''} · since {longDay(p.startDate)}{p.siteName ? ` · ${p.siteName}` : ''}</div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 xl:flex-col xl:items-start">
+                <LayoutRow className="xl:flex-col xl:items-start">
                   {p.status === 'active' ? <>
                     <Chip tone={RENEWAL[p.renewalApproval]?.tone ?? 'muted'} testId={`renewal-${p.id}`}>{RENEWAL[p.renewalApproval]?.label ?? p.renewalApproval}</Chip>
                     <span className="text-xs text-muted-foreground">Renews {longDay(p.renewalDate)}</span>
                 </> : <Chip>Ended</Chip>}
-                </div>
+                </LayoutRow>
                 {p.status === 'active' && (perm?.approve || perm?.runs) && (
-                  <div className="flex flex-wrap items-center gap-2 xl:justify-end">
+                  <LayoutRow className="xl:justify-end">
                     {perm?.approve && p.renewalApproval !== 'approved' && <Button size="sm" variant="outline" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'approve' }), 'Renewal approved')} data-testid={`button-approve-renewal-${p.id}`}>Approve renewal</Button>}
                     {perm?.approve && p.renewalApproval !== 'declined' && <Button size="sm" variant="ghost" onClick={() => act(() => post(`/api/service/plans/${p.id}/renewal`, { decision: 'decline' }), 'It will end at renewal')}>Not renewing</Button>}
                     {perm?.runs && <details className="text-sm">
-                      <summary className="cursor-pointer px-2 py-2 text-muted-foreground max-md:min-h-11">More</summary>
+                      <DisclosureSummary className="px-2 text-muted-foreground">More</DisclosureSummary>
                       <Button size="sm" variant="ghost" tone="destructive" onClick={() => window.confirm('End the plan for ' + p.customerName + ' immediately?') && act(() => post(`/api/service/plans/${p.id}/cancel`), 'Plan ended')}>End now</Button>
                     </details>}
-                  </div>
+                  </LayoutRow>
                 )}
             </div>
           ))}

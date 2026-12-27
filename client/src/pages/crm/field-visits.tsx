@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -114,7 +115,7 @@ function VisitDetails({
           </div>
         )}
         {board.canPlan && !v.cancelled && (
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <Button
               variant="outline"
               onClick={() => show({ type: 'plan', visit: v })}
@@ -125,7 +126,7 @@ function VisitDetails({
             <Button variant="ghost" asChild>
               <Link href={'/projects/' + board.jobId + '?tab=kickoff'}>Open kickoff</Link>
             </Button>
-          </div>
+          </LayoutRow>
         )}
       </div>
       {v.instructions.length + v.drawings.length + v.promises.length > 0 && (
@@ -272,7 +273,7 @@ function VisitDetails({
           </ol>
         </details>
       )}
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {v.canReport && !v.changed && (
           <Button
             variant="outline"
@@ -296,7 +297,7 @@ function VisitDetails({
             <Link href={'/projects/' + board.jobId + '?tab=closeout'}>Review closeout</Link>
           </Button>
         )}
-      </div>
+      </LayoutRow>
     </div>
   );
 }

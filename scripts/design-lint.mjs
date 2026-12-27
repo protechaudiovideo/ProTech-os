@@ -1,5 +1,6 @@
 // Compare per-file occurrences so surrounding edits don't flag pre-existing measurements.
 // Explicit base recommended in CI. Local checks include staged, unstaged and new files.
+import { layoutFindings } from './layout-rules.mjs';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 // Release checks run in a git archive next to a full Actions checkout.
@@ -44,15 +45,16 @@ for (const path of files) {
   if (!/\.(?:[jt]sx?|css)$/.test(path) || !existsSync(path)) continue;
   checked++;
   const css = path.endsWith('.css');
+  const findings = text => [...measurements(text, css), ...layoutFindings(path, text)];
   const old = new Map();
   if (tracked.has(path)) {
-    for (const [key] of measurements(git('show', ref + ':' + path), css)) old.set(key, (old.get(key) ?? 0) + 1);
+    for (const [key] of findings(git('show', ref + ':' + path))) old.set(key, (old.get(key) ?? 0) + 1);
   }
   const contents = readFileSync(path);
   const lines = contents.toString('utf8');
   let restored;
   const source = lines.split('\n');
-  for (const [key, line] of measurements(lines, css)) {
+  for (const [key, line] of findings(lines)) {
     if (old.get(key)) old.set(key, old.get(key) - 1);
     else if (!/design-exception: .{12,}/.test(source[line - 1])) {
       restored ??= restoredReleaseFile(path, contents);
@@ -65,4 +67,4 @@ for (const path of files) {
     }
   }
 }
-console.log('Checked ' + checked + ' frontend files for new literal measurements against ' + ref.slice(0, 9));
+console.log('Checked ' + checked + ' frontend files for new layout conflicts and literal measurements against ' + ref.slice(0, 9));

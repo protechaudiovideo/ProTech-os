@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useGetSettings, getGetSettingsQueryKey, useSaveSettings, useHealthCheck, getHealthCheckQueryKey, type SettingsInput } from "@/pages/sign/lib/api";
@@ -123,10 +124,10 @@ export default function SettingsPage() {
             </section>
             </fieldset>
             {err && <p className="rounded-md border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive" data-testid="text-settings-error">{err}</p>}
-            <div className="flex flex-wrap items-center gap-2">
+            <LayoutRow>
               {canEdit && <Button type="submit" disabled={save.isPending} data-testid="button-save-settings">{save.isPending && <Loader2 className="animate-spin" />}Save settings</Button>}
               <Button type="button" variant="outline" asChild><a href="/api/sign/export" download data-testid="link-export-settings"><Download />Download records backup</a></Button>
-            </div>
+            </LayoutRow>
           </form>
           <section className="space-y-2">
             <div className="px-1"><h2 className="text-small font-semibold text-ink-muted">Email delivery log</h2><p className="text-xs text-ink-muted">Actual send attempts reported by the email provider.</p></div>

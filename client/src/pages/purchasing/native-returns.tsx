@@ -1,9 +1,10 @@
+import { SearchField } from '@/components/ui/search-field';
 // Shared by Purchasing and Package Track. Explicit fetchers avoid Package Track's module URL prefix.
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
-import { ChevronRight, ExternalLink, FileUp, Plus, Printer, Search } from 'lucide-react';
+import { ChevronRight, ExternalLink, FileUp, Plus, Printer } from 'lucide-react';
 import { LoadError } from '@/components/load-error';
 import { Button, useDialogTabIndex } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -64,11 +65,8 @@ function FindPurchase({ onPick }: { onPick: (line: Match) => void }) {
     enabled: q.length >= 2, staleTime: 0,
   });
   return <div>
-    <div className="relative">
-      <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-      <Input type="search" value={value} onChange={e => setValue(e.target.value)} placeholder="Item, SKU or order number"
-        leadingIconInset aria-label="Find a purchase" data-testid="draft-search" maxLength={120} />
-    </div>
+    <SearchField value={value} onChange={e => setValue(e.target.value)} placeholder="Item, SKU or order number"
+       label="Find a purchase" data-testid="draft-search" maxLength={120} />
     {value.trim().length >= 2 && <div className="mt-2 max-h-48 divide-y divide-line overflow-y-auto rounded-lg bg-surface-sunk/70 text-xs">
       {isFetching || q !== value.trim() ? <p className="p-3">Searching…</p> :
         error ? <p className="p-3 text-destructive">{errorText(error)}</p> :

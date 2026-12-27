@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from "@/shell/PageTools";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { packageLocationText } from "../lib/package-location";
@@ -22,7 +23,6 @@ import {
 import { format, isToday, isYesterday } from "date-fns";
 import { PageHeader } from "@/components/page-chrome";
 import {
-  Search,
   Plus,
   Trash2,
   Archive,
@@ -44,8 +44,7 @@ import {
   Settings,
   LogIn,
   Filter,
-  Undo2,
-} from "lucide-react";
+  Undo2 } from "lucide-react";
 import { useLocation } from "wouter";
 
 interface AuditLog {
@@ -366,11 +365,8 @@ function ActivityLog({ adminId }: { adminId?: string }) {
     <div className="bg-background">
       <main className="mx-auto max-w-3xl px-4 py-3">
         <PageHeader title="Activity log" testId="text-audit-logs-title" />
-        <PageTools search={<div className="relative flex w-full min-w-0 items-center">
-          <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-          <Input type="search" aria-label="Search activity log" placeholder="Search activity" leadingIconInset
-            value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-logs" />
-        </div>}
+        <PageTools search={<SearchField inToolbar className="w-full" label="Search activity log" placeholder="Search activity"
+            value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-logs" />}
           secondaryAction={<>
             <Button variant={filtersOpen || hasActiveFilters ? "secondary" : "outline"} size="icon"
               aria-label="Filters" title="Filters" aria-expanded={filtersOpen} aria-controls="activity-filters"

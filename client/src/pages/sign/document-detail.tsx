@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageHeader } from '@/components/page-chrome';
 import { useState } from "react";
@@ -92,7 +93,7 @@ function DocumentView({ doc }: { doc: Document }) {
       <PageHeader title={doc.title} testId="text-document-title" />
       <div className="mb-5 flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2"><StatusBadge {...documentStatus(doc.status, doc.portalManaged)} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</div>
+          <LayoutRow><StatusBadge {...documentStatus(doc.status, doc.portalManaged)} />{doc.expiresAt && active && <span className="text-xs text-muted-foreground">Expires {fmtDate(doc.expiresAt)}</span>}</LayoutRow>
           <p className="mt-1 text-small text-ink-muted">{doc.portalManaged ? "Opened for signing" : "Sent"} {fmtDate(doc.sentAt)} · {doc.pageCount} {doc.pageCount === 1 ? "page" : "pages"}{doc.completedAt && ` · Completed ${fmtDate(doc.completedAt)}`}</p>
           {doc.portalManaged && <p className="mt-2 max-w-prose text-small text-ink-muted">Use the original proposal or change order to share this document. Sign keeps the signature record here.</p>}
         </div>

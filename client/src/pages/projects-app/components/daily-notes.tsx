@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Input } from '@/components/ui/input';
 import { useRef, useState } from "react";
 import { Camera, ExternalLink, ImagePlus, Images, Loader2, X } from "lucide-react";
@@ -137,7 +138,7 @@ export function DailyNotes({ projectId, photoJobId, text, comments, canEdit, onP
               <span className="min-w-0 truncate">{file.name}</span>
               <Button type="button" variant="ghost" size="icon" aria-label="Remove photo" onClick={() => { setFile(undefined); uploaded.current = undefined; }}><X className="size-4" /></Button>
             </div>}
-            <div className="flex flex-wrap items-center gap-1">
+            <LayoutRow space="tight">
               {canUpload && !file && ["Take photo", "Photo library"].map((label, i) => (
                 <label key={label} title={label} className="relative grid size-10 cursor-pointer place-items-center rounded-lg border focus-within:ring-2">
                   {i === 0 ? <Camera className="size-4" /> : <ImagePlus className="size-4" />}
@@ -157,7 +158,7 @@ export function DailyNotes({ projectId, photoJobId, text, comments, canEdit, onP
               <Button type="button" className="ml-auto" onClick={post} disabled={busy || (!body.trim() && !file)}>
                 {busy && <Loader2 className="size-4 animate-spin" />} Post
               </Button>
-            </div>
+            </LayoutRow>
             {file && <p className="text-xs text-muted-foreground">{uploaded.current ? "Photo saved in project documents." : "Posting also saves the photo in project documents."}</p>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           </fieldset>

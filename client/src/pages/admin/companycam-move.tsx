@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds/segmented';
 // Admin → Data move → CompanyCam (docs/features/companycam-move.md CCM-050..CCM-056): move every CompanyCam photo into
 // ProTech OS. Dry run first (counts, size, how projects match customers), settle the review list, then Import; the
@@ -8,12 +9,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CheckCircle2, CircleAlert, CircleDashed, CircleX, ListChecks, Loader2, Play, PlugZap, ScanSearch, Search, Square, UserPlus, Users,
+  CheckCircle2, CircleAlert, CircleDashed, CircleX, ListChecks, Loader2, Play, PlugZap, ScanSearch, ArrowRight, Square, UserPlus, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ClientResult } from '@/components/ds/client-result';
 import { Tag } from '../clean-kit';
-import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/ui/search-field';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -160,7 +161,7 @@ export function CompanyCamMovePage() {
           )}
         />
         {data && (
-          <div className="space-y-4">
+          <LayoutStack space="section">
             <ConnectionCard data={data} concurrency={concurrency} setConcurrency={setConcurrency} comments={comments} setComments={setComments} />
             {data.connection.connected && !running && (
               <div className="flex items-start gap-3 px-2">
@@ -184,7 +185,7 @@ export function CompanyCamMovePage() {
             <ReviewCard count={data.projects.needsReview} onChanged={refresh} />
             <ProjectsCard total={data.projects.total} onChanged={refresh} />
             {data.photos.failed > 0 && <FailedCard count={data.photos.failed} maxAttempts={data.maxAttempts} />}
-          </div>
+          </LayoutStack>
         )}
       </div>
     </>
@@ -252,17 +253,17 @@ function ConnectionCard({ data, concurrency, setConcurrency, comments, setCommen
             : <><CircleAlert className="mt-0.5 size-4 shrink-0" /> <span>CompanyCam is not connected. <Link href="/admin/integrations" className="text-primary underline">Paste a token on Integrations → CompanyCam</Link>.</span></>}
         </span>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          <div className="flex items-center gap-2">
+          <LayoutRow wrap={false}>
             <Label htmlFor="cc-concurrency" className="text-muted-foreground">Downloads at once</Label>
             <Select value={String(concurrency)} onValueChange={(v) => setConcurrency(Number(v))}>
               <SelectTrigger id="cc-concurrency" className="w-20" data-testid="select-companycam-concurrency"><SelectValue /></SelectTrigger>
               <SelectContent>{[1, 2, 3, 4, 5, 6, 7, 8].map((i) => <SelectItem key={i} value={String(i)}>{i}</SelectItem>)}</SelectContent>
             </Select>
-          </div>
-          <div className="flex items-center gap-2">
+          </LayoutRow>
+          <LayoutRow wrap={false}>
             <Switch id="cc-comments" checked={comments} onCheckedChange={setComments} data-testid="switch-companycam-comments" />
             <Label htmlFor="cc-comments" className="text-muted-foreground">Photo comments (one more CompanyCam call per photo)</Label>
-          </div>
+          </LayoutRow>
         </div>
       </div>
     </section>
@@ -297,7 +298,7 @@ function ProgressCard({ data, onVerify, verifyBlocked }: { data: Overview; onVer
         <h2 className="text-[15px] font-semibold leading-5">Copy</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">Each photo comes over once, in CompanyCam’s own sizes (original, web, thumbnail and any marked-up version), with its time, who took it, where, its tags, caption and comments.</p>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label="Projects done" value={`${n(p.done)} of ${n(p.importable)}`} sub={p.needsReview ? `${n(p.needsReview)} wait for you` : undefined} testId="stat-projects-done" />
           <Stat label="Photos copied" value={n(data.photos.copied)} sub={data.projects.expectedPhotos !== null ? `of ${n(data.projects.expectedPhotos)} in CompanyCam` : undefined} testId="stat-photos-copied" />
@@ -339,14 +340,14 @@ function ProgressCard({ data, onVerify, verifyBlocked }: { data: Overview; onVer
             </p>
           </>
         )}
-        <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+        <LayoutRow space="group" className="border-t pt-3">
           <span className="flex items-center gap-2" data-testid="text-companycam-verify">
             <ListChecks className="size-4 shrink-0" />
             {p.verified ? `${n(p.verified)} project(s) checked against CompanyCam${p.mismatched ? `; ${n(p.mismatched)} still differ` : ': every count matches'}.` : 'Counts not checked against CompanyCam yet (the import checks them at the end).'}
           </span>
           <Button variant="outline" size="sm" disabled={verifyBlocked || !p.done} onClick={onVerify} data-testid="button-companycam-verify">Check counts again</Button>
-        </div>
-      </div>
+        </LayoutRow>
+      </LayoutStack>
     </section>
   );
 }
@@ -359,7 +360,7 @@ function DryRunCard({ run }: { run: Run }) {
         <h2 className="text-[15px] font-semibold leading-5">Dry run</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">{run.status === 'running' ? 'Running…' : `${when(run.finishedAt ?? run.startedAt)}${run.startedByName ? ` by ${run.startedByName}` : ''}.`} Read only: no photo was copied.</p>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Projects" value={n(r.projects)} sub={r.archivedProjects ? `${n(r.archivedProjects)} archived` : undefined} testId="text-dry-projects" />
           <Stat label="Photos" value={n(r.photos)} testId="text-dry-photos" />
@@ -372,7 +373,7 @@ function DryRunCard({ run }: { run: Run }) {
         </p>
         {r.notes.length > 0 && <ul className="list-disc space-y-1 pl-5 text-muted-foreground" data-testid="list-dry-notes">{r.notes.map((x) => <li key={x}>{x}</li>)}</ul>}
         {r.errors.length > 0 && <ul className="space-y-1 text-destructive">{r.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-      </div>
+      </LayoutStack>
     </section>
   );
 }
@@ -394,7 +395,7 @@ function ReviewCard({ count, onChanged }: { count: number; onChanged: () => void
         <h2 className="flex items-center gap-1.5 text-[15px] font-semibold leading-5">Needs you {count > 0 && <Tag data-testid="badge-review-count">{n(count)}</Tag>}</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">Projects no single customer matched (by address, name or contact). Pick the customer and job, keep the project as its own customer, or skip it. Their photos come over on the next import.</p>
       </div>
-      <div className="px-4 pb-3 space-y-2 text-sm">
+      <LayoutStack space="related" className="px-4 pb-3 text-sm">
         {!data?.items.length ? (
           <p className="text-muted-foreground" data-testid="text-review-empty">Nothing waiting.</p>
         ) : (
@@ -403,7 +404,7 @@ function ReviewCard({ count, onChanged }: { count: number; onChanged: () => void
           </ul>
         )}
         <Pager data={data} page={page} setPage={setPage} />
-      </div>
+      </LayoutStack>
       {picking && <PickDialog project={picking} onClose={() => setPicking(null)} onChanged={onChanged} />}
     </section>
   );
@@ -426,11 +427,11 @@ function ReviewRow({ p, onPick, onChanged }: { p: ProjectRow; onPick: () => void
   return (
     <li className="flex flex-col gap-2 px-3 py-3" data-testid={`row-review-${p.ccId}`}>
       <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
+        <LayoutRow>
           <span className="font-medium break-words">{p.name || '(no name)'}</span>
           {p.archived && <Tag>Archived</Tag>}
           {p.ccPhotoCount !== null && <span className="text-xs text-muted-foreground">{n(p.ccPhotoCount)} photo(s)</span>}
-        </div>
+        </LayoutRow>
         {addressLine(p.address) && <div className="text-muted-foreground break-words">{addressLine(p.address)}</div>}
         {p.contact?.name || p.contact?.email || p.contact?.phone ? <div className="text-xs text-muted-foreground break-words">Contact: {[p.contact?.name, p.contact?.email, p.contact?.phone].filter(Boolean).join(' · ')}</div> : null}
         {p.note && <div className="text-xs text-amber-700 dark:text-amber-400">{p.note}</div>}
@@ -446,13 +447,13 @@ function ReviewRow({ p, onPick, onChanged }: { p: ProjectRow; onPick: () => void
           </div>
         )}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <LayoutRow>
         <Button size="sm" onClick={onPick} data-testid={`button-pick-${p.ccId}`}><Users /> Pick customer</Button>
         <Button size="sm" variant="outline" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: p.id, body: { action: 'new_customer' } })} data-testid={`button-own-${p.ccId}`}>
           <UserPlus /> Keep as its own customer
         </Button>
         <Button size="sm" variant="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: p.id, body: { action: 'skip' } })} data-testid={`button-skip-${p.ccId}`}>Skip</Button>
-      </div>
+      </LayoutRow>
     </li>
   );
 }
@@ -474,8 +475,8 @@ function PickDialog({ project, onClose, onChanged }: { project: ProjectRow; onCl
           <DialogDescription className="break-words">{project.name}{addressLine(project.address) ? ` · ${addressLine(project.address)}` : ''}</DialogDescription>
         </DialogHeader>
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); setTerm(q); setChosen(null); setJobId(null); }}>
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer name or address" aria-label="Find a customer" className="min-w-0 flex-1" data-testid="input-companycam-pick-search" />
-          <Button type="submit" variant="outline" size="icon" aria-label="Search"><Search /></Button>
+          <SearchField value={q} onChange={(e) => setQ(e.target.value)} placeholder="Customer name or address" label="Find a customer" className="min-w-0 flex-1" data-testid="input-companycam-pick-search" />
+          <Button type="submit" variant="outline" size="icon" aria-label="Search"><ArrowRight /></Button>
         </form>
         <ul className="max-h-64 divide-y overflow-y-auto rounded-md border text-sm" data-testid="list-companycam-pick">
           {isFetching && !data ? <li className="px-3 py-2 text-muted-foreground">Looking…</li> : null}
@@ -516,13 +517,13 @@ function Pager({ data, page, setPage }: { data: ProjectList | undefined; page: n
   if (!data || data.total <= data.pageSize) return null;
   const last = Math.ceil(data.total / data.pageSize);
   return (
-    <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+    <LayoutRow wrap={false} className="justify-between text-xs text-muted-foreground">
       <span>Page {page} of {last} ({n(data.total)})</span>
       <span className="flex gap-2">
         <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
         <Button size="sm" variant="outline" disabled={page >= last} onClick={() => setPage(page + 1)}>Next</Button>
       </span>
-    </div>
+    </LayoutRow>
   );
 }
 
@@ -542,7 +543,7 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
         <h2 className="text-[15px] font-semibold leading-5">Projects</h2>
         <p className="mt-0.5 text-[13px] text-muted-foreground">Where each CompanyCam project’s photos go, and how many came over. A match can be changed until its photos are copied.</p>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <Segmented
             aria-label="Which projects"
@@ -551,7 +552,7 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
             onChange={value => { setView(value); setPage(1); }}
             options={VIEWS.map(v => ({ value: v.key, label: v.label, testId: `tab-projects-${v.key}` }))}
           />
-          <Input value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Find a project or street" aria-label="Find a project" className="sm:w-64" data-testid="input-companycam-projects-search" />
+          <SearchField value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder="Find a project or street" label="Find a project" className="sm:w-64" data-testid="input-companycam-projects-search" />
         </div>
         {!data?.items.length ? <p className="text-muted-foreground">None.</p> : (
           <ul className="divide-y divide-line rounded-lg border border-line" data-testid="list-companycam-projects">
@@ -565,7 +566,7 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
                     )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs md:justify-end">
+                <LayoutRow className="text-xs md:justify-end">
                   <span className="tabular-nums" data-testid={`text-project-count-${p.ccId}`}>
                     {n(p.copied)}{p.ccPhotoCount !== null ? ` of ${n(p.ccPhotoCount)}` : ''} copied{p.failed ? `, ${n(p.failed)} failed` : ''}
                   </span>
@@ -578,13 +579,13 @@ function ProjectsCard({ total, onChanged }: { total: number; onChanged: () => vo
                       {p.decision !== 'skipped' && <Button size="sm" variant="ghost" disabled={resolve.isPending} onClick={() => resolve.mutate({ id: p.id, body: { action: 'skip' } })}>Skip</Button>}
                     </>
                   )}
-                </div>
+                </LayoutRow>
               </li>
             ))}
           </ul>
         )}
         <Pager data={data} page={page} setPage={setPage} />
-      </div>
+      </LayoutStack>
       {picking && <PickDialog project={picking} onClose={() => setPicking(null)} onChanged={onChanged} />}
     </section>
   );

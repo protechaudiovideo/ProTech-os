@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { useMemo, useRef, useState } from "react";
@@ -192,7 +193,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
             )}
           </div>
           {canManage && (
-            <div className="flex flex-wrap items-center gap-2">
+            <LayoutRow>
               <Select value={category} onValueChange={(value) => setCategory(value as ProjectDocumentCategory)}>
                 <SelectTrigger className="w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
                 <SelectContent>{PROJECT_DOCUMENT_CATEGORIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
@@ -201,7 +202,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
               <Button size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
                 <Upload /> Add files
               </Button>
-            </div>
+            </LayoutRow>
           )}
         </div>
       </CardHeader>

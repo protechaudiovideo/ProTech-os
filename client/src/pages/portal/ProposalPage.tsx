@@ -5,7 +5,7 @@ import { recurrence } from '@shared/proposals/service-plans';
 // One proposal on the client's portal (CLP-020..029), mobile first: cover, summary and scope, what's included by
 // area with pictures, optional items and alternates the client can tick (the total follows), the service plan,
 // the investment and payment schedule, terms, then Accept and sign → pay the deposit.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation } from 'wouter';
 import { AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Download, LoaderCircle } from 'lucide-react';
@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { DevicePhoto, ProposalDocument } from '@/pages/proposals/components/proposal/ProposalDocument';
 import { AcceptAndSign } from './AcceptAndSign';
 import { base, day, downloadProposalPdf, imageUrl, openPayLink, paymentHold, usd, type ClientChoices, type PricedChoices, type ProposalDetail } from './api';
-import { PortalError, PROPOSAL_STATE } from './PortalHome';
+import { PortalStatus, PROPOSAL_STATE } from './PortalHome';
 
 function Choice({ selected, disabled, onClick, kind, children, testId }: { selected: boolean; disabled: boolean; onClick: () => void; kind: 'check' | 'radio'; children: React.ReactNode; testId: string }) {
   return (
@@ -47,6 +47,17 @@ function OptionDetails({ option, token, presentation }: { option: ChoiceOption; 
         {option.description && <span className="block text-sm pdoc-small">{option.description}</span>}
       </span>
     </span>
+  );
+}
+
+// Keep status messages on the portal grid while leaving the cover full width.
+function ProposalNotice({ accepted, children }: { accepted?: boolean; children: ReactNode }) {
+  return (
+    <div className="mx-auto max-w-3xl p-4 [overflow-wrap:anywhere]">
+      <Card variant={accepted ? 'highlight' : 'standard'} data-testid={accepted ? 'card-accepted' : undefined}>
+        {children}
+      </Card>
+    </div>
   );
 }
 
@@ -90,17 +101,27 @@ function ReviewBar({ reader, children }: { reader: RefObject<HTMLDivElement | nu
   );
 }
 
-export function ProposalPage({ token, id }: { token: string; id: string }) {
+export function ProposalPage({ token, id, statusFrame: StatusFrame }: {
+  token: string;
+  id: string;
+  statusFrame: ComponentType<{ token: string; children: ReactNode }>;
+}) {
   const source = `${base(token)}/proposals/${id}`;
   const { data, error, isLoading } = useQuery<ProposalDetail>({
     queryKey: [source], retry: false, staleTime: 0, gcTime: 0,
   });
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (error || !data) return <PortalError error={error} />;
+  // Only the document itself uses the full-width light canvas.
+  if (isLoading || error || !data) return (
+    <StatusFrame token={token}><PortalStatus loading={isLoading} error={error} /></StatusFrame>
+  );
 
   // Keep a bookmarked URL stable. Choices, signature and consent belong to one
   // exact published offer and must never carry into another after a refresh.
-  return <PublishedProposal key={data.id} token={token} data={data} source={source} />;
+  return (
+    <main className="proposal-page light">
+      <PublishedProposal key={data.id} token={token} data={data} source={source} />
+    </main>
+  );
 }
 
 function PublishedProposal({ token, data, source }: { token: string; data: ProposalDetail; source: string }) {
@@ -302,7 +323,7 @@ function PublishedProposal({ token, data, source }: { token: string; data: Propo
     <>
     <div ref={reader} className="proposal-reader">
       {data.state === 'accepted' && (
-        <Card variant="highlight" data-testid="card-accepted">
+        <ProposalNotice accepted>
           <CardContent className="space-y-3 py-5">
             <p className="flex items-start gap-2 font-medium" data-testid="text-accepted"><CheckCircle2 className="mt-0.5 size-5 shrink-0 text-primary" /> Accepted{data.signedBy ? ` and signed by ${data.signedBy}` : ''}{data.acceptedAt ? ` on ${day(data.acceptedAt)}` : ''}. Thank you!</p>
             {data.deposit && (
@@ -320,10 +341,14 @@ function PublishedProposal({ token, data, source }: { token: string; data: Propo
               )
             )}
           </CardContent>
-        </Card>
+        </ProposalNotice>
       )}
       {!data.canSign && data.state !== 'accepted' && data.reason && (
-        <Card><CardContent className="flex items-start gap-2 py-4 text-sm" data-testid="text-cannot-sign"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" /> {data.reason}</CardContent></Card>
+        <ProposalNotice>
+          <CardContent className="flex items-start gap-2 py-4 text-sm" data-testid="text-cannot-sign">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" /> {data.reason}
+          </CardContent>
+        </ProposalNotice>
       )}
 
       <ProposalDocument document={customerView} optionsSlot={options} priceStatus={priceStatus} accepted={data.state === 'accepted'}

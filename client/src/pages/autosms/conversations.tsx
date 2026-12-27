@@ -1,3 +1,5 @@
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
 import { LoadError } from '@/components/load-error';
@@ -57,23 +59,18 @@ export default function Conversations() {
   const selectedThread = threads.find((t) => t.phone === selectedPhone);
 
   return (
-    <div className="space-y-3 p-4 md:space-y-6 md:p-6">
+    <LayoutStack className="p-4 md:p-6">
       <PageHeader title="Conversations" testId="text-conversations-title" />
 
       {error ? <LoadError label="conversations" error={error} retry={() => void refetch()} /> : isLoading ? (
-        <div className="space-y-3">
+        <LayoutStack>
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20 w-full" />
           ))}
-        </div>
+        </LayoutStack>
       ) : threads.length === 0 ? (
-        <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-          <div className="px-4 py-3 p-12 text-center">
-            <MessagesSquare className="w-12 h-12 mx-auto text-muted-foreground/50 mb-3" />
-            <p className="text-muted-foreground font-medium">No conversations yet</p>
-            <p className="text-xs text-muted-foreground mt-1">Conversations appear when messages are sent and received</p>
-          </div>
-        </div>
+        <EmptyState density="compact" icon={MessagesSquare} titleAs="h2" title="No conversations yet"
+          description="Conversations appear when messages are sent or received." />
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className={selectedThread ? "hidden lg:block" : "lg:col-span-1"}>
@@ -89,17 +86,17 @@ export default function Conversations() {
                   }}
                   data-testid={`thread-${thread.phone}`}>
                   <div className="px-4 pb-3">
-                    <div className="flex items-center gap-3">
+                    <LayoutRow wrap={false} space="group">
                       <div className="p-2 rounded-md bg-muted">
                         <User className="w-4 h-4 text-muted-foreground" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
+                        <LayoutRow>
                           <span className="font-medium text-sm">{formatPhone(thread.phone)}</span>
                           {thread.hasInbound && (
                             <Badge variant="outline">Has Replies</Badge>
                           )}
-                        </div>
+                        </LayoutRow>
                         <p className="text-xs text-muted-foreground truncate mt-0.5">
                           {thread.lastMessage.body}
                         </p>
@@ -108,7 +105,7 @@ export default function Conversations() {
                         </p>
                       </div>
                       <Badge variant="secondary">{thread.messages.length}</Badge>
-                    </div>
+                    </LayoutRow>
                   </div>
                 </Button>
               ))}
@@ -124,14 +121,14 @@ export default function Conversations() {
             {selectedThread ? (
               <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
                 <div className="p-4 border-b">
-                  <div className="flex items-center gap-2">
+                  <LayoutRow wrap={false}>
                     <Phone className="w-4 h-4 text-muted-foreground" />
                     <span className="font-medium text-sm">{formatPhone(selectedThread.phone)}</span>
                     <Badge variant="outline">{selectedThread.messages.length} messages</Badge>
-                  </div>
+                  </LayoutRow>
                 </div>
                 <div className="min-w-0 [overflow-wrap:anywhere] lg:h-[500px] lg:overflow-y-auto">
-                  <div className="p-4 space-y-3">
+                  <LayoutStack className="p-4">
                     {selectedThread.messages.map((msg) => (
                       <div
                         key={msg.id}
@@ -159,7 +156,7 @@ export default function Conversations() {
                         </div>
                       </div>
                     ))}
-                  </div>
+                  </LayoutStack>
                 </div>
               </div>
             ) : (
@@ -173,6 +170,6 @@ export default function Conversations() {
           </div>
         </div>
       )}
-    </div>
+    </LayoutStack>
   );
 }

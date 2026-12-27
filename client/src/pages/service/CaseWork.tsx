@@ -1,3 +1,4 @@
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -56,7 +57,7 @@ export function TimeReview({
   };
   if (!matches.length && !shared.length) return null;
   return (
-    <div className="space-y-3 border-b border-line px-4 py-3 text-sm">
+    <LayoutStack className="border-b border-line px-4 py-3 text-sm">
       {shared.map((e) => (
         <div key={e.id} className="space-y-2">
           <p className="font-medium">
@@ -75,7 +76,7 @@ export function TimeReview({
         </div>
       ))}
       {matches.map((m) => (
-        <div key={m.entryId + m.logId} className="space-y-2">
+        <LayoutStack space="related" key={m.entryId + m.logId}>
           <p className="font-medium">
             {m.worker} · {m.minutes} minutes · {longDay(m.date)}
           </p>
@@ -87,7 +88,7 @@ export function TimeReview({
                 : 'Confirmed as separate work.'}
           </p>
           {canReview && (
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               <Button
                 className="max-sm:min-h-11!"
                 variant="secondary"
@@ -104,11 +105,11 @@ export function TimeReview({
               >
                 Separate work
               </Button>
-            </div>
+            </LayoutRow>
           )}
-        </div>
+        </LayoutStack>
       ))}
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -148,7 +149,7 @@ export function ReturnWork({ ticket }: { ticket: Case }) {
   const [dialog, setDialog] = useState<{ stage: Stage; unit?: ServiceReturn } | null>(null);
   const active = ticket.permissions.works && !['resolved', 'closed'].includes(ticket.status);
   return (
-    <div className="space-y-3 border-t border-line px-4 py-3 text-sm max-sm:[&_button]:min-h-11!">
+    <LayoutStack className="border-t border-line px-4 py-3 text-sm max-sm:[&_button]:min-h-11!">
       <p className="font-medium">Replacement history</p>
       {ticket.returns.map((unit) => {
         const stage = !unit.deliveredOn
@@ -159,7 +160,7 @@ export function ReturnWork({ ticket }: { ticket: Case }) {
               ? 'retested'
               : null;
         return (
-          <div className="space-y-2 [overflow-wrap:anywhere]" key={unit.equipmentId}>
+          <LayoutStack space="related" className="[overflow-wrap:anywhere]" key={unit.equipmentId}>
             <p>
               {[unit.original, unit.serial].filter(Boolean).join(' · ')}
               {unit.replacement && (
@@ -177,7 +178,7 @@ export function ReturnWork({ ticket }: { ticket: Case }) {
               Retest passed · {longDay(unit.retestedOn)}
             </p>
             <Chip tone={['pending', 'review'].includes(unit.credit) ? 'warn' : 'good'}>{creditLabel[unit.credit]}</Chip>
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               {active && stage && (
                 <Button variant="secondary" onClick={() => setDialog({ stage, unit })}>
                   {labels[stage]}
@@ -188,8 +189,8 @@ export function ReturnWork({ ticket }: { ticket: Case }) {
                   {labels.credit}
                 </Button>
               )}
-            </div>
-          </div>
+            </LayoutRow>
+          </LayoutStack>
         );
       })}
       {active &&
@@ -201,7 +202,7 @@ export function ReturnWork({ ticket }: { ticket: Case }) {
           <p className="text-ink-muted">Assign this ticket and confirm the service site to track a replacement.</p>
         ))}
       {dialog && <ReturnDialog {...dialog} ticket={ticket} close={() => setDialog(null)} />}
-    </div>
+    </LayoutStack>
   );
 }
 

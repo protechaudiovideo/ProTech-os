@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -7,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatInstant } from '@shared/proposals/dates';
 import { apiFetch, ApiError, errorMessage } from '../../lib/api';
-import { Badge, Banner, Button, ConfirmDialog, EmptyState, ErrorState, Input, Loading, PageHeader, Tabs, useToast } from '../../components/ui';
+import { Badge, Banner, Button, ConfirmDialog, EmptyState, ErrorState, Loading, PageHeader, Tabs, useToast } from '../../components/ui';
 import './accounting.css';
 
 type Entity = 'Customer' | 'Item' | 'Invoice';
@@ -331,7 +332,7 @@ function Previews({ enabled }: { enabled: boolean }) {
         />
       </div>
       <div className="qbo-toolbar" role="tabpanel" id={`panel-${entity}`} aria-labelledby={`tab-${entity}`}>
-        <Input sizeVariant="s" type="search" placeholder="Search this page" aria-label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <SearchField className="flex-1" density="compact" placeholder="Search this page" label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Button size="s" icon={<RefreshCw aria-hidden />} pending={data.isFetching} onClick={() => void data.refetch()}>
           Refresh
         </Button>

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'wouter';
@@ -228,10 +229,10 @@ function ManagerPackage({ jobId }: { jobId: string }) {
     <Card density="compact">
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-x-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <h2 className="text-base font-semibold">{returnVisit ? 'Return visit' : 'Project kickoff'}</h2>
             <StatusBadge tone={v.accepted ? 'ok' : 'warn'} testId="kickoff-status">{statusLabel}</StatusBadge>
-          </div>
+          </LayoutRow>
           <Button variant="ghost" size="row" iconOnly="always" aria-label="Refresh package" disabled={isFetching}
             onClick={() => void refetch()}><RefreshCw/></Button>
         </div>

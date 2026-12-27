@@ -143,11 +143,13 @@ const DialogHeader = ({
 DialogHeader.displayName = 'DialogHeader';
 
 const DialogFooter = ({
+  layout = 'stacked',
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
+}: React.HTMLAttributes<HTMLDivElement> & { layout?: 'stacked' | 'compact' }) => (
   <div
-    className={cn(paneFooterClass, className)}
+    data-dialog-actions={layout}
+    className={cn(layout === 'compact' ? 'flex flex-wrap items-center justify-end gap-2 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:h-auto [&>button]:min-h-control-standard' : paneFooterClass, className)}
     {...props}
   />
 );

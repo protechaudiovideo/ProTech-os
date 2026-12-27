@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
@@ -169,7 +170,7 @@ export function ProductsPage() {
               {items.map((p) => (
                 <TableRow key={p.id} className={showCost ? "cursor-pointer" : undefined} onClick={(e) => { if (showCost && !(e.target as HTMLElement).closest("button,details")) setDetails(p); }} data-testid={`row-product-${p.id}`}>
                   <TableCell>
-                    <div className="flex items-center gap-3">
+                    <LayoutRow space="group" wrap={false}>
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : null}
                       <div className="min-w-0">
                         <div className="font-medium">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</div>
@@ -190,7 +191,7 @@ export function ProductsPage() {
                           {!p.isActive && <span>Switched off</span>}
                         </div>
                       </div>
-                    </div>
+                    </LayoutRow>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{p.category ?? '—'}</TableCell>
                   {showCost && <TableCell className="hidden text-right text-sm sm:table-cell">{money(p.unitCostCents)}</TableCell>}

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuItem, DropdownMenuContent } from "@/components/ui/dropdown-menu";
@@ -457,7 +458,7 @@ function ProjectBuilderTab({
       <div className="space-y-2">
         {canSave ? (
           <>
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <Input
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
@@ -483,7 +484,7 @@ function ProjectBuilderTab({
                 title="Save as a copy" label="Project name" initialValue={projectName}
                 minLength={1} submitLabel="Save copy" onConfirm={handleSaveAs}
               />
-            </div>
+            </LayoutRow>
             {/* SPN-005 / DES-003: the job a saved design belongs to; for a new design, the job it will be saved to. */}
             {currentProjectId ? <JobLink module="kgear" recordId={currentProjectId} /> : <PendingJobField value={pendingJob} onChange={setPendingJob} />}
             <div className="flex gap-2">
@@ -540,7 +541,7 @@ function ProjectBuilderTab({
         <div key={zone.id} className="rounded-xl border border-line bg-surface p-3 space-y-3 shadow-card" data-testid={`card-zone-${zoneIdx}`}>
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1 space-y-3">
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 <Input
                   value={zone.name}
                   onChange={(e) => updateZone(zone.id, { name: e.target.value })}
@@ -560,7 +561,7 @@ function ProjectBuilderTab({
                     <X aria-hidden />
                   </Button>
                 )}
-              </div>
+              </LayoutRow>
 
               <FieldStack>
                 <label htmlFor={`app-type-${zone.id}`} className="text-xs font-medium text-muted-foreground">Application Type</label>
@@ -578,7 +579,7 @@ function ProjectBuilderTab({
           <div className="space-y-2" role="group" aria-labelledby={`speakers-${zone.id}`}>
             <p id={`speakers-${zone.id}`} className="text-xs font-medium text-muted-foreground">Speakers</p>
             {zone.speakers.map((entry) => (
-              <div key={entry.id} className="flex items-center gap-2" data-testid="row-speaker">
+              <LayoutRow key={entry.id} data-testid="row-speaker" wrap={false}>
                 <div className="min-w-0 flex-1">
                   <SpeakerSelect
                     value={entry.speakerId}
@@ -608,7 +609,7 @@ function ProjectBuilderTab({
                     <X aria-hidden />
                   </Button>
                 )}
-              </div>
+              </LayoutRow>
             ))}
             <Button
               variant="outline"

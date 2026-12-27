@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ToggleAllGroups, useGroupDisclosure } from "@/pages/inventory-app/components/inventory/group-disclosure";
 import { createPortal } from "react-dom";
 import { useIsPhone } from "@/components/ds/use-phone";
@@ -1096,7 +1098,7 @@ export default function LocationPage() {
         <div className="md:px-4 pt-3 pb-4 lg:p-6 space-y-4 max-w-full">
           {(!phone || organizing) && <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 flex-1 min-w-0">
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 {/* Icon - clickable when unlocked */}
                 {folderId ? (
                   // Folder icon with popover picker
@@ -1261,7 +1263,7 @@ export default function LocationPage() {
                     )
                   )}
                 </div>
-              </div>
+              </LayoutRow>
             </div>
             {!phone && <div className="flex items-center gap-2 flex-shrink-0">{addFolder}</div>}
           </div>}
@@ -1495,7 +1497,7 @@ export default function LocationPage() {
 
           {folderId && folderSlot && createPortal(folderField, folderSlot)}
           {folderId && !isLoading && !!items?.length && (
-            <div className="flex flex-wrap items-center gap-2">
+            <LayoutRow>
               <Button
                 variant="secondary" size="lg" inset="standard" data-tap="inline"
                 onClick={() => setSortAlphabetically(!sortAlphabetically)}
@@ -1515,7 +1517,7 @@ export default function LocationPage() {
                   <DialogContent className="max-w-sm gap-3" aria-describedby={undefined}>
                     <DialogHeader><DialogTitle>Filter by tag</DialogTitle></DialogHeader>
                     <p className="text-sm text-muted-foreground">Show items with any selected tag.</p>
-                    {allTags.length > 8 && <Input type="search" aria-label="Find a tag" placeholder="Find a tag" value={tagQuery} onChange={e => setTagQuery(e.target.value)} />}
+                    {allTags.length > 8 && <SearchField label="Find a tag" placeholder="Find a tag" value={tagQuery} onChange={e => setTagQuery(e.target.value)} />}
                     <div className="max-h-[42dvh] divide-y overflow-y-auto overscroll-contain">
                       {allTags.filter(tag => allTags.length <= 8 || tag.toLowerCase().includes(tagQuery.trim().toLowerCase())).map(tag => (
                         <Button surface="row" key={tag} type="button" aria-pressed={selectedTags.has(tag)}
@@ -1538,7 +1540,7 @@ export default function LocationPage() {
                   <X /> Clear
                 </Button>
               )}
-            </div>
+            </LayoutRow>
           )}
 
           {/* A project's stage is a field, not an editable group. Keep the original controls in organize mode. */}

@@ -1,3 +1,5 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { groupedRows } from '@/components/ui/collection-styles';
@@ -7,7 +9,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { PageTools } from '@/shell/PageTools';
-import { Boxes, Plus, Search, Truck } from 'lucide-react';
+import { Boxes, Plus, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
@@ -221,12 +223,9 @@ export default function StagingPage() {
               ) : (
                 data.items.length > 4 && (
                   <PageTools search={
-                    <div className="relative flex w-full min-w-0 items-center">
-                      <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-                      <Input type="search" value={filter} id="staging-filter" leadingIconInset
-                        aria-label="Find a room or item" placeholder="Find a room or item"
+                    <SearchField inToolbar className="w-full" value={filter} id="staging-filter"
+                        label="Find a room or item" placeholder="Find a room or item"
                         onChange={(e) => setFilter(e.target.value)} />
-                    </div>
                   } />
                 )
               )}
@@ -249,7 +248,7 @@ export default function StagingPage() {
                             .join(' · ')}
                         </p>
                       </div>
-                      <div className="flex flex-wrap items-center gap-1">
+                      <LayoutRow space="tight">
                         {canCheck('flag', data, item) && (
                           <Button size="sm" variant="ghost" onClick={() => setChecking({ item, action: 'flag' })}>
                             Flag discrepancy
@@ -261,7 +260,7 @@ export default function StagingPage() {
                             Assign room
                           </Button>
                         )}
-                      </div>
+                      </LayoutRow>
                     </div>
                     <ProductCheckNotice item={item} board={data} open={setChecking} />
                     {item.hold && !(hasOpenCheck(item) && item.hold === productCheckHold) && (
@@ -440,7 +439,7 @@ function Room({
               {l.creditPending && <p className="text-xs text-warn">Vendor credit pending</p>}
             </div>
             {board.canEdit && first && (
-              <div className="flex flex-wrap items-center gap-1">
+              <LayoutRow space="tight">
                 <Button size="sm" variant="outline" onClick={() => choose(first, l)}>
                   {titles[first]}
                 </Button>
@@ -460,7 +459,7 @@ function Room({
                     </DropdownMenuContent>
                   </DropdownMenu>
                 )}
-              </div>
+              </LayoutRow>
             )}
           </div>
         );

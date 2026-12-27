@@ -47,7 +47,7 @@ function InvoiceDetail({ id }: { id: string }) {
     <div className="mx-auto max-w-4xl space-y-3">
       <PageHeader title={`Invoice ${i.number}`} description={`${i.kindLabel} · ${i.label}`} testId="text-invoice-title"
         actions={<InvoiceChip inv={i} />} className="mb-2" />
-      <StatLine className="mb-2 max-sm:[&_dl]:w-full max-sm:[&_dl]:flex-wrap max-sm:[&_dl>div]:flex-auto max-sm:[&_dl>div]:min-w-max max-sm:[&_dl>div]:px-1.5" items={[['Amount', usd(i.amountCents)], ['Paid', usd(i.paidCents)], ['Balance', usd(i.balanceCents)], ['Due', i.dueDate ? shortDay(i.dueDate) : '—']].map(([k, v]) => ({ label: k, value: v, testId: `text-invoice-${k.toLowerCase()}` }))} />
+      <StatLine wrap="narrow" className="mb-2" items={[['Amount', usd(i.amountCents)], ['Paid', usd(i.paidCents)], ['Balance', usd(i.balanceCents)], ['Due', i.dueDate ? shortDay(i.dueDate) : '—']].map(([k, v]) => ({ label: k, value: v, testId: `text-invoice-${k.toLowerCase()}` }))} />
       <div className="grid gap-5 md:grid-cols-3">
         <div className="space-y-4 md:col-span-2">
           <Section>

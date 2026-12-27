@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useRef, useEffect, memo } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -484,7 +485,7 @@ export const ItemRow = memo(function ItemRow({
 
           {item.category === "wire" && (
             editingLength ? (
-              <div className="flex items-center gap-1">
+              <LayoutRow space="tight" wrap={false}>
                 <Input
                   type="number"
                   inputMode="numeric"
@@ -499,7 +500,7 @@ export const ItemRow = memo(function ItemRow({
                   data-testid={`input-length-${item.id}`}
                 />
                 <span className="text-xs text-muted-foreground">ft</span>
-              </div>
+              </LayoutRow>
             ) : (
               <Button surface="cell" size="step" type="button"
                 onClick={(e) => {

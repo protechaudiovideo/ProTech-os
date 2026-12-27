@@ -14,7 +14,7 @@
     "check": "node --max-old-space-size=6144 ./node_modules/typescript/bin/tsc --noEmit && npm run mcp:check && node scripts/ui-surface-coverage.mjs && node scripts/check-design-tokens.mjs && npm run design:lint && npm run controls:check",
     "controls:check": "node scripts/check-controls.mjs",
     "controls:prune": "node scripts/check-controls.mjs --prune",
-    "controls:test": "node --test scripts/check-controls.test.mjs scripts/ui-controls.test.mjs",
+    "controls:test": "node --test scripts/check-controls.test.mjs scripts/ui-controls.test.mjs scripts/layout-rules.test.mjs",
     "design:inspect": "node .agents/skills/protech-frontend/scripts/inspect.mjs",
     "design:lint": "node scripts/design-lint.mjs",
     "mcp:check": "tsx scripts/check-mcp.ts",

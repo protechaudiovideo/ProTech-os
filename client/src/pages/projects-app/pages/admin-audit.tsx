@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 import { projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
@@ -81,12 +82,12 @@ export default function AdminAudit() {
     <div className="container mx-auto p-4 md:p-6 max-w-7xl">
       <div className="flex flex-col gap-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             <div>
               <PageHeader title="Audit Log" />
               <p className="text-muted-foreground text-sm mt-1">Review administrative actions and changes</p>
             </div>
-          </div>
+          </LayoutRow>
           <Badge variant="outline" className="self-start sm:self-center gap-1">
             <History className="h-3 w-3" />
             {logs.length} {logs.length === 1 ? "entry" : "entries"}

@@ -1,3 +1,4 @@
+import { LayoutStack } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
@@ -30,7 +31,7 @@ export function CheckIns({ id }: { id?: string }) {
         title="Six-month check-ins"
         description="Personal follow-up after a client starts using the system."
       />
-      <div className="space-y-4">
+      <LayoutStack space="section">
         {error instanceof ApiError && error.status === 403 ? (
           <p>These calls are private to the owner.</p>
         ) : error ? (
@@ -46,7 +47,7 @@ export function CheckIns({ id }: { id?: string }) {
             </Pad>
           </Section>
         )}
-      </div>
+      </LayoutStack>
     </div>
   );
 }

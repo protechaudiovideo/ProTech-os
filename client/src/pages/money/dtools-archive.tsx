@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -123,7 +124,7 @@ export function DToolsArchive({ initial }: { initial: 'invoice' | 'transaction' 
                   </details>
                 ))}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <span className="mr-auto text-xs" aria-live="polite">
                   {data.total
                     ? offset + 1 + '–' + (offset + data.rows.length) + ' of ' + data.total
@@ -139,7 +140,7 @@ export function DToolsArchive({ initial }: { initial: 'invoice' | 'transaction' 
                     Next
                   </Button>
                 )}
-              </div>
+              </LayoutRow>
             </>
           )}
         </div>

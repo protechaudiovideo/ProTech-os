@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -39,7 +40,7 @@ export function CallMedia({ customerId, eventId, call }: {
   if (!recording && !canExpand) return null;
   return (
     <div className="mt-2">
-      <div className="flex flex-wrap items-center gap-2">
+      <LayoutRow>
         {recording && <Recording path={path + '/audio'} />}
         {canExpand && (
           <Button type="button" size="sm" variant="secondary" className="whitespace-normal" aria-expanded={expanded}
@@ -47,7 +48,7 @@ export function CallMedia({ customerId, eventId, call }: {
             {expanded ? 'Hide details' : call.hasTranscript ? 'Show transcript' : recording ? 'Check for transcript' : 'Check for recording and transcript'}
           </Button>
         )}
-      </div>
+      </LayoutRow>
       {expanded && (
         <div className="mt-2 text-small text-ink-muted" aria-live="polite">
           {isLoading ? 'Loading call details…' : error ? (
