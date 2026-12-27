@@ -1,10 +1,12 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import request from 'supertest';
-import { beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { customers, projects, changeOrders, changeOrderItems, clientDocuments, dailyReports } from '@shared/schema';
 import { projects as clockJobs, timeEntries } from '@shared/schema/timeclock';
 import { fieldReconciliation } from '../../server/money/field-reconciliation';
+import { resetEnvCache } from '../../server/env';
+import { seal } from '../../server/lib/seal';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 const jobId = randomUUID(), customerId = randomUUID();
@@ -170,6 +172,15 @@ it('requires admin and source access, pages complete jobs only, returns no priva
   const authorized = (await owner.post('/api/admin/tokens').send({
     userId: admin.id, name: 'Field evidence', scopes: ['crm:read', 'projects:read', 'proposals:read', 'timeclock:read'],
   }).expect(201)).body.token;
+  const restricted = () => request(app).post(url).set('Authorization', 'Bearer ' + authorized);
+  const single = (await restricted().send({ jobId }).expect(200)).body.result;
+  expect(single).toEqual({ ...result, total: 1, nextOffset: null });
+  await restricted().send({ jobId, includeSourceRefs: true }).expect(403);
+  await owner.post(url).send({ includeSourceRefs: true }).expect(400);
+  await owner.post(url).send({ jobId, offset: 1 }).expect(400);
+  await owner.post(url).send({ jobId, includeSourceRefs: true, sourceId: 'override' }).expect(400);
+  const empty = (await owner.post(url).send({ jobId: randomUUID() }).expect(200)).body.result;
+  expect(empty).toEqual({ total: 0, nextOffset: null, items: [] });
   const response = await request(app).post('/mcp').set('Authorization', 'Bearer ' + authorized)
     .set('Accept', 'application/json, text/event-stream')
     .send({ jsonrpc: '2.0', id: 1, method: 'tools/call',
@@ -177,6 +188,149 @@ it('requires admin and source access, pages complete jobs only, returns no priva
   expect(JSON.parse(response.body.result.content[0].text)).toEqual(result);
   expect((await fieldReconciliation(db, 1, 1)).items[0]?.jobName).toBe('Second');
   expect(await db.select().from(timeEntries)).toEqual(before);
+});
+
+describe('exact archived labor references', () => {
+  const name = 'money_field_reconciliation';
+  const url = '/api/agent/tools/' + name;
+  const args = { jobId, includeSourceRefs: true };
+  let owner: Awaited<ReturnType<typeof loggedIn>>;
+  let adminId: string;
+  const source = async () => (await owner.post(url).send(args).expect(200)).body.result.sourceRefs;
+  const held = { state: 'held', runStatus: 'partial', runId: 2 };
+
+  beforeEach(async () => {
+    vi.stubEnv('DATA_ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+    resetEnvCache();
+    adminId = (await createUser({ email: 'owner@example.test', role: 'admin' })).id;
+    owner = await loggedIn('owner@example.test');
+    await attach();
+    await db.execute(sql`insert into core.dt_sync_runs(actor,status) values ('fixture','complete'),('fixture','partial')`);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    resetEnvCache();
+  });
+
+  async function archive() {
+    await db.execute(sql`delete from proposals.projects`);
+    await db.execute(sql`update core.customers set dtools_id='sourceClient'`);
+    await db.execute(sql`update core.projects set dtools_id='sourceJob'`);
+    await db.execute(sql`update proposals.opportunities set source='dtools',dtools_id='sourceJob',core_project_id=${jobId}`);
+    await db.execute(sql`update proposals.quotes set source='dtools',dtools_id='sourceQuote'`);
+    const save = async (kind: string, id: string, parent: string | null, local: string | null, data: object) => {
+      const sealed = seal({ id, ...data, private: 'secret source details' });
+      await db.execute(sql`insert into proposals.dt_history(kind,source_id,parent_id,local_id,payload,published)
+        values (${kind},${id},${parent},${local},${sealed},true)`);
+      await db.execute(sql`insert into core.dt_sync_records(run_id,kind,source_id,parent_id,sealed)
+        values (2,${kind},${id},${parent},${sealed})`);
+    };
+    await save('client', 'sourceClient', null, 'client', {});
+    await save('project', 'sourceJob', 'sourceClient', null, { clientId: 'sourceClient', state: 'Completed' });
+    await save('opportunity', 'sourceJob', 'sourceClient', 'opp',
+      { clientId: 'sourceClient', quoteIds: ['prior', 'sourceQuote'] });
+    await save('quote', 'prior', 'sourceJob', null, { opportunityId: 'sourceJob', version: 9, state: 'Presented' });
+    await save('quote', 'sourceQuote', 'sourceJob', 'quote',
+      { opportunityId: 'sourceJob', clientId: 'sourceClient', version: 10, state: 'Accepted', systemState: 'Accepted' });
+  }
+
+  it('pins the one accepted version to the partial run and gives usable filters without touching labor', async () => {
+    await archive();
+    await db.insert(timeEntries).values([shift('A', '10:00', '11:00', '[installation]')]);
+    for (const changeType of ['Added', 'Removed']) {
+      const sealed = seal({ id: changeType, projectId: 'sourceJob', state: 'Accepted',
+        items: [{ id: 7, changeType, quantity: 1, unitLaborTime: 3600 }] });
+      await db.execute(sql`insert into core.dt_sync_records(run_id,kind,source_id,parent_id,sealed)
+        values (2,'changeOrder',${changeType},'sourceJob',${sealed})`);
+    }
+    const ordinary = (await owner.post(url).send({ jobId }).expect(200)).body.result;
+    expect(JSON.stringify(ordinary)).not.toMatch(/sourceJob|sourceQuote|sourceRefs|secret/);
+    expect(ordinary.items[0]).toMatchObject({ quotedHours: 4, linkedPersonHours: 1, proposalUnit: 'unknown',
+      varianceHours: null, approvedChangeHours: null });
+    const scopes = ['crm','proposals','projects','inventory','purchasing','balances','service','timeclock'].map(m => m + ':write');
+    const token = (await owner.post('/api/admin/tokens').send({ userId: adminId, name: 'Full', scopes }).expect(201)).body.token;
+    const response = await request(app).post('/mcp').set('Authorization', 'Bearer ' + token)
+      .set('Accept', 'application/json, text/event-stream')
+      .send({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }).expect(200);
+    const { sourceRefs, ...report } = JSON.parse(response.body.result.content[0].text);
+    expect(report).toEqual(ordinary);
+    expect(sourceRefs).toEqual({
+      runId: 2, runStatus: 'partial', state: 'matched',
+      project: { kind: 'project', sourceId: 'sourceJob', runId: 2 },
+      quote: { kind: 'quote', sourceId: 'sourceQuote', parentId: 'sourceJob', runId: 2 },
+      changes: { kind: 'changeOrder', parentId: 'sourceJob', runId: 2 },
+    });
+    const lookup = async (input: object) => (await owner.post('/api/agent/tools/dtools_labor_records').send(input).expect(200)).body.result;
+    expect(await lookup(sourceRefs.quote)).toMatchObject({ total: 1, rows: [{ version: 10, accepted: true }] });
+    expect(await lookup(sourceRefs.project)).toMatchObject({ total: 1, rows: [{ key: 'sourceJob' }] });
+    expect(await lookup(sourceRefs.changes)).toMatchObject({ total: 2, runId: 2, runStatus: 'partial' });
+    await db.execute(sql`insert into core.dt_sync_runs(actor,status) values ('newer','complete')`);
+    expect(await source()).toEqual({ ...held, runId: 3, runStatus: 'complete' });
+    await owner.post('/api/agent/tools/dtools_labor_records').send(sourceRefs.quote).expect(409);
+  });
+
+  it('holds native, missing, damaged and conflicting records even if the local quote looks accepted', async () => {
+    expect(await source()).toEqual(held);
+    await archive();
+    expect(await source()).toMatchObject({ state: 'matched' });
+    const replace = async (kind: string, key: string, data: object) =>
+      db.execute(sql`update core.dt_sync_records set sealed=${seal({ id: key, ...data })} where kind=${kind} and source_id=${key}`);
+    await replace('quote', 'prior', { state: 'Approved' });
+    expect(await source()).toEqual(held);
+    await replace('quote', 'prior', { state: 'Declined' });
+    for (const data of [{ id: 'wrong' }, { opportunityId: 'wrong' }, { projectId: 'wrong' }, { clientId: 'wrong' }, { systemState: 'Open' }]) {
+      await replace('quote', 'sourceQuote', { state: 'Accepted', ...data });
+      expect(await source()).toEqual(held);
+    }
+    await replace('quote', 'sourceQuote', { state: 'Accepted' });
+    expect(await source()).toMatchObject({ state: 'matched' });
+    await db.execute(sql`update core.dt_sync_records set outcome='review' where kind='project'`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update core.dt_sync_records set outcome='updated',parent_id='other' where kind='project'`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update core.dt_sync_records set parent_id='sourceClient', sealed='broken' where kind='project'`);
+    expect(await source()).toEqual(held);
+  });
+
+  it('refuses ambiguous local acceptance, stale client links, wrong project keys and incomplete directories', async () => {
+    await archive();
+    await db.execute(sql`insert into proposals.quotes (id,tenant_id,opportunity_id,number,version,status,expires_on,content,total_cents,rev,created_at,updated_at,source,dtools_id)
+      values ('second','protech','opp','Second',2,'accepted','','{}',0,1,'now','now','dtools','prior')`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update proposals.quotes set status='open' where id='second'`);
+    await db.execute(sql`update proposals.clients set customer_id=null`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update proposals.clients set customer_id=${customerId}`);
+    await db.execute(sql`update core.projects set dtools_id='sameNameElsewhere'`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update core.projects set dtools_id='sourceJob'`);
+    await db.execute(sql`update proposals.dt_history set published=false where kind='opportunity'`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update proposals.dt_history set published=true`);
+    expect(await source()).toMatchObject({ state: 'matched' });
+    await db.execute(sql`delete from core.dt_sync_records where source_id='prior'`);
+    expect(await source()).toEqual(held);
+  });
+
+  it('never crosses a tenant boundary or substitutes an unverified client or incomplete job', async () => {
+    await archive();
+    await db.execute(sql`update core.dt_sync_records set outcome='review' where kind='client'`);
+    expect(await source()).toEqual(held);
+    await db.execute(sql`update core.dt_sync_records set outcome='updated' where kind='client'`);
+    await db.execute(sql`update core.projects set status='active', completed_at=null`);
+    expect((await owner.post(url).send(args).expect(200)).body.result)
+      .toEqual({ total: 0, nextOffset: null, items: [], sourceRefs: held });
+    await db.execute(sql`update core.projects set status='completed', completed_at='2026-12-11T02:00Z'`);
+    expect(await source()).toMatchObject({ state: 'matched' });
+    await db.execute(sql`insert into proposals.tenants (id,name,company,created_at,updated_at) values ('other','Other','{}','now','now')`);
+    await db.execute(sql`insert into proposals.clients (id,tenant_id,name,customer_id,rev,created_at,updated_at)
+      values ('c2','other','Test',${customerId},1,'now','now')`);
+    await db.execute(sql`insert into proposals.opportunities (id,tenant_id,client_id,name,stage,rev,created_at,updated_at,core_project_id,source,dtools_id)
+      values ('o2','other','c2','Test','won',1,'now','now',${jobId},'dtools','sourceJob')`);
+    await db.execute(sql`insert into proposals.quotes (id,tenant_id,opportunity_id,number,version,status,expires_on,content,total_cents,rev,created_at,updated_at,source,dtools_id)
+      values ('q2','other','o2','Test',1,'accepted','','{}',0,1,'now','now','dtools','sourceQuote')`);
+    expect(await source()).toEqual(held);
+  });
 });
 
 it('retains PM visits, drive and other linked time without treating them as crew coverage', async () => {

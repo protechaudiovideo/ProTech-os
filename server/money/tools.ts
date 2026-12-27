@@ -7,7 +7,8 @@ import { getPaymentSettings } from './payment-settings';
 import { stripeState } from './stripe';
 import { isFieldUser, runsJobs } from '@shared/lifecycle';
 import { INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES } from '@shared/payments';
-import { badRequest } from '../lib/http';
+import { badRequest, forbidden } from '../lib/http';
+import { canSync } from '../dtools/access';
 import { jobOr404 } from '../lifecycle/store';
 import { registerTool } from '../platform/mcp';
 import { collectionQueue, inspectCollection, subjectInput } from './collections';
@@ -19,6 +20,7 @@ import { invoiceLedger } from './settlement';
 import { jobLabor } from './labor';
 import { jobCrewTime } from './crew-time';
 import { fieldReconciliation } from './field-reconciliation';
+import { fieldSourceRefs } from './field-sources';
 import { checkMilestone, loadMilestone, milestoneViews } from './milestones';
 import { listPayments, paymentDetail } from './payments';
 import { qboStatus } from './qbo';
@@ -134,9 +136,25 @@ registerTool({
 registerTool({
   ...jobRead, name: 'money_field_reconciliation',
   permitted: p => p.isAdmin && agent.labor(p),
-  description: 'Admin labor evidence for completed jobs. linkedPersonHours combines usable employee time and subcontractor invoiced person-hours. Estimated boundaries are a subset of invoiced time. Unsupported records stay separate. Only employees contribute site presence, PM, travel, lunch and crew evidence. installationPersonHours includes paid lunch. handsOnPersonHours, elapsed installationCrewHours and programmingHours exclude known lunch. Missing lunch is unknown. [pm] or [project management] identifies PM work. [addition] has no signed change ID. Check proposalUnit, issues and excludedEntries. Compare only non-null varianceHours. No worker identities, payroll or edits.',
-  input: { limit: z.number().int().min(1).max(50).optional(), offset: filters.offset },
-  handler: ({ limit, offset }, { db }) => fieldReconciliation(db, limit, offset),
+  description: 'Admin labor evidence for completed jobs. Use jobId for one job. With all sync scopes, includeSourceRefs can return exact dtools_labor_records filters. Held means no safe lookup. linkedPersonHours combines usable employee time and subcontractor invoiced person-hours. Estimated boundaries are a subset of invoiced time. Unsupported records stay separate. Only employees contribute site presence, PM, travel, lunch and crew evidence. installationPersonHours includes paid lunch. handsOnPersonHours, elapsed installationCrewHours and programmingHours exclude known lunch. Missing lunch is unknown. [pm] or [project management] identifies PM work. [addition] has no signed change ID. Check proposalUnit, issues and excludedEntries. Compare only non-null varianceHours. No worker identities, payroll or edits.',
+  input: {
+    limit: z.number().int().min(1).max(50).optional(), offset: filters.offset,
+    jobId: filters.jobId.describe('One exact completed job. Omit offset.'),
+    includeSourceRefs: z.literal(true).optional().describe('Requires jobId and all D-Tools sync scopes. For a matched legacy job, pass sourceRefs.project, quote or changes to dtools_labor_records. Keep runId. Partial archives can omit records. Never sum changes or treat a match as verified hours or signatures.'),
+  },
+  async handler({ limit, offset, jobId, includeSourceRefs }, { db, principal }) {
+    if (jobId && offset) throw badRequest('Omit offset when looking up one job.');
+    if (!includeSourceRefs) return fieldReconciliation(db, limit, offset, jobId);
+    if (!canSync(principal)) throw forbidden();
+    if (!jobId) throw badRequest('Source references require an exact jobId.');
+    return db.transaction(async tx => {
+      const report = await fieldReconciliation(tx, 1, 0, jobId);
+      const item = report.items[0];
+      // A non-null original already passed the report's single accepted proposal and owner checks.
+      const sourceRefs = await fieldSourceRefs(tx, item?.quotedHours != null ? item.jobId : null);
+      return { ...report, sourceRefs };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  },
 });
 
 registerTool({

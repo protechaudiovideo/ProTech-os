@@ -173,3 +173,110 @@ it('recognizes a detached legacy change PDF and copies by immutable file key, an
   expect(await db.select().from(signEmailJobs)).toHaveLength(0);
   expect(sent).toHaveLength(0);
 });
+
+async function attachUnresolvedEstimate(id: string) {
+  const source = randomUUID();
+  const requestId = randomUUID();
+  const report = {
+    completeness: { status: 'review' },
+    commercial: { construction: null, scheduleBps: [5000, 4000, 1000] },
+  };
+  await db.execute(sql`insert into proposals.estimate_runs (tenant_id,kind,source_id,request_id,status,report)
+    values ('protech','native',${source},${requestId},'completed',${JSON.stringify(report)}::jsonb)`);
+  await db.execute(sql`insert into proposals.idempotency (tenant_id, request_id, operation, fingerprint, selected_id, created_at)
+    values ('protech',${'cns:' + source + ':' + requestId + ':new'},'quote.create','fixture',${id},'today')`);
+}
+
+it('blocks first presentation, both link paths and sending until a manager confirms the existing home, keeping release with the owner', async () => {
+  const { ben, pm, owner, quoteId, base, review, snapshot, portal, share, pricing, agent } = await fixture();
+  vi.stubEnv('PROTECH_OWNER_USER_ID', owner.id);
+  const manager = await loggedIn((await createUser({ email: 'reviewer@example.test', role: 'admin' })).email);
+  await pm.post(pricing).send({}).expect(200);
+  await attachUnresolvedEstimate(quoteId);
+  const current = { ...await review(), action: 'present' };
+  const mcp = async () => (await agent('/api/agent/tools/proposals_history', { quoteId }).expect(200)).body.result;
+  expect(await mcp()).toMatchObject({ estimateReview: 'required', confirmExistingHome: true });
+  expect(await snapshot()).toMatchObject({ estimateReview: 'required', confirmExistingHome: true });
+  await pm.post(base).send({ ...current, action: 'capture' }).expect(201);
+  const email = { emails: ['signer@example.test'] };
+  for (const [path, body] of [[base, current], [share, {}], [portal + '/link', {}], [portal + '/send', email]] as const) {
+    const denied = await ben.post(path).send(body).expect(409);
+    expect(JSON.stringify(denied.body)).toContain('estimate_review');
+  }
+  expect(await mcp()).toMatchObject({ estimateReview: 'pending', confirmExistingHome: true });
+  expect(await mcp()).not.toHaveProperty('reviewInboxItemId');
+  expect(await snapshot()).not.toHaveProperty('reviewInboxItemId');
+  expect((await snapshot()).quoteStatus).toBe('open');
+  expect((await db.execute(sql`select 1 from proposals.publications where shared_at is not null`)).rows).toHaveLength(0);
+  expect(await db.select().from(clientDocuments)).toHaveLength(0);
+  expect((await db.execute(sql`select 1 from core.invoice_milestones`)).rows).toHaveLength(0);
+  expect(sent).toHaveLength(0);
+  const cards = (await manager.get('/api/inbox').expect(200)).body.items;
+  expect(cards).toHaveLength(1);
+  const id = cards[0].id;
+  const answer = 'Resolved existing home';
+  const path = '/api/inbox/' + id + '/answer';
+  const token = (await ben.post('/api/admin/tokens').send({
+    name: 'Manager fixture', userId: owner.id, scopes: ['missioncontrol:write'],
+  }).expect(201)).body.token;
+  for (const route of [path, '/api/agent/tools/inbox_answer']) {
+    await request(app).post(route).set('Authorization', 'Bearer ' + token).send({ id, answer }).expect(403);
+  }
+  for (const invalid of [
+    'Resolved the estimate', 'Resolved new construction', 'Resolved existing home is wrong',
+    'Resolved existing home?', 'Resolved existing home. It is a new build.',
+  ]) await manager.post(path).send({ answer: invalid }).expect(400);
+  await manager.post(path).send({ answer }).expect(200);
+  expect((await mcp()).estimateReview).toBe('reviewed');
+  expect(await mcp()).not.toHaveProperty('confirmExistingHome');
+  expect(await snapshot()).not.toHaveProperty('confirmExistingHome');
+  expect((await snapshot()).quoteStatus).toBe('open');
+  await manager.post(base).send(current).expect(403);
+  await ben.post(base).send(current).expect(200);
+  await ben.post(share).send({}).expect(200);
+  await ben.post(portal + '/link').send({}).expect(200);
+  await ben.post(portal + '/send').send(email).expect(200);
+  expect((await snapshot()).quoteStatus).toBe('presented');
+});
+
+it('routes an actual new build through the corrected schedule and preserves every accepted milestone', async () => {
+  const { ben, pm, quoteId, base, review, snapshot, pricing } = await fixture();
+  await attachUnresolvedEstimate(quoteId);
+  await ben.post(base).send({ ...await review(), action: 'present' }).expect(409);
+  const [pending] = (await ben.get('/api/inbox').expect(200)).body.items;
+  await pm.post(pricing).send({ paymentTermsKey: 'newConstruction' }).expect(200);
+  await ben.post('/api/inbox/' + pending.id + '/answer').send({ answer: 'Resolved existing home' }).expect(400);
+  const corrected = await snapshot();
+  expect(corrected.estimateReview).toBeNull();
+  expect(corrected).not.toHaveProperty('confirmExistingHome');
+  const payments = corrected.current.document.paymentSchedule as Array<{ basisPoints: number; amountCents: number }>;
+  expect(payments.map(m => m.basisPoints)).toEqual([3000, 3000, 3000, 1000]);
+  const actual = await review();
+  const { publication } = (await ben.post(base).send({ ...actual, action: 'present' }).expect(201)).body;
+  await ben.post(base + '/' + publication.id + '/accept').send({
+    expectedFingerprint: actual.expectedFingerprint, approverName: 'Client', note: 'Signed paper agreement', acknowledgeOffline: true,
+  }).expect(200);
+  expect((await snapshot()).quoteStatus).toBe('accepted');
+  expect(await snapshot()).not.toHaveProperty('confirmExistingHome');
+  const milestones = (await db.execute(sql`select amount_cents from core.invoice_milestones order by seq`)).rows;
+  expect(milestones.map(m => Number(m.amount_cents))).toEqual(payments.map(m => m.amountCents));
+  expect(sent).toHaveLength(0);
+});
+
+it('does not reopen or rewrite a previously presented agreement when its historical estimate is linked', async () => {
+  const { ben, pm, quoteId, base, review, snapshot, pricing, share } = await fixture();
+  await pm.post(pricing).send({}).expect(200);
+  const actual = await review();
+  const { publication } = (await ben.post(base).send({ ...actual, action: 'present' }).expect(201)).body;
+  await attachUnresolvedEstimate(quoteId);
+  const shown = await snapshot();
+  expect(shown).toMatchObject({ quoteStatus: 'presented', estimateReview: null });
+  expect(shown).not.toHaveProperty('confirmExistingHome');
+  await ben.post(share).send({}).expect(200);
+  await ben.post(base + '/' + publication.id + '/accept').send({
+    expectedFingerprint: actual.expectedFingerprint, approverName: 'Client', note: 'Signed paper agreement', acknowledgeOffline: true,
+  }).expect(200);
+  expect((await snapshot()).quoteStatus).toBe('accepted');
+  expect((await snapshot()).current.fingerprint).toBe(actual.expectedFingerprint);
+  expect((await db.execute(sql`select 1 from core.inbox_items where handler='proposals.estimate-review'`)).rows).toHaveLength(0);
+});

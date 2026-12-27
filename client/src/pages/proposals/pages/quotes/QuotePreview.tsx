@@ -63,7 +63,11 @@ export default function QuotePreview() {
             {held ? (
               <Banner kind="danger" title="Presentation on hold">
                 {hold ? <Link to={'/quotes/' + quoteId + '?tab=engineering'}>Open Engineering to resolve the equipment or test hold.</Link>
-                  : <Link to={'/quotes/' + quoteId + '?tab=review'}>Open Review to resolve the incomplete estimate.</Link>}
+                  : <Link to={'/quotes/' + quoteId + '?tab=review'}>
+                    {q.data?.confirmExistingHome
+                      ? 'Confirm an existing home in Review.'
+                      : 'Open Review to resolve the incomplete estimate.'}
+                  </Link>}
               </Banner>
             ) : <Banner kind="info">
               Unsaved edits are excluded. This preview hasn’t been sent or saved as a snapshot.

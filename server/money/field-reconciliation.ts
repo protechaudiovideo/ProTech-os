@@ -267,8 +267,9 @@ function measure(job: Job, rows: Block[], offer: ReturnType<typeof originalPropo
   };
 }
 
-export async function fieldReconciliation(db: Db, limit = 10, offset = 0) {
-  const completed = sql`lower(j.status)='completed' or (lower(j.status)='active' and j.completed_at is not null)`;
+export async function fieldReconciliation(db: Db, limit = 10, offset = 0, jobId?: string) {
+  const completed = sql`(lower(j.status)='completed' or (lower(j.status)='active' and j.completed_at is not null))
+    ${jobId ? sql`and j.id=${jobId}::uuid` : sql``}`;
   const createdDay = sql`(coalesce(j.dtools_created_at,j.created_at) at time zone 'America/New_York')::date`;
   const completedDay = sql`(j.completed_at at time zone 'America/New_York')::date`;
   const entryDay = sql`((e.clock_in_time at time zone 'UTC') at time zone 'America/New_York')::date`;
@@ -299,9 +300,7 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0) {
   const ids = jobs.map(j => j.id);
   if (!ids.length) return { total, nextOffset: null, items: [] };
   const list = sql.join(ids.map(id => sql`${id}::uuid`), sql`,`);
-  const [owners, offers, changes, blocks] = await Promise.all([
-    billingIdentities(db, ids),
-    db.execute<Offer>(sql`
+  const getOffers = () => db.execute<Offer>(sql`
       select p.core_project_id as job,q.content,c.customer_id as customer,q.status='accepted' as accepted,
         p.base_contract_cents as base, q.source='dtools' as imported
       from proposals.projects p join proposals.quotes q on q.tenant_id=p.tenant_id and q.id=p.quote_id
@@ -313,8 +312,8 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0) {
       from proposals.opportunities o join proposals.quotes q on q.tenant_id=o.tenant_id and q.opportunity_id=o.id
       join proposals.clients c on c.tenant_id=o.tenant_id and c.id=o.client_id
       where o.core_project_id in (${list}) and o.tenant_id=${PROTECH_TENANT} and q.status='accepted' and q.source='dtools'
-        and not exists (select 1 from proposals.projects p where p.tenant_id=q.tenant_id and p.quote_id=q.id)`),
-    db.execute<Change>(sql`
+        and not exists (select 1 from proposals.projects p where p.tenant_id=q.tenant_id and p.quote_id=q.id)`);
+  const getChanges = () => db.execute<Change>(sql`
       select o.job_id as job,
         (o.status='sent' and d.accepted_at is not null and d.signed_at is not null and d.declined_at is null
           and d.job_id=o.job_id and d.ref_id=o.id::text and d.customer_id=j.customer_id
@@ -337,8 +336,8 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0) {
       ) t
       where o.job_id in (${list}) and o.status not in ('declined','courtesy') and o.field->>'kind' is distinct from 'courtesy'
         and (o.status<>'draft' or o.field is not null or exists(
-          select 1 from core.change_order_items i where i.change_order_id=o.id and i.removed_at is null and i.kind<>'note'))`),
-    db.execute<Block>(sql`
+          select 1 from core.change_order_items i where i.change_order_id=o.id and i.removed_at is null and i.kind<>'note'))`);
+  const getBlocks = () => db.execute<Block>(sql`
       select p.core_project_id as job, e.location_type as location,
         ${employee} as employee, u.employment_type='subcontractor' as subcontractor,
         -- Only the report importer format and manual tracking-only profile
@@ -366,8 +365,11 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0) {
       from timeclock.time_entries e join timeclock.projects p on p.id=e.project_id join core.projects j on j.id=p.core_project_id
       left join timeclock.users u on u.id=e.user_id
       left join timeclock.paid_lunches l on l.worker_id=e.user_id and l.work_date=${entryDay} and ${employee}
-      where p.core_project_id in (${list})`),
-  ]);
+      where p.core_project_id in (${list})`);
+  // Exact lookups can run on a single transaction connection. Keep list reads parallel.
+  const [owners, offers, changes, blocks] = jobId
+    ? [await billingIdentities(db, ids), await getOffers(), await getChanges(), await getBlocks()] as const
+    : await Promise.all([billingIdentities(db, ids), getOffers(), getChanges(), getBlocks()]);
   const items = jobs.map(job => {
     const issues = new Set<string>();
     const offer = originalProposal(job, offers.rows.filter(r => r.job === job.id), owners.get(job.id)?.valid === true, issues);
