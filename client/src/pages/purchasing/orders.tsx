@@ -220,7 +220,7 @@ export function OrderDetailPage({ id }: { id: string }) {
               <ul className="divide-y divide-line" data-testid="list-order-lines">
                 {o.lines?.map((l) => (
                   <li key={l.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-sm" data-testid={`row-line-${l.id}`}>
-                    <div className="min-w-0 flex-1 basis-48">
+                    <div className="min-w-0 flex-1 basis-48 [overflow-wrap:anywhere]">
                       <div className="font-medium">{l.itemName}</div>
                       <div className="text-xs text-muted-foreground">{[l.brand, l.partNumber].filter(Boolean).join(' · ') || '—'}{l.quoted ? '' : ' · not in the accepted scope'}</div>
                     </div>

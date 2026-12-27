@@ -51,7 +51,10 @@ export default function PublicationView() {
       label={
         p ? (
           <span className="row" style={{ gap: 6 }}>
-            <Lock size={14} aria-hidden /> Fixed snapshot of {p.quoteNumber} v{p.quoteVersion} · captured {formatInstant(p.createdAt)}
+            <Lock size={14} aria-hidden />
+            <span className="min-w-0">
+              Fixed snapshot of <span className="inline-block max-w-full">{p.quoteNumber} v{p.quoteVersion}</span> · captured {formatInstant(p.createdAt)}
+            </span>
           </span>
         ) : (
           'Fixed proposal snapshot'

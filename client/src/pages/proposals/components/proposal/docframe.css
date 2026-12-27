@@ -8,12 +8,14 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 0 var(--fl-space-3);
   flex-wrap: wrap;
   padding: var(--top-row-start) 20px 0;
   background: var(--fl-surface);
   border-bottom: 1px solid var(--fl-line);
 }
+/* Split the existing row gap around wrapped actions so Print clears the divider. */
+.fl-root .docframe-bar > .row { padding-block: calc(var(--fl-space-3) / 2); }
 .fl-root .docframe-bar > a[data-clear-control] { min-height: var(--top-row-height); }
 .fl-root .docframe-label {
   font-size: var(--fl-text-s);
@@ -40,6 +42,15 @@
   .fl-root .docframe-bar {
     padding-inline: 12px;
   }
+  .fl-root .docframe-label {
+    flex-basis: calc(32 * var(--spacing));
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  .fl-root .docframe-label > .row { flex-wrap: nowrap; }
+  .fl-root .docframe-label svg { flex: none; }
+  .fl-root .docframe-bar > .row { flex-basis: 100%; }
   .fl-root .docframe-main {
     padding: 14px 0 48px;
   }
