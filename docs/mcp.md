@@ -381,6 +381,21 @@ out of the base. A name in a generated option note is insufficient. Check
 mixed or missing assignments and approval changes before presenting.
 This does not create a second quote or send anything.
 
+For v60, the rehearsal, blind result and sandbox result tools describe the
+current checks together. Use a short fictional order and its original
+references. Repeat with a new supplier, an installation-only instruction
+and an explicit correction about another site. Check the final disposition
+even if the reading cited only the original order. A clear same-buyer
+withdrawal of the whole order stops the rehearsal unless the buyer still
+requests pricing. Confirm that a refusal of a different model does not cancel
+the selected device. A release to buy one item does not authorize its
+alternatives. Count ordered pairs and packs once, check a spoken length
+as a measurement and separate existing feeds and hardware from new
+purchases. Review power and recording capacity against the exact approved
+devices. Count the parts allowance in the dollars and report it separately
+from device accuracy. Check the receipt version before comparing prior runs.
+Permissions, schemas, receipt access and private test isolation are unchanged.
+
 For v59, compare the confirmed order to the earlier discussion in each
 private estimate result. A count broken down by placement may confirm the
 same order. A package description alone never orders that package. Check

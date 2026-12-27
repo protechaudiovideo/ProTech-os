@@ -263,7 +263,7 @@ export function dataSwitchOrder(rows:Requirement[], speech:string[], raw:string,
         !/\b\d+ port gigabit switch$/.test(name) || /\bpoe\b/i.test(p.sku+' '+p.model)) return false;
     const [before,after,...again]=text.split(name);
     if (after===undefined || again.length || !/\b(?:an?|1) (?:new |little |small )?$/.test(before) ||
-        !/^(?:[.!]?| (?:in|at|behind|for) [\w ',-]+[.!]?)$/.test(after) ||
+        !/^(?:[.!]?| (?:in|at|behind|for|on) [\w ',-]+[.!]?)$/.test(after) ||
         !(verifiedLocation(room,after) || /^ (?:in this \w+|at the \w+ end)(?:, so [\w ']+)?[.!]?$/.test(after)) ||
         /\b(?:another|instead|each|per|if|already|cover|bracket|mount|adapter|spare|plus|poe|power)\b/.test(text)) return false;
     const desired=lookup?.query || row?.model;
@@ -271,8 +271,13 @@ export function dataSwitchOrder(rows:Requirement[], speech:string[], raw:string,
       (!lookup?.manufacturer || switchWords(lookup.manufacturer).replace(/ networks$/,'')===switchWords(p.manufacturer).replace(/ networks$/,'')) &&
       (!desired || switchWords(desired)===name || desired.toUpperCase()===p.sku.toUpperCase());
   });
-  if (!part || duplicate || !acceptedOffer({room,cites},speech,raw,quote,
-    /^(?:the|that) (?:little |small |new )?switch$/,true)) return;
+  if (!part || duplicate) return;
+  // A buyer may repeat the exact series and port count in either
+  // order. Never take the port count as the quantity to purchase.
+  const label = /^([a-z][a-z0-9 ]* \d+) (\d+) port gigabit switch$/.exec(switchWords(part.name));
+  const model = label ? '|(?:1 )?(?:'+label[2]+'[ -]port '+label[1]+'|'+label[1]+' '+label[2]+'[ -]port)(?: switch)?' : '';
+  const subject = new RegExp('^(?:the|that) (?:(?:little |small |new )?switch'+model+')$');
+  if (!acceptedOffer({room,cites},speech,raw,quote,subject,true)) return;
   // These switches have no PoE budget. A new device which needs power
   // must have its own supply; never use this as an automatic substitute.
   const powered=rows.filter(r=>r.state==='include' && ['ap','outdoorAP','camera','doorbell'].includes(r.role));

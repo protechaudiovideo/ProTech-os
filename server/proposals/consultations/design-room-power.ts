@@ -3,13 +3,27 @@ import type { Requirement } from './design';
 import { matchesDesignation } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
-import { networkRoom } from './design-named-network';
+import { buyerSelection, networkRoom, rackBackup, recordedExchange } from './design-named-network';
 import { acceptedOffer } from './design-agreement';
-import { immediateVeto, orderVeto } from './order-veto';
+import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 
 // These have no load-based default. A local protector is a separate purchase
 // from the managed 800 series rack assembly and its matching display.
 export const roomPowerSkus = ['WB-250-IPW-2', 'WB-200-CE-4', '300 IP Compact Power Conditioner'];
+
+// Keeping a strip does not provide a UPS, nor does keeping a battery
+// provide a local protector. A general power hold still covers both.
+type Cited = Requirement & { text: string };
+export function separatePower(held: Cited, rows: Cited[], room?: string) {
+  if (held.role !== 'power' || held.state !== 'existing' || held.room !== room || held.model ||
+      /\b(?:no new|all power|all equipment|nothing else)\b/i.test(held.text)) return false;
+  const [order,other] = rows.filter(r => r.role === 'power' && r.state === 'include' && r.room === room);
+  if (!order || other) return false;
+  if (order.model === rackBackup)
+    return /\b(?:power|surge) strips?\b/i.test(held.text) && !/\b(?:ups|battery)\b/i.test(held.text);
+  return roomPowerSkus.includes(order.model) && /\b(?:existing|our|old|current) (?:battery (?:unit|backup)|ups)\b/i.test(held.text) &&
+    !/\b(?:watt[ -]?box|conditioner|surge|protectors?|strips?)\b/i.test(held.text);
+}
 
 // Normalize model speech before comparing it with the catalog. Socket count
 // is part of the product name and never the number of units to order.
@@ -43,6 +57,29 @@ export function roomPowerOrder(row: Requirement, citations: string[], speech: st
   const [quote, another] = sources;
   if (!quote || another || !row.quantity) return null;
   const text = words(quote.replace(/^[\w .'-]{1,32}:\s*/, '').replace(/[.!]$/, ''));
+  // A buyer can ask for the outlet count and location, then approve
+  // the installer's precise model. The request, product and decision
+  // must describe the same item in one uninterrupted exchange.
+  const listed = /^1 (.+?) (?:for|on|at) (?:that|the|this) ([\w ]+)$/.exec(text);
+  if (listed && row.quantity === 1 && !orderVeto(text) && networkRoom(row,rows,speech,quote)) {
+    const [part, other] = catalog.filter(p=>roomPowerSkus.includes(p.sku) && namesProduct(listed[1],p));
+    const outlets = /\b(\d+) outlet\b/.exec(listed[1])?.[1];
+    const requested = citations.filter(s => {
+      const request = words(s.replace(/^[\w .'-]{1,32}:\s*/,'')).replace(/\?$/,'');
+      const ask = /^(?:can|could|would) you (?:please )?(?:bring|supply|provide|add|include|install) (?:an?|the|that|1) (\d+) outlet (?:surge )?protector (?:for|on|at) (?:that|the|this) (.+?) in (?:the )?(.+)$/.exec(request);
+      if (!ask || ask[1] !== outlets || ask[2] !== listed[2] || ask[3] !== words(row.room) ||
+          orderVeto(request.replace(/^\w+ you /,'')) || selfApproval(raw,s,quote,true,'offer')) return false;
+      return recordedExchange(speech,raw,s,quote,4)?.every(line =>
+        !orderVeto(line) && !/\b(?:outlet|protector|other|another|instead)\b/i.test(line));
+    });
+    const selected = buyerSelection(row,speech,raw,quote);
+    if (part && !other && requested.length === 1 && selected &&
+        /^(?:that's the 1|that's it|(?:please |let's )?(?:include|add|order|use|do) (?:that|it|that 1))$/.test(selected.reply) &&
+        !selected.between.length && matchesDesignation(row.model,part,quote) &&
+        !withdrawnPurchase(part,[quote],row.room,speech,raw) &&
+        !selected.tail.some(s => /\b(?:watt[ -]?box|protector|conditioner)\b/i.test(s) && orderVeto(s)))
+      return { quote, sku:part.sku };
+  }
   // The seller can name and locate one protector and the buyer order it
   // by function or brand. Every descriptor must match one catalog record.
   const offer=/\b(?:can we|we can|i can|i'd|we'd) (?:add|supply|put|include|install|use|provide) (?:an?|1|the) (.+?) (?:back |up )?(?:there|here|in |at |for |on )/.exec(text);

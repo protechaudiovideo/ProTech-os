@@ -1,6 +1,6 @@
 import { acceptedOffer } from './design-agreement';
-import { roomPowerOrder, roomPowerSkus } from './design-room-power';
-import { confirmsNetworkModel, namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './design-named-network';
+import { roomPowerOrder, roomPowerSkus, separatePower } from './design-room-power';
+import { confirmsNetworkModel, namedRadioOrder, rackBackup, rackBackupOrder, rackPurchase, recordedExchange } from './design-named-network';
 import { matchesSpeakerOrder } from './speaker-order';
 import { dialogue, immediateVeto, orderVeto, selfApproval, turnId, turnPrefix } from './order-veto';
 import { packagedQuantity } from './order-units';
@@ -21,7 +21,7 @@ import { confirmedDisk, driveCapacities, mirroredOrder, orderedDrives, separateB
 import { accessPointChoice, countedRadios, exteriorPlacement, outside, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { allocatedCamera, confirmedCameraBox, matchingCameraBox, sharedDirectMount, namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
 import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
-import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
+import { laborScopeOnly, spokenMeasures, supplyClaim, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
 import { applyBundledLabor, includesStorage, separateDrive } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
@@ -243,6 +243,7 @@ const beforeLabor = new RegExp(
 );
 function suppliedScope(transcript: string) {
   const local = new Set<string>();
+  if (laborScopeOnly(transcript)) return { global:true, local };
   if (laborOnlyLanguage.test(transcript)) {
     const clauses = transcript
       .toLowerCase()
@@ -348,6 +349,16 @@ function gatewayVariant(text: string, fallback: string | null = null) {
   if (new Set(models).size > 1) return null;
   return models.length ? 'UDM-' + models[0] : fallback;
 }
+function rejectedGateway(source: string) {
+  const text = spokenMeasures(source).replace(/^[\w .'-]{1,32}:\s*/, '').replace(/\bspecial edition\b/,'se');
+  const label = /^(?:please |let's )?(?:drop|skip|omit|exclude|decline) (?:the )?(?:uni[ -]?fi )?([\w -]+)[.!]?$/.exec(text)?.[1];
+  if (!label) return;
+  const sku = gatewayVariant('Dream Machine ' + label.replace(/^(?:dream machine|udm)[ -]/,''));
+  const rejected = sku && hardwareFor(sku);
+  if (!rejected) return;
+  const name = rejected.name.toLowerCase();
+  if (label === name || label === name.replace(/^dream machine /,'') || label === sku.toLowerCase()) return rejected;
+}
 
 // Resolve a spoken router series through its actual hardware profile.
 // A generic router request is not proof of a named model.
@@ -372,7 +383,7 @@ function spokenDrive(text: string) {
 // is not an instruction to supply a disk. Bind the quantity to the size.
 function driveOrder(row: Requirement, size: number, sentences: string[], raw: string) {
   const ordered = new RegExp(
-    "\\b(?:order|include|add|supply|provide|install|quote|get|fit|take) (?:1|an?|the single)(?: of the)? (?:unifi |ubiquiti |enterprise |surveillance |protect )*" +
+    "\\b(?:order|include|add|supply|provide|install|quote|get|fit|take|give (?:me|us)) (?:1|an?|the single)(?: of the)? (?:unifi |ubiquiti |enterprise |surveillance |protect )*" +
     size + "[ -]?(?:tb|terabytes?) (?:enterprise |surveillance |hard )*(?:drives?|disks?|hdd)\\b", 'i');
   const quotes = row.cites.map(n => sentences[n-1] || '');
   const definite = (q: string) => {
@@ -382,7 +393,9 @@ function driveOrder(row: Requirement, size: number, sentences: string[], raw: st
     return !immediateVeto(storageInstruction(next));
   };
   return quotes.find((q,i) => {
-    const words = spokenMeasures(q);
+    // "One hard drive, sixteen terabytes" supplies the same per-disk
+    // capacity as "one sixteen-terabyte hard drive".
+    const words = spokenMeasures(q).replace(/\b((?:hard )?(?:drive|disk|hdd)),? (\d+[ -]?(?:tb|terabytes?))\b/,'$2 $1');
     if (!ordered.test(words) || /\b(?:my|our|your|you have|old|spare|used)\b/i.test(words)) return false;
     const proposal = /\b(?:i'd|we'd|i would|we would|we could|i could|we can|i can)\b/i;
     if (!proposal.test(words)) return !orderVeto(words) && definite(q);
@@ -406,8 +419,29 @@ function networkOffers(input: Requirement[], sentences: string[], raw: string) {
     const subject = row.role === 'router' ? anchors.router : /\bswitch(?:es)?\b|\busw-/i;
     const proposed = row.cites.map(n => sentences[n-1]).filter(s => s && subject.test(s) && propose.test(s));
     if (!proposed.length) return [];
-    if (proposed.length === 1 && confirmsNetworkModel(row,input,sentences,raw,proposed[0],
-      row.role==='router' ? gatewayVariant(proposed[0]) : switchRequest(proposed[0],''))) {
+    const resolved = row.role==='router' ? gatewayVariant(proposed[0]) : switchRequest(proposed[0],'');
+    // A later order may repeat the complete item, its count and location.
+    // The earlier suggestion is not the buyer's evidence in that case.
+    const approved = resolved && hardwareFor(resolved);
+    const orders = row.cites.map(n => sentences[n-1]).filter(s => s && rackPurchase(row,s));
+    if (proposed.length === 1 && approved && orders.length === 1 && rackPurchase(row,orders[0]) === approved &&
+        !orderVeto(proposed[0].replace(propose,'')) && !selfApproval(raw,proposed[0],orders[0],true) &&
+        recordedExchange(sentences,raw,proposed[0],orders[0],10)?.every(s => {
+          const declined = row.role === 'router' && rejectedGateway(s);
+          return declined ? declined !== approved : !/\b(?:unless|only if|pending|instead|cancel|scratch that|never mind)\b/i.test(s) &&
+            (!subject.test(s) || (!orderVeto(s) && !propose.test(s)));
+        })) {
+      const tail = raw.slice(raw.indexOf(orders[0]) + orders[0].length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+      const change = tail.some(s => {
+        const declined = row.role === 'router' && rejectedGateway(s);
+        if (declined) return declined === approved;
+        return s.split(/[,;]/).some(clause => subject.test(clause) && (orderVeto(clause) ||
+          /\b(?:different|additional|another|change|replace|instead|cancel|buy|supply|provide|order)\b/i.test(clause)));
+      });
+      offers.set(row, !change && !immediateVeto(tail[0]) ? orders[0] : null);
+      return [];
+    }
+    if (proposed.length === 1 && confirmsNetworkModel(row,input,sentences,raw,proposed[0],resolved)) {
       offers.set(row,proposed[0]);
       return [];
     }
@@ -629,6 +663,34 @@ export function compileDesign(
     plan.finished = false;
   };
   const supplied = suppliedScope(transcript);
+  // A reader may omit the correction. Check who is supplying the device
+  // against the later conversation, independently of the chosen excerpts.
+  const claims = sentences.flatMap((line, index) => {
+    const claim = supplyClaim(line, transcript);
+    return claim ? [{ ...claim, index }] : [];
+  });
+  function handedOff(r: Requirement, quote: string) {
+    if (!claims.length) return false;
+    const at = sentences.indexOf(quote);
+    if (at < 0) return false;
+    // A device name used as an adjective (e.g. "access point bracket")
+    // identifies the accessory. Match the actual article at the end.
+    const subject = r.role === 'drive' ? /\b(?:hard drives?|disks?|hdds?)$/i :
+      r.role === 'recorder' ? /\b(?:recorders?|nvrs?)$/i :
+      r.role === 'power' ? (/\b(?:ups|battery backup)\b/i.test(quote) ?
+        /\b(?:ups|battery backups?)$/i : /\b(?:power strips?|surge (?:strips?|protectors?))$/i) :
+      new RegExp('(?:' + anchors[r.role].source + ')$', 'i');
+    const context = new Set(spokenMeasures(r.room + ' ' + quote).match(/[a-z0-9]+/g));
+    return claims.some(c => c.index > at && (!c.room || same(r.room,c.room)) &&
+      c.items.some(item => {
+        const part = subject.exec(item);
+        if (!part) return false;
+        // “the workshop switch” cannot withdraw the office switch. A
+        // qualifier has to describe this offer or this room.
+        const labels = spokenMeasures(item.slice(0,part.index)).match(/[a-z0-9]+/g) ?? [];
+        return labels.every(w => /^(?:all|both|each|of|a|an|the|our|my|their|own|that|those|this|these|new|\d+)$/.test(w) || context.has(w));
+      }));
+  }
   const limits = roomLimits(transcript);
   const heldPart = (room: string, part: DraftLine) =>
     (limits.prewire(room) && !passiveWiringPart(part)) || limits.declinedPart(room, part);
@@ -971,7 +1033,9 @@ export function compileDesign(
       camera?.quote ??
       choice?.quote ??
       extension?.quote ??
-      (r.role === 'router' ? asserted.find(c => orderGateway.test(c) && !installedGateway.test(c)) : undefined) ??
+      (r.role === 'power' && r.state === 'existing'
+        ? citations.find(c => /\b(?:power strips?|surge strips?|ups|battery (?:unit|backups?))\b/i.test(c)) : undefined) ??
+      (r.role === 'router' ? offers.get(raw) ?? asserted.find(c => orderGateway.test(c) && !installedGateway.test(c)) : undefined) ??
       (r.role === 'rack' ? asserted.find((c) => rackRequest(c, '')?.sku) : undefined) ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
@@ -1045,7 +1109,8 @@ export function compileDesign(
       ask(message);
       return [{ ...r, quote, text, state: 'unknown' as const }];
     };
-    if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
+    if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) &&
+        (inSuppliedRoom(supplied, r.room) || handedOff(r, quote)))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
       if (mountOffer) return [{ ...r, quote, text, model: mountOffer.sku }];
@@ -1315,7 +1380,7 @@ export function compileDesign(
         applies(r, room) &&
         !separateVideoSwitch(r, room) &&
         !(role === 'switch' && room && same(r.room,room) && fresh.some(o => priorSwitchInventory(r,o,sentences))) &&
-        !retainedStrip(r, rows, room) &&
+        !separatePower(r, rows, room) &&
         !futureExpansion(r, room) &&
         !separateCameraPosition(r, rows, room, sentences, transcript) &&
         !separateBackupDrive(r, rows, room, sentences),
@@ -1396,7 +1461,15 @@ export function compileDesign(
     if (r.role !== 'router' || r.quantity !== 1) return false;
     const others = rows.filter(t => t.role === r.role && t !== r);
     const old = others[0];
-    if (others.length !== 1 || old.state !== 'existing' || old.quantity !== 1 || !same(old.room, r.room) ||
+    if (others.length !== 1 || old.quantity !== 1 || !same(old.room, r.room)) return false;
+    if (old.state === 'exclude') {
+      const part = rackPurchase(r,r.quote);
+      const alternative = gatewayVariant(old.text);
+      const rejected = alternative && hardwareFor(alternative);
+      if (!part || !rejected || part === rejected || (old.model && hardwareFor(old.model) !== rejected)) return false;
+      return old.cites.some(n => rejectedGateway(sentences[n-1]) === rejected);
+    }
+    if (old.state !== 'existing' ||
         !installedGateway.test(old.text) || /\b(?:keep|retain|reuse|supplied|provided|instead|if|unless|maybe)\b/i.test(old.text)) return false;
     const installed = gatewayVariant(old.text);
     const ordered = dreamMachine(r.text, r.cites.map(n => sentences[n - 1]), null);
@@ -1969,9 +2042,13 @@ export function compileDesign(
       ask('Verify display size, VESA pattern, combined weight and movement clearance in ' + room + '.');
     if (unifi) {
       if (role === 'router') {
-        const revoked = sentences.slice(r.cites[0]).some(s =>
-          /\b(?:dream machine|udm|router|gateway)\b/i.test(s) &&
-          /\b(?:skip|omit|cancel|leave (?:the |that )?(?:gateway|router|udm|dream machine) out|keep|retain|reuse|defer|hold off|scratch|don't (?:want|order|add|install)|do not (?:order|add|install)|owner[ -]supplied)\b/i.test(s));
+        const purchase = rackPurchase(r,quote);
+        const revoked = sentences.slice(r.cites[0]).some(s => {
+          const declined = purchase && rejectedGateway(s);
+          if (declined) return purchase === declined;
+          return /\b(?:dream machine|udm|router|gateway)\b/i.test(s) &&
+            /\b(?:skip|omit|cancel|leave (?:the |that )?(?:gateway|router|udm|dream machine) out|keep|retain|reuse|defer|hold off|scratch|don't (?:want|order|add|install)|do not (?:order|add|install)|owner[ -]supplied)\b/i.test(s);
+        });
         const gateway = revoked ? null : dreamMachine(text, r.cites.map(n => sentences[n - 1]), 'UDM-Pro', approvedGateway);
         if (!gateway || (r.model && hardwareFor(r.model) !== hardwareFor(gateway) && /\b(?:dream machine|udm)[ -](?:pro|beast|se|special edition)\b/i.test(text))) {
           ask('Resolve competing Dream Machine models before pricing.');
@@ -2206,11 +2283,20 @@ export function compileDesign(
   const gateway = parent(/^UDM-/i);
   const disk = find('drive');
   const acceptedDisk = disk && confirmedDisk(disk, sentences, transcript);
+  const order = gateway && disk && driveOrder(disk, driveCapacities(disk.text)[0], sentences, transcript);
+  // A preceding warning about loss on a single disk isn't a conditional
+  // purchase when the buyer subsequently orders that disk independently.
+  const diskTerms = disk && disk.cites.map(n => sentences[n-1]).filter(s => {
+    if (s === acceptedDisk) return false;
+    return !order || selfApproval(transcript,s,order,true) ||
+      !/\b(?:single|one|1) (?:hard )?(?:drive|disk)\b.*\bif (?:you|they) (?:accept|are comfortable with|understand) (?:the )?risk\b/i.test(s.replace(/['’]re /gi,' are ')) ||
+      /\?|\b(?:unless|or|only|provided|approval|pending|additional|second|backup|raid|mirror\w*|multiple|redundan\w*|plus|other)\b/i.test(s);
+  }).join(' ');
   if (!host && gateway && disk && disk.quantity === 1 && same(disk.room,gateway.room) &&
       (acceptedDisk || !storageVeto(transcript)) &&
       !includesStorage(gateway) && !plan.lines.some(separateDrive) && !heldElsewhere('drive', gateway.room) &&
       /\b(?:cameras?|protect|surveillance|dream machine|udm)\b/i.test(disk.text) &&
-      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(storageInstruction(acceptedDisk ? disk.text.replace(acceptedDisk,'') : disk.text))) {
+      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(storageInstruction(diskTerms ?? ''))) {
     const sizes = driveCapacities(disk.text);
     const sku = spokenDrive(disk.text);
     const recording = sentences.filter(s => /\b(?:record\w*|storage|retention|camera\w*|video|footage)\b/i.test(s));
@@ -2220,9 +2306,17 @@ export function compileDesign(
     });
     if (check.note) calculations.push(check.note);
     if (cameras.length && check.issue) ask(check.issue.replace(/UNVR/g, 'Dream Machine'));
-    else if (sku && (acceptedDisk || driveOrder(disk,sizes[0],sentences,transcript)) && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
-      add(sku, 1, gateway.room, 'Surveillance', disk.quote);
-      ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
+    else if (sku && (acceptedDisk || order) && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
+      const placement = /\b(?:inside|in|into) (?:the )?(?:dream machine|udm|gateway)(?: (?:pro max|pro|se|special edition))? (?:in|at) (?:the )?([\w -]+)[.!]?$/i.exec(order ?? '');
+      const target = gatewayVariant(order ?? '');
+      const branded = /\b(?:uni[ -]?fi|ubiquiti|enterprise)\b[^,.!?]*\b(?:hard drive|disk|hdd)\b/i.test(order ?? '');
+      if ((placement && !same(placement[1],gateway.room)) || (target && hardwareFor(target) !== hardwareFor(gateway.sku)) ||
+          (branded && !candidates.get(key(sku))?.some(p => /\b(?:uni[ -]?fi|ubiquiti)\b/i.test(p.manufacturer+' '+p.name)))) {
+        ask('Verify the requested drive manufacturer and recording gateway.');
+      } else {
+        add(sku, 1, gateway.room, 'Surveillance', acceptedDisk || order);
+        ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
+      }
     }
   }
   // A retained recorder can accept a specifically ordered disk. Require

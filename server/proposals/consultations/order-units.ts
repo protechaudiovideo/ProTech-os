@@ -1,11 +1,11 @@
-import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
-import { installerTurn, spokenMeasures } from './installation-ownership';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval } from './order-veto';
+import { installerTurn, spokenMeasures, withdrawnLater } from './installation-ownership';
 
 // Resolve measurements before splitting on "and". Keep a real extra
 // purchase separate, and leave part numbers and bare fractions alone.
 const fractions: Record<string, number> = { '¼': .25, '½': .5, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
 const unitsPerLength: Record<string, number> = { half: 2, quarter: 4, eighth: 8, sixteenth: 16 };
-function fractionalLengths(text: string) {
+export function fractionalLengths(text: string) {
   return text
     .replace(/(\d*)([¼½¾⅛⅜⅝⅞])(?=[ -]?(?:inch(?:es)?\b|in\.|["″]))/g,
       (_, whole, part) => String(Number(whole) + fractions[part]))
@@ -38,6 +38,7 @@ type Count = { sales: number; physical: number; quote: string };
 type Scope = { room: string; byQuote: Map<string, Set<string>>; transcript?: string[]; raw?: string };
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const hardware = /\b(?:bars|screws|anchors|inserts|blanks|jacks|connectors|couplers|couplings|straps|blocks|cards|brackets|tiles|cables|channels)\b/i;
+const channel = /^(?:(?:front|rear|side|back|height|center|surround|atmos) ){0,2}(?:fronts?|surrounds?|heights?|rears?|channels?|center|left and right)$/;
 const uncertain = /\?|\b(?:if|or|unless|maybe|might|could|would|example|per|each|already|existing|reuse|optional|later|instead of)\b|\b\d+ to \d+\b/i;
 
 const wordsOf = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '').trim();
@@ -81,13 +82,14 @@ function withdrawnDecision(raw: string, exchange: string[], model: string, choic
 // Resolve a proposed pair or room distribution against its cited reply.
 // Only normalize the count for the regular package and destination checks.
 // Preserve the original product offer, even if the reader cited it last.
-function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, head: string) {
+function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, head: string, series: string) {
   const { transcript, byQuote } = scope;
   const pair = /^(?:(?:how|what) about|would you like|should we (?:use|order|get)) (?:a|1) pair of /;
+  const described = /^(.+?) would be (?:a|1) (?:single )?pair of (.+)$/;
   const suggest = /^(?:(?:how|what) about|we could (?:put|use|place|install)) /;
   const offers = quotes.filter(q => {
     const s = wordsOf(q);
-    return pair.test(s) || (/^\d+ (?:of those|of these|speakers|in|for|on|at)\b/.test(s.replace(suggest, '')) &&
+    return pair.test(s) || described.test(s) || (/^\d+ (?:of those|of these|speakers|in|for|on|at)\b/.test(s.replace(suggest, '')) &&
       (suggest.test(s) || /\bwould\b/.test(s)));
   });
   if (!offers.length) return;
@@ -98,11 +100,23 @@ function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, hea
       quotes.some(q => rooms.size !== byQuote.get(q)?.size || [...rooms].some(r => !byQuote.get(q)?.has(r)))) return null;
   const start = transcript.indexOf(quote);
   if (start < 0 || start !== transcript.lastIndexOf(quote)) return null;
-  // Only placement or wiring can intervene. Inspect uncited words too.
+  const assigned = described.exec(proposal);
+  const raw = scope.raw ?? transcript.join('\n');
+  // A reply that names the exact model can follow other items in the
+  // same offer. An unnamed assent can only follow placement or wiring.
   const position = /^1 (?:speaker )?(?:on|at|by) each (?:of )?(?:(?:these|those|the|side) )*(?:shelf|shelves|stands?|built-ins?|bookcases?|cabinets?|sides?)(?: (?:just )?(?:behind|beside|near) (?:your|the) (?:seat|sofa|couch))?$/;
   const wiring = /^(?:the |those )?(?:old |existing )?speaker (?:wires?|wiring|leads?|cables?) (?:come up|end|are|is) (?:right |already )?(?:here|there|in place)$/;
   let end = start + 1;
   while (end <= start + 2 && transcript[end] && (position.test(wordsOf(transcript[end])) || wiring.test(wordsOf(transcript[end])))) end++;
+  if (assigned) {
+    const replies = quotes.filter(q => /\b(?:this|that|the) pair of /.test(wordsOf(q)));
+    if (replies.length !== 1) return null;
+    end = transcript.indexOf(replies[0]);
+    const gap = raw.slice(raw.indexOf(quote) + quote.length, raw.indexOf(replies[0])).trim();
+    if (end <= start || selfApproval(raw, quote, replies[0], true) ||
+        /\n|\b(?:speakers|pairs?|packs?|additional|another|more|instead|(?:just|only|at most) \d+)\b/.test(spokenMeasures(gap)) ||
+        (' ' + normalize(gap) + ' ').includes(' ' + series + ' ')) return null;
+  }
   const answer = transcript[end];
   if (!answer || !quotes.includes(answer) || transcript.indexOf(answer) !== transcript.lastIndexOf(answer)) return null;
   const name = normalize(spokenMeasures(stock.name.split(/[([]/)[0]));
@@ -112,20 +126,37 @@ function confirmedDistribution(stock: Stock, quotes: string[], scope: Scope, hea
   const brand = name.startsWith(maker + ' ') ? maker : maker.split(' ')[0];
   if (!brand || !name.startsWith(brand + ' ')) return null;
   const model = name.slice(brand.length + 1).replace(/ (?:loud)?speakers?$/, '');
-  const choice = pair.test(proposal) ? undefined : transcript[start - 1];
-  if (withdrawnDecision(scope.raw ?? transcript.join('\n'), transcript.slice(start, end + 1), model, choice)) return null;
+  const onePair = !!assigned || pair.test(proposal);
+  if (onePair && (rooms.size !== 1 || quotes.some(q => !transcript.slice(start, end + 1).includes(q)))) return null;
+  const choice = onePair ? undefined : transcript[start - 1];
+  if (withdrawnDecision(raw, assigned ? [quote, answer] : transcript.slice(start, end + 1), assigned ? series : model, choice)) return null;
   const finish = /\b(?:black|white|walnut|oak|silver|gr[ae]y)\b/;
   const color = finish.exec((stock.name + ' ' + stock.model).toLowerCase())?.[0];
+  const matchesTitle = (title: string) => normalize(title.replace(finish, '')) === name && (!color || title.split(' ').includes(color));
   const reply = wordsOf(answer).replace(/^(?:yes|okay|ok|(?:those|these|that) (?:will|would) (?:fit|work)),? /, '');
+  if (assigned) {
+    const place = normalize(spokenMeasures(scope.room)).replace(/^the /, '');
+    const role = normalize(assigned[1]).replace(/^(?:for|in|at) (?:the )?/, '');
+    const title = assigned[2];
+    const order = /^(?:please )?(?:order|get|bring|supply|provide|buy|include) (?:this|that|the) pair of (.+?)(?: and (?:the )?(?:1|a) ([a-z][\w-]*\d[\w-]*) [a-z-]+)?$/.exec(reply);
+    if (!order || orderVeto(quote) || !matchesTitle(title) || !place || !role.startsWith(place + ' ') ||
+        !channel.test(role.slice(place.length + 1).replace(/^the /, '')) ||
+        !/[a-z]/.test(series) || !/\d/.test(series) || (order[2] && series.split(' ').includes(order[2]))) return null;
+    const chosen = normalize(order[1]);
+    // A spoken model name can be plural. A suffix on a part number
+    // could instead be a different model revision.
+    const plural = / [a-z]{2,}$/.test(series);
+    if (![series, brand + ' ' + series].some(id => chosen === id || (plural && chosen === id + 's'))) return null;
+    return { quote, order: '1 pair of ' + head, approval: answer };
+  }
   const decision = /^(?:(?:let's|we'll|please) )?(?:go ahead with|do|order|get|take|buy|use|include) (.+)$/.exec(reply)?.[1];
   if (!decision) return null;
   if (pair.test(proposal)) {
     const subject = proposal.replace(pair, '');
     const title = subject.split(/ (?:in|on|at|for) /)[0];
-    if (rooms.size !== 1 || quotes.some(q => !transcript.slice(start, end + 1).includes(q)) ||
-        uncertain.test(subject) || /[,;]|\b(?:not|instead|plus|but|and|my|our|skip|cancel|only)\b/.test(subject) ||
+    if (uncertain.test(subject) || /[,;]|\b(?:not|instead|plus|but|and|my|our|skip|cancel|only)\b/.test(subject) ||
         !/^(?:that|those|them|that pair|those speakers)$/.test(decision) ||
-        normalize(title.replace(finish, '')) !== name || (color && !title.split(' ').includes(color))) return null;
+        !matchesTitle(title)) return null;
     return { quote, order: '1 pair of ' + head + subject.slice(title.length) };
   }
 
@@ -159,7 +190,7 @@ export function packageSize(stock: Pick<Stock, 'name' | 'unit'>) {
   // contents establishes no conversion between installations and sales.
   const bundle = salesBundle.exec(stock.name.trim());
   if (!bundle && !/^pair$/i.test(stock.unit)) return /^pack$/i.test(stock.unit) ? null : undefined;
-  if (!/^(?:ea|each|pair|pack)$/i.test(stock.unit)) return;
+  if (!/^(?:ea|each|pair|pack)$/i.test(stock.unit)) return null;
   const size = bundle?.[2] ? Number(bundle[2]) : 2;
   return size < 2 || (size !== 2 && /^pair$/i.test(stock.unit)) ? null : size;
 }
@@ -195,6 +226,9 @@ export function packagedQuantity(
   // also needs a nearby reference to the full room as the current one.
   function localRoom(quote: string, room: string) {
     if (place && room === place) return true;
+    // A role can follow the entire room name, e.g. “the den rear channels”.
+    if (place && /^(?:loud)?speakers?$/.test(head) && room.startsWith(place + ' ') &&
+        channel.test(room.slice(place.length + 1))) return true;
     const speech = scope?.transcript;
     const i = speech?.indexOf(quote) ?? -1;
     if (!scope || !place || !speech || i < 0 || i !== speech.lastIndexOf(quote)) return false;
@@ -320,12 +354,18 @@ export function packagedQuantity(
     if (i < 0 || i !== raw.lastIndexOf(quote)) return false;
     if (withdrawnLater(raw.slice(i + quote.length), head, scope?.room ?? '')) return false;
     const [next, after] = raw.slice(i + quote.length).trim().split(/\r?\n\s*|(?<=[.!?])\s+/, 2).map(wordsOf);
+    // Installation and spare quantities describe the contents of the
+    // ordered packs. A conflicting split cannot substantiate the sale.
+    const split = /^(?:install|use|fit) (\d+) and (?:leave|save|keep) (?:the (?:other|remaining) )?(\d+)(?: (?:as )?(?:spares|extras))?$/.exec(next);
+    if (split && Number(split[1]) + Number(split[2]) !== sales * size) return false;
     const recap = packageRecap(next);
     if (recap && (recap[0] !== next || (recap[1] === 'a' ? 1 : Number(recap[1])) !== sales ||
         (recap[2].startsWith('pair') && size !== 2))) return false;
     const follow = ((recap ? after : next) ?? '').replace(/\bget\b/, 'buy');
     const same = /\b(?:pairs?|packs?|cartons?|box(?:es)?)\b/.test(follow) || normalize(follow).split(' ').some(article);
     const count = /\b(a|\d+) (?:pairs?|packs?|cartons?|box(?:es)?)\b/.exec(follow);
+    const revision = /^(?:actually[, ]+)?(?:only|just|at most|no more than) \d+(?: ([a-z]+))?$/.exec(follow);
+    if (revision && (!revision[1] || article(revision[1]) || singular(revision[1]))) return false;
     return (!count || (count[1] === 'a' ? 1 : Number(count[1])) === sales) &&
       !immediateVeto(follow.replace(/^\w+ (?=(?:only|just) \d+$)/, '')) &&
       !(same && (orderVeto(follow) || /\b(?:another|additional|more)\b/.test(follow)));
@@ -407,7 +447,7 @@ export function packagedQuantity(
     const where = (['on', 'for'].includes(words[i + 1]) ? site.replace(/^.+ (?:in|at) /, '') : site).replace(/^the /, '');
     if (where === 'total') return;
     if (!speaker) return where;
-    if (/^(?:(?:front|rear|side|back|height|center|surround|atmos) ){0,2}(?:fronts?|surrounds?|heights?|rears?|channels?|center)$/.test(where) ||
+    if (channel.test(where) ||
         /^(?:top of )?(?:(?:this|that|these|those|the|both|\d+) )*(?:cabinets?|towers?|stands?|bookshelves|shelves|shelf|sides?|walls?|ceiling)$/.test(where))
       return orderVeto(order) ? where : undefined;
     const surface = /^(?:(this|that) )?(.+) (?:ceiling|wall)$/.exec(where);
@@ -448,6 +488,7 @@ export function packagedQuantity(
       const pack = standalone ?? /^(?:(\d+)?packs?|pairs?)$/.exec(words[j]);
       // An unrecognized qualifier cannot erase an explicit count and
       // turn a request for several units into an assumed single sale.
+      if (pack && words.slice(j, j+10).some(w => article(normalize(w)))) unresolved = true;
       if (Number(words[i]) > 1 && (pack || words.slice(j, j+6).some(w => {
         const term = normalize(w);
         return article(term) || models.includes(term);
@@ -483,10 +524,6 @@ export function packagedQuantity(
     }
   }
 
-  const decision = scope && size === 2 && /^(?:loud)?speakers?$/.test(head)
-    ? confirmedDistribution(stock, quotes, scope, head) : undefined;
-  const grouped = groupedOrder();
-  if (decision === null || grouped === null) return null;
   // A room tally describes the whole system. Only a separately named
   // product with its own physical count can stand apart from that tally.
   // Use the model words shared by the catalog title and model field.
@@ -494,6 +531,10 @@ export function packagedQuantity(
   const catalogName = ' ' + normalize(stock.name.split(/[([]/)[0]) + ' ';
   while (series.length && !catalogName.includes(' ' + series.join(' ') + ' ')) series.pop();
   const model = series.join(' ');
+  const decision = scope && size === 2 && /^(?:loud)?speakers?$/.test(head)
+    ? confirmedDistribution(stock, quotes, scope, head, model) : undefined;
+  const grouped = groupedOrder();
+  if (decision === null || grouped === null || (decision?.approval && !consistent(decision.approval, 1))) return null;
   const names = models.map(normalize);
   if ((series.length > 1 || /\d/.test(model)) && /[a-z]/.test(model)) names.push(model);
   const named = names.length ? new RegExp('(?:^| )(?:' + names.join('|') + ')s?(?: ' + head + ')?$') : undefined;
@@ -519,6 +560,17 @@ export function packagedQuantity(
         /\b(?:[1-9]\d{0,2}|an?) $/.test(spoken.slice(0, offset)) ? size + '-pack ' + head : title);
     }
     spoken = fractionalLengths(spoken);
+    // “Three full packs …, eight in a pack” states both how many
+    // sales and how many pieces per sale. Keep the original evidence.
+    const whole = /\b(\d+|an?) (?:full|whole|complete) (?:packs?|cartons?|box(?:es)?) of\b/;
+    const contents = /[,;]\s*(\d+) (?:to a|per|in (?:a|each)) (?:pack|carton|box)(?:,? please)?[.! ]*$/;
+    const statedSize = contents.exec(spoken);
+    const complete = whole.test(spoken) || !!statedSize;
+    if (complete) {
+      if ((statedSize && Number(statedSize[1]) !== size) || orderVeto(spoken)) return null;
+      spoken = spoken.replace(contents, '').replace(whole, '$1 packs of');
+      if (/[,;]|\b(?:and|but|then|plus)\b/.test(spoken)) return null;
+    }
     const locations = scope?.byQuote.get(quote);
     const rooms = locations && locations.size > 1 ? [...new Set([...locations].map(roomName))] : [];
     if (!decision && !rooms.length && size === 2 && named) {
@@ -618,7 +670,8 @@ export function packagedQuantity(
           (recapSales !== undefined && recapSales !== Number(recapUnits[1]))) return null;
       recapSales = Number(recapUnits[1]);
     }
-    if (sized && total && !consistent(quote, total.sales)) return null;
+    if (complete && !total) return null;
+    if ((sized || complete) && total && !consistent(quote, total.sales)) return null;
     const stated = /\b(\d+) (?:cartons?|box(?:es)?|packs?|pairs?) (?:in )?total\b/.exec(spoken);
     if (total && stated && Number(stated[1]) !== total.sales) return null;
     const recap = /[,;]\s*(?:that(?:'s| is)|which (?:is|makes)|so) (\d+) (packs?|pairs?)(?: (?:in )?total)?[.! ]*$/.exec(spoken);

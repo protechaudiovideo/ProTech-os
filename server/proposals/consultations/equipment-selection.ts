@@ -1,11 +1,11 @@
 // Reserve catalog space for the application, including spoken numbers and
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
-import { conditionalPurchase, spokenMeasures, displayTierComment, separatePackageOrder, orderReply } from './installation-ownership';
-import { adjacentTurns, immediateVeto, orderVeto, selfApproval, spokenTurn, withdrawnLater } from './order-veto';
+import { conditionalPurchase, spokenMeasures, displayTierComment, separatePackageOrder, orderReply, withdrawnLater } from './installation-ownership';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, spokenTurn } from './order-veto';
 import { verifiedLocation } from './room-evidence';
 import type { DraftLine } from '@shared/schema/consultations';
-import { withoutDimensions } from './order-units';
+import { fractionalLengths, withoutDimensions } from './order-units';
 
 const applications: [RegExp, RegExp][] = [
   [/\b(?:column (?:line array|speaker)|line[ -]?array)s?\b/, /\b(?:column (?:array |line array )?(?:loud)?speaker|line[ -]?array|cbt 70)s?\b/],
@@ -115,7 +115,25 @@ export function conflictsWithCount(
 ) {
   const fold = (s: string) => spokenMeasures(s).replace(/[^a-z0-9]+/g, ' ').trim();
   const maker = fold(product.manufacturer);
-  const labels = new Set([fold(product.name.split(/[([]/)[0])]);
+  const title = fold(product.name.split(/[([]/)[0]);
+  const labels = new Set([title]);
+  // A buyer can repeat a complete model and finish without the make.
+  // Only use this as a count when both catalog fields establish the
+  // same identity and the cited introduction names the full product.
+  const series = maker && title.startsWith(maker+' ') && title.slice(maker.length+1);
+  const finish = series && fold(product.model).slice(series.length+1);
+  if (series && series.includes(' ') && finish && /^(?:black|white)$/.test(finish) &&
+      fold(product.model) === series+' '+finish &&
+      quotes.some(q => (' '+fold(q)+' ').includes(' '+title+' '))) {
+    const variant = finish+' '+series;
+    const buy = /(?:^| )(?:please |(?:i|we) (?:want|need) you to )?(?:order|supply|get|provide|include|add|buy) (?:\d+|an?) (?:new )?$/;
+    if (quotes.some(q => {
+      const speech=fold(q);
+      const at=speech.indexOf(' '+variant+' ');
+      return at>0 && buy.test(speech.slice(0,at)+' ') && !orderVeto(q) && !conditionalPurchase.test(q) &&
+        !/\b(?:consider|could|might|may|example|instead|thinking|would|not|don't|no)\b/i.test(q);
+    })) labels.add(variant);
+  }
   for (const code of [product.model,product.sku].map(fold)) {
     if (code.length < 3 || !/[a-z]/.test(code) || !/\d/.test(code)) continue;
     labels.add(code);
@@ -130,7 +148,6 @@ export function conflictsWithCount(
   const described = new RegExp('^(?:please )?(?:order|put|supply|install|provide|add|include) (\\d+|an?) (?!for |with |of |in |on |to )[a-z]+(?:-[a-z]+)? ' + label);
   const local = fold(item.room).replace(/^the /, '');
   const claims: { amount: number; place?: string; inventory: boolean; source:string }[] = [];
-  const title = fold(product.name.split(/[([]/)[0]);
   const noun = title.split(' ').at(-1)!;
   const article = new Set(fold([product.name,product.model,product.sku].join(' ')).split(' '));
   const competing = maker.length > 2 && new RegExp('^(?:please )?(?:order|supply|provide|include|add|install|buy) (?:an?|\\d+) (?:new )?' + maker + ' ([a-z]+)(?: (?:for|in|at) the [a-z0-9 ]+)?$');
@@ -140,7 +157,9 @@ export function conflictsWithCount(
     if (/\?|\b(?:if|maybe|each|every|per|both|instead|total|in all|altogether)\b/i.test(speech)) continue;
     const ordered = competing && competing.exec(fold(speech));
     if (ordered && !article.has(ordered[1]) && !article.has(ordered[1].replace(/s$/,''))) other = true;
-    const clauses = speech.split(/[,;]|\b(?:and|with)\b/i);
+    // A spoken length such as "two and a half feet" is one detail,
+    // not the end of a destination followed by a second order.
+    const clauses = fractionalLengths(spokenMeasures(speech)).split(/[,;]|\b(?:and|with)\b/);
     for (const clause of clauses) {
       const text = fold(clause);
       const match = count.exec(text) ?? described.exec(withoutDimensions(clause).trim().replace(/[.!]$/, ''));
