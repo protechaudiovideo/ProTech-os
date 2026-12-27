@@ -2,7 +2,7 @@ import { namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './d
 import { matchesSpeakerOrder } from './speaker-order';
 import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { packagedQuantity } from './order-units';
-import { agreedSwitch, edgeFeedFits, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
+import { agreedSwitch, edgeFeedFits, priorSwitchInventory, settledRackOrder, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
 import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
@@ -920,7 +920,8 @@ export function compileDesign(
       asserted.push(routeProof);
     const replacement = entry?.order === raw ? entry.proof : undefined;
     if (replacement) asserted.push(replacement);
-    const confirmedSwitch = r.role === 'switch' ? offers.get(raw) : undefined;
+    const rackOrder = settledRackOrder(r,sentences);
+    const confirmedSwitch = rackOrder?.quote ?? (r.role === 'switch' ? offers.get(raw) : undefined);
     if (confirmedSwitch) asserted.push(confirmedSwitch);
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
     const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript,input) : undefined;
@@ -1015,7 +1016,7 @@ export function compileDesign(
       }
       if (r.role === 'switch' && switchReversal(r.room, quote, transcript))
         return held('Confirm the revised switch request in ' + r.room + ' before pricing.');
-      if (offers.get(raw) === null) return held('Confirm the proposed ' + r.role + ' in ' + r.room + ' before pricing.');
+      if (!rackOrder && offers.get(raw) === null) return held('Confirm the proposed ' + r.role + ' in ' + r.room + ' before pricing.');
       if (r.role === 'doorbell' && !replacement) {
         if (input.some(o => o.role === 'doorbell' && o.state === 'existing') && !verifiedLocation(r.room, text))
           return held('Verify the new doorbell location independently of the existing one.');
@@ -1127,6 +1128,7 @@ export function compileDesign(
       const anchored = anchor && citations.find((c) => c.toLowerCase().includes(anchor.toLowerCase()));
       if (
         anchored &&
+        !rackOrder &&
         !(targetSwitch && switchSubject(r.room, anchored, true) === targetSwitch) &&
         anchored !== extension?.retained &&
         anchored !== camera?.acceptedOffer &&
@@ -1258,6 +1260,9 @@ export function compileDesign(
           spokenCeiling(s).includes(key(r.model)) &&
           new RegExp('\\b(?:get|order|include|add|buy|install|supply|provide) (?:the )?(?:'+r.quantity+(r.quantity===2?'|both':'')+')\\b','i').test(spokenMeasures(s));
       }));
+  const fresh = rows.filter(r => r.state === 'include' && r.role === 'switch' &&
+    settledRackOrder(r,sentences)?.quote === r.quote && ![...plan.lines,...installed].some(l => l.clientSupplied &&
+      same(l.room,r.room) && hardwareFor(l.sku)?.kind === 'switch'));
   const blocked = (role: Role, room?: string) =>
     rows.some(
       (r) =>
@@ -1265,6 +1270,7 @@ export function compileDesign(
         r.state !== 'include' &&
         applies(r, room) &&
         !separateVideoSwitch(r, room) &&
+        !(role === 'switch' && room && same(r.room,room) && fresh.some(o => priorSwitchInventory(r,o,sentences))) &&
         !retainedStrip(r, rows, room) &&
         !futureExpansion(r, room) &&
         !separateCameraPosition(r, rows, room, sentences, transcript) &&

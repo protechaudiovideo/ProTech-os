@@ -386,3 +386,169 @@ it.each(['Bay Communications Recorder (No Drive)', 'Bay Indoor Cat 6 Cable (1000
     expect(stop.plan.lines).toEqual([]);
   },
 );
+
+// Supply the wrong catalog decisions deliberately. No product-specific
+// default, second reading or fall-back price may repair the quote.
+const ceiling = amplifier('Mercury','LX-405');
+const outdoor = amplifier('Mercury','LX-405S');
+const loud = amplifier('Mercury','LX-850');
+const wrongMaker = amplifier('Atlas','LX-405');
+const audioStock = [outdoor, loud, wrongMaker, ceiling];
+const orderAudio = (text:string, items:ReturnType<typeof sale>[] = [], stock=audioStock) =>
+  run(text,[],ceiling,undefined,items,stock);
+
+it.each([outdoor,loud,wrongMaker])('uses the complete instruction instead of the guessed $id',async guess => {
+  const text = 'Quote two Mercury LX-405 amplifiers in the Theater.';
+  const {plan,requests} = await orderAudio(text,[sale(guess.id,'Theater')]);
+  expect(requests).toEqual([]);
+  expect(plan.lines).toMatchObject([{productId:ceiling.id,room:'Theater',quantity:2,priceCents:45000}]);
+});
+
+it('respects an explicit destination and counts despite a stray room in the reading',async () => {
+  const text = 'Please provide one Mercury LX-405 amplifier for the Patio. The Den stays exactly as it is.';
+  const {plan} = await orderAudio(text,[sale(ceiling.id,'Den')]);
+  expect(plan.lines).toMatchObject([{productId:ceiling.id,room:'Patio',quantity:1}]);
+});
+
+it('recovers a missing destination separately without multiplying a repeated order',async () => {
+  const text = 'Order one Mercury LX-405 amplifier in the Bar. Add two Mercury LX-405 amplifiers in the Lounge.';
+  const {plan,requests} = await orderAudio(text,[sale(ceiling.id,'Bar'),sale(ceiling.id,'Bar')]);
+  expect(requests).toEqual([]);
+  expect(plan.lines).toMatchObject([{productId:ceiling.id,room:'Bar',quantity:1},{productId:ceiling.id,room:'Lounge',quantity:2}]);
+});
+
+it('keeps an unavailable part as an unpriced request without using a lookalike',async () => {
+  for(const [article,quantity] of [['an',1],['two',2]] as const) {
+    const text = 'Order '+article+' Equinox LX-901 amplifier for the Arcade.';
+    const {plan} = await orderAudio(text,[sale(loud.id,'Arcade')]);
+    expect(plan.lines).toEqual([]);
+    expect(plan.pendingProducts).toMatchObject([{room:'Arcade',quantity,query:'equinox lx-901 amplifier',evidence:text}]);
+    const canceled = await orderAudio(text+' Please remove that order.',[sale(loud.id,'Arcade')]);
+    expect(canceled.plan.pendingProducts ?? []).toEqual([]);
+  }
+});
+
+it.each([
+  'Please provide one LX-405 amplifier for the Studio.',
+  'Include one Mercury LX-405 amplifier in the Studio only if the owner approves it.',
+  'We are comparing the Mercury LX-405 amplifier and the Mercury LX-850 amplifier in the Studio.',
+  'Quote one Mercury LX-405 amplifier for the Studio as a separate option.',
+  'Please supply one Mercury LX-405 amplifier for the Studio. Cancel that.',
+  'Keep the Mercury LX-405 amplifier in the Studio.',
+  'It would be nice to have a Mercury LX-405 amplifier in the Studio.',
+])('does not create a new sale from uncertainty or inventory — %s',async text => {
+  expect((await orderAudio(text)).plan.lines).toEqual([]);
+});
+
+it('distinguishes both destinations and articles in a single purchase',async () => {
+  const text = 'Buy one Mercury LX-405 amplifier in the Den and one Mercury LX-850 amplifier for the Porch.';
+  const {plan} = await orderAudio(text,[sale(ceiling.id,'Porch'),sale(loud.id,'Den')]);
+  expect(plan.lines).toHaveLength(2);
+  expect(plan.lines).toEqual(expect.arrayContaining([
+    expect.objectContaining({productId:loud.id,room:'Porch',quantity:1}),
+    expect.objectContaining({productId:ceiling.id,room:'Den',quantity:1}),
+  ]));
+});
+
+it.each([
+  'Quote one Mercury LX-850 amplifier in place of the Mercury LX-405 amplifier for the Den.',
+  'In the Den, replace the existing Mercury LX-405 amplifier with a new Mercury LX-850 amplifier.',
+  'Buy one Mercury LX-405 amplifier in the Den. Switch it to the Mercury LX-850 amplifier instead.',
+])('orders just the accepted replacement — %s',async text => {
+  const {plan} = await orderAudio(text,[sale(ceiling.id)]);
+  expect(plan.lines).toMatchObject([{productId:loud.id,room:'Den',quantity:1}]);
+});
+
+it('binds an unambiguous model offer and its immediate approval, keeping the actual evidence',async () => {
+  const offer = 'Client: We prefer the Mercury LX-850.\nTechnician: We can provide it in the Workshop.\n';
+  const request = 'Client: Yes, add one to the order.';
+  const {plan} = await orderAudio(offer+request,[{...sale(outdoor.id,'Workshop'),citations:['[1]','[2]','[3]']}]);
+  expect(plan.lines).toMatchObject([{productId:loud.id,room:'Workshop',quantity:1}]);
+  for(const other of ['','Client: Would it work outside?', 'Client: It is too big.', 'Installer: Add one to the order.'])
+    expect((await orderAudio(offer+other)).plan.lines).toEqual([]);
+});
+
+it('keeps the purchase separate from an existing supply in the same sentence', async () => {
+  const aside = 'The builder already has two Mercury LX-405 amplifiers in the Pool House, ';
+  const add = 'so order only three additional Mercury LX-405 amplifiers for the Pool House.';
+  const guess = {...sale(ceiling.id,'Pool House'),quantity:5};
+  const {plan} = await orderAudio(aside+add,[guess]);
+  expect(plan.lines).toMatchObject([{quantity:3,productId:ceiling.id,room:'Pool House'}]);
+  for (const extra of [add.replace('for','if needed for'), add+' Cancel that.', 'so order none.']) {
+    expect((await orderAudio(aside+extra)).plan.lines,extra).toEqual([]);
+  }
+});
+
+it('updates a spoken quantity only when the product and room match',async()=>{
+  const first = 'Put two Mercury LX-850 amplifiers on the Balcony proposal.';
+  const next = 'Actually make that six amplifiers for the Balcony.';
+  const {plan} = await orderAudio(first+'\n'+next);
+  expect(plan.lines).toMatchObject([{quantity:6,productId:loud.id,room:'Balcony'}]);
+  for (const change of [next.replace('Balcony','Office'),next.replace('amplifiers','speakers'),
+    'Installer: '+next, next+' Cancel those.',next.replace('six','six more')]) {
+    expect((await orderAudio(first+'\n'+change)).plan.lines.some(x=>x.quantity===6),change).toBe(false);
+  }
+});
+
+it('associates a direct order with the adjacent exact model and the voice that approved it',async()=>{
+  const offer = 'Speaker 5: Will one Mercury LX-850 amplifier work?\n';
+  const reply = 'Speaker 2: Add that one to the Cinema proposal.';
+  const {plan} = await orderAudio(offer+reply,[{...sale(outdoor.id,'Cinema'),citations:['[1]','[2]']}]);
+  expect(plan.lines).toMatchObject([{quantity:1,productId:loud.id,room:'Cinema'}]);
+  const count = 'Speaker 1: How many Mercury LX-850 amplifiers shall I include for the Cinema?\n';
+  const yes = 'Speaker 2: Six, please.';
+  const confirmed = await orderAudio(count+yes,[{...sale(loud.id,'Cinema'),citations:['[1]','[2]']}]);
+  expect(confirmed.plan.lines).toMatchObject([{quantity:6,productId:loud.id,room:'Cinema'}]);
+  for (const text of [
+    offer+'Speaker 2: Sure, that should work.', offer+reply.replace('Speaker 2','Speaker 5'),
+    offer+'Our budget is private.\n'+reply, offer+reply+' Cancel it.',
+    count+yes.replace('Speaker 2','Speaker 1'),count+'Installer: Six, please.',count+yes+' Wait, skip those.',
+    count+yes.replace('please','if possible'),
+  ]) expect((await orderAudio(text)).plan.lines,text).toEqual([]);
+});
+
+it('requires a matching purchase for the two devices and never confuses sales units',async()=>{
+  const ask = 'Will you supply a pair of Mercury LX-850 amplifiers in the Ballroom?';
+  const order = 'Yes, put both amplifiers on the Ballroom estimate.';
+  expect((await orderAudio(ask+' '+order)).plan.lines).toMatchObject([{quantity:2,productId:loud.id,room:'Ballroom'}]);
+  for(const reply of [order.replace('Ballroom','Bar'),order.replace('amplifiers','speakers'),'Yes.',order+' Actually cancel that.'])
+    expect((await orderAudio(ask+' '+reply)).plan.lines,reply).toEqual([]);
+  const byPair = await orderAudio(ask+' '+order,[],[{...loud,unit:'Pair'}]);
+  expect(byPair.plan.lines).toEqual([]);
+});
+
+it('keeps a separate catalog order when a different product needs a supplier',async()=>{
+  const order = 'Please order two Mercury LX-850 amplifiers in the Office.';
+  for (const room of ['Office','Garage']) {
+    const custom = 'We also need a made-to-order green equipment cabinet in the '+room+'.';
+    const {plan} = await run(custom+' '+order,[lookup(room,'[1]',1,'made-to-order green equipment cabinet')],loud,undefined,[],audioStock);
+    expect(plan.lines,room).toMatchObject([{quantity:2,productId:loud.id,room:'Office'}]);
+    expect(plan.pendingProducts).toMatchObject([{room,query:'made-to-order green equipment cabinet'}]);
+    const canceled = await run(custom+' '+order+' Actually forget those.',[lookup(room,'[1]',1,'made-to-order green equipment cabinet')],loud,undefined,[],audioStock);
+    expect(canceled.plan.lines).toEqual([]);
+  }
+});
+
+it('keeps other rooms intact during a same-room count conflict', async()=>{
+  const text = 'Buy two Mercury LX-850 amplifiers for the Den. Buy four Mercury LX-850 amplifiers for the Den. Buy one Mercury LX-850 amplifier for the Hall.';
+  const {plan}=await orderAudio(text,[sale(loud.id),sale(loud.id,'Hall','[3]')]);
+  expect(plan.lines).toMatchObject([{productId:loud.id,quantity:1,room:'Hall'}]);
+});
+
+it('does not mix independent partial lookups and unavailable products across purchases', async()=>{
+  const a = 'Order one Griffin UV-340 remote for the Office.';
+  const b = 'Add one Mercury LX-850 amplifier in the Game Room.';
+  const {plan} = await run(a+' '+b,[lookup('Office','[1]',1,'Griffin UV-340 remote')],loud,undefined,[sale(outdoor.id,'Game Room','[2]')],audioStock);
+  expect(plan.pendingProducts).toMatchObject([{query:'Griffin UV-340 remote',room:'Office'}]);
+  expect(plan.lines).toMatchObject([{room:'Game Room',productId:loud.id}]);
+});
+
+it.each(['recommendation','dependency'])('a %s must not duplicate a named purchase with another variant',async basis=>{
+  const text = 'Order two Mercury LX-405 amplifiers for the Den.';
+  const row = {...sale(outdoor.id),basis,reason:'Provides audio amplification.'};
+  const {plan} = await orderAudio(text,[row]);
+  expect(plan.lines).toMatchObject([{productId:ceiling.id,quantity:2}]);
+  const stand = {...amplifier('Shelf','S-91'),name:'Shelf S-91 equipment tray'};
+  const withStand = await orderAudio(text+' The Shelf S-91 tray fits them side by side.',[{...row,productId:stand.id,basis:'dependency',reason:'Tray for both amplifiers.'}],[ceiling,stand]);
+  expect(withStand.plan.lines.map(l=>l.productId).sort()).toEqual([ceiling.id,stand.id].sort());
+});

@@ -1,4 +1,4 @@
-import { immediateVeto, orderVeto } from './order-veto';
+import { declinedObject, immediateVeto, orderVeto, replyText, unconfirmedChoice, withdrawnReply } from './order-veto';
 // An existing device is a separate installation, never a discounted sale.
 // Device, location, ownership, work and quantity must be grounded independently.
 // Neither a summary nor a matching product name can supply permission to install.
@@ -298,18 +298,86 @@ function sameRoomReference(p: Product, target: string, room: string, transcript:
   return true;
 }
 
+// A commitment by the customer or another trade prevents a sale. It
+// doesn't by itself establish ownership or authorize installation labor.
+// Unlabelled "we will supply" can be the dealer's own commitment.
+const seller = /^(?:\[[\d:.]+\]\s*)?(?:installer|tech(?:nician)?|consultant|designer|estimator|integrator|protech|sales(?:person)?):/i;
+// Sentence splitting can leave the speaker on the first sentence of
+// their turn. Only inherit it from the same, uniquely identified line.
+function spokenBy(label: RegExp, source: string, raw: string) {
+  if (label.test(source.trim())) return true;
+  const at = raw.indexOf(source);
+  if (at < 0 || at !== raw.lastIndexOf(source)) return false;
+  const prefix = raw.slice(raw.lastIndexOf('\n',at)+1,at).trim();
+  return label.test(prefix) && !prefix.replace(label,'').includes(':') && !source.includes(':');
+}
+const outsideParty = '(?:owner|client|customer|homeowner|builder|(?:general |electrical )?contractor|electrician|other trade|others)';
+const customer = new RegExp('^(?:\\[[\\d:.]+\\]\\s*)?' + outsideParty + ':', 'i');
+const assigned = new RegExp("^(?:i|we)(?:'ll| will| can)? (?:have|ask|asked|get) (?:the |my |our )?(" + outsideParty + ") (?:to )?");
+const participant = new RegExp('^(?:the |our |my )?(' + outsideParty + '|i|we) ');
+const propertyOf = new RegExp("^(.+?) (?:belongs? to|comes? from|is coming from) (?:(?:the |our |my )?" + outsideParty + "|me|us|them)$");
+const passiveSupply = new RegExp("^(.+?)(?:'s| is| are| was| were| will be) (?:already |being )?(?:mine|ours|theirs|" +
+  "(?:supplied|provided|furnished|brought|purchased|ordered|sourced) by (?:the |our |my )?" + outsideParty +
+  "|" + outsideParty + "[ -](?:supplied|provided|furnished|owned))$");
+const procurement = /^(?:take care of )?(suppl(?:y|ies|ying|ied)|provid(?:es?|ing|ed)|furnish(?:es|ing|ed)?|bring(?:s|ing)?|brought|buy(?:s|ing)?|bought|purchas(?:es?|ing|ed)|order(?:s|ing|ed)?|gets?|getting|sourc(?:es?|ing|ed)|own(?:s|ed)?|has|have|got) (.+)$/;
+function outsideSupply(raw: string, reply = false, original = '') {
+  const text = replyText(statement(raw)).replace(/^(?:in|for|at) [^,;]{1,60},\s*/, '');
+  // Split only at a distinct instruction. A shared list of equipment
+  // belongs to its supplier, while an order for another part does not.
+  const clause = text.split(/[,;]|\b(?:and|but|so|then) (?:please|we|you|i|(?:will |can |shall )?(?:run|pull|connect|wire|hang|install|mount|program|test))\b/)[0];
+  const relative = /^(.+?) (?:that|which) (?:i|we|the owner|the homeowner|the builder) (?:am|are|is|will be) (?:providing|bringing|supplying|furnishing)(?: .*)?$/.exec(clause);
+  if (relative) return relative[1];
+  const passive = passiveSupply.exec(clause) ?? propertyOf.exec(clause);
+  if (passive && !/\b(?:with|using|supply|include|order|add|quote|buy)\b/.test(passive[1])) return passive[1];
+
+  const active = clause.replace(assigned, '$1 ')
+    .replace(/^(i|we)(?:'ll|'ve|'m|'re) /, '$1 ');
+  const actor = participant.exec(active)?.[1];
+  if (!actor) return;
+  const task = active.replace(participant, '').replace(/^(?:is |are |am |will |can |to )?(?:going to |decided to |already |just )?/, '');
+  const supplied = procurement.exec(task);
+  if (!supplied || /\b(?:from|through) (?:you|your (?:company|team)|protech)\b/.test(supplied[2])) return;
+  const [, action, object] = supplied;
+  if (/^(?:have|has)$/.test(action) && /^(?:to|you|protech) /.test(object)) return;
+  if (/^(?:i|we)$/.test(actor) && spokenBy(seller, raw, original)) return;
+  const after = original.slice(original.indexOf(raw)+raw.length).trim();
+  const ourInstall = original.includes(raw) && /^(?:(?:please|you|you just need to) )?(?:mount|install|connect|program|hang|hook up) (?:it|those|them)\b/i.test(after);
+  if (actor === 'we' && !reply && !ourInstall && !spokenBy(customer, raw, original) &&
+      !/^(?:brought|bought|ordered|purchased|have|got|own)$/.test(action) &&
+      !/\b(?:ourselves|our own|independently|elsewhere|separately|online|from home)\b/.test(object)) return;
+  return object.replace(/ (?:already|myself|ourselves|on (?:my|our) own|from home|with (?:me|us)|separately|elsewhere|independently|online)$/, '');
+}
+
+// A provider may take responsibility for the same model in just one
+// room. Require the whole catalog name before separating those decisions.
+function suppliedRoom(p: Product, object: string, source: string) {
+  const part = object.replace(/^(?:an?|the|one|that|this|my|our|\d+)(?: new| own)? /,'');
+  const name = p.name.toLowerCase();
+  if (!name.includes(' ')) return;
+  if (part === name) return /^(?:in|for|at) (?:the )?([\w '-]+),/.exec(replyText(statement(source)))?.[1];
+  if (!part.startsWith(name+' ')) return;
+  return /^(?:in|at|for) (?:the )?([\w '-]+)$/.exec(part.slice(name.length+1))?.[1];
+}
+
+export function separateRoomSupply(p: Product, sources: string[], room: string, raw: string) {
+  if (sources.length < 2 || !sources.some(s => verifiedLocation(room,s) && boundary(s,p.name) &&
+      /^(?:please )?(?:include|quote|order|buy|add|provide|supply) /.test(statement(s)))) return sources;
+  return sources.filter(s=>{
+    const supplier = outsideSupply(s,false,raw) ?? declinedObject(statement(s));
+    const location = supplier && suppliedRoom(p,supplier,s);
+    return !location || fold(location)===fold(room);
+  });
+}
+
 // A short answer can replace the previous instruction without naming the
 // product again. Require the whole reply. A new subject, question or
 // condition cannot authorize a change to an earlier purchase.
-export function orderReply(raw = '') {
-  const seller = /^(?:\[[\d:.]+\]\s*)?(?:installer|technician|consultant|integrator|protech|sales):/i.test(raw.trim());
-  const s = statement(raw).replace(/[.!]+$/, '')
-    .replace(/^(?:(?:on second thought|actually|instead|wait|no|never mind|please|let's)[, ]+)+/, '')
-    .replace(/,? (?:please|instead|after all)$/, '');
-  if (/^(?:never mind|scratch that|(?:drop|omit|skip|cancel|remove|forget) (?:it|them|that|those)|(?:take|leave) (?:it|them|that|those) (?:out|off)(?: (?:of )?(?:the|this|our|my) (?:quote|order|estimate|proposal|list))?)$/.test(s))
-    return 'withdrawn' as const;
-  if (!seller && /^(?:(?:i|we)(?:'ll|'m|'re| will| am| are| can| already)? (?:buy|purchase|order|supply|provide|bring|own|have|buying|purchasing|ordering|supplying|providing) (?:it|that|those|them|both|that one)(?: myself| ourselves| on (?:my|our) own)?|(?:use|keep|install) (?:mine|ours))$/.test(s))
-    return 'owner' as const;
+export function orderReply(raw = '', original = '') {
+  const s = replyText(statement(raw));
+  if (withdrawnReply(s)) return 'withdrawn' as const;
+  const provided = outsideSupply(raw, true, original);
+  if (provided && /^(?:it|them|that|those|both|one|that one)$/.test(provided)) return 'owner' as const;
+  if (/^(?:use|keep|install) (?:mine|ours)$/.test(s) && !spokenBy(seller, raw, original)) return 'owner' as const;
   const count = /^(?:make (?:it|that)|(?:change|set|reduce|increase) (?:it|that|the quantity|the count) to) (\d{1,3})(?: of (?:them|those|these)| units)?(?: in total| total)?$/.exec(spokenMeasures(s));
   if (count) return Number(count[1]);
 }
@@ -317,7 +385,7 @@ export function orderReply(raw = '') {
 // Later explicit cancellations may follow intervening discussion.
 // Pronouns only refer to adjacent turns. A distant cancellation needs the
 // same device and an explicit location or a uniquely identified model.
-function cancellation(p: Product, sources: string[], room: string, transcript: string[]) {
+function cancellation(p: Product, sources: string[], room: string, transcript: string[], raw = '') {
   const anchors = new Set(sources.filter(s => refersTo(p, s)));
   if (!anchors.size) return -1;
   let last = -1;
@@ -328,7 +396,17 @@ function cancellation(p: Product, sources: string[], room: string, transcript: s
     if (!next || /\?|\b(?:if|might|maybe|could|unless|only if|example)\b/.test(next)) continue;
     const adjacent = j === last + 1 || (display(p) && j === last + 2 && displayTierComment(transcript[last+1]));
     const sentence = next.replace(/^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*/, '');
-    if (adjacent && typeof orderReply(s) === 'string') return j;
+    if (adjacent && typeof orderReply(s,raw) === 'string') return j;
+    if (adjacent && /^(?:no need to|(?:we|you) (?:don't|do not) need to|don't|do not) (?:buy|quote|supply|order|add) (?:it|that|those|them)(?: again)?[.!]?$/.test(next)) return j;
+    if (adjacent && /\?\s*$/.test(transcript[last]) && /^(?:skip|pass on|leave out|omit|decline) (?:the |that |it )?[\w'-]+(?: for now)?[.!]?$/.test(sentence)) {
+      const term = sentence.replace(/^(?:skip|pass on|leave out|omit|decline) (?:the |that |it )?/,'').split(/[ .!]/)[0];
+      if (term.length>=3 && p.name.toLowerCase().split(' ').some(name=>name.startsWith(term))) return j;
+    }
+    const provider = outsideSupply(s,false,raw) ?? declinedObject(next);
+    if (adjacent && provider && /^(?:that|this|those|these) [\w-]+$/.test(provider) &&
+        boundary(p.name,provider.split(' ')[1])) return j;
+    const location = provider && suppliedRoom(p,provider,s);
+    if (location && fold(location)===fold(room)) return j;
     const off = /^(?:let (?:me|us) [a-z ]{1,32} and )?(?:take|leave|remove|drop) (.+?) (?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)\b(.*)$/.exec(sentence);
     const target = off ? off[1] + off[2] :
       /^(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/.exec(sentence)?.[1];
@@ -346,8 +424,8 @@ function cancellation(p: Product, sources: string[], room: string, transcript: s
   }
   return -1;
 }
-export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[]) {
-  return cancellation(p, sources, room, transcript) >= 0;
+export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[], raw = '') {
+  return cancellation(p, sources, room, transcript, raw) >= 0;
 }
 
 // Discard a draft narrative only when it still describes a superseded
@@ -377,30 +455,69 @@ function displayOrder(source: string, room: string) {
   return { request, previous: replacement?.[2] };
 }
 
-// A plain statement of existing inventory is not a cancellation of a
-// later, independent purchase. Keep the actual instruction as the proof.
-// Never discard a make, model, size, quantity or instruction about supply.
+// Inventory and a new purchase can be cited together. Keep every product
+// identifier, size, competing choice or instruction about who supplies it.
+function displayInventory(s: string) {
+  const item = /^(?:in (?:the )?([a-z -]+), )?(?:i|we)(?:'ve)? (?:have|own|got) (?:a|an|the) (?:(old|older|previous|existing|current|original|outdated|ancient|broken|failed) )?(?:tv|television|display)(?: in (?:the )?([a-z -]+))?[.!]?$/.exec(statement(s));
+  if (!item || (item[1] && item[3])) return;
+  const room = item[1] || item[3];
+  if (room && /\b(?:and|or|but|will|we|i|with|keep|using|for|not|do|need|so|is|can|want|that|which|if)\b/.test(room)) return;
+  return {old: !!item[2], room};
+}
+
+const supportOnly = (s: string) =>
+  /^(?:please )?(?:keep|reuse|retain) (?:the |that |our )?(?:old |existing |current )?(?:wall |tv )?(?:mount|bracket|stand)(?: (?:in place|(?:that(?:'s| is) )?(?:already )?there))?[.!]?$/.test(statement(s));
+
+// The quoted series is still selected by the normal catalog checks. A
+// short order must agree exactly on size and manufacturer, with no extra
+// finish, model or accessory that would change the request.
+function sizeAndMaker(p: Product, request: string) {
+  const brand = p.manufacturer.toLowerCase().split(' ')[0];
+  const size = inches(p);
+  const subject = request.replace(/ (?:tv|display|television)$/, '');
+  const product = subject.replace(/(\d)(?:[- ]inch(?:es)?|")/, '$1');
+  return !!size && brand.length >= 2 && subject !== product &&
+    (product === brand + ' ' + size || product === size + ' ' + brand);
+}
+
 export function separateDisplayPurchase(p: Product, room: string, sources: string[], raw: string) {
   if (sources.length < 2 || !display(p)) return sources;
-  const instructions = sources.filter(s => {
+  const orders = sources.flatMap(s => {
     const words = spokenMeasures(statement(s));
-    const order = /^(?:please )?(?:order|add|include|quote|supply|provide|buy|get) (?:a |the |1 )?(new|replacement) (.+?) (?:in|for|at) (?:the )?([\w -]+)[.!]?$/.exec(words);
-    return order && fold(order[3]) === fold(room) && verifiedLocation(room,s) &&
-      displayMatches(p,order[2]) && !orderVeto(words);
+    const match = /^(?:(?:please )?(order|add|include|quote|supply|provide|buy|get) )?(?:(an?|the|1) )?(?:(new|replacement) )?(.+?) (?:in|for|at) (?:the )?([\w -]+)[.!]?$/.exec(words);
+    if (!match || fold(match[5]) !== fold(room) || !verifiedLocation(room,s) || orderVeto(words)) return [];
+    const [,action,article,purchase,request] = match;
+    const direct = !!action && !!purchase;
+    if (!direct && (!article || article === 'the')) return [];
+    return sizeAndMaker(p,request) || (direct && displayMatches(p,request)) ? [{order:s,direct}] : [];
   });
-  if (instructions.length !== 1) return sources;
-  const [order] = instructions;
+  if (orders.length !== 1) return sources;
+  const [{order,direct}] = orders;
   const offset = raw.indexOf(order);
   if (offset < 0 || offset !== raw.lastIndexOf(order)) return sources;
-  const after = raw.slice(offset+order.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
-  if (immediateVeto(after[0]) || after.some(s => refersTo(p,s) && orderVeto(s))) return sources;
+  const split = (s: string) => s.trim().split(/\r?\n|(?<=[.!?])\s+/);
+  const after = split(raw.slice(offset+order.length));
+  const veto = (s: string) => !supportOnly(s) && (!!outsideSupply(s,false,raw) || orderVeto(s)) &&
+    (verifiedLocation(room,s) || boundary(s,p.manufacturer) ||
+    /\b(?:replacement|new (?:tv|television|display)|(?:cancel|skip|replace|keep|supply|provide|buy) (?:the |that )?(?:tv|television|display)|(?:tv|television|display) (?:will be |is )?(?:supplied|provided|owned))\b/i.test(s));
+  const reuse = supportOnly(after[0]);
+  if (immediateVeto(after[reuse ? 1 : 0]) || after.some(s => veto(s) || (refersTo(p,s) && orderVeto(s)))) return sources;
+  // A short list entry can finish a replacement decision only when the
+  // linked statements identify the old set and independently retain its
+  // support. Neither a bare equipment name nor an old set creates a sale.
+  if (!direct && (!reuse || !sources.includes(after[0]) ||
+      orderVeto(split(raw.slice(0,offset)).at(-1) ?? ''))) return sources;
   return sources.filter(s => {
     const at = raw.indexOf(s);
     if (at < 0 || at >= offset || at !== raw.lastIndexOf(s)) return true;
-    const words = statement(s);
-    const inventory = /^(?:i|we) (?:have|own|got) (?:a|an|the) (?:(old|previous|existing|current) )?(?:tv|television|display)(?: in (?:the )?([a-z -]+))?[.!]?$/.exec(words);
-    if (!inventory || /\b(?:and|or|but|will|we|i|with|keep|using|for|not|do|need|so|is|can|want|that|which|if)\b/.test(inventory[2] ?? '')) return true;
-    return !inventory[1] && (!inventory[2] || verifiedLocation(room,words));
+    const inventory = displayInventory(s);
+    if (!inventory) return true;
+    const gap = split(raw.slice(at+s.length,offset));
+    if (immediateVeto(gap[0]) || gap.some(veto)) return true;
+    if (direct) return !inventory.old && (!inventory.room || verifiedLocation(room,s));
+    const next = gap[0];
+    return !inventory.old || !sources.includes(next) ||
+      !/^(?:(?:i|we) (?:should|will|need to|want to) |let's |please )?(?:probably )?(?:just )?replace (?:that|it|this|the old (?:one|tv|display|television))[.!]?$/.test(statement(next));
   });
 }
 
@@ -699,7 +816,7 @@ export function separatePackageOrder(p: Pick<Product, 'name' | 'manufacturer'>, 
   return orders.length === 1 ? orders[0] : null;
 }
 
-export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string) {
+export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string, raw = '') {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
   if (sources.length && sources.every(s => {
@@ -751,6 +868,26 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
     const context = ownershipEvidence(p, s, room);
     return context ? [context] : refersTo(p, s) ? [s] : [];
   });
+  // A comparison may be cited alongside a decision. Require a separate
+  // order for the named model and room before disregarding a question.
+  const orderedHere = (s: string) => {
+    if (s === approvedPlacement) return true;
+    const request = statement(s).replace(/^(?:could|can|would|will) you (.+)\?$/, '$1');
+    return !unconfirmedChoice(s) && !qualifiedOrder.test(request) && verifiedLocation(room, s) &&
+      (boundary(s, p.name) || identity(p, s)) &&
+      /^(?:yes[, ]+)?(?:please |let's |we will )?(?:order|include|add|supply|provide|quote|buy|purchase) /.test(request);
+  };
+  if (relevant.some(unconfirmedChoice) && !relevant.some(orderedHere)) return true;
+  if (relevant.some(s => {
+    const supplied = outsideSupply(s, false, raw) ?? declinedObject(statement(s));
+    if (supplied && refersTo(p, supplied)) return true;
+    const parts = statement(s).split(/[,;]|\b(?:and|but|with|using)\b/);
+    if (/^(?:we|i) (?:looked at|considered|discussed|talked about) .+ but (?:i |we )?(?:chose|decided|went with) .+ instead[.!]?$/.test(statement(s)) &&
+        refersTo(p, parts[0]) && !parts.slice(1).some(part=>refersTo(p,part))) return true;
+    if (/^(?:the|our|my) (?:old|existing|previous) .+ (?:is|was) (?:dead|broken|failing|outdated|damaged)[.!]?$/.test(statement(s))) return true;
+    return parts.some(part=>/^(?:please )?(?:forget|skip|cancel|omit|remove|scratch|drop|leave out) /.test(part.trim()) && refersTo(p,part)) ||
+      parts.some(part => /\b(?:belongs? to|coming from|(?:provided|supplied) by) (?:the |our |my )?(?:owner|client|customer|homeowner|builder|contractor|electrician)\b/.test(part) && refersTo(p, part));
+  })) return true;
   if (
     relevant.some(
       (s) =>

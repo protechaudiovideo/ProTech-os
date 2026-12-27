@@ -154,7 +154,10 @@ export function conflictsWithCount(
       const tail = text.slice(match.index + match[0].length).trim();
       // A named device can qualify an accessory. Its count belongs to
       // the mount. An independent purchase elsewhere can still qualify.
-      if (/^(?:wall |ceiling |rack |replacement |mounting )*(?:mounts?|brackets?|plates?|stands?|holders?|cables?|adapters?|grilles?|cases?|covers?|straps?|remotes?)\b/.test(tail)) {
+      const object = /^(?:wall |ceiling |rack |replacement |mounting )*(mounts?|brackets?|plates?|stands?|holders?|cables?|adapters?|grilles?|cases?|covers?|straps?|remotes?)\b/.exec(tail);
+      // "Two X remotes" can identify the remotes themselves. A remote
+      // for a receiver still cannot authorize two receivers.
+      if (object && object[1].replace(/s$/,'')!==noun.replace(/s$/,'')) {
         other = true;
         continue;
       }
@@ -162,7 +165,9 @@ export function conflictsWithCount(
       if (edition && !article.has(edition[1])) return true;
       // Reject a different explicit destination, without treating a
       // mounting surface, purpose or continuation as a room name.
-      const site = /^(?:in|at|for) the ([a-z0-9]+(?: [a-z0-9]+){0,2})$/.exec(tail)?.[1];
+      const head = tail.split(' ')[0];
+      const place = head.replace(/s$/,'')===noun.replace(/s$/,'') ? tail.slice(head.length).trim() : tail;
+      const site = /^(?:in|at|for) the ([a-z0-9]+(?: [a-z0-9]+){0,2})$/.exec(place)?.[1];
       if (site && another && site !== local) continue;
       const elsewhere = site && !(' '+text+' ').includes(' '+local+' ') &&
         !/\b(?:existing|our|rack|wall|ceiling|screen|monitor|receiver|display|system|fronts?|surrounds?|center|corner|rear|sides?)\b/.test(site);

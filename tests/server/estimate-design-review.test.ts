@@ -375,3 +375,31 @@ it('reviews independent whole-system choices even when only a peripheral has bee
   ])).toEqual([]);
   expect(overlap([{...view, clientSupplied:true}, {...motion, priceCents:0}], choices)).toEqual([]);
 });
+
+it('recognizes separately priced systems without charging or dropping anything in review', () => {
+  const theater = part('projector', 1, {system:'Home Theater'});
+  const base = plan(theater, part('speaker', 2, {system:'Audio'}), part('entry', 1, {system:'Video Entry'}),
+    part('contact', 3, {system:'Alarm'}));
+  const saved = JSON.stringify(base);
+  const overlap = (s:string) => checkFinalDesign(base, '', [], [], [s]).gaps.filter(g => g.key === 'design.options');
+  for (const option of [
+    'Quote the home theater package separately.',
+    'The audio system is independently priced.',
+    'Price the audio hardware separately from the landscape package.',
+  ]) expect(overlap(option), option).toEqual([expect.objectContaining({critical:true})]);
+  for (const plural of ['systems', 'packages', 'bundles']) {
+    const warning = overlap('Video entry and intrusion are separately selectable ' + plural + '.');
+    expect(warning[0].question).toContain('Camera and alarm packages');
+  }
+  for (const option of [
+    'Quote the patio audio package separately.',
+    'Offer the lighting package separately from the audio system.',
+    'Quote the audio package for the loft separately.',
+    'Do not quote the audio system separately.',
+    'Offer an additional home theater package separately.',
+    'Quote the audio support package separately.',
+    'Quote the audio upgrades separately.',
+    'Quote the audio from a separately priced system.',
+  ]) expect(overlap(option), option).toEqual([]);
+  expect(JSON.stringify(base)).toBe(saved);
+});
