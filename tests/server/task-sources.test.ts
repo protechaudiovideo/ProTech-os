@@ -3,8 +3,8 @@ import request from 'supertest';
 import { indexRevision, resolveRule, taskSourceInput, taskSources } from '../../server/rules/task-sources';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
-it('routes all 178 known aliases directly without turning goals, exceptions or practice into owner decisions', () => {
-  const list = Array.from({ length: 178 }, (_, i) => resolveRule(i + 1)!);
+it('routes all 179 known aliases directly without turning goals, exceptions or practice into owner decisions', () => {
+  const list = Array.from({ length: 179 }, (_, i) => resolveRule(i + 1)!);
   expect(list.every(Boolean)).toBe(true);
   expect(list.filter(r => r.read !== r.requested)).toHaveLength(34);
   for (const r of list) {
@@ -15,15 +15,28 @@ it('routes all 178 known aliases directly without turning goals, exceptions or p
   expect(resolveRule(83)?.kind).toBe('conditional_role');
   expect(resolveRule(107)?.kind).toBe('goal');
   expect(resolveRule(178)?.kind).toBe('operating_practice');
-  expect(resolveRule(179)).toBeNull();
+  expect(resolveRule(179)).toEqual({ requested: 'S179', read: 'S179', kind: 'instruction', source: 'shared' });
+  expect(resolveRule(180)).toBeNull();
+});
+
+it('keeps S164 and its S179 addition together and refuses the former index revision', async () => {
+  const task = 'owner_question';
+  const prior = await taskSources(db, { task, indexEditedAt: '2026-12-25T12:51:48.689Z' });
+  expect(prior).toMatchObject({ requiresNewLookup: true, index: { comparison: 'changed' } });
+  expect(prior.sources.flatMap(s => s.references)).toEqual([]);
+  const current = await taskSources(db, { task, indexEditedAt: '2026-12-27T22:43:07.619Z' });
+  expect(current).toMatchObject({ requiresNewLookup: false, authorizesAction: false, liveNotionChecked: false,
+    index: { comparison: 'matches_supplied_timestamp' } });
+  const shared = current.sources.find(s => s.url.endsWith('3f0ef63881a68122a3a4e54ba577bf82'));
+  expect(shared?.references.map(r => r.read)).toEqual(expect.arrayContaining(['S164', 'S179']));
 });
 
 it('rejects a changed index and never treats a client timestamp as approval or a live Notion read', async () => {
   const stale = await taskSources(db, { task: 'crew_plan', ruleId: 'S42', indexEditedAt: '2027-06-12T10:12:13.456Z' });
   expect(stale).toMatchObject({ requiresNewLookup: true, authorizesAction: false, liveNotionChecked: false, index: { comparison: 'changed' } });
   expect(stale.sources.flatMap(s => s.references)).toEqual([]);
-  const unknown = await taskSources(db, { task: 'handoff', ruleId: 'S179' });
-  expect(unknown).toMatchObject({ unknownRule: 'S179', requiresNewLookup: true });
+  const unknown = await taskSources(db, { task: 'handoff', ruleId: 'S180' });
+  expect(unknown).toMatchObject({ unknownRule: 'S180', requiresNewLookup: true });
   const same = await taskSources(db, { task: 'payroll_review', ruleId: 'S42', indexEditedAt: indexRevision });
   expect(same).toMatchObject({ liveNotionChecked: false, authorizesAction: false, index: { comparison: 'matches_supplied_timestamp' } });
   expect(same.sources.flatMap(r => r.references)).toContainEqual(expect.objectContaining({ requested: 'S42', read: 'S41' }));

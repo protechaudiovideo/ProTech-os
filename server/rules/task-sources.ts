@@ -7,7 +7,7 @@ import type { Db } from '../db';
 import { getBusinessRulesWithMeta } from './store';
 
 const notion = (id: string) => 'https://app.notion.com/p/' + id;
-export const indexRevision = '2026-12-25T12:51:48.689Z';
+export const indexRevision = '2026-12-27T22:43:07.619Z';
 const index = notion('419ef63881a68142b0d9c416269009ee');
 const directory = {
   parker: { title: 'Grok and leads - decisions, routing and maintenance', url: notion('419ef63881a681c2ad25ef34f77ca70d') },
@@ -26,7 +26,7 @@ const numbers: Record<Source, readonly number[]> = {
   purchasing: [30, 34, 45, 46, 89, 90, 91, 93, 94, 95, 96, 97, 98, 99, 100, 134, 139],
   project: [31, 32, 44, 53, 55, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 86, 101, 102, 103, 104, 105, 106, 107, 108, 116, 119, 121, 122, 123, 126, 130, 135, 144],
   finance: [41, 88, 111, 112, 114, 115, 129],
-  shared: [145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 174, 175, 176, 177, 178],
+  shared: [145, 146, 147, 148, 149, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169, 170, 171, 172, 174, 175, 176, 177, 178, 179],
 };
 const redirects: Readonly<Partial<Record<number, number>>> = {
   1: 142, 2: 142, 3: 142, 4: 142, 5: 142, 6: 142, 9: 54, 13: 124,
@@ -57,7 +57,7 @@ type Route = {
 };
 const routes = {
   owner_question: {
-    references: [145, 141, 154, 161, 164, 166, 178], sections: [],
+    references: [145, 141, 154, 161, 164, 166, 178, 179], sections: [],
     verify: 'Which exact page and decision log entry settle this question? Verify delivery and any outstanding work separately.',
   },
   crew_plan: {
