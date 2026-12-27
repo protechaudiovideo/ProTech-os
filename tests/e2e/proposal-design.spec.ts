@@ -142,13 +142,26 @@ test('a sent link scrolls from the cover to pricing and updates support billing'
   const priority = page.getByTestId('plan-p1');
   const none = page.getByTestId('plan-none');
   const frequency = page.getByLabel('Support billing frequency');
+  // Both billing frequencies use the same confirmation marker. First require a fresh
+  // response for this selection, then verify what the customer actually sees.
+  async function verifyPriority(cadence: 'annual' | 'monthly', choose: () => Promise<unknown>) {
+    const [price] = await Promise.all([
+      page.waitForResponse(response => {
+        if (response.request().method() !== 'POST' || !new URL(response.url()).pathname.endsWith('/price')) return false;
+        const choices = response.request().postDataJSON().choices;
+        return choices?.plan === 'p1' && choices.cadence === cadence;
+      }, { timeout: 20_000 }),
+      choose(),
+    ]);
+    expect(price.status()).toBe(200);
+    expect((await price.json()).supportMonthlyCents).toBe(16_900);
+    await expect(frequency).toHaveValue(cadence);
+    await expect(priced).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('summary-plan')).toContainText(cadence === 'annual' ? '$1,825.20/year' : '$169.00/month');
+  }
   await expect(none).toHaveAttribute('tabindex', '0');
-  await priority.click();
-  await expect(priced).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('summary-plan')).toContainText('$1,825.20/year');
-  await frequency.selectOption('monthly');
-  await expect(priced).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByTestId('summary-plan')).toContainText('$169.00/month');
+  await verifyPriority('annual', () => priority.click());
+  await verifyPriority('monthly', () => frequency.selectOption('monthly'));
   await priority.press('Space');
   await expect(frequency).toHaveValue('monthly');
   await priority.click();
@@ -159,12 +172,10 @@ test('a sent link scrolls from the cover to pricing and updates support billing'
   await expect(frequency).toBeHidden();
   await none.press('ArrowDown');
   await expect(page.getByTestId('plan-p0')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
+  await verifyPriority('annual', () => page.keyboard.press('ArrowRight'));
   await expect(priority).toBeFocused();
   await expect(priority).toHaveAttribute('aria-checked', 'true');
   await expect(none).toHaveAttribute('tabindex', '-1');
-  await expect(frequency).toHaveValue('annual');
-  await expect(priced).toBeVisible({ timeout: 15_000 });
   await expect(page.getByTestId('text-total')).toHaveText(total);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

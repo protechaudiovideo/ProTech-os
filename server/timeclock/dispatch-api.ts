@@ -68,7 +68,7 @@ registerTool({
 
 registerTool({
   name: "timeclock_list_dispatch", module: "timeclock", access: "read", strictInput: true,
-  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. PM crew planning is signed-in only. Use mine=true for self. recordedAt is the saved revision time. acknowledgedAt is the assigned worker’s optional explicit acknowledgement of that revision. A null value means no response recorded. Neither timestamp proves delivery, device, location, attendance or paid time. Agents cannot acknowledge.",
+  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. PM crew planning is signed-in only. Use mine=true for self. recordedAt is the saved revision time. acknowledgedAt is the assigned worker’s optional explicit acknowledgement of that revision. A null value means no response recorded. Neither timestamp proves delivery, device, location, attendance or paid time. The open Timeclock screen checks for changes itself. Agents cannot acknowledge. Do not poll for changes.",
   input: dispatchQuery.shape,
   handler: (args, { req }) => run(req, "list_dispatch", args.workerId, () => listDispatch(req, args)),
 });

@@ -465,14 +465,14 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   expect(writes.filter(w => w.startsWith('DELETE'))).toEqual(['DELETE /api/protrack/packages/backpack']);
 });
 
-test('list rows align each action across package names, photos, statuses and screen sizes', async ({ page }) => {
+test('list rows align each action across package names, photos, statuses and screen sizes', async ({ page, isMobile }) => {
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' } };
   const packages = [
-    { id: 'short', name: 'Amp', carrier: 'fedex', trackingNumber: '550751812227', status: 'delivered', deliveryLocation: 'NextFab' },
+    { id: 'short', name: 'TV', carrier: 'fedex', trackingNumber: '550751812227', status: 'delivered', deliveryLocation: 'NextFab' },
     { id: 'long', name: 'Recessed media enclosure with power supply and mounting accessories', carrier: 'ups',
       trackingNumber: '1Z999AA10123456784', status: 'out_for_delivery', deliveryLocation: "Ben's house", photos: ['sample.jpg'] },
-    { id: 'order', name: 'Laptop backpack', carrier: 'amazon', trackingNumber: '123-1234567-1234567', status: 'pending', deliveryLocation: 'On site' },
-    { id: 'other', name: 'Router', carrier: 'usps', trackingNumber: '9400111899223856928499', status: 'in_transit', deliveryLocation: 'Warehouse receiving' },
+    { id: 'order', name: '', carrier: 'amazon', trackingNumber: '123-1234567-1234567', status: 'pending', deliveryLocation: 'On site' },
+    { id: 'other', name: 'Sonos Amp', carrier: 'usps', trackingNumber: '9400111899223856928499', status: 'in_transit', deliveryLocation: 'Warehouse receiving' },
   ];
   const fixtures: Record<string, unknown> = {
     '/api/auth/state': { user },
@@ -491,6 +491,41 @@ test('list rows align each action across package names, photos, statuses and scr
   expect(await page.evaluate(() => localStorage.getItem('protrack-view-choice'))).toBeNull();
   await page.getByTestId('button-view-grid').click();
   await expect(results).toHaveAttribute('data-package-results', 'grid');
+  // A compact title needs a real touch area without stealing taps from Rename,
+  // the P.O. row or the tracking link. Check both layouts with the same data.
+  const checkNames = async () => {
+    await page.evaluate(() => document.fonts.ready);
+    for (const { id } of packages) {
+      const title = page.getByTestId('text-package-name-' + id);
+      const hits = await title.evaluate(label => {
+        const button = label.closest('button')!;
+        button.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = button.getBoundingClientRect();
+        const offsets = [-15.75, 0, 15.75];
+        const misses = offsets.flatMap(dx => offsets.filter(dy => !button.contains(
+          document.elementFromPoint(r.x + r.width / 2 + dx, r.y + r.height / 2 + dy),
+        )));
+        const card = label.closest('[data-package-card]')!;
+        const overlaps = Array.from(card.querySelectorAll('a,button')).filter(other => {
+          if (other === button) return false;
+          const box = other.getBoundingClientRect();
+          return box.width && box.height && box.left < r.right && box.right > r.left && box.top < r.bottom && box.bottom > r.top;
+        }).map(el => el.getAttribute('data-testid'));
+        return { misses, overlaps };
+      });
+      expect(hits, id).toEqual({ misses: [], overlaps: [] });
+    }
+  };
+  if (isMobile) {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await checkNames();
+    await page.getByTestId('button-add-po-short').tap({ position: { x: 10, y: 2 } });
+    await expect(page.getByTestId('input-edit-po-short')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'TV', exact: true }).tap({ position: { x: 2, y: 2 } });
+    await expect(page.getByTestId('package-detail-summary')).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
   await page.getByTestId('button-view-list').click();
   await page.setViewportSize({ width: 393, height: 852 });
   await page.reload();
@@ -501,6 +536,7 @@ test('list rows align each action across package names, photos, statuses and scr
   await page.evaluate(() => document.fonts.ready);
   for (const width of [393, 320, 640, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 880 });
+    if (isMobile && (width === 393 || width === 320)) await checkNames();
     await expect.poll(async () => rows.evaluateAll(nodes => {
       const centers = (label: string) => nodes.flatMap(node => {
         const button = node.querySelector(`[aria-label="${label}"]`);

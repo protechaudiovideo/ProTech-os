@@ -302,7 +302,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
       }}
     />
   );
-  const chipHit = "inline-flex min-w-0 items-center -my-1";
+  const chipHit = cn("inline-flex min-w-0 items-center -my-1", !tiles && "pointer-coarse:mt-0 pointer-coarse:-mb-2");
   const chipPill = "inline-flex gap-1 items-center min-w-0 text-small text-ink-muted";
   const name = (
     <div className="min-w-0 flex items-start gap-2">
@@ -362,13 +362,17 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
         ) : (
           <div className="flex min-w-0 items-start gap-1">
             <h3 className="flex min-w-0 items-center text-row font-semibold">
-              <Button type="button" surface="record" title={displayName} data-tap="inline">
-                <span className="line-clamp-2" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
+              {/* Use the spare space above the name. Expanding down would intercept P.O. and tracking taps. */}
+              <Button type="button" surface="record" title={displayName} data-tap="inline"
+                className="pointer-coarse:relative pointer-coarse:min-w-control-compact pointer-coarse:-mt-0.5">
+                <span className="pointer-coarse:mt-0.5 block pointer-coarse:before:absolute before:inset-x-0 before:top-1/2 before:h-control-compact before:-translate-y-1/2">
+                  <span className="line-clamp-2" data-testid={`text-package-name-${pkg.id}`}>{displayName}</span>
+                </span>
               </Button>
             </h3>
             {!tiles && !!pkg.photos?.length && <Camera aria-label="Has photos" className="mt-0.5 size-icon shrink-0 text-ink-muted @2xl:hidden" />}
             <Button type="button" variant="ghost" size="sm"
-              iconOnly="always" tone="muted" className={tiles ? "-my-1 self-start" : "-my-1 self-start ml-auto"}
+              iconOnly="always" tone="muted" className={cn("-my-1 self-start pointer-coarse:-mt-2 pointer-coarse:mb-0", !tiles && "ml-auto")}
               aria-label="Rename"
               onClick={(e) => { e.stopPropagation(); setEditedName(pkg.name || ""); setIsEditingName(true); }}
               data-testid={`button-edit-name-${pkg.id}`}
@@ -695,7 +699,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           </div>
         </div>
       ) : (
-        <div className={cn(rowPad, "@max-xs:py-1 grid min-w-0 items-center gap-x-2 grid-cols-[minmax(0,1fr)_35%] @2xl:col-span-full @2xl:grid-cols-subgrid transition-colors hover:bg-surface-sunk/60")}>
+        <div className={cn(rowPad, "@max-xs:py-1 @max-xs:pointer-coarse:pt-2 @max-xs:pointer-coarse:pb-0 grid min-w-0 items-center gap-x-2 grid-cols-[minmax(0,1fr)_35%] @2xl:col-span-full @2xl:grid-cols-subgrid transition-colors hover:bg-surface-sunk/60")}>
           <div className="min-w-0">{name}</div>
           <div className="min-w-0 col-start-1 row-start-2 sm:pl-6 @2xl:pl-0 @2xl:col-start-2 @2xl:row-start-1">{tracking}</div>
           <div className="flex min-w-0 justify-end col-start-2 row-start-2 @2xl:col-start-3 @2xl:row-start-1 @2xl:justify-start">{status}</div>

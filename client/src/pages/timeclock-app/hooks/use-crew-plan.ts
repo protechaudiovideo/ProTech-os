@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ApiError, get } from "@/lib/api";
 import { getPayrollDateKey, payrollDateRange } from "@shared/timeclock/payroll-period";
@@ -15,17 +15,32 @@ export function announceCrewChange() {
   update.close();
 }
 
-export function useCrewPlan(identity?: string, range?: { from: string; to: string }) {
+export function useCrewPlan(identity?: string, range?: { from: string; to: string }, crewHint?: { value: string }) {
   const [today, setToday] = useState(() => getPayrollDateKey(new Date()));
   const [disconnected, setDisconnected] = useState(() => !navigator.onLine);
   const params = range ? `from=${range.from}&to=${range.to}&mine=false` : "mine=true";
+  const startedWith = useRef<typeof crewHint>(undefined);
   const plan = useQuery<DispatchPlan>({
     queryKey: ["/api/dispatch", identity, range ? params : today],
-    queryFn: () => get<DispatchPlan>("/api/timeclock/dispatch?" + params),
+    queryFn: () => {
+      startedWith.current = crewHint;
+      return get<DispatchPlan>("/api/timeclock/dispatch?" + params);
+    },
     enabled: !!identity, staleTime: 0, gcTime: 0, retry: false,
     refetchOnWindowFocus: "always", refetchOnReconnect: false,
   });
   const { refetch } = plan;
+  const denied = plan.error instanceof ApiError && plan.error.status < 500;
+  // Only the dashboard supplies a hint, once per successful shift read.
+  // Compare against the start of the plan read so an in-flight older answer
+  // cannot swallow a change. Retry transient failures on the next shift read.
+  useEffect(() => {
+    if (!identity || !crewHint || plan.isFetching || !navigator.onLine || startedWith.current === crewHint) return;
+    if (startedWith.current?.value !== crewHint.value || (!denied && (plan.isError || plan.data?.today !== today))) {
+      void refetch({ cancelRefetch: false });
+    }
+  }, [crewHint, identity, denied, plan.isFetching, plan.isError, plan.data?.today, today, refetch]);
+
   useEffect(() => {
     if (!identity) return;
     // Identity can resolve after the phone has already regained a connection.
@@ -82,7 +97,6 @@ export function useCrewPlan(identity?: string, range?: { from: string; to: strin
   });
 
   // Retain a clearly marked last plan during a transient network failure only.
-  const denied = plan.error instanceof ApiError && plan.error.status < 500;
   const data = !identity || denied || (!range && plan.data?.today !== today) ? undefined : plan.data;
   const offline = !!identity && !denied && (disconnected || plan.isPaused);
   return {

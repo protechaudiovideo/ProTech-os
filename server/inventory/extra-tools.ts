@@ -45,7 +45,7 @@ registerTool({
 registerTool({
   name: 'inventory_project_reserved_notes', module: 'inventory', access: 'read', strictInput: true,
   permitted: projectsAllowed,
-  description: 'Inspect current reservation notes by Projects item IDs for one project. Requires both modules and enabled integration. Missing or withheld notes do not indicate availability. No sync, cache update, or stock change.',
+  description: 'Inspect current reservation notes by Projects item IDs for one project. Requires both modules and enabled integration. Missing or withheld notes do not indicate availability. The Projects screen can retain its last note after a failed or mismatched refresh. Verify the exact line and physical stock before ordering. No sync, cache update, or stock change.',
   input: { projectId: projectKey, projectItemIds: z.array(projectKey).min(1).max(100) },
   async handler({ projectId, projectItemIds }, { db }) {
     const [active] = await db.select({ id: featureSettings.id }).from(featureSettings)
