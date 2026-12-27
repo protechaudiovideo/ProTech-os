@@ -40,10 +40,9 @@ async function loadEvent(db: Db, eventId: string) {
   if (!event) throw notFound('Event not found');
   return event;
 }
-function eventSummary(e: SmsEvent, deliveryStatus: SmsOutcome | null) {
-  const current = { status: e.status, deliveryStatus };
+function eventSummary(e: SmsEvent & {deliveryStatus: SmsOutcome | null; replyVerified: boolean}) {
   return {
-    deliveryStatus, displayStatus: appointmentStatus(current), submitted: submitted(current),
+    deliveryStatus:e.deliveryStatus, displayStatus:appointmentStatus(e), submitted:submitted(e), replyVerified:e.replyVerified,
     eventId: e.id, name: displayName(e.fullName), eventType: e.eventType, eventStart: e.eventStart,
     eventEnd: e.eventEnd, status: e.status, fromCalendar: !!e.calendarEventId,
     hasRecipient: !!e.phoneNormalized, excluded: excludedAppointment(e),
@@ -52,7 +51,7 @@ function eventSummary(e: SmsEvent, deliveryStatus: SmsOutcome | null) {
 
 registerTool({
   name: 'autosms_events', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Status is the stored workflow state and can include old simulations. Use displayStatus, submitted and deliveryStatus for the current recipient and start. Unknown needs provider verification. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
+  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Status is the stored workflow state and can include old simulations. Use displayStatus and deliveryStatus for this visit. Submitted is provider acceptance. Require replyVerified for an appointment response. Unknown needs provider verification. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
   input: { q: name.optional(), timeframe: z.enum(['upcoming', 'past', 'all']).optional(),
     eventType: z.enum(EVENT_TYPES).optional(), status: z.enum(EVENT_STATUSES).optional().describe('Stored workflow status only. Check submitted and deliveryStatus before reporting a send.'), ...paging },
   async handler({ q, timeframe = 'upcoming', eventType, status, from, until, limit = 25, offset = 0 }, { db }) {
@@ -62,21 +61,21 @@ registerTool({
       status && eq(smsEvents.status, status), start && gte(smsEvents.eventStart, start), end && lt(smsEvents.eventStart, end)))
       .orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`).limit(limit + 1).offset(offset);
     const events = await withReminderStatus(db,rows.slice(0,limit));
-    return { events: events.map(e => eventSummary(e, e.deliveryStatus)), nextOffset: rows.length > limit ? offset + limit : null };
+    return { events: events.map(eventSummary), nextOffset: rows.length > limit ? offset + limit : null };
   },
 });
 
 registerTool({
   name: 'autosms_event_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect one appointment, exclusion, current opt-out and reminder deliveryStatus by internal event ID. Use submitted and displayStatus. Provider acceptance is distinct from delivery and a confirmed visit. Unknown, unverified or check_reply needs human review. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
+  description: 'Inspect one appointment, exclusion, current opt-out and reminder deliveryStatus by internal event ID. Use submitted and displayStatus. Require replyVerified for a response to this exact reminder. Provider acceptance alone cannot confirm a visit. Unknown, unverified or check_reply needs human review. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
   input: eventInput,
   async handler({ eventId }, { db }) {
     const event = await loadEvent(db, eventId);
     // Do not let a database exception echo a bound recipient into the protocol error response.
     const optedOut = event.phoneNormalized ? await isOptedOut(db, event.phoneNormalized)
       .catch(() => { throw new Error('Opt-out status unavailable.'); }) : null;
-    const { deliveryStatus } = await reminderState(db,event);
-    return { ...eventSummary(event, deliveryStatus), optedOut };
+    const [current] = await withReminderStatus(db,[event]);
+    return { ...eventSummary(current!), optedOut };
   },
 });
 
@@ -108,7 +107,7 @@ registerTool({
 
 registerTool({
   name: 'autosms_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect saved Auto SMS settings, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. Sent totals count reminders accepted for the current start. Confirmed counts matching appointment confirmations. NotSent counts past non-skipped appointments without proven submission. No recipient list, template text, credentials, live validation or sync.',
+  description: 'Inspect saved Auto SMS settings, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. Sent totals count reminders accepted for the current start. Confirmed requires a matching processed YES on the accepted reminder. NotSent counts past non-skipped appointments without proven submission. No recipient list, template text, credentials, live validation or sync.',
   input: {},
   async handler(_, { db }) {
     const [s, stats, connected, templates, rules] = await Promise.all([

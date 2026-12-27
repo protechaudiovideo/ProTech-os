@@ -289,6 +289,34 @@ test('receipt status controls resubmission and the Submitted filter, including l
   for (const id of ['accepted', 'delivered']) await expect(page.getByTestId('event-row-' + id)).toBeVisible();
 });
 
+test('only a verified customer reply appears in Confirmed, including when the text was delivered', async ({page}) => {
+  await login(page, 'pm@e2e.test');
+  const reminder = {rawTitle:'Service call', eventType:'service_call', eventStart:'2030-01-15T22:30:00Z',
+    status:'confirmed', deliveryStatus:'delivered', phoneNormalized:'+12155550144'};
+  const events = [
+    {...reminder,id:'old-flag',fullName:'Flag only'},
+    {...reminder,id:'no-match',fullName:'Wrong reply',status:'reschedule_requested',replyVerified:false},
+    {...reminder,id:'yes',fullName:'Matched yes',replyVerified:true},
+    {...reminder,id:'no',fullName:'Matched no',status:'reschedule_requested',replyVerified:true},
+  ];
+  await page.route('**/api/autosms/events?*', route => route.fulfill({json:events}));
+  await page.route('**/api/autosms/messages/event/old-flag', route => route.fulfill({json:[]}));
+  await page.route('**/api/autosms/stats', route => route.fulfill({json:{upcoming:4,sent:4,confirmed:1,notSent:0}}));
+  await page.goto('/auto-sms');
+  for (const id of ['old-flag','no-match'])
+    await expect(page.getByTestId('event-row-'+id).getByTestId('badge-status-check_reply')).toBeVisible();
+  await expect(page.getByTestId('event-row-no').getByTestId('badge-status-reschedule_requested')).toBeVisible();
+  await page.getByTestId('text-event-title-old-flag').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('No verified reply for this visit time');
+  await expect(dialog).not.toContainText('A reply is on file');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await page.getByTestId('stat-confirmed').click();
+  await expect(page.locator('[data-testid^="event-row-"]')).toHaveCount(1);
+  await expect(page.getByTestId('event-row-yes').getByTestId('badge-status-confirmed')).toBeVisible();
+});
+
 for (const uncertain of [true,false]) {
   test(`Send Now shows ${uncertain ? 'unknown delivery' : 'a rejection'} without a success notice`, async ({page,isMobile}) => {
     await login(page,'pm@e2e.test');

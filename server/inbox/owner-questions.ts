@@ -51,7 +51,7 @@ const target = z.enum(['register', 'project', 'linear', 'board']);
 type Target = z.infer<typeof target>;
 type Step = { target: Target; record: string };
 const destinations = z.strictObject({
-  project: pageId.optional().describe('Exact Notion project decision log page, if applicable.'),
+  project: pageId.optional().describe('Exact Notion project decision log page, distinct from the question page.'),
   linear: z
     .string()
     .regex(/^[A-Z][A-Z0-9_]{0,19}-[1-9][0-9]{0,9}$/)
@@ -79,7 +79,9 @@ export const receiptInput = {
   pageId,
   decision: proof,
   target,
-  record: text(160),
+  record: z.string().min(1).max(160).describe(
+    'Register or project Notion page ID, compact or hyphenated. Use the exact saved ID for Linear and board.',
+  ),
   observedAt: instant,
   reference: text(180).describe(
     'Version or receipt identifier actually read on the target. No message text, links or credentials.',
@@ -101,10 +103,19 @@ function data(row: InboxItem) {
     throw missing();
   return d;
 }
+function destinationId(step: Step, question: string) {
+  if (step.target !== 'register' && step.target !== 'project') return step.record;
+  const id = pageId.safeParse(step.record);
+  if (!id.success || (step.target === 'project' && id.data === question)) return null;
+  return id.data;
+}
 function steps(d: RecordData) {
   return d.revisions.at(-1)!.steps.map((s) => {
-    const observed = d.observations.findLast((o) => o.target === s.target && o.record === s.record);
-    return { ...s, result: observed?.observation ?? 'waiting', observedAt: observed?.observedAt ?? null };
+    const record = destinationId(s, d.page);
+    // Preserve legacy decisions and receipts. A read of the question cannot prove a separate project entry.
+    if (!record) return { ...s, result: 'uncertain', observedAt: null };
+    const observed = d.observations.findLast((o) => o.target === s.target && destinationId(o, d.page) === record);
+    return { ...s, record, result: observed?.observation ?? 'waiting', observedAt: observed?.observedAt ?? null };
   });
 }
 // A write-in prompt from the source is an instruction, never a decision.
@@ -161,6 +172,8 @@ async function requireOwner(db: Db, principal: Principal) {
 async function prepareOwnerQuestionImpl(v: Prepare, { db, principal, req }: ToolContext) {
   await requireOwner(db, principal);
   guardTime(v.editedAt);
+  if (v.destinations?.project === v.pageId)
+    throw badRequest('Use a separate Notion page for the project decision log.');
   const revision: Revision = {
     editedAt: v.editedAt,
     title: v.title,
@@ -303,11 +316,13 @@ async function recordReadbackImpl(v: Receipt, { db, principal, req }: ToolContex
     if (row.status !== 'answered' || !row.answeredAt || v.decision !== d.decision)
       throw conflict('Check the saved decision first.');
     if (Date.parse(v.observedAt) < row.answeredAt.getTime()) throw conflict('The observation predates this decision.');
-    if (!steps(d).some((s) => s.target === v.target && s.record === v.record))
+    const record = destinationId(v, d.page);
+    if (!record || !steps(d).some((s) => s.target === v.target && s.record === record))
       throw conflict('Read back the original destination.');
     const previous = d.observations.findLast((o) => o.target === v.target);
     if (
       previous &&
+      destinationId(previous, d.page) === record &&
       previous.observedAt === v.observedAt &&
       previous.reference === v.reference &&
       previous.observation === v.observation
@@ -316,7 +331,7 @@ async function recordReadbackImpl(v: Receipt, { db, principal, req }: ToolContex
     if (previous && previous.observedAt >= v.observedAt) throw conflict('Newer or conflicting evidence exists.');
     d.observations.push({
       target: v.target,
-      record: v.record,
+      record,
       observedAt: v.observedAt,
       observation: v.observation,
       reference: v.reference,

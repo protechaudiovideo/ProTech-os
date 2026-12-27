@@ -242,6 +242,84 @@ it('only updates an exact destination after a matching saved decision, with no a
   expect((await db.execute(sql`select count(*)::int as n from missioncontrol.tasks`)).rows[0]).toEqual({ n: 0 });
 });
 
+it('requires distinct Notion pages, canonicalizes only their receipts and keeps opaque IDs exact', async () => {
+  const { ben, post, invoke, status, wrong } = await prepare();
+  const duplicate = { ...fixture, destinations: { project: compact.toUpperCase() } };
+  await invoke('owner_question', duplicate, wrong).expect(403);
+  await post(duplicate).expect(400);
+  expect(await db.select().from(inboxItems)).toHaveLength(0);
+  const board = 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE';
+  const destinations = { project: otherId, linear: 'OS-51', board };
+  const { itemId, questionVersion } = (await post({ ...fixture, destinations }).expect(200)).body.result;
+  await post({ ...duplicate, editedAt: later, destinations: { project: pageId } }).expect(400);
+  await ben
+    .post('/api/inbox/' + itemId + '/answer')
+    .send({ questionVersion, answer: 'Only B' })
+    .expect(200);
+  const saved = await status();
+  expect(saved.revisions).toHaveLength(1);
+  const readback = (target: string, record: string) => invoke('owner_readback', {
+    pageId, decision: saved.decision, target, record, observedAt: saved.answeredAt,
+    reference: 'checked-' + target, observation: 'matched',
+  });
+  await readback('project', pageId).expect(409);
+  await readback('register', otherId).expect(409);
+  await readback('register', pageId.replace('-', '')).expect(409);
+  await readback('linear', 'os-51').expect(409);
+  await readback('board', board.toLowerCase()).expect(409);
+  await readback('board', board.replaceAll('-', '')).expect(409);
+  await readback('board', ' ' + board).expect(409);
+  for (const [target, id] of Object.entries({ register: pageId, project: otherId })) {
+    expect((await readback(target, id.toUpperCase()).expect(200)).body.result.recorded).toBe(true);
+    expect((await readback(target, id.replaceAll('-', '')).expect(200)).body.result.recorded).toBe(false);
+  }
+  await readback('linear', destinations.linear).expect(200);
+  await readback('board', board).expect(200);
+  const checked = await status();
+  expect(checked.history).toMatchObject([
+    { target: 'register', record: compact },
+    { target: 'project', record: otherId.replaceAll('-', '') },
+    { target: 'linear', record: destinations.linear },
+    { target: 'board', record: board },
+  ]);
+  expect(checked.followUp).toMatchObject(Array(4).fill({ result: 'matched' }));
+});
+
+it('keeps a legacy self-referencing project open for review without changing the decision or its history', async () => {
+  const { ben, owner, post, invoke, status } = await prepare();
+  const { itemId, questionVersion } = (await post({ ...fixture, destinations: {} }).expect(200)).body.result;
+  await ben
+    .post('/api/inbox/' + itemId + '/answer')
+    .send({ questionVersion, answer: 'Only A' })
+    .expect(200);
+  const saved = await status();
+  const steps = [{ target: 'register', record: compact }, { target: 'project', record: pageId.toUpperCase() }];
+  const observations = steps.map((step) => ({
+    ...step, observation: 'matched', observedAt: saved.answeredAt, reference: 'old-check', by: owner.id,
+  }));
+  const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, itemId));
+  const legacy = { ...item.data, revisions: [{ ...saved.revisions[0], steps }], observations };
+  await db.update(inboxItems).set({ data: legacy }).where(eq(inboxItems.id, itemId));
+  const receipt = {
+    pageId, decision: saved.decision, observedAt: saved.answeredAt, reference: 'old-check', observation: 'matched',
+  };
+  for (const record of [compact, pageId.toUpperCase()]) {
+    await invoke('owner_readback', { ...receipt, target: 'project', record }).expect(409);
+  }
+  const replay = await invoke('owner_readback', { ...receipt, target: 'register', record: pageId }).expect(200);
+  expect(replay.body.result.recorded).toBe(false);
+  const checked = await status();
+  expect(checked).toMatchObject({ answer: saved.answer, decision: saved.decision, questionVersion, status: 'answered' });
+  expect(checked.history).toEqual(observations);
+  expect(checked.revisions).toEqual(legacy.revisions);
+  expect(checked.followUp).toMatchObject([
+    { target: 'register', result: 'matched' },
+    { target: 'project', result: 'uncertain', observedAt: null },
+  ]);
+  expect(replay.body.result.followUp).toEqual(checked.followUp);
+  expect((await ben.get('/api/inbox/' + itemId).expect(200)).body.ownerFollowUp).toEqual(['project']);
+});
+
 it('rolls back a failed save and suppresses private SQL values in both channels', async () => {
   const { post, ben, status } = await prepare();
   const { itemId, questionVersion } = (await post().expect(200)).body.result;
