@@ -98,6 +98,7 @@ export async function estimate(
     blind?: boolean;
     fetch?: FetchLike;
     rehearsal?: EstimateOptions['rehearsal'];
+    captureFictional?: EstimateOptions['captureFictional'];
   },
 ) {
   const { id, apiKey, transcript, recordedAt, match, deadline, excludeQuoteId } = params;
@@ -126,6 +127,7 @@ export async function estimate(
     rulesText,
     fetch: params.fetch,
     rehearsal: params.rehearsal,
+    captureFictional: params.captureFictional,
     signal: AbortSignal.timeout(Math.min(175000, deadline - Date.now())),
     onUsage: async (u) => {
       inputTokens += u.inputTokens;

@@ -1,3 +1,4 @@
+import { changedWire } from './prewire-review';
 import { verifiedLocation } from './room-evidence';
 import { confirmedDeviceRooms, negativeList, testedReuse } from './prewire-confirmed';
 import { z } from 'zod';
@@ -1287,7 +1288,7 @@ export function verifyPrewire(
   // confirmed pair. Keep every other word for the usual withdrawal checks.
   const cancelled = cancellations(pairedVisit
     ? transcript.map(s => s.replace(/^(?:cancel|skip|omit) (?:the )?(?:third|3rd) (?:one|line|cable|wire)\b/i, ''))
-    : outlets?.refusals.size ? transcript.map((s,i) => outlets.refusals.has(i) ? '' : s) : transcript);
+    : outlets?.refusals.size ? transcript.map((s,i) => outlets.refusals.has(i) ? '' : s) : transcript, questions, routes);
   let unsupported = false;
   for (const input of routes) {
     const { cites = [], ...r } = input;
@@ -1305,8 +1306,8 @@ export function verifyPrewire(
       input.status === 'new' &&
       (customer.has(sourceIndex) ||
         withdrawnCommitment(input, sourceIndex, transcript, accepted.has(input), spokenRoom) ||
-        cancelled(sourceIndex, r.room) ||
-        (destinationRoom !== r.room && cancelled(sourceIndex, destinationRoom)));
+        cancelled(sourceIndex, r.room, match.end, r.endpoint) ||
+        (destinationRoom !== r.room && cancelled(sourceIndex, destinationRoom, match.end, r.endpoint)));
     const relevant = requirements.filter(
       (v) =>
         v.role === 'dataWire' &&
@@ -1672,7 +1673,7 @@ function separatePatchLead(original: string, change: string) {
     !/\b(?:in[ -]wall|through|run|pull|both|all|also|and|other)\b/i.test(change)
   );
 }
-function cancellations(transcript: string[]) {
+function cancellations(transcript: string[], questions: Set<string>, routes: PrewireRoute[]) {
   const spoken = transcript.map(speech);
   const last = spoken.findLastIndex((s) =>
     /^(?:actually[, ]+|instead[, ]+)?(?:no (?:more |new )?|(?:cancel|skip|omit) (?:all |the )?)(?:wiring|cabling|drops|cables|pulls|runs)(?: at all| after all)?[.!]?$/i.test(
@@ -1692,7 +1693,40 @@ function cancellations(transcript: string[]) {
       );
     return [{ text, at, room: spokenRoom(text), kind: endpoint(text), explicit: explicit || namesCable }];
   });
-  return (index: number, room = '') =>
+  // Respond to the end of a wiring commitment, not just its first sentence.
+  // A short model excerpt can stop before the route and finishing details.
+  // A change holds the affected work and prevents another inferred drop.
+  function revised(index: number, room: string, end: number, kind: PrewireRoute['endpoint']) {
+    if (!wiring.test(spoken[index]) || !newWork.test(spoken[index])) return false;
+    if (index < last) { questions.add(changedWire); return true; }
+    let i = end + 1;
+    while (i < transcript.length && i <= end + 5 &&
+      /^(?:(?:one|1|a) (?:dedicated )?(?:cable|run|drop) (?:per|to each|for each)|(?:these|those|both|they|the runs|the cables) (?:are |will be )?(?:all )?(?:separate|individual|independent|dedicated)|(?:(?:we|i)(?:['’]ll| will) |protech will )?(?:terminate|label|test|punch down|finish both ends))\b/i.test(spoken[i]) &&
+      !withdrawal.test(spoken[i]) && !byOthers.test(spoken[i])) i++;
+    // Bind the instruction to its own object. "Skip the TV and cancel
+    // the runs" and "Cancel the runs but install a TV" change the same work.
+    const reply = spokenMeasures(spoken[i] ?? '').split(/\s+(?:and|but) /).find(part => {
+      if (nonPull.test(part) || /\bpower cables?\b/.test(part)) return false;
+      const order = part.replace(/\b(?:hold off on|put off) /g, 'defer ').replace(/\b(?:both|\d+|home) /g, '');
+      const pointer = /\b(?:those|these|them|that|both|it)(?: (?:instead|after all|for now|for us))?[.! ]*$/.test(part);
+      return withdrawal.test(order) ||
+        (byOthers.test(part) && (pointer || wiring.test(part))) ||
+        (pointer && /\b(?:hold off|not now|put off|forget about|skip|cancel|(?:do not|don't) (?:do|pull|wire|run))\b/.test(part)) ||
+        /\b(?:make (?:that|it)|change (?:that|it) to) \d+(?: (?:new |data |network )?(?:runs?|drops?|cables?))?[.! ]*$/.test(part);
+    });
+    if (!reply) return false;
+    room ||= spokenRoom(spoken[index]);
+    const place = spokenRoom(reply);
+    const named = routes.filter(r => r.room && verifiedLocation(r.room, reply));
+    if (named.length && !named.some(r => sameRoom(r.room, room))) return false;
+    if (!named.length && place && room && !sameRoom(place, room)) return false;
+    const object = endpoint(reply);
+    if (!(object === 'other' || object === kind || (object === 'data' && ['camera','ap','other'].includes(kind)))) return false;
+    questions.add(changedWire);
+    return true;
+  }
+  return (index: number, room = '', end = index, kind = endpoint(spoken[index])) =>
+    revised(index,room,end,kind) ||
     index < last ||
     changes.some((change) => {
       if (change.at <= index || separatePatchLead(spoken[index], change.text)) return false;
@@ -1889,7 +1923,14 @@ function localLeadRecap(transcript: string[], index: number) {
 
 export function completeRoutes(routes: PrewireRoute[], transcript: string[], questions: Set<string>) {
   const result = routes.slice();
-  const cancelled = cancellations(transcript);
+  const cancelled = cancellations(transcript, questions, routes);
+  // A later product-only correction inherits the routes, not every question.
+  // Recheck withdrawn evidence before inferring work from the device list.
+  for (const r of routes) {
+    if (r.status !== 'unknown' || !r.evidence) continue;
+    const match = locate(r.evidence, transcript, []);
+    if (match && cancelled(match.index, r.room, match.end, r.endpoint)) questions.add(changedWire);
+  }
   const customer = customerPulls(transcript);
   // A second count for the same endpoint may be a correction. Hold
   // conflicting counts, deduplicate repeated instructions and avoid charging

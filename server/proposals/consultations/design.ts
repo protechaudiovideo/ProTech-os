@@ -1,6 +1,7 @@
+import { matchesSpeakerOrder } from './speaker-order';
 import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { packagedQuantity } from './order-units';
-import { edgeFeedFits, rackSwitchOrders, switchInstruction } from './design-switch-sites';
+import { edgeFeedFits, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
 import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
@@ -400,6 +401,15 @@ function networkOffers(input: Requirement[], sentences: string[], raw: string) {
     const subject = row.role === 'router' ? anchors.router : /\bswitch(?:es)?\b|\busw-/i;
     const proposed = row.cites.map(n => sentences[n-1]).filter(s => s && subject.test(s) && propose.test(s));
     if (!proposed.length) return [];
+    if (row.role === 'switch' && row.quantity === 1) {
+      const item = switchSubject(row.room, proposed[0], true);
+      const last = Math.max(...proposed.map(s => sentences.lastIndexOf(s)));
+      const order = item && row.cites.find(n => n > last+1 && sentences[n-1] && switchSubject(row.room, sentences[n-1]) === item);
+      if (order && proposed.every(s => switchSubject(row.room, s, true) === item)) {
+        offers.set(row, sentences[order-1]);
+        return [];
+      }
+    }
     offers.set(row, null);
     return proposed.map(quote => ({row,quote}));
   });
@@ -453,12 +463,18 @@ const roomSwitch = (sku: string) => {
     spec.ports.filter(p => p.media === 'copper').length === 5 && spec.ports.some(p => !p.input && p.watts > 0);
 };
 function roomSwitchOrder(room: string, source: string, transcript: string) {
-  return smallSwitch.test(source) && affirmative(source, 'switch') &&
+  const item = switchSubject(room, source);
+  return smallSwitch.test(source) && affirmative(source, 'switch') && !orderVeto(source) && !switchReversal(room, source, transcript) &&
     /\b(?:add|install|include|supply|provide|put in|order|quote|want to do|let['’]s (?:use|do|get)) (?:like )?(?:a |one |1 |the )?(?:new )?(?:uni[ -]?fi )?(?:five[ -]port|5[ -]port|usw[ -]flex)\b/i.test(source) &&
     !/\?|\b(?:if|or|unless|already|instead|only|our|own|non[ -]?poe|unmanaged|example|flex[ -]?mini|netgear|tplink|tp-link|araknis|multi[ -]?gig|2\.5g|10g)\b/i.test(source) &&
     (verifiedLocation(room, source) || /\b(?:here|there)[.!]?$/i.test(source.trim())) &&
-    !transcript.split(/[.!?\n]/).some(s => smallSwitch.test(s) &&
-      (!positiveClause(s) || /\b(?:keep|retain|cancel|scratch|already|owned|our|supplied|provided|instead|flex[ -]?mini)\b/i.test(s)));
+    !transcript.split(/\r?\n|(?<=[.!?])\s+/).some(s => {
+      if (!smallSwitch.test(s)) return false;
+      if (item && switchSubject(room, s, true) === item && transcript.lastIndexOf(s) < transcript.lastIndexOf(source)) return false;
+      const elsewhere = /\b(?:in|for|at) (?:the )?([\w -]+)[.!]?$/i.exec(s)?.[1];
+      if (item && elsewhere && !verifiedLocation(room,s) && !/\b(?:and|or|both|all|other|here|there)\b/i.test(s)) return false;
+      return !positiveClause(s) || orderVeto(s) || /\b(?:our|supplied|provided|flex[ -]?mini)\b/i.test(s);
+    });
 }
 
 // A discarded alternative is not the chosen alarm platform. Only clear
@@ -888,7 +904,10 @@ export function compileDesign(
       asserted.push(routeProof);
     const replacement = entry?.order === raw ? entry.proof : undefined;
     if (replacement) asserted.push(replacement);
+    const confirmedSwitch = r.role === 'switch' ? offers.get(raw) : undefined;
+    const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
     let quote =
+      confirmedSwitch ??
       replacement ??
       camera?.quote ??
       choice?.quote ??
@@ -970,6 +989,8 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (r.role === 'switch' && switchReversal(r.room, quote, transcript))
+        return held('Confirm the revised switch request in ' + r.room + ' before pricing.');
       if (offers.get(raw) === null) return held('Confirm the proposed ' + r.role + ' in ' + r.room + ' before pricing.');
       if (r.role === 'doorbell' && !replacement) {
         if (input.some(o => o.role === 'doorbell' && o.state === 'existing') && !verifiedLocation(r.room, text))
@@ -1079,6 +1100,7 @@ export function compileDesign(
       const anchored = anchor && citations.find((c) => c.toLowerCase().includes(anchor.toLowerCase()));
       if (
         anchored &&
+        !(targetSwitch && switchSubject(r.room, anchored, true) === targetSwitch) &&
         anchored !== extension?.retained &&
         anchored !== camera?.acceptedOffer &&
         !(choice && choice.quote === radioRecap?.quote && coverageOnly(anchored)) &&
@@ -1121,26 +1143,9 @@ export function compileDesign(
         if (cited.length === 1) {
           const sku = cited[0];
           const product = candidates.get(sku);
-          // Match the quantity beside the actual model. Never take the
-          // first number in a list of different products or destinations.
-          const command = new RegExp('\\b(?:give (?:me|us)|install|add|include|put(?: in)?|use|buy|order|get|supply|provide) (?:those |the )?(\\d+|both|an?) (?:of the )?(?:[a-z]+ ){0,4}' + sku + 's?\\b','i');
-          const order = asserted.find(s => {
-            const words = spokenMeasures(s);
-            const match = command.exec(words);
-            // Retaining associated equipment is a different instruction
-            // from ordering new speakers in the same sentence.
-            const instruction = words.replace(/^(?:[^:]{1,32}: *)?(?:keep|reuse|retain) (?:the|that|our|my|existing) (?:gear|amp|amplifier|keypads?|wires?|wiring|controller|equipment|receiver) (?:and|but) /, '');
-            if (!match || /\b(?:our|your|my|and|or|used|old|own|another|additional|his|her|their)\b/i.test(match[0]) ||
-                !r.quantity || (match[1]==='both' ? 2 : /^a/.test(match[1]) ? 1 : Number(match[1])) !== r.quantity ||
-                !spokenCeiling(s).includes(sku) || orderVeto(instruction)) return false;
-            const tail = words.slice(match.index + match[0].length);
-            const place = /\b(?:in|at|for|into|on|to) (?:the )?([\w -]+)[.!]?$/i.exec(tail)?.[1];
-            if (place) return same(place, r.room) && verifiedLocation(r.room, s);
-            const intro = /^(?:[^:]{1,32}: *)?(?:in|for|at) (?:the )?([\w -]+?)(?:,| (?:i|we|let's|please|put|install|order|add|use)\b)/i.exec(words)?.[1];
-            if (intro) return same(intro, r.room) && verifiedLocation(r.room, s) && !/\b(?:in|at|for|into|on|to)\b/i.test(tail);
-            return !/\b(?:in|at|for|into|on|to)\b/i.test(s) &&
-              input.filter(other => other.role==='ceilingSpeaker' && other.state==='include').length === 1;
-          });
+          const single = input.filter(other => other.role === 'ceilingSpeaker' && other.state === 'include').length === 1;
+          const order = product?.length === 1 && asserted.find(s =>
+            spokenCeiling(s).includes(sku) && matchesSpeakerOrder(s, product[0], r.quantity, r.room, single));
           const pos = order ? transcript.indexOf(order) : -1;
           const after = order && pos>=0 ? transcript.slice(pos+order.length).trim().split(/\r?\n|(?<=[.!?])\s+/) : [];
           if (!order || pos<0 || pos!==transcript.lastIndexOf(order) || product?.length!==1 ||
@@ -1481,7 +1486,9 @@ export function compileDesign(
   for (const r of edgeOrders) {
     const parts = catalog.filter(p => roomSwitch(p.sku));
     const orders = r.cites.map(n => sentences[n - 1]).filter(s => roomSwitchOrder(r.room, s, transcript));
-    if (orders.length === 1 && parts.length === 1 && !same(r.room, rackRoom) &&
+    const subject = orders[0] && switchSubject(r.room, orders[0]);
+    if ((orders.length === 1 || (subject && orders.every(q => switchSubject(r.room, q) === subject))) &&
+        r.quantity === 1 && parts.length === 1 && !same(r.room, rackRoom) &&
         (!r.model || hardwareFor(parts[0].sku) === hardwareFor(r.model)))
       expansions.push({ sku: parts[0].sku, room: r.room, quote: orders[0] });
   }
@@ -2271,7 +2278,7 @@ export function compileDesign(
         if (i > 0 && !mainReady) continue;
         if (sized.sku) {
           add(sized.sku, 1, room, 'Network', segment.quote);
-          if (!i && multiple) {
+          if (!i && (multiple || expansion)) {
             mainReady = plan.lines.some(l => same(l.room, room) && same(l.sku, sized.sku!));
             if (expansion && mainReady) {
               edgeReady = edgeFeedFits(sized.sku, expansion, area, rackReserve + segments.length - 1, params.wattBox);

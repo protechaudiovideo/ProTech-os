@@ -351,3 +351,27 @@ it('flags separate surveillance and alarm packages once, retaining the priced li
     'Consider adding a second camera later.',
   ]) expect(checkFinalDesign(base, '', [], [], [choice]).gaps.some(g => g.key === 'design.options')).toBe(false);
 });
+
+it('reviews independent whole-system choices even when only a peripheral has been priced', () => {
+  const motion = part('detector', 2, { system:'Alarm' });
+  const bell = part('entry station', 1, { system:'Video Entry' });
+  const view = part('junction', 3, { system:'Surveillance' });
+  const choices = [
+    'Security alarm hardware is an independently priced bundle.',
+    'Offer the cameras and video entry as a separately selectable package.',
+  ];
+  const overlap = (parts: DraftLine[], alternatives: string[]) =>
+    checkFinalDesign(plan(...parts), '', [], [], alternatives).gaps.filter(g => g.key === 'design.options');
+  expect(overlap([motion, bell], choices)).toEqual([
+    expect.objectContaining({ critical:true, question:expect.stringContaining('Camera and alarm packages') }),
+  ]);
+  expect(overlap([view], choices)[0].question).toContain('Camera package');
+  expect(overlap([motion], choices)[0].question).toContain('Alarm package');
+  expect(overlap([motion, view, bell], [
+    'Present a separate support package for the alarm.',
+    'Quote an additional camera system separately.',
+    'Offer the lighting package separately from the alarm.',
+    'An independently priced bundle for the patio speakers alongside the surveillance system.',
+  ])).toEqual([]);
+  expect(overlap([{...view, clientSupplied:true}, {...motion, priceCents:0}], choices)).toEqual([]);
+});

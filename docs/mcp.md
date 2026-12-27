@@ -358,6 +358,26 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v52 and v53, use the private rehearsal tool to check a proposal,
+a reply and a later correction. Confirm the exact model, count and room
+on the priced lines. A client accepting two proposals must agree to those
+specific items. A person suggesting a purchase cannot accept their own
+offer. A speaker pair sold together counts as one purchase. Count individually
+sold speakers separately in each room. Check for later objections, including
+financial remarks that cannot be used as evidence. Keep a proposed disk
+separate from a capacity specification or an existing drive.
+
+For v53, use two rack locations and a room switch. Check the upstream
+power limit even if there is only one main switch. Repeat an order after
+a tentative proposal and confirm only one unit is purchased. For display
+replacements verify the order for the new model independently of a description
+of the old device. Use a numbered walkthrough to test explicit ProTech wiring
+responsibility. A numbered voice alone carries no authority. A separate change
+of TV model should leave a verified cable route intact. A correction to cable
+count, ownership, access or testing must reopen that route for review.
+Use the existing signed result tools to check the final prices and the
+remaining review points. Rehearsals take fictional evidence only.
+
 For v51, rehearse the same product in two locations. Cancel the order for
 one room by referring to its location. Inspect the priced items and their
 labor. A pronoun should stay with the current order or an uninterrupted
@@ -703,6 +723,19 @@ millionths of a dollar, correction holds and the resulting equipment list.
 A missing cost is unknown. No customer record, quote or catalog change is made.
 
 ### Rehearsing a fictional consultation
+
+For an approved paid **fictional** test, optionally set `keepReadings: true`
+on `proposals_sandbox_fictional` along with `confirmPaid: true`. It is off by
+default and cannot be used on real visits. Use the same UUID for retries.
+An opted-in, complete test can return `run.report.fictionalReadings` from
+`proposals_sandbox_result`. These are validated fictional model answers,
+separate from the factual trace. No prompt or provider envelope is retained.
+The field is omitted if any reading fails the identity or size checks.
+To compare rule changes for free, pass these strings in order as `readings`
+to `proposals_rehearse_estimate` with the identical fictional transcript and
+recorder summary. A different correction request or catalog may require a
+new answer. Label every replay as a repeat. Never use client details here.
+
 
 Use `proposals_openrouter_estimate_test` with an empty object for a free
 readiness check. This admin-only tool compares quantities on three fixed

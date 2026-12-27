@@ -100,7 +100,7 @@ async function claimFictionalRequest(db: Db, key: string, requestId: string) {
 async function runBlindEstimate(
   db: Db,
   req: Request,
-  inputs: { transcript: string; recorderSummary: string | null; requestId: string; sandboxId?: string; fictional?: true },
+  inputs: { transcript: string; recorderSummary: string | null; requestId: string; sandboxId?: string; fictional?: true; keepReadings?: true },
 ) {
   const { transcript, recorderSummary, requestId } = inputs;
   const privateInput = recorderSummary === null ? transcript : 'plaud-preview-v1:' + JSON.stringify([transcript, recorderSummary]);
@@ -126,7 +126,9 @@ async function runBlindEstimate(
           entityId: claim,
           after: inputs.fictional ? { digest, synthetic: true, model: ESTIMATE_MODEL } : { digest },
         });
+        const readings = inputs.fictional && inputs.keepReadings ? [] as string[] : undefined;
         const { report } = await estimate(db, {
+          captureFictional: readings ? value => readings.push(value) : undefined,
           id: claim,
           apiKey,
           transcript,
@@ -137,6 +139,10 @@ async function runBlindEstimate(
           excludeQuoteId: null,
           blind: true,
         });
+        // Never attach a subset. Rehearsal expects one reading per pass in order.
+        if (readings?.length && readings.length === report.selection?.passes && readings.length <= 3 &&
+            readings.every(r => r.length <= 90_000 && !recordReference.test(r) && !/sk-[a-z0-9_-]{10,}|bearer +[a-z0-9_-]+/i.test(r)))
+          report.fictionalReadings = readings;
         // Keep the calculated snapshot without verbatim evidence on estimate lines.
         for (const item of report.items) item.evidence = '';
         await finishEstimate(db, claim, report);
@@ -156,7 +162,7 @@ async function runBlindEstimate(
 registerTool({
   name: 'proposals_blind_result', module: 'proposals', access: 'read', strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Admin with proposals management access. Read a blind estimator report by the digest returned for the transcript and optional original recorder summary, including report.selection for model pass counts (local matches excluded from v42), first-pass requirements, catalog decisions and corrections with numbered source references from v44, v45 confirmed order totals, withdrawals and custom pricing holds, selection.sources for final items and pendingProducts, v48 checks for short product names, equipment ratings and retained devices, v47 checks for recorder labor separately from bundled drives, delivery-only instructions, shared packs and exact models, v46 checks for selling units, missed shopping lists, separate racks and deferred purchases, designReview capacity findings and credits, selected design standards, scope blockers and provisional wiring. Never starts a paid run. For v49, check shared wiring, retained systems and new equipment separately. For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours. Anonymous speaker changes are context only. For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names. For v52, check approved offers against the cited reply, named ceiling speakers and complete packs by room. Keep later additions separate from current orders.',
+  description: 'Admin with proposals management access. Read a blind estimator report by the digest returned for the transcript and optional original recorder summary, including report.selection for model pass counts (local matches excluded from v42), first-pass requirements, catalog decisions and corrections with numbered source references from v44, v45 confirmed order totals, withdrawals and custom pricing holds, selection.sources for final items and pendingProducts, v48 checks for short product names, equipment ratings and retained devices, v47 checks for recorder labor separately from bundled drives, delivery-only instructions, shared packs and exact models, v46 checks for selling units, missed shopping lists, separate racks and deferred purchases, designReview capacity findings and credits, selected design standards, scope blockers and provisional wiring. Never starts a paid run. For v49, check shared wiring, retained systems and new equipment separately. For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours. Anonymous speaker changes are context only. For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names. For v53, verify a room and quantity against the specific order. Check later decisions on replacements, switches and confirmed wiring.',
   input: { digest: fingerprint },
   handler: async ({ digest }, { db, principal }) => {
     if (!principal.isAdmin || !hasScope(principal,'proposals','manage')) throw forbidden('Calibration requires an administrator.');
@@ -210,15 +216,16 @@ registerTool({
   access: 'write',
   strictInput: true,
   permitted: p => p.via !== 'device' && calibrationAdmin(p),
-  description: 'Admin with Proposals manage. Fictional transcript and optional recorder summary only, never real client details. Default checks Sales OpenAI readiness only. With express paid approval for this test and confirmPaid:true, run the same OpenAI estimator in isolation. Reuse requestId on retries. A new UUID starts a separately billed test. Poll proposals_sandbox_result with sandboxId. No CRM matching, history, product research, catalog edits, sales drafts or sends. Use proposals_rehearse_estimate for free local checks.',
+  description: 'Admin with Proposals manage. Fictional transcript and optional recorder summary only, never real client details. Default checks Sales OpenAI readiness only. With express paid approval for this test and confirmPaid:true, run the same OpenAI estimator in isolation. Reuse requestId on retries. A new UUID starts a separately billed test. Poll proposals_sandbox_result with sandboxId. No CRM matching, history, product research, catalog edits, sales drafts or sends. Opt in with keepReadings:true to save only the validated fictional answers with this test for free replay using proposals_rehearse_estimate. Never supply real data.',
   input: {
     synthetic: z.literal(true).describe('I am submitting a fictional walkthrough without client, contact or site identifiers.'),
     requestId: z.string().uuid().describe('One new UUID per authorized test. Retry with identical text and ID.'),
     transcript: z.string().max(150_000).trim().min(30),
     recorderSummary: z.string().max(60_000).trim().min(1).optional(),
+    keepReadings: z.literal(true).optional().describe('Fictional tests only. Save this set of model answers for free replay. Off by default.'),
     confirmPaid: z.literal(true).optional().describe('Only after explicit approval of paid OpenAI usage. Omit for free readiness.'),
   },
-  async handler({ requestId, transcript, recorderSummary = null, confirmPaid }, { db, req, principal }) {
+  async handler({ requestId, transcript, recorderSummary = null, confirmPaid, keepReadings }, { db, req, principal }) {
     if (recordReference.test(transcript) || (recorderSummary && recordReference.test(recorderSummary)))
       throw badRequest('Remove links, identifiers and contact details from this fictional test.');
     if (!cleanTranscript(transcript).length) throw badRequest('Provide usable fictional dialogue.');
@@ -233,7 +240,7 @@ registerTool({
     if (reason) return { ...info, status: 'withdrawn', reason };
     if (!confirmPaid) return { ...info, status: (await salesKey(db)) ? 'ready' : 'provider_disabled' };
     const result = await runBlindEstimate(db, req, {
-      transcript, recorderSummary, requestId: id, sandboxId, fictional: true,
+      transcript, recorderSummary, requestId: id, sandboxId, fictional: true, keepReadings,
     });
     return { ...info, status: result.run?.status ?? null, paidRunStarted: 'paidRunStarted' in result && result.paidRunStarted === true };
   },
@@ -245,7 +252,7 @@ registerTool({
   access: 'read',
   strictInput: true,
   permitted: calibrationAdmin,
-  description: 'Use report.designReview for final checks, unresolved findings, potential security option overlap and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. For v42 and later, passes counts model reads only. Exact local matches are free. See pendingProducts for missing prices or unresolved candidates. From v44, report.selection includes cited sentence numbers for private checks. Check selection.sources for final items and pendingProducts. From v48, compare short product names, equipment ratings and retained devices against the final purchases and work. From v47, check recorder labor separately from bundled drives, delivery-only instructions, shared packs and exact models in pendingProducts. From v46, verify selling units, recovered purchases and any extra model pass. Check each rack switch and its local load separately. Distinguish deferred equipment and background discussion from confirmed orders. From v45, check the confirmed total for shared locations and pendingProducts for made-to-order pricing. Rehearsal reviewRanges point to possible recaps and never authorize items. Use report.selection to distinguish optional language in speech from model suggestions. Check report.technicalReview for grouped radio locations, rack fit and local power. Read model, requirement counts, lookup counts and specialty verification outcomes. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft. For v49, check shared wiring, retained systems and new equipment separately. For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours. Anonymous speaker changes are context only. For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names. For v52, check approved offers against the cited reply, named ceiling speakers and complete packs by room. Keep later additions separate from current orders.',
+  description: 'Use report.designReview for final checks, unresolved findings, potential security option overlap and included-part credits. Read completeness.wiring for remaining unresolved or provisional routes. Check laborMinutes and per-item programmingMinutes including hubMinutes. For v42 and later, passes counts model reads only. Exact local matches are free. See pendingProducts for missing prices or unresolved candidates. From v44, report.selection includes cited sentence numbers for private checks. Check selection.sources for final items and pendingProducts. From v48, compare short product names, equipment ratings and retained devices against the final purchases and work. From v47, check recorder labor separately from bundled drives, delivery-only instructions, shared packs and exact models in pendingProducts. From v46, verify selling units, recovered purchases and any extra model pass. Check each rack switch and its local load separately. Distinguish deferred equipment and background discussion from confirmed orders. From v45, check the confirmed total for shared locations and pendingProducts for made-to-order pricing. Rehearsal reviewRanges point to possible recaps and never authorize items. Use report.selection to distinguish optional language in speech from model suggestions. Check report.technicalReview for grouped radio locations, rack fit and local power. Read model, requirement counts, lookup counts and specialty verification outcomes. Only an opted-in fictional test may include report.fictionalReadings for free rehearsal with identical inputs. Read one isolated estimator test report, item selection, labor and total from proposals_sandbox_estimate or proposals_sandbox_fictional. Admin and Proposals manage required. Never spends credits or publishes a sales draft. For v49, check shared wiring, retained systems and new equipment separately. For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours. Anonymous speaker changes are context only. For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names. For v53, verify a room and quantity against the specific order. Check later decisions on replacements, switches and confirmed wiring.',
   input: { sandboxId: fingerprint },
   handler: async ({ sandboxId }, { db }) => ({
     run: await latestEstimate(db, 'studio', 'blind:sandbox:' + sandboxId, true),
