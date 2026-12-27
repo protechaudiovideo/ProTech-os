@@ -85,6 +85,7 @@ export const inboxAnswerInput = z.object({
 
 /** What the API and the pages see. */
 export interface InboxItemView {
+  ownerFollowUp?: ('register' | 'project' | 'linear' | 'board')[];
   id: string;
   type: InboxType;
   typeLabel: string;

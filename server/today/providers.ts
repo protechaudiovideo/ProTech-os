@@ -2,6 +2,7 @@
 // reports and invoices add their own cards with registerTodayProvider when they land.
 import { INBOX_TYPE_LABELS, isApprovalType, type InboxType } from '@shared/inbox';
 import type { TodayCardItem } from '@shared/today';
+import { ownerSession } from '../inbox/owner-questions';
 import { listInbox } from '../inbox/store';
 import { registerTodayProvider } from './registry';
 import { status as inquiryStatus } from '../crm/inquiries/feeds';
@@ -62,8 +63,8 @@ registerTodayProvider({
   module: 'missioncontrol',
   level: 'view',
   order: 10,
-  async load({ db }) {
-    const { items, open } = await listInbox(db, { status: 'open', limit: 200 });
+  async load({ db, principal }) {
+    const { items, open } = await listInbox(db, { includeOwner: await ownerSession(db, principal), status: 'open', limit: 200 });
     const byType = new Map<string, number>();
     for (const it of items) byType.set(it.type, (byType.get(it.type) ?? 0) + 1);
     const approvals = items.filter((i) => isApprovalType(i.type)).length;

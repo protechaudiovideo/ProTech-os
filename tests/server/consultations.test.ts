@@ -324,7 +324,7 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     await checkSalesKey(db, async () => ({ passed: false }));
     expect(await salesKey(db)).toBeNull();
     const record = (id: string, title: string) => request(app).post('/api/webhooks/plaud/' + secret)
-      .send({ id, title, transcript: 'Install two speakers in the den. The television is client owned.' });
+      .send({ id, title, transcript: 'Install two speakers in the den. The television is client owned.', summary:'Den speakers and an existing television.' });
     await record('old', '[Sales] Before').expect(201);
     await checkSalesKey(db, async () => ({ passed: true }));
     expect(await salesKey(db)).toBe(key);
@@ -353,19 +353,20 @@ describe('CNS-001..006, 010..014 webhook (secret made in the app, switch, dedupe
     expect(await resolveKey(db, 'openai')).toBeNull();
   });
 
-  it('routes new client visits once the transcript arrives and preserves notes-only recordings', async () => {
+  it('routes new client visits once both sources arrive and preserves notes-only recordings', async () => {
     const a = await admin();
     await a.put('/api/admin/integrations/plaud/keys/openai').send({ key: 'sk-fake-local-only-123456' }).expect(200);
     await checkSalesKey(db, async () => ({ passed: true }));
     const title = '12-23 Residential AV Consultation: TVs, Outdoor Audio and Security';
     const transcript = 'Please quote the TV and outdoor speakers we discussed today.';
     const file = (payload: object) => fileRecording(db, normalizePlaudPayload(payload), 'zapier');
-    const first = await file({ id: 'visit', title });
+    const summary = 'The homeowner wants a TV indoors and outdoor audio.';
+    const first = await file({ id: 'visit', title, summary });
     expect(first.consultation.statusReason).toBe(NOTES_ONLY);
     const completed = await file({ id: 'visit', transcript });
     expect(completed.consultation).toMatchObject({ id: first.consultation.id, title: '[Sales] ' + title, status: 'received' });
     expect((await file({ id: 'visit', title, transcript })).updated).toBe(false);
-    expect((await file({ id: 'site', title: 'Site visit: New build', transcript })).consultation.status).toBe('received');
+    expect((await file({ id: 'site', title: 'Site visit: New build', transcript, summary })).consultation.status).toBe('received');
     for (const [i, notesTitle] of ['[Client] Site visit', 'Service Visit: AV troubleshooting', 'Personal consultation', 'Voice memo'].entries()) {
       expect((await file({ id: 'notes-' + i, title: notesTitle, transcript })).consultation.statusReason).toBe(NOTES_ONLY);
     }
@@ -454,7 +455,7 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     const calls: DrafterParams[] = [];
     setConsultationDeps({ claude: () => scriptedClaude(calls), fetch: noNetwork });
     const a = await admin();
-    await db.insert(consultations).values({ source: 'zapier', title: 'Smith consultation', recordedAt: new Date('2026-12-10T15:00:00Z'), transcript: TRANSCRIPT, segments: segmentsFromText(TRANSCRIPT) });
+    await db.insert(consultations).values({ source: 'zapier', title: 'Smith consultation', recordedAt: new Date('2026-12-10T15:00:00Z'), summary:'Living room audio and upstairs wireless coverage.', transcript: TRANSCRIPT, segments: segmentsFromText(TRANSCRIPT) });
     const [filed] = await db.select().from(consultations);
 
     const run = await runConsultationWorker(db, 60_000);

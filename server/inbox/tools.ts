@@ -2,6 +2,7 @@
 // repeats (same dedupe key → the existing item, whatever its status). Under the Mission Control permission and token
 // scopes (missioncontrol:read / missioncontrol:write). A bot can answer a plain decision or action item (e.g. Ben
 // answered in the Grok chat) but never an approval.
+import './owner-tools';
 import { z } from 'zod';
 import { inboxAnswerInput, inboxPostInput, INBOX_STATUSES } from '@shared/inbox';
 import { hasScope } from '../access/middleware';
@@ -18,7 +19,7 @@ registerTool({
   prefix: 'inbox',
   access: 'write',
   description:
-    'Post a decision, approval or action item to Ben\'s ProTech OS inbox. Write the title and body in plain language with no internal codes. ' +
+    'Shared displays can show ordinary decisions. Use inbox_owner_question for private Open Questions. Post a decision, approval or action item to Ben\'s ProTech OS inbox. Write the title and body in plain language with no internal codes. ' +
     'dedupeKey must be stable for the same question (e.g. "grok:smith-theater:install-date"): posting the same key again returns the existing item ' +
     '(created=false) and never asks twice, even after it was answered. Types: decision, purchase_approval, change_order_send, client_message_send, payment_run, action_item.',
   input: inboxPostInput.shape,

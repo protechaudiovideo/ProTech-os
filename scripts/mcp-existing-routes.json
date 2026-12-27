@@ -25,7 +25,6 @@
   "server/engineering/field.ts": ["r GET /:jobId","r GET /:jobId/notes","r POST /:jobId","r POST /:jobId/:id/outcome","r POST /:jobId/uploads"],
   "server/engineering/inquiries.ts": ["r GET /","r POST /action","r POST /draft"],
   "server/engineering/routes.ts": ["r GET /products/:id","r GET /reviews","r POST /allowance/:id","r POST /connections/check","r POST /connections/sample","r PUT /settings"],
-  "server/inbox/routes.ts": ["r GET /count","r POST /"],
   "server/intake/routes.ts": ["r DELETE /intakes/:id","r DELETE /intakes/:id/link","r GET /intake/:token","r GET /intakes/:id/link","r PATCH /intake/:token","r POST /intakes/:id/link"],
   "server/integrations/calendar/routes.ts": ["r DELETE /connection","r GET /connect","r GET /connection","r POST /calendars/refresh","r POST /check","r PUT /calendars"],
   "server/integrations/routes.ts": ["r GET /","r GET /:key/events","r PATCH /:key","r PATCH /bookings/:id","r POST /bookings","r POST /fireflies","r POST /fireflies/:secret","r POST /justcall/secret","r POST /slack/test","r PUT /fireflies/keys/:which"],

@@ -90,6 +90,7 @@ it('preserves an explicit notes-only visit without spending, creating a client o
   const data = normalizePlaudPayload({
     id: 'notes',
     title: '[Sales] Visit',
+    summary: 'The owner requested notes only for this visit.',
     transcript: transcript + ' Notes only. No proposal.',
   });
   data.recordedAt = at;
@@ -105,7 +106,7 @@ it('preserves an explicit notes-only visit without spending, creating a client o
 it('matches a new untagged sales visit, files one priced internal proposal and reuses the client', async () => {
   const fetch = fake();
   vi.stubGlobal('fetch', fetch);
-  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript });
+  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript, summary:'The visit covered Den speakers.' });
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
   expect(consultation.status).toBe('received');
@@ -223,7 +224,7 @@ it('searches beyond the shortlist and credits item labor on a corrected native d
     return Response.json(raw);
   });
   vi.stubGlobal('fetch', fetch);
-  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript: transcript + ' ' + citation });
+  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', summary:'Speaker and controller discussion.', transcript: transcript + ' ' + citation });
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
   expect((await processConsultation(db, consultation.id))?.status).toBe('draft_ready');
@@ -270,7 +271,7 @@ it('keeps the original equipment, prices provisional pulls and reports incomplet
       return Response.json(raw);
     }),
   );
-  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', transcript: 'Hello Taylor. ' + rec });
+  const data = normalizePlaudPayload({ id: 'recording', title: 'Afternoon', summary:'The consultation covered networking in the Loft.', transcript: 'Hello Taylor. ' + rec });
   data.recordedAt = at;
   const { consultation } = await fileRecording(db, data, 'plaud');
   const r = await processConsultation(db, consultation.id);
@@ -488,7 +489,7 @@ it.each([true, false])(
     const fetch = fake();
     vi.stubGlobal('fetch', fetch);
     const time = { recordedAt: at.toISOString() };
-    const speech = { transcript };
+    const speech = { transcript, summary:'The owner asked about two speakers in the Den.' };
     for (const [id, title] of [
       ['work', 'New recording'],
       ['personal', '[Client] Aftercare'],
@@ -523,7 +524,7 @@ it('delivers a signed sales consultation into the worker, reuses the contact, an
   await setIntegrationSetting(db, 'plaud', { enabled: true }, null);
   const fetch = fake();
   vi.stubGlobal('fetch', fetch);
-  const payload = JSON.stringify({ id: 'fresh', title: 'Home visit', recordedAt: at.toISOString(), transcript });
+  const payload = JSON.stringify({ id: 'fresh', title: 'Home visit', recordedAt: at.toISOString(), transcript, summary:'Client requested two Den speakers.' });
   const signature = createHmac('sha256', key).update(payload).digest('hex');
   const submit = () =>
     request(app).post('/api/webhooks/plaud').type('json').set('X-Signature', signature).send(payload);

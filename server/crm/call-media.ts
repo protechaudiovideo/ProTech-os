@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises';
 import { customers, integrationEvents as claims, integrationSettings, timelineEvents as events } from '@shared/schema';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
-import { callTranscript, formatPhoneNumber } from '../integrations/justcall';
+import { callTranscript, hasCallNumber } from '../integrations/justcall';
 import { HttpError, notFound } from '../lib/http';
 import { timelineVisibility } from './timeline';
 import { visibleCustomer } from './visible';
@@ -63,6 +63,17 @@ async function provider(path: string, auth: string) {
   return json.data ?? json;
 }
 
+// Match at least one identifier already known for this claim. Reject any
+// conflicting evidence, including a different number in a partial response.
+function matchesCall(info: { id?: unknown; call_sid?: unknown; contact_number?: unknown },
+    sid: string | null, numeric: string | null, title: string) {
+  const sameSid = !!sid && info.call_sid === sid;
+  const sameId = !!numeric && (typeof info.id === 'string' || Number.isSafeInteger(info.id)) && String(info.id) === numeric;
+  if (sid && info.call_sid != null && !sameSid) return false;
+  if (numeric && info.id != null && !sameId) return false;
+  return (sameSid || sameId) && (info.contact_number == null || hasCallNumber(title, info.contact_number));
+}
+
 const unavailable = () => new HttpError(502, 'JustCall is unavailable. Try again later.');
 async function load(db: Db, p: Principal | null, customerId: string, eventId: string, audio: boolean) {
   const [row] = await db.select({ ...mediaFields, id: events.id, kind: events.kind, module: events.module,
@@ -79,20 +90,22 @@ async function load(db: Db, p: Principal | null, customerId: string, eventId: st
   let download: string | null = null;
   if (auth && (!url || (!audio && !transcript)) && row.connected) {
     try {
-      let numeric = row.numericId;
+      let numeric = row.numericId ?? (/^\d{1,20}$/.test(id) ? id : null);
+      let sid = id === numeric ? null : id;
       if (!numeric || !url) {
         const info = await provider('calls/' + id, auth);
-        if (info && (info.call_sid === id || String(info.id) === id) && info.contact_number &&
-            row.title.includes(formatPhoneNumber(String(info.contact_number)))) {
-          numeric = String(info.id);
+        if (info) {
+          if (!info.contact_number || !matchesCall(info, sid, numeric, row.title)) return { transcript, url, download, auth };
+          if (typeof info.id === 'string' || Number.isSafeInteger(info.id)) numeric ??= String(info.id);
+          if (typeof info.call_sid === 'string') sid ??= info.call_sid;
           url = allowed(info.call_info?.recording) ?? url;
           transcript ||= callTranscript(info.call_info?.voicemail_transcription);
-          if (!url && info.call_info?.recording && /^\d+$/.test(numeric)) download = api + 'calls/' + numeric + '/recording/download';
+          if (!url && info.call_info?.recording && numeric && /^\d{1,20}$/.test(numeric)) download = api + 'calls/' + numeric + '/recording/download';
         }
       }
-      if (!audio && !transcript && numeric && /^\d+$/.test(numeric)) {
+      if (!audio && !transcript && numeric && /^\d{1,20}$/.test(numeric)) {
         const ai = await provider('calls_ai/' + numeric + '?fetch_transcription=true&fetch_summary=false&fetch_ai_insights=false', auth);
-        if (ai && (!ai.id || String(ai.id) === numeric) && (!ai.call_sid || id === numeric || ai.call_sid === id))
+        if (ai && matchesCall(ai, sid, numeric, row.title))
           transcript = callTranscript(ai.call_transcription);
       }
     } catch {
