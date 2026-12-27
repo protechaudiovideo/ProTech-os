@@ -124,6 +124,12 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       expect(Math.abs(pill.x - row.x)).toBeLessThanOrEqual(1);
       expect(await total.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     }
+    if (!enlarged) {
+      const track = (await view.boundingBox())!;
+      const tools = (await icons.boundingBox())!;
+      expect(Math.abs(track.y + track.height / 2 - tools.y - tools.height / 2)).toBeLessThanOrEqual(1);
+      expect(track.x + track.width).toBeLessThan(tools.x);
+    }
     const checkLabels = !enlarged && [320, 393, 1440].includes(width);
     if (checkLabels) {
       const delivery = counts.getByRole('button', { name: 'Out for delivery 0' });
@@ -151,7 +157,10 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       if (group === view) expect(boxes[1].width).toBeGreaterThan(boxes[0].width + 1);
       for (const box of boxes) {
         if (group === view) {
-          expect(box.left).toBeGreaterThan(0);
+          if (!enlarged) {
+            expect(box.left).toBeCloseTo(width === 320 ? 12 : 16, 0);
+            expect(box.height).toBe(32);
+          }
           expect(Math.abs(box.left - boxes[0].left)).toBeLessThanOrEqual(1);
           expect(Math.abs(box.right - boxes[0].left)).toBeLessThanOrEqual(1);
         } else {

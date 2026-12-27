@@ -26,6 +26,8 @@ export interface SegmentedProps<T extends string = string> {
   mobileSummary?: ReactNode;
   /** Fill available space for separate phone filters. Joined text choices fit their labels. */
   fill?: boolean;
+  /** Extra horizontal room for short, joined text switches in a toolbar. */
+  inset?: 'standard' | 'roomy';
   /** Let long directories flow into aligned rows. */
   wrap?: boolean;
   /** Counted filters stack totals under their labels on phones. Icon sizes for view switches, including dense folder toolbars. */
@@ -40,7 +42,7 @@ export interface SegmentedProps<T extends string = string> {
  * panels use Tabs, which shares the same responsive choice row.
  */
 export function Segmented<T extends string = string>({
-  options, value, onChange, fill = true, wrap = false, size = 'default', className, testId, mobileSummary, ...rest
+  options, value, onChange, fill = true, inset, wrap = false, size = 'default', className, testId, mobileSummary, ...rest
 }: SegmentedProps<T>) {
   const [node, root] = useState<HTMLDivElement | null>(null);
   useSelectionTravel(node, value);
@@ -61,6 +63,7 @@ export function Segmented<T extends string = string>({
       )}
       data-testid={testId}
       data-slot="segmented"
+      data-segment-inset={inset}
     >
       <ChoiceItems allIndex={allIndex} value={value} detail={mobileSummary}>
         {options.map((o) => {
