@@ -4,12 +4,13 @@
 @utility joined-segments {
   @apply w-max min-w-0 grow-0 grid-flow-col grid-cols-none auto-cols-auto justify-start;
   & > :is(button, a, label) {
-    @apply px-2.5;
-    @variant max-sm { @apply px-2; }
-  }
-  &[data-segment-inset="roomy"] > button {
     @apply px-4;
+    /* A portal can be narrow even without a query container. */
     @variant @max-xs { @apply px-3; }
+    @variant max-[350px] { @apply px-3; }
+    /* Leave room for counts when larger text reduces a drawer's usable width. */
+    @variant @max-[17rem] { @apply px-2; }
+    @variant @max-[16rem] { @apply px-1; }
   }
 }
 

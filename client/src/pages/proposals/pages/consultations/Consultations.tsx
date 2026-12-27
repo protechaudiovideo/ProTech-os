@@ -155,7 +155,7 @@ function AddConsultationDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="stack">
         {!!error && <Banner kind="danger">{errorMessage(error)}</Banner>}
-        <Segmented<Mode> className="consultation-mode"
+        <Segmented<Mode>
           label="How to add it"
           value={mode}
           onChange={setMode}

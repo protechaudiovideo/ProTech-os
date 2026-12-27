@@ -164,8 +164,10 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
   // cannot stretch the trigger or the other labels. The nav owns scrolling.
   return (
     <Collapsible open={expanded && !!rest.length} onOpenChange={setExpanded} className={phone ? 'mb-3' : 'mb-5'}>
-      <TabStripNav activeKey={current} aria-label={label} className="overflow-x-auto">
-        <div ref={setTrack} className={cn('relative isolate grid grid-flow-col max-md:max-w-full', choiceTrack)}>
+      {/* Let both gutters yield before squeezing a selected long label. */}
+      <TabStripNav activeKey={current} aria-label={label}
+        className="overflow-x-auto max-md:-mx-2 max-md:flex max-md:before:w-2 max-md:after:w-2">
+        <div ref={setTrack} className={cn('relative isolate grid grid-flow-col max-md:shrink-0', choiceTrack)}>
           {(phone ? visible.slice(0, 2) : visible).map(t => (
             <Button surface="section-tab" key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
               className={layout} data-testid={prefix + t.key} onClick={() => { setExpanded(false); choose(t.key); }}>
