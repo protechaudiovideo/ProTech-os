@@ -1,7 +1,7 @@
 // Reserve catalog space for the application, including spoken numbers and
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
-import { spokenMeasures } from './installation-ownership';
+import { spokenMeasures, displayTierComment } from './installation-ownership';
 
 const applications: [RegExp, RegExp][] = [
   [/\b(?:column (?:line array|speaker)|line[ -]?array)s?\b/, /\b(?:column (?:array |line array )?(?:loud)?speaker|line[ -]?array|cbt 70)s?\b/],
@@ -68,6 +68,16 @@ export function decidedSources(
   const match = projector ? (mount ? /\bprojector (?:ceiling )?mount\b/ : /\bprojector\b(?! mount)/) :
     size ? new RegExp('\\b' + size + '(?:[ -]?inch(?:es)?|") (?:[a-z0-9]+ ){0,4}(?:tv|television)\\b') : null;
   if (!match || !sources.some(s => optional.test(s))) return sources;
+  // A tentative tier is distinct from a tentative purchase. Ignore only
+  // standalone grade comments alongside a firm, size-matched display order.
+  // Keep every device, ownership, alternative and withdrawal sentence.
+  if (display && sources.some(s => {
+    const words = spokenMeasures(s);
+    return match.test(words) && /^(?:we(?:'re| are) looking at a new|please (?:include|order|supply)|we (?:need|will buy)) /.test(words) &&
+      !optional.test(words) && !/\?|\b(?:if|unless|or|instead|might|not|existing|already|later|example|except|without)\b/.test(words);
+  })) {
+    sources = sources.filter(s => !displayTierComment(s));
+  }
   const decision = sources.find(s => {
     const words = spokenMeasures(s);
     return match.test(words) && /\b(?:we need|we will (?:do|add|buy|supply)|please (?:order|add|include)|let's (?:order|add|do))\b/.test(words) &&
