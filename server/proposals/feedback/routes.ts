@@ -23,6 +23,7 @@ const count = z.number().int().nonnegative();
 const reviews = z.object({ reviewed: count, unchanged: count, material: count });
 const performanceCounts = reviews.extend({
   tracked: count, pending: count, sent: count, accepted: count, weekly: reviews,
+  first20Presentations: reviews.extend({ remaining: count }),
 });
 async function summary<T>(db: Db, readCounts: (tx: Pick<Db, 'execute'>) => Promise<T>) {
   try {
@@ -62,7 +63,7 @@ registerTool({
   tokenOnly: true,
   permitted: (p) => p.isAdmin && p.access.proposals === 'manage',
   description:
-    'Dedicated estimating:read only, admin with Proposals manage required. Counts by opportunity for native consultation drafts, including review counts for the last seven Eastern dates. Material means a net edit, not necessarily an error. No arguments, client or price details.',
+    'Dedicated estimating:read only, admin with Proposals manage required. Counts by opportunity for native consultation drafts, including the last seven Eastern dates. first20Presentations counts the earliest owner presentations for retained opportunities and how many remain to reach 20. Material means a net edit, which can include a change in scope. No arguments, client or price details.',
   input: {},
   handler: (_, { db }) => summary(db, async (tx) => performanceCounts.parse(await proposalPerformance(tx))),
 });
@@ -88,7 +89,7 @@ registerTool({
   strictInput: true,
   permitted: (p) => p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
   description:
-    'Admin with Proposals manage and proposals:write. Compare new native consultation drafts after pricing with the first owner presentation per opportunity. Includes 7 Eastern days, overlapping system groups, sent and accepted counts and 20 recent outcomes. Changes reflect all net edits, not necessarily errors. Pass quoteId to see up to 50 signed-in edits by category, total change in cents and changed scope paragraph numbers (1-based). No historical backfill, transcript or cost data.',
+    'Admin with Proposals manage and proposals:write. Compare new native consultation drafts after pricing with the first owner presentation per opportunity. first20Presentations counts the earliest owner presentations for retained opportunities and how many remain to reach 20. The 20 recent outcomes can include pending drafts. Includes 7 Eastern days, overlapping system groups, sent and accepted counts. Net edits can include customer changes. Pass quoteId to see up to 50 signed-in edits by category, total change in cents and changed scope paragraph numbers (1-based). No historical backfill, transcript or cost data.',
   input,
   handler: ({ quoteId }, { db }) => performance(db, quoteId),
 });

@@ -203,6 +203,7 @@ it('measures the fully priced result, excludes presentation edits and undos, fre
     sent: 0,
     accepted: 0,
     weekly: { reviewed: 1, unchanged: 1, material: 0 },
+    first20Presentations: { reviewed: 1, unchanged: 1, material: 0, remaining: 19 },
     recent: [{ quoteId, displayName: 'Test client', changes: [], deltaCents: 0 }],
   });
   expect((await performanceHistory(db, quoteId)).edits).toMatchObject([
@@ -225,6 +226,7 @@ it('measures the fully priced result, excludes presentation edits and undos, fre
     unchanged: 1,
     sent: 0,
     accepted: 1,
+    first20Presentations: { reviewed: 1, unchanged: 1, material: 0, remaining: 19 },
     recent: [{ reviewedAt: first.recent[0]!.reviewedAt, changes: [], accepted: true }],
   });
 });
@@ -305,8 +307,10 @@ it('rejects non-admin and read-only callers, excludes deleted jobs and never exp
   );
   await command({ type: 'quote.save', quoteId, patch: { summary: 'Owner adjustment' } });
   const result = (await call(write).expect(200)).body.result;
+  expect(result.first20Presentations).toEqual({ reviewed: 0, unchanged: 0, material: 0, remaining: 20 });
   expect((await session.get(path).expect(200)).body).toEqual(result);
   const history = (await call(write, { quoteId }).expect(200)).body.result;
+  expect(history).not.toHaveProperty('first20Presentations');
   expect(history.edits).toHaveLength(1);
   expect(JSON.stringify([result, history])).not.toMatch(
     /Owner adjustment|Never print|laborRateCents|basis|totalCents/i,

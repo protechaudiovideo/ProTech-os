@@ -65,6 +65,7 @@ it('returns strictly numeric totals from the report cohorts and rejects quote-le
   expect(await read(performance)).toEqual({
     tracked: 2, pending: 1, reviewed: 1, unchanged: 0, material: 1, sent: 0, accepted: 0,
     weekly: { reviewed: 1, unchanged: 0, material: 1 },
+    first20Presentations: { reviewed: 1, unchanged: 0, material: 1, remaining: 19 },
   });
   for (const name of ['core_whoami', 'proposals_feedback', 'proposals_estimate_performance', 'proposals_snapshot',
     'consultations_draft', 'proposals_sandbox_estimate', 'proposals_catalog_library_add', 'proposals_rehearse_estimate',
@@ -83,6 +84,45 @@ it('returns strictly numeric totals from the report cohorts and rejects quote-le
   const error = (await call(token, performance)).body.result;
   expect(error.isError).toBe(true);
   expect(error.content[0].text).toBe('Estimating summary unavailable.');
+});
+
+it('counts the first 20 retained presentations once per opportunity, independently of the latest drafts', async () => {
+  const { admin, issue } = await fixture();
+  const { token } = (await issue([scope]).expect(201)).body;
+  const readCounts = async () => {
+    const { body } = await call(token, performance).expect(200);
+    expect(JSON.stringify(body)).not.toMatch(/PRIVATE|Scope|q-repeat/);
+    return JSON.parse(body.result.content[0].text).first20Presentations;
+  };
+  expect(await readCounts()).toEqual({ reviewed: 0, unchanged: 0, material: 0, remaining: 20 });
+  await db.execute(sql`
+    insert into proposals.tenants(id,name,company,created_at,updated_at) values ('protech','PRIVATE','{}','today','today');
+    insert into proposals.clients(id,tenant_id,name,rev,created_at,updated_at)
+      values ('c1','protech','PRIVATE',1,'today','today');
+    insert into proposals.opportunities(id,tenant_id,client_id,name,stage,rev,created_at,updated_at,deleted_at)
+      select 'o'||i,'protech','c1','PRIVATE','proposal',1,'today','today',case when i=0 then now() end
+      from generate_series(0,22) i;
+    insert into proposals.quotes(id,tenant_id,opportunity_id,number,version,status,expires_on,content,rev,created_at,updated_at)
+      select 'q'||i,'protech','o'||i,'PRIVATE-'||i,1,'open','','{}',1,'today','2027-02-01T12:00Z'
+      from generate_series(0,22) i;
+    insert into proposals.estimating_performance(quote_id,basis,outcome,reviewed_at)
+      select 'q'||i,'{"systems":["PRIVATE"]}',
+        jsonb_build_object('changes',case when i in (1,20,22) then '["Scope"]'::jsonb else '[]'::jsonb end,'deltaCents',0),
+        case when i<22 then timestamptz '2027-01-01 12:00Z' + i * interval '1 day' end
+      from generate_series(0,22) i;
+    insert into proposals.quotes(id,tenant_id,opportunity_id,number,version,status,expires_on,content,rev,created_at,updated_at)
+      values ('q-repeat','protech','o1','PRIVATE-repeat',2,'open','','{}',1,'today','2027-02-02T12:00Z');
+    insert into proposals.estimating_performance(quote_id,basis,outcome,reviewed_at)
+      values ('q-repeat','{"systems":[]}','{"changes":[],"deltaCents":0}','2027-02-02T12:00Z');
+  `);
+  const expected = { reviewed: 20, unchanged: 18, material: 2, remaining: 0 };
+  expect(await readCounts()).toEqual(expected);
+  const { body } = await admin.get('/api/proposals/os/feedback/performance').expect(200);
+  expect(body).toMatchObject({ tracked: 22, reviewed: 21, pending: 1, first20Presentations: expected });
+  expect(body.recent).toHaveLength(20);
+  expect(body.recent.slice(0, 2)).toMatchObject([{ quoteId: 'q22', reviewedAt: null }, { quoteId: 'q21' }]);
+  await db.execute(sql`update proposals.opportunities set deleted_at=null where id='o0'`);
+  expect(await readCounts()).toEqual({ reviewed: 20, unchanged: 19, material: 1, remaining: 0 });
 });
 
 it('keeps reports separate from every other scope including existing and malformed wildcard credentials', async () => {

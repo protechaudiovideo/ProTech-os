@@ -207,8 +207,12 @@ type Row = Outcome & {
   accepted: boolean;
 };
 
-function totals(reviews: Row[]) {
+function reviewCounts(reviews: Row[]) {
   const unchanged = reviews.filter((r) => !r.changes.length).length;
+  return { reviewed: reviews.length, unchanged, material: reviews.length - unchanged };
+}
+
+function totals(reviews: Row[]) {
   const byCategory: Record<string, number> = {};
   for (const r of reviews) for (const k of r.changes) byCategory[k] = (byCategory[k] ?? 0) + 1;
   const bySystem: Record<string, { reviewed: number; unchanged: number; material: number }> = {};
@@ -219,7 +223,7 @@ function totals(reviews: Row[]) {
       if (r.changes.length) score.material++;
       else score.unchanged++;
     }
-  return { reviewed: reviews.length, unchanged, material: reviews.length - unchanged, byCategory, bySystem };
+  return { ...reviewCounts(reviews), byCategory, bySystem };
 }
 export async function proposalPerformance(db: Pick<Db, 'execute'>, today = easternDate()) {
   // One vote per opportunity. Use the earliest owner decision or the latest
@@ -245,6 +249,9 @@ export async function proposalPerformance(db: Pick<Db, 'execute'>, today = easte
     select * from picked order by coalesce("reviewedAt",updated_at::timestamptz) desc, "quoteId"
   `);
   const reviewed = rows.filter((r) => r.reviewedAt);
+  // The query returns one row per retained opportunity, newest first. Filter
+  // out pending drafts before selecting the oldest presentations.
+  const first20 = reviewCounts(reviewed.slice(-20));
   const start = addDays(today, -6);
   const week = reviewed.filter((r) => {
     const day = easternDate(new Date(r.reviewedAt!));
@@ -255,6 +262,7 @@ export async function proposalPerformance(db: Pick<Db, 'execute'>, today = easte
     pending: rows.length - reviewed.length,
     ...totals(reviewed),
     weekly: totals(week),
+    first20Presentations: { ...first20, remaining: 20 - first20.reviewed },
     sent: rows.filter((r) => r.sent).length,
     accepted: rows.filter((r) => r.accepted).length,
     recent: rows
