@@ -621,6 +621,7 @@ export default function Home() {
               <Segmented<PackageStatus | "all">
                 aria-label="Package view"
                 size="compact"
+                inset="roomy"
                 fill={false}
                 className="min-w-0"
                 value={statusFilter === "processed" || statusFilter === "canceled" || statusFilter === "exception" ? statusFilter : "all"}

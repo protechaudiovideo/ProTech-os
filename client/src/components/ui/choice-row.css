@@ -7,6 +7,10 @@
     @apply px-2.5;
     @variant max-sm { @apply px-2; }
   }
+  &[data-segment-inset="roomy"] > button {
+    @apply px-4;
+    @variant @max-xs { @apply px-3; }
+  }
 }
 
 @variant md {
