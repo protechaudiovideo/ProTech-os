@@ -9,7 +9,7 @@ export const paidLunch = z.strictObject({
 }).refine(row => (row.start === null) === (row.minutes === 0));
 
 export type LunchAnswer = z.infer<typeof paidLunch>;
-export type LunchRecord = Omit<LunchAnswer, "expectedVersion"> & { workerId: string; version: number };
+export type LunchRecord = Omit<LunchAnswer, "expectedVersion"> & { workerId: string; version: number; lunchNeedsReview?: boolean };
 
 export const lunchDates = z.strictObject({ from: date, through: date }).refine(
   ({ from, through }) => from <= through && Date.parse(through) - Date.parse(from) < 31 * 86_400_000,

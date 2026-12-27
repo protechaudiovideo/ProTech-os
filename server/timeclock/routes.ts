@@ -7,6 +7,7 @@ import type { Express, Request, Response, NextFunction } from "express4";
 import type { Server } from "http";
 import { and, eq, gte, lt } from "drizzle-orm";
 import { HttpError } from "../lib/http";
+import { changeBreak, checkReportVersion, reportVersion } from "./punches";
 import { storage, SwitchTimeEntryConflictError } from "./storage";
 import { saveManualProject, DirectoryConflict, projectDirectory, reviewCsv, selectableProject, syncProjectDirectory } from "./project-directory";
 import { createDeleteProjectHandler } from "./project-deletion";
@@ -26,6 +27,7 @@ import { clockInSchema, switchTimeEntrySchema, manualEntrySchema, submitClockInR
 import { canAdjustTimes } from "@shared/timeclock/permissions";
 import {
   auditedCreateTimeEntry,
+  auditedDriveClockOut,
   auditedUpdateTimeEntry,
   auditedDeleteTimeEntry,
 } from "./time-change-audit";
@@ -51,7 +53,7 @@ import { sendSlackNotification, sendClocktrackSlackNotification } from "./notifi
 import type { Principal } from "../access/permissions";
 import { asSignedInUser, coreUserIdForWorker, ensureWorkersForProtechUsers, workerForPrincipal } from "./protech-auth";
 import { getCompanySettings, setCompanySettings } from "./company-settings";
-import { REMINDER_ACTIONS, validReminderActionToken, type ReminderAction } from "./signing";
+import { REMINDER_ACTIONS, readReminderActionToken, type ReminderAction } from "./signing";
 import { listMcpAudits } from "./admin-services";
 import { outboundEnabled } from "../env";
 
@@ -276,7 +278,8 @@ export async function registerRoutes(
     res.json(activeShift);
   });
 
-  app.post("/api/time-entries/clock-in", async (req, res) => {
+  // @mcp skip Only a signed-in worker can clock in. Admin time corrections use separate audited tools.
+  app.post("/api/time-entries/clock-in", async (req, res, next) => {
     const user = await getCurrentUser(req);
     if (!user) {
       return res.status(401).json({ message: "Not authenticated" });
@@ -287,19 +290,11 @@ export async function registerRoutes(
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
 
-      // Check if already clocked in
-      const activeShift = await storage.getActiveShiftForUser(user.id);
-      if (activeShift) {
-        return res.status(400).json({ message: "Already clocked in" });
-      }
-
       const selection = await entrySelection(data, user.role === "admin");
       if (selection.error) return res.status(400).json({ message: selection.error });
 
-      const entry = await storage.createTimeEntry({
+      const entry = await storage.startShift({
         userId: user.id,
-        clockInTime: new Date(),
-        clockOutTime: null,
         locationType: data.locationType,
         projectId: selection.project?.id ?? null,
         notes: data.notes || null,
@@ -328,6 +323,7 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
+      if (error instanceof HttpError) return next(error);
       res.status(500).json({ message: "Failed to clock in" });
     }
   });
@@ -447,65 +443,20 @@ export async function registerRoutes(
     }
   });
 
-  // Start break endpoint
-  app.post("/api/time-entries/start-break", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
+  const breakHandler = (action: "start" | "end") => async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const activeShift = await storage.getActiveShiftForUser(user.id);
-      if (!activeShift) {
-        return res.status(400).json({ message: "Not currently clocked in" });
-      }
-
-      if (activeShift.breakStartTime) {
-        return res.status(400).json({ message: "Already on break" });
-      }
-
-      const updatedEntry = await storage.updateTimeEntry(activeShift.id, {
-        breakStartTime: new Date(),
-      });
-
-      res.json(updatedEntry);
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      res.json(await changeBreak(user.id, action, req.body));
     } catch (error) {
-      res.status(500).json({ message: "Failed to start break" });
+      next(error);
     }
-  });
+  };
 
-  // End break endpoint
-  app.post("/api/time-entries/end-break", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
-    try {
-      const activeShift = await storage.getActiveShiftForUser(user.id);
-      if (!activeShift) {
-        return res.status(400).json({ message: "Not currently clocked in" });
-      }
-
-      if (!activeShift.breakStartTime) {
-        return res.status(400).json({ message: "Not currently on break" });
-      }
-
-      // Calculate break duration in minutes
-      const breakDuration = Math.floor(
-        (new Date().getTime() - new Date(activeShift.breakStartTime).getTime()) / 60000
-      );
-
-      const updatedEntry = await storage.updateTimeEntry(activeShift.id, {
-        breakStartTime: null,
-        breakMinutes: (activeShift.breakMinutes || 0) + breakDuration,
-      });
-
-      res.json(updatedEntry);
-    } catch (error) {
-      res.status(500).json({ message: "Failed to end break" });
-    }
-  });
+  // @mcp skip Unpaid break actions require the signed-in worker’s own confirmation.
+  app.post("/api/time-entries/start-break", breakHandler("start"));
+  // @mcp skip Only the worker can end an unpaid break. Admin corrections use the audited entry tool.
+  app.post("/api/time-entries/end-break", breakHandler("end"));
 
   app.post("/api/time-entries/manual", async (req, res) => {
     const user = await getCurrentUser(req);
@@ -578,9 +529,11 @@ export async function registerRoutes(
         return res.status(403).json({ message: "Not authorized to delete this entry" });
       }
 
-      await auditedDeleteTimeEntry(user, req.params.id, "user_delete");
+      checkReportVersion(entry, req.body?.reportVersion);
+      await auditedDeleteTimeEntry(user, entry, "user_delete");
       res.json({ message: "Entry deleted" });
     } catch (error) {
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       res.status(500).json({ message: "Failed to delete entry" });
     }
   });
@@ -716,7 +669,7 @@ export async function registerRoutes(
       return res.json(checks);
     }
     const entries = await storage.getAllTimeEntries(weekStart, periodDays);
-    res.json(entries);
+    res.json(entries.map(entry => ({ ...entry, reportVersion: reportVersion(entry) })));
   });
 
   // Admin: Edit a time entry (adjust clock-in/out, break, notes, address)
@@ -739,10 +692,12 @@ export async function registerRoutes(
         address: z.string().max(2000).nullable().optional(),
         locationType: z.enum(LOCATION_TYPES).optional(),
         projectId: z.string().nullable().optional(),
+        reportVersion: z.string().regex(/^[a-f0-9]{64}$/).optional(),
       }).strict();
-      const updateData = updateSchema.parse(req.body);
+      const { reportVersion: viewedVersion, ...updateData } = updateSchema.parse(req.body);
       const current = await storage.getTimeEntry(req.params.id);
       if (!current) return res.status(404).json({ message: "Time entry not found" });
+      checkReportVersion(current, viewedVersion);
       const merged = { ...current, ...updateData };
       const start = new Date(merged.clockInTime);
       const end = merged.clockOutTime ? new Date(merged.clockOutTime) : null;
@@ -758,7 +713,7 @@ export async function registerRoutes(
         if (selection.error) return res.status(400).json({ message: selection.error });
       }
 
-      const entry = await auditedUpdateTimeEntry(user, req.params.id, updateData, "admin_time_entry_edit");
+      const entry = await auditedUpdateTimeEntry(user, current, updateData, "admin_time_entry_edit");
       if (!entry) {
         return res.status(404).json({ message: "Time entry not found" });
       }
@@ -767,6 +722,7 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       res.status(400).json({ message: error.message || "Failed to update time entry" });
     }
   });
@@ -797,8 +753,8 @@ export async function registerRoutes(
       if (managerError) return res.status(403).json({ message: managerError });
 
       let projectName: string | undefined;
+      const timeEntry = data.timeEntryId ? await storage.getTimeEntry(data.timeEntryId) : undefined;
       if (data.timeEntryId) {
-        const timeEntry = await storage.getTimeEntry(data.timeEntryId);
         if (!timeEntry) {
           return res.status(404).json({ message: "Time entry not found" });
         }
@@ -859,8 +815,8 @@ export async function registerRoutes(
 
       if (shouldAutoApprove) {
         let entry;
-        if (data.timeEntryId) {
-          entry = await auditedUpdateTimeEntry(user, data.timeEntryId, {
+        if (timeEntry) {
+          entry = await auditedUpdateTimeEntry(user, timeEntry, {
             clockInTime: new Date(data.requestedClockInTime),
           }, "autoapproved_clock_in_request");
         } else {
@@ -926,6 +882,7 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       console.error("Clock-in request error:", error);
       res.status(500).json({ message: "Failed to submit clock-in request" });
     }
@@ -996,8 +953,8 @@ export async function registerRoutes(
       }
       let entry;
       try {
-        if (request.timeEntryId) {
-          entry = await auditedUpdateTimeEntry(user, request.timeEntryId, {
+        if (target) {
+          entry = await auditedUpdateTimeEntry(user, target, {
             clockInTime: request.requestedClockInTime,
           }, "approved_clock_in_request");
         } else {
@@ -1045,6 +1002,7 @@ export async function registerRoutes(
 
       res.json({ message: "Request approved", entry });
     } catch (error) {
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       console.error("Approve request error:", error);
       res.status(500).json({ message: "Failed to approve request" });
     }
@@ -1134,7 +1092,7 @@ export async function registerRoutes(
         if (data.address) {
           updateData.address = data.address;
         }
-        const updatedEntry = await auditedUpdateTimeEntry(user, data.timeEntryId, updateData, "autoapproved_clock_out_request");
+        const updatedEntry = await auditedUpdateTimeEntry(user, timeEntry, updateData, "autoapproved_clock_out_request");
 
         if (!updatedEntry) {
           return res.status(500).json({ message: "Failed to apply time entry change" });
@@ -1179,6 +1137,7 @@ export async function registerRoutes(
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
       }
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       console.error("Clock-out request error:", error);
       res.status(500).json({ message: "Failed to submit clock-out request" });
     }
@@ -1237,7 +1196,7 @@ export async function registerRoutes(
       }
       let updatedEntry: TimeEntry | undefined;
       try {
-        updatedEntry = await auditedUpdateTimeEntry(user, request.timeEntryId, updateData, "approved_clock_out_request");
+        updatedEntry = await auditedUpdateTimeEntry(user, target, updateData, "approved_clock_out_request");
       } catch (error) {
         await finishRequest(clockOutRequests, req.params.id, { status: "pending" });
         throw error;
@@ -1276,6 +1235,7 @@ export async function registerRoutes(
 
       res.json({ message: "Request approved", entry: updatedEntry });
     } catch (error) {
+      if (error instanceof HttpError) return res.status(error.status).json({ message: error.message });
       console.error("Approve clock-out request error:", error);
       res.status(500).json({ message: "Failed to approve request" });
     }
@@ -2013,7 +1973,7 @@ export async function registerRoutes(
   // ProTech OS: the notification opens the Timeclock reminder page, which confirms with a POST here
   // (never a GET that changes data). Each action has its own token that ends with the Eastern day,
   // checked in constant time before anything about the worker is read (audit A-TCK-18).
-  app.post("/api/reminder-actions/:action", async (req, res) => {
+  app.post("/api/reminder-actions/:action", async (req, res, next) => {
     const user = await getCurrentUser(req);
     if (!user) return res.status(401).json({ message: "Not authenticated" });
     const action = req.params.action as ReminderAction;
@@ -2022,7 +1982,8 @@ export async function registerRoutes(
       return res.status(400).json({ message: "Invalid reminder action" });
     }
     const { userId, token } = parsed.data;
-    if (!await validReminderActionToken(action, userId, token)) {
+    const verified = await readReminderActionToken(action, userId, token);
+    if (!verified) {
       return res.status(403).json({ message: "Invalid or expired link. A new link is included in each reminder." });
     }
     const worker = await storage.getUser(userId);
@@ -2064,20 +2025,12 @@ export async function registerRoutes(
       });
     }
 
-    // drive-clock-out
-    const activeShift = await storage.getActiveShiftForUser(userId);
-    if (!activeShift) {
-      return res.json({ title: "No active shift", message: "You don't have an active shift to clock out from." });
+    if (!verified.driveEntryId) return res.status(403).json({ message: "Open the current drive in Timeclock." });
+    try {
+      await auditedDriveClockOut(user, userId, verified.driveEntryId);
+    } catch (error) {
+      return next(error);
     }
-    const clockOutTime = new Date();
-    const updateData: any = { clockOutTime };
-    if (activeShift.breakStartTime) {
-      const breakElapsed = Math.round((clockOutTime.getTime() - new Date(activeShift.breakStartTime).getTime()) / 60000);
-      updateData.breakMinutes = (activeShift.breakMinutes || 0) + breakElapsed;
-      updateData.breakStartTime = null;
-    }
-    // ProTech OS: through the audited path like every other time change (the app wrote it directly).
-    await auditedUpdateTimeEntry(user, activeShift.id, updateData, "drive_time_alert_clock_out");
     await sendClocktrackSlackNotification({
       text: `${name} clocked out via drive time alert.`,
       blocks: [{ type: "section", text: { type: "mrkdwn", text: `:white_check_mark: *${name}* has clocked out via the drive time alert.` } }],

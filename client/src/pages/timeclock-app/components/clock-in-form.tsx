@@ -17,6 +17,7 @@ interface ClockInFormProps {
   projects: Project[];
   onClockIn: (data: ClockInInput) => void;
   isLoading?: boolean;
+  offlineMessage?: string;
   /** Shown at the right of the card's bottom row (the Time Change menu). */
   footerAction?: React.ReactNode;
   userRole?: string | null;
@@ -25,7 +26,7 @@ interface ClockInFormProps {
 
 const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
-export function ClockInForm({ projects, onClockIn, isLoading, footerAction, userRole, onOpenLeave }: ClockInFormProps) {
+export function ClockInForm({ projects, onClockIn, isLoading, offlineMessage, footerAction, userRole, onOpenLeave }: ClockInFormProps) {
   const remoteOnly = userRole === "manager";
   const fieldCrew = userRole === "technician" || userRole === "project_manager";
   const [expanded, setExpanded] = useState(false);
@@ -129,10 +130,11 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
           )}
         </p>
       )}
-      {(gpsStatus === "denied" || gpsStatus === "error") && (
+      {offlineMessage && <p role="alert" className="text-small text-danger">{offlineMessage}</p>}
+      {!offlineMessage && (gpsStatus === "denied" || gpsStatus === "error") && (
         <p className="flex items-start justify-center gap-1 text-center text-[12px] leading-4 text-ink-muted">
           <MapPin className="mt-px h-3 w-3 shrink-0 text-warn" />
-          GPS unavailable · You can still clock in
+          GPS unavailable · Location optional
         </p>
       )}
       {gpsStatus === "loading" && (

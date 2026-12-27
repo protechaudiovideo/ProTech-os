@@ -36,9 +36,9 @@ onProposalAccepted(async () => { await syncProjectDirectory(); });
 
 const nameOf = (u: User) => u.displayName || `${u.firstName} ${u.lastName}`;
 
-async function driveReminderPage(user: User, now: Date): Promise<string> {
+async function driveReminderPage(user: User, now: Date, entryId: string): Promise<string> {
   const params = new URLSearchParams({ kind: "drive", userId: user.id,
-    clockOut: await reminderActionToken("drive-clock-out", user.id, now) });
+    clockOut: await reminderActionToken("drive-clock-out", user.id, now, entryId) });
   return `/timeclock/reminder?${params.toString()}`;
 }
 
@@ -86,7 +86,7 @@ export async function runReminderTick(now: Date = new Date()): Promise<string[]>
         const message = formatDriveTimeAlert(nameOf(user), driveMinutesToday);
         await sendClocktrackSlackNotification(message, {
           kind: "drive-time-alert", alsoNotify: [user.coreUserId],
-          url: isActiveDriveShift ? await driveReminderPage(user, now) : "/timeclock",
+          url: isActiveDriveShift ? await driveReminderPage(user, now, activeShift.id) : "/timeclock",
           dedupeKey: `timeclock:drive-alert:${todayKey}:${user.id}`,
         });
         log.push(`drive alert ${nameOf(user)} ${Math.round(driveMinutesToday)} min`);

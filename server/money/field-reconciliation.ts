@@ -8,6 +8,7 @@ import { quoteContentSchema } from '@shared/proposals/schemas';
 import type { Db } from '../db';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { billingIdentities } from './identity';
+import { lunchNeedsReview, lunchSpans, type LunchSpan } from '../timeclock/lunch-coverage';
 
 // Read explicit labels only. Unclassified notes never establish working time by category.
 const WORK_TYPES = [
@@ -32,6 +33,7 @@ type Block = {
   conflict: boolean; outside: boolean; invalid: boolean; possibleRemote: boolean;
   employee: boolean; subcontractor: boolean; invoiceLabel: string | null; invoiceMinutes: number | null;
   workDate: string | null; lunchStart: string | null; lunchMinutes: number | null;
+  lunchSpans: LunchSpan[] | null;
 };
 type Interval = { start: number; end: number };
 
@@ -122,7 +124,7 @@ function measure(job: Job, rows: Block[], offer: ReturnType<typeof originalPropo
   const byWorkType: Partial<Record<WorkType, number>> = {};
   let person = 0, remote = 0, unclassified = 0, installation = 0;
   let linked = 0, includedEntries = 0, drive = 0, other = 0;
-  let paidLunch = 0, missingLunchEntries = 0, ambiguousLunchEntries = 0;
+  let paidLunch = 0, missingLunchEntries = 0, ambiguousLunchEntries = 0, disputedLunchEntries = 0;
   let handsOn = 0, programming = 0, unknownInstallation = false, unknownProgramming = false;
   // An invoice supports minutes, never a claim of observed presence. Estimated
   // boundaries are a subset of the invoiced total, not extra person-hours.
@@ -175,13 +177,18 @@ function measure(job: Job, rows: Block[], offer: ReturnType<typeof originalPropo
     // Preserve all usable employee time, including shifts with no work tag.
     linked += net;
     includedEntries++;
-    const lunch = lunchOverlap(block, end);
+    // Corrections can invalidate a saved answer, even on a different stop
+    // or project. Preserve paid hours while withholding unsupported splits.
+    const disputed = block.lunchMinutes != null && block.workDate != null &&
+      lunchNeedsReview(block.workDate, block.lunchStart, block.lunchMinutes, block.lunchSpans);
+    const lunch = disputed ? null : lunchOverlap(block, end);
     const lunchHours = lunch ? (lunch.end - lunch.start) / hour : 0;
     paidLunch += lunchHours;
     // Untimed unpaid breaks are already deducted from net. Never assume a
     // second deduction is safe when both types occur on the same punch.
-    const unknown = block.lunchMinutes == null || (!!lunch && minutes > 0);
+    const unknown = block.lunchMinutes == null || disputed || (!!lunch && minutes > 0);
     if (block.lunchMinutes == null) missingLunchEntries++;
+    else if (disputed) disputedLunchEntries++;
     else if (unknown) ambiguousLunchEntries++;
     if (location === 'drive') { drive += net; continue; }
     if (location !== 'on-site' && location !== 'remote') {
@@ -218,6 +225,7 @@ function measure(job: Job, rows: Block[], offer: ReturnType<typeof originalPropo
   }
   if (!person && job.linked) hold('No usable site or remote time.');
   if (missingLunchEntries) hold('Lunch was not recorded for some shifts. Confirm lunch or no lunch.');
+  if (disputedLunchEntries) hold('A saved paid lunch no longer fits the recorded shifts. Check the times.');
   if (ambiguousLunchEntries) hold('Paid lunch and an untimed unpaid break share a shift. Check the times.');
   if (offer.quotedCrewHours && !handsOn && !unknownInstallation) hold('No tagged on-site time for planned crew work.');
   if (offer.quotedProgrammingHours && !programming && !unknownProgramming) hold('No separate programming block recorded.');
@@ -249,8 +257,8 @@ function measure(job: Job, rows: Block[], offer: ReturnType<typeof originalPropo
       unsupportedPersonHours: unsupportedTimedEntries ? rounded(unsupported) : null,
     },
     unknownWorkerEntries, excludedEntries: rows.length - includedEntries - invoicedEntries,
-    paidLunchHours: linked && !missingLunchEntries ? rounded(paidLunch) : null,
-    missingLunchEntries, ambiguousLunchEntries,
+    paidLunchHours: linked && !missingLunchEntries && !disputedLunchEntries ? rounded(paidLunch) : null,
+    missingLunchEntries, ambiguousLunchEntries, disputedLunchEntries,
     drivePersonHours: drive ? rounded(drive) : null,
     otherPersonHours: other ? rounded(other) : null,
     pmPersonHours: byWorkType.pm ?? null,
@@ -353,6 +361,7 @@ export async function fieldReconciliation(db: Db, limit = 10, offset = 0, jobId?
           lower(substring(e.notes from '^[[:space:]]*[[]([a-zA-Z ]{1,24})[]]([[:space:]]|$)')) end as tag,
         (extract(epoch from e.clock_in_time)*1000)::float8 as start, (extract(epoch from e.clock_out_time)*1000)::float8 as "end",
         l.work_date::text as "workDate", to_char(l.start_time,'HH24:MI') as "lunchStart", l.minutes as "lunchMinutes",
+        ${lunchSpans} as "lunchSpans",
         e.break_minutes as minutes, e.break_start_time is not null or nullif(trim(e.user_id),'') is null as invalid,
         ${entryDay}<${createdDay} or (j.completed_at is not null and
           (((e.clock_out_time - interval '1 microsecond') at time zone 'UTC') at time zone 'America/New_York')::date>${completedDay}) as outside,

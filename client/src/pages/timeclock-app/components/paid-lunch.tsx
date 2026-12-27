@@ -15,7 +15,7 @@ import { atLeast } from "@shared/modules";
 import { useToast } from "@/hooks/use-toast";
 import type { WorkTypeChange } from "@shared/timeclock/work-type";
 import type { LunchAnswer, LunchRecord } from "@shared/timeclock/paid-lunch";
-import { apiRequest } from "../lib/queryClient";
+import { apiRequest, clockAction, OfflineClockAction, useClockBusy } from "../lib/queryClient";
 
 const path = "/api/paid-lunch";
 const choices = [15, 20, 25, "custom"] as const;
@@ -55,7 +55,9 @@ function LunchForm({ date, saved, shift, close }: FormProps) {
   const [custom, setCustom] = useState(saved && choice === "custom" ? String(saved.minutes) : "");
   const minutes = none ? 0 : choice === "custom" ? Number(custom) : choice;
   const valid = none || Boolean(start && Number.isInteger(minutes) && minutes > 0 && minutes <= 1440);
+  const busy = useClockBusy();
   const save = useMutation({
+    ...clockAction,
     mutationFn: (answer: LunchAnswer | undefined) => shift
       ? apiRequest("POST", "/api/time-entries/clock-out", { ...shift, paidLunch: answer })
       : apiRequest("PUT", path, answer),
@@ -106,7 +108,8 @@ function LunchForm({ date, saved, shift, close }: FormProps) {
         </FieldStack>}
       </>}
       {save.isError && <p className="text-small text-danger" role="alert">
-        {save.error.message.includes("work_type_conflict") ? "Remove the work type tag from the new note and try again." :
+        {save.error instanceof OfflineClockAction ? save.error.message :
+          save.error.message.includes("work_type_conflict") ? "Remove the work type tag from the new note and try again." :
           save.error.message.includes("work_type_changed") ? "The saved work type changed. Close this window and check your selection." :
           save.error.message.startsWith("409") ? "The record changed. Reopen it to check the latest time." :
           save.error.message.startsWith("400") ? "Choose a lunch within your working hours, outside unpaid breaks." :
@@ -114,9 +117,9 @@ function LunchForm({ date, saved, shift, close }: FormProps) {
       </p>}
     </LayoutStack>
     <DialogFooter layout="compact">
-      {shift && <Button variant="outline" inset="compact" disabled={save.isPending} data-testid="clock-out-later"
+      {shift && <Button variant="outline" inset="compact" disabled={busy} data-testid="clock-out-later"
         onClick={() => save.mutate(undefined)}>Skip &amp; clock out</Button>}
-      <Button inset="compact" data-testid="save-lunch" disabled={!valid || save.isPending}
+      <Button inset="compact" data-testid="save-lunch" disabled={!valid || busy}
         onClick={() => save.mutate({ date, start: none ? null : start, minutes, expectedVersion })}>
         {save.isPending ? "Saving…" : shift ? "Save & clock out" : "Save"}
       </Button>
@@ -143,11 +146,14 @@ export function LunchDialog({ date, shift, saved, children }: Omit<FormProps, "c
 export function EditLunch({ date, saved }: Pick<FormProps, "date" | "saved">) {
   const { data } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, shellClient);
   if (!atLeast(data?.user?.access.timeclock ?? "none", "edit")) return saved ? <span className="text-label">{lunchSummary(saved)}</span> : null;
+  const label = !saved ? "Add lunch" : saved.lunchNeedsReview ? "Check lunch" :
+    saved.minutes ? "Lunch · " + saved.minutes + "m" : "No lunch";
   return <LunchDialog date={date} saved={saved}>
     <Button surface="cell" data-tap="inline" className="self-stretch" data-testid={"edit-lunch-" + date}
-      aria-label={(saved ? "Edit " + lunchSummary(saved) : "Add paid lunch") + " for " + date}>
-      <span className="text-label font-medium text-brand-ink">
-        {saved ? saved.minutes ? "Lunch · " + saved.minutes + "m" : "No lunch" : "Add lunch"}
+      aria-label={saved?.lunchNeedsReview ? "Check lunch for " + date + ". " + lunchSummary(saved) :
+        (saved ? "Edit " + lunchSummary(saved) : "Add paid lunch") + " for " + date}>
+      <span className={"text-label font-medium " + (saved?.lunchNeedsReview ? "text-warn" : "text-brand-ink")}>
+        {label}
       </span>
     </Button>
   </LunchDialog>;

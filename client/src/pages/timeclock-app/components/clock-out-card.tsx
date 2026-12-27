@@ -17,7 +17,7 @@ import {
 import { LogOut, LogIn, Pause, Play, Coffee, Clock, CalendarPlus } from "lucide-react";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { apiRequest, queryClient } from "@/pages/timeclock-app/lib/queryClient";
+import { apiRequest, queryClient, clockAction, clockActionMessage, OfflineClockAction, useClockBusy } from "@/pages/timeclock-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { ClockInInput, TimeEntryWithProject, ManualEntryInput, Project } from "@shared/schema/timeclock";
 import { ClockOutRequestDialog } from "./clock-out-request-dialog";
@@ -57,6 +57,7 @@ export function ClockOutCard({ activeShift, projects = [], userRole, onOpenLeave
   }, [activeShift.id]);
 
   const switchMutation = useMutation({
+    ...clockAction,
     mutationFn: async (data: ClockInInput) => {
       const res = await apiRequest("POST", "/api/time-entries/switch", {
         ...data,
@@ -78,42 +79,29 @@ export function ClockOutCard({ activeShift, projects = [], userRole, onOpenLeave
     },
     onError: (error: Error) => {
       queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
-      toast({ title: "Could not switch activity", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const startBreakMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/time-entries/start-break");
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
+      if (error instanceof OfflineClockAction) return;
+      toast({ title: "Could not switch activity", description: clockActionMessage(error), variant: "destructive" });
     },
   });
 
   const recordDayMutation = useRecordDay(userRole);
 
-  const endBreakMutation = useMutation({
-    mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/time-entries/end-break");
-      return res.json();
+  const changeBreak = useMutation({
+    ...clockAction,
+    mutationFn: () => apiRequest("POST", isOnBreak ? "/api/time-entries/end-break" : "/api/time-entries/start-break", {
+      currentEntryId: activeShift.id,
+      expectedBreakStartTime: activeShift.breakStartTime ?? undefined,
+    }),
+    onError: (error: Error) => {
+      if (error instanceof OfflineClockAction) return;
+      toast({ title: "Couldn’t confirm your break", description: clockActionMessage(error), variant: "destructive" });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] });
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/time-entries/active"] }),
   });
 
-  const handleBreakToggle = () => {
-    if (isOnBreak) {
-      endBreakMutation.mutate();
-    } else {
-      startBreakMutation.mutate();
-    }
-  };
-
-  const isBreakPending = startBreakMutation.isPending || endBreakMutation.isPending;
-  const busy = isBreakPending || switchMutation.isPending;
+  const isBreakPending = changeBreak.isPending;
+  const busy = useClockBusy();
+  const actionError = changeBreak.error ?? switchMutation.error;
 
   // D-47 clean-up: one flat surface under the status line; Switch activity, a note row, Unpaid break and Clock Out
   // side by side, then PTO / Sick and Time Change in a small bottom row.
@@ -127,7 +115,8 @@ export function ClockOutCard({ activeShift, projects = [], userRole, onOpenLeave
           userRole={userRole}
           disabled={busy}
           switching={switchMutation.isPending}
-          onSwitch={data => switchMutation.mutate(data)}
+          offlineMessage={actionError instanceof OfflineClockAction ? actionError.message : undefined}
+          onSwitch={data => { changeBreak.reset(); switchMutation.mutate(data); }}
         />
         <div>
           <LayoutRow wrap={false} className="@container justify-between">
@@ -182,7 +171,7 @@ export function ClockOutCard({ activeShift, projects = [], userRole, onOpenLeave
             variant={isOnBreak ? "default" : "outline"}
             size="lg"
             className="min-w-0" inset="compact"
-            onClick={handleBreakToggle}
+            onClick={() => { switchMutation.reset(); changeBreak.mutate(); }}
             disabled={busy}
             data-testid="button-break-toggle"
           >

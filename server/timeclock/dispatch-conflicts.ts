@@ -23,7 +23,8 @@ export function verifyTimes({ date, arrival, end, action, cancellationReason }: 
 function transfer(before: Slot, after: Slot, date: string) {
   const gap = minutes(after.arrival) - minutes(before.end ?? before.arrival);
   if (gap < 0 || before.arrival === after.arrival) {
-    throw conflict(`Another stop for this worker overlaps on ${date} at ${before.arrival}–${before.end ?? after.arrival} ET. Check the latest plan.`);
+    const when = before.end ? `${before.arrival}–${before.end}` : before.arrival;
+    throw conflict(`Another stop for this worker overlaps on ${date} at ${when} ET. Check the latest plan.`);
   }
   if (before.projectId === after.projectId) return;
   const available = before.end ? `${gap} minutes` : `at most ${gap} minutes`;

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import request from "supertest";
 import { expect, it } from "vitest";
 import { auditLog, users as accounts } from "@shared/schema";
@@ -166,6 +166,12 @@ it("compares current paid lunch answers by worker and Eastern work date without 
     await worker.post(url).send({ ...submission, ...extra, id }).expect(200);
     expect((await read(id)).comparison.lunchDiffers).toBeNull();
   }
+  await db.update(timeEntries).set({ clockOutTime: new Date("2025-02-02T23:10:00Z") })
+    .where(and(eq(timeEntries.userId, person.id), eq(timeEntries.clockInTime, new Date(stop))));
+  const changed = await read();
+  expect(changed.comparison).toMatchObject({ lunchNeedsReview: true,
+    officialLunch: { start: "18:15", minutes: 25 }, result: "conflict", payCheck: "not_assessed" });
+  expect(changed.status).toBe("reviewed");
 });
 
 it("offers only a read to Timeclock administrators through MCP, suppresses archived workers and rejects token writes", async () => {

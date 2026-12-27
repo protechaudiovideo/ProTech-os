@@ -45,7 +45,7 @@ function DayRow({ day }: { day: FieldDay }) {
   });
   const status = statuses[day.status];
   const official = day.comparison.official ?? [];
-  const { officialLunch, lunchDiffers } = day.comparison;
+  const { officialLunch, lunchDiffers, lunchNeedsReview } = day.comparison;
   const time = (instant: string) => {
     const value = new Date(instant);
     return getPayrollDateKey(value) === day.date ? clock.format(value) : dateFormat.format(value) + " " + clock.format(value);
@@ -93,7 +93,11 @@ function DayRow({ day }: { day: FieldDay }) {
           </div>}
         </div>
         <div>
-          <p className="font-semibold">Paid lunch{lunchDiffers && <span className="text-warn"> · Reports differ</span>}</p>
+          <p className="font-semibold">
+            Paid lunch
+            {lunchDiffers && <span className="text-warn"> · Reports differ</span>}
+            {lunchNeedsReview && <span className="text-warn"> · Check against shift times</span>}
+          </p>
           <div className="grid grid-cols-2 gap-x-3 text-ink-muted tabular-nums">
             <p><span className={official.length ? "sr-only" : "block"}>iPhone </span>
               {day.lunchStart ? time(day.lunchStart) + " · " + day.lunchMinutes + " min" : "No lunch reported"}</p>

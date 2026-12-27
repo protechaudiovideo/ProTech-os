@@ -1,7 +1,37 @@
 // The app's query client, with one change for ProTech OS: its API lives under /api/timeclock (see
 // server/timeclock/index.ts). Callers keep the app's own paths, including query keys, so cache keys and
 // invalidations are unchanged.
-import { QueryClient, QueryFunction } from "@tanstack/react-query";
+import { QueryClient, QueryFunction, useIsMutating } from "@tanstack/react-query";
+
+// Punch times are set by the server. A queued tap could start or end a
+// different shift minutes later. Fail immediately, even for lunch edits.
+export class OfflineClockAction extends Error {
+  constructor() {
+    super("Nothing sent while offline. Reconnect and check your timesheet.");
+  }
+}
+
+export const clockAction = {
+  mutationKey: ["timeclock", "clock-action"],
+  networkMode: "always",
+  retry: false,
+  onMutate() {
+    if (!navigator.onLine) throw new OfflineClockAction();
+  },
+} as const;
+
+// Keep a pending request locked across closing and reopening the lunch dialog.
+export function useClockBusy() {
+  return useIsMutating({ mutationKey: clockAction.mutationKey }) > 0;
+}
+
+export function clockActionMessage(error: Error) {
+  if (error.message.startsWith("409")) return "Your shift changed. Check your timesheet before trying again.";
+  if (error instanceof TypeError || error.message.startsWith("5")) {
+    return "Check your connection and timesheet before trying again.";
+  }
+  return error.message;
+}
 
 export function timeclockUrl(url: string): string {
   if (url.startsWith("/api/timeclock/")) return url;

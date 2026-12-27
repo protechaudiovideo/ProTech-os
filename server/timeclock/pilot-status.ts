@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { users } from "@shared/schema/timeclock";
 import { lunchDates } from "@shared/timeclock/paid-lunch";
+import { lunchNeedsReview, lunchSpans, type LunchSpan } from "./lunch-coverage";
 import { canWorkerLogin } from "@shared/timeclock/worker-policy";
 import { loadPrincipal } from "../access/permissions";
 import type { Db } from "../db";
@@ -45,15 +46,15 @@ async function status(tx: Db, { from, through, workerId }: PilotQuery) {
   // trial days. Preserve overlapping concerns and unresolved days separately.
   const { rows: days } = await tx.execute<{
     worker: string; date: string; reports: number; pending: boolean; flagged: boolean;
-    interrupted: boolean; lunchAnswered: boolean;
+    interrupted: boolean; lunchStart: string | null; lunchMinutes: number | null; spans: LunchSpan[] | null;
   }>(sql`
     select d.worker_id as worker, d.work_date::text as date, count(*)::int as reports,
       bool_or(d.status = 'pending') as pending, bool_or(d.status = 'flagged') as flagged,
       bool_or(d.timeline->>'interruption' = 'true') as interrupted,
-      bool_or(l.worker_id is not null) as "lunchAnswered"
+      to_char(l.start_time,'HH24:MI') as "lunchStart", l.minutes as "lunchMinutes", ${lunchSpans} as spans
     from timeclock.field_days d left join timeclock.paid_lunches l using (worker_id, work_date)
     where d.worker_id in ${ids} and d.work_date between ${from} and ${through}
-    group by d.worker_id, d.work_date order by d.work_date`);
+    group by d.worker_id, d.work_date, l.worker_id, l.work_date, l.start_time, l.minutes order by d.work_date`);
 
   // Only load account-level permissions for a named check. General team
   // progress needs no access to the staff account directory or contact data.
@@ -85,7 +86,9 @@ async function status(tx: Db, { from, through, workerId }: PilotQuery) {
       pending: days.filter(d => d.pending).length, flagged: days.filter(d => d.flagged).length,
       allReportsReviewed: days.filter(d => !d.pending && !d.flagged).length,
       interrupted: days.filter(d => d.interrupted).length,
-      osLunchAnswered: days.filter(d => d.lunchAnswered).length,
+      osLunchAnswered: days.filter(d => d.lunchMinutes != null).length,
+      osLunchNeedsReview: days.filter(d => d.lunchMinutes != null &&
+        lunchNeedsReview(d.date, d.lunchStart, d.lunchMinutes, d.spans)).length,
     },
     confirmsPhoneDelivery: false, verifiesWorkedTime: false, authorizesPayroll: false,
   };
@@ -94,7 +97,7 @@ async function status(tx: Db, { from, through, workerId }: PilotQuery) {
 registerTool({
   name: "timeclock_pilot_status", module: "timeclock", access: "read", strictInput: true, input,
   permitted: p => p.isAdmin && p.access.timeclock === "manage" && p.via !== "device",
-  description: "Admin trial counts for up to 31 inclusive Eastern dates (from, through). Optional active employee workerId adds app and PM eligibility. Count current revisions including cancellations, with unavailable sites separate. A response is voluntary. No response implies nothing about phone delivery. Count each worker and date once in workerDays, even with several reports. Flags can overlap. OS lunch answers include explicit none. An empty sample proves nothing. No confirmation of hours, jobs or pay. No writes or contact data. Use on demand.",
+  description: "Admin trial counts for up to 31 inclusive Eastern dates (from, through). Optional active employee workerId adds app and PM eligibility. Count current revisions including cancellations, with unavailable sites separate. A response is voluntary. No response implies nothing about phone delivery. Count each worker and date once in workerDays, even with several reports. Flags can overlap. OS lunch answers include explicit none. osLunchNeedsReview counts answered worker-days when the saved interval no longer fits. An empty sample proves nothing. No confirmation of hours, jobs or pay. No writes or contact data. Use on demand.",
   async handler(args, { principal: p }) {
     const serviceAccountId = p.via === "token" ? "token:" + (p.tokenId ?? p.userId) : "user:" + p.userId;
     const event = { serviceAccountId, toolName: "pilot_status", action: "pilot_status", input: args };

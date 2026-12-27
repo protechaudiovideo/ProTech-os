@@ -467,10 +467,14 @@ describe("Read-only trial counts", () => {
     expect(data).toMatchObject({
       schedule: { scheduled: 0, cancellations: 0, acknowledged: 0, noResponseRecorded: 0, unavailableSite: 1 },
       field: { dates: 1, workers: 1, workerDays: 1, reports: 2, multipleReports: 1, interrupted: 1,
-        pending: 1, allReportsReviewed: 0, osLunchAnswered: 1, flagged: 0 },
+        pending: 1, allReportsReviewed: 0, osLunchAnswered: 1, osLunchNeedsReview: 0, flagged: 0 },
       verifiesWorkedTime: false, confirmsPhoneDelivery: false, authorizesPayroll: false,
     });
     expect(JSON.stringify(data)).not.toMatch(/sensitive|Taylor|Oak St/i);
+    await db.execute(sql`update timeclock.paid_lunches set start_time='12:45', minutes=20 where worker_id=${workerId}`);
+    const stale = await read();
+    expect(stale.field).toMatchObject({ workerDays: 1, reports: 2, osLunchAnswered: 1, osLunchNeedsReview: 1 });
+    expect(JSON.stringify(stale)).not.toMatch(/spans|12:45/);
     expect(await db.select().from(timeEntries)).toHaveLength(0);
     expect(await db.select().from(paychecks)).toHaveLength(0);
   });

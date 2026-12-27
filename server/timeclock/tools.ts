@@ -14,6 +14,7 @@ import "./dispatch-api";
 import "./field-days";
 import "./payroll-comparison";
 import "./pilot-status";
+import { entrySnapshot } from "./punches";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
 import { registerTool, type ToolContext } from "../platform/mcp";
@@ -44,7 +45,6 @@ import {
   reviewWeek,
   createTimeEntry,
   updateTimeEntry,
-  getEntrySnapshot,
   previewDeleteTimeEntry,
   deleteTimeEntryConfirmed,
   getPendingRequests,
@@ -239,7 +239,7 @@ tool("review_weekly_inconsistencies", "read", "Review one Monday-Sunday week in 
 tool("get_time_entry_snapshot", "read", "Read a time entry snapshot for safe compare-and-swap updates.", { id: z.string() },
   ({ id }, ctx) => run(ctx, "get_time_entry_snapshot", { id }, async () => {
     const entry = await getTimeEntryForAdmin(id);
-    return { entry: redactForMcp(entry), expectedSnapshot: await getEntrySnapshot(id) };
+    return { entry: redactForMcp(entry), expectedSnapshot: entrySnapshot(entry) };
   }));
 
 tool("preview_delete_time_entry", "read", "Preview a time-entry deletion and receive a short-lived confirmation token.", { id: z.string() },
@@ -249,11 +249,11 @@ tool("delete_time_entry", "write", "Permanently delete the exact time entry prev
   { ...mutationFields, id: z.string(), confirmationToken: z.string().min(20) },
   (input, ctx) => mutate(ctx, "delete_time_entry", input, () => deleteTimeEntryConfirmed(input.id, input.confirmationToken), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 
-tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId, optionally linked to a project. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. breakMinutes is unpaid time only. Never include paid lunch. Requires a reason and idempotency key.",
+tool("create_time_entry", "write", "Create a manual time entry for an active employee or tracking-only subcontractor using userId, optionally linked to a project. Subcontractor hours are for project tracking, not employee payroll or PTO. Archived workers cannot receive new entries. breakMinutes is unpaid time only. Never include paid lunch. Requires a reason and idempotency key. A second open shift is rejected. Check the worker’s current time before retrying.",
   { ...mutationFields, userId: z.string(), clockInTime: isoDate, clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).default(0), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
   (input, ctx) => mutate(ctx, "create_time_entry", input, () => createTimeEntry({ userId: input.userId, clockInTime: new Date(input.clockInTime), clockOutTime: input.clockOutTime ? new Date(input.clockOutTime) : null, locationType: input.locationType, projectId: input.projectId || null, breakMinutes: input.breakMinutes, notes: input.notes || null, address: input.address || null, isManual: true }), { type: "time_entry" }));
 
-tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first. breakMinutes is unpaid time only. Never include paid lunch.",
+tool("update_time_entry", "write", "Update a time entry with compare-and-swap protection. Read expectedSnapshot first. breakMinutes is unpaid time only. Never include paid lunch. The snapshot is checked under lock. Refresh after conflicts. Reopening must leave only one open shift.",
   { ...mutationFields, id: z.string(), expectedSnapshot: z.string().min(10), clockInTime: isoDate.optional(), clockOutTime: isoDate.nullable().optional(), locationType: z.enum(LOCATION_TYPES).optional(), projectId: z.string().nullable().optional(), breakMinutes: z.number().int().min(0).max(1440).optional(), notes: z.string().nullable().optional(), address: z.string().nullable().optional() },
   (input, ctx) => mutate(ctx, "update_time_entry", input, () => updateTimeEntry(input.id, { clockInTime: input.clockInTime ? new Date(input.clockInTime) : undefined, clockOutTime: input.clockOutTime === undefined ? undefined : (input.clockOutTime ? new Date(input.clockOutTime) : null), locationType: input.locationType, projectId: input.projectId, breakMinutes: input.breakMinutes, notes: input.notes, address: input.address }, input.expectedSnapshot), { type: "time_entry", id: input.id }, () => getTimeEntryForAdmin(input.id)));
 
@@ -271,7 +271,7 @@ tool("update_project", "write", "Update or archive a project.", { ...mutationFie
 
 tool("list_pending_requests", "read", "List pending clock-in and clock-out requests.", {}, (_input, ctx) => run(ctx, "list_pending_requests", {}, getPendingRequests));
 
-tool("approve_clock_in_request", "write", "Approve a pending clock-in request.", { ...mutationFields, requestId: z.string() },
+tool("approve_clock_in_request", "write", "Approve a pending clock-in request. A second open shift is refused. Check pending requests and current entries before retrying.", { ...mutationFields, requestId: z.string() },
   (input, ctx) => mutate(ctx, "approve_clock_in_request", input, () => processRequest("clockIn", input.requestId, true, input.reason), { type: "clock_in_request", id: input.requestId }));
 
 tool("reject_clock_in_request", "write", "Reject a pending clock-in request.", { ...mutationFields, requestId: z.string() },

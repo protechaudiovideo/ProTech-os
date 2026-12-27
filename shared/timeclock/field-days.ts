@@ -58,6 +58,7 @@ export type FieldDay = FieldDaySubmission & {
     // Eastern HH:mm. A missing answer differs from an explicit zero on the official clock.
     officialLunch: Pick<LunchRecord, "start" | "minutes"> | null;
     lunchDiffers: boolean | null; // null when a same-day comparison isn't possible
+    lunchNeedsReview?: boolean; // saved lunch no longer fits current punches
     official: Array<{
       start: string;
       end: string | null;

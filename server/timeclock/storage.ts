@@ -9,6 +9,7 @@ import {
   users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import { lockActivePunch } from "./punches";
 import { canChooseWorkType, leadingWorkTag, type WorkTypeChange } from "@shared/timeclock/work-type";
 import { badRequest, conflict } from "../lib/http";
 import { accountLink, coreInactive, linkedAccount, rosterActive } from "./worker-roster";
@@ -42,9 +43,8 @@ export interface IStorage {
   getAllTimeEntries(weekStart?: Date, periodDays?: number): Promise<TimeEntryWithProject[]>;
   getTimeEntriesByProject(projectId: string): Promise<TimeEntryWithProject[]>;
   getActiveShiftForUser(userId: string): Promise<TimeEntryWithProject | null>;
-  createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry>;
+  startShift(entry: Omit<InsertTimeEntry, "clockInTime" | "clockOutTime">): Promise<TimeEntry>;
   switchTimeEntry(userId: string, currentEntryId: string, target: ClockInInput, previousNotes?: string, change?: WorkTypeChange): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }>;
-  updateTimeEntry(id: string, data: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined>;
   deleteTimeEntry(id: string): Promise<boolean>;
   
   // Clock-in Requests
@@ -376,21 +376,14 @@ export class DatabaseStorage implements IStorage {
     return enriched[0] || null;
   }
 
-  async createTimeEntry(insertEntry: InsertTimeEntry): Promise<TimeEntry> {
-    const [entry] = await db.insert(timeEntries).values({
-      userId: insertEntry.userId,
-      clockInTime: insertEntry.clockInTime,
-      clockOutTime: insertEntry.clockOutTime || null,
-      locationType: insertEntry.locationType,
-      projectId: insertEntry.projectId || null,
-      notes: insertEntry.notes || null,
-      breakMinutes: insertEntry.breakMinutes || 0,
-      isManual: insertEntry.isManual || false,
-      latitude: insertEntry.latitude ?? null,
-      longitude: insertEntry.longitude ?? null,
-      address: insertEntry.address || null,
-    }).returning();
-    return entry;
+  async startShift(values: Omit<InsertTimeEntry, "clockInTime" | "clockOutTime">): Promise<TimeEntry> {
+    return db.transaction(async tx => {
+      if (await lockActivePunch(tx, values.userId)) throw badRequest("Already clocked in");
+      const [entry] = await tx.insert(timeEntries).values({
+        ...values, clockInTime: new Date(), clockOutTime: null,
+      }).returning();
+      return entry;
+    });
   }
 
   async switchTimeEntry(
@@ -401,15 +394,11 @@ export class DatabaseStorage implements IStorage {
     change?: WorkTypeChange,
   ): Promise<{ previousEntry: TimeEntry; entry: TimeEntry }> {
     return db.transaction(async (tx) => {
+      const active = await lockActivePunch(tx, userId);
       const switchedAt = new Date();
       return orchestrateTimeEntrySwitch({
         async lockCurrentEntry(id) {
-          const [entry] = await tx
-            .select()
-            .from(timeEntries)
-            .where(eq(timeEntries.id, id))
-            .for("update");
-          return entry;
+          return active?.id === id ? active : undefined;
         },
         async closeCurrentEntry(id, data) {
           const [entry] = await tx
@@ -425,14 +414,6 @@ export class DatabaseStorage implements IStorage {
         },
       }, userId, currentEntryId, target, previousNotes, switchedAt, change);
     });
-  }
-
-  async updateTimeEntry(id: string, data: Partial<InsertTimeEntry>): Promise<TimeEntry | undefined> {
-    const [entry] = await db.update(timeEntries)
-      .set(data)
-      .where(eq(timeEntries.id, id))
-      .returning();
-    return entry;
   }
 
   async deleteTimeEntry(id: string): Promise<boolean> {
