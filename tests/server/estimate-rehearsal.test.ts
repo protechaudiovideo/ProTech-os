@@ -52,6 +52,8 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         expect(result.description).toContain('can reach pendingProducts with zero readings.');
         expect(result.description).toContain('Compare explicit package assignments with base lines and options.');
         expect(result.description).toContain('Estimator v' + ESTIMATE_VERSION + '.');
+        expect(result.description).toContain('room-specific labor');
+        expect(result.description).toContain('A standalone accessory cannot fulfill the device order.');
         expect(result.description).toContain('Anonymous speaker changes are context only');
         expect(result.description).toContain('subsequent changes of supplier, installation-only work, and references to other jobs');
         expect(result.description).toContain('room-specific cancellations and later changes');

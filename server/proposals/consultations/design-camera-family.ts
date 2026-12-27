@@ -528,10 +528,17 @@ function approvedPlacement(row: Requirement, speech: readonly string[], raw: str
   return { form, reply: { n, s: clean(speech[n - 1]) }, quote: speech[offer.n - 1], box };
 }
 
+// An aiming instruction can ask to keep a lens off something.
+// Normalize only the verb. Retain refusals and ownership checks.
+function framing(s: string) {
+  if (!shape.test(s) || /\b(?:quote|proposal|invoice|order|list|bill|contract|estimate|scope|budget|project|equipment)\b/.test(s)) return s;
+  return s.replace(/\bkeep(?= (?:it|the (?:lens|view|camera)) (?:off|away from)(?: [a-z-]+){1,5} (?:and|while) (?:still )?(?:see|cover|show|watch)(?:ing)?\b)/g, 'aim');
+}
+
 // Preserve raw withdrawals, even from sentences filtered out for pricing.
 // Switching a TV input changes viewing, not the purchase.
 function cameraDecision(raw: string) {
-  return clean(raw.replace(timestamp, '').replace(turnPrefix, ''))
+  return framing(clean(raw.replace(timestamp, '').replace(turnPrefix, '')))
     .replace(/^(?:but|except|actually)[, ]+/, '')
     .replace(/\bchange the ((?:hdmi |video |tv )?(?:input|source|channel))\b/g, 'select the $1');
 }
@@ -649,6 +656,42 @@ function approvedCount(row: Requirement, offer: Citation, speech: readonly strin
   if (agreed.test(reply.s) || (amount && Number(amount[1] ?? amount[2]) === row.quantity)) return reply;
 }
 
+// A proposed position can precede a buyer's approval, device count
+// and destination. Keep the count tied to the same offer and speaker.
+function acceptedPosition(row: Requirement, offer: Citation, form: RegExpExecArray, speech: readonly string[], raw: string) {
+  const prefix = spokenMeasures(offer.s.slice(0, form.index));
+  const offered = /^(?:we|i) (?:could|can) (?:put|do|use|install|add) (an?|\d+) (?:regular |standard )?(?:black|white) (?:uni[ -]?fi )?$/.exec(prefix);
+  if (!offered || (Number(offered[1]) || 1) !== row.quantity) return;
+  const suffix = offer.s.slice(form.index + form[0].length);
+  const [site, detail, other] = suffix.split(/, /);
+  if (other || !/^(?: cameras?)? (?:in|on|above|at|over|under|by) (?:this|that) [a-z -]+[.! ]*$/.test(site) ||
+      (detail && !/^(?:i|we) (?:can|will) (?:aim|point|angle|face|position|tilt|turn)\b/.test(detail)) ||
+      orderVeto(suffix) || uncertain.test(suffix) || withdrawn.test(suffix) || purchase.test(suffix) ||
+      /\band\b/.test(site) || /\b(?:plus|except|pro|mini|black|white|another|separate|quote|bill|proposal|order|estimate)\b/.test(suffix)) return;
+  const yes = approvedCount(row, offer, speech, raw);
+  if (!yes || !row.cites.includes(yes.n + 1) || !adjacentTurns(raw, speech[yes.n - 1], speech[yes.n]) ||
+      speech.slice(offer.n, yes.n - 1).some(s =>
+        /\b(?:pro|mini|black|white)\b/i.test(s) || /\b(?:bullet|dome)s?\b/i.test(s) && !contains(s, form[2]))) return;
+  const reply = { n:yes.n + 1, s:speech[yes.n].toLowerCase() };
+  const count = /^(\d+) of (?:those|these|them) (?:for|in|at) (?:the )?(.+?)(?: and the ([a-z]+))?[.! ]*$/.exec(spokenMeasures(reply.s));
+  if (!count || Number(count[1]) !== row.quantity || place(count[2]) !== place(row.room) || orderVeto(reply.s) ||
+      selfApproval(raw, speech[offer.n - 1], speech[yes.n], true)) return;
+  // Do not turn an unknown second destination into an accessory.
+  const companion = count[3];
+  if (companion && !speech.slice(0,offer.n - 1).some(s => /\b(?:give|include|order|supply|buy)\b/i.test(s) &&
+      (contains(s, companion) || contains(s, companion + 's')))) return;
+  return { form, reply };
+}
+
+// A feature comparison can describe a condition for using another
+// tier. Limit this to the same camera style and a separate, fully
+// restated choice. A change of supplier or an order is still a veto.
+function tierComparison(s: string, model: string) {
+  const label = /^(?:the )?(?:pro|mini) (dome|bullet) (?:has|offers|costs|supports)\b/.exec(s);
+  if (!label || model !== label[1] || /\b(?:except|but|bring|provide|supply|install|order|buy|purchase|own|regular|standard)\b/.test(s)) return false;
+  return !orderVeto(s.replace(/\b(?:we|i) have to\b/g,'must').replace(/\bif\b/g,''));
+}
+
 function agreedModel(row: Requirement, specs: Citation[], speech: readonly string[], raw: string, rooms: readonly string[]) {
   if (!row.quantity) return;
   const offer = specs[0];
@@ -656,6 +699,10 @@ function agreedModel(row: Requirement, specs: Citation[], speech: readonly strin
   if (!form || specs.some(c => shape.exec(c.s)?.[0].replace(/s$/, '') !== form[0].replace(/s$/, '') || c.s.match(new RegExp(shape,'gi'))?.length !== 1)) return;
   const line = speech.slice(0, offer.n).findLastIndex(s => /^[\w '-]{1,32}:/.test(s));
   if (line < 0 || !provider(speech[line], raw)) return;
+  if (specs.length === 1) {
+    const position = acceptedPosition(row, offer, form, speech, raw);
+    if (position) return position;
+  }
   const topic = speech.slice(0, offer.n).findLastIndex(s => [row.room,...rooms].some(room => verifiedLocation(room, s)));
   if (topic < 0 || offer.n-topic > 6 || !verifiedLocation(row.room, speech[topic])) return;
   const exchange = speech.slice(Math.min(topic,line), offer.n);
@@ -681,14 +728,22 @@ function agreedModel(row: Requirement, specs: Citation[], speech: readonly strin
   // yes. Keep questions about aiming or setup distinct from the order.
   if (specs.length === 2) {
     const reply = specs[1];
-    const call = /^(\d+) (?:new |standard |regular |black |white |uni[ -]?fi )*g[56][ -](?:mini[ -]|pro[ -])?(?:dome|bullet)s?(?: cameras?)? (?:in|at|for) (?:the )?(.+?)[.! ]*$/
+    const call = /^(?:just |please )?(?:the )?(\d+) (?:new |standard |regular |black |white |uni[ -]?fi )*g[56][ -](?:mini[ -]|pro[ -])?(?:dome|bullet)s?(?: cameras?)?(?: (?:in|at|for) (?:the )?(.+?))?(?: then| please)?[.! ]*$/
       .exec(spokenMeasures(reply.s));
     const between = speech.slice(offer.n,reply.n-1);
-    if (call && Number(call[1]) === row.quantity && place(call[2]) === place(row.room) &&
+    // With no repeated room label, require the buyer to select the very
+    // same count, finish and model within the current room discussion.
+    const repeated = call && !call[2] && Number(countedCamera.exec(spokenMeasures(offer.s))?.[1]) === row.quantity &&
+      /^(?:just|please)\b|\b(?:then|please)[.! ]*$/.test(reply.s) && /^[.! ]*$/.test(suffix) &&
+      /\b(?:black|white)\b/.test(prefix) && /\b(?:black|white)\b/.test(reply.s) &&
+      !!directResponse(speech, raw, offer.n, reply.n);
+    if (call && Number(call[1]) === row.quantity && (repeated || (call[2] && place(call[2]) === place(row.room))) &&
         !orderVeto(reply.s) && !selfApproval(raw,speech[offer.n-1],speech[reply.n-1],true) &&
         between.length <= 4 && between.every((s,i) => adjacentTurns(raw,speech[offer.n+i-1],s) &&
-          !orderVeto(s.replace(/\?$/, '')) && !withdrawn.test(clean(s)) &&
-          !special(s) && !field.test(s) && !/\b(?:buy|bring|supply|install|order|purchase|provide|own|instead|another)\b/i.test(s)) &&
+          !withdrawn.test(clean(s)) && !special(s) &&
+          ((repeated && tierComparison(clean(s), form[2])) ||
+            (!orderVeto(s.replace(/\?$/, '')) && !field.test(s) &&
+              !/\b(?:buy|bring|supply|install|order|purchase|provide|own|instead|another)\b/i.test(s)))) &&
         adjacentTurns(raw,speech[reply.n-2],speech[reply.n-1])) return {form,reply};
   }
   // A proposal is insufficient by itself. Require an independent answer
@@ -781,7 +836,9 @@ export function matchingCameraBox(
 // orders. Resolve through existing manufacturer profiles, including numeric
 // distributor aliases. Null holds the purchase instead of quoting a turret.
 export function specialtyCamera(row: Requirement, sentences: readonly string[], catalog: readonly DraftLine[], transcript: string, rooms: readonly string[] = []) {
-  const cited = row.cites.map(n => ({ n, s: cameraModel(cameraMountIntent(clean(sentences[n - 1])).replace(/\bg (?:six|6)\b/g, 'g6')) }));
+  const cited = row.cites.map(n => ({
+    n, s: cameraModel(framing(cameraMountIntent(clean(sentences[n - 1]))).replace(/\bg (?:six|6)\b/g, 'g6')),
+  }));
   const specs = cited.filter(c => special(c.s));
   const allocation = allocatedCamera(row, sentences, transcript);
   if (allocation !== undefined) {
@@ -816,6 +873,8 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   // ownership of a new camera. Scope this to the exact trailing clause.
   const named = specs.find(({ n, s }) => {
     const command = s.replace(/\bwhere (?:we|you) have (?:wi[ -]?fi|power|an? (?:power )?outlet)(?: and (?:wi[ -]?fi|power|an? (?:power )?outlet))?[.! ]*$/, '');
+    // An installer describing what is possible still needs the buyer’s approval.
+    if (shape.test(command) && /^(?:we|i) can\b/.test(command)) return false;
     if (/^(?:please )?get\b/.test(command))
       return getCamera(command, cited.find(c => c.n === n - 1)?.s ?? '', row) && !uncertain.test(command) && !withdrawn.test(command);
     return order(command) && !/\b(?:how|unless|whether|we have|you have|we own)\b/.test(command);

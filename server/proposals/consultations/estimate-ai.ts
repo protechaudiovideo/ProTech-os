@@ -9,6 +9,7 @@ import { audioSpeaker } from './audio-matching';
 import { addInstallationMaterials, hasCablePackRequest, materialSkus } from './installation-materials';
 import {
   addClientInstallations,
+  approvedChange,
   clientInstallations,
   changedDisplay,
   obsoleteDisplayText,
@@ -48,7 +49,7 @@ import { driveCapacities } from './retention';
 import { separatePurchases } from './separate-purchases';
 import { specifiedOrders, spokenOrderCount } from './specified-order';
 import { articleRequest } from './catalog-orders';
-import { orderVeto } from './order-veto';
+import { adjacentTurns, orderVeto, selfApproval } from './order-veto';
 import { catalogConflict } from './catalog-integrity';
 import { catalog, publicPartCode, excerpts, identity, OpenAIDraftError, preferences } from './openai-draft';
 import type { selectStandards } from './standards-library';
@@ -495,17 +496,33 @@ function linkedOrder(evidence: string, sentence: string, room: string) {
   return first.length === 1 && next.length === 1 && first[0] === next[0];
 }
 
-// A second lookup can say "here" in the same uninterrupted order as an
-// already verified neighbor. A stray mention elsewhere is insufficient.
+// A reply buying the entire offer can tie a lookup to an already priced
+// neighbor. It supplies neither the quantity nor an independent location.
+function wholeOffer(raw: string, offer: string, replies: string[]) {
+  if (orderVeto(offer)) return false;
+  return replies.some(answer => {
+    const order = spokenMeasures(answer.replace(/^[\w '-]{1,32}:\s*/, ''));
+    return /^(?:(?:yes|please|let's)[, ]+)*(?:have you )?(?:order|include|supply|add|bring|provide|buy) (?:both|all (?:[2-9]|[1-9]\d+|of (?:them|those|these)))(?: please)?[.!]?$/.test(order) &&
+      adjacentTurns(raw, offer, answer) && !selfApproval(raw, offer, answer, true);
+  });
+}
+
+// A second lookup stays in the same room only during an uninterrupted
+// order with a verified neighbor, never from a stray mention elsewhere.
 function continuesRoom(
-  room: string, index: number, previous: EstimatePass, sentences: string[], raw: string,
+  room: string, index: number, previous: EstimatePass, sentences: string[], raw: string, replies: string[],
 ) {
   const here = sentences[index];
-  if (!/\b(?:here|this room)\b/i.test(here) || !lookupLocation(room, sentences.slice(0, index).join('\n'))) return false;
+  const grouped = !/\b(?:here|this room)\b/i.test(here);
+  if (!lookupLocation(room, sentences.slice(0, index).join('\n')) || (grouped && !wholeOffer(raw, here, replies))) return false;
   const rooms = new Map(previous.plan.lines.filter(p => !p.clientSupplied).map(p => [p.key, p.room]));
   for (let n = index - 1; n >= Math.max(0, index - 4); n--) {
     const span = sentences.slice(n, index + 1).join(' ');
     const continuation = sentences.slice(n + 1, index + 1).join(' ');
+    // A blanket acceptance cannot choose between offers or carry a
+    // destination across a change of location.
+    if (grouped && (/\b(?:for|at|into|through) /i.test(continuation) || /\b[Ii]n [A-Z0-9]/.test(continuation) ||
+        sentences.slice(n + 1, index).some(s => orderVeto(s) || /\b(?:add|supply|order|buy|install|include|provide|bring)\b/i.test(s)))) return false;
     if (/\b(?:here (?:in|is|at|by|inside|outside|across|for|we)|(?:over|out|through|across|down|up) here|now (?:we|in)|(?:into|to|through|in) (?:the|our|my|an?))\b/i.test(continuation)) return false;
     if (!raw.includes(span) || raw.indexOf(span) !== raw.lastIndexOf(span) ||
         /[?\n]|\b(?:next room|moving|elsewhere|walk|upstairs|downstairs|another room|other room|instead)\b/i.test(span) ||
@@ -607,13 +624,15 @@ export function recorderChecklist(raw: string, speech: string[]) {
 // never generated products, terms, or approval.
 function limitedPurchase(transcript: string[], raw: string) {
   return wiringOnly(transcript) || suppliedEquipmentOnly(raw) ||
-    transcript.some(s => /\b(?:labor[ -]only|service call only|no (?:new )?(?:equipment|purchases)|all (?:owner|client)[ -](?:supplied|provided))\b/i.test(s));
+    transcript.some(s => /\b(?:service call only|no (?:new )?(?:equipment|purchases)|all (?:owner|client)[ -](?:supplied|provided))\b/i.test(s));
 }
 
 function unpricedRecap(draft: z.infer<typeof readOutput>, transcript: string[], raw: string) {
   if (!draft.requirements?.length || draft.items.length || draft.searches?.length ||
       draft.clientInstallations?.length || draft.requirements.some(r => r.state === 'include') ||
-      draft.prewire?.some(r => r.status === 'new') || limitedPurchase(transcript, raw)) return;
+      draft.prewire?.some(r => r.status === 'new') || limitedPurchase(transcript, raw) ||
+      // Never start an extra paid reading on a labor-only discussion.
+      transcript.some(s => /\blabor[ -]only\b/i.test(s))) return;
   const cited = new Set(draft.requirements.flatMap(r => r.cites));
   const ordered = new Set<number>();
   const references = new Set<number>();
@@ -724,7 +743,9 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
           (linkedOrder(transcript[i-1],s,item.room) && compatibleLookup({query:target.query, evidence:s},product)));
       });
       if (!located && !(previous && target.room && target.cites.length === 1 &&
-          continuesRoom(item.room, target.cites[0]-1, previous, transcript, opts.transcript))) return [];
+          continuesRoom(item.room, target.cites[0]-1, previous, transcript, opts.transcript,
+            item.basis === 'requested' && target.quantity === item.quantity
+              ? item.citations.map(c => transcript[Number(c.slice(1, -1)) - 1]) : []))) return [];
       return [{ ...item, lookup: requestKey(target) }];
     }));
   }
@@ -1373,7 +1394,7 @@ async function verifyEstimate(
     recover: !correction && !reread && !limitedPurchase(transcript, opts.transcript),
     requests: pendingProducts,
     individual: p => soldIndividually({...p,unit:units.get(p.id) ?? ''}),
-    eligible: (p,at,room) => !(originalRequirements?.length && isStandardEstimatePart(p.sku)) &&
+    eligible: (p,at,room) => !held(room,p) && !(originalRequirements?.length && isStandardEstimatePart(p.sku)) &&
       !originalRequirements?.some(r => r.cites.includes(at+1) && r.state !== 'include') &&
       !ownedProducts.some(i => i.productId===p.id && (compact(i.room)===compact(room) || i.cites.includes(at+1))),
     safe: sourcingEvidence,
@@ -1522,7 +1543,9 @@ async function verifyEstimate(
     const cited = citations.get(original);
     const p = current.get(original.productId);
     const contexts = cited?.sources ?? [];
-    const scope = (s: string) => p ? exact?.clauseFor(p.id,original.room,s) ?? purchaseClause(p.name,s) : s;
+    const scope = (s: string) => p ? exact?.clauseFor(p.id,original.room,s) ??
+      (original.basis === 'requested' && original.quantity === 1 && rejected.test(s)
+        ? approvedChange(p,s,contexts,original.room,opts.transcript) : undefined) ?? purchaseClause(p.name,s) : s;
     // Match a full, independently ordered clause. Never discard surrounding
     // negation just because the model returned a shorter fragment.
     const i = { ...original, citations: (cited?.quotes ?? []).map(q => {

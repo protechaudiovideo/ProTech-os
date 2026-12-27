@@ -1,7 +1,46 @@
 import type { DraftLine } from '@shared/schema/consultations';
 import { spokenMeasures } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
-import { orderVeto } from './order-veto';
+import { adjacentReply, adjacentTurns, immediateVeto, orderVeto, selfApproval } from './order-veto';
+import type { Requirement } from './design';
+
+// For an offer with the count after the model, require the buyer to
+// repeat that count against the same speakers in the same place.
+export function acceptedSpeakerCount(
+  row: Requirement, model: string, quote: string, speech: string[], raw: string,
+) {
+  const offer = spokenMeasures(quote);
+  const count = /\b([\w-]+),? (\d+) of (?:them|these|those)[.!]?$/.exec(offer);
+  if (!count || count[1] !== model.toLowerCase() || Number(count[2]) !== row.quantity ||
+      !/\b(?:use|recommend|suggest|go with|install|put in)\b.*\bspeakers?\b/.test(offer) || orderVeto(offer) ||
+      /\b(?:my|our|your|their|in|for|into|at|other|brackets?|rings?|pairs?|packs?)\b/.test(offer)) return false;
+  const start = speech.indexOf(quote);
+  if (start < 0 || !row.cites.includes(start + 1)) return false;
+  for (let i = start + 1; i <= start + 8 && i < speech.length; i++) {
+    const s = speech[i];
+    if (!adjacentTurns(raw,speech[i-1],s) || immediateVeto(s)) return false;
+    if (/\binstead\b/i.test(s) || (/\bspeakers?\b/i.test(s) && orderVeto(s))) return false;
+    const [action, ...rest] = spokenMeasures(s).replace(/^[\w '-]{1,32}: */, '').split(/ and /);
+    const reply = /^(?:please |let's )?(?:go with|include|install|order|use|buy|add) (?:those|these) (\d+)(?: speakers?(?: (?:in|at|for) (?:the )?([\w -]+))?)?[.!]?$/.exec(action);
+    if (!reply) continue;
+    if (rest.some(part => !/^(?:the )?\d+ [a-z -]+[.!]?$/.test(part) || /\b(?:speakers?|more|extra|additional)\b/.test(part))) return false;
+    const subject = spokenMeasures(speech[i-1]).replace(/^[\w '-]{1,32}: */, '').replace(/[.,!]/g,'');
+    const location = spokenMeasures(row.room);
+    const [before, after] = (' '+subject+' ').split(' '+location+' ');
+    // For "include those four", the preceding sentence must request
+    // speakers themselves, not describe inventory or ask for accessories.
+    const place = /\b(?:at|in|for|into|inside)(?: the)?$/;
+    const request = after ? after.trim() : before.replace(place,'').trim();
+    const placed = reply[2] ? reply[2] === location :
+      row.cites.includes(i) && after !== undefined && (/^(?: the)?$/.test(before) || place.test(before)) &&
+      (!after || /^(?:is|where|for|inside|outside|needs?)\b/.test(after)) &&
+      /\b(?:want|needs?|install|use|add|include|order|new) (?:the |these |those |new )?(?:in[- ]ceiling |ceiling )?speakers$/.test(request) &&
+      !/\b(?:and|plus|other|another|different|also|additional|extra|more|brackets?|rings?|mounts?|wires?|cables?)\b/.test(subject);
+    return placed && row.cites.includes(i+1) && !orderVeto(s) && !selfApproval(raw,quote,s,true) &&
+      Number(reply[1]) === row.quantity && !immediateVeto(adjacentReply(raw,speech,s));
+  }
+  return false;
+}
 
 // Bind the count to the spoken speaker model. The words between them
 // must describe that model or its mounting position, never another item.

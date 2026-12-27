@@ -224,6 +224,24 @@ export function separateAccessoryRequest(name: string, supplied: string[], other
     /\b(?:order|supply|include|provide|buy|quote|add)\b/i.test(s));
 }
 
+// An approved change can remove the need for a second purchase. Keep
+// the named offer as evidence only when a different voice accepts it.
+export function approvedChange(p: Product, sentence: string, sources: string[], room: string, raw: string) {
+  // A benefit may remove a *different* part. Never trim a condition,
+  // a second decision, or a refusal about the proposed item itself.
+  const change = /^(.+?), (?:and|so) (?:we|you|i) (?:won't|don't|will not|do not) need (?:another|an? (?:extra|separate|additional)) ([a-z-]+(?: [a-z-]+){0,2})[.!]?$/.exec(statement(sentence));
+  if (!change) return;
+  const [,offer,omission] = change;
+  if (!identity(p,offer) || orderVeto(offer) || owns.test(offer) || conditionalPurchase.test(offer) ||
+      !/^(?:the |a |an )?[\w -]+ (?:will(?: (?:fit|work))?|fits|works)(?: (?:in|for|on|at) (?:the )?[\w -]+)?$/.test(offer) ||
+      /\b(?:if|but|except|without|was|declined|would|your|my|our|spare|old)\b/.test(offer) ||
+      orderVeto(omission) || /\b(?:if|and|but|so|as|unless|instead|when|with|it|you|they|we|that|until|for|of|from|to|own)\b/.test(omission) ||
+      boundary(p.name,omission.split(' ').at(-1)!)) return;
+  return sources.some(r => adjacentTurns(raw,sentence,r) && !selfApproval(raw,sentence,r,true) &&
+    /^(?:yes[, ]+)?(?:make (?:that|the) (?:change|switch)|go (?:ahead with|with) (?:that|it)|order (?:it|that)|do that)[.!]?$/.test(statement(r)) &&
+    stillOrdered(p,r,room,raw)) ? sentence.slice(0,sentence.indexOf(',')) : undefined;
+}
+
 export function purchaseClause(name: string, sentence: string): string {
   // "Skip X and order Y" contains two complete commands. A shared
   // verb, an unresolved pronoun or the same device must stay together.
@@ -947,11 +965,43 @@ function measuredLead(p: Product) {
     s.replace(/(?: at |, | )(?=\d+(?:\.\d+)?(?:m|ft)(?: long)?$)/, ' ').replace(/ long$/, '') === title + ' ' + length };
 }
 
+// A buyer can answer a named proposal after a short aside. Inspect
+// everything in between, including speech omitted from the citations.
+function uninterruptedOffer(raw: string, offer: string, reply: string, noun:string) {
+  if (adjacentTurns(raw,offer,reply)) return true;
+  const start = raw.indexOf(offer), end = raw.indexOf(reply);
+  if (start < 0 || end <= start || start !== raw.lastIndexOf(offer)) return false;
+  const gap = raw.slice(start+offer.length,end).trim().split(/\n|(?<=[.!?])\s+/).map(statement).filter(Boolean);
+  return gap.length <= 4 && gap.every(s => !immediateVeto(s) && !orderVeto(s.replace(/\?$/,'')) &&
+    !conditionalPurchase.test(s) && !boundary(s,noun) && !/\b(?:old|different|other|previous|last|new project|suppl\w*|buy\w*|bring|provid\w*|order|remove|replace|without|instead|declined)\b/i.test(s));
+}
+
+// A description of a fixture at the site is inventory evidence even if
+// this product family has no other special rules.
+function existingFixture(p: Product, source: string) {
+  const fixture = /^there(?:'s| is| are) (?:an? |some |two )?existing ([a-z]+)(?: at (?:both|each) [a-z]+)?[.!]?$/.exec(statement(source))?.[1];
+  const noun = fixture?.replace(/s$/,'');
+  return noun && boundary(p.name,noun) ? noun : undefined;
+}
+
 // A statement about space available for installation or the disposition
 // of a boxed spare cannot stand in for an order. Only scope it out when a
 // buyer independently names the entire item and its destination.
 function separateContext(p: Product, source: string, sources: string[], room: string, raw: string) {
   const text = statement(source);
+  // A description of the site's existing fixtures may explain a new order.
+  // Keep any instruction to reuse, any claim to the named product or any
+  // ownership ambiguity. Require a distinct, confirmed purchase.
+  const noun = existingFixture(p,source);
+  if (noun && !identity(p,source)) {
+    const title = p.name.toLowerCase().startsWith(p.manufacturer.toLowerCase()+' ') ? p.name.slice(p.manufacturer.length+1) : p.name;
+    const approval = new RegExp('^(?:go ahead (?:with|on)|order|buy|add|include) (?:the |those |these )?(?:both |two |new )?' + noun + '(?:es|s)?[.!]?$');
+    return title.trim().includes(' ') && sources.some(s => raw.indexOf(s)>raw.indexOf(source) &&
+      !orderVeto(s) && !conditionalPurchase.test(s) && boundary(s,title) &&
+      /^(?:i'd|i would|we should|let's|please|i want you to) (?:get|buy|order|supply|use|include|add) /.test(statement(s)) &&
+      sources.some(reply => uninterruptedOffer(raw,s,reply,noun) && !selfApproval(raw,s,reply,true) &&
+        approval.test(statement(reply)) && stillOrdered(p,reply,room,raw)));
+  }
   const space = /^(?:you|we|i) have (?:an? |some )?(?:clear |open |free |enough )?(?:room|space|spot|clearance)(?: (?:on|under|above|below|beside|behind) (?:the|that|this) [a-z-]+)? to (?:put|place|set|mount|install) (?:the |an? )?(.+?)[.!]?$/.exec(text);
   const clauses = text.replace(/[.!]$/, '').split(/, | (?=if )/);
   const spare = clauses.length === 2 &&
@@ -1069,6 +1119,7 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   const packaged = separatePackageOrder(p, sources, room);
   if (packaged === null) return true;
   if (packaged) sources = sources.filter(s => s !== packaged.missing);
+  if (sources.some(s => existingFixture(p,s))) return true;
   const relevant = sources.flatMap(source => {
     let s = source;
     // The rest of the system stays. That does not retain a component

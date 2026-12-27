@@ -18,6 +18,8 @@ export const estimateReviewChecks = [
   'Estimator v' + ESTIMATE_VERSION + '. Compare the buyer’s final order to the cited offer, room-specific cancellations and later changes.',
   'Anonymous speaker changes are context only. A rejected alternative is separate from an approved model.',
   'Review subsequent changes of supplier, installation-only work, and references to other jobs even if the initial order was cited.',
+  'Keep room-specific labor separate from an explicit whole-job restriction. Check the other rooms for missing orders.',
+  'Count a device sold with an accessory once. A standalone accessory cannot fulfill the device order.',
   'Check each named purchase against its own quantity, destination and supplier.',
   'Verify unitsPerSale, separate disks and trade-supplied mounting hardware. Check physical counts, pack sizes, finishes, dimensions and parts supplied by others.',
   'Check panel variants, speaker counts by room, cited camera approvals, recorder and disk capacity, separate switches, retained equipment and provisional wiring hours.',
