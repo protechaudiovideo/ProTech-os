@@ -42,6 +42,7 @@ export function MyDayPage() {
   const { user } = useAuth();
   const plan = useCrewPlan(user && user.access.timeclock && user.access.timeclock !== 'none' ? user.id : undefined);
   const hasPlan = !!plan.data?.stops.length;
+  const showCrew = hasPlan || plan.isError;
   const [reporting, setReporting] = useState<string | null>(null);
   const { data, isLoading, error, refetch } = useQuery<MyDay>({
     queryKey: ['/api/lifecycle/my-day', user?.id], queryFn: () => get('/api/lifecycle/my-day'), enabled: !!user,
@@ -50,12 +51,13 @@ export function MyDayPage() {
     <div className="mx-auto max-w-3xl">
       <PageHeader
         title="My Day"
+        className={showCrew ? 'max-md:mb-4' : undefined}
         description={'Projects · ' + (data ? longDate(data.date) : 'Today’s job')}
         actions={['edit', 'manage'].includes(user?.access.parkingtickets ?? 'none')
           ? <Button variant="outline" asChild><Link href="/parking-tickets/new" data-testid="link-myday-parking-ticket"><Ticket /> Parking ticket</Link></Button>
           : undefined}
       />
-      {(hasPlan || plan.isError) && <div className="md:mb-2"><CrewStops plan={plan} compact /></div>}
+      {showCrew && <div className="mb-2"><CrewStops plan={plan} compact /></div>}
       {error && !data ? <LoadError label="your day" error={error} retry={() => void refetch()} /> : isLoading || !data ? <p className="text-sm text-muted-foreground">Loading…</p> : (
         <div className="space-y-6">
           <ReportOrganizer key={user?.id + data.date} date={data.date} jobs={data.jobs.filter(j => j.report.canFile && !j.report.filed)}
