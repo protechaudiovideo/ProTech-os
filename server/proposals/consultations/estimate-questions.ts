@@ -528,7 +528,8 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   const result = new Set<string>();
   const beforePresenting = new Set<string>();
   const margins = new Set<string>();
-  const pending = new Set((report.pendingProducts ?? plan.pendingProducts ?? []).map((p) => p.name || p.query));
+  const pendingRows = report.pendingProducts ?? plan.pendingProducts ?? [];
+  const pending = new Set(pendingRows.map((p) => p.name || p.query));
   const equipment = new Set<string>();
   const measurements = new Set<string>();
   const entry = new Set<string>();
@@ -673,14 +674,26 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
   const products = [...speakerPackChecks(report), ...interconnectChecks(report)];
   const overlap = possibleOverlap(report, pending);
   if (overlap) products.push(overlap);
-  if (pending.size)
+  if (pending.size) {
+    // A single model may still need a different decision in each room.
+    // Preserve additional outstanding names from the full review as well.
+    const names = new Set(pendingRows.map(p => p.name || p.query));
+    let description = named(pending, 'pending products');
+    if (pendingRows.length > names.size) {
+      const rows = pendingRows.map(p =>
+        (p.quantity ? p.quantity + ' × ' : '') + (p.name || p.query) + (p.room ? ' in ' + p.room : ''));
+      rows.push(...[...pending].filter(n => !names.has(n)));
+      const detail = list.format(rows);
+      description = detail.length <= 115 ? detail : rows.length + ' pending requests in the estimate';
+    }
     products.push(
       outstandingAmplification(plan)
         ? 'Verify and price compatible amplification before offering the outdoor system. Pending equipment includes ' +
-            named(pending, 'pending products') +
+            description +
             '.'
-        : 'Verify the exact product, availability and price for ' + named(pending, 'pending products') + '.',
+        : 'Verify the exact product, availability and price for ' + description + '.',
     );
+  }
   if (equipment.size) products.push('Check omissions in ' + named(equipment, 'omitted lines') + '.');
   const productReview = products.join(' ');
   suppliedModels(decisions, measurements);
@@ -710,10 +723,20 @@ export function ownerConfirmations(plan: DraftPlan, report: EstimateReport, allR
        plan.pendingProducts?.some(p=>p.name==='Individual data jack'));
     const routeChecks=agreedCount ? ['access', 'measured lengths for '+pull!.newRuns+' agreed run'+(pull!.newRuns===1?'':'s')] :
        ['access', 'cable counts', 'who pulls each run'];
+    const allowance = report.laborTasks?.filter(t => t.newRuns);
+    const task = allowance?.length === 1 ? allowance[0] : undefined;
+    const summary = completeness?.wiring;
+    const runs = task?.newRuns;
+    const budget = !unpriced && wiring.startsWith('Provisional') && task && runs &&
+      runs === task.provisionalRuns && runs === summary?.runs && runs === summary.provisionalRuns &&
+      task.hours === summary.crewHours && task.hours > 0 && task.credit === 0
+      ? runs + (runs === 1 ? ' run' : ' runs') + ' and ' + task.hours +
+        (task.hours === 1 ? ' crew hour' : ' crew hours') + ' allowed. '
+      : '';
     const scope = [plans, ...(wiring || unpriced ? routeChecks : [])].filter(
       Boolean,
     );
-    routes = (label ? label + ' · ' : '') + 'Confirm ' + list.format(scope) + '.';
+    routes = (label ? label + ' · ' : '') + budget + 'Confirm ' + list.format(scope) + '.';
     // A confirmed multi-input setup may only need verification of the
     // installed paths. Retain the wiring hold without assuming a new pull.
     const video = plan.labor.find((t) => t.key === 'task-video-inputs' && t.hours > 0);

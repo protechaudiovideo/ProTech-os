@@ -49,3 +49,16 @@ it('retrieves column speakers and outdoor bars for their applications without pr
   expect(rank('Indoor Soundbar')).toBe(0);
   expect(catalogPriorities('Generic TV')('Outdoor Soundbar')).toBe(0);
 });
+
+it('recognizes a projector by its actual catalog group even if the name is just a series and model', () => {
+  const earlier = 'Maybe a projector would be nice.';
+  const order = 'We need a projector and a ceiling mount.';
+  const lines = [earlier,order];
+  const item = {name:'Cinema X123', sku:'X123', category:'Display Devices > Projectors'};
+  const read = (p:typeof item) => decidedSources(p,lines,lines,/\bmaybe\b/i);
+  expect(read(item)).toEqual([order]);
+  for (const suffix of ['Driver','Lens','Lamp','Mount','Screen','Cable','Kit']) {
+    expect(read({...item,name:'Cinema X123 '+suffix})).toEqual(lines);
+  }
+  expect(read({...item,category:'Mounts > Projector Mounts'})).toEqual(lines);
+});

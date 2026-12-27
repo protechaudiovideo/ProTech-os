@@ -357,6 +357,26 @@ equipment revenue. Exact verbatim excerpts can now yield a numeric reference
 when the sentence is unique. These changes use the existing private
 rehearsal, blind and sandbox tools with the same permissions.
 
+For v50, use the same private result and rehearsal tools. Compare the
+PROA7 base and Plus, including the Wi-Fi path for wireless touch keypads.
+A generic order still uses the standard panel. Check distinct locations
+and pack counts across a room list. Keep ambiguous accessory ownership
+open. Check both the category and name for model-only projector titles.
+For a provisional wiring allowance compare the number of runs and hours
+on the owner review with the labor task and wiring totals. Confirm that
+crew time, responsibility and other unresolved routes still need review.
+On repeated pending products, compare the number of requests across rooms.
+Review matching storage capacity, camera finishes and separate purchases
+next to exclusions. Recheck storage sizing and gateway compatibility before
+presentation. A gateway in the router category still requires validation.
+Rehearsals omit internal notes and use the shorter public disk label for
+matching storage model and SKU fields. Check the original saved SKU locally.
+Rehearse an offer and acceptance using anonymous Speaker 1 and Speaker 2
+labels. Check the speakerChanges hint separately from unchanged citations.
+Numbered speakers never imply a role. Keep an unconfirmed choice unpriced.
+A remote room reference needs the same ordered model to support a focused
+catalog correction. Check that Den and Garden stay distinct.
+
 For v49, check whether each device is retained, supplied, installed or
 purchased. Require evidence for each new sale. An existing system may
 need new components. With confirmed usable cabling, verify that no new

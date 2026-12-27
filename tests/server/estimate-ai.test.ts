@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
 import { estimateAI, type EstimateOptions } from '../../server/proposals/consultations/estimate-ai';
+import { cleanTranscript, speakerChanges } from '../../server/proposals/consultations/design';
 import { catalogUpc, excerpts } from '../../server/proposals/consultations/openai-draft';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
@@ -43,6 +44,19 @@ describe('ProTech Estimating', () => {
     const { products } = JSON.parse(JSON.parse(String(options.fetch.mock.calls[0][1]?.body)).input);
     return products.map((p: { id: string }) => p.id) as string[];
   }
+
+  it.each(['eight terabyte', '8-TB', 'eight-terabyte', '8TB'])('retains a matching storage capacity in a crowded catalog (%s)', async size => {
+    const other = Array.from({length:180}, (_, n) => ({
+      ...speaker('mount-' + n, 'Nova 200'), name:'Studio full motion speaker mount for Nova 200',
+    }));
+    const disks = [18,8,10].map(n => ({...speaker('disk-' + n, 'Drive'),
+      name: 'StorageCo Video Hard Drive (' + n + ' TB)', manufacturer: 'StorageCo', category: 'Storage'}));
+    const phrase = 'Discuss full motion Studio speaker mounts for Nova 200.';
+    const ids = await shortlisted(phrase+' Get a '+size+' disk for the recorder.', [...other,...disks]);
+    expect(ids.slice(0,1)).toEqual(['disk-8']);
+    expect(ids).toHaveLength(160);
+    expect((await shortlisted(phrase+' I need an eight port switch.', [...other,...disks]))[0]).not.toBe('disk-8');
+  });
 
   it('retains distinct spoken models among competing mounts without adding purchases or bypassing availability', async () => {
     const mounts = Array.from({ length: 180 }, (_, n) => ({
@@ -139,6 +153,41 @@ describe('ProTech Estimating', () => {
     const ordinary = await shortlisted(old + 'We need to purchase a musical piece.', [...crowded,...models]);
     expect(similar).toEqual(ordinary);
     expect(similar.slice(0,2).sort()).not.toEqual(['rare-0','rare-1']);
+  });
+
+  it('uses a public drive label without disclosing restricted data or changing the catalog SKU', async () => {
+    const sku = '12TB StorageCo Internal Hard Drive HDD';
+    const drive = {...equipment, model:sku,sku, name:'StorageCo Hard Drive (12 TB)', category:'Storage'};
+    const order = 'Order a twelve-terabyte StorageCo hard drive.';
+    const opts=fixture({...draft, items:[{...item, citations:[order], quantity:1}]}, [drive,
+      {...drive,id:'private-id',sku:sku+' internal list'},
+      {...drive,id:'bad-model',model:sku+' costs'},
+      {...drive,id:'bad-category',category:'Internal Hard Drive'},
+      {...drive,id:'bad-name',name:'Internal hard drive, internal notes'},
+      {...drive,id:'bad-sku',sku:sku+' 222-333-4545'},
+    ]);
+    opts.transcript = order+' Internal hard drive discount and costs are private.';
+    const {plan}=await estimateAI(opts);
+    expect(plan.lines.map(p => p.sku)).toEqual([sku]);
+    const input = JSON.parse(String(opts.fetch.mock.calls[0][1]?.body)).input;
+    expect(input).not.toMatch(/internal|discount|private|222-333-4545/i);
+    expect(JSON.parse(input).products.map((p:{sku:string})=>p.sku)).toEqual(['12TB StorageCo hard drive HDD']);
+  });
+
+  it.each([
+    ['Order a twelve terabyte hard drive.',1,1],
+    ['Order a ten-terabyte hard drive.',1,0],
+    ['Order a twelve terabyte hard drive.',12,0],
+    ['Supply two twelve-terabyte hard drives.',2,1],
+    ['Give me a twelve TB hard drive or an eight TB hard drive.',1,0],
+    ['Use my existing twelve TB hard drive.',1,0],
+    ['Do not include a new twelve TB hard drive.',1,0],
+    ['Buy a new twelve terabyte hard drive for the recorder.',1,1],
+  ])('does not treat capacity as quantity or swap capacities (%s)', async (order, quantity, count) => {
+    const drive = {...equipment, sku:'HD12', model:'H12', name:'StorageCo Hard Drive (12 TB)', category:'Storage'};
+    const opts=fixture({...draft,items:[{...item,citations:[order],quantity}]},[drive]);
+    opts.transcript = order;
+    expect((await estimateAI(opts)).plan.lines).toHaveLength(count);
   });
 
   it('accepts public catalog units while keeping contact and financial details out of the request', async () => {
@@ -703,4 +752,100 @@ it('keeps the purchase with the customer when they arrange their own equipment',
     const {plan}=await estimateAI(options);
     expect(plan.lines.length,s).toBe(expected);
   }
+});
+
+it.each([
+  ['The TV is supplied by the customer with a wall bracket.', 'We need to include a bracket for that television.', 'Wall bracket'],
+  ['A client-supplied receiver with a network adapter.', 'Please quote the adapter.', 'Network adapter'],
+  ['The monitor is provided by the owner with a pull-down mount.', 'Include the mount.', 'Motorized TV Mount'],
+])('keeps accessory ownership open when a supplied device and a separate accessory order overlap', async (host,order,name) => {
+  const product = {...equipment, name, category:'Accessories',sku:'AX-38',model:'AX-38'};
+  const opts = fixture({...draft, items:[{...item, quantity:1, citations:[host,order]}]}, [product]);
+  opts.transcript = [host,order].join(' ');
+  const { plan } = await estimateAI(opts);
+  expect(plan.lines).toEqual([]);
+  expect(plan.openQuestions.join(' ')).toContain('Confirm who supplies');
+  expect(plan.openQuestions.join(' ')).not.toContain('installation labor for client-supplied');
+});
+
+it.each([
+  ['Skip the extra subwoofer and give me a five-port gigabit switch for the studio.', 1],
+  ['Skip the new switch and give me a five-port patch panel for the studio.', 0],
+  ['Skip the extra radio and give me a five-port switch if we need one.', 0],
+  ['Do not add a switch and give me a five-port switch.', 0],
+])('validates an order after a separate exclusion without ignoring conditions or conflicts', async (speech, count) => {
+  const device = {...equipment, name:'Five-port gigabit switch',sku:'SW5',model:'SW5',category:'Network Switches'};
+  const opts = fixture({...draft,items:[{...item,quantity:1,room:'Studio',citations:[speech]}]},[device]);
+  opts.transcript = speech;
+  expect((await estimateAI(opts)).plan.lines).toHaveLength(count);
+});
+it.each([
+  ['Use three black bullets by the door and two white turrets at the garage.', 2],
+  ['Use two black turrets at the garage and three white bullets by the door.', 0],
+  ['Use two black or white turrets at the garage.', 0],
+  ['Use two black turrets and two white turrets at the garage.', 0],
+])('keeps a camera finish on the device it describes', async (speech, count) => {
+  const device = {...equipment, name:'Outdoor white turret camera',sku:'TC-W',model:'TC-W',category:'Cameras'};
+  const opts = fixture({...draft,items:[{...item,room:'Garage',citations:[speech]}]},[device]);
+  opts.transcript = speech;
+  const lines = (await estimateAI(opts)).plan.lines;
+  expect(lines.reduce((n,p) => n + p.quantity,0)).toBe(count);
+});
+
+it.each([
+  ['Use two black turrets and three white bullets by the door.', 2],
+  ['Use two white turrets and three black bullets by the door.', 0],
+  ['Use two white turrets before the black dome camera.', 0],
+  ['Use two white or black turrets.', 0],
+  ['Use two white turrets and two black turrets.', 0],
+])('also checks the finish when the proposed turret is black', async (speech, count) => {
+  const device = {...equipment, name:'Outdoor turret camera',sku:'TC-B',model:'TC-B',category:'Cameras'};
+  const opts = fixture({...draft,items:[{...item,room:'Garage',citations:[speech]}]},[device]);
+  opts.transcript = speech;
+  expect((await estimateAI(opts)).plan.lines.reduce((n,p) => n + p.quantity,0)).toBe(count);
+});
+
+it('preserves anonymous changes of speaker through filtering without changing citations, copying names or assigning roles', async () => {
+  const opts = fixture({...draft,items:[{...item,citations:['[2]','[3]']}]});
+  opts.transcript = [
+    '[00:01:17.084] Speaker 3: We could add audio. That is confidential.',
+    '00:01:18 Speaker 3: Use ceiling speakers.',
+    'Speaker 2: Your price is $70. Two in the dining room.',
+    'Speaker 4: Dealer margin is 30%.',
+    'Speaker 2: Yes.',
+    'Speaker 3: That works.',
+  ].join('\r\n');
+  const result = await estimateAI({...opts,standards:{text:'',skus:[],topics:[],hold:false}});
+  const body=JSON.parse(String(opts.fetch.mock.calls[0][1]?.body));
+  const input=JSON.parse(body.input);
+  expect(input.transcript).toEqual(['[1] We could add audio.', '[2] Use ceiling speakers.', '[3] Two in the dining room.',
+    '[4] Yes.', '[5] That works.']);
+  expect(input.speakerChanges).toBe('1=S3 3=S2 5=S3');
+  expect(body.input).not.toMatch(/S4\b|dealer|confidential|\$70|30%/i);
+  expect(result.plan.lines.map(p=>p.quantity)).toEqual([2]);
+  expect(result.evidence[0].quote).not.toMatch(/\bS[23]\b/);
+  expect(opts.fetch).toHaveBeenCalledTimes(1);
+});
+
+it('keeps clean speech alone when speaker identity is absent or ambiguous', async () => {
+  for(const speech of ['Keep the speakers. Add a studio speaker.', 'Speaker 1: Keep our studio speakers.\nSpeaker 1: Leave them.',
+    'Speaker 1: We have speakers.\nSpeaker 2: This part is confidential.']) {
+    const opts=fixture({...draft,items:[]});
+    opts.transcript=speech;
+    await estimateAI({...opts,standards:{text:'',skus:[],topics:[],hold:false}});
+    const input=JSON.parse(JSON.parse(String(opts.fetch.mock.calls[0][1]?.body)).input);
+    expect(input.speakerChanges).toBeUndefined();
+  }
+});
+
+it('uses original numbers on short follow-ups, omits ambiguous alignments and keeps native headings intact', () => {
+  const raw='Speaker 1: The office. Want a speaker?\nSpeaker 2: Yes. The same as in the bar.\nSpeaker 1: Good.';
+  const speech=cleanTranscript(raw);
+  expect(speakerChanges(raw,speech,['[2] Want a speaker?','[4] The same as in the bar.','[5] Good.']))
+    .toBe('2=S1 4=S2 5=S1');
+  expect(speakerChanges(raw,speech.slice(1))).toBeUndefined();
+  const headings='Speaker 1 (timing omitted)\nKeep the outdoor speakers.\nSpeaker 2 (timing omitted)\nUnderstood.';
+  expect(cleanTranscript(headings)).toEqual(['Speaker 1 (timing omitted)','Keep the outdoor speakers.',
+    'Speaker 2 (timing omitted)','Understood.']);
+  expect(speakerChanges(headings,cleanTranscript(headings))).toBeUndefined();
 });

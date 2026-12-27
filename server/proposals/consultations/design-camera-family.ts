@@ -310,12 +310,20 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   });
   // A comparison can be followed by a clear decision to take one dual
   // camera. Require both citations and a reference to the chosen format.
-  const decision = named ?? (dualView && row.quantity === 1 && specs.length === 1 && dual.test(specs[0].s) &&
-    !withdrawn.test(specs[0].s) && !/\b(?:existing|already|future|by others|or)\b/.test(specs[0].s)
-    ? cited.find(({ n, s }) => n > specs[0].n && n - specs[0].n <= 8 && dual.test(s) &&
+  const proposals = specs.filter(({s}) => panorama.test(s) || independent.test(s));
+  const offer = proposals.length === 1 && dualView && row.quantity === 1 ? proposals[0] : undefined;
+  const decision = named ?? (offer && dual.test(offer.s) && !withdrawn.test(offer.s) &&
+    !uncertain.test(offer.s.replace(/\bcould\b/,'')) && !/\b(?:old|previous|own|supplied)\b/.test(offer.s)
+    ? cited.find(({ n, s }) => n > offer.n && n - offer.n <= 8 && dual.test(s) &&
         /\b(?:one|single|1|the dual)\b/.test(s) && (order(s) ||
           (/\b(?:yes|yeah|okay|agreed)\b.*\b(?:fine|good|works|approved)\b/.test(s) &&
-            !uncertain.test(s.replace(/\bprobably\b/g, '')) && !withdrawn.test(s))))
+            !uncertain.test(s.replace(/\bprobably\b/g, '')) && !withdrawn.test(s))) &&
+        // A different view or another decision can change what "one"
+        // refers to, even when the reader did not cite the intervening turn.
+        !sentences.slice(offer.n,n-1).some(raw => {
+          const t = clean(raw);
+          return withdrawn.test(t) || cancelledOrder.test(t) || ((field.test(t) || dual.test(t) || special(t)) && !onlyCameraHardware(t));
+        }))
     : undefined);
   if (!decision) return null;
   // Two images or two lenses do not establish two physical cameras.
@@ -336,7 +344,7 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
         !/\b(?:cancel|drop|skip|omit|remove|hold|instead|and)\b/.test(s)) return false;
     if (onlyCameraHardware(s) || !(field.test(s) || special(s) || dual.test(s))) return false;
     if (!(special(s) || dual.test(s) || inRoom(s, row.room) || /\b(?:the|these|those|all|no) cameras?\b/.test(s))) return false;
-    return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|i'll buy|we'll provide|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
+    return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|(?:we|i)(?:'ll| will) (?:provide|supply|buy)|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
   };
   if (sentences.slice(decision.n).some(retracted)) return null;
   const options = catalog.filter(p => {
@@ -349,5 +357,6 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   if (options.length !== 1) return null;
   const sku = options[0].sku;
   if (row.model && row.model.toUpperCase() !== family && !matchesDesignation(row.model, options[0], decision.s)) return null;
-  return { sku, quote: sentences[decision.n - 1] };
+  return { sku, quote: sentences[decision.n - 1],
+    acceptedOffer: !named && offer ? sentences[offer.n - 1] : undefined };
 }

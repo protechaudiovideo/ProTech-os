@@ -94,3 +94,40 @@ it('requires the complete model as the ordered object when a support is retained
   for (const label of ['Ember EL-9 mount', 'Ember EL-9 Plus', 'mount for an Ember EL-9', 'client-provided Ember EL-9'])
     expect(contradictsPurchase(decoder, ['Order one ' + label + ' above the existing display.'], 'Gallery')).toBe(true);
 });
+
+it.each([
+  ['We have wiring for two speakers up here.', 'Order two new speakers in the Gallery.'],
+  ['The speaker cables in the Gallery run back to an existing receiver.', 'Order a new Gallery speaker.'],
+  ['Install a West Studio Speaker and keep the rest of our system.', 'The new speaker goes in the Gallery.'],
+  ['Add one West Studio Speaker in the Gallery instead of moving the one from the hall.', 'Use the new speaker.'],
+  ['Use recessed speakers and keep the floor clear.', 'Include a West Studio Speaker in the Gallery.'],
+])('keeps context distinct from the ordered device in %s', (context, sale) => {
+  expect(contradictsPurchase(speaker, [context,sale], 'Gallery')).toBe(false);
+  expect(contradictsPurchase(speaker, [context,sale,'We have our own speakers in the Gallery.'], 'Gallery')).toBe(true);
+});
+it.each([
+  'We have the speakers and their wiring.', 'Retain our existing West Studio Speaker and keep the rest of the system.',
+  'The speaker lines are there and we already own the speakers.', 'We have wiring for two speakers and speakers already installed.',
+  'Keep the current speakers instead of adding more.', 'Order the amp and keep the existing speakers.',
+  'Use our speaker cables and our own existing speakers.', 'Supply the speaker next year instead of moving it now.',
+])('preserves real ownership or deferred work in %s', text => {
+  expect(contradictsPurchase(speaker, [text,'Include a Gallery speaker.'], 'Gallery')).toBe(true);
+});
+
+it.each([
+  ['We have wiring for two speakers in the Gallery.'],
+  ['We have wiring for two speakers in the Gallery.', 'We have wiring for one speaker outside.'],
+  ['Our speaker lines are existing.', 'Keep our own speaker.'],
+  ['Our existing speaker lines are run.', 'Order speaker cables for the Gallery.'],
+  ['Add a speaker to the Gallery and keep the speakers clear.'],
+  ['Install a speaker instead of moving the one we own if it fits.'],
+])('does not turn wiring, ownership, or a qualification into an order (%s)', (...evidence) => {
+  expect(contradictsPurchase(speaker, evidence, 'Gallery')).toBe(true);
+});
+
+it.each(['Speaker Wire','Speaker Cables','Speaker Wiring'])('distinguishes an order for %s itself from work on a speaker', name => {
+  const line = part('Studio 14/2 '+name+' (Black, 250 ft)', 'WR-B');
+  expect(contradictsPurchase(line, ['Order one '+line.name+' for the hall.'], 'Hall')).toBe(false);
+  expect(contradictsPurchase(line, ['Keep the existing '+line.name+' for the hall.'], 'Hall')).toBe(true);
+  expect(contradictsPurchase(speaker, ['Order one '+line.name+' for the hall.'], 'Hall')).toBe(true);
+});

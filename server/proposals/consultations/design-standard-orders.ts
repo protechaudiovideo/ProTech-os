@@ -71,6 +71,35 @@ const withdrawn = /\b(?:skip|omit|cancel|scratch|defer|remove|exclude|drop|leave
 const retained = /\b(?:keep|retain|existing|current|purchased|bought|(?:install|use|mount) (?:our|their)|(?:i|we) (?:have|own|use|get|ordered|will buy|will order)|(?:customer|owner|client) supplies)\b/;
 const revised = /\b(?:make (?:that|it)|change (?:that|it) to|correct (?:that|it) to) (\d{1,2})\b/;
 
+// These are two distinct catalog products. The Plus includes its radio.
+// A family default cannot change an explicitly specified base panel.
+const proSeries = /\bpro[ -]?a[ -]?7([ -]?plus\b|\+)?(?:-fa)?(?![a-z0-9+-])/i;
+export function namedPanel(row: Requirement, citations: string[], sentences: string[]) {
+  const named = citations.filter(s => proSeries.test(s));
+  if (!named.length) return;
+  const version = (s: string) => proSeries.exec(s)?.[1] ? 'QC-PROA7PLUS-FA' : 'PROA7-FA';
+  const sku = version(named[0]);
+  if (row.model && (!/^(?:(?:first alert|honeywell|resideo) )?(?:qc-)?pro[ -]?a[ -]?7(?:[ -]?plus|\+)?(?:-fa)?(?: (?:alarm )?panel)?$/i.test(row.model.trim()) ||
+      version(row.model) !== sku)) return null;
+
+  const order = /\b(?:install|provide|supply|include|add|buy|order|quote|we(?:'ll| will| are going to|'re going to) (?:do|use|get)|let's (?:do|use))\b/i;
+  const clear = (s: string) => {
+    const text = plain(s);
+    return !veto.test(text) && !retained.test(text) && !withdrawn.test(text) &&
+      !/\b(?:[2-9]|\d{2,}|each|multiple|alternative|another|instead|previous|upgrade from)\b/.test(text);
+  };
+  if (!named.every(s => version(s) === sku && clear(s) && !proSeries.test(s.replace(proSeries,'')))) return null;
+  // A model and the instruction to install it may be separate statements.
+  const quote = named.find(s => order.test(s)) ?? named.find(s =>
+    /\bwe do\b/i.test(s) && citations.some(c => order.test(c) && clear(c) &&
+      /\b(?:an?|one|the) (?:alarm )?panel\b/i.test(c) &&
+      sentences.indexOf(c) > sentences.indexOf(s) && sentences.indexOf(c) - sentences.indexOf(s) <= 6));
+  if (!quote || sentences.slice(sentences.indexOf(quote)+1).some((s, index) =>
+    (proSeries.test(s) && version(s) !== sku) ||
+    ((/\b(?:panel|alarm)\b/i.test(s) || (index < 2 && /\b(?:that|it)\b/i.test(s))) && withdrawn.test(plain(s))))) return null;
+  return { sku, quote };
+}
+
 // A color must belong to the box, not a wall, door or camera in the room.
 export function junctionSku(text: string) {
   const s = plain(text);

@@ -1,3 +1,4 @@
+import { hardwareFor } from '@shared/network-hardware';
 import { sql } from 'drizzle-orm';
 import type { EstimateReport } from '@shared/estimating';
 import type { Db } from '../../db';
@@ -250,6 +251,10 @@ function scopeCount(clauses: string[], phrase: RegExp, name: string, products: s
     const clean = name === 'cameras' ? clause.replace(/\b(?:door ?bell cameras?|camera door ?bells?)\b/g, '') : clause;
     const match = phrase.exec(clean);
     if (!match || attachment.test(clause) || infrastructure.test(clause)) continue;
+    // Leaving an item untouched is neither a purchase nor a withdrawal
+    // of independent orders elsewhere.
+    if (/\bleave (?:the |our |my |their )?[^,.;]{0,56}$/.test(clean.slice(0,match.index)) &&
+        /^(?: alone| as is| untouched| in place)\b/.test(clean.slice(match.index+match[0].length))) continue;
     // A direct “skip that speaker” retracts only the preceding turn.
     // Do not clear orders placed earlier for unrelated locations.
     const next = clauses[index+1] ?? '';
@@ -514,8 +519,16 @@ export function checkDependencies(
   const gateway = turns.split(/[.!?;\n]/).map(normalize).some(c =>
     /\b(?:keep|retain|reuse) (?:the|their|our|your|my) (?:existing )?gateway\b/.test(c) &&
     /\b(?:controller|network|uni ?fi|wi ?fi|router)\b/.test(c) && !/\b(?:won't|don't|not|cannot|alarm|if|might|maybe|unless)\b/.test(c));
+  // A gateway in the router category warrants a routing check, not a
+  // second purchase. Keep separate requests and known peripherals distinct.
+  const needsRoutingCheck = plan.lines.some(p => {
+    if (p.quantity <= 0 || !/\bgateway\b/i.test(p.name) || attachment.test(normalize(p.name)) ||
+        !/\bnetworking\b.*\brouters?\b/i.test(p.category ?? '')) return false;
+    const profile = hardwareFor(p.sku);
+    return !profile || profile.kind === 'gateway';
+  });
   if (network && !retained && !has(router) && (!gateway || intent(router) > 0) && intent(router) >= 0 && (aps >= 2 || intent(router) > 0))
-    gap('network.router', 'Identify the router or confirm an existing gateway covers this network.', [
+    gap('network.router', 'Identify the router or confirm an existing gateway covers this network.', needsRoutingCheck && intent(router) === 0 ? [] : [
       `${maker} ${series} router`,
       `${maker} gateway`,
       'router',
@@ -620,9 +633,13 @@ export function checkDependencies(
     /\b(?:racks?|enclosure|cabinet)\b/,
     /\b(?:shelf|panel|kit|screws?|bar|strip|tray|ears?|rails?|pdu|patch|bracket|power|surge|switch|amplifier|receiver|adapter)\b/,
   );
+  const inPlace = clauses.some(s => !excluded.test(s) && !conditional.test(s) &&
+    !/\b(?:out of|little|enough|check|verify|confirm|if|whether|does|not sure|unsure)\b/.test(s) &&
+    /\brack (?:has|still has) (?:room|space)|\b(?:room|space)(?: left)? in (?:the|our|your) rack\b/.test(s)) &&
+    !clauses.some(s => /\b(?:order|new|add|replace|install|upgrade|need|provide|supply)\b[^,;]{0,35}\brack\b/.test(s));
   const rackNeeded = intent(/\bracks?\b/) > 0 && (network || !!rackUnit || /\bequipment rack\b/.test(spoken));
   if (!rackPresent && rackNeeded)
-    gap('rack.enclosure', 'Confirm the equipment rack, usable depth, mounting style and expansion space.', [
+    gap('rack.enclosure', 'Confirm the equipment rack, usable depth, mounting style and expansion space.', inPlace ? [] : [
       `${rackUnit ? rackUnit + 'U ' : ''}${/\b(?:rolling|casters|floor rack)\b/.test(spoken) ? 'floor ' : ''}rack`,
       'equipment rack',
     ]);
