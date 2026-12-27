@@ -52,4 +52,72 @@ mkdir migrations
 echo sql > migrations/file.sql
 migration=$(commit_fixture '[ui-only] missed SQL')
 reject "$held" "$migration" "$live"
+
+# Reconcile one server test without publishing the unshipped tests below it.
+git checkout -q --detach "$live"
+mkdir -p tests/server
+testfile=tests/server/orders.test.ts
+lines() {
+  printf '%s\n' 'start' "$1" 'a' 'b' 'c' 'd' 'e' 'f' "$2"
+}
+lines old live > "$testfile"
+cp "$testfile" code.ts
+main_tests=$(commit_fixture "production tests")
+lines old held > "$testfile"
+cp "$testfile" code.ts
+old=$(commit_fixture "demo tests")
+lines new held > "$testfile"
+updated=$(commit_fixture "test change")
+reviewed() {
+  git commit-tree "$(git rev-parse "$updated^{tree}")" -p "$old" -m "Verify checkout" -m "$1"
+}
+from=$(git rev-parse "$old:$testfile")
+to=$(git rev-parse "$updated:$testfile")
+current=$(git rev-parse "$main_tests:$testfile")
+result=$(lines new live | git hash-object --stdin)
+pin="Reviewed-test-delta: $testfile $from $to $current $result"
+ok=$(reviewed "$pin")
+reject "$old" "$updated" "$main_tests"
+tree=$(bash "$script" "$old" "$ok" "$main_tests")
+[[ $(git rev-parse "$tree:$testfile") == "$result" ]]
+[[ $(git show "$tree:$testfile") == "$(lines new live)" ]]
+[[ $(git show "$ok:$testfile") == "$(lines new held)" ]]
+[[ $(git diff --name-only "$main_tests" "$tree") == "$testfile" ]]
+[[ $(git show "$tree:code.ts") == "$(lines old live)" ]]
+reject "$old" "$ok" "$old" # unused
+older=$(git commit-tree "$(git rev-parse "$ok^{tree}")" -p "$ok" -m 'Unreviewed successor')
+reject "$old" "$older" "$main_tests"
+body=$(git commit-tree "$(git rev-parse "$updated^{tree}")" -p "$old" -m 'Review notes' -m "$pin" -m 'Example only')
+reject "$old" "$body" "$main_tests"
+reject "$old" "$(reviewed "$pin"$'\n'"$pin")" "$main_tests"
+reject "$old" "$(reviewed "${pin% *}")" "$main_tests"
+reject "$old" "$(reviewed "${pin/$testfile/code.ts}")" "$main_tests"
+for version in "$from" "$to" "$current" "$result"; do
+  reject "$old" "$(reviewed "${pin/$version/0000000000000000000000000000000000000000}")" "$main_tests"
+done
+extra=$(git commit-tree "$(git rev-parse "$updated^{tree}")" -p "$old" -m '[demo-only] held' -m "$pin")
+reject "$old" "$extra" "$main_tests"
+
+# Even a correct resulting blob cannot approve a hunk at a different line.
+git checkout -q --detach "$main_tests"
+{ echo first; lines old live; } > "$testfile"
+shifted=$(commit_fixture "another line on main")
+later=$(git rev-parse "$shifted:$testfile")
+shifted_result=$({ echo first; lines new live; } | git hash-object --stdin)
+reject "$old" "$(reviewed "Reviewed-test-delta: $testfile $from $to $later $shifted_result")" "$shifted"
+
+# No review permits a second conflict, a mode change or an application file.
+git checkout -q --detach "$updated"
+git update-index --chmod=+x "$testfile"
+executable=$(git commit-tree "$(git write-tree)" -p "$old" -m "test" -m "$pin")
+reject "$old" "$executable" "$main_tests"
+git update-index --chmod=-x "$testfile"
+lines new held > code.ts
+git add code.ts
+second=$(git commit-tree "$(git write-tree)" -p "$old" -m "test" -m "$pin")
+reject "$old" "$second" "$main_tests"
+lines old held > "$testfile"
+git add "$testfile"
+code=$(git commit-tree "$(git write-tree)" -p "$old" -m "test" -m "${pin/$testfile/code.ts}")
+reject "$old" "$code" "$main_tests"
 echo "Release tree checks passed"

@@ -22,15 +22,64 @@ if git log -1 --format=%s "$demo" | grep -q '^\[ui-only\]' && ! git diff --quiet
   exit 1
 fi
 temp=$(mktemp -d)
-trap 'rm -f "$temp/index" "$temp/index.lock"; rmdir "$temp"' EXIT
+trap 'rm -f "$temp"/{index,index.lock,paths,preview,production}; rmdir "$temp"' EXIT
 export GIT_INDEX_FILE="$temp/index"
 git read-tree "$live"
-git diff --no-renames --name-only -z "$before" "$demo" | while IFS= read -r -d '' file; do
+# A server test can share a file with unrelated held tests. A review pins
+# all four file versions, including the separately assembled result. The
+# release still applies the ordinary diff to production. No three-way merge.
+pin=$(git log --format=%B "$before..$demo" | awk 'tolower($0) ~ /^[[:space:]]*reviewed-test-delta/ { print }')
+reviewed=
+if [[ -n "$pin" ]]; then
+  trailer=$(git show -s --format=%B "$demo" | git interpret-trailers --parse | awk '/^Reviewed-test-delta:/ { print }')
+  [[ "$pin" == "$trailer" ]] || { echo 'Test review must be a trailer of the final commit' >&2; exit 1; }
+  pattern='^Reviewed-test-delta: (tests/server/[a-zA-Z0-9_-]+\.test\.ts) ([0-9a-f]{40}) ([0-9a-f]{40}) ([0-9a-f]{40}) ([0-9a-f]{40})$'
+  [[ "$pin" =~ $pattern ]] || { echo 'Expected one exact reviewed server test delta' >&2; exit 1; }
+  reviewed=${BASH_REMATCH[1]}
+  old_test=${BASH_REMATCH[2]}
+  next_test=${BASH_REMATCH[3]}
+  live_test=${BASH_REMATCH[4]}
+  result_test=${BASH_REMATCH[5]}
+fi
+
+regular_test() {
+  local entry
+  entry=$(git --literal-pathspecs ls-tree "$1" -- "$reviewed")
+  [[ "$entry" == "100644 blob $2"$'\t'"$reviewed" ]] || {
+    echo "Reviewed test changed or has an unsupported mode: $reviewed" >&2; exit 1;
+  }
+}
+git diff --no-renames --name-only -z "$before" "$demo" > "$temp/paths"
+checked=
+while IFS= read -r -d '' file; do
   if ! git --literal-pathspecs diff --quiet "$before" "$live" -- "$file"; then
-    echo "Overlapping demo and production file requires reconciliation: $file" >&2
+    if [[ -z "$reviewed" || "$file" != "$reviewed" || -n "$checked" ]]; then
+      echo "Overlapping demo and production file requires reconciliation: $file" >&2
+      exit 1
+    fi
+    regular_test "$before" "$old_test"
+    regular_test "$demo" "$next_test"
+    regular_test "$live" "$live_test"
+    checked=1
+  fi
+done < "$temp/paths"
+[[ -z "$reviewed" || -n "$checked" ]] || { echo 'Unused server test review' >&2; exit 1; }
+git diff --binary --no-renames --no-ext-diff --no-textconv "$before" "$demo" | git apply --cached --allow-empty
+git diff --cached --check "$live" >&2
+candidate=$(git write-tree)
+if [[ -n "$checked" ]]; then
+  regular_test "$candidate" "$result_test"
+  # Only the index line containing blob IDs can differ. Require identical
+  # text, line offsets, context, hunk boundaries and file mode.
+  compare_delta() {
+    git --literal-pathspecs diff --no-renames --no-ext-diff --no-textconv --no-color --full-index -U3 "$1" "$2" -- "$reviewed" |
+      sed '2{/^index /d;}'
+  }
+  compare_delta "$before" "$demo" > "$temp/preview"
+  compare_delta "$live" "$candidate" > "$temp/production"
+  if ! grep -q '^@@ ' "$temp/preview" || ! cmp -s "$temp/preview" "$temp/production"; then
+    echo "Reviewed test hunks differ from the proposed production change: $reviewed" >&2
     exit 1
   fi
-done
-git diff --binary --no-renames --no-ext-diff "$before" "$demo" | git apply --cached --allow-empty
-git diff --cached --check "$live" >&2
-git write-tree
+fi
+printf '%s\n' "$candidate"
