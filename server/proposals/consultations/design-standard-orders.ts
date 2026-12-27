@@ -3,6 +3,7 @@ import { hardwareFor } from '@shared/network-hardware';
 import type { Requirement } from './design';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
+import { orderVeto, selfApproval } from './order-veto';
 
 const words = (s: string): string[] => spokenMeasures(s)
   .replace(/\b(uni|wi)[ -]fi\b/g, '$1fi')
@@ -12,6 +13,7 @@ const words = (s: string): string[] => spokenMeasures(s)
   .replace(/\btouch[ -]?screen\b/g, 'touch')
   .replace(/\bglass[ -]?breaks?\b/g, 'glassbreak')
   .replace(/\bg[ -]([456])\b/g, 'g$1')
+  .replace(/\b((?:junction|camera) )boxes\b/g, '$1box')
   .replace(/\b(outlet|sensor|camera|point|detector|contact|turret|speaker|panel)s\b/g, '$1')
   .match(/[a-z0-9]+/g) ?? [];
 
@@ -107,9 +109,15 @@ export function namedPanel(row: Requirement, citations: string[], sentences: str
   return { sku, quote };
 }
 
+// Protecting a connection does not mean retaining the box. Preserve every
+// other word, including any separate instruction to keep existing hardware.
+export function cameraMountIntent(s: string) {
+  return s.replace(/\bkeep (?:the )?(?:connections?|connectors?|wiring|cables?) (?:dry|protected|out of (?:the )?(?:rain|weather))\b/gi, 'protect connections');
+}
+
 // A color must belong to the box, not a wall, door or camera in the room.
 export function junctionSku(text: string) {
-  const s = plain(text);
+  const s = cameraMountIntent(plain(text));
   if (veto.test(s) || retained.test(s) || withdrawn.test(s) || /\b(?:compact|mini|reader|door ?bell|direct mount)\b/.test(s)) return null;
   if (/\bwhite\b/.test(s) && /\bblack\b/.test(s)) return null;
   const codes = [...s.matchAll(/\buacc[ -]camera[ -]jb[ -]([wb])\b/g)].map(m => m[1]);
@@ -135,6 +143,52 @@ function orderCount(order: string, row: Requirement, subject: RegExp) {
   return each ? Number(each[1]) : 2;
 }
 
+// A proposal for one box at each camera can inherit a location and count
+// only from the immediately preceding camera order. Require a separate
+// cited instruction approving those boxes, even for an unnamed item.
+function acceptedBoxOffer(row: Requirement, quote: string, sentences: string[], transcript?: string) {
+  const i = sentences.indexOf(quote);
+  if (i < 0 || i !== sentences.lastIndexOf(quote) || !row.cites.includes(i + 1) ||
+      !row.cites.includes(i + 2) || !row.quantity) return false;
+  const offer = cameraMountIntent(plain(quote));
+  const reply = sentences[i + 1] ?? '';
+  const consent = /^(?:(?:(?:yes|okay|sure)[, ]+)?(?:please )?(?:include|add|order|supply|install|quote)|yes to) (?:the|those|these) (?:matching |camera |junction )*(box(?:es)?)(?: too| as well)?[.! ]*$/.exec(plain(reply));
+  if (!consent || (consent[1] === 'box') !== (row.quantity === 1) ||
+      /^(?:installer|integrator|designer|estimator|ben|protech):/i.test(reply) ||
+      /\b(?:your|their|our|used|supplied|provided|owned|separately|instead|extra)\b/.test(offer)) return false;
+  const qty = orderCount(offer, row, device.junction);
+  if (/\b1 (?:for|under|behind|at|above|on) each camera\b/.test(offer)) {
+    const cameras = plain(sentences[i - 1] ?? '');
+    if (!row.cites.includes(i) || !device.camera.test(cameras) || !verifiedLocation(row.room, cameras) ||
+        orderVeto(cameras) || veto.test(cameras) || retained.test(cameras) || withdrawn.test(cameras) ||
+        orderCount(cameras, row, device.camera) !== row.quantity || (qty !== undefined && qty !== row.quantity) ||
+        (/\b(?:in|at|for|under|behind|on|above) (?!each camera\b)/.test(offer) && !verifiedLocation(row.room, offer)))
+      return false;
+  } else if (!verifiedLocation(row.room, offer) || qty === null || (qty ?? 1) !== row.quantity) return false;
+  let later = sentences.slice(i + 2);
+  if (transcript !== undefined) {
+    // Filtering private details must neither create assent nor lose a veto.
+    const at = transcript.indexOf(quote);
+    const after = transcript.slice(at + quote.length).trimStart().replace(/^Speaker\s*\d+\s*:\s*/i, '');
+    if (selfApproval(transcript, quote, reply) || !after.startsWith(reply)) return false;
+    later = after.slice(reply.length).trim().split(/\r?\n|(?<=[.!?])\s+/).filter(Boolean);
+  }
+  return !later.some((raw, offset) => {
+    const s = plain(raw);
+    if (/\bthe (?:camera |junction )*box(?:es)? in the \w+/.test(s) && !verifiedLocation(row.room, s)) return false;
+    const subject = /\b(?:(?:junction|camera|those|these|the|that|this|\d+) box(?:es)?|direct mount\w*)\b/.test(s) ||
+      (!offset && /\b(?:(?:want|need|buy|supply|order|include|provide|skip|cancel|leave|own|bought) (?:it|that|them|those|these)|never mind)\b/.test(s));
+    return subject && (orderVeto(s) || withdrawn.test(s) || retained.test(s) ||
+      /\b(?:no|reuse|direct mount\w*|leave .+ out|never mind|instead|by others|decided against|do not include|(?:we|i)(?:'ll| will) buy)\b/.test(s));
+  });
+}
+
+export function orderedCameraBox(row: Requirement & { quote: string }, sentences: string[], transcript: string) {
+  const sku = junctionSku(row.quote);
+  if (!sku || !/\b(?:we|i) can\b/i.test(row.quote)) return sku;
+  return acceptedBoxOffer(row, row.quote, sentences, transcript) ? sku : null;
+}
+
 // A monitoring goal can depend on an event. Only separate the reason
 // from a following direct command. Keep conditions on the purchase itself.
 export function cameraInstruction(text: string) {
@@ -147,7 +201,11 @@ export function cameraInstruction(text: string) {
 function purchase(row: Requirement, product: DraftLine, quote: string, sentences: string[]) {
   if (!Object.hasOwn(device, row.role)) return;
   const subject = device[row.role as keyof typeof device];
-  const speech = plain(row.role === 'camera' ? cameraInstruction(quote) : quote);
+  const speech = plain(row.role === 'camera' ? cameraInstruction(quote) : row.role === 'junction' ? cameraMountIntent(quote) : quote);
+  if (row.role === 'junction' && /\b(?:we|i) can\b/.test(speech) && acceptedBoxOffer(row, quote, sentences)) {
+    if (junctionSku(quote) !== product.sku || !matchesDesignation(row.model, product, quote)) return;
+    return { quote, count: row.quantity };
+  }
   const atRack = row.role === 'power' && /^rack$/i.test(row.room) && /\brack\b/.test(speech);
   if (!subject.test(speech) || (!atRack && !verifiedLocation(row.room, speech)) || veto.test(speech) ||
       withdrawnPurchase(product, [quote], row.room, sentences)) return;

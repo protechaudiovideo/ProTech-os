@@ -1,3 +1,4 @@
+import { immediateVeto, orderVeto, selfApproval } from './order-veto';
 import { packagedQuantity } from './order-units';
 import { edgeFeedFits, rackSwitchOrders, switchInstruction } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
@@ -12,10 +13,10 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { localPowerCamera } from '@shared/network-coverage';
 import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
-import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
+import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
 import { accessPointChoice, countedRadios, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, specialtyCamera, specialtySku, type ProTurret } from './design-camera-family';
-import { matchesDesignation, standardOrder, namedPanel, junctionSku, cameraInstruction } from './design-standard-orders';
+import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
 import { applyBundledLabor, includesStorage, separateDrive } from './standards-checks';
@@ -334,7 +335,7 @@ const notStandard = {
 // An installed unit can be cited for transfer context. Only discount a
 // positively identified existing unit when there is an independent order.
 const installedGateway = /\b(?:(?:we|i|you|they) (?:already )?(?:have|own)|already (?:have|own)|existing|current|installed|it['’]s in|connected to|plugged into|(?:my|our|your|their) (?:own )?)(?: (?:the|our|your|my|a|an))? *(?:(?:uni[ -]?fi(?:ed)?|unify|ubiquiti) )?(?:dream machine|udm)\b/i;
-const orderGateway = /\b(?:let['’]s (?:do|use|get)|install|add|include|buy|purchase|supply|order|quote|provide|want|need|upgrade to|replace it with) (?:a |an |the |new )*(?:(?:uni[ -]?fi(?:ed)?|unify|ubiquiti) )?(?:dream machine|udm)\b/i;
+const orderGateway = /\b(?:let['’]s (?:do|use|get)|install|add|include|buy|purchase|supply|order|quote|provide|want|need|upgrade to|replace it with) (?:one |1 |a |an |the |new )*(?:(?:uni[ -]?fi(?:ed)?|unify|ubiquiti) )?(?:dream machine|udm)\b/i;
 function gatewayVariant(text: string, fallback: string | null = null) {
   const models = [...text.matchAll(/\b(?:dream machine|udm)[ -](pro[ -]max|pro|beast|se|special edition)\b/gi)]
     .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
@@ -355,11 +356,87 @@ function namedRouter(text: string, room: string, later: string[]) {
   return part?.kind === 'gateway' ? part.sku : undefined;
 }
 
-function dreamMachine(text: string, citations: string[], fallback: string | null = 'UDM-Pro') {
+function spokenDrive(text: string) {
+  const sizes = driveCapacities(text);
+  const matches = retentionSkus.filter(s => sizes.length === 1 && driveCapacities(s)[0] === sizes[0]);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+// A capacity in the specifications or on equipment the client owns
+// is not an instruction to supply a disk. Bind the quantity to the size.
+function driveOrder(row: Requirement, size: number, sentences: string[], raw: string) {
+  const ordered = new RegExp(
+    "\\b(?:order|include|add|supply|provide|install|quote|get|fit|take) (?:1|an?|the single)(?: of the)? (?:unifi |ubiquiti |enterprise |surveillance |protect )*" +
+    size + "[ -]?(?:tb|terabytes?) (?:enterprise |surveillance |hard )*(?:drives?|disks?|hdd)\\b", 'i');
+  const quotes = row.cites.map(n => sentences[n-1] || '');
+  const definite = (q: string) => {
+    const at = raw.indexOf(q);
+    if (at < 0 || at !== raw.lastIndexOf(q)) return false;
+    const next = raw.slice(at + q.length).trim().split(/\r?\n|(?<=[.!?])\s+/,1)[0];
+    return !immediateVeto(storageInstruction(next));
+  };
+  return quotes.find((q,i) => {
+    const words = spokenMeasures(q);
+    if (!ordered.test(words) || /\b(?:my|our|your|you have|old|spare|used)\b/i.test(words)) return false;
+    const proposal = /\b(?:i'd|we'd|i would|we would|we could|i could|we can|i can)\b/i;
+    if (!proposal.test(words)) return !orderVeto(words) && definite(q);
+    if (orderVeto(words.replace(proposal,''))) return false;
+    // A proposal can be accepted by size rather than by full model.
+    const accepted = new RegExp("^(?:(?:client|owner|manager|customer|homeowner): *)?(?:yes[, ]+)?(?:i'll |we'll |let's |please )?(?:take|order|use|go with|include) (?:the |a )?single " +
+      size + "(?:[ -]?(?:tb|terabytes?))?(?: (?:drive|disk))?(?: for now)?[.! ]*$", 'i');
+    return quotes.some((a,j) => j>i && row.cites[j]>row.cites[i] && row.cites[j]-row.cites[i]<=5 &&
+      accepted.test(spokenMeasures(a)) && !selfApproval(raw,q,a) && definite(a));
+  });
+}
+
+// A joint reply belongs only to the two named offers in that location.
+// Keep both tentative until the spoken decision is clear. The ordinary
+// model, price and network checks still apply to each component.
+function networkOffers(input: Requirement[], sentences: string[], raw: string) {
+  const propose = /\b(?:(?:we|i) (?:could|can|would)|i['’]d|we['’]d) (?:install|supply|use|put(?: in)?|add|fit|recommend)\b/i;
+  const offers = new Map<Requirement, string | null>();
+  const pair = input.flatMap(row => {
+    if (row.state !== 'include' || (row.role !== 'router' && row.role !== 'switch')) return [];
+    const subject = row.role === 'router' ? anchors.router : /\bswitch(?:es)?\b|\busw-/i;
+    const proposed = row.cites.map(n => sentences[n-1]).filter(s => s && subject.test(s) && propose.test(s));
+    if (!proposed.length) return [];
+    offers.set(row, null);
+    return proposed.map(quote => ({row,quote}));
+  });
+  if (pair.length !== 2 || pair[0].row.role === pair[1].row.role) return offers;
+  const [gateway, sw] = pair[0].row.role === 'router' ? pair : pair.slice().reverse();
+  const room = gateway.row.room;
+  if (!same(room,sw.row.room) || !gatewayVariant(gateway.quote) ||
+      !/\b(?:\d{1,2}[ -]ports?|switch (?:\w+ )?\d{1,2})\b/i.test(spokenMeasures(sw.quote)) ||
+      pair.some(({row,quote}) => row.quantity !== 1 || orderVeto(quote.replace(propose,'')) ||
+        raw.indexOf(quote)<0 || raw.indexOf(quote)!==raw.lastIndexOf(quote))) return offers;
+  const start = Math.min(...pair.map(q=>sentences.indexOf(q.quote)));
+  const last = Math.max(...pair.map(q=>sentences.indexOf(q.quote)));
+  const close = gateway.row.cites.find(n => {
+    if (n <= last+1 || n-start>11 || !sw.row.cites.includes(n) || input.filter(q=>q.cites.includes(n)).length!==2) return false;
+    const s = sentences[n-1] ?? '';
+    const place = /^(?:[^:]{1,30}: *)?(?:yes,? |ok(?:ay)?,? )?(?:let['’]s |please )?(?:go with|order|include|use|add|take) (?:both(?: of (?:them|those))?|(?:these|those) (?:two|2)) (?:for|in|at) (?:the )?([\w -]+)[.!]?$/i.exec(s)?.[1];
+    return place && same(place,room) && verifiedLocation(room,s) && !/^(?:installer|designer|integrator|estimator|protech):/i.test(s);
+  });
+  if (!close || pair.some(({quote}) => selfApproval(raw, quote, sentences[close-1]))) return offers;
+  const begin = raw.indexOf(sentences[start]);
+  const reply = raw.indexOf(sentences[close-1],begin);
+  if (reply < begin || raw.lastIndexOf(sentences[close-1]) !== reply) return offers;
+  const other = raw.slice(begin,reply).replace(gateway.quote,'').replace(sw.quote,'');
+  const afterwards = raw.slice(reply+sentences[close-1].length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+  const subject = /\b(?:gateways?|routers?|switch(?:es)?|udm|dream machine|both of (?:them|those)|those two)\b/i;
+  const change = /\b(?:cancel|scratch|forget|never mind|changed? my mind|neither|don't|leave .{1,50} out|no|not|skip|already|suppl\w+|purchas\w+|own(?:ed)?|existing|provided|instead|keep|reuse|new option|hold off|defer)\b/i;
+  if (propose.test(other) || change.test(other.replace(/\bpowered (?:off|by) their own switch\b/gi,'dedicated switch')) ||
+      immediateVeto(afterwards[0]) || afterwards.some(s => subject.test(s) && (change.test(s) || orderVeto(s)))) return offers;
+  for (const {row,quote} of pair) offers.set(row,quote);
+  return offers;
+}
+
+function dreamMachine(text: string, citations: string[], fallback: string | null = 'UDM-Pro', approved?: string) {
   const hold = /\?|\b(?:or|if|example|unless|keep|reuse|retain|stick with|cancel|scratch|supplied|provided by|we['’]ll buy|i['’]ll buy)\b/i;
   const named = citations.filter(s => /\b(?:dream machine|udm)\b/i.test(s));
   if (named.length) {
-    const confirmed = named.filter(s => orderGateway.test(s) && positiveClause(s) && !hold.test(s) && !installedGateway.test(s));
+    const confirmed = named.filter(s => (s === approved || (orderGateway.test(s) && positiveClause(s))) && !hold.test(s) && !installedGateway.test(s));
     if (!confirmed.length || named.some(s => hold.test(s))) return null;
     text = named.filter(s => !installedGateway.test(s) || orderGateway.test(s) ||
       /\b(?:instead|don't|not|no|use|only)\b/i.test(s) || (s.match(/\b(?:dream machine|udm)\b/gi) ?? []).length !== 1).join(' ');
@@ -544,6 +621,10 @@ export function compileDesign(
     const id = key(p.sku);
     candidates.set(id, [...(candidates.get(id) ?? []), p]);
   }
+  const ceilingModels = new Set(['D85', 'D87', ...catalog.filter(p => audioSpeaker(p) && /\bceiling\b/i.test(p.name) &&
+    /^[a-z][\da-z-]*\d[\da-z-]*$/i.test(p.sku) && !/\b(?:pair|pack)\b/i.test(p.name)).map(p => key(p.sku))]);
+  const spokenCeiling = (s: string) => (key(s).match(/\b[A-Z][A-Z0-9-]{2,24}\b/g) ?? [])
+    .flatMap(m => m.endsWith('S') ? [m, m.slice(0,-1)] : [m]).filter(m => ceilingModels.has(m));
   let serial = 0;
   const add = (sku: string, qty: number, room: string, system: string, proof: string | undefined) => {
     if (inSuppliedRoom(supplied, room)) return;
@@ -606,6 +687,8 @@ export function compileDesign(
   }
   const entry = [...plan.lines, ...installed].some(p => /\b(?:door ?bell|uvc-g6-entry)\b/i.test(p.name + ' ' + p.sku))
     ? undefined : doorbellReplacement(input, sentences);
+  const offers = networkOffers(input, sentences, transcript);
+  const approvedGateway = input.flatMap(r => r.role === 'router' && offers.get(r) ? [offers.get(r)!] : [])[0];
   const recovered = recoverOmissions(sentences, input, plan);
   const rows = [...input, ...recovered].flatMap((raw) => {
     if (replacements.alternatives.has(raw) || entry?.superseded.has(raw)) return [];
@@ -727,15 +810,26 @@ export function compileDesign(
     let choice = radio
       ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)))
       : undefined;
-    if (radio && choice === null && radioRecap && !replacements.choices.has(raw) &&
-        r.cites.includes(radioRecap.index + 1) && outdoor === (r.role === 'outdoorAP') &&
+    // A statement about coverage is not an order. Require an independent
+    // instruction to install at this location plus matching recap totals.
+    const separateOrder = radio && radioRecap && citations.some(s => anchors[r.role].test(s) &&
+      verifiedLocation(r.room,s) && !orderVeto(s) &&
+      /\b(?:install|add|mount|supply|provide|put|place|include|order|(?:going to|will) have)\b/i.test(s));
+    const coverageOnly = (s: string) => {
+      if (!separateOrder) return false;
+      const statement = s.replace(/\b(?:will not|won['’]t|doesn['’]t|can['’]t|not going to) (?:like )?(?:reach|cover|serve|penetrate)\b/i, 'has limited range');
+      return statement !== s && positiveClause(statement) && !orderVeto(statement);
+    };
+    if (radio && (choice === null || (!choice && separateOrder)) && radioRecap && !replacements.choices.has(raw) &&
+        (r.cites.includes(radioRecap.index + 1) || (separateOrder && r.cites.includes(radioRecap.index + 2))) &&
+        outdoor === (r.role === 'outdoorAP') &&
         (verifiedLocation(r.room, citations.join(' ')) ||
           (r.role === 'outdoorAP' && /\b(?:outdoors?|outside|exterior)\b/i.test(r.room) && r.cites.includes(radioRecap.index + 2))) &&
-        !citations.some(c => anchors[r.role].test(c) &&
-          (!positiveClause(c) || /\?|\b(?:our own|already|provided by|if|or|wi[ -]?fi (?:7|seven))\b/i.test(c)))) {
+        !citations.some(c => anchors[r.role].test(c) && !coverageOnly(c) &&
+          (!positiveClause(c) || orderVeto(c) || /\bwi[ -]?fi (?:7|seven)\b/i.test(c)))) {
       choice = { sku: 'AN-' + radioRecap.series + '-AP-' + (outdoor ? 'O' : 'I'), quote: radioRecap.quote };
     }
-    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog) : undefined;
+    const camera = r.state === 'include' && r.role === 'camera' ? specialtyCamera(r, sentences, catalog, transcript) : undefined;
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
@@ -763,7 +857,15 @@ export function compileDesign(
       }
     }
     const extension = access?.ap === raw && choice === undefined ? access : undefined;
-    const asserted = citations.filter((c) => affirmative(c, r.role));
+    const asserted = citations.filter((c) => affirmative(c, r.role) ||
+      (r.role === 'ceilingSpeaker' && spokenCeiling(c).length && positiveClause(c) && !c.includes('?')));
+    if (r.role === 'router' && approvedGateway && citations.includes(approvedGateway)) asserted.push(approvedGateway);
+    if (r.role === 'drive' && r.quantity === 1 && !asserted.length) {
+      const sizes = driveCapacities(citations.join(' '));
+      const confirmed = sizes.length === 1 && !storageVeto(transcript) &&
+        driveOrder(r, sizes[0], sentences, transcript);
+      if (confirmed) asserted.push(confirmed);
+    }
     if (camera) asserted.push(camera.quote);
     if (extension) asserted.push(extension.quote);
     if (choice) asserted.push(choice.quote);
@@ -795,7 +897,8 @@ export function compileDesign(
       (r.role === 'rack' ? asserted.find((c) => rackRequest(c, '')?.sku) : undefined) ??
       asserted.find((c) => anchor && c.toLowerCase().includes(anchor.toLowerCase())) ??
       asserted[0] ??
-      citations.find((c) => anchors[r.role].test(c));
+      citations.find((c) => anchors[r.role].test(c) || (r.role === 'ceilingSpeaker' &&
+        (r.state === 'exclude' || r.state === 'optional') && /\boverhead (?:positions?|locations?|channels?)\b/i.test(c)));
     if (!quote) {
       if (r.state === 'include') ask('Confirm ' + r.role + ' in ' + r.room + ' against the consultation.');
       // An unverified exclusion is still a hold on a default accessory.
@@ -867,6 +970,7 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (offers.get(raw) === null) return held('Confirm the proposed ' + r.role + ' in ' + r.room + ' before pricing.');
       if (r.role === 'doorbell' && !replacement) {
         if (input.some(o => o.role === 'doorbell' && o.state === 'existing') && !verifiedLocation(r.room, text))
           return held('Verify the new doorbell location independently of the existing one.');
@@ -892,12 +996,11 @@ export function compileDesign(
       // the normal purchasing rules would select. Never use a partial name
       // to pick a different size, family, capacity, or unpriced product.
       if (r.model && !choice && !camera && asserted.length && !candidates.has(key(r.model))) {
-        const speaker = asserted.flatMap(c => [...c.matchAll(/\b(D8[57])s?\b/ig)].map(m => key(m[1])));
-        const disk = driveCapacities(text);
+        const speaker = asserted.flatMap(spokenCeiling);
         const fixed = r.role === 'switch' ? switchRequest(text, '') :
           r.role === 'rack' ? rackRequest(text, '')?.sku :
-          r.role === 'drive' ? retentionSkus.find(s => disk.length === 1 && driveCapacities(s)[0] === disk[0]) :
-          r.role === 'router' ? dreamMachine(text, citations, null) ?? mapping.router[0] :
+          r.role === 'drive' ? spokenDrive(text) :
+          r.role === 'router' ? dreamMachine(text, citations, null, approvedGateway) ?? mapping.router[0] :
           r.role === 'ceilingSpeaker' && new Set(speaker).size === 1 ? speaker[0] :
           ['ap','outdoorAP','tiltMount','recorder','doorbell'].includes(r.role) ? mapping[r.role as keyof typeof mapping][0] :
           null;
@@ -978,6 +1081,7 @@ export function compileDesign(
         anchored &&
         anchored !== extension?.retained &&
         anchored !== camera?.acceptedOffer &&
+        !(choice && choice.quote === radioRecap?.quote && coverageOnly(anchored)) &&
         anchors[r.role].test(anchored) &&
         !affirmative(anchored, r.role) &&
         !asserted.some((c) => c.toLowerCase().includes(anchor!.toLowerCase()))
@@ -991,7 +1095,8 @@ export function compileDesign(
       if (r.model && !camera && !normalize(text).includes(normalize(r.model)) &&
           !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text))) {
         const resolved = choice?.sku ??
-          (r.role === 'router' ? namedRouter(text, r.room, sentences.slice(r.cites[0])) ?? dreamMachine(text, citations, null) :
+          (r.role === 'router' ? namedRouter(text, r.room, sentences.slice(r.cites[0])) ?? dreamMachine(text, citations, null, approvedGateway) :
+           r.role === 'drive' ? spokenDrive(text) :
            r.role === 'switch' ? (roomSwitch(r.model) && smallSwitch.test(text) ? r.model : switchRequest(text, '')) :
            r.role === 'rack' ? rackRequest(text, '')?.sku : null);
         const alias = r.role === 'router' && resolved && hardwareFor(resolved);
@@ -1005,12 +1110,46 @@ export function compileDesign(
       if (extension)
         ask('Confirm the standard indoor access point for ' + r.room + ' matches the installed network before ordering.');
       if (r.role === 'ceilingSpeaker') {
-        const cited = [
-          ...new Set(asserted.flatMap((s) => [...s.matchAll(/\b(D8[57])s?\b/gi)].map((m) => m[1].toUpperCase()))),
-        ];
-        if (cited.length > 1 || (r.model && /^D8[57]$/i.test(r.model) && cited[0] !== key(r.model)))
+        const cited = [...new Set(asserted.flatMap(spokenCeiling))];
+        // A stated model without a priced match is never a request
+        // for the default speaker, even if the reader omitted the code.
+        const codes = text.match(/\b[a-z][a-z-]{0,8}\d{2,4}[a-z]?s?(?= (?:ceiling |in[ -]ceiling )?(?:speakers?|loudspeakers?)\b)/gi);
+        if (codes?.some(m => !spokenCeiling(m).length))
+          return held('Verify the specified speaker against the priced catalog in ' + r.room + '.');
+        if (cited.length > 1 || (r.model && ceilingModels.has(key(r.model)) && cited[0] !== key(r.model)))
           return held('Resolve the specified speaker and count in ' + r.room + '.');
-        if (!r.model && cited.length === 1) r = { ...r, model: cited[0] };
+        if (cited.length === 1) {
+          const sku = cited[0];
+          const product = candidates.get(sku);
+          // Match the quantity beside the actual model. Never take the
+          // first number in a list of different products or destinations.
+          const command = new RegExp('\\b(?:give (?:me|us)|install|add|include|put(?: in)?|use|buy|order|get|supply|provide) (?:those |the )?(\\d+|both|an?) (?:of the )?(?:[a-z]+ ){0,4}' + sku + 's?\\b','i');
+          const order = asserted.find(s => {
+            const words = spokenMeasures(s);
+            const match = command.exec(words);
+            // Retaining associated equipment is a different instruction
+            // from ordering new speakers in the same sentence.
+            const instruction = words.replace(/^(?:[^:]{1,32}: *)?(?:keep|reuse|retain) (?:the|that|our|my|existing) (?:gear|amp|amplifier|keypads?|wires?|wiring|controller|equipment|receiver) (?:and|but) /, '');
+            if (!match || /\b(?:our|your|my|and|or|used|old|own|another|additional|his|her|their)\b/i.test(match[0]) ||
+                !r.quantity || (match[1]==='both' ? 2 : /^a/.test(match[1]) ? 1 : Number(match[1])) !== r.quantity ||
+                !spokenCeiling(s).includes(sku) || orderVeto(instruction)) return false;
+            const tail = words.slice(match.index + match[0].length);
+            const place = /\b(?:in|at|for|into|on|to) (?:the )?([\w -]+)[.!]?$/i.exec(tail)?.[1];
+            if (place) return same(place, r.room) && verifiedLocation(r.room, s);
+            const intro = /^(?:[^:]{1,32}: *)?(?:in|for|at) (?:the )?([\w -]+?)(?:,| (?:i|we|let's|please|put|install|order|add|use)\b)/i.exec(words)?.[1];
+            if (intro) return same(intro, r.room) && verifiedLocation(r.room, s) && !/\b(?:in|at|for|into|on|to)\b/i.test(tail);
+            return !/\b(?:in|at|for|into|on|to)\b/i.test(s) &&
+              input.filter(other => other.role==='ceilingSpeaker' && other.state==='include').length === 1;
+          });
+          const pos = order ? transcript.indexOf(order) : -1;
+          const after = order && pos>=0 ? transcript.slice(pos+order.length).trim().split(/\r?\n|(?<=[.!?])\s+/) : [];
+          if (!order || pos<0 || pos!==transcript.lastIndexOf(order) || product?.length!==1 ||
+              withdrawnPurchase(product[0],[order],r.room,sentences) || immediateVeto(after[0]) ||
+              after.some(s => spokenCeiling(s).includes(sku) && orderVeto(s)))
+            return held('Confirm the named speaker purchase and its location in ' + r.room + '.');
+          quote = order;
+          r = { ...r, model:sku };
+        }
       }
       if (!verifiedCount && (r.quantity ?? 1) > 1) {
         const words = 'zero one two three four five six seven eight nine ten eleven twelve'.split(' ');
@@ -1071,6 +1210,22 @@ export function compileDesign(
           );
         }),
     );
+  // A separate future expansion can coexist with a named order today.
+  // Both the explicit count and the distinction from the deferred units
+  // must be in the conversation. An ordinary reversal still wins.
+  const futureExpansion = (held: (typeof rows)[number], room?: string) =>
+    held.role === 'ceilingSpeaker' && !!room && same(held.room, room) &&
+    ['exclude','optional'].includes(held.state) &&
+    /\b(?:other|extra|additional|remaining|more)\b/i.test(held.text) &&
+    /\b(?:next (?:year|phase)|another (?:year|phase)|future|later)\b/i.test(held.text) &&
+    !/\b(?:cancel|scratch|remove|replace|instead|all|either|only|these|those|don't|not|no)\b/i.test(held.text) &&
+    rows.some(r => r.role === held.role && r.state === 'include' && same(r.room, room) && r.quantity &&
+      ceilingModels.has(key(r.model)) && r.cites.some(n => {
+        const s = sentences[n-1];
+        return !held.cites.includes(n) && positiveClause(s) && !/\?|\b(?:if|or|unless|own|keep)\b/i.test(s) &&
+          spokenCeiling(s).includes(key(r.model)) &&
+          new RegExp('\\b(?:get|order|include|add|buy|install|supply|provide) (?:the )?(?:'+r.quantity+(r.quantity===2?'|both':'')+')\\b','i').test(spokenMeasures(s));
+      }));
   const blocked = (role: Role, room?: string) =>
     rows.some(
       (r) =>
@@ -1078,6 +1233,7 @@ export function compileDesign(
         r.state !== 'include' &&
         applies(r, room) &&
         !separateVideoSwitch(r, room) &&
+        !futureExpansion(r, room) &&
         !separateBackupDrive(r, rows, room, sentences),
     );
   const platform = (roles: Role[], pattern: RegExp) =>
@@ -1631,7 +1787,7 @@ export function compileDesign(
     }
     // A theater can have both LCRs and a named overhead model. Only an
     // unambiguous named ceiling speaker may coexist with a different design.
-    const namedCeiling = role === 'ceilingSpeaker' && /^D8[57]$/i.test(r.model);
+    const namedCeiling = role === 'ceilingSpeaker' && ceilingModels.has(key(r.model));
     if (
       role === 'ceilingSpeaker' &&
       (plan.lines.some(
@@ -1704,8 +1860,8 @@ export function compileDesign(
       if (role === 'router') {
         const revoked = sentences.slice(r.cites[0]).some(s =>
           /\b(?:dream machine|udm|router|gateway)\b/i.test(s) &&
-          /\b(?:skip|omit|cancel|keep|retain|reuse|defer|hold off|scratch|don't (?:want|order|add|install)|do not (?:order|add|install)|owner[ -]supplied)\b/i.test(s));
-        const gateway = revoked ? null : dreamMachine(text, r.cites.map(n => sentences[n - 1]));
+          /\b(?:skip|omit|cancel|leave (?:the |that )?(?:gateway|router|udm|dream machine) out|keep|retain|reuse|defer|hold off|scratch|don't (?:want|order|add|install)|do not (?:order|add|install)|owner[ -]supplied)\b/i.test(s));
+        const gateway = revoked ? null : dreamMachine(text, r.cites.map(n => sentences[n - 1]), 'UDM-Pro', approvedGateway);
         if (!gateway || (r.model && hardwareFor(r.model) !== hardwareFor(gateway) && /\b(?:dream machine|udm)[ -](?:pro|beast|se|special edition)\b/i.test(text))) {
           ask('Resolve competing Dream Machine models before pricing.');
           continue;
@@ -1745,7 +1901,7 @@ export function compileDesign(
       );
       if (
         exact.length !== 1 ||
-        !designSkus.some((s) => same(s, exact[0].sku)) ||
+        (!namedCeiling && !designSkus.some((s) => same(s, exact[0].sku))) ||
         !(
           same(exact[0].sku, sku) ||
           (role === 'alarm' && same(exact[0].sku, 'PROA7-FA')) ||
@@ -1872,7 +2028,7 @@ export function compileDesign(
       // Full-size boxes require a separate order for the same camera
       // position. Exclude the compact, wireless and multi-sensor families.
       // https://techspecs.ui.com/unifi/accessories/uacc-camera-jb
-      const box = mount && junctionSku(mount.quote);
+      const box = mount && orderedCameraBox(mount, sentences, transcript);
       const spec = hardwareFor(cam.sku)?.sku;
       if (box && mount.quantity === cam.quantity && !reuseCameraBox(cam, sentences) &&
           !blocked('junction', cam.room) && cameras.filter(c => same(c.room,cam.room)).length === 1 &&
@@ -1930,9 +2086,9 @@ export function compileDesign(
   if (!host && gateway && disk && disk.quantity === 1 && !storageVeto(transcript) &&
       !includesStorage(gateway) && !plan.lines.some(separateDrive) && !heldElsewhere('drive', gateway.room) &&
       /\b(?:cameras?|protect|surveillance|dream machine|udm)\b/i.test(disk.text) &&
-      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(disk.text)) {
+      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(storageInstruction(disk.text))) {
     const sizes = driveCapacities(disk.text);
-    const sku = retentionSkus.find(s => sizes.length === 1 && driveCapacities(s)[0] === sizes[0]);
+    const sku = spokenDrive(disk.text);
     const recording = sentences.filter(s => /\b(?:record\w*|storage|retention|camera\w*|video|footage)\b/i.test(s));
     const continuous = recording.some(s => /\b(?:continuous(?:ly)?|24\s*\/\s*7|around the clock|always recording)\b/i.test(s));
     const check = sizeRetention(plan.lines, [...candidates.values()].flat(), {
@@ -1940,7 +2096,7 @@ export function compileDesign(
     });
     if (check.note) calculations.push(check.note);
     if (cameras.length && check.issue) ask(check.issue.replace(/UNVR/g, 'Dream Machine'));
-    else if (sku && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
+    else if (sku && driveOrder(disk,sizes[0],sentences,transcript) && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
       add(sku, 1, gateway.room, 'Surveillance', disk.quote);
       ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
     }
