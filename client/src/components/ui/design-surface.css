@@ -53,6 +53,42 @@
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media screen {
+    /* The iPhone app paints through the status area. Filter the moving content,
+       keeping the system icons, title, menu controls and their hit areas sharp. */
+    :root[data-native-iphone]:not([data-solid-surfaces], [data-native-solid], [data-system-solid]) {
+      [data-shell-header] {
+        background: transparent;
+        box-shadow: none;
+      }
+      .os-drawer > .top-row {
+        position: relative;
+        z-index: 1;
+        isolation: isolate;
+      }
+      .os-drawer > .os-sidebar-scroll {
+        margin-top: calc(-1 * var(--shell-header-height));
+        padding-top: var(--shell-header-height);
+        scroll-padding-top: var(--shell-header-height);
+        mask-image: linear-gradient(black calc(100% - 1rem), transparent);
+      }
+      :is([data-shell-header], .os-drawer > .top-row)::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 -0.5rem;
+        z-index: -1;
+        pointer-events: none;
+        box-shadow: none;
+        background: hsl(var(--background) / .72);
+        -webkit-backdrop-filter: saturate(var(--glass-saturation)) blur(16px);
+        backdrop-filter: saturate(var(--glass-saturation)) blur(16px);
+        mask-image: linear-gradient(black calc(100% - 0.75rem), transparent);
+      }
+      .os-drawer > .top-row::before {
+        background: color-mix(in srgb, var(--nav-surface) 65%, transparent);
+      }
+    }
+  }
   @media screen and (not (prefers-reduced-transparency: reduce)) and (not (forced-colors: active)) and (not (prefers-contrast: more)) {
     :root:not([data-solid-surfaces]) [data-design-search] {
       background: hsl(var(--surface) / .84);
