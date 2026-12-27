@@ -46,7 +46,7 @@ async function expectPeers(group: Locator, layout: 'joined' | 'separate') {
   return cells.map(cell => cell.width);
 }
 
-// All can be last (CRM / Photos) or first (Accounting). Count the original
+// All can be last (CRM) or first (Accounting). Count the original
 // choices before lifting All so a four-choice filter never rejoins its peers.
 async function expectFilterPeers(group: Locator, total: number, isMobile: boolean) {
   await expect(group.locator('button')).toHaveCount(total);
@@ -106,7 +106,21 @@ test('joined tabs fit their labels and separate phone filters remain equal under
   await expectFilterPeers(page.getByRole('group', { name: 'Status', exact: true }), 4, isMobile);
   await page.goto('/photos');
   const scopes = page.getByRole('group', { name: 'Which projects' });
-  await expectFilterPeers(scopes, 5, isMobile);
+  await expect(scopes.locator('[data-choice-summary]')).toHaveCount(0);
+  if (isMobile) {
+    const strip = scopes.locator('[data-choice-scroll]');
+    await expect(strip).toHaveAttribute('data-fade-right', /.*/);
+    await expect(strip.getByRole('button')).toHaveCount(5);
+    const all = strip.getByRole('button', { name: 'All', exact: true });
+    await expect(all).not.toBeInViewport({ ratio: 0.5 });
+    await strip.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    await expect(all).toBeInViewport({ ratio: 0.99 });
+    await expect(strip.getByRole('button', { name: 'Worked with' })).toHaveAttribute('aria-pressed', 'true');
+    await all.click();
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+  } else {
+    await expectFilterPeers(scopes, 5, false);
+  }
   await expect(scopes.getByRole('button', { name: 'Consultations' })).toBeVisible();
   await page.goto('/accounting');
   await expectFilterPeers(page.getByRole('tablist', { name: 'Show' }), 5, isMobile);

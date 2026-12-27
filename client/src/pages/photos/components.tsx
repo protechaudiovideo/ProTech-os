@@ -404,11 +404,14 @@ export function CameraButton({ target, onAdded, label = 'Take photos' }: { targe
  * "Take photos" where the job is chosen first: the global entry (search all jobs, recent ones on top) or a customer
  * (their jobs, or the customer with no job).
  */
-export function TakePhotosDialogButton({ customer, label = 'Take photos', variant = 'default', small = false }: { customer?: { id: string; name: string }; label?: string; variant?: 'default' | 'outline'; small?: boolean }) {
+export function TakePhotosDialogButton({ customer, label = 'Take photos', variant = 'default', iconOnly = false }: { customer?: { id: string; name: string }; label?: string; variant?: 'default' | 'outline'; iconOnly?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant={variant} size={small ? 'sm' : 'default'} onClick={() => setOpen(true)} data-testid="button-take-photos"><Camera /> <span>{label}</span></Button>
+      <Button variant={variant} size={iconOnly ? 'icon' : 'default'} aria-label={label} title={iconOnly ? label : undefined}
+        onClick={() => setOpen(true)} data-testid="button-take-photos">
+        <Camera aria-hidden />{!iconOnly && <span>{label}</span>}
+      </Button>
       {open && <TakePhotosDialog customer={customer} onClose={() => setOpen(false)} />}
     </>
   );
