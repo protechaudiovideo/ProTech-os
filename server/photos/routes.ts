@@ -14,6 +14,7 @@ import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { osmAddress } from '../lib/osm-address';
 import { photoAddress } from './address';
+import { checkImports, importCheck, importSite, importTarget } from './import-site';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { getStorage, MAX_UPLOAD_BYTES, saveFile } from '../platform/files';
@@ -144,6 +145,18 @@ export function photosRoutes(db: Db) {
     const q = z.object({ jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() }).parse(req.query);
     assertSee(currentPrincipal(req));
     res.json({ count: await countPhotos(db, q) });
+  });
+
+  // @mcp photos_import_site
+  r.get('/import-site', async (req, res) => {
+    const target = importTarget.safeParse(req.query);
+    if (!target.success) throw badRequest('Invalid photo destination.', 'invalid_query');
+    res.set('Cache-Control', 'private, no-store').json(await importSite(db, currentPrincipal(req), target.data));
+  });
+
+  // @mcp photos_import_check
+  r.post('/import-check', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await checkImports(db, currentPrincipal(req), parseBody(importCheck, req)));
   });
 
   // PHO-021: the job picker of "Take photos" (recent jobs on top).

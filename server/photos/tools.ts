@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { customers, photoWorkConfirmations } from '@shared/schema';
 import { visibleCustomer } from '../crm/visible';
+import { checkImports, importCheck, importSite, importTarget } from './import-site';
 import { audit } from '../core/audit';
 import { registerTool } from '../platform/mcp';
 import { listPhotos, loadVisible, photoProjects, canSeePhotos, canTakePhotos, canDeletePhotos, assertSee, countPhotos, facets, pickerJobs, photoWithNames } from './service';
@@ -166,6 +167,20 @@ registerTool({
     const { tags, people } = await facets(db, principal, scope);
     return { tags, people };
   },
+});
+
+registerTool({
+  name: 'photos_import_site', module: 'photos', access: 'read', strictInput: true, permitted: canTakePhotos,
+  description: 'Get the upload destination and service address for exactly one jobId or customerId, including empty jobs. The address can be null. Only the iPhone app can search the camera roll.',
+  input: importTarget.shape,
+  handler: (args, { db, principal }) => importSite(db, principal, args),
+});
+
+registerTool({
+  name: 'photos_import_check', module: 'photos', access: 'read', strictInput: true, permitted: canTakePhotos,
+  description: 'Check up to 500 client upload UUIDs for exactly one jobId or direct customerId. Returns only your active matches in that destination. A missing match can also mean a moved or deleted upload.',
+  input: importCheck.shape,
+  handler: (args, { db, principal }) => checkImports(db, principal, args),
 });
 
 registerTool({
