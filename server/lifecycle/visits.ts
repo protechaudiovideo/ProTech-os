@@ -56,6 +56,23 @@ async function load(db: Db, jobId: string, p?: Principal, extraPhotos: string[] 
   return { rows, events, sources, photos, results };
 }
 
+// Dispatch needs only the released job IDs for one worker and date. Use
+// the same checks as the field board. A historical pass alone proves nothing.
+export async function releasedCrewJobs(db: Db, account: string, day: string): Promise<Set<string>> {
+  const candidates = (await db.execute<{ job: string }>(sql`
+    select distinct f.job_id as job from core.field_visits f
+    where f.visit_date = ${day} and f.cancelled_at is null and ${account}::uuid = any(f.crew_user_ids)
+      and exists (select 1 from core.field_evidence e where e.visit_id = f.id and e.revision = f.revision
+        and e.check_id = 'dispatch' and e.outcome = 'passed')`)).rows;
+  const released = new Set<string>();
+  for (const { job } of candidates) {
+    const state = await load(db, job, undefined, [], true);
+    if (state?.results.some(({ view }, i) => view.dispatched && !view.cancelled && view.visitDate === day &&
+        state.rows[i]!.crewUserIds.includes(account))) released.add(job);
+  }
+  return released;
+}
+
 export async function visitBoard(db: Db, jobId: string, p: Principal): Promise<FieldBoard> {
   if (!fieldReader(p)) throw forbidden();
   await jobOr404(db, jobId);

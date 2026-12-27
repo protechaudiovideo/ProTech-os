@@ -7,6 +7,7 @@ import { jobLinkReviewSource } from '@shared/job-links';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { getDb, type Db } from '../db';
 import { audit } from '../core/audit';
+import { sha256 } from '../lib/crypto';
 import { normAddress, normName } from '../crm/matching';
 
 type Site = { id: string; address: string };
@@ -159,6 +160,35 @@ export async function projectDirectory(admin: boolean, db?: Db) {
   const { rows } = await snapshot(admin, db);
   return admin ? rows : rows.filter(p => p.selectable);
 }
+// Only scheduling needs the customer label to distinguish separate properties.
+// Derive it from the same eligible snapshot for the picker, preview and readback.
+// Never append free-text job names, sites or contact data to a worker's label.
+export async function dispatchDirectory(db?: Db) {
+  const { rows, jobs } = await snapshot(false, db);
+  const selectable = new Map(rows.filter(r => r.selectable).map(r => [r.coreProjectId, r.id]));
+  const eligible = jobs.filter(j => selectable.has(j.id));
+  const key = (job: Candidate) => job.client!.name.toLowerCase().replace(/\s+/g, ' ').trim();
+  const number = (job: Candidate) => job.number?.trim().toUpperCase() ?? '';
+  return eligible.map(job => {
+    const peers = eligible.filter(other => other.id !== job.id && key(other) === key(job));
+    let projectName = job.client!.name;
+    if (peers.length) {
+      const code = number(job);
+      if (/^[A-Z]{0,4}-?\d{1,7}$/.test(code) && peers.every(other => number(other) !== code)) {
+        projectName += ' · ' + code;
+      } else {
+        // Imported IDs may share long prefixes. Keep the reference compact.
+        const code = sha256(job.id);
+        const otherCodes = peers.map(other => sha256(other.id));
+        let length = 6;
+        while (length < code.length && otherCodes.some(other => other.startsWith(code.slice(0, length)))) length++;
+        projectName += ' · Job ' + code.slice(0, length).toUpperCase();
+      }
+    }
+    return { projectId: selectable.get(job.id)!, coreProjectId: job.id, projectName, jobName: job.name };
+  });
+}
+
 export async function selectableProject(id: string, db?: Db) {
   return (await projectDirectory(false, db)).find(p => p.id === id);
 }

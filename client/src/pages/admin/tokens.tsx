@@ -133,8 +133,26 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
       setError(err instanceof ApiError ? err.message : 'Could not create the token.');
     }
   }
-  const exclusive = (s: string) => s === 'bridge:read' || s === 'operations:read' || s === 'dispatch:write';
+  // Show the separate reporting permission after the regular Proposals choices, without granting either.
+  const groups = new Map<string, string[]>();
+  for (const scope of scopes) {
+    if (scope === 'estimating:read') continue;
+    const group = scope.split(':')[0]!;
+    groups.set(group, [...(groups.get(group) ?? []), scope]);
+  }
+  if (scopes.includes('estimating:read')) {
+    groups.set('proposals', [...(groups.get('proposals') ?? []), 'estimating:read']);
+  }
+  const exclusive = (s: string) => s === 'bridge:read' || s === 'operations:read' || s === 'dispatch:write' || s === 'estimating:read';
+  const help = (s: string) => {
+    if (s === 'estimating:read') return 'Counts only. No client details or edits.';
+    if (s === 'dispatch:write') return 'Look up crew and jobs, update stops only';
+    if (s === 'operations:read') return 'Package, stock and project status only';
+    if (s === 'bridge:read') return 'Connection and release notes only';
+    return s.endsWith(':read') ? 'Read only' : 'Read and change';
+  };
   const label = (s: string) => {
+    if (s === 'estimating:read') return `Estimator reports only. ${help(s)}`;
     if (s === 'dispatch:write') return 'Timeclock crew schedules only';
     if (s === 'operations:read') return 'GrokBot package, stock and project status only';
     if(s==='bridge:read') return 'GrokBot connection and release notes only';
@@ -162,13 +180,16 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
             <FieldStack>
               <Label>Scopes</Label>
               <div className="grid gap-1.5">
-                {Array.from(new Set(scopes.map(s => s.split(':')[0]!))).map(key => (
+                {Array.from(groups, ([key, choices]) => (
                   <fieldset key={key} className="rounded-xl border p-2">
                   <legend className="px-2 text-sm font-semibold">{key === 'core' ? 'ProTech OS basics' : key==='operations' ? 'GrokBot lookups' : key==='dispatch' ? 'Timeclock schedules' : key==='bridge' ? 'GrokBot bridge' : getModule(key)?.name ?? key}</legend>
-                  {scopes.filter(s => s.split(':')[0] === key).map((s) => (
+                  {choices.map((s) => (
                   <label key={s} className="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-muted">
                     <Checkbox checked={picked.includes(s)} onCheckedChange={(v) => setPicked(v ? (exclusive(s) ? [s] : [...picked.filter(x=>!exclusive(x)), s]) : picked.filter((x) => x !== s))} />
-                    <span className="sr-only">{label(s)}</span><span aria-hidden>{s==='dispatch:write' ? 'Look up crew and jobs, update stops only' : s==='operations:read' ? 'Package, stock and project status only' : s==='bridge:read' ? 'Connection and release notes only' : s.endsWith(':read') ? 'Read only' : 'Read and change'}</span>
+                    <span className="sr-only">{label(s)}</span>
+                    <span aria-hidden>{s === 'estimating:read' ? (
+                      <>Estimator reports only<span className="block text-xs text-muted-foreground">{help(s)}</span></>
+                    ) : help(s)}</span>
                   </label>
                   ))}
                   </fieldset>

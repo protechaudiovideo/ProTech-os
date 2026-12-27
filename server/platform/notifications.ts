@@ -15,6 +15,7 @@ import type { Db } from '../db';
 import { env } from '../env';
 import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
+import { sha256 } from '../lib/crypto';
 import { loadPrincipal, type Principal } from '../access/permissions';
 import { notificationVisibility, recipientCheck } from './notification-privacy';
 
@@ -177,15 +178,26 @@ export function notificationRoutes(db: Db) {
     next();
   });
 
-  // @mcp core_notifications
+  // @mcp core_notifications timeclock_list_dispatch
   r.get('/', async (req, res) => {
     const p = currentPrincipal(req);
     const visible = and(eq(notifications.userId, p.userId), notificationVisibility(p));
+    // Piggyback on the existing signed-in foreground refresh. No new timer, push,
+    // message, job, location or crew list. Revisions are append-only, so even a
+    // cancellation or a move to a different date changes the personal marker.
+    const myChanges = p.access.timeclock && p.access.timeclock !== 'none'
+      ? sql<string | null>`(select count(d.stop_id)::text from timeclock.users w
+          left join timeclock.dispatch_revisions d on d.worker_id = w.id
+          where w.core_user_id = ${p.userId} and w.is_active and w.login_enabled and w.employment_type = 'employee'
+          group by w.id)`
+      : sql<null>`null`;
     const [items, counts] = await Promise.all([
       db.select().from(notifications).where(visible).orderBy(desc(notifications.createdAt)).limit(50),
-      db.select({ unread: sql<number>`count(*)::int` }).from(notifications).where(and(visible, isNull(notifications.readAt))),
+      db.select({ unread: sql<number>`count(*)::int`, myChanges }).from(notifications).where(and(visible, isNull(notifications.readAt))),
     ]);
-    res.json({ items, unread: counts[0]?.unread ?? 0 });
+    const changes = counts[0]?.myChanges;
+    const crewSignal = changes == null ? undefined : sha256(`my-plan:${p.userId}:${changes}`);
+    res.json({ items, unread: counts[0]?.unread ?? 0, crewSignal });
   });
 
   r.post('/read-all', async (req, res) => {

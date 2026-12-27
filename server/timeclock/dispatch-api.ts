@@ -21,9 +21,12 @@ export function registerDispatchRoutes(app: Express) {
     if (!parsed.success) throw badRequest("Invalid dispatch query.");
     return listDispatch(req, parsed.data);
   }));
+  // @mcp timeclock_dispatch_options
+  app.get("/api/dispatch/options", handle(dispatchOptions));
   // @mcp timeclock_update_dispatch
   app.post("/api/dispatch", handle(async req => {
-    if (req.principal?.access.timeclock !== "manage") throw forbidden();
+    if (!req.principal || (req.principal.access.timeclock !== "manage" &&
+        !(req.principal.via === "session" && req.principal.roleKey === "project_manager"))) throw forbidden();
     const schema = req.principal.via === "token" ? dispatchUpdate : manualDispatch;
     const parsed = schema.safeParse(req.body);
     if (!parsed.success) throw badRequest("Invalid dispatch update. Check the source and required visit details.");
@@ -57,7 +60,7 @@ registerTool({
 
 registerTool({
   name: "timeclock_list_dispatch", module: "timeclock", access: "read", strictInput: true,
-  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. Use mine=true for self. These are planned arrivals, never worked time.",
+  description: "Read the internal visit plan, including cancellations, ordered by Eastern date and arrival. Inclusive from/to YYYY-MM-DD (defaults to today or from). Employees see their own visits. Timeclock admins may filter the team by workerId. PM crew planning is signed-in only. Use mine=true for self. These are planned arrivals, never worked time.",
   input: dispatchQuery.shape,
   handler: (args, { req }) => run(req, "list_dispatch", args.workerId, () => listDispatch(req, args)),
 });
@@ -65,7 +68,7 @@ registerTool({
 registerTool({
   name: "timeclock_update_dispatch", module: "timeclock", access: "write", strictInput: true, tokenOnly: true,
   permitted: p => p.access.timeclock === "manage",
-  description: "Update one worker's internal plan immediately only after verifying a definite instruction from Ben or Mike. Read timeclock_list_dispatch first. Resolve active worker and selectable project via timeclock_dispatch_options. For a move, schedule with the same stopKey and current revision. Cancel with the exact current project, date and arrival. Give additional stops different keys. Reuse sourceRef for retries. If ambiguous or conflicting, stop for review. Preview first, then submit preview=false. Never include message content. No punches, payroll, immediate notifications or external calendar writes. A scheduled first arrival can inform a later clock-in reminder for opted-in employees. Requires Timeclock manage.",
+  description: "Plan a single worker's visit only on an incoming, firm crew instruction verified as Ben or Mike. Never poll. Reject app/bot relays, quotes, questions, customer appointment requests, deletions or ambiguous sites. No message bodies. Use timeclock_dispatch_options and timeclock_list_dispatch first. New events require stable sourceRef (message + visit slot), increasing sourceVersion, originalAt (Eastern date anchor), issuedAt (version timestamp), origin=original_human, instruction=confirmed_crew and timeKind=arrival or unqualified. Unqualified times mean site arrival. Keep stopKey and expectedRevision for edits. On edits repeat known end and travelMinutes, supply confirmed changes or explicitly send null for confirmed removal. Review affected transfers. Cancel with exact visit details. Preview then apply, reuse source identity on retries, verify each worker by readback. Conflicts need human review. No payroll, attendance, calendar or notification writes. Opt-in reminders may later use the first arrival. Requires Timeclock manage.",
   input: dispatchUpdate.shape,
   handler: (args, { req }) => run(req, "update_dispatch", args.workerId, () => updateDispatch(req, args)),
 });

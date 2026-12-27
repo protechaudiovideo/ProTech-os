@@ -17,6 +17,56 @@ const token = z.string().regex(/^[0-9a-f]{64}$/);
 const choice = z.strictObject({ key: token, revision: token, decision: z.enum(['approved', 'rejected']) });
 const read = (db: Db, quoteId?: string) => (quoteId ? editHistory(db, quoteId) : feedback(db));
 
+// Only expose named counts from the same reports managers see. Never forward a
+// raw report or a database error (which could contain SQL or client details).
+const count = z.number().int().nonnegative();
+const reviews = z.object({ reviewed: count, unchanged: count, material: count });
+const performanceCounts = reviews.extend({
+  tracked: count, pending: count, sent: count, accepted: count, weekly: reviews,
+});
+async function summary<T>(db: Db, readCounts: (tx: Pick<Db, 'execute'>) => Promise<T>) {
+  try {
+    return await db.transaction(readCounts, { accessMode: 'read only', isolationLevel: 'repeatable read' });
+  } catch {
+    throw new Error('Estimating summary unavailable.');
+  }
+}
+
+registerTool({
+  name: 'proposals_feedback_summary',
+  module: 'proposals',
+  access: 'read',
+  strictInput: true,
+  tokenOnly: true,
+  permitted: (p) => p.access.proposals === 'manage',
+  description:
+    'Dedicated estimating:read only, Proposals manage required. Counts of tracked opportunities and correction patterns by decision, including retained decisions. Recurring means at least two distinct clients. No arguments, examples or quote history.',
+  input: {},
+  handler: (_, { db }) => summary(db, async (tx) => {
+    const { tracked, patterns } = await feedback(tx);
+    return {
+      tracked,
+      recurring: patterns.filter((p) => p.count >= 2).length,
+      pending: patterns.filter((p) => p.status === 'pending').length,
+      approved: patterns.filter((p) => p.status === 'approved').length,
+      rejected: patterns.filter((p) => p.status === 'rejected').length,
+    };
+  }),
+});
+
+registerTool({
+  name: 'proposals_estimate_performance_summary',
+  module: 'proposals',
+  access: 'read',
+  strictInput: true,
+  tokenOnly: true,
+  permitted: (p) => p.isAdmin && p.access.proposals === 'manage',
+  description:
+    'Dedicated estimating:read only, admin with Proposals manage required. Counts by opportunity for native consultation drafts, including review counts for the last seven Eastern dates. Material means a net edit, not necessarily an error. No arguments, client or price details.',
+  input: {},
+  handler: (_, { db }) => summary(db, async (tx) => performanceCounts.parse(await proposalPerformance(tx))),
+});
+
 registerTool({
   name: 'proposals_feedback',
   module: 'proposals',

@@ -16,6 +16,14 @@ Admin users with CRM read scope can check `crm_profile_history` by customer and 
 
 For an authorized correction on the same date, supply the currently observed `expectedRevision` or a demonstrably newer `sourceEditedAt`. A conflict requires checking the source again. The current profile stays current until that check succeeds. Versions overwritten before revision history began cannot be recovered here.
 
+### Checking a connection
+
+`core_whoami` includes the authenticated account's own stable `user.id`. Compare this with the intended account before any owner-specific setup. An administrator role, email, token label or a listed tool by itself cannot establish owner permission.
+
+For an incoming crew change, use `timeclock_dispatch_options`, `timeclock_list_dispatch`, then `timeclock_update_dispatch` with the verified source, visit identity and revision. Preview and apply separately. See [crew plans](features/timeclock-dispatch.md) for source versions, corrections and manual PM access. Read back the exact plan. The bell’s personal change marker is a browser refresh hint, never evidence of delivery. Grok must not poll.
+
+For a read-only estimating review use a separate MCP connection with only `estimating:read`. With Proposals manage access, `proposals_feedback_summary` returns counts. An administrator with the same access can also read `proposals_estimate_performance_summary`. Both take an empty object. No client, price or message data is returned. The scope cannot be combined with others or used on the REST mirror. Ordinary tokens, including wildcard tokens, do not gain these tools. Existing detailed reports keep their existing permissions. No credentials are created or upgraded automatically.
+
 ## During development
 
 1. Use `registerTool` in the feature module, imported by the server. The shared registry powers MCP and the REST mirror. Use the same business function, validation and access checks as the app. Scope reads to the caller, require write access for side effects and audit writes. Use strict inputs for sensitive actions. Keep secrets and arbitrary request forwarding out of tools.

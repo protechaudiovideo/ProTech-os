@@ -2,17 +2,18 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, Plus } from "lucide-react";
+import { Calendar, Clock, MapPin, ChevronLeft, ChevronRight, CalendarDays, CalendarClock, Plus, RefreshCw } from "lucide-react";
 import { format, parseISO, isSameDay, addDays, addWeeks, startOfWeek } from "date-fns";
 import { useState } from "react";
 import { WeekNavigation } from "@/pages/timeclock-app/components/week-navigation";
 import { getPayrollDateKey } from "@shared/timeclock/payroll-period";
 import type { User } from "@shared/schema/timeclock";
-import type { DispatchPlan, DispatchStop } from "@shared/timeclock/dispatch";
+import type { DispatchStop } from "@shared/timeclock/dispatch";
 import { PageHeader } from "@/components/page-chrome";
 import { EditIcon } from "@/components/ds/edit-icon";
-import { arrivalLabel, DispatchEditor } from "./dispatch-editor";
-import { apiRequest } from "../lib/queryClient";
+import { DispatchEditor, cancellationLabels } from "./dispatch-editor";
+import { arrivalLabel } from "./today-stops";
+import { useCrewPlan } from "../hooks/use-crew-plan";
 import { Segmented } from "@/components/ds/segmented";
 
 interface CalendarEvent {
@@ -32,7 +33,7 @@ type ViewMode = "weekly" | "daily";
 const easternToday = () => parseISO(getPayrollDateKey(new Date()));
 
 export function CalendarWeekView({ user, googleConnected }: { user: User; googleConnected: boolean }) {
-  const team = user.role === "admin";
+  const admin = user.role === "admin";
   const [editor, setEditor] = useState<{ day: string; stop?: DispatchStop }>();
   const [viewMode, setViewMode] = useState<ViewMode>("weekly");
   const [selectedDay, setSelectedDay] = useState(easternToday);
@@ -40,13 +41,13 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
 
   const google = useQuery<CalendarEvent[]>({
     queryKey: ["/api/calendar/events", calendarWeekStart.toISOString()],
-    enabled: team && googleConnected,
+    enabled: admin && googleConnected,
     staleTime: 0,
     gcTime: 0,
   });
 
   const leave = useQuery<CalendarEvent[]>({
-    enabled: team,
+    enabled: admin,
     queryKey: ["/api/calendar/leave", format(calendarWeekStart, "yyyy-MM-dd")],
     staleTime: 0,
     gcTime: 0,
@@ -56,22 +57,19 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
 
   const from = format(calendarWeekStart, "yyyy-MM-dd");
   const to = format(addDays(calendarWeekStart, 6), "yyyy-MM-dd");
-  const plan = useQuery<DispatchPlan>({
-    queryKey: ["/api/dispatch", user.id, team, from, to],
-    queryFn: async () => (await apiRequest("GET", `/api/dispatch?from=${from}&to=${to}&mine=${!team}`)).json(),
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnWindowFocus: true,
-    refetchInterval: 30_000,
-  });
-  const events = [...(team ? leave.data ?? [] : []), ...(team && googleConnected ? google.data ?? [] : [])];
-  const stopsFor = (day: Date) => (plan.data?.stops ?? []).filter(stop => stop.date === format(day, "yyyy-MM-dd"));
+  // Only the server can grant corrections. A PM never loads leave or the shared calendar.
+  const plan = useCrewPlan(user.id, { from, to });
+  const team = plan.data?.canPlan === true;
+  const canPlan = team && plan.isSuccess;
+  const events = [...(admin ? leave.data ?? [] : []), ...(admin && googleConnected ? google.data ?? [] : [])];
+  const stopsFor = (day: Date) => (plan.data?.stops ?? []).filter(stop =>
+    (team || stop.workerId === user.id) && stop.date === format(day, "yyyy-MM-dd"));
   const handleDayClick = (day: Date) => {
     setSelectedDay(day);
     setViewMode("daily");
   };
 
-  if (team && leave.isLoading && !google.data) {
+  if (admin && leave.isLoading && !google.data) {
     return <Skeleton className="h-40" />;
   }
 
@@ -90,12 +88,15 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
 
   return (
     <>
-    <PageHeader className="mb-0" title="Calendar" description="Planned arrivals in Eastern time" actions={team && (
-      <Button size="sm" data-testid="add-stop" onClick={() => setEditor({ day: format(selectedDay < today ? today : selectedDay, "yyyy-MM-dd") })}>
-        <Plus />Add stop
-      </Button>
-    )} />
-    {team && editor && <DispatchEditor {...editor} close={() => setEditor(undefined)} saved={stop => {
+    <PageHeader className="mb-2" title="Calendar" description="Crew arrivals · Eastern time" actions={<>
+      <Button variant="ghost" size="sm" iconOnly="always" aria-label="Refresh crew plan" disabled={plan.offline} onClick={() => void plan.refetch()}><RefreshCw /></Button>
+      {canPlan && (
+        <Button size="sm" data-testid="add-stop" onClick={() => setEditor({ day: format(selectedDay < today ? today : selectedDay, "yyyy-MM-dd") })}>
+          <Plus />Add stop
+        </Button>
+      )}
+    </>} />
+    {team && editor && <DispatchEditor {...editor} canSubmit={canPlan} plannerId={user.id} close={() => setEditor(undefined)} saved={stop => {
       setEditor(undefined);
       handleDayClick(parseISO(stop.date));
     }} />}
@@ -103,7 +104,7 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
       {/* D-48 clean-up: one row with the title and a small Week / Day segmented control, one slim row to move. */}
       <div className="mb-2 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-1.5">
-          <Calendar className="h-4 w-4 shrink-0 text-brand" />
+          <Calendar className="hidden h-4 w-4 shrink-0 text-brand sm:block" />
           <h2 className="truncate text-[15px] font-semibold leading-5">{team ? "Crew plan" : "My stops"}</h2>
         </div>
         <Segmented<ViewMode>
@@ -120,14 +121,19 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
         />
       </div>
 
-      {(plan.isError || (team && leave.isError) || (googleConnected && google.isError)) && (
+      {plan.offline ? (
+        <p role="status" className="mb-2 text-small text-warn" data-testid="crew-offline">
+          {plan.data ? "Offline · Last saved plan" : "Offline · Stops unavailable"}
+        </p>
+      ) : (plan.denied || plan.isError || (admin && leave.isError) || (googleConnected && google.isError)) && (
         <p role="alert" className="mb-2 text-sm text-destructive" data-testid="card-calendar-error">
+          {plan.denied && "You no longer have access to these stops. "}
           {plan.isError && (plan.data ? "Stops may be out of date. " : "Couldn’t load stops. ")}
-          {team && leave.isError && "Couldn’t load team leave. "}
+          {admin && leave.isError && "Couldn’t load team leave. "}
           {googleConnected && google.isError && "Couldn’t load Google Calendar events. "}
           <Button type="button" variant="link" size="inline" onClick={() => {
-            if (team && leave.isError) void leave.refetch();
-            if (plan.isError) void plan.refetch();
+            if (admin && leave.isError) void leave.refetch();
+            if (plan.isError || plan.denied) void plan.refetch();
             if (googleConnected && google.isError) void google.refetch();
           }}>Try again</Button>
         </p>
@@ -264,7 +270,7 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
                           )}
                         </div>
                       ) : !stops.length && (
-                        <span className="text-[13px] text-ink-muted">{plan.isLoading ? "" : plan.isError ? "Stops unavailable" : team ? "No events" : "No stops"}</span>
+                        <span className="text-[13px] text-ink-muted">{plan.isLoading ? "" : (plan.isError || plan.denied) ? "Stops unavailable" : team ? "No events" : "No stops"}</span>
                       )}
                     </div>
                     <ChevronRight className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" />
@@ -284,23 +290,30 @@ export function CalendarWeekView({ user, googleConnected }: { user: User; google
                   <p className="text-small">
                     {stop.status === "cancelled" ? <span className="text-warn">Cancelled · </span> : "Arrive by "}
                     <span className="tabular-nums">{arrivalLabel(stop.arrival)} ET</span>
+                    {stop.status === "cancelled" && stop.cancellationReason && " · " + cancellationLabels[stop.cancellationReason]}
+                    {stop.status === "scheduled" && stop.end && " · Finish " + arrivalLabel(stop.end) + " ET"}
+                    {stop.status === "scheduled" && stop.travelMinutes != null && " · " + stop.travelMinutes + " min travel"}
                   </p>
                   <p className="text-small text-ink-muted">
-                    {{ben: "Ben", mike: "Mike", admin: "Admin"}[stop.changedBy]}
+                    {stop.revision > 1 && "Updated · "}
+                    {{ben: "Ben", mike: "Mike", admin: "Admin", project_manager: "Project manager"}[stop.changedBy]}
                     {" · " + {sms: "Text", slack: "Slack", call: "Call", email: "Email", manual: "Timeclock"}[stop.source]}
                     {" · " + new Date(stop.issuedAt).toLocaleString("en-US", {
                       month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/New_York",
                     }) + " ET"}
                   </p>
                 </div>
-                {team && stop.date >= getPayrollDateKey(new Date()) && (
+                {canPlan && stop.date >= getPayrollDateKey(new Date()) && (
                   <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Edit stop for ${stop.workerName} at ${stop.projectName}`}
                     onClick={() => setEditor({day: stop.date, stop})} data-testid="edit-stop"><EditIcon /></Button>
                 )}
               </div>
             ))}
           </div>
-          {(selectedEvents.length > 0 || (!selectedStops.length && plan.isSuccess && !(team && leave.isError) && !(googleConnected && google.isError))) && (
+          {selectedEvents.length > 0 && selectedStops.length > 0 && (
+            <h3 className="py-2 text-small font-semibold text-ink-muted">Calendar events and leave</h3>
+          )}
+          {(selectedEvents.length > 0 || (!selectedStops.length && plan.isSuccess && !(admin && leave.isError) && !(googleConnected && google.isError))) && (
             <DailyView events={selectedEvents} />
           )}
         </>
@@ -325,7 +338,7 @@ function StopSummary({stops, team}: {stops: DispatchStop[]; team: boolean}) {
           <span className="md:block md:truncate md:text-ink">{team && <span className="md:hidden"> · </span>} {stop.projectName}</span>
         </div>
       ))}
-      {stops.length > 2 && <span>+{stops.length - 2} more stops</span>}
+      {stops.length > 2 && <span>+{stops.length - 2} more {stops.length === 3 ? "stop" : "stops"}</span>}
     </div>
   );
 }

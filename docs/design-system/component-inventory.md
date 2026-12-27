@@ -30,7 +30,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 943 |
+| kit-field | 946 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -46,10 +46,10 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | local-Switch | 1 |
 | local-Tabs | 1 |
 | local-Textarea | 1 |
-| native | 117 |
+| native | 118 |
 | slider | 1 |
 | styled-select | 1 |
-| summary | 92 |
+| summary | 90 |
 | table | 2 |
 
 ## Source locations
@@ -92,7 +92,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/crm/change-review.tsx](../../client/src/pages/crm/change-review.tsx) | kit-field 2 |
 | [pages/crm/client-archive.tsx](../../client/src/pages/crm/client-archive.tsx) | kit-field 1, native 1 |
 | [pages/crm/client-profile.tsx](../../client/src/pages/crm/client-profile.tsx) | summary 1 |
-| [pages/crm/common.tsx](../../client/src/pages/crm/common.tsx) | summary 2 |
+| [pages/crm/common.tsx](../../client/src/pages/crm/common.tsx) | summary 1 |
 | [pages/crm/customers.tsx](../../client/src/pages/crm/customers.tsx) | kit-field 27 |
 | [pages/crm/daily-reports.tsx](../../client/src/pages/crm/daily-reports.tsx) | kit-field 2, native 1 |
 | [pages/crm/field-change-dialog.tsx](../../client/src/pages/crm/field-change-dialog.tsx) | kit-field 5 |
@@ -302,7 +302,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/components/clock-in-form.tsx](../../client/src/pages/timeclock-app/components/clock-in-form.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/clock-out-card.tsx](../../client/src/pages/timeclock-app/components/clock-out-card.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/clock-out-request-dialog.tsx](../../client/src/pages/timeclock-app/components/clock-out-request-dialog.tsx) | kit-field 3, native 2 |
-| [pages/timeclock-app/components/dispatch-editor.tsx](../../client/src/pages/timeclock-app/components/dispatch-editor.tsx) | kit-field 3, native 2 |
+| [pages/timeclock-app/components/dispatch-editor.tsx](../../client/src/pages/timeclock-app/components/dispatch-editor.tsx) | kit-field 6, native 3 |
 | [pages/timeclock-app/components/invoice-hours.tsx](../../client/src/pages/timeclock-app/components/invoice-hours.tsx) | kit-field 5, native 2 |
 | [pages/timeclock-app/components/late-clock-in-dialog.tsx](../../client/src/pages/timeclock-app/components/late-clock-in-dialog.tsx) | kit-field 3, native 2 |
 | [pages/timeclock-app/components/manual-entry-dialog.tsx](../../client/src/pages/timeclock-app/components/manual-entry-dialog.tsx) | kit-field 6, native 3 |
@@ -312,7 +312,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/timeclock-app/components/pto-card.tsx](../../client/src/pages/timeclock-app/components/pto-card.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/report-workers.tsx](../../client/src/pages/timeclock-app/components/report-workers.tsx) | kit-field 1 |
 | [pages/timeclock-app/components/subcontractor-dialog.tsx](../../client/src/pages/timeclock-app/components/subcontractor-dialog.tsx) | kit-field 5, native 1 |
-| [pages/timeclock-app/components/today-stops.tsx](../../client/src/pages/timeclock-app/components/today-stops.tsx) | summary 1 |
 | [pages/timeclock-app/pages/admin/paychecks.tsx](../../client/src/pages/timeclock-app/pages/admin/paychecks.tsx) | kit-field 2, native 1, summary 1 |
 | [pages/timeclock-app/pages/admin/projects.tsx](../../client/src/pages/timeclock-app/pages/admin/projects.tsx) | kit-field 2, summary 1 |
 | [pages/timeclock-app/pages/admin/reports.tsx](../../client/src/pages/timeclock-app/pages/admin/reports.tsx) | kit-field 10, native 4 |

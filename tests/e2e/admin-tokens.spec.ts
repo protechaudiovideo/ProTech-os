@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test';
+import { login } from './login';
+
+test('estimator reports must be selected alone and never default on', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/admin/tokens');
+  const open = page.getByTestId('button-new-token');
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'New bot token' });
+  const basics = dialog.getByRole('checkbox', { name: 'ProTech OS basics · read' });
+  const proposals = dialog.getByRole('group', { name: 'Proposals' });
+  const reports = proposals.getByRole('checkbox', { name: /Estimator reports only/ });
+  const writer = proposals.getByRole('checkbox', { name: 'Proposals · read and change' });
+  const checked = dialog.getByRole('checkbox', { checked: true });
+  await expect(basics).toBeChecked();
+  await expect(proposals.getByRole('checkbox')).toHaveCount(3);
+  await expect(proposals.getByRole('checkbox').last()).toHaveAccessibleName(/Estimator reports only/);
+  await expect(reports).not.toBeChecked();
+  const help = dialog.getByText('Counts only. No client details or edits.', { exact: true });
+  await expect(help).toBeVisible();
+
+  await writer.click();
+  await expect(checked).toHaveCount(2);
+  await help.click();
+  await expect(reports).toBeChecked();
+  await expect(checked).toHaveCount(1);
+  await basics.click();
+  await expect(reports).not.toBeChecked();
+  await expect(checked).toHaveCount(1);
+  await reports.click();
+  await expect(basics).not.toBeChecked();
+  await expect(reports).toBeChecked();
+  await writer.click();
+  await expect(reports).not.toBeChecked();
+  await expect(writer).toBeChecked();
+  await reports.click();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await expect(basics).toBeChecked();
+  await expect(reports).not.toBeChecked();
+});

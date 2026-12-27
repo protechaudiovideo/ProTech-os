@@ -1,4 +1,4 @@
-import { isGrokBridge } from '../access/dedicated-scopes';
+import { ESTIMATING_READ_SCOPE, isGrokBridge } from '../access/dedicated-scopes';
 // GrokBot access (plan §5): one MCP endpoint at /mcp plus a REST mirror at /api/agent/tools.
 // Tools register here with their module and read/write scope. The old apps' tools keep their
 // names under a module prefix (e.g. `projects_list_projects`), so GrokBot routines move over by
@@ -17,7 +17,7 @@ import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
 import { toolWriteReceipt } from './tool-audit';
 
-export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', 'dispatch:write', ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', 'dispatch:write', ESTIMATING_READ_SCOPE, ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
 export interface ToolContext {
   db: Db;
@@ -63,10 +63,17 @@ export function visibleTools(p: Principal): ToolDef[] {
 
 const dispatchTools = new Set(['timeclock_dispatch_options', 'timeclock_list_dispatch', 'timeclock_update_dispatch']);
 const operationsTools = new Set(['protrack_delivery_status', 'inventory_stock_status', 'projects_readiness_status']);
+const estimatingTools = new Set(['proposals_feedback_summary', 'proposals_estimate_performance_summary']);
 
 function allowed(p: Principal, t: ToolDef): boolean {
   if (t.permitted && !t.permitted(p)) return false;
   if (t.tokenOnly && p.via !== 'token') return false;
+  // Separate from ordinary proposal access, even for wildcard and admin tokens.
+  if (p.via === 'token' && p.scopes?.includes(ESTIMATING_READ_SCOPE)) {
+    return p.scopes.length === 1 && estimatingTools.has(t.name) && t.access === 'read'
+      && t.module === 'proposals' && p.access.proposals === 'manage';
+  }
+  if (estimatingTools.has(t.name)) return false;
   // Exact lookups only. Existing module read scopes may include costs, contacts or WiFi details.
   if (p.via === 'token' && p.scopes?.includes('operations:read')) {
     return p.scopes.length === 1 && operationsTools.has(t.name) && t.access === 'read'
@@ -181,11 +188,11 @@ registerTool({
   name: 'core_whoami',
   module: 'core',
   access: 'read',
-  description: 'Who this token acts as, its scopes, and the ProTech OS modules and live tool names available to it.',
+  description: 'Who this token acts as, including its own stable account ID, scopes, ProTech OS modules and live tool names. Identity does not establish eligibility for owner-only actions.',
   input: {},
   async handler(_args, { principal }) {
     return {
-      user: { name: principal.name, email: principal.email, role: principal.roleName },
+      user: { id: principal.userId, name: principal.name, email: principal.email, role: principal.roleName },
       token: principal.tokenName ?? null,
       scopes: principal.scopes ?? [],
       revision,
