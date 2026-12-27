@@ -213,7 +213,8 @@ export function parsedFields(parsed: ParsedEvent) {
   };
 }
 
-export const dedupeKeyFor = (event: SmsEvent, suffix: string) => `${event.calendarEventId || event.id}:${new Date(event.eventStart).toISOString()}:${suffix}`;
+export const dedupeKeyFor = (event: Pick<SmsEvent, 'id'|'calendarEventId'|'eventStart'>, suffix: string) =>
+  `${event.calendarEventId || event.id}:${new Date(event.eventStart).toISOString()}:${suffix}`;
 
 export async function updateEvent(db: Conn, id: string, data: Partial<typeof smsEvents.$inferInsert>) {
   const [row] = await db.update(smsEvents).set({ ...data, updatedAt: new Date() }).where(eq(smsEvents.id, id)).returning();

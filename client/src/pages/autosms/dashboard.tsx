@@ -42,25 +42,29 @@ import {
 import { apiRequest, queryClient } from "./lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatPhone } from "@shared/autosms/format";
-import { SMS_UNCERTAIN, smsOutcome, type SmsOutcome } from "@shared/autosms/delivery";
+import { appointmentStatus, deliveryLabel, needsReminderCheck, recordedOutcome, SMS_UNCERTAIN, submitted, type SmsOutcome } from "@shared/autosms/delivery";
 import type { SmsEvent, SmsMessage as Message } from "@shared/schema";
 import { formatDateEST } from "./lib/format-date";
 import { useSmsAccess } from "./lib/access";
 
 type CalendarEvent = SmsEvent & { deliveryStatus?: SmsOutcome | null };
 
-function badgeStatus(event: CalendarEvent) {
-  if (event.deliveryStatus && ["ready","pending","scheduled","error"].includes(event.status)) {
-    if (["unknown","sending","failed","sent","delivered"].includes(event.deliveryStatus)) return event.deliveryStatus;
-  }
-  return event.status;
+function maySubmit(event: CalendarEvent) {
+  if (!["ready","pending","scheduled"].includes(event.status)) return false;
+  return !event.deliveryStatus || (event.status === "scheduled" &&
+    (event.deliveryStatus === "held" || event.deliveryStatus === "queued"));
 }
 
 const statusConfig: Record<string, { label: string; tone: StatusTone; icon: LucideIcon }> = {
   pending: { label: "Pending", tone: "neutral", icon: Clock },
   ready: { label: "Ready", tone: "info", icon: Send },
   scheduled: { label: "Scheduled", tone: "info", icon: CalendarClock },
-  sent: { label: "Sent", tone: "info", icon: CheckCircle2 },
+  sent: { label: deliveryLabel.sent, tone: "info", icon: Send },
+  queued: { label: deliveryLabel.queued, tone: "warn", icon: Clock },
+  dry_run: { label: deliveryLabel.dry_run, tone: "neutral", icon: Eye },
+  held: { label: deliveryLabel.held, tone: "warn", icon: Clock },
+  check_reply: { label: "Check reply", tone: "warn", icon: AlertTriangle },
+  unverified: { label: "Check history", tone: "warn", icon: AlertTriangle },
   confirmed: { label: "Confirmed", tone: "ok", icon: CheckCircle2 },
   reschedule_requested: { label: "Reschedule", tone: "danger", icon: RefreshCw },
   missing_phone: { label: "No Phone", tone: "danger", icon: AlertTriangle },
@@ -85,21 +89,21 @@ function EventStatus({ status }: { status: string }) {
 }
 
 function EventTypeBadge({ type }: { type: string }) {
-  return <StatusBadge density="compact" dot={false}>{type.charAt(0).toUpperCase() + type.slice(1)}</StatusBadge>;
+  return <StatusBadge density="compact" dot={false}>{type.charAt(0).toUpperCase() + type.slice(1).replace(/_/g, ' ')}</StatusBadge>;
 }
 
 function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick }: { title: string; value: number | string; icon: any; color: string; labelColor?: string; active?: boolean; onClick?: () => void }) {
   return (
     <Button surface="statistic"
       type="button"
-      className={`text-center sm:px-3 sm:py-2 sm:text-left ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
+      className={`@container text-center sm:px-3 sm:py-2 sm:text-left ${active ? "bg-brand-soft" : "hover:bg-surface-sunk/60"}`}
       onClick={onClick}
       aria-pressed={active}
       data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}
     >
       <p className="text-[15px] font-semibold leading-5 tabular-nums">{value}</p>
       <p className={`flex items-center justify-center sm:justify-start gap-1 whitespace-nowrap text-xs max-sm:text-label leading-4 ${labelColor || "text-muted-foreground"}`}>
-        <Icon className={`hidden sm:block size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
+        <Icon className={`hidden @[6rem]:block size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
       </p>
     </Button>
   );
@@ -240,10 +244,16 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
         </div>
         <div>
           <p className="text-xs text-muted-foreground">Status</p>
-          <EventStatus status={badgeStatus(event)} />
+          <EventStatus status={appointmentStatus(event)} />
         </div>
       </div>
 
+      {appointmentStatus(event) === "check_reply" && (
+        <p className="text-sm text-ink-muted">A reply is on file. Check the conversation and the visit time before relying on it.</p>
+      )}
+      {appointmentStatus(event) === "unverified" && (
+        <p className="text-sm text-ink-muted">This appointment has no matching submission receipt. Check ClickSend before sending again.</p>
+      )}
       {event.rawDescription && (
         <div>
           <p className="text-xs text-muted-foreground mb-1">Raw Description</p>
@@ -266,12 +276,14 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
                   <span className="text-xs text-muted-foreground">
                     {formatDateEST(msg.sentAt ?? msg.createdAt, "PPp")}
                   </span>
-                  <Badge variant={msg.status === "sent" || msg.status === "delivered" ? "default" : msg.status === "failed" ? "destructive" : "secondary"}>
-                    {smsOutcome(msg) === "unknown" ? "Check delivery" : msg.status}
-                  </Badge>
+                  {msg.direction === "outbound" && (
+                    <Badge variant={recordedOutcome(msg) === "delivered" ? "default" : msg.status === "failed" ? "destructive" : "secondary"}>
+                      {deliveryLabel[recordedOutcome(msg)]}
+                    </Badge>
+                  )}
                 </LayoutRow>
                 <p className="text-sm">{msg.body}</p>
-                {smsOutcome(msg) === "unknown" && <p className="mt-1 text-sm">{SMS_UNCERTAIN}</p>}
+                {recordedOutcome(msg) === "unknown" && <p className="mt-1 text-sm">{SMS_UNCERTAIN}</p>}
               </div>
             ))}
           </LayoutStack>
@@ -411,10 +423,10 @@ export default function Dashboard() {
     .filter((e) => {
       if (filter !== "all" && e.eventType !== filter) return false;
       if (statusFilter === "not_sent") {
-        if (["sent", "confirmed", "skipped"].includes(e.status)) return false;
-      } else if (statusFilter === "sent_or_confirmed") {
-        if (!["sent", "confirmed"].includes(e.status)) return false;
-      } else if (statusFilter !== "all" && e.status !== statusFilter) return false;
+        if (!needsReminderCheck(e)) return false;
+      } else if (statusFilter === "submitted") {
+        if (!submitted(e)) return false;
+      } else if (statusFilter !== "all" && appointmentStatus(e) !== statusFilter) return false;
       if (searchTerm) {
         const term = searchTerm.toLowerCase();
         return (
@@ -483,17 +495,16 @@ export default function Dashboard() {
           }}
         />
         <StatCard
-          title="Sent"
+          title="Submitted"
           value={statsError ? "—" : stats?.sent ?? "—"}
           icon={Send}
-          color="bg-green-500/10 text-green-600 dark:text-green-400"
-          labelColor="text-green-600 dark:text-green-400"
+          color="text-brand"
           active={activeTile === "sent"}
           onClick={() => {
             if (activeTile === "sent") {
               setActiveTile(null); setTimeframe("upcoming"); setStatusFilter("all");
             } else {
-              setActiveTile("sent"); setTimeframe("all"); setStatusFilter("sent_or_confirmed");
+              setActiveTile("sent"); setTimeframe("all"); setStatusFilter("submitted");
             }
           }}
         />
@@ -512,7 +523,7 @@ export default function Dashboard() {
           }}
         />
         <StatCard
-          title="Not Sent"
+          title="To check"
           value={statsError ? "—" : stats?.notSent ?? "—"}
           icon={AlertTriangle}
           color="bg-amber-500/10 text-amber-600 dark:text-amber-400"
@@ -566,20 +577,20 @@ export default function Dashboard() {
                   className="px-4 py-2.5 hover-elevate space-y-1.5"
                   data-testid={`event-row-${event.id}`}
                 >
-                  <LayoutRow wrap={false} className="items-start justify-between">
-                    <div className="min-w-0 flex-1 cursor-pointer" onClick={() => setSelectedEvent(event)}>
-                      <p className="font-medium text-sm leading-snug" data-testid={`text-event-title-${event.id}`}>
+                  <LayoutRow wrap={false} className="items-center justify-between">
+                    <Button surface="row" type="button" className="block min-w-0 flex-1 text-left [overflow-wrap:anywhere]" onClick={() => setSelectedEvent(event)}>
+                      <span className="block font-medium text-sm leading-snug" data-testid={`text-event-title-${event.id}`}>
                         {getDisplayTitle(event)}
-                      </p>
+                      </span>
                       {event.fullName && (
-                        <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
-                          <User className="w-3 h-3" />
+                        <span className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                          <User className="size-3 shrink-0" />
                           {event.fullName}
-                        </p>
+                        </span>
                       )}
-                    </div>
+                    </Button>
                     <LayoutRow wrap={false} space="tight">
-                      <EventStatus status={badgeStatus(event)} />
+                      <EventStatus status={appointmentStatus(event)} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button variant="ghost" size="lg" iconOnly="always" aria-label={`Actions for ${event.rawTitle}`} data-testid={`button-menu-${event.id}`}>
@@ -595,7 +606,7 @@ export default function Dashboard() {
                             <MessageSquare className="w-4 h-4 mr-2" />
                             Preview Message
                           </DropdownMenuItem>
-                          {canEdit && ["ready","pending","scheduled"].includes(badgeStatus(event)) && (
+                          {canEdit && maySubmit(event) && (
                             <DropdownMenuItem
                               disabled={sendNowMutation.isPending}
                               onClick={() => sendNowMutation.mutate(event)}

@@ -21,14 +21,14 @@ import {
   PauseCircle,
   AlertTriangle,
 } from "lucide-react";
-import { smsOutcome } from "@shared/autosms/delivery";
+import { deliveryLabel, recordedOutcome } from "@shared/autosms/delivery";
 import { formatPhone } from "@shared/autosms/format";
 import type { SmsMessage as Message } from "@shared/schema";
 import { formatDateEST } from "./lib/format-date";
 
 const statusIcon: Record<string, any> = {
   queued: Clock,
-  sent: CheckCircle2,
+  sent: Send,
   delivered: CheckCircle2,
   failed: XCircle,
   unknown: AlertTriangle,
@@ -40,7 +40,7 @@ const statusIcon: Record<string, any> = {
 
 const statusColor: Record<string, string> = {
   queued: "text-muted-foreground",
-  sent: "text-green-600 dark:text-green-400",
+  sent: "text-brand",
   delivered: "text-green-600 dark:text-green-400",
   failed: "text-red-600 dark:text-red-400",
   unknown: "text-amber-700 dark:text-amber-300",
@@ -62,7 +62,7 @@ export default function Messages() {
   const filtering = !!searchTerm || statusFilter !== "all" || directionFilter !== "all";
   const filteredMessages = messages
     .filter((m) => {
-      if (statusFilter !== "all" && smsOutcome(m) !== statusFilter) return false;
+      if (statusFilter !== "all" && recordedOutcome(m) !== statusFilter) return false;
       if (directionFilter !== "all" && m.direction !== directionFilter) return false;
       if (searchTerm) {
         const term = searchTerm.toLowerCase();
@@ -98,8 +98,8 @@ export default function Messages() {
             <SelectContent>
               <SelectItem value="all">All statuses</SelectItem>
               <div className="px-2 pt-2 text-xs text-ink-muted">Delivery</div>
-              <SelectItem value="queued">Queued</SelectItem>
-              <SelectItem value="sent">Sent</SelectItem>
+              <SelectItem value="queued">{deliveryLabel.queued}</SelectItem>
+              <SelectItem value="sent">{deliveryLabel.sent}</SelectItem>
               <SelectItem value="delivered">Delivered</SelectItem>
               <SelectItem value="failed">Failed</SelectItem>
               <SelectItem value="unknown">Check delivery</SelectItem>
@@ -132,7 +132,7 @@ export default function Messages() {
       ) : (
         <LayoutStack space="related">
           {filteredMessages.map((msg) => {
-            const status = smsOutcome(msg);
+            const status = recordedOutcome(msg);
             const StatusIcon = statusIcon[status] || Clock;
             return (
               <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={msg.id}>
@@ -153,7 +153,7 @@ export default function Messages() {
                         </Badge>
                         <span className={`flex items-center gap-1 text-[13px] font-medium ${statusColor[status]}`}>
                           <StatusIcon className="w-3 h-3" />
-                          {status === "unknown" ? "Check delivery" : status.replace(/_/g, " ")}
+                          {msg.direction === "inbound" ? "Received" : deliveryLabel[status]}
                         </span>
                       </LayoutRow>
                       <p className="mt-1 whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{msg.body}</p>

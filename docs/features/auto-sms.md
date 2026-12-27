@@ -499,6 +499,14 @@ None. The app has no MCP endpoint.
 
 ## ProTech OS status
 
+### Appointment and message evidence
+
+The rules below supersede the original app behavior for SMS-018, 022, 028, 035, 036 and 043–048. Simulations stay in history without a send timestamp. A simulation, an approval or a held message reserves the existing occurrence so a mode change cannot automatically submit it or add a false missed reminder. Only an explicit, eligible approval may use an existing queued or held row. Existing data stays intact.
+
+The Dashboard shows **Submitted** for provider acceptance, **Delivered** only with outbound delivery evidence and **Confirmed** for a recorded confirmation with a matching submission. It checks the current appointment time and recipient. A historical sent flag alone shows **Check history**. A response without a matching submission shows **Check reply**. The past **To check** list excludes skipped visits. Counts and filters use the same tests. The scheduler counts simulations, pending approvals, accepted messages, holds, uncertain results, rejections and missed windows separately.
+
+A YES or NO can change an appointment only if exactly one upcoming keyed reminder matches the sender, with provider reference and timestamp, the current appointment start, an eligible status and a verified calendar entry when linked. Calendar lookup failures, conflicting versions or appointments, opt-outs and local changes leave the message unlinked and produce no confirmation alert or automatic reply. STOP records the opt-out even without a match. No historical repair, new job or change to delivery switches is involved.
+
 Built as a native module (like Sign and KGEAR); the app's server is small, and 20 of the 25 picked audit items change it, so a rebuild was safer than running the old Express routes in a bridge. Where it lives:
 - Server: `server/autosms/` — `parser.ts` (the app's `server/parser.ts`, two marked changes), `scheduler.ts`, `calendar.ts` (sync, reading the Google Calendar connected in Admin → Integrations through the shared calendar service `server/integrations/calendar`), `clicksend.ts`, `outbound.ts` (claim-then-send), `core.ts` (settings and seed, template choice, rendering, timeline, notifications), `routes.ts` (`/api/autosms/...` and the reply webhook), `jobs.ts` (the 10-minute job).
 - Data: `shared/schema/autosms.ts`, Postgres schema `autosms`, the app's seven tables with their table and column names; migration `migrations/0015_autosms.sql`.

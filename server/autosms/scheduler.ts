@@ -8,15 +8,25 @@ import { and, asc, gte, lte, sql } from 'drizzle-orm';
 import { smsEvents, smsOptOuts, smsRules, type SmsSettings } from '@shared/schema';
 import type { Db } from '../db';
 import { ensureSeeded, getSettings, listTemplates, log, pickTemplate, renderFor, updateEvent } from './core';
-import { submitReminder, insertOnce } from './outbound';
+import { recordMissedReminder, submitReminder } from './outbound';
+import { withReminderStatus } from './reads';
 import { excludedAppointment } from './exclusions';
 
 export interface SchedulerResult {
   processed: number;
+  /** Provider accepted the request. Delivery and the customer's reply are separate. */
   sent: number;
+  dryRun: number;
+  queued: number;
+  uncertain: number;
   errors: number;
   held: number;
   missed: number;
+}
+
+export function schedulerSummary(r: SchedulerResult) {
+  return `${r.processed} ${r.processed === 1 ? 'event' : 'events'}, ${r.sent} accepted, ${r.dryRun} simulated, ` +
+    `${r.queued} awaiting approval, ${r.held} held, ${r.uncertain} uncertain, ${r.errors} ${r.errors === 1 ? 'error' : 'errors'}, ${r.missed} missed`;
 }
 
 /** Test hook for the clock (the app read `new Date()`). */
@@ -33,7 +43,7 @@ export function upcomingEvents(db: Db, windowDays: number, from: Date) {
 
 export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): Promise<SchedulerResult> {
   await ensureSeeded(db);
-  const result: SchedulerResult = { processed: 0, sent: 0, errors: 0, held: 0, missed: 0 };
+  const result: SchedulerResult = { processed: 0, sent: 0, dryRun: 0, queued: 0, uncertain: 0, errors: 0, held: 0, missed: 0 };
   const settings = await getSettings(db);
   if (!settings) return result;
 
@@ -41,7 +51,7 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
   if (activeRules.length === 0) return result;
 
   const at = now();
-  const events = await upcomingEvents(db, settings.syncWindowDays, at);
+  const events = await withReminderStatus(db, await upcomingEvents(db, settings.syncWindowDays, at));
   const templates = await listTemplates(db);
   const optedOut = new Set((await db.select({ phone: smsOptOuts.phone }).from(smsOptOuts)).map((o) => o.phone));
 
@@ -59,7 +69,7 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       continue;
     }
     if (event.calendarEventId !== null && !refreshedIds?.has(event.id)) {
-      result.held++;
+      if (!event.deliveryStatus) result.held++;
       continue;
     }
     if (!event.phoneNormalized) {
@@ -77,6 +87,9 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       await updateEvent(db, event.id, { status: 'opted_out' });
       continue;
     }
+    // A recorded attempt (including a simulation) already owns this start time.
+    // Switching modes neither retries the reminder nor creates a missed notice.
+    if (event.deliveryStatus && event.deliveryStatus !== 'missed') continue;
 
     const applicableRules = activeRules.filter((r) => r.eventType === event.eventType || r.eventType === 'unknown');
     if (applicableRules.length === 0) {
@@ -91,7 +104,6 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       const toleranceMs = (settings.jobIntervalMinutes || 10) * 60 * 1000;
       const windowStart = new Date(sendTime.getTime() - toleranceMs);
       const windowEnd = new Date(sendTime.getTime() + 60 * 60 * 1000);
-      const dedupeKey = `${event.calendarEventId || event.id}:${new Date(event.eventStart).toISOString()}:${rule.id}`;
       const sendOffset = `${rule.offsetHours}h${rule.offsetMinutes}m`;
       const template = pickTemplate(templates, event, rule);
 
@@ -102,10 +114,9 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       if (at > windowEnd) {
         // A-SMS-13: the window closed without a text (quiet hours, or the event was added too late). Recorded once,
         // under its own key so it never blocks a text for this rule.
-        const missed = await insertOnce(db, {
-          eventId: event.id, templateId: template?.id ?? null, phone: event.phoneNormalized, direction: 'outbound',
-          body: template ? renderFor(template.body, event, settings) : '', status: 'missed', sendOffset, dedupeKey: `missed:${dedupeKey}`, scheduledAt: sendTime,
-          errorDetails: 'The send window (up to 1 hour after the send time) passed without a text.',
+        const missed = await recordMissedReminder(db, event, rule, {
+          templateId: template?.id ?? null, body: template ? renderFor(template.body, event, settings) : '',
+          sendOffset, scheduledAt: sendTime,
         });
         if (missed) {
           result.missed++;
@@ -125,14 +136,21 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       const outcome = await submitReminder(db,event,{templateId:template.id,body,sendOffset,scheduledAt:sendTime},
         {manual:false,rule},settings,at);
       if (!outcome) continue;
-      if (outcome.status === 'held') result.held++;
-      else if (outcome.status === 'failed') result.errors++;
-      else result.sent++; // Existing scheduler counter includes recorded dry runs and queued approvals.
+      switch (outcome.status) {
+        case 'sent': result.sent++; break;
+        case 'dry_run': result.dryRun++; break;
+        case 'queued': result.queued++; break;
+        case 'held': result.held++; break;
+        case 'failed':
+          if (outcome.uncertain) result.uncertain++;
+          else result.errors++;
+          break;
+      }
       break; // One confirmation for this occurrence, regardless of how many rules match.
     }
   }
 
-  log(`Scheduler run: ${result.processed} events, ${result.sent} sent, ${result.errors} errors, ${result.held} held, ${result.missed} missed`, 'scheduler');
+  log(`Scheduler run: ${schedulerSummary(result)}`, 'scheduler');
   return result;
 }
 
