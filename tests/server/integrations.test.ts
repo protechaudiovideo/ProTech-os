@@ -13,6 +13,7 @@ import { setGoogleCalendarFetch } from '../../server/integrations/google-calenda
 import { notifySlack, setSlackFetch, slackText } from '../../server/integrations/slack';
 import { setIntegrationSetting } from '../../server/integrations/settings';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { botTokens } from './projects/bot-tools';
 
 const JC_SECRET = 'justcall-test-secret-0123456789';
 const FF_SECRET = 'fireflies-test-secret-0123456789';
@@ -170,6 +171,61 @@ describe('JustCall webhook', () => {
     expect(fetch.mock.calls[0]![1].headers).toEqual({ Range: 'bytes=0-2', 'Accept-Encoding': 'identity' });
     await admin.get(path + '/audio').expect(502);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the accepted JustCall evidence across late replays and rejects conflicting IDs', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const c = await customer('Fixture', { mobile: '2675550100' });
+    const original = call({ id: 355, call_transcription: 'First turn' });
+    const report = { ...call({ id: 355, justcall_ai: { transcript: 'First turn\nSecond turn' } }), type: 'jc.call_ai_generated' };
+    const corrected = { ...call({ id: 355, call_info: { recording: 'https://recordings.justcall.io/corrected.mp3' } }), type: 'call.updated' };
+    expect((await post(original)).body.status).toBe('filed');
+    expect((await post(report)).body.status).toBe('filed');
+    expect((await post(corrected)).body.status).toBe('filed');
+    for (const stale of [original, report, call({ id:355, call_transcription:'Contradictory text' })]) {
+      expect((await post(stale)).body.status).toBe('duplicate');
+    }
+    const conflict = call({ id: 356, justcall_ai: { transcript:'Other call', call_summary:'Unrelated details' } });
+    expect((await post(conflict)).body.status).toBe('ignored');
+    expect(await db.select().from(integrationEvents)).toMatchObject([{ data: {
+      numericId:'355', transcript:'First turn\nSecond turn', recordingUrl:'https://recordings.justcall.io/corrected.mp3',
+    } }]);
+    const filed = await timeline(c.id);
+    expect(filed).toHaveLength(1);
+    expect(JSON.stringify(filed)).not.toMatch(/Other call|Unrelated details|First turn|corrected.mp3/);
+    const reader = await (await botTokens()).mint(['crm:read']);
+    const result = await request(app).post('/api/agent/tools/crm_call_detail').set('Authorization', 'Bearer ' + reader)
+      .send({ customerId:c.id, eventId:filed[0]!.id }).expect(200);
+    expect(result.body.result).toEqual({ transcript:'First turn\nSecond turn', hasRecording:true });
+  });
+
+  it('requires matching JustCall identifiers on live lookups and never files an unverified transcript', async () => {
+    setEnv({ JUSTCALL_WEBHOOK_SECRET: JC_SECRET });
+    await setIntegrationSetting(db, 'justcall', { enabled: true }, null);
+    const c = await customer('Fixture', { mobile: '2675550100' });
+    await createUser({ email: 'calls@example.com', role: 'admin' });
+    const admin = await loggedIn('calls@example.com');
+    await post(call({ id:355 }));
+    const [event] = await timeline(c.id);
+    const path = '/api/crm/customers/' + c.id + '/calls/' + event!.id;
+    vi.stubEnv('JUSTCALL_API_KEY', 'key').stubEnv('JUSTCALL_API_SECRET', 'secret');
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    for (const identifiers of [{}, { id:356 }, { id:355, call_sid:'different' }, { id:355, contact_number:'6105550199' }, { id:355, contact_number:'555-0100' }]) {
+      fetch.mockResolvedValueOnce(json({data:{ ...identifiers, call_transcription:'Wrong recording' }}));
+      expect((await admin.get(path).expect(200)).body.transcript).toBeNull();
+    }
+    for (const identifiers of [{ id:355 }, { call_sid:'CA1' }]) {
+      fetch.mockResolvedValueOnce(json({data:{ ...identifiers, call_transcription:'Correct recording' }}));
+      expect((await admin.get(path).expect(200)).body.transcript).toBe('Correct recording');
+    }
+    expect(JSON.stringify(await db.select().from(integrationEvents))).not.toMatch(/Wrong recording|Correct recording/);
+    await db.update(integrationEvents).set({ data:{ numericId:'355' } });
+    fetch.mockResolvedValueOnce(json({data:{ id:356, call_sid:'CA1', contact_number:'2675550100',
+      call_info:{ recording:'https://recordings.justcall.io/other.mp3', voicemail_transcription:'Other voicemail' } }}));
+    expect((await admin.get(path).expect(200)).body).toEqual({ transcript:null, recordingUrl:null });
+    expect(fetch).toHaveBeenCalledTimes(8);
   });
 
   it('uses verified call IDs to retrieve real transcription and keeps outgoing misses outbound', async () => {

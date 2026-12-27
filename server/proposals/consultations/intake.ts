@@ -1,4 +1,5 @@
-import { badRequest } from '../../lib/http';
+import { badRequest, conflict } from '../../lib/http';
+import { awaitingPlaud, missingPlaudEvidence, recorderText } from './plaud-evidence';
 import { consultationVisit, corroborates } from './estimate-match';
 // Consultation intake (CNS-010..CNS-016): Ben's Zapier Zap (Plaud "new recording / transcript ready" → Webhooks by
 // Zapier POST, JSON or form-encoded), Plaud's developer webhooks (signed events), an uploaded recording, or a pasted
@@ -42,6 +43,12 @@ function flatten(input: unknown, prefix = '', out: Map<string, unknown> = new Ma
     if (v !== null && typeof v === 'object' && !Array.isArray(v)) {
       flatten(v, prefix + key, out, depth + 1);
     } else {
+      // A nested summary.text must not leak into the generic transcript
+      // aliases, even when it is wrapped in a Zapier data or payload field.
+      if (/(?:summary|recap|abstract|notes)$/.test(prefix) && ['text','content','fulltext'].includes(key)) {
+        if (/summary$/.test(prefix) && !out.has('summarytext')) out.set('summarytext', v);
+        continue;
+      }
       if (!out.has(key)) out.set(key, v);
       if (prefix && !out.has(prefix + key)) out.set(prefix + key, v);
     }
@@ -188,13 +195,14 @@ const ID_KEYS = ['recordingid', 'fileid', 'noteid', 'recordid', 'audioid', 'data
 const TITLE_KEYS = ['title', 'filename', 'name', 'subject', 'recordingtitle', 'notetitle'];
 const DATE_KEYS = ['starttime', 'startat', 'recordedat', 'recordingstarttime', 'createdat', 'createtime', 'created', 'date', 'time', 'timestamp'];
 const TRANSCRIPT_KEYS = ['transcript', 'transcription', 'transcripttext', 'fulltranscript', 'trans', 'fulltext', 'content', 'text'];
-const SUMMARY_KEYS = ['summary', 'aisummary', 'summarytext', 'abstract', 'notes', 'aisummarytext'];
+const SUMMARY_KEYS = ['detailedsummary', 'detailedsummarytext', 'summary', 'aisummary', 'summarytext', 'aisummarytext'];
 const AUDIO_KEYS = ['audiourl', 'fileurl', 'downloadurl', 'recordingurl', 'mediaurl', 'audio', 'url', 'presignedurl', 'tempurl'];
 
 function findArray(body: unknown, depth = 0): unknown[] | null {
   if (!body || typeof body !== 'object' || depth > 3) return null;
   for (const [k, v] of Object.entries(body as Bag)) {
     const key = k.toLowerCase().replace(/[^a-z]/g, '');
+    if (/(?:summary|recap|abstract|notes)$/.test(key)) continue;
     if (Array.isArray(v) && /(transcript|transcription|segments|utterances|sentences|trans)/.test(key) && v.some((x) => x && typeof x === 'object')) return v;
     if (v && typeof v === 'object' && !Array.isArray(v)) {
       const inner = findArray(v, depth + 1);
@@ -226,14 +234,17 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
   const rawId = str(pick(map, ID_KEYS), 200);
   const externalId = rawId ? `plaud:${rawId.replace(/\s+/g, '')}` : null;
   const arr = findArray(parsed);
-  if (arr && (pick(map, ['nextcursor']) ||
-    (map.has('contentfingerprint') && (Number(map.get('total')) > arr.length || Number(map.get('offset')) > 0)))) {
+  if (pick(map, ['nextcursor']) || /^(?:true|1)$/i.test(String(map.get('hasmore'))) ||
+    /^(?:false|0)$/i.test(String(map.get('isfinal'))) ||
+    (map.has('contentfingerprint') && ((arr && Number(map.get('total')) > arr.length) || Number(map.get('offset')) > 0))) {
     throw badRequest('Incomplete transcript. Combine all Plaud pages for the same recording before submitting.');
   }
   let segments: TranscriptSegmentRow[] = arr ? segmentsFromArray(arr) : [];
   let transcript: string | null = null;
-  const tv = pick(map, TRANSCRIPT_KEYS);
-  if (typeof tv === 'string' && tv.trim()) {
+  const summaryEvent = /summar(?:y|i[sz])/i.test(event ?? '') && !/transcri/i.test(event ?? '');
+  const tv = pick(map, summaryEvent ? TRANSCRIPT_KEYS.filter(k => k !== 'text' && k !== 'content') : TRANSCRIPT_KEYS);
+  const summaryValue = pick(map, SUMMARY_KEYS) ?? (summaryEvent ? pick(map,['text','content']) : undefined);
+  if (typeof tv === 'string' && recorderText(tv)) {
     transcript = tv.replace(/\u0000/g, '');
     if (!segments.length) segments = segmentsFromText(transcript);
   } else if (segments.length) {
@@ -256,7 +267,7 @@ export function normalizePlaudPayload(body: unknown): NormalizedRecording {
     durationSeconds: parseDuration(map),
     transcript,
     segments,
-    summary: str(pick(map, SUMMARY_KEYS)),
+    summary: typeof summaryValue === 'string' ? recorderText(str(summaryValue)) : null,
     audioUrl,
     event,
     notes,
@@ -316,7 +327,9 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   }
   const identified = await identify(rec.title, rec.recordedAt, rec.transcript);
   const title = identified ?? rec.title;
-  const notesOnly = webhook && (!eligibleRecording({ source, title }) || !tested);
+  const historic = rec.recordedAt && Math.abs(Date.now() - +rec.recordedAt) >= AUTO_SALES_AGE_MS;
+  const notesOnly = webhook && (historic || !eligibleRecording({ source, title }) || !tested);
+  const hold = notesOnly ? NOTES_ONLY : missingPlaudEvidence({ ...rec, source });
   const values = {
     source,
     externalId,
@@ -327,8 +340,8 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
     transcript: rec.transcript,
     segments: rec.segments,
     summary: rec.summary,
-    status: notesOnly ? 'needs_person' as const : 'received' as const,
-    statusReason: notesOnly ? NOTES_ONLY : rec.notes.join(' ') || null,
+    status: hold ? 'needs_person' as const : 'received' as const,
+    statusReason: hold ?? (rec.notes.join(' ') || null),
     createdById: opts.createdById ?? null,
   };
   if (!externalId) {
@@ -337,47 +350,66 @@ export async function fileRecording(db: Db, rec: NormalizedRecording, source: Co
   }
   const [inserted] = await db.insert(consultations).values(values).onConflictDoNothing({ target: consultations.externalId, where: sql`external_id is not null` }).returning();
   if (inserted) return { consultation: inserted, created: true, updated: false };
-  const [existing] = await db.select().from(consultations).where(eq(consultations.externalId, externalId));
-  if (!existing) throw new Error('Consultation vanished while filing');
-  const patch: Partial<typeof consultations.$inferInsert> = {};
-  const repairTranscript = webhook && !!rec.externalId && restoresTranscript(existing, rec);
-  if ((!existing.transcript && rec.transcript) || repairTranscript) {
-    Object.assign(patch, { transcript: rec.transcript, segments: rec.segments });
+  // A split delivery can race another webhook. Re-evaluate against its
+  // winning row instead of losing a complementary part or queuing twice.
+  // Keep calendar lookups outside the database lock.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // Compare the PostgreSQL row version only within this delivery. This
+    // catches concurrent metadata changes without re-sending private text.
+    const [snapshot] = await db.select({ recording: consultations, version: sql<string>`xmin::text` })
+      .from(consultations).where(eq(consultations.externalId, externalId));
+    if (!snapshot) throw new Error('Consultation vanished while filing');
+    const existing = snapshot.recording;
+    if (existing.quoteId) return { consultation: existing, created: false, updated: false };
+    const patch: Partial<typeof consultations.$inferInsert> = {};
+    const repairTranscript = webhook && !!rec.externalId && restoresTranscript(existing, rec);
+    if ((!recorderText(existing.transcript) && rec.transcript) || repairTranscript) {
+      Object.assign(patch, { transcript: rec.transcript, segments: rec.segments });
+    }
+    if (!existing.audioUrl && rec.audioUrl) patch.audioUrl = rec.audioUrl;
+    if (rec.summary && rec.summary !== existing.summary && (!recorderText(existing.summary) ||
+        (webhook && rec.externalId && (existing.summary === existing.transcript || extendsClippedText(existing.summary, rec.summary, 20_000))))) {
+      patch.summary = rec.summary;
+    }
+    if (!existing.recordedAt && rec.recordedAt) patch.recordedAt = rec.recordedAt;
+    if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
+    if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
+    // A repeated ID with contradictory source text cannot authorize adding
+    // the missing half. Exact repairs of old clipped deliveries are allowed.
+    if (webhook && ((patch.summary && !patch.transcript && rec.transcript && existing.transcript && rec.transcript !== existing.transcript) ||
+        (patch.transcript && !patch.summary && rec.summary && existing.summary && rec.summary !== existing.summary)))
+      throw conflict('The PLAUD source changed. Verify both parts belong to the same recording before retrying.');
+    // The file, transcript and recording time can arrive in separate deliveries.
+    // Only reconsider a newly completed recording, never an old replay or a private tag.
+    const fresh = !repairTranscript && tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
+      !!(patch.transcript || patch.recordedAt) && !!(existing.transcript || patch.transcript) &&
+      Date.now() - existing.createdAt.getTime() < AUTO_SALES_AGE_MS;
+    const protectedTitle = (value: string) =>
+      !eligibleRecording({ title: value, source }) && (/^\[/.test(value.trim()) || notesOnlyTitle.test(value));
+    if (fresh && !protectedTitle(existing.title) && !protectedTitle(rec.title)) {
+      const label = eligibleRecording({ source, title: existing.title }) ? existing.title :
+        eligibleRecording({ source, title: rec.title }) ? rec.title :
+        await identify(existing.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript) ??
+        (rec.title === existing.title ? null :
+          await identify(rec.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript));
+      if (label) patch.title=label;
+    }
+    const salesDelivery = webhook && existing.status === 'needs_person' && !existing.draft &&
+      (!!patch.title || (awaitingPlaud(existing.statusReason) && !!(patch.transcript || patch.summary)));
+    if (salesDelivery) {
+      const merged = { ...existing, ...patch };
+      const recent = Date.now() - existing.createdAt.getTime() < AUTO_SALES_AGE_MS &&
+        (!merged.recordedAt || Math.abs(Date.now() - merged.recordedAt.getTime()) < AUTO_SALES_AGE_MS);
+      const reason = tested && recent && eligibleRecording(merged) && !protectedTitle(rec.title)
+        ? missingPlaudEvidence(merged) : NOTES_ONLY;
+      Object.assign(patch, { status: reason ? 'needs_person' : 'received', statusReason: reason, attempts: 0 });
+    }
+    const [row] = await db
+      .update(consultations)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(and(eq(consultations.id, existing.id), isNull(consultations.quoteId), sql`xmin::text=${snapshot.version}`))
+      .returning();
+    if (row) return { consultation: row, created: false, updated: true };
   }
-  if (!existing.audioUrl && rec.audioUrl) patch.audioUrl = rec.audioUrl;
-  if (rec.summary && (!existing.summary || (webhook && rec.externalId && extendsClippedText(existing.summary, rec.summary, 20_000)))) {
-    patch.summary = rec.summary;
-  }
-  if (!existing.recordedAt && rec.recordedAt) patch.recordedAt = rec.recordedAt;
-  if (!existing.durationSeconds && rec.durationSeconds) patch.durationSeconds = rec.durationSeconds;
-  if (!Object.keys(patch).length) return { consultation: existing, created: false, updated: false };
-  // Waiting for a transcript or a recording? Then it can go again.
-  // The file, transcript and recording time can arrive in separate deliveries.
-  // Only reconsider a newly completed recording, never an old replay or a private tag.
-  const fresh = !repairTranscript && tested && existing.statusReason === NOTES_ONLY && !existing.draft &&
-    !!(patch.transcript || patch.recordedAt) && !!(existing.transcript || patch.transcript) &&
-    Date.now() - existing.createdAt.getTime() < AUTO_SALES_AGE_MS;
-  const protectedTitle = (value: string) =>
-    !eligibleRecording({ title: value, source }) && (/^\[/.test(value.trim()) || notesOnlyTitle.test(value));
-  if (fresh && !protectedTitle(existing.title) && !protectedTitle(rec.title)) {
-    const label = eligibleRecording({ source, title: existing.title }) ? existing.title :
-      eligibleRecording({ source, title: rec.title }) ? rec.title :
-      await identify(existing.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript) ??
-      (rec.title === existing.title ? null :
-        await identify(rec.title, existing.recordedAt ?? rec.recordedAt, existing.transcript ?? rec.transcript));
-    if (label) patch.title=label;
-  }
-  const waiting = existing.status === 'needs_person' && !existing.draft &&
-    (Boolean(patch.title) || (existing.statusReason !== NOTES_ONLY && !existing.transcript));
-  const [row] = await db
-    .update(consultations)
-    .set({ ...patch, ...(waiting ? { status: 'received' as const, statusReason: null, attempts: 0 } : {}), updatedAt: new Date() })
-    .where(and(eq(consultations.id, existing.id), isNull(consultations.quoteId),
-      ...(patch.transcript ? [existing.transcript ? eq(consultations.transcript, existing.transcript) : isNull(consultations.transcript)] : []),
-      ...(repairTranscript ? [isNull(consultations.draft)] : []),
-      ...(patch.summary ? [existing.summary ? eq(consultations.summary, existing.summary) : isNull(consultations.summary)] : []),
-      ...(patch.recordedAt ? [isNull(consultations.recordedAt)] : []),
-      ...(waiting ? [eq(consultations.status,'needs_person'),isNull(consultations.draft)] : [])))
-    .returning();
-  return { consultation: row ?? existing, created: false, updated: Boolean(row) };
+  throw conflict('The recording changed during delivery. Retry with the same recording ID.');
 }

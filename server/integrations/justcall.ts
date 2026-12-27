@@ -116,6 +116,17 @@ export function formatPhoneNumber(p: string): string {
   return d && d.length === 10 ? `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}` : p;
 }
 
+// Match a complete number in the generated call title. A short number or
+// a matching substring in a different customer's number isn't corroboration.
+export function hasCallNumber(title: string, value: unknown) {
+  if (typeof value !== 'string' && typeof value !== 'number') return false;
+  const raw = String(value);
+  if (!normPhone(raw)) return false;
+  const number = formatPhoneNumber(raw);
+  const labeled = title.match(/\b(?:from|to|with) (.*)$/i)?.[1];
+  return labeled === number || !!labeled?.startsWith(number + ' (');
+}
+
 function durationText(s: number | null): string {
   if (!s) return '';
   const m = Math.floor(s / 60);
@@ -151,6 +162,9 @@ async function enrich(db: Db, e: JustCallEvent, sourceRef: string): Promise<Just
     .where(and(eq(integrationEvents.integration, 'justcall'), eq(integrationEvents.externalId, 'call:' + e.id))).for('update');
   if (!claim) return { status: 'ignored' };
   const previous = obj(claim.data);
+  // A repeated SID with a different provider ID is not proof of this
+  // call. Don't attach its summary, voicemail, recording or transcript.
+  if (previous.numericId && e.numericId && String(previous.numericId) !== e.numericId) return { status: 'ignored' };
   const data = media(e, previous);
   const changed = JSON.stringify(previous) !== JSON.stringify(data);
   const save = async () => {
@@ -158,7 +172,7 @@ async function enrich(db: Db, e: JustCallEvent, sourceRef: string): Promise<Just
   };
   const duplicate = { status: 'duplicate' } as const;
   const merge = (old: { title: string; body: string | null }) => {
-    if (!old.title.includes(formatPhoneNumber(e.contactNumber))) return null;
+    if (!hasCallNumber(old.title, e.contactNumber)) return null;
     const body = old.body ?? '';
     const additions = extraLines(e, body);
     const title = e.voicemail || (e.direction === 'outbound' && (e.missed || old.title.startsWith('Incoming call'))) ? timelineEntry(e).title : old.title;
@@ -191,8 +205,11 @@ async function enrich(db: Db, e: JustCallEvent, sourceRef: string): Promise<Just
 function media(e: JustCallEvent, previous: Obj = {}) {
   return { ...previous,
     ...(e.numericId && !previous.numericId && { numericId: e.numericId }),
-    ...(e.transcript && { transcript: e.transcript }),
-    ...(e.recordingUrl && { recordingUrl: e.recordingUrl }),
+    // No provider revision is supplied. Accept new text or an exact
+    // continuation, never a stale prefix or an unrelated replacement.
+    ...(e.transcript && (typeof previous.transcript !== 'string' || e.transcript.startsWith(previous.transcript))
+      && { transcript: e.transcript }),
+    ...(e.recordingUrl && (!previous.recordingUrl || e.updateOnly) && { recordingUrl: e.recordingUrl }),
   };
 }
 

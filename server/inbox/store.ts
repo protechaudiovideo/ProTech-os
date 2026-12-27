@@ -35,6 +35,7 @@ import { notify } from '../platform/notifications';
 import { usersWithAccess } from '../access/recipients';
 import { audit } from '../core/audit';
 import { editKeySql, inboxDeliveries, MC_SOURCE, mirrorId, questionVersion } from '../missioncontrol/delivery';
+import { answerOwnerQuestion, OWNER_SOURCE, otherThanOwner, reservedOwnerKey, restrictedView, visibleTo } from './owner-questions';
 import { requireOwnerActor } from '../purchasing/owner';
 
 export interface InboxActor {
@@ -97,6 +98,7 @@ const FIRST_REMINDER_MS = 24 * 3600_000;
  */
 export async function postInboxItem(db: Db, input: PostInboxInput): Promise<{ item: InboxItem; created: boolean }> {
   const v = inboxPostInput.parse(input);
+  if (v.source === OWNER_SOURCE || reservedOwnerKey(v.dedupeKey)) throw forbidden('Use the private owner question workflow.');
   if ((v.source === 'meeting-flow' || v.dedupeKey.startsWith('meeting-flow:')) && typeof input.createdBy !== 'string')
     throw forbidden('Meeting records are managed by ProTech OS.');
   if (v.onAnswer && !handlers.has(v.onAnswer)) throw badRequest(`No inbox handler named ${v.onAnswer}.`);
@@ -133,6 +135,7 @@ export async function postInboxItem(db: Db, input: PostInboxInput): Promise<{ it
 export const inboxPeople = (db: Db) => usersWithAccess(db, 'missioncontrol', 'edit');
 
 export async function notifyNew(db: Db, items: InboxItem[]) {
+  items = items.filter(item => item.source !== OWNER_SOURCE);
   if (!items.length) return;
   const people = await inboxPeople(db);
   if (!people.length) return;
@@ -165,10 +168,16 @@ export interface AnswerResult {
  * Mission Control → send the answer to Grok); if it fails the item stays open. A settled item is returned as is.
  */
 export async function answerInboxItem(
-  db: Db, id: string, input: { answer?: string; outcome?: string | null; questionVersion?: string }, actor: InboxActor, opts: { runHandler?: boolean; req?: Request; viaTool?: boolean } = {},
+  db: Db, id: string, input: { answer?: string; outcome?: string | null; questionVersion?: string }, actor: InboxActor, opts: { ownerInbox?: boolean; runHandler?: boolean; req?: Request; viaTool?: boolean } = {},
 ): Promise<AnswerResult> {
   const [item] = await db.select().from(inboxItems).where(eq(inboxItems.id, id));
   if (!item) throw notFound('That inbox item does not exist.');
+  if (item.source === OWNER_SOURCE) {
+    if (!opts.ownerInbox || actor.kind !== 'person' || actor.id !== opts.req?.principal?.userId) {
+      throw notFound('That inbox item does not exist.');
+    }
+    return answerOwnerQuestion(db, id, input, opts.req);
+  }
   if (item.status !== 'open') return { item, already: true };
   if (item.source === 'meeting-flow' && (actor.kind !== 'person' || input.answer !== 'Reviewed' || !opts.req?.principal?.isAdmin))
     throw forbidden('Review the meeting in ProTech OS as an administrator.');
@@ -229,7 +238,7 @@ export async function answerInboxItem(
 export async function settleInboxByKey(db: Db, dedupeKey: string, answer: string, actor: InboxActor = SYSTEM, status: InboxStatus = 'answered') {
   const [row] = await db.update(inboxItems)
     .set({ status, answer, answeredById: actor.id, answeredByLabel: actor.label, answeredAt: new Date(), remindAt: null, updatedAt: new Date() })
-    .where(and(eq(inboxItems.dedupeKey, dedupeKey), eq(inboxItems.status, 'open')))
+    .where(and(otherThanOwner(), eq(inboxItems.dedupeKey, dedupeKey), eq(inboxItems.status, 'open')))
     .returning();
   return row ?? null;
 }
@@ -238,7 +247,7 @@ export async function settleInboxByKey(db: Db, dedupeKey: string, answer: string
 export async function expireInboxItems(db: Db, where: SQL, note: string) {
   return db.update(inboxItems)
     .set({ status: 'expired', answer: note, answeredByLabel: 'ProTech OS', answeredAt: new Date(), remindAt: null, updatedAt: new Date() })
-    .where(and(eq(inboxItems.status, 'open'), where))
+    .where(and(otherThanOwner(), eq(inboxItems.status, 'open'), where))
     .returning({ id: inboxItems.id });
 }
 
@@ -269,6 +278,7 @@ export function toView(r: Row): InboxItemView {
     createdByKind: r.createdByKind,
     createdAt: r.createdAt.toISOString(),
     answer: r.answer,
+    ...(r.source === OWNER_SOURCE ? restrictedView(r) : {}),
     ...(id ? { questionVersion: questionVersion(id, r.clientLabel ?? '', r.title, r.body ?? '', r.options, r.editedAt) } : {}),
     ...(r.delivery ? { delivery: r.delivery } : {}),
     answeredBy: r.answeredByLabel,
@@ -302,6 +312,8 @@ async function rows(db: Db, where: SQL | undefined, order: SQL[], limit: number)
 }
 
 export interface ListOptions {
+  /** Determined by the signed-in session. Never accepted from query input. */
+  includeOwner?: string;
   lane?: 'waiting' | 'activity' | 'decision';
   status?: 'open' | 'settled' | 'all';
   type?: string;
@@ -313,7 +325,7 @@ export interface ListOptions {
 /** Open items oldest first (current before older), grouped by client; settled ones newest answer first. */
 export async function listInbox(db: Db, opts: ListOptions = {}): Promise<InboxList> {
   const status = opts.lane ? (opts.lane === 'decision' ? 'open' : 'settled') : opts.status ?? 'open';
-  const conds: SQL[] = [];
+  const conds: SQL[] = [visibleTo(opts.includeOwner)!];
   if (status === 'open') conds.push(eq(inboxItems.status, 'open'));
   if (status === 'settled') conds.push(ne(inboxItems.status, 'open'));
   const waiting = sql`(${inboxItems.source} = 'meeting-flow' and coalesce(${inboxItems.data}->>'lane','') = 'waiting')`;
@@ -332,17 +344,18 @@ export async function listInbox(db: Db, opts: ListOptions = {}): Promise<InboxLi
     if (!g) groups.push((g = { group: it.group, items: [] }));
     g.items.push(it);
   }
-  return { items, groups, open: await openCount(db) };
+  return { items, groups, open: await openCount(db, undefined, opts.includeOwner) };
 }
 
-export async function getInboxItem(db: Db, id: string): Promise<InboxItemView | null> {
-  const [r] = await rows(db, eq(inboxItems.id, id), [asc(inboxItems.createdAt)], 1);
+export async function getInboxItem(db: Db, id: string, includeOwner?: string): Promise<InboxItemView | null> {
+  const [r] = await rows(db, and(eq(inboxItems.id, id), visibleTo(includeOwner)), [asc(inboxItems.createdAt)], 1);
   return r ? toView(r) : null;
 }
 
-export async function openCount(db: Db, type?: string): Promise<number> {
+export async function openCount(db: Db, type?: string, includeOwner?: string): Promise<number> {
   const [r] = await db.select({ n: sql<number>`count(*)::int` }).from(inboxItems)
-    .where(type ? and(eq(inboxItems.status, 'open'), eq(inboxItems.type, type)) : eq(inboxItems.status, 'open'));
+    .where(and(eq(inboxItems.status, 'open'), type ? eq(inboxItems.type, type) : undefined,
+      visibleTo(includeOwner)));
   return r?.n ?? 0;
 }
 
@@ -356,7 +369,7 @@ export function nextReminder(sent: number, from = new Date()): Date {
 /** Sends one summary notification for the items whose reminder is due, and moves each item's next reminder. */
 export async function sendInboxReminders(db: Db, now = new Date()): Promise<{ due: number; notified: number }> {
   const due = await db.select().from(inboxItems)
-    .where(and(eq(inboxItems.status, 'open'), isNotNull(inboxItems.remindAt), lte(inboxItems.remindAt, now)))
+    .where(and(otherThanOwner(), eq(inboxItems.status, 'open'), isNotNull(inboxItems.remindAt), lte(inboxItems.remindAt, now)))
     .orderBy(asc(inboxItems.createdAt)).limit(500);
   if (!due.length) return { due: 0, notified: 0 };
   const people = await inboxPeople(db);
@@ -376,5 +389,5 @@ export async function sendInboxReminders(db: Db, now = new Date()): Promise<{ du
 /** Items with these ids (for the Mission Control bridge). */
 export async function itemsByKeys(db: Db, keys: string[]) {
   if (!keys.length) return [];
-  return db.select().from(inboxItems).where(inArray(inboxItems.dedupeKey, keys));
+  return db.select().from(inboxItems).where(and(otherThanOwner(), inArray(inboxItems.dedupeKey, keys)));
 }

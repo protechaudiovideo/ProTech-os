@@ -167,3 +167,32 @@ test('a saved reply shows the webhook receipt separately from any action, only o
   await expect(page.getByTestId('status-inbox-approval')).toHaveText('Approved');
   expect(writes).toBe(1);
 });
+
+test('owner-only decisions show the saved answer and outstanding destinations separately', async ({page}) => {
+  await login(page, 'admin@e2e.test');
+  const group = 'Patio';
+  const item = {
+    id:'one', group, source:'owner-register', type:'decision', typeLabel:'Decision', status:'open', statusLabel:'Waiting',
+    title:'Speaker finish', body:'Which finish?', options:['White','Black'], ownerFollowUp:['register','project'],
+    questionVersion:'a'.repeat(64), createdAt:new Date().toISOString(),
+  };
+  const settled = {...item,status:'answered',statusLabel:'Answered',answer:'White',ownerFollowUp:['project']};
+  let hit = 0;
+  await page.route(/\/api\/inbox(\?.*)?$/, route=>{
+    const items = route.request().url().includes('activity') ? [settled] : hit ? [] : [item];
+    return route.fulfill({json:{items,groups:items.length?[{group,items}]:[],open:hit?0:1}});
+  });
+  await page.route('**/api/inbox/one/answer',route=>{
+    hit++;
+    expect(route.request().postDataJSON()).toEqual({answer:'White',questionVersion:item.questionVersion});
+    return route.fulfill({json:{already:false,item:settled}});
+  });
+  await page.goto('/inbox');
+  await expect(page.getByText('Private · Saves your decision here.')).toBeVisible();
+  await page.getByTestId('button-answer-one-0').click();
+  await expect(page.getByText('Check project').first()).toBeVisible();
+  await page.goto('/inbox/answered');
+  await expect(page.getByTestId('receipt-inbox-one')).toHaveText('Check project');
+  await expect(page.getByTestId('inbox-item-one').getByRole('button')).toHaveCount(0);
+  expect(hit).toBe(1);
+});

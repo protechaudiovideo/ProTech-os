@@ -707,3 +707,10 @@ an unsupported installation or a pending technical check.
 - Review an estimate via `proposals_estimate_result` for final design counts. Private rehearsals and blind reports expose the detailed `designReview`. If the options call for separate surveillance or alarm pricing, check for a design.options warning about hardware already in the base. This prompts review without moving any equipment or labor. The checks cover supported hardware only. An empty list cannot certify the design. Do not send, adopt a revision or start paid tests during weekly review.
 - After a blind test, use `dtools_quote_equipment` with one exact archived quote key, the same administrator and sync scopes as `dtools_labor_records`, and a fixed runId for pagination. Keep the original proposal out of the model input. Separate options and client equipment. Missing identities stay unknown. The tool performs no import.
 - `money_field_reconciliation` is for admins with CRM, Timeclock, Proposals and required Projects or finance access. Page completed jobs with offset and limit up to 50. It separates gross elapsed on-site time, tagged original work, changes and net programming person-hours. Missing clocks, unverified changes or incomplete tags can prevent a comparison. Exclude those jobs from accuracy figures and report the count excluded.
+
+## Owner questions and source evidence
+
+For a private decision, see [the exact-page workflow](features/today-inbox.md#private-owner-questions).
+The owner-issued connection uses Mission Control read access for `inbox_owner_status` and write access for `inbox_owner_question` and `inbox_owner_readback`. The existing signed-in Inbox records the answer. Public board tools and `inbox_answer` cannot submit private replies. A claimed readback cannot substitute for the original evidence.
+
+`crm_call_detail` may return no transcript when the call identifiers or available contact evidence disagree. Preserve the stored recording on a delayed event. Refer to [recording intake](features/consultations.md#recording-intake) before requesting a live PLAUD or Zapier draft. The receiver needs the separate transcript and summary for the same recording.

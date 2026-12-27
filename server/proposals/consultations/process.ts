@@ -1,4 +1,6 @@
 import { OpenAIDraftError } from './openai-draft';
+import { missingPlaudEvidence } from './plaud-evidence';
+import { badRequest } from '../../lib/http';
 import { selectStandards } from './standards-library';
 import { eligibleRecording, salesKey } from './settings';
 import { NOTES_ONLY } from '@shared/consultations';
@@ -148,6 +150,21 @@ async function work(db: Db, start: Consultation, owner: string, deadline: number
     return { status: 'needs_person', reason };
   };
   try {
+    // Older queues can still contain transcript-only calls. Check before
+    // transcription, matching or spending. Lock only while parking a missing
+    // source so a concurrent delivery cannot be stranded behind this lease.
+    if ((requested || (!c.draft?.materializedQuoteId && (eligibleRecording(c) || c.draft))) && missingPlaudEvidence(c)) {
+      const waiting = await db.transaction(async tx => {
+        const [latest] = await tx.select().from(consultations)
+          .where(and(eq(consultations.id, c.id), eq(consultations.leaseOwner, owner))).for('update');
+        if (!latest) throw new LeaseLost();
+        c = latest;
+        const reason = quoteWithdrawalReason(transcriptText(c), c.operatorNotes) ?? missingPlaudEvidence(c);
+        if (reason) await release(tx, c.id, owner, { status:'needs_person', statusReason:reason });
+        return reason;
+      });
+      if (waiting) return { status:'needs_person', reason:waiting };
+    }
     // 1. Transcript.
     const transcribing = !c.draft && !c.transcript?.trim() && !c.segments.length;
     if (transcribing) {
@@ -353,10 +370,13 @@ export async function requeue(db: Db, id: string, opts: { redraft?: boolean; req
   if (opts.notes !== undefined) patch.operatorNotes = opts.notes?.trim() ? opts.notes.trim() : null;
   const available = and(eq(consultations.id, id), or(isNull(consultations.leaseUntil), lt(consultations.leaseUntil, new Date())));
   return db.transaction(async tx => {
+    // Preserve the existing draft and staff instructions on a rejected retry.
+    const [before] = await tx.select().from(consultations).where(available).for('update');
+    if (!before) return null;
+    const missing = missingPlaudEvidence(before);
+    if (missing && (opts.redraft || opts.requested || (!before.draft?.materializedQuoteId && (eligibleRecording(before) || before.draft))))
+      throw badRequest(missing, 'incomplete_recording');
     if (opts.redraft) {
-      // Check the same evidence the worker will see before discarding a prior draft.
-      const [before] = await tx.select().from(consultations).where(available).for('update');
-      if (!before) return null;
       const notes = opts.notes === undefined ? before.operatorNotes : patch.operatorNotes;
       if (!quoteWithdrawalReason(transcriptText(before), notes)) patch.draft = null;
     }
@@ -375,6 +395,8 @@ export async function setCustomer(db: Db, id: string, customerId: string) {
   if (!before) return null;
   if (before.customerId === customerId) return before;
   const plan = before.draft;
+  const missing = plan && missingPlaudEvidence(before);
+  if (missing) throw badRequest(missing, 'incomplete_recording');
   const moved = plan?.materializedQuoteId
     ? { draft: { ...plan, materializedQuoteId: null, runId: `${plan.runId ?? id}.${customerId.slice(0, 8)}` }, quoteId: null, opportunityId: null }
     : {};

@@ -2,6 +2,8 @@
 
 ## Recording intake
 
+Live sales drafting and redrafting from native PLAUD and Zapier records waits for both a usable transcript and a distinct summary. Use a stable recording ID and deliver the summary separately in `detailed_summary` or `summary`. With split deliveries, missing evidence holds the recording for review. A complementary webhook can lift an evidence hold on a recent eligible recording after existing connection checks. A replay cannot replace a locked quote or restart a completed draft. Ignore placeholders, partial pages and known clipped payloads. Compare the speaker text and summary against the recording if its completeness is uncertain.
+
 Send the complete transcript with speaker labels and the full PLAUD summary in separate fields. The sales estimator reads the transcript and PLAUD summary as separate inputs. The transcript supports scope and quantities, and confirmed staff clarifications resolve conflicts. The summary helps locate details and flags discrepancies for review. It cannot supply evidence on its own.
 
 An administrator with Proposals management access can run a paid private estimate preview by saved PLAUD consultation ID through `proposals_preview_consultation_estimate`. Read the result with `proposals_blind_result`. The preview uses the saved transcript and summary without CRM history, property lookup or proposal creation. Intake no longer clips long summaries, transcripts or speaker turns by character count. Incomplete pages still require assembly before submission. Transport size limits still apply. If a complete draft exceeds the AI request budget, review the saved source before retrying. No automatic extra paid calls or historical imports.

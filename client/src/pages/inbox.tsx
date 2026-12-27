@@ -18,7 +18,14 @@ import { cn } from '@/lib/utils';
 import type { InboxItemView, InboxList } from '@shared/inbox';
 import { answerReceipt, staleQuestionToast } from './missioncontrol/lib/answer-receipt';
 
+const followUpName = { register: 'Notion', project: 'project', linear: 'Linear', board: 'private board' };
+
 function receiptFor(item: InboxItemView) {
+  if (item.source === 'owner-register' && item.status === 'answered' && item.ownerFollowUp) {
+    return item.ownerFollowUp.length
+      ? 'Check ' + item.ownerFollowUp.map(step => followUpName[step]).join(' · ')
+      : 'All records reported updated';
+  }
   return item.source === 'missioncontrol' && item.type === 'decision' && item.status === 'answered' && item.delivery
     ? answerReceipt[item.delivery] : undefined;
 }
@@ -159,7 +166,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
         await qc.invalidateQueries({ queryKey: ['/api/inbox'] });
         return;
       }
-      if (item.source === 'missioncontrol' && item.type === 'decision' && (!(err instanceof ApiError) || err.status >= 500 || err.status === 409)) {
+      if ((item.source === 'missioncontrol' || item.source === 'owner-register') && item.type === 'decision' && (!(err instanceof ApiError) || err.status >= 500 || err.status === 409)) {
         toast({ title: 'Answer unconfirmed', description: 'Check Inbox activity for your answer.', variant: 'destructive' });
         void qc.invalidateQueries({ queryKey: ['/api/inbox'] });
         void qc.invalidateQueries({ queryKey: [lanes.activity.url] });
@@ -263,7 +270,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
             <span className={cn('text-sm text-muted-foreground', !receipt && 'block')}>
               {receipt && item.answeredBy && ' · '}{item.answeredBy ?? ''}{item.answeredAt ? ` · ${ago(item.answeredAt)}` : ''}
             </span>
-            {receipt && <span data-testid={`receipt-inbox-${item.id}`} className={cn('block text-small', item.delivery === 'acknowledged' ? 'text-ink-muted' : 'text-warn')}>{receipt}</span>}
+            {receipt && <span data-testid={`receipt-inbox-${item.id}`} className={cn('block text-small', item.delivery === 'acknowledged' || item.ownerFollowUp?.length === 0 ? 'text-ink-muted' : 'text-warn')}>{receipt}</span>}
           </p>
         ) : item.type === 'purchase_approval' && purchaseOwner !== 'owner' ? (
           <p className="text-sm text-muted-foreground">{purchaseOwner === 'unavailable' ? ownerSetupMessage : 'Waiting for Ben.'}</p>
@@ -288,7 +295,8 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
               {item.options.length > 0 && (
                 <div className="space-y-2">
                   <p role="status" className="text-xs text-muted-foreground">
-                    {answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
+                    {item.ownerFollowUp ? (answer.isPending ? 'Saving…' : 'Private · Saves your decision here.')
+                      : answer.isPending ? 'Sending ' + (answer.variables?.answer ?? 'answer') + '…' : 'Tap an option to send your answer.'}
                   </p>
                   <div className={cn(item.options.length <= 2 ? peerRow('fit') : peerRow('commands'), 'w-fit max-w-full auto-rows-fr gap-2')}>
                     {item.options.map((o, i) => (
@@ -303,7 +311,7 @@ function InboxCard({ item, canAnswer, canSeeQuote, purchaseOwner, focused }: {
               )}
               <ReplyField
                 label="Your answer"
-                sendLabel="Send answer"
+                sendLabel={item.ownerFollowUp ? 'Save answer' : 'Send answer'}
                 value={own}
                 onChange={setOwn}
                 pending={answer.isPending}

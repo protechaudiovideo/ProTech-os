@@ -96,6 +96,16 @@ Still to come from other modules (they add their own providers): invoices due or
 
 Migration `migrations/0028_inbox_today.sql` adds `core.inbox_items` and `core.notification_preferences`. Nothing existing changed. Two scheduled jobs: `inbox-reminders` (daily) and `module-alerts` (twice an hour).
 
+## Private owner questions
+
+Use the Open Questions for Ben page ID of one current question. `inbox_owner_question` prepares it for the owner’s Inbox with the original edit time, plain wording and choices. Assign any applicable project log, Linear issue and private board row before the owner answers. Use the original page ID for wording revisions. A repeat leaves the item alone. An older open revision is rejected. A changed request after a decision requires a review of the original scope.
+
+The owner must be identifiable under the existing company owner rule. The owner has to issue the owner’s own Mission Control token. A second admin cannot issue one on their behalf. Only the signed-in owner who received the question can answer. The general question, task and Inbox feeds are unsuitable for this private content. No count, title, link, answer or reminder goes to a shared screen or another user. When ownership changes the earlier entries stay private to the original account and require a separate review.
+
+The Inbox saves a dated answer under the displayed version. A stale response requests a fresh review. Activity shows which records still need checking. For an authorized account, `inbox_owner_status` reads the saved answer and destinations by exact page ID. Read each destination before attempting a correction. Record what was actually seen there with `inbox_owner_readback`, the decision, exact target record, check time, reference and `matched`, `missing` or `uncertain`. A later finding can reopen a check without asking the question again.
+
+These are attributed reports of a readback. The tools never write to Notion, Linear or a separate board. They do not deliver an order, send a message, operate a payment or settle follow-up work. No history import, forwarding or automatic retries run. Keep unrelated questions and any customer or supplier commitments separate.
+
 ## Decisions made for Ben
 
 - The inbox uses the **Mission Control permission** instead of a new module: whoever answers Mission Control answers the inbox (Admins by default). Give a role Mission Control "edit" to let it answer.
