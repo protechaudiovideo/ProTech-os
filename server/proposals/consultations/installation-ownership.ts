@@ -55,6 +55,10 @@ export function spokenMeasures(text: string) {
     .replace(/\b([48]) k\b/g, '$1k');
 }
 
+// A standalone tier discussion has no product or purchase decision of its own.
+export const displayTierComment = (s: string) =>
+  /^(?:we(?:'ll| will) (?:get|go) )?maybe (?:a|\d(?: or \d)?) (?:steps?|tiers?|levels?) (?:down|below)(?: from (?:that|the top))?[.!]?$/i.test(spokenMeasures(s).trim());
+
 type Product = Pick<DraftLine, 'name' | 'manufacturer' | 'model' | 'sku'>;
 const display = (line: Product) =>
   /\b(?:tv|display|television)\b/i.test(line.name) &&
@@ -153,7 +157,9 @@ export function withdrawnPurchase(p: Product, sources: string[], room: string, t
   if (!anchors.size) return false;
   return transcript.some((s, i) => {
     if (!anchors.has(s)) return false;
-    const next = (transcript[i + 1] ?? '').replace(/’/g, "'").replace(/^\w+\s*:\s*/, '');
+    let j = i + 1;
+    if (display(p) && displayTierComment(transcript[j] ?? '')) j++;
+    const next = (transcript[j] ?? '').replace(/’/g, "'").replace(/^\w+\s*:\s*/, '');
     if (!next || next.endsWith('?')) return false;
     const change =
       /^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/i.exec(

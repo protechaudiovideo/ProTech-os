@@ -131,6 +131,25 @@ describe('ProTech Estimating', () => {
     expect(result.plan.lines).toHaveLength(expected);
     if (!expected) expect(result.plan.finished).toBe(false);
   });
+  it.each([
+    ["We're looking at a new fifty five inch TV.", "We'll get maybe one or two steps down from that.", '', 1],
+    ["Please include a 55-inch OLED TV.", 'Maybe a tier down.', '', 1],
+    ["Please include a 55-inch OLED TV.", 'Maybe a tier down.', 'Actually omit that television.', 0],
+    ["Please include a 55-inch OLED TV.", 'Maybe a tier down or skip it.', '', 0],
+    ['Maybe buy a new 55-inch TV.', 'Maybe a tier down.', '', 0],
+    ['The existing 55-inch TV is staying.', 'Maybe a tier down.', '', 0],
+    ['Please include a 65-inch TV.', 'Maybe a tier down.', '', 0],
+    ['Please include a 55-inch TV.', 'Maybe the TV in a later phase.', '', 0],
+  ])('separates grade choices from the display order — %s %s %s', async (order, grade, later, expected) => {
+    const tv = { ...equipment, name:'Samsung 55" S90F OLED TV', manufacturer:'Samsung', sku:'QN55S90FAFXZA', model:'S90F', category:'TVs' };
+    const options = fixture({...draft, items:[{...item, quantity:1, room:'Den', system:'Video',
+      basis:'recommendation', reason:'Base display choice.', citations:[order, grade]}]}, [tv]);
+    options.transcript = [order, grade, later].join(' ').trim();
+    const result = await estimateAI(options);
+    expect(result.plan.lines).toHaveLength(expected);
+    if (expected) expect(result.evidence[0].quote).toBe(order);
+  });
+
   it('connects split references with approved preferences and uses current local pricing', async () => {
     const options = fixture(draft, [equipment], [{ ...equipment, priceCents: 42000 }]);
     const { plan, evidence } = await estimateAI(options);
