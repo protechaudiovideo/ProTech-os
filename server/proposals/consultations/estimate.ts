@@ -260,7 +260,7 @@ export async function estimate(
   reconcileWiringChecks(plan, cleanTranscript(transcript), laborTasks);
   // Local checks on the final installed configuration. Never let the paid
   // reviewer or a correction pass clear a demonstrable capacity shortfall.
-  const { gaps: finalChecks, ...designReview } = checkFinalDesign(plan, transcript, origin.amps, credits);
+  const { gaps: finalChecks, ...designReview } = checkFinalDesign(plan, transcript, origin.amps, credits, alternatives);
   if (finalChecks.some(g => g.key === 'design.network'))
     gaps = gaps.filter(g => g.key !== 'network.capacity' && g.key !== 'network.power');
   gaps.push(...finalChecks);

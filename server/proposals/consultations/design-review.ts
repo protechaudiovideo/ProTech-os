@@ -356,7 +356,30 @@ function channelIssue(lines: DraftLine[], transcript: string, amps: Catalog['amp
     );
 }
 
-export function checkFinalDesign(plan: DraftPlan, transcript: string, amps: Catalog['amps'], corrections: string[]) {
+// An option is free text, not an assignment of individual devices to a
+// package. Call out competing instructions without guessing which shared
+// cable, gateway, drive, taxes or labor to remove from the total.
+function securityOptions(lines: DraftLine[], options: readonly string[]) {
+  const products = lines.filter(l => !l.clientSupplied && l.priceCents > 0 && l.quantity > 0);
+  const camera = products.some(l => !!stream((networkCoverage(l)?.sku ?? l.sku).toUpperCase()));
+  const alarm = products.some(l => /^(?:QC-)?PROA7(?:PLUS)?(?:-|$)/i.test(l.sku));
+  if (!alarm && !camera) return;
+  let video = false, intrusion = false;
+  for (const option of options) {
+    const text = option.trim().split(/[.!?;\n]/, 1)[0].toLowerCase();
+    if (/\b(?:no|not|never|don't|don’t|instead of|additional|extra|existing|only the|upgrade to)\b/.test(text)) continue;
+    const packageName = /\b(?:security|surveillance|camera|alarm|intrusion)\s+(?:equipment|hardware|system|package|bundle)\b/;
+    const split = /^(?:a )?separate\b/.test(text) ||
+      /^(?:present|price|quote|offer|show|list|provide)\b.{0,150}\b(?:separately|as a separate (?:option|decision|proposal|quote|package))\b/.test(text);
+    if (!split || !packageName.test(text) || /\b(?:monitoring|plans?|subscription|maintenance)\b/.test(text.split(':', 1)[0])) continue;
+    if (camera && /\b(?:cameras?|surveillance|video doorbells?)\b/.test(text)) video = true;
+    if (alarm && /\b(?:alarm|intrusion|proa7\w*|proseries)\b/.test(text)) intrusion = true;
+  }
+  const bundle = video && intrusion ? 'Camera and alarm packages' : video ? 'Camera package' : intrusion ? 'Alarm package' : '';
+  if (bundle) return bundle + ' listed separately, but the base price includes related hardware. Confirm what belongs in the base and separate any optional hardware and labor.';
+}
+
+export function checkFinalDesign(plan: DraftPlan, transcript: string, amps: Catalog['amps'], corrections: string[], options: readonly string[] = []) {
   const lines = installationWork(plan, transcript).lines.filter(
     (l) =>
       Number.isSafeInteger(l.quantity) &&
@@ -367,6 +390,7 @@ export function checkFinalDesign(plan: DraftPlan, transcript: string, amps: Cata
   const add = (kind: string, question?: string) => {
     if (question) gaps.push({ key: 'design.' + kind, question, critical: true, searches: [] });
   };
+  add('options', securityOptions(plan.lines, options));
   add('network', networkIssue(lines, transcript));
   add('storage', storageIssue(lines, transcript));
   add('channels', channelIssue(lines, transcript, amps));

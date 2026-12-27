@@ -323,3 +323,31 @@ it('keeps private design checks in the rehearsal report, with charges calculated
     setProposalsContext(undefined);
   }
 });
+
+it('flags separate surveillance and alarm packages once, retaining the priced lines for review', () => {
+  const camera = part('UVC-G6-Turret-W', 2);
+  const panel = part('QC-PROA7PLUS-FA');
+  const base = plan(camera, panel);
+  const before = JSON.stringify(base);
+  const video = 'Separate security package: two hardwired cameras and a recorder.';
+  const alarm = 'Present the intrusion package separately for review.';
+  const options = [video, alarm, 'Present the surveillance system separately from the network.'];
+  const report = checkFinalDesign(base, '', [], [], options);
+  expect(report.gaps.filter(g => g.key === 'design.options')).toEqual([
+    expect.objectContaining({ critical: true, question: expect.stringContaining('Camera and alarm packages') }),
+  ]);
+  expect(JSON.stringify(base)).toBe(before);
+  expect(checkFinalDesign(base, '', [], [], [video]).findings[0]).toContain('Camera package');
+  expect(checkFinalDesign(base, '', [], [], [alarm]).findings[0]).toContain('Alarm package');
+  expect(checkFinalDesign(plan(panel), '', [], [], [video]).findings).toEqual([]);
+  expect(checkFinalDesign(plan({ ...camera, clientSupplied: true }), '', [], [], [video]).findings).toEqual([]);
+  expect(checkFinalDesign(plan({ ...camera, priceCents: 0 }), '', [], [], [video]).findings).toEqual([]);
+  for (const choice of [
+    'Separate professional monitoring on the alarm system.',
+    'Offer additional camera hardware separately.',
+    'Do not separate the surveillance package.',
+    'Present the service plan separately for the camera system.',
+    'Quote the existing alarm system maintenance separately.',
+    'Consider adding a second camera later.',
+  ]) expect(checkFinalDesign(base, '', [], [], [choice]).gaps.some(g => g.key === 'design.options')).toBe(false);
+});
