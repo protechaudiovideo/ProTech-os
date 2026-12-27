@@ -1,4 +1,4 @@
-import { SearchSurface } from '@/components/ui/design-surface';
+import { SearchDock } from '@/components/ds/search-dock';
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { AppBackButton } from './AppBack';
@@ -39,12 +39,7 @@ export function PageTools({ search, searchWidth, action, secondaryAction, filter
 }) {
   const slots = useContext(PageSlots);
   const content = <>
-    {search ? (
-      <div className="pilot-dock" data-search-width={searchWidth}>
-        <SearchSurface>{search}</SearchSurface>
-        {action && <div className="pilot-action">{action}</div>}
-      </div>
-    ) : action && <div className="page-actions">{action}</div>}
+    <SearchDock search={search} searchWidth={searchWidth} action={action} />
     {/* Keep secondary commands after the primary in DOM and keyboard order,
         even when permission checks resolve after the search bar mounts. */}
     {secondaryAction && <div className="page-actions">{secondaryAction}</div>}

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { SearchField } from '@/components/ui/search-field';
 import { EmptyState } from '@/components/ds/empty-state';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
@@ -33,7 +34,6 @@ import {
   SkipForward,
   RefreshCw,
   User,
-  Plus,
   MoreHorizontal,
   Trash2,
   Eye,
@@ -463,10 +463,7 @@ export default function Dashboard() {
         action={canEdit && (
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button size="sm" aria-label="Add event" data-testid="button-add-event">
-                <Plus className="w-4 h-4 sm:mr-1.5" />
-                <span>Add<span className="hidden md:inline"> event</span></span>
-              </Button>
+              <SearchAddButton label="Add event" data-testid="button-add-event" />
             </DialogTrigger>
             <DialogContent className="max-w-lg">
               <DialogHeader>

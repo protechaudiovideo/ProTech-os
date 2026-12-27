@@ -165,6 +165,12 @@ The Projects materials row uses Input and Textarea with `variant="inline-editor"
 - Keep the floating page search separate from the directory. For an open keyboard use the visual viewport and an 8px gap. Clear this offset on blur so WebKit cannot leave a gap after closing the keyboard. Verify the final item can scroll above search.
 - For a new app, edit the module and permissions model, add the label and hint, and exercise both directory presentations. Changes to size, highlight, motion, section spacing and the account row belong in `shell/navigation.css`.
 
+## Search actions and motion
+
+Read the [motion plan](../../ANIMATIONS.md) before changing interaction feedback or transitions. Check at least one intermediate frame, cancellation, recovery and reduced motion. Keep the visible controls compact.
+
+Use `SearchAddButton` from `@/components/ds/search-dock` for creating a record beside directory search. Pass an action-specific `label` for assistive technology and hover. Show only the centered plus on both phone and desktop. Keep unrelated camera, scan, save and upload actions distinct. The shared `SearchDock` in `PageTools` and `PilotHeader` restores the label when the search slot is absent. On phones the whole search row follows the sidebar continuously, including reversed swipes. Avoid independent hide rules for the drawer.
+
 ## Shared motion
 
 Use the shared tabs, menus, dialogs and sheets for new screens. They inherit the OS motion settings automatically. At startup, `installMotionTokens` in `client/src/components/ds/motion.ts` publishes the `iosMotion` timings and curves on the document root so overlays rendered in portals inherit them too.

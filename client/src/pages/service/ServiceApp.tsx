@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ds/empty-state';
 import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
@@ -12,7 +13,7 @@ import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
 import { Link, Route, Switch, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, ClipboardList, ExternalLink, MapPin, Plus } from 'lucide-react';
+import { ChevronRight, ClipboardList, ExternalLink, MapPin } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -92,7 +93,7 @@ function TicketsPage() {
       />
       <PageTools
         search={<PageSearch aria-label="Search tickets" placeholder="Search tickets" value={q} onChange={(e) => setQ(e.target.value)} data-testid="input-ticket-search" />}
-        action={data?.permissions.works && <Button size="sm" onClick={() => setAdding(true)} data-testid="button-new-ticket"><Plus /> <span>New ticket</span></Button>}
+        action={data?.permissions.works && <SearchAddButton label="New ticket" onClick={() => setAdding(true)} data-testid="button-new-ticket" />}
         filters={<ChoiceField density="compact" className="max-w-44 md:max-lg:max-w-28" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Which tickets" data-testid="select-ticket-status">
           <option value="open">Open</option><option value="closed">Closed</option><option value="all">All</option>
         </ChoiceField>}

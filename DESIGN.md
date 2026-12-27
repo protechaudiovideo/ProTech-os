@@ -46,6 +46,12 @@ Use semantic variants first. The runtime theme is in `client/src/index.css`, wit
 
 Use `text-control`, `text-pane-title`, `rounded-surface`, `rounded-menu`, `rounded-pane`, `size-icon` and `min-h-control-standard` in reusable primitives. Prefer the corresponding component on a page. The measurement check compares new literals to a Git base, including untracked frontend files. For unavoidable geometry only, explain the constraint in a same-line comment containing `design-exception: ` and a specific reason. The check catches common CSS, JSX and utility literals, so also inspect computed styles and inherited rules.
 
+## Search actions and motion
+
+Read the [motion plan](ANIMATIONS.md) before changing interaction feedback or transitions. Check at least one intermediate frame, cancellation, recovery and reduced motion. Keep the visible controls compact.
+
+Use `SearchAddButton` from `@/components/ds/search-dock` for creating a record beside directory search. Pass an action-specific `label` for assistive technology and hover. Show only the centered plus on both phone and desktop. Keep unrelated camera, scan, save and upload actions distinct. The shared `SearchDock` in `PageTools` and `PilotHeader` restores the label when the search slot is absent. On phones the whole search row follows the sidebar continuously, including reversed swipes. Avoid independent hide rules for the drawer.
+
 ## Shared control rules
 
 - Start with [the control guide](docs/design-system/README.md#shared-control-enforcement) and the working examples on `/design#ds-kit`. Use `Button` for commands, `Input`, `Textarea` and `ReplyField` for editing, `Checkbox`, `Switch` and `RadioGroup` for choices. Use `Card`, `GroupSection` and `Table` for repeated content. A domain wrapper can connect data and events to these controls.

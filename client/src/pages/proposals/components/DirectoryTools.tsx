@@ -1,5 +1,4 @@
-import { Plus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
 import { scrollPageTop } from '@/lib/scroll-page';
@@ -22,9 +21,7 @@ export function DirectoryTools({ create, ...search }: SearchProps & {
     <PageTools
       search={<DirectorySearch {...search} />}
       action={create && (
-        <Button size="sm" aria-label={create.label} onClick={create.open}>
-          <Plus aria-hidden /><span className="md:hidden">New</span><span className="hidden md:inline">{create.label}</span>
-        </Button>
+        <SearchAddButton label={create.label} onClick={create.open} />
       )}
     />
   );

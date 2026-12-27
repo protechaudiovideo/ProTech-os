@@ -7,6 +7,8 @@ test('icon actions stay square when toolbar labels disappear', async ({ page, is
     ['/files', 'button-drive-new-folder'],
     ['/auto-sms', 'button-refresh'],
     ['/jobs', 'button-new-project'],
+    ['/rack-builder', 'button-new-rack'],
+    ['/sign/documents', 'link-new-document'],
     ['/calculator/origin/project-builder', 'button-save-project'],
     ['/rack-builder/devices', 'button-rack-rules'],
   ] as const;
@@ -18,7 +20,13 @@ test('icon actions stay square when toolbar labels disappear', async ({ page, is
       await page.setViewportSize({ width, height: 852 });
       const box = (await action.boundingBox())!;
       const icon = (await action.locator('svg').first().boundingBox())!;
-      if (isMobile || id === 'button-rack-rules') {
+      const add = ['button-new-project', 'button-new-rack', 'link-new-document'].includes(id);
+      if (add) {
+        await expect(action).toHaveAccessibleName(/^(new|add) .+/i);
+        await expect(action).toHaveText('');
+        await expect(action.locator('svg.lucide-plus')).toHaveCount(1);
+      }
+      if (isMobile || add || id === 'button-rack-rules') {
         expect(Math.abs(box.width - box.height), path + ' at ' + width).toBeLessThanOrEqual(1);
         expect(Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2)).toBeLessThanOrEqual(1);
         expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThanOrEqual(1);

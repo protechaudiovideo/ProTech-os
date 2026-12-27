@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
@@ -7,7 +8,7 @@ import { PageTools } from '@/shell/PageTools';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Plus, Settings2, Star } from 'lucide-react';
+import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Settings2, Star } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -59,7 +60,7 @@ export default function DevicesPage() {
         search={
           <SearchField inToolbar className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" label="Search devices" data-testid="input-device-search" />
         }
-        action={canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
+        action={canEdit && <SearchAddButton label="Add device" onClick={() => setEditing('new')} data-testid="button-add-device" />}
       />
       <Card className="overflow-hidden">
         <CardContent className="p-0">

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
 import { ProposalListOptions } from '../../components/DToolsSync';
@@ -85,9 +86,7 @@ export default function Opportunities() {
         kind="opportunities"
         search={<DirectorySearch label="Search opportunities" value={q} setValue={setQ} />}
         action={
-          <KitButton size="sm" aria-label="New opportunity" onClick={() => setCreating(true)}>
-            <Plus aria-hidden /> <span>New<span className="hidden md:inline"> opportunity</span></span>
-          </KitButton>
+          <SearchAddButton label="New opportunity" onClick={() => setCreating(true)} />
         }
         filters={
           <DropdownMenu>

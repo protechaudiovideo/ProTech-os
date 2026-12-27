@@ -1,10 +1,11 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useListContacts, getListContactsQueryKey, useSaveContact, useDeleteContact, ContactInputRole, type Contact, type ContactInputRole as Role } from "@/pages/sign/lib/api";
-import { Loader2, Plus, Search, Trash2, Users } from "lucide-react";
+import { Loader2, Search, Trash2, Users } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -77,7 +78,7 @@ export default function Contacts() {
               <Input value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search contacts" placeholder="Search contacts" leadingIconInset data-testid="input-search-contacts" />
             </div>
           }
-          action={<Button size="sm" onClick={(e) => openForm(e.currentTarget, blank)} aria-label="Add contact" data-testid="button-add-contact"><Plus /><span>Add<span className="hidden md:inline"> contact</span></span></Button>}
+          action={<SearchAddButton label="Add contact" onClick={(e) => openForm(e.currentTarget, blank)} data-testid="button-add-contact" />}
         />
       )}
       {q.error ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : q.isLoading ? (

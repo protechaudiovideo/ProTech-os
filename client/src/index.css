@@ -615,7 +615,7 @@ html { background: hsl(var(--background)); }
   :root:has(.phone-more[data-state="open"]) :is([data-floating-bar], [data-testid="fab-outlet"]) { visibility: hidden; pointer-events: none; }
   /* The apps drawer follows the finger, including reversed and cancelled pulls.
      Keep even the high-z-index project toolbar beneath its scrim. */
-  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar]:not(.contents), [data-phone-tools], [data-floating-bar].contents [data-floating-action], [data-testid="fab-outlet"]) {
+  :root:has([data-apps-panel-scrim]) :is(.pilot-dock, [data-shell-bar], [data-floating-bar]:not(.contents), [data-phone-tools], [data-floating-bar].contents [data-floating-action], [data-testid="fab-outlet"]) {
     z-index: 290;
     opacity: var(--drawer-bar-opacity, 1);
     transition: opacity var(--drawer-bar-timing, 0s), visibility var(--drawer-bar-timing, 0s);
@@ -651,12 +651,12 @@ html { background: hsl(var(--background)); }
     --drawer-bar-opacity: 0;
   }
   @media (prefers-reduced-motion: reduce) {
-    :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-floating-action], [data-testid="fab-outlet"]) {
+    :is(.pilot-dock, [data-shell-bar], [data-floating-bar], [data-phone-tools], [data-floating-action], [data-testid="fab-outlet"]) {
       transition-property: none !important;
     }
   }
-  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]),
-  :root:has([data-apps-panel-scrim]) :is([data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]) *,
+  :root:has([data-apps-panel-scrim]) :is(.pilot-dock, [data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]),
+  :root:has([data-apps-panel-scrim]) :is(.pilot-dock, [data-shell-bar], [data-floating-bar], [data-phone-tools], [data-testid="fab-outlet"]) *,
   [data-bar-ghost], [data-bar-ghost] * { pointer-events: none !important; }
   /* Hide the live buttons while the old ones leave. Modals still cover everything immediately. */
   :root[data-bar-switch] :is([data-shell-bar], [data-floating-bar], [data-phone-tools]),

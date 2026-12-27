@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
@@ -15,7 +16,6 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { 
-  Plus, 
   Search, 
   FolderKanban,
   ArrowDownAZ,
@@ -180,10 +180,7 @@ export default function Dashboard() {
             />
           </div>
         } action={
-          <Button size={isMobile ? "lg" : "default"} aria-label="New Project" onClick={() => setCreateDialogOpen(true)} iconOnly="below-sm" data-testid="button-new-project">
-            <Plus className="h-4 w-4" />
-            <span className="hidden sm:inline">New Project</span>
-          </Button>
+          <SearchAddButton label="New Project" onClick={() => setCreateDialogOpen(true)} data-testid="button-new-project" />
         } />
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

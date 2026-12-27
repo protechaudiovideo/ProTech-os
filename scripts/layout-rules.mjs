@@ -29,6 +29,14 @@ export function layoutFindings(path, text) {
       if (tag === 'DialogFooter' && classes.some(t => /^(?:max-[a-z]+:)?flex-row$/.test(t)))
         warn('choose layout="compact" for a wrapping action row');
       if (tag === 'Input' && literal('type') === 'search') warn('use SearchField for a lookup or directory filter');
+      // Check the action slot only. Leave secondary commands, result rows and
+      // unrelated plus buttons in dialogs alone.
+      if (['PageTools', 'PilotHeader'].includes(tag)) {
+        const has = name => attrs.find(a => ts.isJsxAttribute(a) && a.name.getText(file) === name);
+        const action = has('action')?.initializer;
+        if (has('search') && action && /<(?:Plus|FilePlus2?)\b/.test(action.getText(file)))
+          warn('use SearchAddButton for a create action beside search');
+      }
       if (tag === 'SearchSurface' && node.parent && ts.isJsxElement(node.parent) &&
           node.parent.children.some(n => ts.isJsxSelfClosingElement(n) && n.tagName.getText(file) === 'SearchField'))
         warn('do not nest search surfaces');

@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { SearchField } from '@/components/ui/search-field';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
@@ -6,7 +7,7 @@ import { PageTools } from '@/shell/PageTools';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus } from 'lucide-react';
+import { Link2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { LoadError } from '@/components/load-error';
@@ -53,13 +54,13 @@ export default function HomePage() {
         search={
           <SearchField inToolbar className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" label="Search racks" data-testid="input-rack-search" />
         }
-        action={canEdit && <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button>}
+        action={canEdit && <SearchAddButton label="New rack" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack" />}
       />
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <LoadError label="racks" error={error} retry={() => void refetch()} />}
       {empty && (
         <Card><CardContent className="py-8 text-center text-small text-ink-muted">
-          {query ? 'No racks match.' : canEdit ? 'No racks yet. Tap “New rack” and pick the job.' : 'No racks yet.'}
+          {query ? 'No racks match.' : canEdit ? 'No racks yet. Tap + and pick the job.' : 'No racks yet.'}
         </CardContent></Card>
       )}
       {/* Each job is a subtle section header (name, customer · number · address, Open job) over its racks as one grouped list. */}

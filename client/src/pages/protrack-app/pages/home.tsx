@@ -1,3 +1,4 @@
+import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { SearchField } from '@/components/ui/search-field';
 import { groupedRows } from "@/components/ui/collection-styles";
@@ -571,10 +572,7 @@ export default function Home() {
   }, [packages]);
 
   const addPackage = (
-    <Button size="sm" onClick={() => setShowAddPackage(true)} className="gap-1.5" data-testid="button-add-package">
-      <Plus className="h-3.5 w-3.5" />
-      Add package
-    </Button>
+    <SearchAddButton label="Add package" onClick={() => setShowAddPackage(true)} data-testid="button-add-package" />
   );
 
   const syncBesideTotal = phone && !activeError && !isActiveLoading;
@@ -594,7 +592,9 @@ export default function Home() {
     <div className="min-h-dvh bg-background">
 
         <main className="@container mx-auto max-w-screen-2xl px-4 pt-2 pb-20 space-y-2 md:px-6 md:pt-3 md:pb-6">
-          <PageHeader title="Packages" actions={phone && addPackage} />
+          <PageHeader title="Packages" actions={phone && (
+            <Button size="sm" onClick={() => setShowAddPackage(true)} data-testid="button-add-package"><Plus /> Add package</Button>
+          )} />
 
           <div className="grid min-w-0 grid-cols-[1fr_auto] items-center gap-x-1 empty:hidden">
             {user?.role === "admin" && user.gmailEmail && <TrackingReview userId={user.id} onOpenPackage={handleOpenDetail} />}
