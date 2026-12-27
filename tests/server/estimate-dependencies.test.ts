@@ -239,3 +239,14 @@ it('ignores speaker labels even when a timestamp or numeric label precedes a pur
     expect(check(speakers).some(g => g.key === 'scope.speakers')).toBe(true);
   }
 });
+
+it('keeps model numbers out of quantities and respects a single-device withdrawal', () => {
+  const scope = (transcript:string,...products:string[]) => check(transcript,...products).filter(g=>g.key.startsWith('scope.'));
+  expect(scope('Order a Studio Link 4 speaker in the den.', 'Studio speaker')).toEqual([]);
+  expect(scope('Please leave the subwoofer off this quote.')).toEqual([]);
+  expect(scope('Order a portable speaker.\nActually skip that speaker.')).toEqual([]);
+  expect(scope('Order two speakers in the den.\nOrder a speaker for the pool.\nSkip that speaker.', 'Studio speaker'))
+    .toContainEqual(expect.objectContaining({key:'scope.speakers'}));
+  expect(scope('Order 3 speakers in the lounge.', 'Studio speaker'))
+    .toContainEqual(expect.objectContaining({key:'scope.speakers'}));
+});

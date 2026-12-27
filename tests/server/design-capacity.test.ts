@@ -141,3 +141,22 @@ it('uses exact price-list aliases and escalates for occupied copper and PoE tier
   ]);
   expect(switchCapacity([item('E7')], { brand, catalog }).sku).toBe(catalog[1].sku);
 });
+
+describe('rack-mounted audio equipment', () => {
+  it.each(['LEA-CONNECT-354','CS168','LEA-CONNECT-168D'])('reserves a deep enclosure and amplifier ventilation for %s',sku=>{
+    const result=rackCapacity([item(sku)],{enclosed:true});
+    expect(result).toMatchObject({sku:'SR-WMS-12U',devices:1,issues:[]});
+    expect(result.occupied).toBeGreaterThanOrEqual(1);
+    expect(rackCapacity([item(sku)],{requested:'0E-WMR8RMS'}).sku).toBeNull();
+  });
+  it('counts wireless receivers and the shelf independently of the speaker layout',()=>{
+    const pair = rackCapacity([item('SLXD24/B58-H55',2)]);
+    const dual = rackCapacity([item('SLXD14D-H55')]);
+    expect(pair.occupied).toEqual(dual.occupied);
+    expect(pair.devices).toBe(2);
+    const audio = rackCapacity([item('SONOS-PORT'), item('CS168'), item('SLXD14D-H55')], {enclosed:true});
+    expect(audio.devices).toBe(3);
+    expect(audio.sourceShelves.get('SR-SHELF-FIXED-1U')).toBe(1);
+    expect(rackCapacity([{...item('LEA-CONNECT-UNLISTED'),name:'Amplifier'}]).sku).toBeNull();
+  });
+});

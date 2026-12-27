@@ -5,12 +5,18 @@ import { contradictsPurchase } from './installation-ownership';
 
 const fold = (value?: string) => (value || '').toLowerCase().replace(/[^a-z0-9+]/g, '');
 
+// Catalog stock is not a substitute for equipment the installer
+// expressly ordered to specification. A model label alone is insufficient.
+export function quotedToOrder(item:PendingProduct) {
+  return !!item.evidence && /\b(?:(?:built|made|cut|fabricated)[ -]to[ -](?:order|measure|size)|custom[ -](?:sized|built|fabricated)|requires? (?:a )?(?:factory|supplier|dealer|manufacturer) quote)\b/i.test(item.evidence);
+}
+
 // This only reconciles an outstanding lookup with *already verified* equipment.
 // A search by itself is never a reason to add a device, infer a count or price it.
 export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
   const pair = /\(pair\)/i.test(line.name) && /\bpair of\b/i.test(item.evidence ?? '');
   if (
-    line.clientSupplied ||
+    quotedToOrder(item) || line.clientSupplied ||
     !line.priceCents ||
     !item.room ||
     fold(item.room) !== fold(line.room) ||
@@ -96,6 +102,6 @@ export function reconcileRequests(previous: PendingProduct[] | undefined, curren
   }
   const pending = [...open.values()];
   current.plan.pendingProducts = pending.length ? pending : undefined;
-  current.searches = [...new Set(pending.map((p) => p.query))];
+  current.searches = [...new Set(pending.filter(p => !quotedToOrder(p)).map((p) => p.query))];
   if (pending.length) current.plan.finished = false;
 }

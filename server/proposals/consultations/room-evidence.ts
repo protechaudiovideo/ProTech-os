@@ -159,7 +159,8 @@ export function switchRequest(text: string, model: string) {
 }
 
 export function managedPower(text: string, model: string, loads: number) {
-  const requested = counts(text, /\b(\d+)\s*(?:outlets?\b|(?:on (?:the )?)?wattbox\b)/g);
+  // In "one WattBox with twelve outlets", one counts the strip, not its sockets.
+  const requested = counts(text, /\b(?!1\s+wattbox\b)(\d+)\s*(?:outlets?\b|(?:on (?:the )?)?wattbox\b)/g);
   const exact = model.match(/^WB-800-IPVM-(6|12)$/i);
   if (model && !exact) return null;
   if (exact) requested.push(Number(exact[1]));
@@ -177,6 +178,18 @@ export const floorFrames = [[15, 2], [21, 3], [27, 5], [42, 8]].map(([u, include
   u, included, sku: 'SR-FS-SYSTEM-DC-' + u + 'U',
 }));
 
+// A separate suggestion about wiring or another device doesn't make an
+// earlier rack installation in the same sentence optional. Keep the full
+// sentence for size, location, ownership and exclusion checks.
+export function rackInstruction(sentence: string) {
+  const at = sentence.search(/\b(?:and|but) (?:we|i|you) (?:could|might) (?:use|install|add|run|pull)\b/i);
+  if (at < 0 || sentence.includes('?')) return sentence;
+  const frame = sentence.slice(0, at), extra = sentence.slice(at);
+  return /\b(?:install|order|include|add|set up|mount)\b.*\brack\b/i.test(frame) &&
+    /\b(?:cables?|wires?|cameras?|speakers?|access points?)\b/i.test(extra) &&
+    !/\b(?:rack|cabinet|it|instead|unless|if)\b/i.test(extra) ? frame : sentence;
+}
+
 export function rackRequest(text: string, model: string) {
   const measured = dimensions(text);
   if (/\b(?:don't|no|without|optional|reuse|existing|not|by others|skip|omit|cancel|defer)\b/.test(measured)) return null;
@@ -185,7 +198,7 @@ export function rackRequest(text: string, model: string) {
   // sentence must independently specify the same frame. Keep conflicts
   // and ownership checks on the complete evidence.
   const parts = measured.split(/(?<=[.!?]) +/);
-  const last = parts.findLastIndex((p) => /\b(?:maybe|might|could|possibly|if needed|if requested)\b/.test(p));
+  const last = parts.findLastIndex(p => /\b(?:maybe|might|could|possibly|if needed|if requested)\b/.test(rackInstruction(p)));
   if (last < 0 || !frame) return frame;
   const confirmed = parts.slice(last + 1).some((p) =>
     !p.includes('?') && /\b(?:supply|install|include|order|buy|add|we['’]ll do|let['’]s do)\b.*\brack\b/.test(p) &&

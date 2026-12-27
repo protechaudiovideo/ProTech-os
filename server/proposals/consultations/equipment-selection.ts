@@ -100,3 +100,41 @@ export function decidedSources(
       !(projector ? /\bprojector\b/i.test(s) : match.test(spokenMeasures(s)));
   });
 }
+
+
+// Several zones can share one rack. Only combine split rows if their
+// common final order explicitly confirms both the model and the total.
+// Never add up repetitions, alternatives, packages or competing counts.
+export function verifiedTotals<T extends {
+  productId:string; quantity:number; citations:string[]; room:string; system:string; basis:string; reason:string;
+}>(orders:T[], catalog:Map<string,{name:string;manufacturer:string}>, transcript:string[], safe:(s:string)=>boolean) {
+  const groups = new Map<string,T[]>();
+  const words = (s:string) => spokenMeasures(s).replace(/[^a-z0-9]+/g, ' ').trim();
+  for (const row of orders) {
+    const key = JSON.stringify([row.productId,words(row.room)]);
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key)!.push(row);
+  }
+  return [...groups.values()].flatMap(rows => {
+    const first = rows[0];
+    const product = catalog.get(first.productId);
+    if (!product || rows.length < 2 || rows.some(row => row.system !== first.system ||
+        row.basis !== first.basis || row.basis === 'recommendation' || row.quantity !== 1)) return rows;
+    const name = words(product.name);
+    if (!words(product.manufacturer) || !name.startsWith(words(product.manufacturer)+' ') ||
+        /\b(?:pair|pack|kit|bundle|set|two)\b/.test(name)) return rows;
+    const evidence = rows.map(row => citedSpeech(row.citations,transcript,true)?.sources ?? []);
+    if (evidence.some(src => src.length < 2 || src.some(s => !safe(s) || /\?|\b(?:if|or|earlier|already|existing|own|keep|not|no|later|instead)\b/i.test(s)))) return rows;
+    const final = evidence[0].filter(s => evidence.every(src => src.includes(s)) &&
+        transcript.indexOf(s) === transcript.lastIndexOf(s) && s.length <= 400 &&
+        new RegExp('\\b(?:order|include|supply|provide|buy|add) '+rows.length+' '+name+'(?:s|es)? (?:in total|total|altogether|in all)\\b').test(words(s)) &&
+        (' '+words(s)+' ').includes(' '+words(first.room)+' '));
+    if (final.length !== 1) return rows;
+    const pos = transcript.indexOf(final[0]);
+    const separate = evidence.map(src => src.filter(s => transcript.indexOf(s) < pos &&
+        (' '+words(s)+' ').includes(' '+name+' ') && (' '+words(s)+' ').includes(' '+words(first.room)+' ')));
+    if (separate.some(src => src.length !== 1) || new Set(separate.flat()).size !== rows.length ||
+        evidence.some(src => src.some(s => transcript.indexOf(s)>pos))) return rows;
+    return [{ ...first, quantity:rows.length, basis:'requested', reason:'', citations:['['+(pos+1)+']'] }];
+  });
+}

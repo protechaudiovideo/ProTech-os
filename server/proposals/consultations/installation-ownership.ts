@@ -104,6 +104,11 @@ function identity(line: Product, text: string) {
   if (size && display(line)) {
     const tokens = new Set(spoken.split(/[^a-z0-9]+/));
     if (!tokens.has(size)) return false;
+    // A spelled-out series can be more specific than a model number.
+    // Require the entire display name, including size and version.
+    const label = (t: string) => spokenMeasures(t).replace(/(\d)(?:[- ]inch(?:es)?|")/g, '$1')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+    if (label(name).split(' ').length >= 4 && (' ' + label(raw) + ' ').includes(' ' + label(name) + ' ')) return true;
     const series = name.split(/[^a-z0-9]+/).filter((t) => /[a-z]/.test(t) && /\d/.test(t) && !/^[48]k$/.test(t));
     if (series.some((t) => boundary(spoken, t))) return true;
     const version = /\b([a-z]+ [a-z]+ \d+\.\d+)\b/.exec(name)?.[1];
@@ -143,6 +148,7 @@ function refersTo(p: Product, text: string) {
     );
   if (/\bapple tv\b/i.test(p.name)) return /\bapple tv\b/i.test(text);
   if (identity(p, text)) return true;
+  if (/\bsub\b/i.test(p.name) && /\bsubwoofers?\b/i.test(text)) return true;
   return [
     'access point',
     'camera',
@@ -192,6 +198,17 @@ function deviceClass(text: string) {
   if (matches.length === 1) return matches[0];
 }
 export function purchaseClause(name: string, sentence: string): string {
+  // The existing host is not the new accessory. Only isolate a
+  // trailing host preposition after an explicit, independent order.
+  const part = /\b(?:kits?|adapters?|brackets?|mounts?|holders?|cables?|shelves|shelf)\b/i.exec(name)?.[0];
+  if (part && !/\?|\b(?:if|unless|or|maybe|instead|not|only|except|existing .+ existing)\b/i.test(sentence)) {
+    const host = /\s+(?:in|on|to|for|with|into) (?:the |our |my )?existing (rack|cabinet|receiver|amplifier|projector|tv|television|display|speaker|monitor|soundbar|camera)[.! ]*$/i.exec(sentence);
+    if (host) {
+      const order = sentence.slice(0, host.index);
+      if (/^(?:please )?(?:order|add|supply|include|provide|buy|quote) (?:one |the |a |an |new |\d+ )/i.test(statement(order)) &&
+          boundary(order, part) && !owns.test(order)) return order;
+    }
+  }
   const product = deviceClass(name);
   if (!product || /\?|\b(?:if|or|unless|until|maybe|might|could|future|next year|later|provided that|before|after|instead|cancel|skip|only|except|don't|never|not|no)\b/i.test(sentence)) return sentence;
   const clauses = sentence.split(/\s*(?:[,;]\s*(?:(?:and|but)\s+)?|\s+(?:and|but)\s+)/i);
@@ -206,34 +223,54 @@ export function purchaseClause(name: string, sentence: string): string {
   return sentence;
 }
 
-// The model can omit the reversal from its quotations. Look at the next
-// utterance too, stopping at a new subject or a different location.
-export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[]) {
-  const anchors = new Set(sources.filter((s) => refersTo(p, s)));
-  if (!anchors.size) return false;
-  return transcript.some((s, i) => {
-    if (!anchors.has(s)) return false;
-    let j = i + 1;
-    if (display(p) && displayTierComment(transcript[j] ?? '')) j++;
-    const next = (transcript[j] ?? '').replace(/’/g, "'").replace(/^\w+\s*:\s*/, '');
-    if (!next || next.endsWith('?')) return false;
-    const change =
-      /^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/i.exec(
-        next,
-      );
-    if (!change)
-      return /^(?:actually[ ,]+)?(?:leave (?:it|that|those|them) out|scratch that|never mind)[.! ]*$/i.test(next);
-    const target = change[1];
-    if (/^(?:it|that|those|them|that one)(?: after all)?[.! ]*$/i.test(target)) return true;
-    if (display(p) && accessory.test(target)) return false;
-    const place = /\b(?:in|for|by|from|at) (?:the )?([a-z][a-z ]*)[.! ]*$/i.exec(target);
-    if (place && !fold(room).includes(fold(place[1])) && !fold(place[1]).includes(fold(room))) return false;
-    // A catalog label can be just a brand and model. A reference such
-    // as "skip that speaker" still points to the immediately named noun.
+// Later explicit cancellations may follow intervening discussion.
+// Pronouns only refer to adjacent turns. A distant cancellation needs the
+// same device and an explicit location or a uniquely identified model.
+function cancellation(p: Product, sources: string[], room: string, transcript: string[]) {
+  const anchors = new Set(sources.filter(s => refersTo(p, s)));
+  if (!anchors.size) return -1;
+  let last = -1;
+  for (const [j, s] of transcript.entries()) {
+    if (anchors.has(s)) { last = j; continue; }
+    if (last < 0) continue;
+    const next = statement(s);
+    if (!next || /\?|\b(?:if|might|maybe|could|unless|only if|example)\b/.test(next)) continue;
+    const adjacent = j === last + 1 || (display(p) && j === last + 2 && displayTierComment(transcript[last+1]));
+    const sentence = next.replace(/^(?:(?:actually|instead|wait|no|on second thought|please|let's|we'll)[, ]+)*/, '');
+    if (adjacent && /^(?:leave (?:it|that|those|them) out|scratch that|never mind)[.! ]*$/.test(sentence)) return j;
+    const off = /^(?:let (?:me|us) [a-z ]{1,32} and )?(?:take|leave|remove|drop) (.+?) (?:off|from)(?: of)? (?:this|the|our|my|that) (?:order|quote|estimate|proposal|list)\b(.*)$/.exec(sentence);
+    const target = off ? off[1] + off[2] :
+      /^(?:omit|skip|cancel|forget|scratch|drop|remove|leave out|don't (?:add|buy|order|include)|do not (?:add|buy|order|include))\s+(.+)/.exec(sentence)?.[1];
+    if (!target) continue;
+    if (adjacent && /^(?:it|that|those|them|that one)(?: after all)?[.! ]*$/.test(target)) return j;
+    if (display(p) && (accessory.test(target) ||
+        [...spokenMeasures(target).matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].some(m => m[1] !== inches(p)))) continue;
+    const place = /\b(?:in|for|by|from|at|on) (?:the )?([a-z][a-z ]*)[.! ]*$/.exec(target);
+    if (place && fold(place[1]) !== fold(room)) continue;
+    if (!adjacent && !place && !identity(p,target)) continue;
     const subject = deviceClass(target);
-    return refersTo(p, target) || (!!subject && subject === deviceClass(s) &&
-      /^(?:that|those|this|these|the) /i.test(target) && !accessory.test(p.name));
-  });
+    if (refersTo(p, target) || (adjacent && subject && subject === deviceClass(transcript[last]) &&
+      /^(?:that|those|this|these|the) /.test(target) && !accessory.test(p.name))) return j;
+  }
+  return -1;
+}
+export function withdrawnPurchase(p: Product, sources: string[], room: string, transcript: string[]) {
+  return cancellation(p, sources, room, transcript) >= 0;
+}
+
+// Only follow a directly paired cancellation and replacement. Never
+// transfer an unrelated room, variant, tentative choice or inferred count.
+export function changedDisplay<T extends Product>(p: T, catalog: T[], sources: string[], room: string, transcript: string[]) {
+  if (!display(p) || !inches(p) || !sources.some(s => identity(p,s) && boundary(s,room))) return;
+  const i = cancellation(p, sources, room, transcript);
+  if (i < 0) return;
+  const next = transcript[i+1];
+  if (!next || next.length > 400 || !boundary(next,room) || !boundary(transcript[i],room)) return;
+  const request = statement(next).replace(/\s+instead([.! ]*)$/, '$1');
+  if (!/^(?:please )?(?:make it|make that|order|add|supply|provide|include|buy) (?:one|1|a|an) /.test(request) ||
+      /\b(?:and|with|instead|also|keep|later|own|existing|could|maybe|don't|unless|without|another|more)\b/.test(request)) return;
+  const match = exactDisplay(p, catalog, [request.replace(/^make (?:it|that) /,'order ')]);
+  if (match) return { match, cite: i+2 };
 }
 
 // A proposed position may depend on moving furniture. It is not an order.
@@ -599,6 +636,72 @@ function retainedPlayerMove(p: DraftLine, room: string, cite: number[], sentence
   return true;
 }
 
+// Refusing a sale is compatible with asking us to set up an owned device.
+// Leave the original citation intact and all installation refusals in force.
+const setupText = (s: string) => s.replace(/\b(?:do not|don't) sell\b/gi, '');
+
+// Some public model names contain no digits. For labor on a retained
+// device, require the complete spoken brand and model, including any named
+// finish. A model prefix, compatible accessory or a room alone isn't proof.
+// Keep this out of purchase matching and the rules for numbered variants.
+function namedClientSetup(p: DraftLine, room: string, cite: number[], sentences: string[]) {
+  if (display(p) || accessory.test(p.name) || !p.manufacturer.trim()) return;
+  const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const spec = /^([a-z]{3,}(?: [a-z]+)*)(?:\s*[-|,]\s*(black|white|silver|graphite|walnut|oak))?$/i.exec(p.model.trim());
+  if (!spec) return;
+  const model = words(spec[1]);
+  const full = words(p.manufacturer) + ' ' + model;
+  const finish = spec[2]?.toLowerCase();
+  const color = /\b(?:black|white|silver|graphite|walnut|oak)\b/g;
+  const nouns = (words(p.name + ' ' + p.category).match(/\b(?:player|streamer|soundbar|speaker|subwoofer|receiver)s?\b/g) ?? [])
+    .map(n => n.replace(/s$/, ''));
+  const matches = (noun: string, short = false) => {
+    if (/[+/]/.test(noun)) return false;
+    const text = words(noun).replace(/^(?:my|our|the|an?|one|1) /, '');
+    const colors = text.match(color) ?? [];
+    if (colors.some(c => c !== finish) || (finish && !short && !colors.length)) return false;
+    const label = words(text.replace(color, ''));
+    // Allow a device noun after the model, never a tier or generation.
+    const base = label.startsWith(full) ? full : short ? model : '';
+    const suffix = label.slice(base.length + 1).replace(/^(?:streaming|media) (?=player$)/, '');
+    return !!base && (label === base || (label.startsWith(base + ' ') && nouns.includes(suffix)));
+  };
+  if (!matches(p.name)) return;
+  const owner = (s: string) => {
+    const part = /\b(?:i|we)(?:'ve| have)? (?:already )?(?:own|bought|purchased|have|got|ordered) (.+?)(?=[,;.!?]|\s+(?:and|but|myself|ourselves|in|for|so)\b|$)/.exec(s);
+    return part && matches(part[1]);
+  };
+  for (const n of cite) {
+    const s = statement(sentences[n - 1]);
+    const task = /(?:^|[,;] | and (?=please )|\b(?:and|i|we) (?:want|need|would like) you to )(?:please )?(?:(?:install|set up|connect|mount|reconnect|program|relocate) (.+?)|set (?:it|this|that) up) (?:in|at|into|to) (?:the )?(.+)$/.exec(s);
+    if (!task || !verifiedLocation(room, task[2])) continue;
+    const subject = task[1] ?? 'it';
+    const prior = cite.includes(n - 1) && statement(sentences[n - 2]);
+    const current = owner(s);
+    if (current === false) continue;
+    const owned = current || (prior && owner(prior));
+    // A pronoun cannot choose between two objects, even when one of
+    // their model names happens to match the proposed catalog record.
+    const earlier = current ? s.slice(0, task.index).trim().replace(/ and$/, '') : prior || '';
+    if (subject === 'it' && /\b(?:and|but|plus|with)\b|[,;]/.test(earlier)) continue;
+    const personal = /^(?:my|our) /.test(subject) && matches(subject);
+    if (!personal && !(owned && (matches(subject, true) || subject === 'it'))) continue;
+    const proofIndex = n - (current || personal ? 1 : 2);
+    const context = setupText(sentences.slice(proofIndex, n).map(statement).join(' '));
+    if (cancel.test(context) || /\?|\b(?:if|might|could|unless|instead|or|not|don't|later|won't|another|by others)\b/.test(context)) return;
+    // Omitted turns can withdraw authorization but never add an order.
+    const changed = sentences.slice(n).some((line, i) => {
+      const after = setupText(statement(line));
+      const related = boundary(after, model) || nouns.some(noun => boundary(after, noun)) ||
+        (i < 3 && /\b(?:it|that|them|both|mine|setup|installation)\b/.test(after));
+      if (i === 0 && /^(?:never mind|nevermind|scratch that|hold off)[.!]?$/.test(after)) return true;
+      return related && (cancel.test(after) ||
+        /\b(?:hold off|leave|instead|myself|ourselves|correction|scratch|don't|do not|not|never mind|actually (?:it|that)(?:'s| is))\b/.test(after));
+    });
+    if (!changed) return sentences[proofIndex];
+  }
+}
+
 // Keep unresolved installation requests separate even when they share a room.
 // A later labor-only decision can resolve the named task, never a generic hold.
 export const confirmWiredPlayer = 'Confirm the client’s wired Apple TV 4K setup and the labor it requires.';
@@ -651,8 +754,10 @@ export function addClientInstallations(
           '\\s+(?:(?:existing|client[- ]supplied|owned|current|of the|of our) )?(?:[a-z]+ ){0,2}(?:units?|tvs?|speakers?|displays?|access points?|aps?|cameras?|devices?)\\b',
         'i',
       ).test(spokenMeasures(text));
-    const matching = identity(p, text);
-    const subject = speech.find((s) => identity(p, s)) ?? speech.find((s) => boundary(s, p.manufacturer.split(' ')[0]));
+    const exact = identity(p, text);
+    const named = !exact && count === 1 ? namedClientSetup(p, item.room, cite, sentences) : undefined;
+    const matching = exact || !!named;
+    const subject = named ?? speech.find((s) => identity(p, s)) ?? speech.find((s) => boundary(s, p.manufacturer.split(' ')[0]));
     const player = ethernetPlayer(p);
     const own =
       decided.some(
@@ -689,7 +794,7 @@ export function addClientInstallations(
             (idx < 3 && (refersTo(p, s) || /\b(?:it|that|those|them)\b/i.test(s)))),
       );
     const ambiguous =
-      /\b(?:unconfirmed|sell|selling|might|maybe|if we|example|we (?:will )?supply|no (?:install|setup))\b/i.test(text);
+      /\b(?:unconfirmed|sell|selling|might|maybe|if we|example|we (?:will )?supply|no (?:install|setup))\b/i.test(named ? setupText(text) : text);
     const work = decided.some(
       (s, i) =>
         (install.test(s) || /\b(?:i|we) want you to set (?:that|this|them) up\b/i.test(s)) &&
@@ -698,7 +803,7 @@ export function addClientInstallations(
     );
     const same = plan.lines.filter((l) => l.productId === p.productId && fold(l.room) === fold(item.room));
     const approved =
-      (work && (own || move)) ||
+      !!named || (work && (own || move)) ||
       (player &&
         count === 1 &&
         !plan.lines.some(

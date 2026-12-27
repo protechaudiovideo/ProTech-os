@@ -1,5 +1,7 @@
 import { hardwareFor } from '@shared/network-hardware';
 import { localPowerCamera } from '@shared/network-coverage';
+import { matchesDesignation } from './design-standard-orders';
+import { verifiedLocation } from './room-evidence';
 import type { DraftLine } from '@shared/schema/consultations';
 import type { Requirement } from './design';
 
@@ -251,6 +253,21 @@ const cameraId = (sku: string) => localPowerCamera(sku) ? 'UVC-G6-INS' : hardwar
 export const specialtySku = (sku: string) =>
   /^UVC-(?:G6-(?:INS|180|(?:Pro-|Mini-)?(?:Bullet|Dome))|G5-Bullet|AI-MS-2)$/i.test(cameraId(sku) ?? '');
 
+// Reusing a camera cable or mounting box doesn't retain the camera itself.
+function onlyCameraHardware(s: string) {
+  const rest = s.replace(/\bcamera (?:cables?|wires?|wiring|feeds?|drops?|connections?|mounts?|(?:junction )?box(?:es)?)\b/g, 'hardware');
+  return rest !== s && !field.test(rest) && !special(rest) && !dual.test(rest);
+}
+export function reuseCameraBox(camera: DraftLine, sentences: string[]) {
+  return sentences.some(raw => {
+    const s = clean(raw);
+    return verifiedLocation(camera.room, s) && /\b(?:camera|junction)\b/.test(s) && isBox.test(s) &&
+      /\b(?:reuse|keep|retain)\b/.test(s) && /\b(?:existing|already installed|reuse (?:the |both )?(?:camera |junction )?box(?:es)?)\b/.test(s) &&
+      (camera.quantity === 1 || (camera.quantity === 2 && /\bboth\b/.test(s) && /\bboxes\b/.test(s))) &&
+      !withdrawn.test(s) && !/\?|\b(?:if|unless|maybe|failed|damaged|broken|new|replace|instead|or|possibly)\b/.test(s);
+  });
+}
+
 // A single panoramic image and two individually aimed views are different
 // orders. Resolve through existing manufacturer profiles, including numeric
 // distributor aliases. Null holds the purchase instead of quoting a turret.
@@ -299,7 +316,7 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
     // "I don't know how the camera works" is not a withdrawal. A bare
     // "cancel that" can only refer to the immediate topic.
     if (offset < 2 && cancelledOrder.test(s)) return true;
-    if (!(field.test(s) || special(s) || dual.test(s))) return false;
+    if (onlyCameraHardware(s) || !(field.test(s) || special(s) || dual.test(s))) return false;
     if (!(special(s) || dual.test(s) || inRoom(s, row.room) || /\b(?:the|these|those|all|no) cameras?\b/.test(s))) return false;
     return /\b(?:cancel\w*|scratch|drop|skip|remove|omit|exclude|defer|hold off|leave out|instead|keep|reuse|by others|owner[ -]supplied|i'll buy|we'll provide|no (?:new |more )?cameras?|(?:don't|do not|won't|not) (?:want|need|buy|use|include|order|install|provide|supply|add|quote))\b/.test(s);
   };
@@ -313,6 +330,6 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   });
   if (options.length !== 1) return null;
   const sku = options[0].sku;
-  if (row.model && row.model.toUpperCase() !== sku.toUpperCase() && row.model.toUpperCase() !== family) return null;
+  if (row.model && row.model.toUpperCase() !== family && !matchesDesignation(row.model, options[0], decision.s)) return null;
   return { sku, quote: sentences[decision.n - 1] };
 }

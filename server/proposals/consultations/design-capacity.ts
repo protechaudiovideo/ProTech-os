@@ -177,7 +177,22 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
 // https://www.denon.com/en-us/product/av-receivers/avr-s980h/301130.html
 const receiver = /^(?:DEN-)?AVR-(?:X2800H|S970H|S980H)$/;
 const shelf = 'SR-SHELF-2U';
+// Each of these LEA Connect models takes one full-width unit, 14.25 in deep.
+// https://leaprofessional.com/wp-content/uploads/2021/10/Spec-Sheet_Connect-Series_354.pdf
+// https://leaprofessional.com/wp-content/uploads/2021/09/Network-Connect-Series-Manual.pdf
+// https://leaprofessional.com/wp-content/uploads/2021/09/Dante-Connect-Series-Manual-1.pdf
+const lea = new Set(['CS168','LEA-CONNECT-168D','LEA-CONNECT-354']);
+// Count receiver hardware by kit. Two SLXD4 units can use the included
+// joining hardware. A dual receiver gets the full rack position.
+// https://pubs.shure.com/view/guide/SLXD/en-US.pdf#page=35
+const singleRadio = 'SLXD24/B58-H55';
+const radio = new Set([singleRadio,'SLXD14D-H55']);
+// https://support.sonos.com/en/article/set-up-your-sonos-port
+// Keep separate shelf positions for each pair rather than stacking.
+const port = 'SONOS-PORT';
+export const audioRackLoad = (sku:string) => lea.has(sku) || radio.has(sku) || sku === port;
 const rackUnits = new Map([
+  ...[...lea, ...radio, port].map(sku => [sku, 1] as const),
   ['AN-220-RT', 1],
   ...NETWORK_HARDWARE.filter((h) => h.kind === 'gateway' || mainModels.includes(h)).flatMap((h) =>
     [h.sku, ...(h.aliases ?? [])].map((s) => [s.toUpperCase(), 1] as const),
@@ -209,7 +224,7 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   // Only consider this deeper wall enclosure with a 14.76 in front shelf.
   // https://www.snapav.com/shop/en/snapav/sr-wms-18u
   // https://www.snapav.com/shop/en/snapav/sr-shelf-2u
-  const fullDepth = lines.some((l) => l.quantity > 0 && (receiver.test(key(l)) || key(l) === shelf));
+  const fullDepth = lines.some((l) => l.quantity > 0 && (receiver.test(key(l)) || lea.has(key(l)) || key(l) === shelf));
   const depthIn = floor ? RACK_REFERENCE.floor.depthIn : fullDepth ? 19 : RACK_REFERENCE.wall.depthIn;
   // Simulate a roomy rack first. A trial fit in a small rack can silently
   // collapse optional spaces, so measure the full layout before sizing.
@@ -224,12 +239,13 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   const add = (sku: string, ru: number, n: number) => {
     specs.set(sku, {
       id: sku,
-      model: sku,
+      model: sku === port ? 'Sonos Port' : sku,
       manufacturer: sku === shelf ? 'Strong' : null,
       ru,
-      category: proASizes.has(sku) ? 'amplifier' : null,
-      width: /^(?:C4-CORE[13]|PROA125\.4)$/.test(sku) ? 'half' : 'full',
-      depthIn: sku === shelf ? 14.76 : receiver.test(sku) ? 13.4 : null,
+      category: proASizes.has(sku) || lea.has(sku) ? 'amplifier' : null,
+      width: sku === singleRadio || sku === port || /^(?:C4-CORE[13]|PROA125\.4)$/.test(sku) ? 'half' : 'full',
+      depthIn: lea.has(sku) ? 14.25 : radio.has(sku) ? 5.98 : sku === port ? 5.43 :
+        sku === shelf ? 14.76 : receiver.test(sku) ? 13.4 : null,
       weightLb: null,
       watts: null,
       btuOverride: null,
@@ -284,6 +300,7 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   if (!devices) occupied += Math.max(Number(!!options.customPanel), panels);
   else occupied += Math.max(0, panels - 1);
   let shelves = 0;
+  const sourceShelves = new Map<string, number>();
   let vents = 0;
   let vents2 = 0;
   for (const item of layout.devices) {
@@ -291,6 +308,9 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     // Only generated 2U shelves remain to be supplied. A quoted shelf
     // already used by the layout carries its original model id.
     if (model === 'SR-SHELF-FIXED-2U' && item.modelId !== model) shelves++;
+    if ((model === 'SR-SHELF-FIXED-1U' || model === 'SR-SHELF-FIXED-1U-9D') && item.modelId !== model &&
+        layout.devices.some(d => d.shelfId === item.id && d.modelId === port))
+      sourceShelves.set(model, (sourceShelves.get(model) ?? 0)+1);
     if (model === 'SR-VENT-1U') vents++;
     if (model === 'SR-VENT-2U') vents2++;
   }
@@ -317,5 +337,5 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   const summary = selected
     ? `Rack · ${occupied}/${selected[1]}U occupied including ${ventU}U of vents. ${selected[1] - occupied}U empty (${Math.floor((100 * (selected[1] - occupied)) / selected[1])}%).`
     : `Rack · ${occupied}U known, including ventilation. At least ${minU}U required with 20% empty.`;
-  return { sku: selected?.[0] ?? null, devices, occupied, shelves, vents, vents2, summary, issues: [...issues] };
+  return { sku: selected?.[0] ?? null, devices, occupied, shelves, sourceShelves, vents, vents2, summary, issues: [...issues] };
 }

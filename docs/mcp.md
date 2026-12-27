@@ -308,6 +308,20 @@ including cancellations, ownership, package sizes and installation location.
 Use `proposals_rehearse_estimate` for repeatable fictional readings without model charges.
 A rehearsal tests the local decisions. It does not test the model's comprehension.
 
+From v45, the first request can include `reviewRanges`. These one-based
+inclusive ranges help locate possible equipment lists. Keep the rest of the
+transcript in view, including later changes. Only the offered catalog IDs
+belong in `items` and `clientInstallations`. Use `searches` for a missing
+product. Each new search needs a single bracketed sentence number for
+`evidence`, plus the spoken room and quantity when available. Old readings
+can still be replayed. A made-to-order purchase stays in `pendingProducts` for pricing.
+Verify independent orders for a shared location against their spoken total,
+then check the final lines after withdrawals, substitutions and credits.
+For a retained device, check its installation and programming time with zero
+equipment revenue. Exact verbatim excerpts can now yield a numeric reference
+when the sentence is unique. These changes use the existing private
+rehearsal, blind and sandbox tools with the same permissions.
+
 For estimator v42 and later, `report.selection.passes` counts model readings, including focused corrections. A local catalog lookup does not count as a model reading. For a focused correction in `proposals_rehearse_estimate`, return only items in the requested schema. Use the one-based position in requests and the original numbered sentence references. Never renumber the excerpts. Blind tests and rehearsals do not research products online or change the catalog. On a live estimate, a verified exact catalog match can be priced locally. For `pendingProducts`, check the model, room, quantity, manufacturer source, and price status before presentation. A proposed model or public reference price is not a verified selling price.
 
 `proposals_handoff` includes a read-only comparison of accepted scope with the

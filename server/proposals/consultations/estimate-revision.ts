@@ -9,7 +9,7 @@ import { standardsGaps } from './standards-checks';
 import { designFeedback, reviewEstimate } from './estimate-engineering';
 import { searchEstimateCatalog, searchPhrases } from './estimate-search';
 import { excerpts, OpenAIDraftError } from './openai-draft';
-import { reconcileRequests } from './estimate-requests';
+import { reconcileRequests, quotedToOrder } from './estimate-requests';
 import { reviewLandscapeAudio } from './installation-audio';
 
 type Review = EstimateReport['engineering'];
@@ -77,7 +77,14 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   const seen = new Set<string>();
   let stalled = false;
   async function repair(round: number, feedback: string[]) {
-    const dependencies = review();
+    // Leave engineering gaps visible, but a factory quote cannot be
+    // filled by another pass through the same stock list.
+    const custom = draft.plan.pendingProducts?.filter(quotedToOrder) ?? [];
+    const dependencies = review().filter(gap => !gap.key.startsWith('scope.') ||
+      !custom.some(p => gap.searches.some(search => search.length >= 4 &&
+        p.query.toLowerCase().split(/[^a-z0-9]+/).includes(search.toLowerCase()))));
+    if (custom.length && !draft.searches.length && !dependencies.some(d => d.searches.length) &&
+        !suggestions(draft.plan.openQuestions).length) return false;
     const specialtyOnly = Boolean(first.designed || localOnly);
     const requested = searchPhrases(
       specialtyOnly ? draft.searches.filter(q => !draft.plan.pendingProducts?.some(p => p.query === q) ||
