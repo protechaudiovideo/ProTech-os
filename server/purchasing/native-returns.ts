@@ -278,7 +278,7 @@ export function nativeReturnRoutes(db: Db) {
         // Never repurpose an incoming shipment, or mark anything received/processed.
         const [pkg]=await tx.insert(packages).values({
           userId:owner, trackingNumber:tracking, carrier:detectCarrier(tracking,d.carrier), isReturn:true,
-          name:withItemQuantity(d.item, d.qty), description:d.purpose+' shipment',
+          name:withItemQuantity(d.item, d.qty),
           poNumber:d.reference, deliveryLocation:d.vendor, status:'pending',fromEmail:false,
         }).onConflictDoNothing().returning({id:packages.id});
         if(!pkg) throw conflict('This tracking number already belongs to another package.');

@@ -24,6 +24,7 @@ import { carrierEnum, gmailOauthStates, type AuditAction, type Package, type Use
 import { env } from "../env";
 import { sha256, randomToken } from "../lib/crypto";
 import { storage } from "./storage";
+import { activityInfo, atHandoff, bulkDetails } from "./activity";
 import { db } from "./db";
 import { setupAuth, isAuthenticated } from "./auth";
 import {
@@ -180,6 +181,7 @@ export async function registerRoutes(
   });
 
   // Audit log routes (admin only)
+  // @mcp protrack_list_audit_logs
   app.get('/api/admin/audit-logs', isAuthenticated, isAdmin, async (req: any, res) => {
     try {
       const { action, userId, startDate, endDate, search } = req.query;
@@ -207,19 +209,17 @@ export async function registerRoutes(
 
       const logs = await storage.getAuditLogs(filters);
 
-      // Build a user lookup map once to avoid N queries
-      const allUsers = await storage.getAllUsers();
-      const userMap = new Map(allUsers.map((u) => [u.id, u]));
-
-      const enrichedLogs = logs.map((log) => {
-        const user = userMap.get(log.userId);
+      const enrichedLogs = logs.map(({ log, packageName, trackingNumber, firstName, lastName, userEmail }) => {
+        const { source, details, photoCount, isReturn } = activityInfo(log);
         return {
-          ...log,
+          ...log, source, photoCount, isReturn,
+          packageName: packageName || trackingNumber || (isReturn != null
+            ? log.details?.match(/(?:Marked as a return|No longer a return): (.+)$/)?.[1] : null) || null,
           details: log.action === 'bulk_process'
-            ? log.details?.replace(/\|locker(?=, |$)/gi, '|NextFab') ?? null
-            : log.details?.replace(/\|(Stored in |Storage location changed to )locker$/i, '|$1NextFab') ?? null,
-          userName: user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email : 'Unknown',
-          userEmail: user?.email,
+            ? details?.replace(/\|locker(?=, |$)/gi, '|NextFab') ?? null
+            : details?.replace(/\|(Stored in |Storage location changed to )locker$/i, '|$1NextFab') ?? null,
+          userName: `${firstName || ''} ${lastName || ''}`.trim() || userEmail || 'Unknown',
+          userEmail,
         };
       });
 
@@ -571,12 +571,12 @@ export async function registerRoutes(
         const newPhotoCount = updated.photos ? updated.photos.length : 0;
 
         if (!wasArchived && updated.isArchived) {
-          await logAudit(userId, 'archive', 'package', req.params.id, pkgInfo('Marked as picked up'), ip);
+          await logAudit(userId, 'archive', 'package', req.params.id, atHandoff(updated, pkgInfo('Marked as picked up')), ip);
         } else if (wasArchived && !updated.isArchived) {
           await logAudit(userId, 'unarchive', 'package', req.params.id, pkgInfo('Restored from picked up'), ip);
         } else if (updated.status === 'processed' && oldStatus !== 'processed') {
           const loc = updated.processedLocation ? storageLocationLabel(updated.processedLocation) : 'unspecified';
-          await logAudit(userId, 'process', 'package', req.params.id, pkgInfo(`Stored in ${loc}`), ip);
+          await logAudit(userId, 'process', 'package', req.params.id, atHandoff(updated, pkgInfo(`Stored in ${loc}`)), ip);
         } else if (updated.status === 'canceled' && oldStatus !== 'canceled') {
           await logAudit(userId, 'cancel', 'package', req.params.id, pkgInfo('Order canceled'), ip);
         } else if (oldStatus === 'canceled' && updated.status !== 'canceled') {
@@ -716,7 +716,7 @@ export async function registerRoutes(
         const pkgInfo = (summary: string) => `${displayName}|${updated.trackingNumber}|${summary}`;
         if (status === 'processed' && oldStatus !== 'processed') {
           const loc = processedLocation ? storageLocationLabel(processedLocation) : 'unspecified';
-          await logAudit(userId, 'process', 'package', req.params.id, pkgInfo(`Stored in ${loc}`), ip);
+          await logAudit(userId, 'process', 'package', req.params.id, atHandoff(updated, pkgInfo(`Stored in ${loc}`)), ip);
           // Send Slack notification for processed package
           const processedTime = formatEastern(new Date(), 'MMM d, h:mm a');
           await sendProcessedNotification({
@@ -732,7 +732,7 @@ export async function registerRoutes(
         } else if (oldStatus === 'canceled' && status !== 'canceled') {
           await logAudit(userId, 'restore', 'package', req.params.id, pkgInfo(`Restored to ${statusLabels[status] || status}`), ip);
         } else if (status === 'picked_up' && oldStatus !== 'picked_up') {
-          await logAudit(userId, 'edit_status', 'package', req.params.id, pkgInfo(`Status changed from ${statusLabels[oldStatus] || oldStatus} to Picked Up`), ip);
+          await logAudit(userId, 'edit_status', 'package', req.params.id, atHandoff(updated, pkgInfo(`Status changed from ${statusLabels[oldStatus] || oldStatus} to Picked Up`)), ip);
           // Send Slack notification for picked up package
           const pickedUpTime = formatEastern(new Date(), 'MMM d, h:mm a');
           await sendPickedUpStatusNotification({
@@ -803,7 +803,7 @@ export async function registerRoutes(
 
       // Log bulk deletion with package details
       if (deletedCount > 0) {
-        const packageDetails = deletedPackages.map(p => `${p.name}|${p.trackingNumber}`).join(', ');
+        const packageDetails = bulkDetails(deletedPackages);
         await logAudit(req.user.id, 'bulk_delete', 'package', undefined, packageDetails, getClientIp(req));
       }
 
@@ -834,7 +834,7 @@ export async function registerRoutes(
 
       let processedCount = 0;
       const carrierNames: Record<string, string> = { fedex: 'FedEx', ups: 'UPS', usps: 'USPS', amazon: 'Amazon', other: 'Other' };
-      const processedPackages: { name: string; trackingNumber: string }[] = [];
+      const processedPackages: { name: string; trackingNumber: string; photoCount: number }[] = [];
 
       const errors: string[] = [];
       // A-TRK-08: packages without a photo are skipped while the photo rule is on (the app always sent 0 here).
@@ -847,9 +847,10 @@ export async function registerRoutes(
           if (pkg && photoRequired && !(pkg.photos || []).length) {
             packagesWithoutPhotos.push(pkg.name || pkg.trackingNumber);
           } else if (pkg) {
-            await storage.updatePackage(pkgId, { status: 'processed', processedLocation, processedBy: req.user.id });
+            const saved = await storage.updatePackage(pkgId, { status: 'processed', processedLocation, processedBy: req.user.id });
+            if (!saved) { errors.push(pkgId); continue; }
             const defaultName = `${carrierNames[pkg.carrier] || 'Unknown'} Package`;
-            processedPackages.push({ name: pkg.name || defaultName, trackingNumber: pkg.trackingNumber });
+            processedPackages.push({ name: saved.name || defaultName, trackingNumber: saved.trackingNumber, photoCount: saved.photos?.length ?? 0 });
             processedCount++;
 
             await storage.createTrackingEvent({
@@ -879,7 +880,8 @@ export async function registerRoutes(
 
       if (processedCount > 0) {
         const locationLabel = storageLocationLabel(processedLocation);
-        const packageDetails = processedPackages.map(p => `${p.name}|${p.trackingNumber}|${locationLabel}`).join(', ');
+        const packageDetails = bulkDetails(processedPackages, p =>
+          `${locationLabel} · ${p.photoCount} ${p.photoCount === 1 ? "photo" : "photos"}`);
         await logAudit(req.user.id, 'bulk_process', 'package', undefined, packageDetails, getClientIp(req));
       }
 
@@ -933,7 +935,7 @@ export async function registerRoutes(
 
       // Log bulk unarchive with package details
       if (unarchivedCount > 0) {
-        const packageDetails = unarchivedPackages.map(p => `${p.name}|${p.trackingNumber}`).join(', ');
+        const packageDetails = bulkDetails(unarchivedPackages);
         await logAudit(req.user.id, 'bulk_unarchive', 'package', undefined, packageDetails, getClientIp(req));
       }
 

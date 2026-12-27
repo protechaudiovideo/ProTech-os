@@ -390,6 +390,7 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   expect(spacing.padding).toBeLessThanOrEqual(10);
   expect(spacing.target).toBeGreaterThanOrEqual(32);
   const scroll = page.getByTestId('detail-scroll');
+  expect(await scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   expect(await scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   const process = page.getByTestId(isMobile ? 'button-detail-process' : 'button-desktop-process');
   const [left, right] = await Promise.all([process.boundingBox(), trash.boundingBox()]);
@@ -596,4 +597,89 @@ test('a custom storage location can be reopened, dismissed and edited again', as
   await page.getByRole('button', { name: 'Save location' }).click();
   await expect(select).toHaveText('Shelf 5');
   expect(changes).toEqual([{ processedLocation: 'Shelf 4' }, { processedLocation: 'Shelf 5' }]);
+});
+
+test('Package handoff keeps instructions readable and separates history from a confirmed return', async ({ page }) => {
+  const user = { id: 'manager', email: 'manager@example.test', name: 'Manager', access: { protrack: 'manage' } };
+  const pkg = {
+    id: 'keypad', name: 'Alarm Keypad + Gateway', trackingNumber: '550234567890', carrier: 'fedex',
+    status: 'delivered', deliveryLocation: 'NextFab', currentLocation: 'Philadelphia, PA',
+    actualDelivery: '2026-12-25T18:52:00Z', photos: [], labels: [],
+    description: 'Take this to the installation site immediately. Keep the keypad and gateway together in the same box.',
+  };
+  const events = Array.from({ length: 10 }, (_, i) => ({
+    id: String(i), description: i === 9 ? 'Delivered' : 'In transit',
+    timestamp: new Date(Date.parse(pkg.actualDelivery) - (9 - i) * 3600000).toISOString(),
+    location: pkg.currentLocation,
+  }));
+  const data: Record<string, unknown> = {
+    '/api/auth/state': { user }, '/api/protrack/auth/user': { ...user, role: 'admin' },
+    '/api/protrack/packages/active': [pkg], '/api/protrack/packages': [pkg],
+    '/api/protrack/packages/counts': { deployed: 1, processed: 0, canceled: 0 },
+    '/api/protrack/packages/keypad/events': events, '/api/protrack/packages/keypad': pkg,
+    '/api/protrack/packages/returns': { packages: [], canEdit: true }, '/api/protrack/email/settings': {},
+  };
+  const writes: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== 'GET') writes.push([req.method(), path, req.postDataJSON()]);
+    return route.fulfill({ json: data[path] ?? [] });
+  });
+  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'grid'));
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/protrack');
+  const tile = page.getByTestId('card-package-keypad');
+  await expect(tile).toContainText('Dec 25, 1:52 PM');
+  await expect(tile).toContainText('NextFab');
+  await expect(tile).not.toContainText(pkg.currentLocation);
+  await page.getByTestId('text-package-name-keypad').click();
+  const notes = page.getByTestId('button-edit-notes');
+  const history = page.getByTestId('button-toggle-tracking-history');
+  const entries = page.getByRole('list', { name: 'Tracking updates' }).getByRole('listitem');
+  const move = page.getByTestId('button-toggle-return');
+  await expect(history).toContainText('Show all (10)');
+  await expect(entries).toHaveCount(1);
+  await expect(entries.first()).toContainText('Delivered');
+  await expect(entries.first()).not.toContainText(pkg.currentLocation);
+  for (const width of [320, 375, 380, 393]) {
+    await page.setViewportSize({ width, height: 852 });
+    await move.click({ trial: true });
+    expect(await notes.getByText('Notes', { exact: true }).evaluate(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return range.getClientRects().length;
+    })).toBe(1);
+    expect(await page.getByTestId('text-notes').evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect(await page.getByTestId('detail-footer').evaluate(el => {
+      const centers = Array.from(el.children, node => node.getBoundingClientRect()).map(r => r.y + r.height / 2);
+      return Math.max(...centers) - Math.min(...centers);
+    })).toBeLessThan(2);
+    expect(await history.evaluate(el => parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(8);
+  }
+  await history.click();
+  await expect(entries).toHaveCount(10);
+  await expect(entries.first()).toContainText(pkg.currentLocation);
+  await history.click();
+  await move.click();
+  const dialog = page.getByRole('alertdialog');
+  await expect(dialog).toContainText('Return this item?');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
+  await notes.click();
+  await page.getByTestId('input-notes').fill('Temporary draft');
+  await page.keyboard.press('Escape');
+  await expect(notes).toContainText(pkg.description);
+  await notes.click();
+  await page.getByTestId('input-notes').fill('');
+  await page.getByTestId('button-save-notes').click();
+  await expect(notes).toContainText('Add notes');
+  await move.click();
+  await page.getByTestId('button-confirm-return').click();
+  await expect(move).toBeHidden();
+  expect(writes).toEqual([
+    ['PATCH', '/api/protrack/packages/keypad', { description: null }],
+    ['POST', '/api/protrack/packages/keypad/return', { isReturn: true }],
+  ]);
 });

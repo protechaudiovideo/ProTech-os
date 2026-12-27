@@ -7,7 +7,7 @@ import { lookupNames } from './name-mail';
 import { needsItemName, productLabel, shipmentKey, type Shipment, type Suggestion } from './shipment-name';
 
 // Protect edits made during the Gmail lookup. No status transitions or alerts.
-export async function applyName(actor: string, row: Package, suggestion: Suggestion) {
+export async function applyName(actor: string, row: Package, suggestion: Suggestion, source: "scan" | "mcp" = "scan") {
   return db.transaction(async tx => {
     const [saved] = await tx.update(packages).set({ name: suggestion.name, lastUpdated: new Date() }).where(and(
       eq(packages.id, row.id), eq(packages.trackingNumber, row.trackingNumber),
@@ -19,7 +19,7 @@ export async function applyName(actor: string, row: Package, suggestion: Suggest
     )).returning({ id: packages.id });
     if (!saved) return false;
     await tx.insert(auditLogs).values({ userId: actor, entityId: saved.id, entityType: 'package',
-      action: 'rename', details: 'Product name matched by ' + suggestion.source });
+      action: 'rename', details: (source === 'mcp' ? 'MCP: ' : '') + 'Product name matched by ' + suggestion.source });
     return true;
   });
 }
@@ -49,7 +49,7 @@ export async function reconcileNames(user: User, requests: Request[]) {
     const match = found[eligible.indexOf(row)];
     if (!match || match.name === row.name) return { id, state: match ? 'current' : 'unresolved' };
     if (!request.proposedName) return { id, state: 'preview', currentName: row.name, proposedName: match.name, source: match.source };
-    const ok = request.expectedName === row.name && request.proposedName === match.name && await applyName(user.id, row, match);
+    const ok = request.expectedName === row.name && request.proposedName === match.name && await applyName(user.id, row, match, 'mcp');
     return { id, state: ok ? 'updated' : 'changed' };
   }));
 }

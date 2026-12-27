@@ -7,7 +7,8 @@ import { apiRequest } from "@/pages/protrack-app/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { DisclosureSummary } from "@/components/ui/disclosure";
+import { FieldStack } from "@/components/ui/field-stack";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { format, formatDistanceToNow, isToday, isYesterday } from "date-fns";
+import { format, isToday, isYesterday } from "date-fns";
 import { PageHeader } from "@/components/page-chrome";
 import {
   Search,
@@ -43,9 +44,9 @@ import {
   Settings,
   LogIn,
   Filter,
-  X,
+  Undo2,
 } from "lucide-react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 
 interface AuditLog {
   id: string;
@@ -54,7 +55,10 @@ interface AuditLog {
   entityType: string;
   entityId?: string;
   details?: string;
-  ipAddress?: string;
+  source?: "app" | "mcp";
+  packageName?: string | null;
+  photoCount?: number | null;
+  isReturn?: boolean | null;
   createdAt: string;
   userName?: string;
   userEmail?: string;
@@ -87,78 +91,157 @@ const actionIcons: Record<string, ComponentType<{ className?: string }>> = {
   gmail_disconnect: Mail,
   settings_update: Settings,
   login: LogIn,
-};
-
-const actionColors: Record<string, string> = {
-  create: "text-green-600 dark:text-green-400",
-  update: "text-blue-600 dark:text-blue-400",
-  rename: "text-blue-600 dark:text-blue-400",
-  edit_tracking: "text-blue-600 dark:text-blue-400",
-  edit_location: "text-sky-600 dark:text-sky-400",
-  edit_status: "text-blue-600 dark:text-blue-400",
-  delete: "text-red-600 dark:text-red-400",
-  archive: "text-amber-600 dark:text-amber-400",
-  unarchive: "text-teal-600 dark:text-teal-400",
-  process: "text-purple-600 dark:text-purple-400",
-  cancel: "text-red-600 dark:text-red-400",
-  restore: "text-teal-600 dark:text-teal-400",
-  add_photo: "text-indigo-600 dark:text-indigo-400",
-  remove_photo: "text-red-600 dark:text-red-400",
-  add_label: "text-cyan-600 dark:text-cyan-400",
-  remove_label: "text-orange-600 dark:text-orange-400",
-  bulk_archive: "text-amber-600 dark:text-amber-400",
-  bulk_delete: "text-red-600 dark:text-red-400",
-  bulk_process: "text-purple-600 dark:text-purple-400",
-  bulk_unarchive: "text-teal-600 dark:text-teal-400",
-  email_scan: "text-indigo-600 dark:text-indigo-400",
-  refresh: "text-gray-600 dark:text-gray-400",
-  gmail_connect: "text-green-600 dark:text-green-400",
-  gmail_disconnect: "text-red-600 dark:text-red-400",
-  settings_update: "text-gray-600 dark:text-gray-400",
-  login: "text-gray-600 dark:text-gray-400",
+  mark_return: Undo2,
+  undo_return: RotateCcw,
 };
 
 const actionLabels: Record<string, string> = {
-  create: "Created",
-  update: "Updated",
-  rename: "Renamed",
-  edit_tracking: "Tracking Edited",
-  edit_location: "Location Changed",
-  edit_status: "Status Changed",
-  delete: "Deleted",
-  archive: "Picked Up",
-  unarchive: "Unarchived",
-  process: "Processed",
-  cancel: "Canceled",
-  restore: "Restored",
-  add_photo: "Photo Added",
-  remove_photo: "Photo Removed",
-  add_label: "Label Added",
-  remove_label: "Label Removed",
-  bulk_archive: "Bulk Picked Up",
-  bulk_delete: "Bulk Deleted",
-  bulk_process: "Bulk Processed",
-  bulk_unarchive: "Bulk Unarchived",
-  email_scan: "Email Scan",
-  refresh: "Refreshed",
-  gmail_connect: "Gmail Connected",
-  gmail_disconnect: "Gmail Disconnected",
-  settings_update: "Settings Updated",
-  login: "Logged In",
+  create: "Created", update: "Updated", rename: "Renamed", edit_tracking: "Edited tracking",
+  edit_location: "Changed location", edit_status: "Changed status", delete: "Deleted",
+  archive: "Picked up", unarchive: "Unarchived", process: "Processed", cancel: "Canceled",
+  restore: "Restored", add_photo: "Added photo", remove_photo: "Removed photo",
+  add_label: "Added label", remove_label: "Removed label", bulk_archive: "Picked up packages",
+  bulk_delete: "Deleted packages", bulk_process: "Processed packages", bulk_unarchive: "Unarchived packages",
+  email_scan: "Scanned email", refresh: "Refreshed tracking", gmail_connect: "Connected Gmail",
+  gmail_disconnect: "Disconnected Gmail", settings_update: "Updated settings", login: "Signed in",
+  mark_return: "Marked as a return", undo_return: "Removed from returns",
 };
 
-// Grouped options for the activity-type filter dropdown
-const actionFilterGroups: { label: string; actions: string[] }[] = [
-  { label: "Created", actions: ["create"] },
-  { label: "Edited (name/tracking/details)", actions: ["update", "rename", "edit_tracking", "edit_location"] },
-  { label: "Status changes", actions: ["edit_status", "process", "cancel", "restore"] },
-  { label: "Picked up / archived", actions: ["archive", "unarchive", "bulk_archive", "bulk_unarchive"] },
+const actionFilterGroups = [
+  { label: "Processed", actions: ["process", "bulk_process"] },
+  { label: "Returns", actions: ["mark_return", "undo_return"] },
   { label: "Photos", actions: ["add_photo", "remove_photo"] },
+  { label: "Picked up / archived", actions: ["archive", "unarchive", "bulk_archive", "bulk_unarchive"] },
+  { label: "MCP activity", actions: ["mcp"] },
+  { label: "Created", actions: ["create"] },
+  { label: "Edited", actions: ["update", "rename", "edit_tracking", "edit_location"] },
+  { label: "Status changes", actions: ["edit_status", "process", "bulk_process", "cancel", "restore"] },
   { label: "Labels", actions: ["add_label", "remove_label"] },
   { label: "Deleted", actions: ["delete", "bulk_delete"] },
   { label: "Email & tracking sync", actions: ["email_scan", "refresh"] },
   { label: "Gmail & settings", actions: ["gmail_connect", "gmail_disconnect", "settings_update"] },
 ];
+
+function actionOf(log: AuditLog) {
+  return log.isReturn == null ? log.action : log.isReturn ? "mark_return" : "undo_return";
+}
+
+function isMcp(log: AuditLog) {
+  return log.source === "mcp" || log.details === "MCP operation";
+}
+
+// Keep handoffs and photo changes visible even when an automation made them.
+// Bound a burst by its first timestamp so it cannot span a whole busy day.
+const routineActions = new Set(["update", "create", "rename", "edit_tracking", "edit_location", "refresh", "email_scan", "add_label", "remove_label"]);
+function canGroup(first: AuditLog, next: AuditLog) {
+  return isMcp(first) && isMcp(next) && !!first.userId && first.userId === next.userId &&
+    routineActions.has(actionOf(first)) && routineActions.has(actionOf(next)) &&
+    Math.abs(Date.parse(first.createdAt) - Date.parse(next.createdAt)) <= 5 * 60_000;
+}
+
+function actionText(log: AuditLog) {
+  const action = actionOf(log);
+  const label = actionLabels[action] || action.replaceAll("_", " ");
+  if (!isMcp(log) || log.isReturn != null) return label;
+  if (log.details && log.details !== "MCP operation") return log.details;
+  return ["create", "update", "delete"].includes(action) ? label + " " + log.entityType.replaceAll("_", " ") : label;
+}
+
+function EventTime({ log }: { log: AuditLog }) {
+  const date = new Date(log.createdAt);
+  return <time dateTime={log.createdAt} title={format(date, "PPpp")} className="shrink-0 text-small font-normal tabular-nums text-ink-muted">
+    {format(date, "h:mm a")}
+  </time>;
+}
+
+// Current bulk rows use newlines. Legacy rows only separated entries with
+// commas, also common inside a name. Wait for the tracking field first.
+function packageRows(action: string, details: string) {
+  if (!action.startsWith("bulk_")) return [details];
+  if (details.includes("\n")) return details.split("\n");
+  const rows: string[] = [];
+  for (const part of details.split(", ")) {
+    const last = rows.length - 1;
+    if (last < 0 || rows[last].includes("|")) rows.push(part);
+    else rows[last] += ", " + part;
+  }
+  return rows;
+}
+
+function EventDetails({ log }: { log: AuditLog }) {
+  const details = log.details || "";
+  if (!isMcp(log) && details.includes("|")) {
+    const items = packageRows(log.action, details);
+    return <div className="space-y-1">
+      {items.map((item, index) => {
+        const [name, tracking, ...rest] = item.split("|");
+        const summary = packageLocationText(rest.join("|"));
+        return <div key={index}>
+          <p className="text-control">
+            <span data-testid={`log-name-${log.id}-${index}`}>{name}</span>
+            {tracking && <span className="text-small tabular-nums text-ink-muted"> · {tracking}</span>}
+          </p>
+          {summary && summary !== actionText(log) && <p className="text-small text-ink-muted">{summary}</p>}
+        </div>;
+      })}
+    </div>;
+  }
+  const text = isMcp(log) || log.isReturn != null ? log.packageName : packageLocationText(details) || log.packageName;
+  return text ? <p className="text-control" data-testid={`log-details-${log.id}`}>{text}</p> : null;
+}
+
+function EventRow({ log, actor }: { log: AuditLog; actor: string }) {
+  const action = actionOf(log);
+  const Icon = actionIcons[action] || Activity;
+  const handoff = log.photoCount != null || ["mark_return", "archive", "process"].includes(action);
+  const photos = log.photoCount;
+  return (
+    <div className="flex items-start gap-2 py-3" data-testid={`audit-log-${log.id}`}>
+      <Icon className={`mt-0.5 size-icon shrink-0 ${action === "process" ? "text-ok" : "text-ink-muted"}`} />
+      <div className="min-w-0 flex-1 space-y-1 [overflow-wrap:anywhere]">
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-row font-semibold">{actionText(log)}</span>
+          <EventTime log={log} />
+        </div>
+        <EventDetails log={log} />
+        <p className="text-small text-ink-muted">
+          <span className="font-medium text-ink">{actor}</span>{isMcp(log) && " via MCP"}
+          {handoff && <> · <span className={photos === 0 ? "font-medium text-warn" : undefined}>
+            {photos == null ? "Photo count unknown" : photos === 0 ? "No photos" : photos === 1 ? "1 photo" : `${photos} photos`}
+          </span></>}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function ActivityGroup({ logs, actor }: { logs: AuditLog[]; actor: string }) {
+  const first = logs[0];
+  if (logs.length === 1) return <EventRow log={first} actor={actor} />;
+  const changes = [...new Set(logs.map(actionText))];
+  return (
+    <details data-testid={`audit-group-${first.id}`}>
+      <DisclosureSummary density="row">
+        <span className="flex items-start gap-2">
+          <ClipboardList className="mt-0.5 size-icon shrink-0 text-ink-muted" />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-baseline justify-between gap-2">
+              <span className="text-row font-semibold">{logs.length} changes via MCP</span>
+              <EventTime log={first} />
+            </span>
+            <span className="mt-1 block text-small font-normal text-ink-muted">
+              <span className="font-medium text-ink">{actor}</span> · {changes.slice(0, 2).join(" · ")}
+              {changes.length > 2 && ` +${changes.length - 2} more`}
+            </span>
+          </span>
+        </span>
+      </DisclosureSummary>
+      <div className="ml-6 divide-y divide-line border-t border-line">
+        {logs.map(log => <EventRow key={log.id} log={log} actor={actor} />)}
+      </div>
+    </details>
+  );
+}
 
 function dateGroupLabel(date: Date): string {
   if (isToday(date)) return "Today";
@@ -192,7 +275,7 @@ function ActivityLog({ adminId }: { adminId?: string }) {
     }
     if (userFilter !== "all") params.set("userId", userFilter);
     if (startDate) params.set("startDate", new Date(startDate + "T00:00:00").toISOString());
-    if (endDate) params.set("endDate", new Date(endDate + "T23:59:59").toISOString());
+    if (endDate) params.set("endDate", new Date(endDate + "T23:59:59.999").toISOString());
     if (search.trim()) params.set("search", search.trim());
     params.set("limit", "500");
     const qs = params.toString();
@@ -243,20 +326,21 @@ function ActivityLog({ adminId }: { adminId?: string }) {
     setSearch("");
   };
 
-  // Group logs by day for readability
+  const actorLabels = useMemo(() => new Map(users.map(user => [user.id, user.label])), [users]);
   const groupedLogs = useMemo(() => {
-    const groups: { label: string; logs: AuditLog[] }[] = [];
-    let currentLabel = "";
+    const days: { label: string; groups: AuditLog[][] }[] = [];
     for (const log of logs) {
       const label = dateGroupLabel(new Date(log.createdAt));
-      if (label !== currentLabel) {
-        groups.push({ label, logs: [log] });
-        currentLabel = label;
-      } else {
-        groups[groups.length - 1].logs.push(log);
+      let day = days.at(-1);
+      if (day?.label !== label) {
+        day = { label, groups: [] };
+        days.push(day);
       }
+      const previous = day.groups.at(-1);
+      if (previous && canGroup(previous[0], log)) previous.push(log);
+      else day.groups.push([log]);
     }
-    return groups;
+    return days;
   }, [logs]);
 
   if (!adminId) {
@@ -278,156 +362,96 @@ function ActivityLog({ adminId }: { adminId?: string }) {
     );
   }
 
-  const renderDetails = (log: AuditLog) => {
-    const details = log.details || "";
-    const label = actionLabels[log.action] || log.action;
-
-    if (details.includes("|")) {
-      // One or more package entries: "name|tracking|summary", joined by ", "
-      const parts = details.split(", ").map((item) => {
-        const [name, tracking, summary] = item.split("|");
-        return { name, tracking, summary };
-      });
-      return (
-        <div className="space-y-2">
-          {parts.map((pkg, idx) => (
-            <div key={idx}>
-              <p className="text-sm font-medium" data-testid={`log-name-${log.id}-${idx}`}>
-                {pkg.name}
-              </p>
-              {pkg.tracking && (
-                <p className="text-xs text-muted-foreground font-mono">{pkg.tracking}</p>
-              )}
-              {pkg.summary && (
-                <p className="text-sm text-foreground/80 mt-0.5">{packageLocationText(pkg.summary)}</p>
-              )}
-            </div>
-          ))}
-        </div>
-      );
-    }
-
-    return (
-      <p className="text-sm break-words" data-testid={`log-details-${log.id}`}>
-        {packageLocationText(details) || `${label} ${log.entityType}`}
-      </p>
-    );
-  };
-
   return (
-    <div className="min-h-dvh bg-background">
-
-      <main className="container mx-auto px-4 py-6 max-w-3xl">
-        <PageHeader
-          title="Activity log"
-          testId="text-audit-logs-title"
-          description="A complete, in-depth record of every action taken in the app."
-          actions={
-            <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isFetching} aria-label="Refresh" data-testid="button-refresh-logs">
-              <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
-            </Button>
-          }
-        />
-
+    <div className="bg-background">
+      <main className="mx-auto max-w-3xl px-4 py-3">
+        <PageHeader title="Activity log" testId="text-audit-logs-title" />
         <PageTools search={<div className="relative flex w-full min-w-0 items-center">
           <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
           <Input type="search" aria-label="Search activity log" placeholder="Search activity" leadingIconInset
             value={search} onChange={(e) => setSearch(e.target.value)} data-testid="input-search-logs" />
-        </div>} />
+        </div>}
+          secondaryAction={<>
+            <Button variant={filtersOpen || hasActiveFilters ? "secondary" : "outline"} size="icon"
+              aria-label="Filters" title="Filters" aria-expanded={filtersOpen} aria-controls="activity-filters"
+              onClick={() => setFiltersOpen(open => !open)} data-testid="button-activity-filters">
+              <Filter />
+            </Button>
+            <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isFetching} aria-label="Refresh" data-testid="button-refresh-logs">
+              <RefreshCw className={isFetching ? "motion-safe:animate-spin" : undefined} />
+            </Button>
+          </>}
+        />
 
-        {/* Filters */}
-        <Card className="mb-4">
-          <CardContent className="space-y-3 p-3 sm:p-5">
-            <div className="flex items-center justify-between">
-              <Button surface="cell" type="button" aria-expanded={filtersOpen} aria-controls="activity-filters"
-                className="flex min-h-10 items-center gap-2 text-sm font-medium text-primary sm:hidden"
-                onClick={() => setFiltersOpen(v => !v)}>
-                <Filter className="size-4" /> {filtersOpen ? "Hide filters" : "Filters"}
-                {hasActiveFilters && <span className="text-xs">Active</span>}
-              </Button>
-              <span className="hidden text-sm font-medium sm:block">Filters</span>
-              {hasActiveFilters && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="gap-1"
-                  onClick={clearFilters}
-                  data-testid="button-clear-filters"
-                >
-                  <X className="h-3.5 w-3.5" />
-                  Clear
-                </Button>
-              )}
-            </div>
+        <div id="activity-filters" className={filtersOpen ? "mb-3 grid grid-cols-1 min-[370px]:grid-cols-2 xl:grid-cols-4 gap-3" : "hidden"}>
+          <FieldStack>
+            <Label htmlFor="activity-action" className="text-small text-ink-muted">Activity type</Label>
+            <Select value={actionFilter} onValueChange={setActionFilter}>
+              <SelectTrigger id="activity-action" aria-label="Activity type" data-testid="select-action-filter">
+                <SelectValue placeholder="All activity" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All activity</SelectItem>
+                {actionFilterGroups.map((g) => (
+                  <SelectItem key={g.label} value={g.label}>
+                    {g.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FieldStack>
 
-            <div id="activity-filters" className={`${filtersOpen ? "grid" : "hidden"} sm:grid grid-cols-2 gap-3 [&>*]:min-w-0 [&_input]:min-w-0 max-[370px]:grid-cols-1`}>
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Activity type</Label>
-                <Select value={actionFilter} onValueChange={setActionFilter}>
-                  <SelectTrigger aria-label="Activity type" data-testid="select-action-filter">
-                    <SelectValue placeholder="All activity" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All activity</SelectItem>
-                    {actionFilterGroups.map((g) => (
-                      <SelectItem key={g.label} value={g.label}>
-                        {g.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <FieldStack>
+            <Label htmlFor="activity-who" className="text-small text-ink-muted">Who</Label>
+            <Select value={userFilter} onValueChange={setUserFilter}>
+              <SelectTrigger id="activity-who" aria-label="Who" data-testid="select-user-filter">
+                <SelectValue placeholder="Anyone" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Anyone</SelectItem>
+                {users.map(({ id, label }) => (
+                  <SelectItem key={id} value={id}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </FieldStack>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">Who</Label>
-                <Select value={userFilter} onValueChange={setUserFilter}>
-                  <SelectTrigger aria-label="Who" data-testid="select-user-filter">
-                    <SelectValue placeholder="Anyone" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Anyone</SelectItem>
-                    {users.map(({ id, label }) => (
-                      <SelectItem key={id} value={id}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <FieldStack>
+            <Label htmlFor="activity-start" className="text-small text-ink-muted">From date</Label>
+            <Input
+              type="date"
+              value={startDate}
+              max={endDate || undefined}
+              onChange={(e) => setStartDate(e.target.value)}
+              id="activity-start" aria-label="From date"
+              data-testid="input-start-date"
+            />
+          </FieldStack>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">From date</Label>
-                <Input
-                  type="date"
-                  value={startDate}
-                  max={endDate || undefined}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  aria-label="From date"
-                  data-testid="input-start-date"
-                />
-              </div>
+          <FieldStack>
+            <Label htmlFor="activity-end" className="text-small text-ink-muted">To date</Label>
+            <Input
+              type="date"
+              value={endDate}
+              min={startDate || undefined}
+              onChange={(e) => setEndDate(e.target.value)}
+              id="activity-end" aria-label="To date"
+              data-testid="input-end-date"
+            />
+          </FieldStack>
+        </div>
 
-              <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground">To date</Label>
-                <Input
-                  type="date"
-                  value={endDate}
-                  min={startDate || undefined}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  aria-label="To date"
-                  data-testid="input-end-date"
-                />
-              </div>
-            </div>
-
-          </CardContent>
-        </Card>
-
-        {/* Results */}
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-sm font-medium text-muted-foreground" data-testid="text-results-count">
-            {isLoading ? "Loading…" : `${logs.length} ${logs.length === 1 ? "entry" : "entries"}`}
+            {isLoading ? "Loading…" : `${logs.length === 500 ? "Latest " : ""}${logs.length} ${logs.length === 1 ? "entry" : "entries"}`}
           </h2>
+          {hasActiveFilters && (
+            <Button variant="link" size="inline" onClick={clearFilters} data-testid="button-clear-filters">
+              Clear filters
+            </Button>
+          )}
         </div>
 
         {isLoading ? (
@@ -463,60 +487,20 @@ function ActivityLog({ adminId }: { adminId?: string }) {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-6">
-            {groupedLogs.map((group) => (
-              <div key={group.label}>
-                <h3 className="text-xs font-semibold text-muted-foreground mb-2 px-1">
-                  {group.label}
-                </h3>
-                <Card>
-                  <CardContent className="pt-6">
-                    <div className="divide-y divide-border">
-                      {group.logs.map((log) => {
-                        const Icon = actionIcons[log.action] || EditIcon;
-                        const colorClass = actionColors[log.action] || actionColors.update;
-                        const label = actionLabels[log.action] || log.action;
-
-                        return (
-                          <div
-                            key={log.id}
-                            className="flex items-start gap-3 py-4 first:pt-0"
-                            data-testid={`audit-log-${log.id}`}
-                          >
-                            <div
-                              className={`mt-0.5 flex flex-shrink-0 ${colorClass}`}
-                            >
-                              <Icon className="h-4 w-4" />
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex flex-wrap items-center gap-2 mb-1">
-                                <Badge variant="outline">
-                                  {label}
-                                </Badge>
-                                <span
-                                  className="text-xs text-muted-foreground"
-                                  title={format(new Date(log.createdAt), "PPpp")}
-                                >
-                                  {formatDistanceToNow(new Date(log.createdAt), { addSuffix: true })}
-                                </span>
-                              </div>
-                              {renderDetails(log)}
-                              <p className="text-xs text-muted-foreground mt-1.5">
-                                by{" "}
-                                <span className="font-medium text-foreground/70">
-                                  {log.userName || log.userEmail || "Unknown user"}
-                                </span>
-                                {" · "}
-                                {format(new Date(log.createdAt), "h:mm a")}
-                              </p>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </CardContent>
+          <div className="space-y-4">
+            {groupedLogs.map(day => (
+              <section key={day.label}>
+                <h3 className="mb-2 text-small font-semibold text-ink-muted">{day.label}</h3>
+                <Card density="compact">
+                  <div className="divide-y divide-line px-3">
+                    {day.groups.map(group => {
+                      const first = group[0];
+                      const actor = actorLabels.get(first.userId) || first.userName || first.userEmail || "Unknown user";
+                      return <ActivityGroup key={first.id} logs={group} actor={actor} />;
+                    })}
+                  </div>
                 </Card>
-              </div>
+              </section>
             ))}
           </div>
         )}

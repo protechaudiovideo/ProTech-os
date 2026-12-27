@@ -530,14 +530,10 @@
   "pages/protrack-app/components/package-detail.tsx": [
     ["PackageDetail DialogContent appearance","max-h-[92dvh]"],
     ["PackageDetail SheetContent appearance","max-h-[94dvh]","pb-[calc(0.75rem+env(safe-area-inset-bottom))]","pt-3","px-4"],
-    ["PackageDetailContent Button appearance #1a054121d11c","text-primary"],
-    ["PackageDetailContent Button appearance #21bc22415b00","bg-ok-soft","border-transparent","hover:text-ok","px-4","text-ok"],
+    ["PackageDetailContent Button appearance #21bc22415b00","bg-ok-soft","border-transparent","hover:text-ok","text-ok"],
     ["PackageDetailContent Button appearance #4f302ea440b6","min-h-control-standard"],
-    ["PackageDetailContent Button appearance #4f8237d19b84","bg-surface","border","border-line","hover:bg-destructive/10","shadow-md"],
-    ["PackageDetailContent Button appearance #75ceb7383eeb","px-4"],
-    ["PackageDetailContent Button appearance #7727b7cf5fc3","min-h-9"],
-    ["PackageDetailContent Button appearance #9f7adf2cdf0b","min-h-11","py-1.5"],
-    ["PackageDetailContent Textarea appearance #14ab42cb52ab","min-h-[80px]","text-sm"]
+    ["PackageDetailContent Button appearance #4f8237d19b84","bg-surface","border","border-line","hover:bg-destructive/10"],
+    ["PackageDetailContent Button appearance #7727b7cf5fc3","min-h-9"]
   ],
   "pages/protrack-app/components/photo-match.tsx": [
     ["PhotoPicker Button appearance #ef963ba22a8c","aria-pressed:bg-primary/10","border-b","border-border","hover:bg-muted","last:border-b-0","px-3","py-2.5"],
@@ -549,9 +545,6 @@
   ],
   "pages/protrack-app/components/tracking-review.tsx": [
     ["AlertRow Button appearance #295f9cb620ec","active:bg-muted","min-h-11","px-3","py-2"]
-  ],
-  "pages/protrack-app/pages/audit-logs.tsx": [
-    ["ActivityLog Button appearance #4d239b1a2162","font-medium","min-h-10","text-primary","text-sm"]
   ],
   "pages/protrack-app/pages/home.tsx": [
     ["Home Button appearance #2c8e378920de","px-4"],

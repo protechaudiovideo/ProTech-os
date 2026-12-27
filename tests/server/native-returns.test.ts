@@ -122,7 +122,7 @@ describe('native return drafts',()=>{
     await admin.post(url+'/status').send({status:'closed'}).expect(200);
     const outbound=await db.select().from(packages);
     expect(outbound).toHaveLength(1);
-    expect(outbound[0]).toMatchObject({isReturn:true,trackingNumber:'1Z999AA10123456784',description:'repair shipment'});
+    expect(outbound[0]).toMatchObject({isReturn:true,trackingNumber:'1Z999AA10123456784',description:null});
     expect(await db.select().from(purchaseReturns)).toHaveLength(0);
   });
 

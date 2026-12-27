@@ -242,7 +242,7 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** browser test of preset, custom and clear.
 
 #### TRK-029 Notes
-- **What:** Free-text notes (stored in `description`) editable in the detail view.
+- **What:** Leave Notes blank by default. Use `description` for confirmed pickup, storage or urgent handoff instructions. Keep order references and tracking updates in their own fields. Older Purchasing templates are hidden only when they match their linked record exactly.
 - **Why:** Inferred.
 - **Where:** `client/src/components/package-detail.tsx:371`.
 - **Proof:** browser test.
@@ -730,10 +730,10 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Proof:** only if kept (see Open questions).
 
 #### TRK-107 Audit log
-- **What:** Every package, label, photo, email and settings action writes who, what, entity, details and IP. Admin page filters by action group, user, date range and free text, shows up to 500 rows grouped by day with readable summaries. Server limit 1–1000 (default 200); user names joined in one lookup.
-- **Why:** Inferred: who changed what (bots and techs share the data).
-- **Where:** `server/routes.ts:42-63`, `:273-319` (`GET /api/admin/audit-logs`), `server/storage.ts:542-580`, `client/src/pages/audit-logs.tsx`.
-- **Proof:** server test of filters; browser test of grouping.
+- Managers can search by package, tracking number or person and filter by activity, actor and date. The page shows up to 500 events by day.
+- Consecutive routine MCP changes by the same account within five minutes expand to show each action. The account identifies the credential owner. Processing, returns and photos stay visible individually.
+- New handoffs record how many photos were attached at the time. An unknown count on older records is not evidence of a missing photo. Legacy MCP summaries use only the recorded action and entity. Package names may reflect later renames.
+- See `server/protrack/activity.ts`, `server/protrack/storage.ts` and `client/src/pages/protrack-app/pages/audit-logs.tsx`.
 
 ### External API for ProTech Projects
 
@@ -835,8 +835,8 @@ Ben: "add a returns section to the package tracker as a place for the returns to
 - **Where:** `storage.updatePackage` → `onReturnPackageDelivered` → `server/purchasing/returns.ts` `returnPackageDelivered`.
 - **Proof:** server test "a person marks it dropped off…".
 
-#### TRK-122 "This is a return" by hand
-- **What:** In a package's detail, **This is a return** (ProTrack edit) moves it to the Returns tab; **Not a return: back to Packages** moves it back. Audited.
+#### TRK-122 Move a package to Returns
+- **What:** Choose **Return this item** in the package footer and confirm **Move to Returns** (ProTrack edit). This changes internal tracking only. **Move back** also requires confirmation. Both actions are audited.
 - **Why:** Packages already in ProTrack (an Amazon return label scanned from email) can be moved.
 - **Where:** `POST /api/protrack/packages/:id/return`, `package-detail.tsx` (`button-toggle-return`).
 - **Proof:** server test "a package marked as a return by hand…".
@@ -851,7 +851,7 @@ All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-op
 | `list_features` | read | Short feature list | `:128` |
 | `get_data_model` | read | Entities and relations (no auth records) | `:129` |
 | `list_packages` | read | Page of packages (limit 1–50, offset), filter by status, archived, search name/tracking | `:136` |
-| `get_package` | read | One package + labels, photo count only | `:143` |
+| `get_package` | read | One package, labels and photo count. Managers can request technician notes with `includeInstructions` | `:143` |
 | `list_tracking_events` | read | Page of a package's events | `:144` |
 | `list_unassigned_photos` | read | Page of unassigned photo ids, uploader, date (no URLs) | `:150` |
 | `list_package_photos` | read | Opaque SHA-256 references for a package's photos (max 100) | `:155` |
@@ -877,7 +877,7 @@ All 35 tools, exact names (`server/mcp-tools.ts:83-119`, logic in `server/mcp-op
 | `update_settings` | admin | Change notification/photo switches | `:278` |
 | `update_email_settings` | admin | Change the admin's scan on/off and interval | `:282` |
 | `list_users` | admin | Page of users: id, email, names, role | `:286` |
-| `list_audit_logs` | admin | Page of audit metadata (no details/IP), filter by entity | `:287` |
+| `list_audit_logs` | admin | Audit metadata including source and recorded handoff photo counts, filtered by entity, actor or action | `:287` |
 | `get_connection_status` | admin | Stored Gmail/Amazon connection flags and scan times for a user | `:295` |
 | `update_user` | admin | Change first/last name | `:305` |
 | `set_user_role` | admin | Change role (no self-demotion, no last admin) | `:310` |
@@ -1112,4 +1112,4 @@ copy) is never overwritten: the app's row is reported as a conflict.
 | TRK-119 Returns tab (new) | `purchasing-returns.test.ts`: a base64 label…; browser `returns.spec.ts`, `mobile.spec.ts` |
 | TRK-120 Kept out of receiving (new) | `purchasing-returns.test.ts`: a base64 label…, a person marks it dropped off…; browser `returns.spec.ts` |
 | TRK-121 Followed until the vendor has it (new) | `purchasing-returns.test.ts`: a person marks it dropped off… |
-| TRK-122 "This is a return" by hand (new) | `purchasing-returns.test.ts`: a package marked as a return by hand… |
+| TRK-122 Move a package to Returns | `purchasing-returns.test.ts`: a package marked as a return by hand… |

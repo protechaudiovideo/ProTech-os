@@ -3,7 +3,6 @@ import { rowPad } from "@/components/ui/collection-styles";
 import { Checkbox } from '@/components/ui/checkbox';
 import { packageEditHandlers } from "../lib/inline-edit";
 import { packageActionTarget, packageTitle } from "../lib/package-title";
-import { packageLocationText } from "../lib/package-location";
 import { destination } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card } from "@/components/ui/card";
@@ -21,7 +20,7 @@ import {
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { MapPin, Clock, Truck, ExternalLink, Copy, Plus, FileText, Check, X, Camera, CheckCheck, Trash2, RotateCcw } from "lucide-react";
+import { MapPin, ExternalLink, Copy, Plus, FileText, Check, X, Camera, CheckCheck, Trash2, RotateCcw } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { CameraCapture } from "@/pages/protrack-app/components/camera-capture";
 import type { Package, PackageWithLabels, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
@@ -53,25 +52,6 @@ const LABEL_COLORS = [
   "#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6",
   "#3b82f6", "#8b5cf6", "#ec4899", "#6b7280"
 ];
-
-
-function getAmazonLocationFromStatus(status: PackageStatus): string {
-  switch (status) {
-    case 'pending':
-      return 'Order placed';
-    case 'in_transit':
-      return 'On the way';
-    case 'out_for_delivery':
-      return 'Out for delivery';
-    case 'delivered':
-      return 'Delivered';
-    case 'exception':
-      return 'Delivery issue';
-    default:
-      return 'Processing';
-  }
-}
-
 interface PackageCardProps {
   showCamera: boolean;
   layout: "grid" | "list";
@@ -298,11 +278,6 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
 
   // Format delivery timestamp for delivered packages
   const deliveryTime = formatDeliveryTimestamp(pkg.actualDelivery);
-
-  // For Amazon packages, show status-based location instead of actual location
-  const displayLocation = pkg.carrier === 'amazon'
-    ? getAmazonLocationFromStatus(pkg.status)
-    : packageLocationText(pkg.currentLocation || "Awaiting scan");
 
   const handleCopyTracking = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -623,14 +598,6 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
   );
   const movement = (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 text-small text-ink-muted">
-      {displayLocation && displayLocation.toLowerCase() !== pkg.status.replaceAll('_',' ') && (
-        <p className="flex min-w-0 items-baseline gap-1">
-          <Truck className="mt-0.5 h-3 w-3 flex-shrink-0" />
-          <span className="min-w-0 truncate" title={displayLocation} data-testid={`text-location-${pkg.id}`}>
-            {displayLocation}
-          </span>
-        </p>
-      )}
       {pkg.status === 'canceled' ? (
         <p className="truncate">Delivery canceled</p>
       ) : pkg.status !== 'delivered' ? (
@@ -641,8 +608,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           </span>
         </p>
       ) : (
-        <p className="truncate">
-
+        <p className="tabular-nums">
           {deliveryTime ? (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -716,7 +682,9 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1">
             {status}
             <div className="min-w-0 flex-1 basis-28">{movement}</div>
-            <div className={pkg.status === "delivered" ? "hidden min-[380px]:block" : "hidden sm:block"}><ProgressTracker status={pkg.status} compact /></div>
+            {pkg.status !== "delivered" && (
+              <div className="hidden sm:block"><ProgressTracker status={pkg.status} compact /></div>
+            )}
           </div>
           <div className="mt-auto flex items-center justify-between gap-x-1 border-t border-line pt-1">
             <div className="min-w-0 flex-1">{tracking}</div>
@@ -733,7 +701,6 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           </div>
           <div className="flex min-w-0 justify-end col-start-2 row-start-1 @2xl:row-start-2 @2xl:justify-start">{where}</div>
           <div className="hidden min-w-0 items-center gap-1 @2xl:flex @2xl:col-start-3 @2xl:row-start-2">
-            {pkg.status === "delivered" && <Clock className="size-3 shrink-0 text-ink-muted" />}
             {movement}
           </div>
           <div className="hidden @2xl:block @2xl:col-start-4 @2xl:row-start-1 @2xl:row-span-2">{actions}</div>

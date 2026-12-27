@@ -297,11 +297,11 @@ describe('Packages and the dashboard (TRK-009…032)', () => {
     const { tech } = await people();
     const a = await newPackage(tech);
     const b = await newPackage(tech);
-    const c = await newPackage(tech);
+    const c = await newPackage(tech, { name: 'Audio cable, black' });
     expect((await tech.delete(T(`/packages/${a.id}`))).status).toBe(204);
     expect((await tech.post(T('/packages/bulk-delete')).send({ packageIds: [b.id, c.id, 'missing'] })).body).toEqual({ deleted: 2 });
     expect((await tech.post(T('/packages/bulk-delete')).send({ packageIds: [] })).status).toBe(400);
-    expect((await auditRows('bulk_delete'))[0]!.details).toContain('Sonos Amp|');
+    expect((await auditRows('bulk_delete'))[0]!.details).toBe(`Sonos Amp|${b.trackingNumber}\nAudio cable, black|${c.trackingNumber}`);
     for (const pkg of [a, b, c]) {
       const retry = await tech.post(T('/packages')).send({ trackingNumber: pkg.trackingNumber.toLowerCase(), carrier: 'ups' });
       expect(retry.status).toBe(409);
@@ -328,7 +328,10 @@ describe('Lifecycle: status, process, pick up, cancel, restore (TRK-033…042, A
     expect(done.body.processedBy).toBe(me.id);
     const events = (await tech.get(T(`/packages/${pkg.id}/events`))).body.map((e: PT.TrackingEvent) => e.description);
     expect(events).toContain('Processed - stored in NextFab');
-    expect((await auditRows('process'))[0]!.details).toBe('Sonos Amp|' + pkg.trackingNumber + '|Stored in NextFab');
+    await photoFor(tech, pkg.id);
+    expect((await admin.get(T('/admin/audit-logs?action=process'))).body).toMatchObject([{
+      details: 'Sonos Amp|' + pkg.trackingNumber + '|Stored in NextFab', userId: me.id, photoCount: 0, source: 'app',
+    }]);
     expect((await notesFor('tech@example.com')).map((n) => n.title)).toContain('Package Processed');
     // TRK-036: move it.
     await tech.patch(T(`/packages/${pkg.id}`)).send({ processedLocation: 'van' });
@@ -342,7 +345,7 @@ describe('Lifecycle: status, process, pick up, cancel, restore (TRK-033…042, A
     await photoFor(tech, a.id);
     const res = await tech.post(T('/packages/bulk-process')).send({ packageIds: [a.id, b.id], processedLocation: "Ben's House" });
     expect(res.body).toMatchObject({ processed: 1, skippedForPhotos: 1, skippedPackages: ['Sonos Amp'] });
-    expect((await auditRows('bulk_process'))[0]!.details).toBe(`Sonos Amp|${a.trackingNumber}|Ben's House`);
+    expect((await auditRows('bulk_process'))[0]!.details).toBe(`Sonos Amp|${a.trackingNumber}|Ben's House · 1 photo`);
     expect((await tech.post(T('/packages/bulk-process')).send({ packageIds: [a.id], processedLocation: '' })).body.code).toBe('LOCATION_REQUIRED');
   });
 
@@ -1068,6 +1071,28 @@ describe('Vendor labels and one package per number in a scan (TRK-085, TRK-090)'
 
 // =================================================================================================================
 describe('Audit log (TRK-107)', () => {
+  it('shows actor, return direction and photo count at each action, and resolves historical generic bot entries without inventing evidence', async () => {
+    const { admin, tech } = await people();
+    const pkg = await newPackage(tech);
+    const { id: userId } = (await tech.get(T('/auth/user'))).body;
+    const mark = (isReturn: boolean) => tech.post(T(`/packages/${pkg.id}/return`)).send({ isReturn }).expect(200);
+    await mark(true);
+    await photoFor(tech, pkg.id);
+    await mark(false);
+    await db.insert(PT.auditLogs).values({ action: 'process', userId, entityType: 'package', entityId: pkg.id, details: 'MCP operation' });
+    const get = async (query: string) => (await admin.get(T('/admin/audit-logs?' + query)).expect(200)).body;
+    expect(await get('action=mark_return')).toMatchObject([{
+      userName: 'Terry Tech', packageName: 'Sonos Amp', source: 'app', isReturn: true, photoCount: 0,
+    }]);
+    expect(await get('action=undo_return')).toMatchObject([{ source: 'app', isReturn: false, photoCount: 1 }]);
+    expect(await get('action=mcp&search=Sonos')).toMatchObject([{
+      packageName: 'Sonos Amp', source: 'mcp', details: 'Processed package', photoCount: null, isReturn: null,
+    }]);
+    await tech.delete(T(`/packages/${pkg.id}`)).expect(204);
+    expect(await get('action=mark_return&search=Terry')).toMatchObject([{ packageName: pkg.trackingNumber }]);
+  });
+
+
   it('admins filter by action group, user, dates and text; user names joined', async () => {
     const { admin, tech } = await people();
     const pkg = await newPackage(tech);
@@ -1158,6 +1183,30 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     expect((await call(techToken, 'update_settings', { changes: { photoRequiredForProcessing: false } })).text).toContain('ProTrack manage');
   });
 
+  it('returns only safe change metadata and limits optional note readback and team activity to managers', async () => {
+    const { mint } = await botTokens('Operations', 'admin');
+    const admin = await mint(['protrack:read', 'protrack:write']);
+    const tech = await (await botTokens('Tech', 'technician')).mint(['protrack:read']);
+    const { json: { id } } = await call(admin, 'create_package', { trackingNumber: '1ZACTIVITY00000001', carrier: 'ups', name: 'Amp' });
+    const changes = { name: 'New speaker', deliveryLocation: 'On site', description: 'Leave at desk https://private.invalid' };
+    expect((await call(admin, 'update_package', { id, changes })).isError).toBe(false);
+    expect((await call(admin, 'get_package', { id })).json).not.toHaveProperty('technicianInstructions');
+    expect((await call(tech, 'get_package', { id, includeInstructions: true })).isError).toBe(true);
+    expect((await call(admin, 'get_package', { id, includeInstructions: true })).json.technicianInstructions).toBe('Leave at desk [URL omitted]');
+    expect((await call(tech, 'list_audit_logs')).isError).toBe(true);
+    const edits = await call(admin, 'list_audit_logs', { entityId: id, action: 'update' });
+    expect(edits.json.items).toMatchObject([{
+      operation: 'Updated package', changedFields: ['name', 'notes', 'delivery location'], source: 'mcp', photoCount: null,
+    }]);
+    expect(edits.text).not.toMatch(/New speaker|On site|Leave at desk|private.invalid|details|ipAddress/);
+    await call(admin, 'set_package_return', { id, isReturn: true });
+    const userId = edits.json.items[0].userId;
+    const returns = await call(admin, 'list_audit_logs', { userId, action: 'mark_return' });
+    expect(returns.json.items).toMatchObject([{
+      operation: 'Marked as a return', entityId: id, userId, source: 'mcp', photoCount: 0, isReturn: true,
+    }]);
+  });
+
   it('discovers, marks, retries, reads back and reverses Package Track returns without touching delivery or Purchasing', async () => {
     const { bot, mint } = await botTokens('Returns editor', 'technician');
     const token = await mint(['protrack:read', 'protrack:write']);
@@ -1189,7 +1238,7 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     expect(returns.json.items).toMatchObject([mark]);
     expect(returns.text).not.toContain('private-fixture');
     expect((await call(read, 'get_package', { id })).json).toMatchObject(mark);
-    expect(await auditRows('update')).toMatchObject([{ userId: actor.id, entityId: id, details: 'MCP: Marked as a return' }]);
+    expect(await auditRows('update')).toMatchObject([{ userId: actor.id, entityId: id, details: '[photos=1] MCP: Marked as a return' }]);
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'tool.protrack_' + name))).toContainEqual(
       expect.objectContaining({ actorKind: 'bot', actorUserId: bot.id, module: 'protrack' }),
     );
@@ -1267,7 +1316,7 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     expect((await call(token, 'delete_package_photo', { id, photoReference: refs[0].photoReference, confirmId: id })).text).toContain('PHOTOS_REQUIRED');
     expect((await call(token, 'restore_package', { id })).json.status).toBe('delivered');
     // Audit metadata carries no free text.
-    expect((await auditRows('process'))[0]!.details).toBe('MCP operation');
+    expect((await auditRows('process'))[0]!.details).toBe('[photos=1] MCP: Processed package');
     // scan_email: needs Gmail; then a 5-minute cooldown.
     expect((await call(token, 'scan_email')).text).toContain('Connect Gmail in Settings first');
     googleOn();
