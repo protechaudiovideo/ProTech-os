@@ -19,9 +19,11 @@ import {
   floorFrames,
   passiveWiringPart,
   roomLimits,
+  lanEvidence,
   managedPower,
   rackRequest,
   retentionDays,
+  retiredEero,
   switchRequest,
   tiltApplication,
   verifiedLocation,
@@ -878,6 +880,41 @@ export function compileDesign(
     evidence.splice(0);
     return;
   }
+  // A specialty plug-in camera can arrive as an item while the same
+  // view also arrives as a functional request. Hold both alternatives
+  // before the default turret generates a box, cable and installation.
+  const views = selected.filter((r) => r.role === 'camera');
+  const view = views[0];
+  if (views.length === 1 && view.quantity === 1 && !view.model && !sentences.some(namesProTurret)) {
+    const plugIns = plan.lines.filter(
+      (l) =>
+        same(l.room, view.room) &&
+        !l.clientSupplied &&
+        l.quantity === 1 &&
+        /\bRing Outdoor Cam Pro\b/i.test(l.name) &&
+        /\bplug[ -]?in\b/i.test(l.name),
+    );
+    const speech = sentences.join(' ').replace(/\bwi\s*-?\s*fi\b/gi, 'wifi');
+    const single = /\b(?:one|1) camera\b/gi;
+    const comparison = plugIns.length === 1 && Array.from(speech.matchAll(single)).some((m) => {
+      const nearby = speech.slice(Math.max(0, m.index - 1200), m.index + 1200);
+      return (
+        verifiedLocation(view.room.replace(/\s+(?:exterior|interior)$/i, ''), nearby) &&
+        /\bwifi (?:based )?camera\b/i.test(nearby) &&
+        /\b(?:hard[ -]?wired|poe) camera\b/i.test(nearby) &&
+        /\b(?:option (?:two|2)|either|alternatives?|two (?:options|ways)|different ways)\b/i.test(nearby)
+      );
+    });
+    if (
+      comparison &&
+      !/\b(?:(?:two|2|both|another|second|additional|separate|multiple|extra) (?:outdoor |wired |wireless )?(?:cameras?|views?)|one of each|both types|(?:install|add|include|quote|order) both|ring outdoor|g6 turret|uvc-g6)\b/i.test(speech)
+    ) {
+      plan.lines = plan.lines.filter((l) => l !== plugIns[0]);
+      plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
+      selected.splice(selected.indexOf(view), 1);
+      ask('Select one camera for ' + view.room + ' before pricing. Confirm plug-in Wi-Fi or wired Ethernet.');
+    }
+  }
   const isVideo =
     !!find('camera') ||
     !!find('recorder') ||
@@ -1076,16 +1113,12 @@ export function compileDesign(
   // Camera and doorbell makes describe the video system only.
   const lanText = rows
     .filter((r) => roles.includes(r.role) && ['existing', 'include', 'unknown'].includes(r.state))
-    .map((r) =>
-      (r.model + ' ' + r.text).replace(
-        /\b(?:uni[ -]?fi|ubiquiti)(?: protect)? (?:video )?(?:cameras?|doorbells?|surveillance|protect)\b/gi,
-        '',
-      ),
-    )
+    .map((r) => lanEvidence(r.model + ' ' + r.text))
     .join(' ');
   // A platform request can appear in a separate sentence from the room
   // placements. Limit these uncited preferences to explicit LAN instructions.
   const preference = sentences
+    .map(lanEvidence)
     .filter(
       (s) =>
         /\b(?:use|prefer|request|want|choose|specify|install) (?:an? )?(?:uni[ -]?fi|ubiquiti|araknis) (?:for (?:the |our )?)?(?:network(?:ing)?|lan|wi[ -]?fi|access points?|switch(?:es)?|routing)\b/i.test(
@@ -1107,8 +1140,19 @@ export function compileDesign(
       ),
   );
   const unifi = wantsUniFi || (!wantsAraknis && commercial);
+  const alternateNetwork = platform(roles, notStandard.network);
+  const wiredReplacement =
+    alternateNetwork &&
+    full &&
+    !!find('ap') &&
+    /\bnew router\b/i.test(find('router')?.text ?? '') &&
+    /\bnew switch\b/i.test(find('switch')?.text ?? '') &&
+    !rows.some(
+      (r) => roles.includes(r.role) && (r.model || r.state !== 'include') && /\beeros?\b/i.test(r.model + ' ' + r.text),
+    ) &&
+    retiredEero(sentences);
   const unsafeNetwork =
-    platform(roles, notStandard.network) ||
+    (alternateNetwork && !wiredReplacement) ||
     (wantsUniFi && wantsAraknis) ||
     /\b(?:not|no|avoid|don't want|instead of)\s+(?:a\s+)?(?:uni[ -]?fi|ubiquiti|araknis)\b/i.test(
       lanText + ' ' + preference,
@@ -1451,6 +1495,11 @@ export function compileDesign(
   const power = find('power');
   const wantsPower = !!(rack || power) && !heldElsewhere('power', rackRoom);
   const sw = find('switch');
+  // Scope-aware room limits handle named cancellations. A later, unqualified
+  // "skip the switch" also holds the default switch on a full network order.
+  const holdSwitch = sentences.some((s) =>
+    /\b(?:keep|retain|reuse|skip|omit|cancel|exclude|drop|defer|hold off on|leave out|(?:do not|don['’]t) (?:include|buy|provide|order|install)) (?:the |our |that |a )?(?:old |existing |new )?(?:network |ethernet |poe )?switch(?:es)?(?: instead| for now| please)?[.!]?$/i.test(s),
+  );
   if (
     (full || sw) &&
     !heldElsewhere('switch', sw?.room ?? rackRoom) &&
@@ -1460,7 +1509,7 @@ export function compileDesign(
         (!sw || same(l.room, sw.room)) && /network switch|poe\+? switch|AN-220-SW|USW-/i.test(l.sku + ' ' + l.name),
     )
   ) {
-    let requested = sw && switchRequest(sw.text, sw.model);
+    let requested = holdSwitch || sw?.quote.includes('?') ? null : sw && switchRequest(sw.text, sw.model);
     // Only a new powered order can opt into a compact Araknis model.
     // Keep the standard rear-port family when no exact series was specified.
     const named = requested && hardwareFor(requested);
@@ -1495,7 +1544,11 @@ export function compileDesign(
     const brand = unifi ? 'UniFi' : 'Araknis';
     const exact = requested && hardwareFor(requested);
     if (requested === null || (exact && exact.brand !== brand)) {
-      ask('Resolve the requested switch model and port count before pricing.');
+      ask(
+        holdSwitch
+          ? 'Confirm any new switching after the instruction to omit or retain the switch.'
+          : 'Resolve the requested switch model and port count before pricing.',
+      );
     } else {
       const rackReserve = planEquipmentLinks(plan, rackRoom, sentences, proofOf, ask);
       const wiredRack = plan.wiredEquipment?.filter(w => !w.routeDigest).length ?? 0;

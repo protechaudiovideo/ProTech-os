@@ -1,3 +1,4 @@
+import { withWorkType, workType } from "@shared/timeclock/work-type";
 import { recentDecisions } from "./worker-reads";
 import { registerReportTools } from "./report-tools";
 import { checkProjectDistance } from "./project-distance";
@@ -67,7 +68,7 @@ async function entrySelection(data: {
   if (job && !data.projectId && (await getCompanySettings()).requireProjectForJobs) {
     return { error: "Project is required for this location type" };
   }
-  const project = data.projectId && job ? await selectableProject(data.projectId) : undefined;
+  const project = data.projectId && (job || data.locationType === "remote") ? await selectableProject(data.projectId) : undefined;
   if (data.projectId && !project) return { error: "An active project is required for this location type" };
 
   // A device's GPS observation belongs to the shift, never the job directory.
@@ -75,7 +76,7 @@ async function entrySelection(data: {
   const { latitude, longitude } = data;
   const gps = latitude != null && longitude != null && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
   if (!gps && (latitude != null || longitude != null)) return { error: "Invalid GPS coordinates" };
-  const address = project?.address || (admin || gps ? data.address?.trim() : null) || null;
+  const address = (job && project?.address) || (admin || gps ? data.address?.trim() : null) || null;
   return { project, address };
 }
 
@@ -411,7 +412,9 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Not currently clocked in" });
       }
 
-      const notes = req.body.notes;
+      const notes = req.body?.notes;
+      if (notes != null && typeof notes !== "string") return res.status(400).json({ message: "Enter a text note" });
+      const type = workType(activeShift.notes);
 
       // If currently on break, end the break first and add break time
       let totalBreakMinutes = activeShift.breakMinutes || 0;
@@ -423,7 +426,7 @@ export async function registerRoutes(
       const clockOutTime = new Date();
       const updatedEntry = await storage.updateTimeEntry(activeShift.id, {
         clockOutTime,
-        notes: notes || activeShift.notes,
+        notes: notes && type && !workType(notes) ? withWorkType(notes, type) : notes || activeShift.notes,
         breakMinutes: totalBreakMinutes,
         breakStartTime: null,
       });
@@ -708,7 +711,7 @@ export async function registerRoutes(
       }
       const entries = await storage.getAllTimeEntries(weekStart, periodDays);
       const directory = new Map((await projectDirectory(false)).map(project => [project.id, project]));
-      const pending = entries.filter(e => e.projectId && !e.isManual && e.latitude != null && e.longitude != null);
+      const pending = entries.filter(e => e.locationType !== "remote" && e.projectId && !e.isManual && e.latitude != null && e.longitude != null);
       const checks: Record<string, Awaited<ReturnType<typeof checkProjectDistance>>> = {};
       // Limit concurrent lookups across sites. One unavailable provider must not stall the report.
       const deadline = Date.now() + 10000;

@@ -1,4 +1,7 @@
 import { consultationReadiness } from './readiness';
+import { proposalPerformance } from '../feedback/performance';
+import { labor } from '../../money/agent-views';
+import { fieldReconciliation } from '../../money/field-reconciliation';
 import { estimateRoutes } from './estimate-routes';
 import { anthropicEnabled } from '../anthropic-policy';
 // Consultation routes (docs/features/consultations.md):
@@ -16,7 +19,7 @@ import { customers } from '@shared/schema';
 import { NOTES_ONLY } from '@shared/consultations';
 import { consultations } from '@shared/schema/consultations';
 import type { Db } from '../../db';
-import { currentPrincipal, requireAdmin, requireModule } from '../../access/middleware';
+import { currentPrincipal, hasScope, requireAdmin, requireModule } from '../../access/middleware';
 import { audit } from '../../core/audit';
 import { safeEqual } from '../../lib/crypto';
 import { badRequest, clientIp, conflict, forbidden, HttpError, notFound, parseBody, uuidParam } from '../../lib/http';
@@ -46,6 +49,15 @@ export function consultationRoutes(db: Db) {
   // Transcripts are client conversations: Proposals edit to see them or run drafting; technicians have no Proposals.
   r.use(requireModule('proposals', 'edit'));
   estimateRoutes(r,db);
+  // @mcp proposals_estimate_performance money_field_reconciliation
+  r.get('/performance', requireModule('proposals','manage'), wrap(async (req, res) => {
+    const principal = currentPrincipal(req);
+    if (!principal.isAdmin || !hasScope(principal, 'proposals', 'manage')) throw forbidden();
+    res.set('Cache-Control','private, no-store');
+    const learning = await proposalPerformance(db);
+    const field = labor(principal) ? await fieldReconciliation(db, 50) : null;
+    res.json({ learning, field });
+  }));
 
   // @mcp consultations_list
   r.get('/', wrap(async (req, res) => {

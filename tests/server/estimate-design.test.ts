@@ -57,6 +57,37 @@ function build(text: string, rows: Requirement[], catalog = inventory, initial: 
     qty: (sku: string) => plan.lines.filter((l) => l.sku === sku).reduce((n, l) => n + l.quantity, 0),
   };
 }
+describe('one camera with competing connection options', () => {
+  const text =
+    'Install one camera in the workshop. There are two ways to do that. ' +
+    'We could use a Wi-Fi based camera. Option two would be a hardwired camera.';
+  const plug = {
+    ...product('Outdoor Cam Pro (Plug In) | White'),
+    name: 'Ring Outdoor Cam Pro (White, Plug-In)',
+    key: 'L1',
+    room: 'Workshop',
+  };
+  const camera = requirement('camera', 1, 1, 'Workshop');
+  it('holds both alternatives and never sizes a junction box or inferred wiring for either', () => {
+    const result = build(text, [camera], inventory, [{ ...plug }]);
+    expect(result.parts).toEqual([]);
+    expect(result.proof).toEqual([]);
+    expect(result.plan.openQuestions).toContainEqual(expect.stringContaining('Select one camera for Workshop'));
+    expect(result.plan.finished).toBe(false);
+  });
+  it('preserves independently requested views, separate rooms and explicitly ordered models', () => {
+    const check = (speech: string, room: string) =>
+      build(speech, [camera], inventory, [{ ...plug, room }]).parts;
+    for (const parts of [
+      check(text + ' Actually install both cameras.', 'Workshop'),
+      check(text, 'Patio'),
+    ]) {
+      expect(parts).toEqual(expect.arrayContaining([plug.sku, 'UVC-G6-Turret-W']));
+    }
+    expect(check(text + ' Order the Ring Outdoor Cam Pro.', 'Workshop')).toContain(plug.sku);
+  });
+});
+
 describe('design from consultation functions', () => {
   it('builds separate room counts, completes dependent equipment once and prices from active stock', () => {
     const text = [

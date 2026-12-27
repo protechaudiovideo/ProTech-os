@@ -15,6 +15,7 @@ import { newId, sha256Hex } from '../ids';
 import { IMPORTED_READ_ONLY, isExpired, validateContentOrThrow, writeQuote } from './quotes';
 import { contentOf, getClient, getOpportunity, getQuote, getTenant, projectForQuote, tenantCompany } from './repo';
 import type { WriteEnv } from './env';
+import { trackPerformance } from '../feedback/performance';
 import { requireRelease } from './release';
 
 /**
@@ -370,6 +371,7 @@ export function publish(ctx: AppContext, principal: Principal, body: unknown, cl
     if (action === 'present' && quote.status !== 'presented') {
       const { totals } = validateContentOrThrow(contentOf(quote));
       await writeQuote(env, { ...quote, status: 'presented' }, totals);
+      if (!approvedOptions) await trackPerformance(env, quote, undefined, true);
       if (opp.stage !== 'proposal') {
         await ctx.db.prepare("UPDATE opportunities SET stage = 'proposal', rev = ?, updated_at = ? WHERE tenant_id = ? AND id = ?").run(env.newRevision, env.now, env.tenantId, opp.id);
       }

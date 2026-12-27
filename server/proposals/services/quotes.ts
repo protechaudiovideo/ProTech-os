@@ -9,6 +9,7 @@ import type { DB } from '../db';
 import { syncRouteMeasurements } from '../../engineering/route-measurements';
 import { snapshotNetwork } from '../../engineering/network-map';
 import { lockProtection, protection } from '../../engineering/protection';
+import { inheritPerformance, trackPerformance } from '../feedback/performance';
 import { startTracking, trackSave } from '../feedback/capture';
 import { PROTECH_TENANT } from './tenants';
 import { withProTechCopy } from './proposalDefaults';
@@ -265,6 +266,7 @@ export async function createQuoteRecord(
   };
   await writeQuote(env, quote, totals);
   await startTracking(env, quote);
+  await inheritPerformance(env, quote);
   // A version cannot sidestep pending tests or inherit a purchase approval.
   if (extra.parentQuoteId) await env.ctx.db.prepare(
     `INSERT INTO core.engineering_tests(quote_id,quote_rev,test_key,basis,finding_id,critical,title,steps,equipment,alternatives,assignee,active_at)
@@ -354,6 +356,8 @@ export async function saveQuoteContent(env: WriteEnv, quote: Quote, patch: Quote
   await writeQuote(env, next, totals);
   await assignMeasurements(env, next);
   await trackSave(env, quote, next, agentEdit);
+  const human = env.principal.via === 'session' && env.principal.userId !== 'system' && !agentEdit;
+  await trackPerformance(env, next, human ? quote : undefined);
   return next;
 }
 

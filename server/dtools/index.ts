@@ -1,4 +1,5 @@
 import './labor-records';
+import './quote-equipment';
 import './device-labor';
 import { z } from 'zod';
 import { registerTool } from '../platform/mcp';

@@ -74,6 +74,8 @@ export interface PendingProduct {
 }
 
 export interface EstimateReport {
+  /** Private final equipment checks. Empty findings do not certify a topology or authorize presentation. */
+  designReview?: { checkedLines: number; corrections: string[]; findings: string[] };
   /** Complete internal checklist and the shorter decisions for the consultation inbox. */
   technicalReview?: string[];
   confirmations?: string[];

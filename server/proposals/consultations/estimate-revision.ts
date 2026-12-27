@@ -1,3 +1,4 @@
+import { creditIncludedParts } from './design-review';
 import { isResearchEnabled } from '../../openrouter/research';
 import { collectRequests, sourceProducts } from './estimate-sourcing';
 import { randomUUID } from 'node:crypto';
@@ -185,10 +186,12 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   }
   // Engineering inspects the corrected configuration. Its review can request one
   // more catalog pass. Reserve against the monthly allowance for every paid check.
+  const credits = creditIncludedParts(draft, opts.transcript);
   let engineering: Review = await reviewEstimate(opts.db, id, draft.plan, deadline, opts.blind);
   const unresolved = engineering.findings.filter((f) => f.startsWith('Critical'));
   const critical = unresolved.flatMap((f) => excerpts(f)).slice(0, 15);
   if (!sourcing && !first.designed && !stalled && (await repair(2, [...critical, ...designFeedback(draft.plan)]))) {
+    credits.push(...creditIncludedParts(draft, opts.transcript));
     const updated = await reviewEstimate(opts.db, randomUUID(), draft.plan, deadline, opts.blind);
     engineering = {
       ...updated,
@@ -209,5 +212,5 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
   holdUnsupportedPromises(draft.plan, gaps);
   if (revisions.length === 2 && gaps.length)
     revisions[1].notes.push('Remaining gaps require review after two correction passes.');
-  return { ...draft, engineering, revisions, gaps };
+  return { ...draft, engineering, revisions, gaps, credits };
 }

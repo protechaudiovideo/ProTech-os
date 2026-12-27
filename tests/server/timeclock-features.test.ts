@@ -268,6 +268,25 @@ describe('Timeclock features', () => {
     expect(calls.every((c) => !/transfers/.test(c))).toBe(true);
   });
 
+  it('uses the existing audited entry workflow to explicitly classify a work block and preserve the original text', async () => {
+    const { admin, techWorker } = await setup();
+    const call = (name: string, body: object) => admin.post('/api/agent/tools/timeclock_' + name).send(body);
+    const base = { userId: techWorker.id, clockInTime: '2026-11-30T10:00:00Z', clockOutTime: '2026-11-30T11:00:00Z',
+      reason: 'Test classification', idempotencyKey: 'create-001', locationType: 'remote', notes: 'Existing note' };
+    await call('create_time_entry', { ...base, workType: 'invalid' }).expect(400);
+    const { id } = (await call('create_time_entry', { ...base, workType: 'programming' }).expect(200)).body.result;
+    const snap = (await call('get_time_entry_snapshot', { id }).expect(200)).body.result;
+    expect(snap.workType).toBe('programming');
+    const patch = { id, expectedSnapshot: snap.expectedSnapshot, reason: 'Correct work', workType: 'training', idempotencyKey: 'change-001' };
+    await call('update_time_entry', patch).expect(200);
+    await call('update_time_entry', { ...patch, idempotencyKey: 'change-002' }).expect(400);
+    const current = (await call('get_time_entry_snapshot', { id }).expect(200)).body.result;
+    expect(current.entry.notes).toBe('[training] Existing note');
+    expect(current.entry.clockOutTime).toBe(new Date(base.clockOutTime).toISOString());
+    await call('update_time_entry', { ...patch, workType:null, expectedSnapshot: current.expectedSnapshot, idempotencyKey: 'change-003' }).expect(200);
+    expect((await call('get_time_entry_snapshot', { id })).body.result.entry.notes).toBe('Existing note');
+  });
+
   it('TCK-174/175/176: bot edits are compare-and-swap, deletes need a preview token, approvals are claimed', async () => {
     const { admin, tech, techWorker } = await setup();
     const bot = await createUser({ email: 'grok@example.com', role: 'admin', name: 'GrokBot' });

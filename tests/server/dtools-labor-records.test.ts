@@ -50,6 +50,11 @@ it('enforces administrator and every sync scope for discovery and both callers, 
     .set('Authorization', auth).set('Accept', 'application/json, text/event-stream')
     .send({ jsonrpc: '2.0', id: 1, method, params }).expect(200)).body.result;
   const names = async (auth: string) => (await rpc(auth, 'tools/list')).tools.map((tool: { name: string }) => tool.name);
+  const equipment = 'dtools_quote_equipment';
+  await staff.post('/api/agent/tools/' + equipment).send({ sourceId: 'q' }).expect(403);
+  expect(await names(limited)).not.toContain(equipment);
+  expect(await names(granted)).toContain(equipment);
+  await request(app).post('/api/agent/tools/' + equipment).set('Authorization', limited).send({ sourceId: 'q' }).expect(403);
   expect(await names(limited)).not.toContain(name);
   expect(await names(granted)).toContain(name);
   const discovered = (await rpc(granted, 'tools/list')).tools.find((t: { name: string }) => t.name === name);
@@ -414,4 +419,49 @@ it('keeps ambiguous lists, repeated names, parts, tasks and private annotations 
   const { rows } = await read({ kind: 'project', includeCrews: true });
   expect(rows[0].staffing.groups).toEqual([{ role: 'unassigned', technicians: null, seconds: tags.length }]);
   expect(rows[0].staffing.personSeconds).toBeNull();
+});
+
+it('compares one quote using only corroborated product fields and normalized option flags', async () => {
+  const path = '/api/agent/tools/dtools_quote_equipment';
+  const runId = await run('partial');
+  const device = { brand: 'Acme', model: 'Cloud 2', partNumber: 'AC-2' };
+  const item = { ...device, catalogId: 'prod1', quantity: 2, type: 'Product' };
+  await save(runId, 'prod1', { ...device, name: 'Private name', unitPrice: 96252 }, 'product');
+  await save(runId, 'prod2', { model: 'private@example.com', partNumber: '555-333-8989' }, 'product');
+  await save(runId, 'q', {
+    opportunityId: 'p1', clientName: 'Private client', locations: [{ id: 19, isOptional: true }],
+    items: [
+      { ...item, id: 1, location: 'Private room', description: 'Private note', unitCost: 96252 },
+      { ...item, id: 2, type: 'Accessory', alternateSetId: 0, isClientSupplied: true, quantity: 1.5, partNumber: null },
+      { ...item, id: 3, type: 'Labor' }, { ...item, id: 4, type: 'Allowance' },
+      { ...item, id: 5, type: 'Package', isOptional: true },
+      { ...item, id: 6, packageId: 5, brand: 'Private', model: 'Private', partNumber: 'Private' },
+      { ...item, id: 7, catalogId: 'prod2', model: 'private@example.com', partNumber: '555-333-8989', quantity: -2 },
+      { ...item, id: 8, catalogId: 'unknown', locationId: 19, name: 'Private', quantity: 'Private' },
+    ],
+  }, 'quote');
+  await run('running');
+  const page = async (offset: number) =>
+    (await admin.post(path).send({ runId, sourceId: 'q', limit: 2, offset }).expect(200)).body.result;
+  const first = await page(0);
+  const second = await page(2);
+  const third = await page(4);
+  const work = (await read({ kind: 'quote', sourceId: 'q', includeWork: true })).rows[0].work.lines;
+  const refs = { catalogRef: work[0].catalogRef, lineRef: work[0].lineRef };
+  expect(first).toEqual({ runId, runStatus: 'partial', nextOffset: 2, total: 5, rows: [
+    { ...refs, brand: 'Acme', model: 'Cloud 2', sku: 'AC-2', optional: false, clientSupplied: false, quantity: 2 },
+    { ...refs, lineRef: work[1].lineRef, brand: 'Acme', model: 'Cloud 2', sku: 'Cloud 2', optional: true, clientSupplied: true, quantity: 1.5 },
+  ] });
+  const hidden = { brand: null, model: null, sku: null };
+  expect(second).toMatchObject({ nextOffset: 4, rows: [{ ...hidden, optional: true }, { ...hidden, quantity: null }] });
+  expect(third).toMatchObject({ nextOffset: null, rows: [{ ...hidden, quantity: null, optional: true }] });
+  expect(JSON.stringify([first,second,third])).not.toMatch(/private|prod1|96252|555-333/i);
+  for (const args of [{}, { sourceId: '?' }, { sourceId: 'q', limit: 101 }, { sourceId: 'q', raw: true }])
+    await admin.post(path).send(args).expect(400);
+  await admin.post(path).send({ sourceId: 'prod1' }).expect(404);
+  await save(runId, 'bad', { opportunityId: 'p2', items: [item] }, 'quote');
+  await admin.post(path).send({ sourceId: 'bad' }).expect(409);
+  await run();
+  await admin.post(path).send({ sourceId: 'q', runId }).expect(409);
+  await admin.post(path).send({ sourceId: 'q' }).expect(404);
 });

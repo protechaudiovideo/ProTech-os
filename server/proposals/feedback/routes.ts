@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Db } from '../../db';
-import { hasScope, requireModule } from '../../access/middleware';
-import { parseBody } from '../../lib/http';
+import { currentPrincipal, hasScope, requireModule } from '../../access/middleware';
+import { forbidden, parseBody } from '../../lib/http';
 import { registerTool } from '../../platform/mcp';
+import { performanceHistory, proposalPerformance } from './performance';
 import { decide, editHistory, feedback } from './store';
 
 const input = {
@@ -28,9 +29,33 @@ registerTool({
   handler: ({ quoteId }, { db }) => read(db, quoteId),
 });
 
+const performance = (db: Db, quoteId?: string) => (quoteId ? performanceHistory(db, quoteId) : proposalPerformance(db));
+
+registerTool({
+  name: 'proposals_estimate_performance',
+  module: 'proposals',
+  access: 'read',
+  strictInput: true,
+  permitted: (p) => p.isAdmin && p.access.proposals === 'manage' && hasScope(p, 'proposals', 'manage'),
+  description:
+    'Admin with Proposals manage and proposals:write. Compare new native consultation drafts after pricing with the first owner presentation per opportunity. Includes 7 Eastern days, overlapping system groups, sent and accepted counts and 20 recent outcomes. Changes reflect all net edits, not necessarily errors. Pass quoteId to see up to 50 signed-in edits by category, total change in cents and changed scope paragraph numbers (1-based). No historical backfill, transcript or cost data.',
+  input,
+  handler: ({ quoteId }, { db }) => performance(db, quoteId),
+});
+
 export function feedbackRoutes(db: Db) {
   const r = Router();
   r.use(requireModule('proposals', 'manage'));
+  // @mcp proposals_estimate_performance
+  r.get('/performance', async (req, res, next) => {
+    try {
+      if (!currentPrincipal(req).isAdmin) throw forbidden('Admins only.');
+      const { quoteId } = z.strictObject(input).parse(req.query);
+      res.set('Cache-Control', 'private, no-store').json(await performance(db, quoteId));
+    } catch (e) {
+      next(e);
+    }
+  });
   // @mcp proposals_feedback
   r.get('/', async (req, res, next) => {
     try {

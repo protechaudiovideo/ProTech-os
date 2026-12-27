@@ -271,3 +271,136 @@ describe('route-backed network decisions', () => {
     expect(design(words, [row], [{ ...route, provisional: true }]).questions).toContain('faceplate');
   });
 });
+
+describe('switch selection in spoken rack lists', () => {
+  const unifi = 'USW-16-POE (42W)';
+  const options = [...stock, {
+    ...stock[0], manufacturer: 'UniFi', name: 'UniFi Switch Standard 16 PoE', productId: unifi, sku: unifi, model: unifi,
+  }];
+  const select = (words: string[], cites = [1], edits: Partial<Requirement> = {}) =>
+    design(words, [ap('Media cabinet', cites, { role: 'switch', ...edits })], [], options);
+
+  it.each(['UniFi for the cameras', 'Unify for the cameras', 'a unified turret', 'a UniFi Protect camera'])(
+    'separates the security platform (%s) from the requested switch, retaining the original proof',
+    (camera) => {
+      const order = "We'll do an Arachnis sixteen-port PoE switch for the rack.";
+      const result = select(['We will use ' + camera + '.', order], [1, 2]);
+      expect(result.skus).toEqual([standard]);
+      expect(result.proof.map((p) => p.quote)).toEqual([order]);
+    },
+  );
+
+  it.each(['six port six watt box', '6-port WattBox', 'twelve port power strip'])(
+    'counts switch ports separately from a %s',
+    (power) => {
+      const order = 'Include an Arachnos two hundred and twenty, a sixteen port PoE switch with a ' + power + '.';
+      expect(select([order]).skus).toEqual([standard]);
+    },
+  );
+
+  it.each([
+    'Use a UniFi switch and an Arachnis sixteen port PoE switch.',
+    'Use an Arachnos sixteen port PoE switch or a 24 port switch.',
+    'Supply an Arachnis sixteen port PoE switch with a 6 port switch.',
+    'Supply an Arachnis sixteen port PoE switch with a 6 port unit.',
+    'Maybe use an Arachnis sixteen port PoE switch with a six port WattBox.',
+    'Use an Arachnos sixteen port switch with a six port WattBox?',
+    'Do not install an Arachnis sixteen port PoE switch.',
+    'Use an Arachnos 16-port non-PoE switch.',
+    'Select an Arachnos switch with a six-port WattBox.',
+    'Include a sixteen-port PoE switch with a six-port WattBox if approved.',
+    'Install an Arachnos 999 sixteen port PoE switch with a six port WattBox.',
+  ])('leaves unclear and declined purchase on hold for %s', (text) => {
+    expect(select([text]).skus).toEqual([]);
+  });
+
+  it('retains the requested switch brand in a commercial space and checks actual endpoint power', () => {
+    const order = 'Add an Arachnis sixteen-port PoE switch for the rack.';
+    const job = 'This is a commercial project.';
+    expect(select([order, job]).skus).toEqual([standard]);
+    expect(select(['Use a UniFi 16-port PoE switch.', job]).skus).toEqual([unifi]);
+    expect(select(['Use UniFi for the cameras and the switch.', 'Install a 16-port PoE switch.'], [1, 2]).skus)
+      .toEqual([unifi]);
+    const words = [
+      'Install five indoor access points in the main area.',
+      'Install one outdoor access point on the deck.',
+      'Include an Arachnos two hundred and twenty, a sixteen port PoE switch with a six port six watt box.',
+    ];
+    const rows = [
+      ap('Main area', [1], { quantity: 5 }),
+      ap('Deck', [2], { role: 'outdoorAP' }),
+      ap('Cabinet', [3], { role: 'switch' }),
+    ];
+    const r = design(words, rows, [], options);
+    expect(r.skus).toEqual(['AN-520-AP-I', 'AN-520-AP-O', standard]);
+    const missing = options.filter((p) => p.sku !== standard);
+    expect(design(words, rows, [], missing).skus).not.toContain(unifi);
+  });
+
+  it('does not let an earlier switch citation override later cancellation', () => {
+    const order = 'Include an Arachnos sixteen port PoE switch with a six port WattBox.';
+    expect(select([order, 'Skip the switch.']).skus).toEqual([]);
+    expect(select([order, 'Keep the old switch instead.']).skus).toEqual([]);
+    expect(select([order], [1], { state: 'optional' }).skus).toEqual([]);
+    expect(select([order], [1], { state: 'others' }).skus).toEqual([]);
+  });
+});
+
+describe('retired network platform in a wired replacement', () => {
+  const router = 'AN-220-RT';
+  const catalog = [...stock, { ...stock[0], name: 'Router', productId: router, sku: router, model: router }];
+  const recap = [
+    'The discs look like the eeros you were using.',
+    "But Eero doesn't work well with.",
+    'The coax lines, so we get you a different system.',
+    'Hardwire the access points throughout the house.',
+    'Supply a new router and a new switch.',
+    'Install one access point upstairs.',
+    'Install one access point downstairs.',
+  ];
+  const order = [
+    ap('Cabinet', [1, 2, 3, 4], { role: 'network' }),
+    ap('Cabinet', [5], { role: 'router' }),
+    ap('Cabinet', [5], { role: 'switch' }),
+    ap('Upstairs', [4, 6]),
+    ap('Downstairs', [4, 7]),
+  ];
+  const build = (speech: string[], rows = order) => design(speech, rows, [], catalog);
+  it('uses only approved hardware from the replacement order, without charging for the retired system', () => {
+    const result = build(recap);
+    expect(result.skus.sort()).toEqual([router, standard, 'AN-520-AP-I', 'AN-520-AP-I'].sort());
+    expect(result.questions).not.toMatch(/requested (?:network|ap|router|switch)/);
+    expect(result.proof.every((e) => !/eero/i.test(e.quote))).toBe(true);
+  });
+
+  it('also recognizes a direct equipment retirement without a performance complaint', () => {
+    const speech = recap.slice();
+    speech[1] = "We'll replace the existing Eero with a wired system.";
+    speech[2] = 'The coax lines go to the closet.';
+    expect(build(speech).skus.sort()).toEqual([router, standard, 'AN-520-AP-I', 'AN-520-AP-I'].sort());
+  });
+
+  it.each([
+    [1, 'We are keeping Eero.'],
+    [2, 'The coax lines, so maybe we could get you a different system.'],
+    [2, 'The coax lines, so we get you a different system?'],
+    [2, "The coax lines, so we get you a different system if it fails."],
+    [2, 'The coax lines, so use a different Eero.'],
+    [4, 'Use the existing switch, no new router.'],
+    [7, 'Keep the Eero in the guest room.'],
+    [7, 'Retain the existing mesh.'],
+    [7, 'Change back to the old system.'],
+    [7, "Don't replace the network."],
+    [7, 'Use Omada for the network.'],
+  ] as [number, string][])('holds unresolved platform choice at %i (%s)', (index, replacement) => {
+    const speech = recap.slice();
+    speech[index] = replacement;
+    expect(build(speech).skus).toEqual([]);
+  });
+
+  it('cannot create a new network order from an access point add-on or override an existing system', () => {
+    const single = ap('Upstairs', [2, 4, 6]);
+    expect(build(recap, [single]).skus).toEqual([]);
+    expect(build(recap, [{ ...order[0], state: 'existing' }, single]).skus).toEqual([]);
+  });
+});

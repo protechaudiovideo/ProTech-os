@@ -26,6 +26,16 @@ function fixture(s: string, answer=yes, hubMinutes=0) {
   return {lines,plan,totals,checks,minutes:minutesSummary(lines,totals)};
 }
 describe('separate custom programming',()=>{
+  it('shows charged crew additions once, without reserve time or unselected options in Review', () => {
+    const { lines } = fixture('Ben: ' + extra);
+    const optional = { ...lines[0], id: 'option', optional: true, selected: false };
+    const crewPlan = { access: 0.5, integration: 0, returnVisit: 1, instruction: 0, reserve: 3 };
+    const all = [...lines, optional];
+    const totals = calculateQuote({ lines: all, crewPlan, laborRateCents: 29500, laborCostCents: 0,
+      taxBps: 0, laborTaxBps: 0, discountBps: 0, adjustments: [] });
+    expect(minutesSummary(all, totals, crewPlan)).toMatchObject({ installation: 120, programming: 420 });
+    expect(totals.hours).toBe(9);
+  });
   it('keeps half minutes exact and treats coax stock as route material',()=>{
     const bridge = catalogLabor({name:'Wi-Fi Bridge',manufacturer:'August Home',sku:'853984006052'},.125);
     expect(bridge.deviceLabor).toEqual({installMinutes:7.5,programmingMinutes:0});

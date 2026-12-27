@@ -11,6 +11,7 @@ import { errorMessage } from '../../lib/api';
 import { osFetch } from '../../lib/osApi';
 import { NOTES_ONLY, type ConsultationDetail } from '@shared/consultations';
 import { CONSULTATIONS_KEY, minutes, STATUS_TONE, uploadRecording, useConsultations, when } from './api';
+import { EstimatorPerformance } from './EstimatorPerformance';
 import { EstimatingPreferences } from './EstimatingPreferences';
 import './consultations.css';
 
@@ -33,7 +34,7 @@ export default function Consultations() {
       <PageHeader
         title="Consultations"
         sub="New PLAUD consultations and site visits can become internal drafts. [Client] recordings stay as notes."
-        actions={<Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button>}
+        actions={<><Button variant="primary" icon={<Plus aria-hidden />} onClick={() => setAdding(true)} data-testid="button-new-consultation">Add a consultation</Button><EstimatorPerformance /></>}
       />
       {flow && <section className="card card-pad stack" data-testid="consultation-automation" aria-label="Recording automation">
         <div className="row cns-between">
