@@ -8,7 +8,7 @@ import type { Db } from '../db';
 import { sendSMS, type SendResult } from './clicksend';
 import { SMS_UNCERTAIN } from '@shared/autosms/delivery';
 import { appointmentBlocker, isOptedOut, reminderKey, reminderState } from './reads';
-import { eventById, recordOnTimeline, renderFor, updateEvent } from './core';
+import { dedupeKeyFor, eventById, recordOnTimeline, renderFor, updateEvent } from './core';
 import { excludedAppointment } from './exclusions';
 
 export type NewMessage = Omit<typeof smsMessages.$inferInsert, 'status' | 'direction'>;
@@ -96,15 +96,14 @@ export async function submitReminder(db: Db, event: SmsEvent, text: ReminderText
     if (!template?.isActive || template.isReplyTemplate || renderFor(template.body,current,live) !== text.body) return null;
     const status = !live.globalSendEnabled || live.sendMode === 'dry_run' ? 'dry_run'
       : !trigger.manual && live.sendMode === 'manual_approval' ? 'queued' : 'sending';
-    const sentAt = status === 'dry_run' ? new Date() : null;
     const [row] = waiting
-      ? await tx.update(smsMessages).set({status, sentAt, errorDetails:null})
+      ? await tx.update(smsMessages).set({status, sentAt:null, errorDetails:null})
         .where(and(eq(smsMessages.id,waiting.id),eq(smsMessages.status,waiting.status),eq(smsMessages.body,text.body),
           eq(smsMessages.phone,current.phoneNormalized),eq(smsMessages.eventId,current.id))).returning()
       : await tx.insert(smsMessages).values({...text, eventId:current.id, phone:current.phoneNormalized, direction:'outbound',
-          status, sentAt, dedupeKey:reminderKey(current)}).onConflictDoNothing().returning();
+          status, sentAt:null, dedupeKey:reminderKey(current)}).onConflictDoNothing().returning();
     if (!row) return null;
-    if (status !== 'sending') await updateEvent(tx,current.id,{status:status === 'dry_run' ? 'sent' : 'scheduled'});
+    if (status !== 'sending') await updateEvent(tx,current.id,{status:'scheduled'});
     return row;
   });
   if (!claimed) return null;
@@ -117,6 +116,24 @@ export async function submitReminder(db: Db, event: SmsEvent, text: ReminderText
   }).where(and(eq(smsEvents.id,event.id),eq(smsEvents.eventStart,event.eventStart),eq(smsEvents.phoneNormalized,claimed.phone),
     inArray(smsEvents.status,['ready','pending','scheduled'])));
   return result;
+}
+
+/** A concurrent Send Now or another scheduler may have claimed the occurrence
+ * since the initial list was read. Recheck under the same lock as submitReminder. */
+export async function recordMissedReminder(db: Db, event: SmsEvent, rule: SmsRule, text: ReminderText) {
+  return db.transaction(async tx => {
+    const [current] = await tx.select().from(smsEvents).where(eq(smsEvents.id, event.id)).for('update');
+    if (!current?.phoneNormalized || current.phoneNormalized !== event.phoneNormalized ||
+        current.updatedAt.getTime() !== event.updatedAt.getTime() || current.status !== event.status ||
+        reminderKey(current) !== reminderKey(event)) return null;
+    const { deliveryStatus } = await reminderState(tx, current);
+    if (deliveryStatus && deliveryStatus !== 'missed') return null;
+    return insertOnce(tx, {
+      ...text, eventId: current.id, phone: current.phoneNormalized, direction: 'outbound', status: 'missed',
+      dedupeKey: `missed:${dedupeKeyFor(current, rule.id)}`,
+      errorDetails: 'The send window (up to 1 hour after the send time) passed without a text.',
+    });
+  });
 }
 
 /** Inserts a row that is not sent (dry run, queued, missed); null if the dedupe key is taken. */

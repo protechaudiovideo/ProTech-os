@@ -2,7 +2,7 @@
 // side-effect-free queries directly. No provider requests, recipient lookups by phone or sends.
 import { and, asc, desc, eq, gte, ilike, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { smsOutcome, uncertainReasons } from '@shared/autosms/delivery';
+import { appointmentStatus, recordedOutcome, submitted, uncertainReasons, type SmsOutcome } from '@shared/autosms/delivery';
 import { SMS_TIMEZONES } from '@shared/autosms/format';
 import { EVENT_STATUSES, EVENT_TYPES, MESSAGE_STATUSES, smsEvents, smsMessages, smsRules, type SmsEvent } from '@shared/schema';
 import type { Db } from '../db';
@@ -40,8 +40,10 @@ async function loadEvent(db: Db, eventId: string) {
   if (!event) throw notFound('Event not found');
   return event;
 }
-function eventSummary(e: SmsEvent) {
+function eventSummary(e: SmsEvent, deliveryStatus: SmsOutcome | null) {
+  const current = { status: e.status, deliveryStatus };
   return {
+    deliveryStatus, displayStatus: appointmentStatus(current), submitted: submitted(current),
     eventId: e.id, name: displayName(e.fullName), eventType: e.eventType, eventStart: e.eventStart,
     eventEnd: e.eventEnd, status: e.status, fromCalendar: !!e.calendarEventId,
     hasRecipient: !!e.phoneNormalized, excluded: excludedAppointment(e),
@@ -50,9 +52,9 @@ function eventSummary(e: SmsEvent) {
 
 registerTool({
   name: 'autosms_events', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Includes deliveryStatus for the current appointment time. Unknown needs provider verification. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
+  description: 'Search saved Auto SMS appointments by parsed name, type, status and start time. Status is the stored workflow state and can include old simulations. Use displayStatus, submitted and deliveryStatus for the current recipient and start. Unknown needs provider verification. Defaults to upcoming, newest first. Use timeframe=all with historical dates. Inspect eventId with autosms_event_status, autosms_history or autosms_preview.',
   input: { q: name.optional(), timeframe: z.enum(['upcoming', 'past', 'all']).optional(),
-    eventType: z.enum(EVENT_TYPES).optional(), status: z.enum(EVENT_STATUSES).optional(), ...paging },
+    eventType: z.enum(EVENT_TYPES).optional(), status: z.enum(EVENT_STATUSES).optional().describe('Stored workflow status only. Check submitted and deliveryStatus before reporting a send.'), ...paging },
   async handler({ q, timeframe = 'upcoming', eventType, status, from, until, limit = 25, offset = 0 }, { db }) {
     const { start, end } = timeRange(from, until);
     const rows = await db.select().from(smsEvents).where(and(eventTimeframe(timeframe, now()),
@@ -60,13 +62,13 @@ registerTool({
       status && eq(smsEvents.status, status), start && gte(smsEvents.eventStart, start), end && lt(smsEvents.eventStart, end)))
       .orderBy(desc(smsEvents.eventStart), sql`${smsEvents.id} collate "C"`).limit(limit + 1).offset(offset);
     const events = await withReminderStatus(db,rows.slice(0,limit));
-    return { events: events.map(e => ({...eventSummary(e), deliveryStatus:e.deliveryStatus})), nextOffset: rows.length > limit ? offset + limit : null };
+    return { events: events.map(e => eventSummary(e, e.deliveryStatus)), nextOffset: rows.length > limit ? offset + limit : null };
   },
 });
 
 registerTool({
   name: 'autosms_event_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect one appointment, exclusion, current opt-out and reminder deliveryStatus by internal event ID. Unknown or sending requires verification before further action. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
+  description: 'Inspect one appointment, exclusion, current opt-out and reminder deliveryStatus by internal event ID. Use submitted and displayStatus. Provider acceptance is distinct from delivery and a confirmed visit. Unknown, unverified or check_reply needs human review. A null opt-out result means no normalized recipient. This does not verify calendar freshness or authorize a send.',
   input: eventInput,
   async handler({ eventId }, { db }) {
     const event = await loadEvent(db, eventId);
@@ -74,32 +76,39 @@ registerTool({
     const optedOut = event.phoneNormalized ? await isOptedOut(db, event.phoneNormalized)
       .catch(() => { throw new Error('Opt-out status unavailable.'); }) : null;
     const { deliveryStatus } = await reminderState(db,event);
-    return { ...eventSummary(event), optedOut, deliveryStatus };
+    return { ...eventSummary(event, deliveryStatus), optedOut };
   },
 });
 
 registerTool({
   name: 'autosms_history', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Review delivery history newest first, optionally by appointment, direction, message status and creation time. Distinguishes dry runs, queued, held, missed and failed records. Use deliveryStatus for the outcome. A failed record can be unknown. Filter status=unknown for uncertain results. Verify provider history before any retry. Omits texts, phone numbers and provider details.',
+  description: 'Review delivery history newest first, optionally by appointment, direction, message status and creation time. Distinguishes dry runs, queued, held, missed and failed records. Use deliveryStatus for the outcome. Unlinked inbound messages have no appointment evidence. Use status=unknown for ambiguous failures and outbound records missing a receipt. The failed filter excludes these. Dry runs have no sentAt. Verify provider history before any retry. Omits texts, phone numbers and provider details.',
   input: { eventId: id.optional(), status: z.enum([...MESSAGE_STATUSES,'unknown']).optional(), direction: z.enum(['inbound', 'outbound']).optional(), ...paging },
   async handler({ eventId, direction, status, from, until, limit = 25, offset = 0 }, { db }) {
     const { start, end } = timeRange(from, until);
     if (eventId) await loadEvent(db, eventId);
     const m = smsMessages;
-    const rows = await db.select({ id: m.id, eventId: m.eventId, templateId: m.templateId, status: m.status,
+    // Filter by the same outcome as the message log, before paging. A
+    // definite failure can have a NULL reason, so keep that case explicit.
+    const missingReceipt = sql`(${m.direction} = 'outbound' and ${m.status} in ('sent','delivered')
+      and (${m.sentAt} is null or ${m.providerMessageId} is null or ${m.providerMessageId} !~ '[^[:space:]]'))`;
+    const ambiguous = and(eq(m.status, 'failed'), inArray(m.errorDetails, uncertainReasons));
+    const unknown = sql`(${missingReceipt} or (${ambiguous}) is true)`;
+    const filter = status === 'unknown' ? unknown : status && and(eq(m.status, status), sql`not ${unknown}`);
+    const rows = await db.select({ id: m.id, eventId: m.eventId, templateId: m.templateId, status: m.status, providerMessageId:m.providerMessageId,
       direction: m.direction, createdAt: m.createdAt, scheduledAt: m.scheduledAt, sentAt: m.sentAt, errorDetails:m.errorDetails })
       .from(m).where(and(eventId ? eq(m.eventId, eventId) : undefined, direction && eq(m.direction, direction),
-        status === 'unknown' ? and(eq(m.status,'failed'),inArray(m.errorDetails,uncertainReasons)) : status && eq(m.status, status), start && gte(m.createdAt, start), end && lt(m.createdAt, end)))
+        filter, start && gte(m.createdAt, start), end && lt(m.createdAt, end)))
       .orderBy(desc(m.createdAt), sql`${m.id} collate "C"`).limit(limit + 1).offset(offset);
-    const messages = rows.slice(0,limit).map(({errorDetails,...row}) =>
-      ({...row,deliveryStatus:smsOutcome({status:row.status,errorDetails})}));
+    const messages = rows.slice(0,limit).map(({errorDetails,providerMessageId,...row}) =>
+      ({...row,sentAt:row.status === 'dry_run' ? null : row.sentAt,deliveryStatus:recordedOutcome({...row,errorDetails,providerMessageId})}));
     return { messages, nextOffset: rows.length > limit ? offset + limit : null };
   },
 });
 
 registerTool({
   name: 'autosms_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect saved Auto SMS settings, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. No recipient list, template text, credentials, live validation or sync.',
+  description: 'Inspect saved Auto SMS settings, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. Sent totals count reminders accepted for the current start. Confirmed counts matching appointment confirmations. NotSent counts past non-skipped appointments without proven submission. No recipient list, template text, credentials, live validation or sync.',
   input: {},
   async handler(_, { db }) {
     const [s, stats, connected, templates, rules] = await Promise.all([
@@ -144,7 +153,7 @@ registerTool({
 
 registerTool({
   name: 'autosms_delivery_check', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Check one saved appointment for local delivery blockers, the current reminder deliveryStatus, held or queued texts, and dry-run mode. Delivery unknown and in progress block repeat submissions. Does not refresh the calendar, authorize a send, expose the phone or body, or run the scheduler.',
+  description: 'Check one saved appointment for local delivery blockers, the current reminder deliveryStatus, held or queued texts, and dry-run mode. A simulation_recorded blocker means no submission and no automatic retry. Unknown or pending delivery blocks repeat submissions. Does not refresh the calendar, authorize a send, expose the phone or body, or run the scheduler.',
   input: eventInput,
   async handler({ eventId }, { db }) {
     const e = await loadEvent(db, eventId);
@@ -153,7 +162,8 @@ registerTool({
     if (!e.phoneNormalized) blockers.push('missing_phone');
     else if (await isOptedOut(db, e.phoneNormalized).catch(() => { throw new Error('Opt-out status unavailable.'); })) blockers.push('opted_out');
     const {waiting,blocker,deliveryStatus} = await reminderState(db,e);
-    for (const reason of [appointmentBlocker(e,now()),blocker]) {
+    const status = appointmentBlocker(e,now());
+    for (const reason of [status === 'already_sent' && !submitted({status:e.status, deliveryStatus}) ? 'review_history' : status,blocker]) {
       if (reason && !blockers.includes(reason)) blockers.push(reason);
     }
     const s = await getSettings(db);

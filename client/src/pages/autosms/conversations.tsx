@@ -3,7 +3,7 @@ import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Conversations (protech-auto-sms `client/src/pages/conversations.tsx`), unchanged (read-only threads).
 import { LoadError } from '@/components/load-error';
-import { smsOutcome } from "@shared/autosms/delivery";
+import { deliveryLabel, recordedOutcome } from "@shared/autosms/delivery";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -124,7 +124,7 @@ export default function Conversations() {
                   <LayoutRow wrap={false}>
                     <Phone className="w-4 h-4 text-muted-foreground" />
                     <span className="font-medium text-sm">{formatPhone(selectedThread.phone)}</span>
-                    <Badge variant="outline">{selectedThread.messages.length} messages</Badge>
+                    <Badge variant="outline">{selectedThread.messages.length} {selectedThread.messages.length === 1 ? "message" : "messages"}</Badge>
                   </LayoutRow>
                 </div>
                 <div className="min-w-0 [overflow-wrap:anywhere] lg:h-[500px] lg:overflow-y-auto">
@@ -142,7 +142,7 @@ export default function Conversations() {
                           }`}
                         >
                           <p className="text-sm whitespace-pre-wrap">{msg.body}</p>
-                          <div className={`flex items-center gap-2 mt-1 text-xs ${
+                          <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs ${
                             msg.direction === "outbound" ? "text-primary-foreground/70" : "text-muted-foreground"
                           }`}>
                             {msg.direction === "outbound" ? (
@@ -151,7 +151,7 @@ export default function Conversations() {
                               <ArrowDownLeft className="w-3 h-3" />
                             )}
                             <span>{formatDateEST(msg.createdAt, "PP p")}</span>
-                            <span className="capitalize">{smsOutcome(msg) === "unknown" ? "Check delivery" : msg.status.replace(/_/g, " ")}</span>
+                            <span>{msg.direction === "inbound" ? "Received" : deliveryLabel[recordedOutcome(msg)]}</span>
                           </div>
                         </div>
                       </div>

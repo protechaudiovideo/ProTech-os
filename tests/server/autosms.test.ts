@@ -8,6 +8,7 @@ import {
   customers, notifications, smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsSettings, smsTemplates, timelineEvents,
   userPermissionOverrides,
 } from '@shared/schema';
+import { SMS_MISSING_REFERENCE, SMS_UNCERTAIN } from '@shared/autosms/delivery';
 import { formatPhone, zonedMidnight } from '@shared/autosms/format';
 import { resetEnvCache } from '../../server/env';
 import { normalizePhone, parseEvent, renderTemplate } from '../../server/autosms/parser';
@@ -254,7 +255,7 @@ describe('events, stats, preview (SMS-018..026)', () => {
     expect((await a.get('/api/autosms/events')).body.map((e: { rawTitle: string }) => e.rawTitle)).toEqual(['Future One']);
     expect((await a.get('/api/autosms/events?timeframe=past')).body.map((e: { rawTitle: string }) => e.rawTitle)).toEqual(['Past One', 'Past Two', 'Past Three']);
     expect((await a.get('/api/autosms/events?timeframe=all')).body).toHaveLength(4);
-    expect((await a.get('/api/autosms/stats')).body).toEqual({ upcoming: 1, sent: 2, confirmed: 1, notSent: 1 });
+    expect((await a.get('/api/autosms/stats')).body).toEqual({ upcoming: 1, sent: 0, confirmed: 0, notSent: 2 });
   });
 
   it('skip and delete (messages go, inbound rows are kept but unlinked)', async () => {
@@ -316,15 +317,15 @@ describe('events, stats, preview (SMS-018..026)', () => {
 });
 
 describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
-  it('in Dry Run (the default) logs a dry_run text and marks the event sent; a second tap does not log twice', async () => {
+  it('in Dry Run (the default) logs a dry_run text without recording a send time. A second tap does not log twice', async () => {
     const a = await admin();
     const e = await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(48 * HOUR));
     const res = await a.post(`/api/autosms/events/${e.id}/send-now`);
     expect(res.body).toMatchObject({ success: true, dryRun: true });
     expect(res.body.body).toContain('Hi Jane');
     const [m] = await msgs();
-    expect(m).toMatchObject({ status: 'dry_run', sendOffset: 'manual', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:reminder`, direction: 'outbound' });
-    expect((await eventRow(e.id)).status).toBe('sent');
+    expect(m).toMatchObject({ status: 'dry_run', sentAt: null, sendOffset: 'manual', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:reminder`, direction: 'outbound' });
+    expect((await eventRow(e.id)).status).toBe('scheduled');
     expect((await a.post(`/api/autosms/events/${e.id}/send-now`)).status).toBe(409);
     expect(await msgs()).toHaveLength(1);
     expect(sent).toHaveLength(0);
@@ -382,7 +383,7 @@ describe('Send Now (SMS-022, A-SMS-07, A-SMS-11, A-SMS-14)', () => {
     const a = await admin();
     await setMode(a, { globalSendEnabled: true, sendMode: 'manual_approval' });
     const e = await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
-    expect(await runScheduler(db)).toMatchObject({ sent: 1 });
+    expect(await runScheduler(db)).toMatchObject({ queued: 1, sent: 0 });
     expect((await msgs())[0]).toMatchObject({ status: 'queued', sendOffset: '24h0m' });
     expect((await eventRow(e.id)).status).toBe('scheduled');
     expect(sent).toHaveLength(0);
@@ -524,9 +525,9 @@ describe('scheduler (SMS-027..036)', () => {
     const e = await seededEvent('Consultation 215-555-0101', at(24 * HOUR + 11 * 60_000));
     expect(await runScheduler(db)).toMatchObject({ processed: 1, sent: 0 }); // 11 min early
     setSchedulerClock(() => at(60_000));
-    expect((await runScheduler(db)).sent).toBe(1); // 10 min early
+    expect(await runScheduler(db)).toMatchObject({ dryRun: 1, sent: 0 }); // 10 min early
     expect((await msgs())[0]).toMatchObject({ status: 'dry_run', sendOffset: '24h0m', dedupeKey: `${e.id}:${new Date(e.eventStart).toISOString()}:reminder` });
-    expect((await eventRow(e.id)).status).toBe('sent');
+    expect((await eventRow(e.id)).status).toBe('scheduled');
   });
 
   it('late by more than an hour: nothing is sent and a "missed" record is kept once (A-SMS-13)', async () => {
@@ -591,10 +592,10 @@ describe('scheduler (SMS-027..036)', () => {
     await addEvent(a, 'Jane Doe', 'project 215-555-0101', at(2 * HOUR));
     expect((await runScheduler(db)).sent).toBe(0);
     await a.post('/api/autosms/rules').send({ eventType: 'unknown', offsetHours: 2, offsetMinutes: 0, templateId: 'default' });
-    expect((await runScheduler(db)).sent).toBe(1);
+    expect(await runScheduler(db)).toMatchObject({ dryRun: 1, sent: 0 });
     expect((await msgs())[0]!.body).toContain('begin your project');
     await db.update(smsRules).set({ isActive: false });
-    expect(await runScheduler(db)).toEqual({ processed: 0, sent: 0, errors: 0, held: 0, missed: 0 });
+    expect(await runScheduler(db)).toEqual({ processed: 0, sent: 0, dryRun: 0, queued: 0, uncertain: 0, errors: 0, held: 0, missed: 0 });
   });
 
   it('SMS-033: no template = no text', async () => {
@@ -609,7 +610,7 @@ describe('scheduler (SMS-027..036)', () => {
     const a = await admin();
     await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
     await setMode(a, { globalSendEnabled: false, sendMode: 'auto' });
-    expect((await runScheduler(db)).sent).toBe(1);
+    expect(await runScheduler(db)).toMatchObject({ dryRun: 1, sent: 0 });
     expect((await msgs())[0]!.status).toBe('dry_run');
 
     await db.delete(smsMessages);
@@ -642,7 +643,7 @@ describe('scheduler (SMS-027..036)', () => {
     await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
     texting(true);
     clicksendReply = () => ({ ok: true, json: { response_code: 'SUCCESS', data: { messages: [{ message_id: '   ' }] } } });
-    expect(await runScheduler(db)).toMatchObject({ errors: 1, sent: 0 });
+    expect(await runScheduler(db)).toMatchObject({ errors: 0, uncertain: 1, sent: 0 });
     expect((await msgs())[0]).toMatchObject({ status: 'failed', providerMessageId: null, errorDetails: expect.stringMatching(/verify/i) });
     await runScheduler(db);
     expect(sent).toHaveLength(1);
@@ -654,17 +655,17 @@ describe('scheduler (SMS-027..036)', () => {
     await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR + 14 * 60_000));
     expect((await runScheduler(db)).sent).toBe(0);
     await setMode(a, { jobIntervalMinutes: 15 });
-    expect((await runScheduler(db)).sent).toBe(1);
+    expect(await runScheduler(db)).toMatchObject({ dryRun: 1, sent: 0 });
   });
 
-  it('A-SMS-15: one text per appointment — a second rule does not fire after the first sent', async () => {
+  it('A-SMS-15: one text per appointment — a second rule does not fire after a simulation', async () => {
     const a = await admin();
     await a.post('/api/autosms/rules').send({ eventType: 'consultation', offsetHours: 2, offsetMinutes: 0 });
     const e = await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
-    expect((await runScheduler(db)).sent).toBe(1);
+    expect(await runScheduler(db)).toMatchObject({ dryRun: 1, sent: 0 });
     setSchedulerClock(() => at(22 * HOUR));
     expect((await runScheduler(db)).sent).toBe(0);
-    expect((await eventRow(e.id)).status).toBe('sent');
+    expect((await eventRow(e.id)).status).toBe('scheduled');
   });
 
   it('SMS-027 / A-SMS-23: the 10-minute job runs the sync (skipped: Calendar not connected) and then the scheduler', async () => {
@@ -676,14 +677,14 @@ describe('scheduler (SMS-027..036)', () => {
     const r = await runJob(db, 'autosms-scheduler');
     expect(r.status).toBe('ok');
     expect(r.detail).toContain('calendar: 0 new');
-    expect(r.detail).toContain('scheduler: 1 events, 1 sent');
+    expect(r.detail).toContain('scheduler: 1 event, 0 accepted, 1 simulated');
     // A failing sync does not stop the scheduler.
     setCalendarProvider(async () => { throw new Error('boom'); });
     await db.update(smsEvents).set({ status: 'ready' });
     await db.delete(smsMessages);
     const r2 = await runJob(db, 'autosms-scheduler');
     expect(r2.detail).toContain('calendar sync error: boom');
-    expect(r2.detail).toContain('1 sent');
+    expect(r2.detail).toContain('0 accepted, 1 simulated');
     // The cron endpoint needs the cron secret.
     expect((await request(app).get('/api/jobs/autosms-scheduler')).status).toBe(403);
     expect((await request(app).get('/api/jobs/autosms-scheduler').set('Authorization', 'Bearer test-cron-secret-0123456789')).status).toBe(200);
@@ -692,7 +693,7 @@ describe('scheduler (SMS-027..036)', () => {
   it('SMS-028: POST /scheduler/run runs it once', async () => {
     const a = await admin();
     await addEvent(a, 'Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
-    expect((await a.post('/api/autosms/scheduler/run')).body).toEqual({ processed: 1, sent: 1, errors: 0, held: 0, missed: 0 });
+    expect((await a.post('/api/autosms/scheduler/run')).body).toEqual({ processed: 1, sent: 0, dryRun: 1, queued: 0, uncertain: 0, errors: 0, held: 0, missed: 0 });
   });
 });
 
@@ -700,7 +701,13 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
   async function textedEvent(phone = '215-555-0101') {
     const a = await admin();
     const e = await addEvent(a, 'TV Install - Jane Doe', `Consultation ${phone}`, at(24 * HOUR));
-    await runScheduler(db); // dry run text
+    texting(true);
+    await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
+    expect(await runScheduler(db)).toMatchObject({ sent: 1 });
+    expect(await msgs()).toMatchObject([{ status: 'sent', providerMessageId: 'cs-1' }]);
+    // The original invitation was accepted by the fake provider. Simulate replies only.
+    texting(false);
+    await setMode(a, { globalSendEnabled: false, sendMode: 'dry_run' });
     return { a, e };
   }
 
@@ -729,8 +736,9 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
     const [inb] = await db.select().from(smsInboundMessages);
     expect(inb).toMatchObject({ phone: '+12155550101', replyType: 'yes', matchedEventId: e.id, processed: true });
     const all = await msgs();
-    expect(all.map((m) => `${m.direction} ${m.status}`).sort()).toEqual(['inbound delivered', 'outbound dry_run', 'outbound dry_run']);
+    expect(all.map((m) => `${m.direction} ${m.status}`).sort()).toEqual(['inbound delivered', 'outbound dry_run', 'outbound sent']);
     const reply = all.find((m) => m.templateId && m.direction === 'outbound' && !m.dedupeKey)!;
+    expect(reply.sentAt).toBeNull();
     expect(reply.body).toBe('Thanks Jane! Your appointment is confirmed. See you on Fri, Dec 11 at 10:00 AM. - Ben, ProTech Audio & Video');
     const notes = await db.select().from(notifications);
     expect(notes).toHaveLength(3); // admin, project manager, virtual assistant (edit or manage); not the technicians
@@ -754,6 +762,7 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
     const { e } = await textedEvent();
     await inbound({ from: '+12155550101', body: 'maybe' });
     expect((await eventRow(e.id)).status).toBe('sent');
+    expect(await db.select().from(smsInboundMessages)).toMatchObject([{ replyType: 'unknown', matchedEventId: null, matchedMessageId: null }]);
     expect((await inbound({ from: '+12155550101', body: 'STOP' })).status).toBe(200);
     expect((await inbound({ from: '+12155550101', body: 'STOP' })).status).toBe(200);
     expect(await db.select().from(smsOptOuts)).toEqual([expect.objectContaining({ phone: '+12155550101', reason: 'STOP reply' })]);
@@ -764,9 +773,83 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
   it('A-SMS-06: a ClickSend retry with the same message id is handled once; form-encoded posts work', async () => {
     await textedEvent();
     const form = () => request(app).post(`/api/webhooks/autosms/clicksend/${SECRET}`).type('form').send({ from: '+12155550101', body: 'YES', message_id: 'abc-1' });
-    expect((await form()).status).toBe(200);
+    expect((await Promise.all([form(), form()])).map(r => r.status)).toEqual([200, 200]);
     expect((await form()).status).toBe(200);
     expect(await db.select().from(smsInboundMessages)).toHaveLength(1);
+    expect(await db.select().from(notifications)).toHaveLength(3);
+    expect((await msgs()).filter(m => !m.dedupeKey && m.direction === 'outbound')).toHaveLength(1);
+  });
+
+  it('a simulation cannot authorize a confirmation or reply after live mode is selected, and STOP still works', async () => {
+    const a = await admin();
+    const e = await addEvent(a, 'TV Install - Jane Doe', 'Consultation 215-555-0101', at(24 * HOUR));
+    await runScheduler(db);
+    const before = await eventRow(e.id);
+    expect(await msgs()).toMatchObject([{ status: 'dry_run' }]);
+    texting(true);
+    await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
+    for (const body of ['YES', 'NO', 'STOP']) {
+      await inbound({ from: '215-555-0101', body }).expect(200);
+    }
+    expect(await eventRow(e.id)).toEqual(before);
+    expect(await db.select().from(smsOptOuts)).toMatchObject([{ phone: '+12155550101' }]);
+    const rows = await db.select().from(smsInboundMessages);
+    expect(rows).toHaveLength(3);
+    expect(rows.every(r => !r.matchedEventId && !r.matchedMessageId)).toBe(true);
+    expect((await msgs()).filter(m => m.direction === 'outbound')).toHaveLength(1);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('requires an exact current occurrence, recipient and provider receipt even when the event says sent', async () => {
+    const { e } = await textedEvent();
+    const [original] = await msgs();
+    const phone = original.phone;
+    const attempts: Partial<typeof original>[] = [
+      { status: 'dry_run' }, { status: 'held' }, { status: 'queued' }, { status: 'sending' }, { status: 'failed' },
+      { providerMessageId: ' ' }, { sentAt: null }, { dedupeKey: `${e.id}:${at(12 * HOUR).toISOString()}:reminder` },
+    ];
+    for (const patch of attempts) {
+      await db.update(smsMessages).set({ status: original.status, sentAt: original.sentAt, providerMessageId: original.providerMessageId,
+        dedupeKey: original.dedupeKey, ...patch }).where(eq(smsMessages.id, original.id));
+      await inbound({ from: phone, body: 'YES' }).expect(200);
+    }
+    await db.update(smsMessages).set({ dedupeKey: original.dedupeKey }).where(eq(smsMessages.id, original.id));
+    await db.update(smsEvents).set({ phoneNormalized: '+12155550199' }).where(eq(smsEvents.id, e.id));
+    await inbound({ from: phone, body: 'NO' }).expect(200);
+    await db.update(smsEvents).set({ phoneNormalized: phone }).where(eq(smsEvents.id, e.id));
+    await db.insert(smsOptOuts).values({ phone });
+    await inbound({ from: phone, body: 'YES' }).expect(200);
+    const rows = await db.select().from(smsInboundMessages);
+    expect(rows).toHaveLength(attempts.length + 2);
+    expect(rows.every(r => !r.matchedEventId && !r.matchedMessageId)).toBe(true);
+    expect((await eventRow(e.id)).status).toBe('sent');
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect((await msgs()).filter(m => m.direction === 'outbound')).toHaveLength(1);
+  });
+
+  it('a second future appointment or uncertain claim cannot redirect a reply to an older reminder', async () => {
+    const { a, e } = await textedEvent();
+    const other = await addEvent(a, 'Another visit', 'Meeting 215-555-0101', at(36 * HOUR));
+    texting(true);
+    await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
+    await a.post(`/api/autosms/events/${other.id}/send-now`).expect(200);
+    await inbound({ from: '2155550101', body: 'YES' }).expect(200);
+    await db.update(smsMessages).set({ status: 'sending', sentAt: null, providerMessageId: null })
+      .where(eq(smsMessages.eventId, other.id));
+    await inbound({ from: '2155550101', body: 'NO' }).expect(200);
+    expect((await eventRow(e.id)).status).toBe('sent');
+    expect((await eventRow(other.id)).status).toBe('sent');
+    expect((await db.select().from(smsInboundMessages)).every(r => r.matchedEventId === null)).toBe(true);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('recognizes an exact legacy occurrence with a delivery receipt', async () => {
+    const { e } = await textedEvent();
+    await db.update(smsMessages).set({ status: 'delivered', dedupeKey: `${e.id}:${at(24 * HOUR).toISOString()}:manual` });
+    await inbound({ from: '2155550101', body: 'YES' }).expect(200);
+    expect((await eventRow(e.id)).status).toBe('confirmed');
     expect(await db.select().from(notifications)).toHaveLength(3);
   });
 
@@ -981,14 +1064,14 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect((await db.select().from(smsEvents))[0]!.calendarEventId).toBe('c');
   });
 
-  it('SMS-006/007/008: changes update the row; a moved event that was texted gets a new text; statuses are recomputed', async () => {
+  it('SMS-006/007/008: changes update the row; a moved test event gets a separate simulation; statuses are recomputed', async () => {
     const list = [ev('a', 'Consultation 215-555-0101', 24), ev('b', 'meeting', 30)];
     fakeCalendar({ primary: list });
     const a = await admin();
     await a.patch('/api/autosms/settings').send({ calendarIds: ['primary'], calendarFilters: [], calendarSyncEnabled: true });
-    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    expect((await a.post('/api/autosms/scheduler/run')).body).toMatchObject({ dryRun: 1, sent: 0 });
     const [ea] = await db.select().from(smsEvents).where(eq(smsEvents.calendarEventId, 'a'));
-    expect(ea!.status).toBe('sent');
+    expect(ea!.status).toBe('scheduled');
     const [eb] = await db.select().from(smsEvents).where(eq(smsEvents.calendarEventId, 'b'));
     expect(eb!.status).toBe('missing_phone');
     list[0] = ev('a', 'Consultation 215-555-0101', 48);
@@ -997,7 +1080,7 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect(await eventRow(ea!.id)).toMatchObject({ status: 'ready' });
     expect(await eventRow(eb!.id)).toMatchObject({ status: 'ready', phoneNormalized: '+12155550109' });
     setSchedulerClock(() => at(24 * HOUR));
-    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1); // the new time has its own dedupe key
+    expect((await a.post('/api/autosms/scheduler/run')).body).toMatchObject({ dryRun: 1, sent: 0 }); // the new time has its own dedupe key
   });
 
   it('rechecks opt-out and appointment identity after calendar verification and before the claim', async () => {
@@ -1063,7 +1146,7 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     fakeCalendar({ primary: [invite] });
     const a = await admin();
     await setMode(a, { calendarFilters: ['meeting'], calendarSyncEnabled: true, globalSendEnabled: true, sendMode: 'manual_approval' });
-    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    expect((await a.post('/api/autosms/scheduler/run')).body).toMatchObject({ queued: 1, sent: 0 });
     const [queued] = await msgs();
     expect(queued?.status).toBe('queued');
     invite.description = 'Schedule updated';
@@ -1083,7 +1166,7 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     fakeCalendar({ primary: [ev('a', 'Meeting 215-555-0101', 24)] });
     const a = await admin();
     await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'manual_approval' });
-    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    expect((await a.post('/api/autosms/scheduler/run')).body).toMatchObject({ queued: 1, sent: 0 });
     const [queued] = await msgs();
     const url = `/api/autosms/events/${queued!.eventId}/send-now`;
     expect((await a.post(url)).body.success).toBe(true);
@@ -1092,19 +1175,82 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
     expect(await msgs()).toHaveLength(1);
   });
 
-  it('between syncs, rechecks the appointment before approval or a YES auto-reply', async () => {
+  it('between syncs, rechecks before approval and leaves replies to queued texts unmatched', async () => {
     const invite = ev('a', 'Meeting 215-555-0101', 24);
     const calls = fakeCalendar({ primary: [invite] });
     const a = await admin();
     await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'manual_approval' });
-    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    expect((await a.post('/api/autosms/scheduler/run')).body).toMatchObject({ queued: 1, sent: 0 });
     const [queued] = await msgs();
     invite.hangoutLink = 'https://meet.google.com/example';
     expect((await a.post(`/api/autosms/events/${queued!.eventId}/send-now`)).status).toBe(409);
     await inbound({ from: '+12155550101', body: 'YES' });
-    expect(calls).toHaveLength(3);
+    expect(calls).toHaveLength(2); // The queued reminder was never submitted. No reply check is needed.
+    expect(await db.select().from(smsInboundMessages)).toMatchObject([{ matchedEventId: null, matchedMessageId: null }]);
+    expect(await db.select().from(notifications)).toHaveLength(0);
     expect((await msgs()).filter(m => m.direction === 'outbound')).toEqual([queued]);
     expect(sent).toHaveLength(0);
+  });
+
+  it('checks the current calendar before confirming, alerting or replying to an accepted reminder', async () => {
+    const invite = ev('a', 'Meeting 215-555-0101', 24);
+    const cals: Record<string, GCalEvent[] | Error> = { primary: [invite] };
+    fakeCalendar(cals);
+    const a = await admin();
+    texting(true);
+    await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'auto' });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    const [original] = await msgs();
+    expect(original).toMatchObject({ status: 'sent', providerMessageId: 'cs-1' });
+    const id = original.eventId!;
+    for (const update of [
+      [{ ...invite, hangoutLink: 'https://meet.google.com/example' }], [{ ...invite, status: 'cancelled' }],
+      [ev('a', 'Meeting 215-555-0101', 48)], [], new Error('Calendar unavailable'),
+    ]) {
+      cals.primary = update;
+      await inbound({ from: original.phone, body: 'YES' }).expect(200);
+      expect((await eventRow(id)).status).toBe('sent');
+    }
+    expect((await db.select().from(smsInboundMessages)).every(r => !r.matchedEventId && !r.matchedMessageId)).toBe(true);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    cals.primary = [invite];
+    await inbound({ from: original.phone, body: 'YES', message_id: 'actual-reply' }).expect(200);
+    expect((await eventRow(id)).status).toBe('confirmed');
+    expect(await db.select().from(notifications)).toHaveLength(3);
+    expect(sent).toHaveLength(2);
+  });
+
+  it('rechecks local changes under lock after verifying the calendar, and STOP needs no remote lookup', async () => {
+    const invite = ev('a', 'Consultation 215-555-0101', 24);
+    fakeCalendar({ primary: [invite] });
+    const a = await admin();
+    texting(true);
+    await setMode(a, { calendarSyncEnabled: true, calendarFilters: [], globalSendEnabled: true, sendMode: 'auto' });
+    expect((await a.post('/api/autosms/scheduler/run')).body.sent).toBe(1);
+    const [original] = await msgs();
+    const id = original.eventId!;
+    let reads = 0;
+    setCalendarProvider(async () => ({
+      async listCalendars() { return [{ id: 'primary', summary: 'Primary', primary: true }]; },
+      async listEvents() {
+        if (++reads === 1) await db.insert(smsOptOuts).values({ phone: original.phone });
+        else await db.update(smsEvents).set({ eventStart: at(48 * HOUR) }).where(eq(smsEvents.id, id));
+        return { items: [invite] };
+      },
+    }));
+    await inbound({ from: original.phone, body: 'YES' }).expect(200);
+    expect(await db.select().from(smsOptOuts)).toHaveLength(1);
+    await db.delete(smsOptOuts);
+    await inbound({ from: original.phone, body: 'NO' }).expect(200);
+    expect((await eventRow(id)).eventStart).toEqual(at(48 * HOUR));
+    await inbound({ from: original.phone, body: 'STOP' }).expect(200);
+    expect(reads).toBe(2);
+    expect(await db.select().from(smsOptOuts)).toMatchObject([{ phone: original.phone }]);
+    expect((await eventRow(id)).status).toBe('sent');
+    expect((await db.select().from(smsInboundMessages)).every(r => !r.matchedEventId && !r.matchedMessageId)).toBe(true);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(sent).toHaveLength(1);
   });
 
   it('SMS-009 / A-SMS-08 / A-SMS-09: removed events are deleted unless texted, started, or their calendar failed to load', async () => {
@@ -1159,6 +1305,93 @@ describe('scheduled job registration', () => {
 });
 
 describe('Auto SMS read-only agent diagnostics', () => {
+  it('distinguishes historic simulations, current receipts, confirmation and missing proof without altering history', async () => {
+    const owner = await admin();
+    const e = await addEvent(owner, 'Example Project', 'Consultation 215-555-0111', at(24 * HOUR));
+    const eventId = e.id;
+    const reader = await createUser({ email:'history-reader@example.test', role:'virtual_assistant' });
+    const token = (await owner.post('/api/admin/tokens').send({name:'Read SMS history',userId:reader.id,scopes:['autosms:read']}).expect(201)).body.token;
+    const read = async (tool: string, args: object) => {
+      const res = await request(app).post('/api/agent/tools/autosms_' + tool)
+        .set('Authorization', 'Bearer ' + token).send(args).expect(200);
+      expect(JSON.stringify(res.body)).not.toMatch(/2155550111|fixture-reference|private-text|providerMessageId|dedupeKey/);
+      return res.body.result;
+    };
+    const stats = async (sent: number, confirmed = 0) => {
+      const actual = (await owner.get('/api/autosms/stats').expect(200)).body;
+      expect(actual).toEqual({ upcoming:1, sent, confirmed, notSent:0 });
+      expect((await read('status',{})).stats).toEqual(actual);
+    };
+    const prefix = eventId + ':' + at(24 * HOUR).toISOString() + ':';
+    const base = { eventId, phone:'+12155550111', direction:'outbound' as const, body:'private-text' };
+    await db.update(smsEvents).set({status:'sent'}).where(eq(smsEvents.id,eventId));
+    await stats(0);
+    expect(await read('event_status',{eventId})).toMatchObject({submitted:false,displayStatus:'unverified'});
+    await db.insert(smsMessages).values({...base,status:'dry_run',dedupeKey:prefix+'manual',sentAt:T0});
+    const [snapshot] = await msgs();
+    await stats(0);
+    expect((await read('events',{status:'sent'})).events).toMatchObject([{eventId,status:'sent',submitted:false,displayStatus:'dry_run'}]);
+    expect((await read('delivery_check',{eventId})).blockers).toContain('simulation_recorded');
+    expect((await read('history',{eventId})).messages).toMatchObject([{status:'dry_run',sentAt:null}]);
+    for (const path of ['/api/autosms/messages','/api/autosms/messages/event/'+eventId]) {
+      expect((await owner.get(path).expect(200)).body).toMatchObject([{status:'dry_run',sentAt:null}]);
+    }
+    expect((await msgs())[0]).toEqual(snapshot);
+    expect(snapshot!.sentAt).toEqual(T0);
+    await db.update(smsEvents).set({status:'confirmed'}).where(eq(smsEvents.id,eventId));
+    expect(await read('event_status',{eventId})).toMatchObject({displayStatus:'check_reply'});
+    await stats(0);
+    const [receipt] = await db.insert(smsMessages).values({...base,status:'sent',dedupeKey:prefix+'reminder',sentAt:T0}).returning();
+    await stats(0);
+    expect((await read('history',{eventId,status:'unknown'})).messages).toMatchObject([{id:receipt!.id,deliveryStatus:'unknown'}]);
+    expect((await read('history',{eventId,status:'sent'})).messages).toHaveLength(0);
+    await db.update(smsMessages).set({providerMessageId:'fixture-reference'}).where(eq(smsMessages.id,receipt!.id));
+    await stats(1,1);
+    expect(await read('event_status',{eventId})).toMatchObject({submitted:true,displayStatus:'confirmed',deliveryStatus:'sent'});
+    await db.update(smsMessages).set({status:'delivered'}).where(eq(smsMessages.id,receipt!.id));
+    expect((await read('events',{})).events).toMatchObject([{submitted:true,deliveryStatus:'delivered'}]);
+    await db.update(smsEvents).set({phoneNormalized:'+12155550199'}).where(eq(smsEvents.id,eventId));
+    await stats(0);
+    expect(await read('event_status',{eventId})).toMatchObject({submitted:false,deliveryStatus:'unknown'});
+    await db.update(smsEvents).set({eventStart:at(26 * HOUR),phoneNormalized:base.phone}).where(eq(smsEvents.id,eventId));
+    await stats(0);
+    expect(await read('event_status',{eventId})).toMatchObject({submitted:false,deliveryStatus:null});
+    const [rejected] = await db.insert(smsMessages).values([
+      { ...base, status:'failed' },
+      { ...base, status:'failed', errorDetails:SMS_UNCERTAIN },
+      { ...base, status:'failed', errorDetails:SMS_MISSING_REFERENCE },
+      { ...base, status:'sent', sentAt:T0, providerMessageId:' \t' },
+    ]).returning();
+    expect((await read('history',{eventId,status:'failed',limit:1}))).toMatchObject({
+      messages:[{id:rejected!.id,deliveryStatus:'failed'}],nextOffset:null,
+    });
+    expect((await read('history',{eventId,status:'unknown'})).messages)
+      .toMatchObject(Array(3).fill({deliveryStatus:'unknown'}));
+    expect((await read('history',{eventId,status:'sent'})).messages).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each(['manual','reminder'])('keeps the simulation for %s through a mode change and after the deadline', async (suffix) => {
+    const owner = await admin();
+    const visit = await addEvent(owner,'Event','Consultation 215-555-0178',at(24*HOUR));
+    expect(await runScheduler(db)).toMatchObject({sent:0,queued:0,dryRun:1});
+    const [original] = await msgs();
+    expect(original).toMatchObject({status:'dry_run',sentAt:null,providerMessageId:null});
+    if (suffix === 'manual') await db.update(smsMessages).set({
+      dedupeKey:visit.id+':'+at(24*HOUR).toISOString()+':manual',
+    }).where(eq(smsMessages.id,original!.id));
+    texting(true);
+    await setMode(owner,{globalSendEnabled:true,sendMode:'auto'});
+    for(const ms of [5*60_000,61*60_000]) {
+      setSchedulerClock(() => at(ms));
+      expect(await runScheduler(db)).toMatchObject({sent:0,errors:0,held:0,queued:0,missed:0,uncertain:0,dryRun:0});
+      await owner.post('/api/autosms/events/'+visit.id+'/send-now').expect(409);
+    }
+    expect(await msgs()).toMatchObject([{id:original!.id,status:'dry_run',sentAt:null}]);
+    expect((await eventRow(visit.id)).status).toBe('scheduled');
+    expect(sent).toHaveLength(0);
+  });
+
   it('uses saved data with no seeding, sends or sync and keeps phone numbers, invitation text and credentials private', async () => {
     const owner = await admin();
     const reader = await createUser({ email: 'reader-sms@example.com', role: 'virtual_assistant' });

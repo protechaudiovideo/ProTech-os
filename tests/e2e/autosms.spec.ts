@@ -79,7 +79,7 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await r.locator('[data-testid^="button-menu-"]').click();
   await page.locator('[data-testid^="menu-send-"]').click();
   await toast(page, 'SMS logged (dry run)');
-  await expect(r.getByTestId('badge-status-sent')).toBeVisible();
+  await expect(r.getByTestId('badge-status-dry_run')).toHaveText('Dry run');
 
   // SMS-023 / SMS-024: skip and delete the second one.
   const r2 = row(page, `${name2}`);
@@ -96,20 +96,21 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
     await expect(r2).toHaveCount(0, { timeout: 3000 });
   }).toPass({ timeout: 20000 });
 
-  // SMS-019: search by formatted phone; SMS-018: the Sent tile filters to sent texts.
+  // SMS-019: search by formatted phone. A dry run has no submission receipt.
   await page.getByTestId('input-search-events').fill(`${phone.slice(4)}`);
   await expect(page.locator('[data-testid^="event-row-"]')).toHaveCount(1);
   await page.getByTestId('input-search-events').fill('nobody at all');
   await expect(page.getByText('No events found')).toBeVisible();
   await page.getByTestId('input-search-events').fill('');
-  await page.getByTestId('stat-sent').click();
+  await page.getByTestId('stat-submitted').click();
+  await expect(r).toHaveCount(0);
+  await page.getByTestId('stat-submitted').click();
   await expect(r).toBeVisible();
-  await page.getByTestId('stat-sent').click();
 
   // SMS-020: event detail with the message history.
   await r.getByTestId(/text-event-title-/).click();
   await expect(page.getByRole('dialog')).toContainText('Message History');
-  await expect(page.getByRole('dialog')).toContainText('dry_run');
+  await expect(page.getByRole('dialog')).toContainText('Dry run');
   await expect(page.getByRole('dialog')).toContainText('Side door');
   await page.keyboard.press('Escape');
 
@@ -127,7 +128,7 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await openSection(page, 'link-conversations');
   const normalized = `+1${phone.replace(/-/g, '')}`;
   await page.getByTestId(`thread-${normalized}`).click();
-  await expect(page.getByText('1 messages')).toBeVisible();
+  await expect(page.getByText('1 message', { exact:true })).toBeVisible();
 });
 
 test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts while ProTech OS texting is off', async ({ page }, info) => {
@@ -214,7 +215,7 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   await r.locator('[data-testid^="button-menu-"]').click();
   await page.locator('[data-testid^="menu-send-"]').click();
   await toast(page, 'SMS held');
-  await expect(r.getByTestId('badge-status-scheduled')).toBeVisible();
+  await expect(r.getByTestId('badge-status-held')).toHaveText('Held');
   await openSection(page, 'link-messages');
   await pick(page, 'select-status-filter', 'Held');
   await expect(page.getByText('Hi Hal, this is Ben').first()).toBeVisible();
@@ -250,6 +251,42 @@ test('role access: virtual assistants work events but not settings; technicians 
   await expect(tech.getByTestId('text-not-found')).toBeVisible();
   expect((await tech.request.get('/api/autosms/events')).status()).toBe(403);
   await tech.close();
+});
+
+test('receipt status controls resubmission and the Submitted filter, including legacy simulations', async ({page}) => {
+  await login(page, 'pm@e2e.test');
+  const cases = [
+    ['legacy', 'sent', 'dry_run', false],
+    ['simulated', 'scheduled', 'dry_run', false],
+    ['approval', 'scheduled', 'queued', true],
+    ['held', 'scheduled', 'held', true],
+    ['accepted', 'sent', 'sent', false],
+    ['delivered', 'sent', 'delivered', false],
+    ['uncertain', 'scheduled', 'unknown', false],
+  ] as const;
+  const events = cases.map(([id, status, deliveryStatus]) => ({
+    id, status, deliveryStatus, rawTitle: 'Consultation - ' + id, fullName: id,
+    eventType: 'consultation', eventStart: '2030-01-15T22:30:00Z', phoneNormalized: '+12155550144',
+  }));
+  await page.route('**/api/autosms/events?*', route => route.fulfill({json:events}));
+  await page.route('**/api/autosms/stats', route => route.fulfill({json:{upcoming:events.length,sent:2,confirmed:0,notSent:0}}));
+  await page.goto('/auto-sms');
+  const rows = page.locator('[data-testid^="event-row-"]');
+  await expect(rows).toHaveCount(events.length);
+  for (const [id, , deliveryStatus, maySend] of cases) {
+    await expect(page.getByTestId('event-row-' + id).getByTestId('badge-status-' + deliveryStatus)).toBeVisible();
+    await page.getByTestId('button-menu-' + id).click();
+    const view = page.getByTestId('menu-view-' + id);
+    await expect(view).toBeVisible();
+    const send = page.getByTestId('menu-send-' + id);
+    if (maySend) await expect(send).toBeEnabled();
+    else await expect(send).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(view).toHaveCount(0);
+  }
+  await page.getByTestId('stat-submitted').click();
+  await expect(rows).toHaveCount(2);
+  for (const id of ['accepted', 'delivered']) await expect(page.getByTestId('event-row-' + id)).toBeVisible();
 });
 
 for (const uncertain of [true,false]) {

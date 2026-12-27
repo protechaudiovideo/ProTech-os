@@ -3,7 +3,7 @@
 // can run without Calendar. Calendar reminders require a complete read.
 import { registerJob } from '../platform/jobs';
 import { refreshCalendar } from './calendar';
-import { runScheduler } from './scheduler';
+import { runScheduler, schedulerSummary } from './scheduler';
 
 export const AUTOSMS_JOB = 'autosms-scheduler';
 
@@ -24,7 +24,7 @@ registerJob({
     }
     try {
       const r = await runScheduler(db, refreshedIds);
-      lines.push(`scheduler: ${r.processed} events, ${r.sent} sent, ${r.errors} errors, ${r.held} held, ${r.missed} missed`);
+      lines.push(`scheduler: ${schedulerSummary(r)}`);
     } catch (err) {
       lines.push(`scheduler error: ${err instanceof Error ? err.message : String(err)}`);
     }

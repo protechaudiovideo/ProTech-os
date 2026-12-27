@@ -54,7 +54,7 @@ describe('A calendar reminder needs a complete read in the same scheduler run', 
     expect((await getSettings(db))!.lastSyncAt).toEqual(last);
     expect(await db.select().from(smsMessages)).toHaveLength(0);
     api.listEvents = async () => ({ items: [appointment] });
-    expect((await runJob(db, 'autosms-scheduler')).detail).toContain('1 sent');
+    expect((await runJob(db, 'autosms-scheduler')).detail).toContain('0 accepted, 1 simulated');
     expect(await db.select().from(smsMessages)).toMatchObject([{ status: 'dry_run' }]);
   });
 

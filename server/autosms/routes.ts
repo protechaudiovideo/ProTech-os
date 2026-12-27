@@ -3,8 +3,9 @@
 // opt-out); manage = the app's settings powers (settings, rules, removing an opt-out, test text, and the
 // API-only admin routes). Every write route checks its body (A-SMS-19); errors use ProTech OS's generic bodies.
 // The ClickSend reply webhook is separate (autosmsWebhookRoutes): no login, a shared secret in its URL (A-SMS-02).
+import { isDeepStrictEqual } from 'node:util';
 import express, { Router, type Request } from 'express';
-import { and, asc, desc, eq, gte, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   EVENT_TYPES, REPLY_TYPES, SEND_MODES, smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsTemplates,
@@ -21,14 +22,14 @@ import { clicksendConfig, clicksendConfigured, validateCredentials } from './cli
 import { calendarEventCurrent, isCalendarConnected, listCalendars, NOT_CONNECTED_STATUS, refreshCalendar, syncCalendarEvents } from './calendar';
 import { CALENDAR_SETTINGS_PATH, getConnection } from '../integrations/calendar';
 import {
-  deleteEvents, ensureSeeded, ensureSettings, eventById, getSettings, listTemplates, log, messagesForEvent, notifyReply,
+  dedupeKeyFor, deleteEvents, ensureSeeded, ensureSettings, eventById, getSettings, listTemplates, log, messagesForEvent, notifyReply,
   parsedFields, recordOnTimeline, renderFor, statusFromParse, updateEvent, updateSettings,
 } from './core';
 import { normalizePhone, parseEvent } from './parser';
 import { excludedAppointment } from './exclusions';
 import { claimAndSend, submitReminder } from './outbound';
 import { now, runScheduler } from './scheduler';
-import { eventStats, eventTimeframe, isOptedOut, previewTemplate, appointmentBlocker, reminderState, withReminderStatus } from './reads';
+import { eventStats, eventTimeframe, isOptedOut, messageView, previewTemplate, appointmentBlocker, reminderState, withReminderStatus } from './reads';
 import './tools';
 
 const view = requireModule('autosms', 'view');
@@ -284,12 +285,13 @@ export function autosmsRoutes(db: Db) {
   // Messages (SMS-050, SMS-051, SMS-020)
   // @mcp autosms_history
   r.get('/messages', view, async (_req, res) => {
-    res.json(await db.select().from(smsMessages).orderBy(desc(smsMessages.createdAt), sql`${smsMessages.id} collate "C"`));
+    const rows = await db.select().from(smsMessages).orderBy(desc(smsMessages.createdAt), sql`${smsMessages.id} collate "C"`);
+    res.json(rows.map(messageView));
   });
 
   // @mcp autosms_history
   r.get('/messages/event/:eventId', view, async (req, res) => {
-    res.json(await messagesForEvent(db, idParam(req, 'eventId')));
+    res.json((await messagesForEvent(db, idParam(req, 'eventId'))).map(messageView));
   });
 
   // SMS-017 (API only)
@@ -390,21 +392,28 @@ export function classifyReply(smsBody: string): 'yes' | 'no' | 'stop' | 'unknown
   return 'unknown';
 }
 
-/**
- * The appointment text a reply answers (A-SMS-20): the latest confirmation (scheduler or Send Now, not a test text,
- * auto-reply or missed record) sent to this phone for an event that has not started yet.
- */
-async function lastAppointmentText(db: Db, phone: string) {
-  const [row] = await db
-    .select({ message: smsMessages, event: smsEvents })
+// The webhook identifies a sender, not the reminder being answered. Do not
+// guess between future appointments or fall back past an unresolved attempt.
+async function replyCandidate(db: Db, phone: string, lock = false) {
+  const query = db
+    .select({ event: smsEvents, messageId: smsMessages.id, key: smsMessages.dedupeKey,
+      status: smsMessages.status, acceptedAt: smsMessages.sentAt, reference: smsMessages.providerMessageId })
     .from(smsMessages)
     .innerJoin(smsEvents, eq(smsEvents.id, smsMessages.eventId))
     .where(and(
       eq(smsMessages.phone, phone), eq(smsMessages.direction, 'outbound'), isNotNull(smsMessages.dedupeKey),
-      sql`${smsMessages.dedupeKey} not like 'test:%'`, sql`${smsMessages.dedupeKey} not like 'missed:%'`, gte(smsEvents.eventStart, now()),
+      sql`${smsMessages.dedupeKey} not like 'test:%'`, sql`${smsMessages.dedupeKey} not like 'missed:%'`, gt(smsEvents.eventStart, now()),
     ))
-    .orderBy(desc(smsMessages.createdAt), sql`${smsMessages.id} collate "C" desc`)
-    .limit(1);
+    .orderBy(asc(smsEvents.id), asc(smsMessages.id))
+    .limit(2);
+  const [row, other] = await (lock ? query.for('update') : query);
+  if (!row || other || !['sent', 'delivered'].includes(row.status) || !row.acceptedAt || !row.reference?.trim()) return null;
+  const { event } = row;
+  if (event.phoneNormalized !== phone || excludedAppointment(event) ||
+      !['sent', 'confirmed', 'reschedule_requested'].includes(event.status)) return null;
+  // Current reminders and legacy manual/rule keys share this exact prefix.
+  const prefix = dedupeKeyFor(event, '');
+  if (!row.key?.startsWith(prefix) || !/^[^:]+$/.test(row.key.slice(prefix.length))) return null;
   return row;
 }
 
@@ -428,7 +437,8 @@ export function autosmsWebhookRoutes(db: Db) {
     if (!parsed.success) throw badRequest('Missing from or body');
     const { from, body: smsBody } = parsed.data;
     const providerId = parsed.data.message_id !== undefined ? String(parsed.data.message_id) : null;
-    const phone = normalizePhone(from) ?? from;
+    const normalized = normalizePhone(from);
+    const phone = normalized ?? from;
     const replyType = classifyReply(smsBody);
 
     // A-SMS-06: a ClickSend retry of the same message is answered once.
@@ -437,29 +447,38 @@ export function autosmsWebhookRoutes(db: Db) {
       if (seen) return res.json({ success: true });
     }
 
-    const last = await lastAppointmentText(db, phone);
-    const lastOutbound = last?.message;
-    const [inbound] = await db.insert(smsInboundMessages).values({
-      phone, body: smsBody, replyType, matchedEventId: lastOutbound?.eventId || null, matchedMessageId: lastOutbound?.id || null, processed: true, messageId: providerId,
-    }).onConflictDoNothing().returning();
-    if (!inbound) return res.json({ success: true });
-
-    const [logged] = await db.insert(smsMessages).values({ phone, direction: 'inbound', body: smsBody, status: 'delivered', eventId: lastOutbound?.eventId || null }).returning();
-    await recordOnTimeline(db, last?.event, logged!);
-
-    if (replyType === 'stop') {
-      await db.insert(smsOptOuts).values({ phone, reason: 'STOP reply' }).onConflictDoNothing();
-      if (lastOutbound?.eventId) await updateEvent(db, lastOutbound.eventId, { status: 'opted_out' });
-    } else if ((replyType === 'yes' || replyType === 'no') && lastOutbound?.eventId && last && !excludedAppointment(last.event)) {
-      const matchedEvent = await updateEvent(db, lastOutbound.eventId, { status: replyType === 'yes' ? 'confirmed' : 'reschedule_requested' });
-      const settings = await getSettings(db);
-      if (matchedEvent) {
-        await notifyReply(db, {
-          inboundId: inbound.id, clientName: matchedEvent.fullName || matchedEvent.firstName || null, phone, eventTitle: matchedEvent.rawTitle,
-          eventStart: new Date(matchedEvent.eventStart), replyType, replyBody: smsBody, timezone: settings?.defaultTimezone,
-        });
-        await autoReply(db, matchedEvent, replyType, phone, settings);
+    // Calendar can change between syncs. Never hold a database lock during
+    // that lookup, and never make an opt-out depend on Calendar availability.
+    const candidate = normalized && (replyType === 'yes' || replyType === 'no') && !await isOptedOut(db, phone)
+      ? await replyCandidate(db, phone) : null;
+    const settings = candidate ? await getSettings(db) : undefined;
+    const verified = candidate && await calendarEventCurrent(db, candidate.event, settings);
+    const saved = await db.transaction(async tx => {
+      const current = normalized && (verified || replyType === 'stop') ? await replyCandidate(tx, phone, true) : null;
+      const match = replyType === 'stop' || (current && isDeepStrictEqual(current, candidate) &&
+        !await isOptedOut(tx, phone) && isDeepStrictEqual(settings, await getSettings(tx))) ? current : null;
+      const eventId = match?.event.id ?? null;
+      const [inbound] = await tx.insert(smsInboundMessages).values({
+        phone, body: smsBody, replyType, matchedEventId: eventId, matchedMessageId: match?.messageId ?? null, processed: true, messageId: providerId,
+      }).onConflictDoNothing().returning();
+      if (!inbound) return null;
+      const [logged] = await tx.insert(smsMessages).values({ phone, direction: 'inbound', body: smsBody, status: 'delivered', eventId }).returning();
+      if (replyType === 'stop') {
+        await tx.insert(smsOptOuts).values({ phone, reason: 'STOP reply' }).onConflictDoNothing();
       }
+      const status = replyType === 'stop' ? 'opted_out' : replyType === 'yes' ? 'confirmed' : 'reschedule_requested';
+      const changed = match && match.event.status !== status ? await updateEvent(tx, match.event.id, { status }) : null;
+      return { inbound, logged: logged!, event: match?.event, changed };
+    });
+    if (!saved) return res.json({ success: true });
+    await recordOnTimeline(db, saved.event, saved.logged);
+    const matchedEvent = saved.changed;
+    if ((replyType === 'yes' || replyType === 'no') && matchedEvent) {
+      await notifyReply(db, {
+        inboundId: saved.inbound.id, clientName: matchedEvent.fullName || matchedEvent.firstName || null, phone, eventTitle: matchedEvent.rawTitle,
+        eventStart: new Date(matchedEvent.eventStart), replyType, replyBody: smsBody, timezone: settings?.defaultTimezone,
+      });
+      await autoReply(db, matchedEvent, replyType, phone, settings);
     }
     res.json({ success: true });
   });
@@ -472,11 +491,12 @@ async function autoReply(db: Db, event: SmsEvent, replyType: 'yes' | 'no', phone
   const replyTemplate = templates.find((t) => t.isActive && t.isReplyTemplate && t.replyType === replyType);
   if (!replyTemplate) return;
   if (await isOptedOut(db, phone)) return; // A-SMS-07
-  if (event.phoneNormalized !== phone || !await calendarEventCurrent(db, event, settings)) return;
+  if (event.phoneNormalized !== phone || !isDeepStrictEqual(event, await eventById(db, event.id)) ||
+      !isDeepStrictEqual(settings, await getSettings(db))) return;
   const body = renderFor(replyTemplate.body, event, settings);
   const base = { eventId: event.id, templateId: replyTemplate.id, phone, body };
   if (!settings?.globalSendEnabled || settings?.sendMode === 'dry_run') {
-    await db.insert(smsMessages).values({ ...base, direction: 'outbound', status: 'dry_run', sentAt: new Date() });
+    await db.insert(smsMessages).values({ ...base, direction: 'outbound', status: 'dry_run', sentAt: null });
     return;
   }
   const outcome = await claimAndSend(db, base, event);
