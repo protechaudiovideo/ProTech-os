@@ -1,6 +1,6 @@
 import { ChoiceItems } from '@/components/ui/choice-items';
 import { useState, type ReactNode } from 'react';
-import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { choiceFrame, choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
 import { peerRow } from '@/components/ui/peer-row';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
 import { cn } from '@/lib/utils';
@@ -24,7 +24,7 @@ export interface SegmentedProps<T extends string = string> {
   'aria-label': string;
   /** Context that already appears above the filter, alongside the phone reset. */
   mobileSummary?: ReactNode;
-  /** Full width on phones (default); false fits the longest option. */
+  /** Fill available space for separate phone filters. Joined text choices fit their labels. */
   fill?: boolean;
   /** Let long directories flow into aligned rows. */
   wrap?: boolean;
@@ -54,7 +54,7 @@ export function Segmented<T extends string = string>({
       role="group"
       aria-label={rest['aria-label']}
       className={cn(
-        'relative isolate max-w-full overflow-x-auto no-scrollbar', choiceTrack,
+        'relative isolate max-w-full overflow-x-auto no-scrollbar', iconOnly || wrap ? choiceFrame : choiceTrack,
         wrap ? [peerRow('directory'), 'auto-rows-fr'] : peerRow('fit'),
         fill && !iconOnly && 'max-md:w-full',
         className, 'grid',

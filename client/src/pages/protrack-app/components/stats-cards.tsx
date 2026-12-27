@@ -15,8 +15,8 @@ interface StatsCardsProps {
 }
 
 /**
- * Share the available row equally. On phones keep all counts on one baseline,
- * even when "Out for delivery" wraps. Allow a second row at larger type scales.
+ * Keep equal tiles and centered count/label pairs. Shorten only the stacked
+ * caption. The filter and its accessible name retain the carrier status.
  */
 export function StatsCards({
   mobileSummary,
@@ -32,7 +32,7 @@ export function StatsCards({
     { key: "total-packages", label: "Total", value: totalPackages, dot: "bg-ink-muted", filterValue: "all" as const },
     { key: "pending", label: "Pending", value: pending, dot: "bg-ink-muted/60", filterValue: "pending" as PackageStatus },
     { key: "in-transit", label: "In transit", value: shipped, dot: "bg-brand", filterValue: "in_transit" as PackageStatus },
-    { key: "out-for-delivery", label: "Out for delivery", value: outForDelivery, dot: "bg-warn", filterValue: "out_for_delivery" as PackageStatus },
+    { key: "out-for-delivery", label: "Out for delivery", short: "On truck", value: outForDelivery, dot: "bg-warn", filterValue: "out_for_delivery" as PackageStatus },
     { key: "delivered", label: "Delivered", value: deliveredToday, dot: "bg-ok", filterValue: "delivered" as PackageStatus },
   ];
 
@@ -55,7 +55,14 @@ export function StatsCards({
               <span className={`text-row font-semibold tabular-nums leading-4 @2xl:text-small ${isActive ? "text-brand-ink" : "text-ink"}`} data-choice-count="" data-testid={`stat-${stat.key}`}>
                 {stat.value}
               </span>
-              <span className="flex min-w-0 flex-1 items-center text-label leading-3.5 text-balance @max-xs:tracking-tight @2xl:flex-initial @5xl:text-small">{stat.label}</span>
+              <span className="min-w-0 text-label leading-3.5 text-balance @max-xs:tracking-tight @5xl:text-small">
+                {stat.short ? (
+                  <>
+                    <span className="@2xl:hidden">{stat.short}</span>
+                    <span className="hidden @2xl:inline">{stat.label}</span>
+                  </>
+                ) : stat.label}
+              </span>
             </Button>
           );
         })}

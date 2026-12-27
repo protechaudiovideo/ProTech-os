@@ -672,7 +672,9 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
         data-testid={`${tiles ? "card" : "list-row"}-package-${pkg.id}`}
       >
       {tiles ? (
-        <div className={cn(rowPad, "flex h-full flex-col gap-1 transition-colors hover:bg-surface-sunk/60")}>
+        // The tracking text is centered in a taller action row. Offset its
+        // internal inset without changing the card height or the action targets.
+        <div className="flex h-full flex-col gap-1 px-3 pt-3 pb-1 transition-colors hover:bg-surface-sunk/60">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 flex-1">{name}</div>
             <div className="max-w-1/3">{vendor}</div>
