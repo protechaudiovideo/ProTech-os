@@ -85,13 +85,16 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
     return () => io.disconnect();
   }, [hasNextPage, isFetching, error, byName, fetchNextPage, list.data]);
 
+  const explanation = scope === 'worked'
+    ? 'Clients with a D-Tools project, a QuickBooks invoice or confirmed past work.'
+    : scope === 'consultations' ? 'No D-Tools project, QuickBooks invoice or confirmed past work on file.' : '';
   const description = first && (scope !== 'all' || q)
     ? first.total.toLocaleString() + (first.total === 1 ? ' folder' : ' folders')
     : first ? `${first.totals.photos.toLocaleString()} photos in ${first.total.toLocaleString()} project${first.total === 1 ? '' : 's'}` : 'Projects with photos.';
   return (
     <div data-testid="photo-projects">
       {header?.(phone ? '' : description)}
-      <PageTools searchWidth="wide" action={access.take && <TakePhotosDialogButton small />} search={
+      <PageTools searchWidth="wide" action={access.take && <TakePhotosDialogButton iconOnly />} search={
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
           <Input ref={search}
@@ -122,7 +125,7 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
       } />
       <Segmented
         aria-label="Which projects"
-        mobileSummary={<span className="ml-auto">{description}</span>}
+        allPlacement="inline"
         className="mb-3"
         size="compact"
         value={scope}
@@ -137,13 +140,12 @@ export function ProjectsHome({ header }: { header?: (description: string) => Rea
         }))}
       />
 
-      {first && (scope === 'worked' || scope === 'consultations') && (
-        <p className="mb-3 px-1 text-[13px] leading-[18px] text-ink-muted" role="status">
-          {scope === 'worked'
-            ? 'Clients with a D-Tools project, a QuickBooks invoice or confirmed past work.'
-            : 'No D-Tools project, QuickBooks invoice or confirmed past work on file.'}
-          {first.historyLimited && ' Using saved QuickBooks records.'}
-          {first.ambiguousClients && ' Unclear matches remain under Clients.'}
+      {first && (phone || explanation) && (
+        <p className="mb-3 px-1 text-small text-ink-muted" role="status">
+          {phone && <span className="font-medium">{description}{explanation && ' · '}</span>}
+          {explanation}
+          {explanation && first.historyLimited && ' Using saved QuickBooks records.'}
+          {explanation && first.ambiguousClients && ' Unclear matches remain under Clients.'}
         </p>
       )}
       {(list.isLoading || loadingDirectory) && <ProjectsSkeleton />}

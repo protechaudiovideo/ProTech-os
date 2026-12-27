@@ -692,10 +692,14 @@ html { background: hsl(var(--background)); }
   max-height: max(0px, min(62dvh, 100dvh - var(--rail-top) - var(--rail-bottom)));
 }
 [data-alphabet-index] > span { container-type: size; }
+[data-alphabet-index] .alpha-label[data-current] { @apply font-bold text-brand-ink; }
 /* On short screens, preserve the complete drag range without overlapping letters. */
 @container (height < 12px) {
-  [data-alphabet-index] > span:is(:nth-child(even):not(:nth-child(26)), :nth-child(25), :nth-child(27)) > .alpha-label { visibility: hidden; }
+  [data-alphabet-index] > span:nth-child(even)[data-initial] > .alpha-label:not([data-current]) { visibility: hidden; }
+}
+@container (height < 8px) {
+  [data-alphabet-index] > span:not([data-initial]) > .alpha-label { visibility: hidden; }
 }
 @container (height < 6px) {
-  [data-alphabet-index] > span:not(:nth-child(4n+1)):not(:nth-child(26)) > .alpha-label { visibility: hidden; }
+  [data-alphabet-index] > span:not(:nth-child(4n+1)) > .alpha-label:not([data-current]) { visibility: hidden; }
 }

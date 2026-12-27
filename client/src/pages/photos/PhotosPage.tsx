@@ -72,7 +72,7 @@ function AllPhotos() {
   return (
     <>
       <div className="mb-3 space-y-2" data-testid="photo-filters">
-        <PageTools action={access.take && <TakePhotosDialogButton small />} search={
+        <PageTools action={access.take && <TakePhotosDialogButton iconOnly />} search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" leadingIconInset aria-label="Search captions" data-testid="input-photo-search" />
@@ -129,7 +129,7 @@ function AllPhotos() {
           </div>
         )}
       </div>
-      <PhotoTimeline bleed params={params} showJob emptyText={any ? 'No photos match these filters.' : 'No photos yet. Take photos from a job, a customer, or with "Take photos" above.'} />
+      <PhotoTimeline bleed params={params} showJob emptyText={any ? 'No photos match these filters.' : 'No photos yet. Take photos from a job, a customer, or with the camera button.'} />
     </>
   );
 }

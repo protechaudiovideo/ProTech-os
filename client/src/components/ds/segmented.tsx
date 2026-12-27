@@ -24,6 +24,8 @@ export interface SegmentedProps<T extends string = string> {
   'aria-label': string;
   /** Context that already appears above the filter, alongside the phone reset. */
   mobileSummary?: ReactNode;
+  /** A directory scope can be an ordinary option even when its value is all. */
+  allPlacement?: 'summary' | 'inline';
   /** Fill available space for separate phone filters. Joined text choices fit their labels. */
   fill?: boolean;
   /** Let long directories flow into aligned rows. */
@@ -40,7 +42,7 @@ export interface SegmentedProps<T extends string = string> {
  * panels use Tabs, which shares the same responsive choice row.
  */
 export function Segmented<T extends string = string>({
-  options, value, onChange, fill = true, wrap: allowWrap = false, size = 'default', className, testId, mobileSummary, ...rest
+  options, value, onChange, fill = true, wrap: allowWrap = false, size = 'default', className, testId, mobileSummary, allPlacement = 'summary', ...rest
 }: SegmentedProps<T>) {
   const [node, root] = useState<HTMLDivElement | null>(null);
   useSelectionTravel(node, value);
@@ -49,7 +51,7 @@ export function Segmented<T extends string = string>({
   // supports multiple rows for a longer list.
   const wrap = allowWrap && options.length >= 4;
   const dense = !iconOnly && !wrap && options.length >= 4;
-  const allIndex = options.findIndex(o => o.value === 'all');
+  const allIndex = allPlacement === 'inline' ? -1 : options.findIndex(o => o.value === 'all');
   const narrow = dense && options.length >= 5;
   return (
     <div

@@ -407,8 +407,8 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
   await expect(page.getByTestId('text-page-title')).toHaveText('Projects');
   const scopes = page.getByRole('group', { name: 'Which projects' }).getByRole('button');
   const phone = (info.project.use as { isMobile?: boolean }).isMobile;
-  const workedScope = scopes.nth(phone ? 1 : 0);
-  const allScope = phone ? scopes.first() : scopes.last();
+  const workedScope = scopes.first();
+  const allScope = scopes.last();
   await expect(scopes).toHaveCount(5);
   await expect(workedScope).toHaveText('Worked with');
   await expect(workedScope).toHaveAttribute('aria-pressed', 'true');
@@ -488,7 +488,11 @@ test('the customer’s Photos tab shows every job’s photos with a job filter; 
 
   // The global "Take photos": recent jobs on top, then search; it uploads to the chosen job.
   await page.getByTestId('button-select-photos').click();
-  await page.getByTestId('button-take-photos').click();
+  const camera = page.getByTestId('button-take-photos');
+  await expect(camera).toHaveAccessibleName('Take photos');
+  await expect(camera).toHaveText('');
+  await expect.poll(() => camera.evaluate(el => el.getBoundingClientRect().width - el.getBoundingClientRect().height)).toBe(0);
+  await camera.click();
   const pick = page.getByTestId('dialog-take-photos');
   await pick.getByTestId('input-job-search').fill('Theater');
   await pick.getByTestId(`pick-job-${job.id}`).click();
