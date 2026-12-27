@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
@@ -27,6 +28,7 @@ import { FilterSwitch, directoryFilters, DirectorySearch } from '../grouped';
 interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
 export function ProjectsPage() {
+  const phone = useIsPhone();
   const [, navigate] = useLocation();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<'active' | 'completed' | 'archived' | 'all'>('active');
@@ -44,6 +46,15 @@ export function ProjectsPage() {
   const allCount = [...counts.values()].reduce((t, n) => t + n, 0);
   const chips = [...PROJECT_STAGES.filter((st) => countFor(st) > 0 || stage === st), ...others];
   const items = data?.items ?? [];
+  const stagePicker = (
+    <label className="flex min-w-0 items-center gap-2 text-sm max-md:ml-auto max-md:w-3/4" data-testid="group-project-stage">Stage
+      <ChoiceField value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
+        className="max-w-48 max-md:max-w-none max-md:flex-1">
+        <option value="">All ({allCount})</option>
+        {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
+      </ChoiceField>
+    </label>
+  );
   if (error) return <><CrmNav top /><LoadError label="projects" error={error} retry={() => void refetch()} /></>;
   return (
     <>
@@ -55,14 +66,8 @@ export function ProjectsPage() {
       />
       <div className="mb-4 space-y-2">
         <div className={directoryFilters}>
-          <FilterSwitch label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
-          <label className="flex min-w-0 items-center gap-2 text-sm" data-testid="group-project-stage">Stage
-            <ChoiceField value={stage} onChange={(event) => { setStage(event.target.value); setPage(1); }}
-              className="max-w-48 max-md:max-w-none max-md:flex-1">
-              <option value="">All ({allCount})</option>
-              {chips.map(st => <option key={st} value={st}>{st} ({countFor(st)})</option>)}
-            </ChoiceField>
-          </label>
+          <FilterSwitch mobileSummary={stagePicker} label="Status" value={status} onChange={(v) => { setStatus(v); setPage(1); }} options={[{ value: 'active', label: 'Active' }, { value: 'completed', label: 'Completed' }, { value: 'archived', label: 'Archived' }, { value: 'all', label: 'All' }]} />
+          {!phone && stagePicker}
         </div>
       </div>
       <Card density="compact">

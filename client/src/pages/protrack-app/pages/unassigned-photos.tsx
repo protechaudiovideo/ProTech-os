@@ -1,3 +1,4 @@
+import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { PageTools } from "@/shell/PageTools";
 import { LoadError } from '@/components/load-error';
@@ -47,6 +48,7 @@ interface GalleryPhoto {
 }
 
 export default function UnassignedPhotos() {
+  const phone = useIsPhone();
   const { photo, setPhoto, uploadPhoto, isUploading } = usePhotoMatchUpload();
   const { toast } = useToast();
   const searchString = useSearch();
@@ -63,13 +65,13 @@ export default function UnassignedPhotos() {
 
   useEffect(() => {
     const params = new URLSearchParams(searchString);
-    if (params.get('mode') === 'camera') {
+    if (phone && params.get('mode') === 'camera') {
       const timer = setTimeout(() => {
         fileInputRef.current?.click();
       }, 100);
       return () => clearTimeout(timer);
     }
-  }, [searchString]);
+  }, [phone, searchString]);
 
   const { data: photos = [], isLoading: photosLoading, error: photosError, refetch: retryPhotos } = useQuery<UnassignedPhoto[]>({
     queryKey: ["/api/unassigned-photos"],
@@ -401,37 +403,41 @@ export default function UnassignedPhotos() {
           onClick={handleGalleryClick}
           disabled={isUploading}
           variant="outline"
-          size="icon" aria-label="Library"
+          size="icon" aria-label={phone ? "Library" : "Upload photo"}
           data-testid="button-gallery-upload"
         >
-          <ImagePlus className="size-4" />
+          {isUploading && !phone ? <Loader2 className="size-icon animate-spin" /> : <ImagePlus className="size-4" />}
         </Button>
         {/* Camera button */}
-        <Button
-          onClick={handleCaptureClick}
-          disabled={isUploading}
-          size="icon"
-          aria-label="Camera" data-testid="button-capture-photo"
-        >
-          {isUploading ? (
-            <Loader2 className="h-6 w-6 animate-spin text-primary-foreground" />
-          ) : (
-            <Camera className="size-4" />
-          )}
-        </Button>
+        {phone && (
+          <Button
+            onClick={handleCaptureClick}
+            disabled={isUploading}
+            size="icon"
+            aria-label="Camera" data-testid="button-capture-photo"
+          >
+            {isUploading ? (
+              <Loader2 className="h-6 w-6 animate-spin text-primary-foreground" />
+            ) : (
+              <Camera className="size-4" />
+            )}
+          </Button>
+        )}
         </>}
       </>} />
 
       {/* Camera input - opens camera on mobile */}
-      <Input
-        ref={fileInputRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        onChange={handleFileSelect}
-        hidden
-        data-testid="input-photo-file"
-      />
+      {phone && (
+        <Input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleFileSelect}
+          hidden
+          data-testid="input-photo-file"
+        />
+      )}
 
       {/* Gallery input - opens photo picker without camera (specific types to skip iOS camera prompt) */}
       <Input

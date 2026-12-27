@@ -57,8 +57,8 @@ const TRANSCRIPT = [
 ].join('\n');
 
 async function catalog() {
-  const [arc] = await db.insert(products).values({ name: 'Sonos Arc Ultra Soundbar', brand: 'Sonos', model: 'Arc Ultra', partNumber: 'ARCULTUS1', category: 'Audio', unitPriceCents: 99_900, msrpCents: 99_900, unitCostCents: 70_000 }).returning();
-  const [ap] = await db.insert(products).values({ name: 'UniFi U7 Pro Access Point', brand: 'Ubiquiti', model: 'U7-Pro', category: 'Networking', msrpCents: 18_900, unitCostCents: 15_000 }).returning();
+  const [arc] = await db.insert(products).values({ name: 'Sonos Arc Ultra Soundbar', imageUrl: 'https://example.test/media/arc.png', brand: 'Sonos', model: 'Arc Ultra', partNumber: 'ARCULTUS1', category: 'Audio', unitPriceCents: 99_900, msrpCents: 99_900, unitCostCents: 70_000 }).returning();
+  const [ap] = await db.insert(products).values({ name: 'UniFi U7 Pro Access Point', imageUrl: 'http://example.test/unsafe.jpg', brand: 'Ubiquiti', model: 'U7-Pro', category: 'Networking', msrpCents: 18_900, unitCostCents: 15_000 }).returning();
   const [rep] = await db.insert(products).values({ name: 'RadioRA 3 Repeater', brand: 'Lutron', model: 'RR3-REP', category: 'Lighting' }).returning();
   return { arc: arc!, ap: ap!, rep: rep! };
 }
@@ -493,9 +493,9 @@ describe('CNS-040..053 drafter with a fake Claude client', () => {
     expect(quote.status).toBe('open');
     expect(quote.title).toBe('Living room audio and upstairs Wi-Fi');
     const byName = (n: string) => quote.lines.find((l) => l.name === n)!;
-    expect(byName('Sonos Arc Ultra Soundbar')).toMatchObject({ quantity: 1, priceCents: 99_900, location: 'Living room', laborHours: 1.5, kind: 'equipment' });
+    expect(byName('Sonos Arc Ultra Soundbar')).toMatchObject({ imageUrl: 'https://example.test/media/arc.png', quantity: 1, priceCents: 99_900, location: 'Living room', laborHours: 1.5, kind: 'equipment' });
     // UniFi at cost + 40% (the pricing rules), never compounding.
-    expect(byName('UniFi U7 Pro Access Point')).toMatchObject({ quantity: 2, priceCents: 21_000, costCents: 15_000, msrpCents: 18_900, ruleKey: 'unifi_markup' });
+    expect(byName('UniFi U7 Pro Access Point')).toMatchObject({ imageUrl: '', quantity: 2, priceCents: 21_000, costCents: 15_000, msrpCents: 18_900, ruleKey: 'unifi_markup' });
     expect(byName('Sonos and network programming')).toMatchObject({ kind: 'labor', quantity: 2, priceCents: 29_500 });
     expect(quote.lines.some((l) => l.ruleKey === 'pm')).toBe(true);
     expect(quote.lines.some((l) => l.ruleKey === 'mobilization')).toBe(true);

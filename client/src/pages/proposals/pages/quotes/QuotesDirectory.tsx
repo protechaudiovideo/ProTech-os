@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { Table } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { DirectoryTools } from '../../components/DirectoryTools';
@@ -21,6 +22,7 @@ type Filter = 'all' | QuoteStatus;
 type Sort = 'newest' | 'value' | 'expiry';
 
 export default function QuotesDirectory() {
+  const phone = useIsPhone();
   const ws = useWs();
   const idx = indexWorkspace(ws);
   const [params, setParams] = useSearchParams();
@@ -61,19 +63,22 @@ export default function QuotesDirectory() {
     });
   const count = (f: Filter) => shownRows.filter((r) => f === 'all' || r.quote.status === f).length;
   const shownValue = list.reduce((a, r) => a + r.total, 0);
+  const amount = `${formatCents(shownValue, { whole: true })} total`;
+  const summary = `${list.length} shown · ${amount}`;
 
   return (
     <div className="stack-l">
       <DirectoryTools label="Search proposals" value={q} setValue={setQ} create={{ label: 'New proposal', open: () => setCreating(true) }} />
       <PageHeader
         title="Proposals"
-        sub={`${list.length} shown · ${formatCents(shownValue, { whole: true })} total`}
-        actions={<HistoryLink />}
+        sub={phone ? undefined : summary}
+        actions={!phone && <HistoryLink />}
       />
       <div className="row-between dir-controls quote-controls">
         <Segmented<Filter>
           className="seg-bar"
           label="Status filter"
+          mobileSummary={<><span className="grow">{filter === 'all' && !needle ? amount : summary}</span><HistoryLink /></>}
           value={filter}
           onChange={setFilter}
           options={[{ id: 'all' as Filter, label: 'All', count: count('all') }, ...QUOTE_STATUSES.map((s) => ({ id: s as Filter, label: QUOTE_STATUS_LABELS[s], count: count(s) }))]}

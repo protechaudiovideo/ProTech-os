@@ -19,6 +19,7 @@ import { CommitText, MoneyInput, PercentInput } from '../../../components/quote/
 import { milestoneIdFromLabel, newLineId, reorderLines } from '../../../lib/quoteView';
 import type { Draft } from './useQuoteDraft';
 import { CrewPlan } from './CrewPlan';
+import { PresentationSettings } from './PresentationSettings';
 import { activeItems } from '@shared/proposals/proposalLibrary';
 import { useWorkspace } from '../../../lib/workspace';
 import { useState, type ReactNode } from 'react';
@@ -381,34 +382,13 @@ export function TermsSection({ draft, setDraft, disabled, totals }: SectionProps
         </ScheduleEditor>
         <details className="card card-pad">
           <summary><ChevronRight aria-hidden />Presentation</summary>
-          <div className="stack">
-            <Field label="Group equipment by">
-              {p => (
-                <Select {...p} value={draft.presentation.groupBy} disabled={disabled} onChange={event => {
-                  const groupBy = event.target.value as Draft['presentation']['groupBy'];
-                  setDraft(d => ({ ...d, presentation: { ...d.presentation, groupBy } }));
-                }}>
-                  <option value="location">Location</option>
-                  <option value="system">System</option>
-                  {draft.presentation.groupBy === 'phase' && <option value="phase">Phase (saved)</option>}
-                </Select>
-              )}
-            </Field>
-            <Checkbox label="Show item prices" checked={draft.presentation.showItemPrices} disabled={disabled}
-              onChange={event => {
-                const showItemPrices = event.target.checked;
-                setDraft(d => ({ ...d, presentation: { ...d.presentation, showItemPrices } }));
-              }} />
-            <Checkbox label="Show labor hours" checked={draft.presentation.showLaborHours} disabled={disabled}
-              onChange={event => {
-                const showLaborHours = event.target.checked;
-                setDraft(d => ({ ...d, presentation: { ...d.presentation, showLaborHours } }));
-              }} />
+          <PresentationSettings value={draft.presentation} disabled={disabled}
+            onChange={presentation => setDraft(d => ({ ...d, presentation }))}>
             <Field label="Cover image URL">
               {p => <CommitText {...p} value={draft.coverImageUrl} disabled={disabled} maxLength={2000}
                 onCommit={v => setDraft(d => ({ ...d, coverImageUrl: v.trim() }))} />}
             </Field>
-          </div>
+          </PresentationSettings>
         </details>
         <AgreementTerms plans={draft.supportPlans} disabled={disabled}
           onChange={supportPlans => setDraft(d => ({ ...d, supportPlans }))} />

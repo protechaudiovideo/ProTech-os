@@ -26,6 +26,7 @@ import { acceptChangeOrder, declineChangeOrder, payChangeOrder, portalChangeOrde
 import { documentStatus, findDocument } from './documents';
 import { invoicePay, portalAsset, portalOverview, signedPdf, touchPortal } from './portal';
 import { acceptProposal, portalProposal, priceProposal, proposalDeposit, recipientsFor, sendProposal, sendView, viewProposal } from './proposal';
+import { downloadProposal } from './proposal-download';
 import { channelStatus, getPortalSettings, savePortalSettings } from './settings';
 import { canShareDestination } from './release';
 import { deliveryReviews, verifyDelivery } from './delivery';
@@ -258,6 +259,13 @@ export function publicPortalRoutes(db: Db) {
   });
   r.post('/:token/proposals/:id/price', async (req, res) => {
     res.json(await priceProposal(db, await portal(req), idParam(req.params.id), (req.body ?? {}).choices));
+  });
+  // @mcp skip Private customer PDF bytes require a job-specific portal token. Staff control access through proposals_edit_proposal.
+  r.post('/:token/proposals/:id/pdf', async (req, res) => {
+    const pt = await portal(req);
+    const body = parseBody(z.object({ choices: z.unknown().optional() }).strict(), req);
+    const { bytes, filename } = await downloadProposal(db, pt, idParam(req.params.id), body.choices);
+    res.attachment(filename).type('application/pdf').set('X-Content-Type-Options', 'nosniff').send(Buffer.from(bytes));
   });
   r.post('/:token/proposals/:id/accept', async (req, res) => {
     const body = parseBody(signer.extend({ choices: z.unknown().optional() }), req);

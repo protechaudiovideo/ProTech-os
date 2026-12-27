@@ -12,7 +12,7 @@ test('buttons, menu choices and dialogs stay solid beside glass search', async (
   await expect(page.locator('[data-design-search] > [aria-label="Sample search"]')).toBeVisible();
   await expect(primary.locator(':scope > canvas')).toHaveCount(0);
   await expect(primary).toHaveCSS('color','rgb(255, 255, 255)');
-  await expect(primary).toHaveCSS('background-color','rgb(0, 121, 204)');
+  await expect(primary).toHaveCSS('background-color','rgb(43, 165, 247)');
   await expect(primary).toHaveCSS('font-size', '14px');
   await expect(page.locator('[data-clear-control=outline] canvas')).toHaveCount(0);
   const sample = page.getByLabel('Sample search');

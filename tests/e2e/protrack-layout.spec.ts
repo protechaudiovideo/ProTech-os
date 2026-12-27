@@ -37,7 +37,19 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await expect(page.getByRole('searchbox', { name: 'Search packages' })).toHaveCount(1);
   expect((await search.boundingBox())!.x + (await search.boundingBox())!.width).toBeLessThan((await camera.boundingBox())!.x);
   await expect(dock.getByRole('button')).toHaveCount(1);
+  const counts = page.getByRole('group', { name: 'Package counts' });
+  await expect(counts.locator('button[aria-pressed]')).toHaveCount(5);
+  const total = counts.getByRole('button', { name: 'Total 3' });
+  await expect(total).toHaveAttribute('aria-pressed', 'true');
+  const pending = counts.getByRole('button', { name: 'Pending 0' });
+  await pending.press('Enter');
+  await expect(pending).toHaveAttribute('aria-pressed', 'true');
+  await expect(total).toHaveAttribute('aria-pressed', 'false');
   const cards = page.locator('[data-package-card]');
+  await expect(cards).toHaveCount(0);
+  await total.click();
+  await expect(total).toHaveAttribute('aria-pressed', 'true');
+  await expect(pending).toHaveAttribute('aria-pressed', 'false');
   await expect(cards).toHaveCount(packages.length);
   await expect(page.getByTestId('card-package-p2').locator('[data-testid^="badge-label-"]')).toHaveCount(1);
   await expect(page.getByTestId('button-add-label-p2')).toHaveCount(0);
@@ -51,25 +63,86 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
       expect(photo.x).toBeGreaterThan(field.x + field.width);
       expect(photo.y + photo.height / 2).toBeCloseTo(field.y + field.height / 2, 0);
     }
+    await expect(page.getByTestId('button-camera-capture-p0')).toHaveCount(width < 768 ? 1 : 0);
+    await expect(page.getByTestId('button-gallery-upload-p0')).toBeVisible();
+    await expect(counts.getByText('In transit', { exact: true })).toBeVisible();
+    await expect(counts.getByText('Out for delivery', { exact: true })).toBeVisible();
+    // A one-line name should not reserve a second blank line. Compare the actual
+    // data columns and action alignment even as long names and locations wrap.
     const layout = await cards.evaluateAll(nodes => nodes.map(card => {
-      const title = card.querySelector('h3')!;
-      const style = getComputedStyle(title);
-      const tracking = card.querySelector('[data-testid^="button-copy-tracking-"]')!;
-      const destination = card.querySelector('[data-testid^="badge-delivery-location-card-"]')!.getBoundingClientRect();
-      const status = card.querySelector('[data-testid="select-status"]')!.getBoundingClientRect();
-      const po = card.querySelector('[data-testid^="badge-po-"], [data-testid^="button-add-po-"]')!.getBoundingClientRect();
+      const box = (prefix: string) => card.querySelector(`[data-testid^="${prefix}"]`)!.getBoundingClientRect();
+      const title = card.querySelector<HTMLElement>('[data-testid^="text-package-name-"]')!;
+      const titleStyle = getComputedStyle(title);
+      const tracking = box('button-copy-tracking-');
+      const camera = box(innerWidth < 768 ? 'button-camera-capture-' : 'button-gallery-upload-');
+      const destination = box('badge-delivery-location-card-');
+      const order = card.querySelector('[data-testid^="badge-po-"],[data-testid^="button-add-po-"]')!.getBoundingClientRect();
+      const bounds = card.getBoundingClientRect();
       return {
-        rightOffset: Math.round(destination.right - status.right),
-        poOffset: Math.round(po.left - card.getBoundingClientRect().left),
-        height: Math.round(card.getBoundingClientRect().height),
-        lines: title.offsetHeight / parseFloat(style.lineHeight),
-        clamp: style.webkitLineClamp,
-        trackingOffset: Math.round(tracking.getBoundingClientRect().top - card.getBoundingClientRect().top),
+        lines: Math.round(title.offsetHeight / parseFloat(titleStyle.lineHeight)),
+        clamp: titleStyle.webkitLineClamp,
+        orderSeparation: destination.left - order.right,
+        cameraOffset: Math.round(bounds.right - camera.right),
+        destinationOffset: Math.round(bounds.right - destination.right),
+        cameraAlignment: Math.abs(camera.top + camera.height / 2 - tracking.top - tracking.height / 2),
+        gap: camera.left - tracking.right,
+        excess: card.scrollWidth - card.clientWidth,
       };
     }));
-    expect(layout[0]).toMatchObject({ lines: 2, clamp: '2', rightOffset: 0 });
-    for (const tile of layout) expect(tile).toEqual(layout[0]);
+    expect(layout[0].lines).toBe(1);
+    expect(layout[2].lines).toBe(2);
+    for (const tile of layout) {
+      expect(tile.clamp).toBe('2');
+      expect(tile.lines).toBeLessThanOrEqual(2);
+      expect(tile.orderSeparation).toBeGreaterThan(0);
+      expect(tile.cameraOffset).toBe(layout[0].cameraOffset);
+      expect(tile.destinationOffset).toBe(layout[0].destinationOffset);
+      expect(tile.cameraAlignment).toBeLessThan(1);
+      expect(tile.gap).toBeGreaterThanOrEqual(0);
+      expect(tile.excess).toBeLessThanOrEqual(1);
+    }
   }
+  // Width depends on the available column after the sidebar. In particular,
+  // 1200px puts the counters and the view selector on one compact row.
+  const view = page.getByRole('group', { name: 'Package view' });
+  const checkPeerWidths = async (width: number, enlarged = false) => {
+    await page.setViewportSize({ width, height: 852 });
+    const mobile = width < 768;
+    const summary = counts.locator('[data-choice-summary]');
+    await expect(summary).toHaveCount(mobile ? 1 : 0);
+    await expect(counts.locator('button[aria-pressed]')).toHaveCount(5);
+    if (mobile) {
+      await expect(summary.getByRole('button', { name: 'Total 3' })).toBeVisible();
+      const pill = (await total.boundingBox())!;
+      const row = (await pending.boundingBox())!;
+      expect(pill.y + pill.height).toBeLessThan(row.y);
+      expect(Math.abs(pill.x - row.x)).toBeLessThanOrEqual(1);
+      expect(await total.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    for (const group of [counts, view]) {
+      const boxes = await group.locator(':scope > button').evaluateAll(controls => controls.map(control => {
+        const { width, height, top } = control.getBoundingClientRect();
+        const value = control.querySelector('[data-testid^="stat-"]');
+        return {
+          width, height, top: value?.getBoundingClientRect().top ?? top,
+          overflow: Math.max(...[control, ...control.querySelectorAll('span')].map(el => el.scrollWidth - el.clientWidth)),
+        };
+      }));
+      expect(boxes).toHaveLength(group === view ? 2 : mobile ? 4 : 5);
+      for (const box of boxes) {
+        expect(Math.abs(box.width - boxes[0].width), `Peer width at ${width}`).toBeLessThanOrEqual(1);
+        expect(box.height).toBe(boxes[0].height);
+        // Enlarged counts may take a second row. Both view choices still fit side by side.
+        if (!enlarged || group === view) expect(box.top).toBeCloseTo(boxes[0].top, 0);
+        expect(box.overflow).toBeLessThanOrEqual(1);
+      }
+      expect(await group.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  };
+  for (const width of [320, 393, 820, 1200, 1440]) await checkPeerWidths(width);
+  const zoom = await page.addStyleTag({ content: 'html { font-size: 125% !important }' });
+  for (const width of [320, 768]) await checkPeerWidths(width, true);
+  await zoom.evaluate(el => { el.parentNode?.removeChild(el); });
   await page.setViewportSize({ width: 393, height: 852 });
   await page.getByTestId('button-carrier-filter').filter({ visible: true }).click();
   await page.getByTestId('filter-status-canceled').click();
@@ -82,6 +155,13 @@ test('Package Track keeps one mobile dock and aligns short and long package tile
   await picker.click();
   await sections.getByTestId('tab-photos').click();
   await expect(page).toHaveURL(/\/protrack\/photos$/);
+  await expect(page.getByTestId('button-capture-photo')).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByTestId('button-capture-photo')).toHaveCount(0);
+  await expect(page.getByTestId('input-photo-file')).toHaveCount(0);
+  await expect(page.getByTestId('button-gallery-upload')).toBeVisible();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await expect(page.getByTestId('button-capture-photo')).toBeVisible();
   await picker.click();
   await expect(page.getByTestId('link-settings')).toBeVisible();
   await expect(page.getByTestId('link-audit-logs')).toBeVisible();
@@ -192,15 +272,22 @@ test('Package Track separates reviews, cleans item names and filters incoming de
   await page.evaluate(() => document.fonts.ready);
   for (const width of [320, 768, 1280, 393]) {
     await page.setViewportSize({ width, height: 852 });
-    const [badge, location, link, po] = await Promise.all([
+    // Wait for the breakpoint change to reach React before comparing the new positions.
+    await expect(amazon.getByTestId('button-camera-capture-wire')).toHaveCount(width < 768 ? 1 : 0);
+    const [badge, location, link, po, photoAction, title] = await amazon.evaluate((el, ids) => ids.map(id => {
+      const { x, y, width, height } = el.querySelector('[data-testid="' + id + '"]')!.getBoundingClientRect();
+      return { x, y, width, height };
+    }), [
       'badge-label-amazon', 'badge-delivery-location-card-wire', 'link-tracking-wire', 'badge-po-wire',
-    ].map(id => amazon.getByTestId(id).boundingBox()));
-    expect(badge!.height).toEqual(location!.height);
-    expect(badge!.y + badge!.height).toBeLessThanOrEqual(location!.y);
-    expect(badge!.x + badge!.width).toBeCloseTo(location!.x + location!.width, 0);
-    expect(badge!.y + badge!.height / 2).toBeCloseTo(link!.y + link!.height / 2, 0);
-    expect(link!.x + link!.width).toBeLessThan(badge!.x);
-    expect(po!.x + po!.width).toBeLessThan(location!.x);
+      width < 768 ? 'button-camera-capture-wire' : 'button-gallery-upload-wire', 'text-package-name-wire',
+    ]);
+    expect(title.x + title.width).toBeLessThan(badge.x);
+    expect(badge.y + badge.height).toBeLessThanOrEqual(location.y);
+    expect(badge.x + badge.width).toBeCloseTo(location.x + location.width, 0);
+    expect(location.y + location.height).toBeLessThanOrEqual(link.y);
+    expect(photoAction.y + photoAction.height / 2).toBeCloseTo(link.y + link.height / 2, 0);
+    expect(link.x + link.width).toBeLessThan(photoAction.x);
+    expect(po.x + po.width).toBeLessThan(location.x);
   }
   await expect(amazon.getByTestId('button-edit-name-wire').locator('svg')).toHaveCSS('width', '12px');
   await expect(amazon.getByTestId('button-add-label-wire')).toHaveCount(0);
@@ -323,10 +410,8 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   await menu.getByRole('button', { name: 'Order canceled' }).click();
   await expect(card).toHaveCount(0);
   expect(pkg.status).toBe('canceled');
-  if (isMobile) {
-    await page.getByTestId('button-carrier-filter').filter({ visible: true }).click();
-    await page.getByTestId('filter-status-canceled').click();
-  } else await page.getByTestId('tab-status-canceled').click();
+  await page.getByRole('button', { name: /Filter packages by status/ }).click();
+  await page.getByTestId('filter-status-canceled').click();
   await card.click();
   await page.getByTestId('button-uncancel-package').click();
   await expect.poll(() => pkg.status).toBe('pending');
@@ -340,7 +425,7 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   expect(writes.filter(w => w.startsWith('DELETE'))).toEqual(['DELETE /api/protrack/packages/backpack']);
 });
 
-test('list rows keep edit and copy in one column across package names, photos and statuses', async ({ page }) => {
+test('list rows align each action across package names, photos, statuses and screen sizes', async ({ page }) => {
   const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { protrack: 'manage' } };
   const packages = [
     { id: 'short', name: 'Amp', carrier: 'fedex', trackingNumber: '550751812227', status: 'delivered', deliveryLocation: 'NextFab' },
@@ -357,20 +442,38 @@ test('list rows keep edit and copy in one column across package names, photos an
     '/api/protrack/email/settings': { lastEmailScan: null },
   };
   await page.route('**/api/**', route => route.fulfill({ json: fixtures[new URL(route.request().url()).pathname] ?? [] }));
-  await page.addInitScript(() => localStorage.setItem('protrack-view-choice', 'list'));
+  await page.setViewportSize({ width: 393, height: 852 });
   await page.goto('/protrack');
+  const results = page.locator('[data-package-results]');
+  await expect(results).toHaveAttribute('data-package-results', 'grid');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(results).toHaveAttribute('data-package-results', 'list');
+  expect(await page.evaluate(() => localStorage.getItem('protrack-view-choice'))).toBeNull();
+  await page.getByTestId('button-view-grid').click();
+  await expect(results).toHaveAttribute('data-package-results', 'grid');
+  await page.getByTestId('button-view-list').click();
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.reload();
+  await expect(results).toHaveAttribute('data-package-results', 'list');
   const rows = page.locator('[data-testid^="list-row-package-"]');
   await expect(rows).toHaveCount(packages.length);
   await expect(page.getByTestId('button-copy-tracking-order')).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   for (const width of [393, 320, 640, 768, 1024, 1280]) {
     await page.setViewportSize({ width, height: 880 });
-    await expect.poll(async () => rows.locator('[aria-label="Rename"], [aria-label="Copy tracking number"]').evaluateAll(buttons => {
-      const centers = buttons.map(button => {
+    await expect.poll(async () => rows.evaluateAll(nodes => {
+      const centers = (label: string) => nodes.flatMap(node => {
+        const button = node.querySelector(`[aria-label="${label}"]`);
+        if (!button) return [];
         const rect = button.getBoundingClientRect();
-        return rect.x + rect.width / 2;
+        return rect.width > 0 ? [rect.x + rect.width / 2] : [];
       });
-      return centers.length === 7 ? Math.max(...centers) - Math.min(...centers) : Infinity;
+      const edit = centers("Rename");
+      const copy = centers("Copy tracking number");
+      if (edit.length !== 4 || copy.length !== 3) return Infinity;
+      const spread = (values: number[]) => Math.max(...values) - Math.min(...values);
+      // Stacked rows use one action column. Wide rows use one per field.
+      return innerWidth < 700 ? spread([...edit, ...copy]) : Math.max(spread(edit), spread(copy));
     }), { message: 'Action column at ' + width + 'px' }).toBeLessThan(1);
   }
   await page.setViewportSize({ width: 393, height: 852 });

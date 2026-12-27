@@ -11,6 +11,8 @@ import { Boxes, Plus, Search, Truck } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { Button } from '@/components/ui/button';
+import { peerLabel, peerRow } from '@/components/ui/peer-row';
+import { cn } from '@/lib/utils';
 import {
   Dialog,
   DialogContent,
@@ -395,16 +397,16 @@ function Room({
         room.eta && <p>Expected {shortDate(room.eta)}</p>
       )}
       {room.remaining > 0 && board.canEdit && (
-        <div className="flex flex-wrap gap-2">
+        <div className={cn(peerRow('fit'), 'max-w-full gap-2')}>
           {!held && item.stock.some((s) => s.available > 0) && (
-            <Button size="sm" variant="outline" onClick={() => choose('reserve')}>
+            <Button size="sm" inset="compact" variant="outline" className={cn(peerLabel, 'min-w-0')} onClick={() => choose('reserve')}>
               Reserve stock
             </Button>
           )}
-          <Button size="sm" variant="outline" onClick={() => choose('pickup')}>
+          <Button size="sm" inset="compact" variant="outline" className={cn(peerLabel, 'min-w-0')} onClick={() => choose('pickup')}>
             Pick up
           </Button>
-          <Button size="sm" onClick={() => choose('receive')}>
+          <Button size="sm" inset="compact" className={cn(peerLabel, 'min-w-0')} onClick={() => choose('receive')}>
             Receive
           </Button>
         </div>

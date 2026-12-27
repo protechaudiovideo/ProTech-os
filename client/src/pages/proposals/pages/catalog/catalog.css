@@ -251,7 +251,7 @@
 }
 
 @media (max-width: 767px) {
-  .fl-root .tabs[aria-label="Catalog sections"] { display: flex; }
+  .fl-root .tabs[aria-label="Catalog sections"] { width: 100%; }
   .fl-root .lib-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .fl-root .lib-card { display: grid; grid-template-columns: 74px minmax(0, 1fr); padding: 10px; gap: 6px 12px; }
   .fl-root .lib-photo { width: 100%; align-self: start; border-radius: var(--fl-radius-m); overflow: hidden; }

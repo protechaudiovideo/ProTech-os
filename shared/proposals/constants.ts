@@ -1,3 +1,5 @@
+import { PROTECH_PRESENTATION } from './presentation';
+
 /** Capacity limits and field bounds. Validated server-side; UI uses them for hints. */
 export const LIMITS = {
   catalogProducts: 10_000,
@@ -134,7 +136,7 @@ export const QUOTE_DEFAULTS = {
     'We will design, supply, install, and commission the systems described in this proposal. Work includes equipment procurement, rough-in and finish installation, configuration and programming, testing, and a walkthrough of the completed systems with you.',
   terms:
     'Example payment terms — review and edit before presenting: payments are due according to the milestone schedule below. Equipment is ordered after the deposit is received. Balances not received by the due date may delay scheduling.',
-  presentation: { groupBy: 'location', showItemPrices: true, showLaborHours: true } as const,
+  presentation: PROTECH_PRESENTATION,
   paymentSchedule: [
     { id: 'deposit', label: 'Deposit', basisPoints: 5_000, due: 'Due on acceptance' },
     { id: 'installation', label: 'Installation', basisPoints: 4_000, due: 'First install day (equipment installed on site)' },

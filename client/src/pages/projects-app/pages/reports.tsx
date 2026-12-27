@@ -7,6 +7,8 @@ import { useState } from "react";
 import { isDroppedItem } from "@shared/projects/item-visibility";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { peerLabel, peerRow } from "@/components/ui/peer-row";
+import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -62,6 +64,12 @@ export default function Reports() {
     queryKey: ["/api/projects", selectedProjectId, "items"],
     enabled: !!selectedProjectId,
   });
+
+  const filter = projectSearch.trim().toLowerCase();
+  const reportChoices = filter ? projects?.filter(project => project.name.toLowerCase().includes(filter)) : projects?.slice(0, 5);
+  // Roughly two short lines fit in a compact column. Give longer names
+  // the command layout while allowing full names to wrap at any zoom.
+  const wideNames = reportChoices?.some(project => project.name.length > 24);
 
   // Dropped rows (qty 0, never ordered) are left out of every report figure.
   const nonDroppedItems = items?.filter(item => !isDroppedItem(item));
@@ -151,7 +159,7 @@ export default function Reports() {
 
         {projectError ? <LoadError label="projects" error={projectError} retry={() => void retryProjects()} /> : !selectedProjectId ? (
           <Card>
-            <CardContent className="space-y-3 py-4">
+            <CardContent className="@container space-y-3 py-4">
               <h3 className="text-sm font-medium">{projectsLoading ? "Loading projects…" : projects?.length ? "Open a report" : "No projects available"}</h3>
               {!!projects?.length && <PageTools search={
                 <div className="relative">
@@ -160,14 +168,16 @@ export default function Reports() {
                     leadingIconInset value={projectSearch} onChange={e => setProjectSearch(e.target.value)} />
                 </div>
               } />}
-              <div className="flex flex-wrap gap-2">
-                {projects?.filter(project => project.name.toLowerCase().includes(projectSearch.trim().toLowerCase())).slice(0, projectSearch.trim() ? undefined : 5).map(project => (
-                  <Button key={project.id} type="button" variant="outline" className="min-w-0 whitespace-normal text-left [overflow-wrap:anywhere]" onClick={() => setSelectedProjectId(project.id)}>
+              <div className={cn("gap-1.5", wideNames
+                ? [peerRow("commands"), "@4xl:grid-cols-5"]
+                : [peerRow("columns"), "auto-rows-auto grid-cols-2 @xs:grid-cols-3 @2xl:grid-cols-5"])}>
+                {reportChoices?.map(project => (
+                  <Button key={project.id} type="button" variant="outline" size="sm" inset="compact" className={cn(peerLabel, "min-w-0 text-center")} onClick={() => setSelectedProjectId(project.id)}>
                     {project.name}
                   </Button>
                 ))}
-                {projectSearch.trim() && !projects?.some(p => p.name.toLowerCase().includes(projectSearch.trim().toLowerCase())) &&
-                  <p role="status" className="text-sm text-muted-foreground">No matching projects.</p>}
+                {filter && !reportChoices?.length &&
+                  <p role="status" className="col-span-full text-sm text-muted-foreground">No matching projects.</p>}
               </div>
             </CardContent>
           </Card>

@@ -12,11 +12,14 @@ test('the catalog scopes shared colors, individual variants and disclosure state
   const reset = page.getByTestId('design-sample-reset');
   const contrast = page.getByTestId('design-contrast');
   const swap = page.getByTestId('design-local-action');
-  const primary = 'rgb(0, 121, 204)';
+  const primary = 'rgb(43, 165, 247)';
   const strong = 'rgb(9, 107, 180)';
 
   await expect(reset).toBeDisabled();
-  for (const button of [invoice, proposal, outside]) await expect(button).toHaveCSS('background-color', primary);
+  for (const button of [invoice, proposal, outside]) {
+    await expect(button).toHaveCSS('background-color', primary);
+    await expect(button).toHaveCSS('text-shadow', 'none');
+  }
   await contrast.click();
   await expect(contrast).toBeChecked();
   for (const button of [invoice, proposal]) await expect(button).toHaveCSS('background-color', strong);
@@ -79,4 +82,31 @@ test('catalog actions can dismiss a notification and follow an inline link witho
   await expect(link).toBeFocused();
   await link.press('Enter');
   await expect(page).toHaveURL(/#ds-list$/);
+});
+
+test('primary actions keep flat white labels on sky and honor increased contrast', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/design');
+  const primary = page.getByTestId('design-button-primary');
+  const floating = page.getByTestId('button-fab-design');
+  for (const contrast of ['no-preference', 'more'] as const) {
+    await page.emulateMedia({ contrast });
+    for (const target of [primary, floating, page.getByRole('button', { name: 'Disabled', exact: true })]) {
+      await expect(target).toHaveCSS('background-color', contrast === 'more' ? 'rgb(9, 107, 180)' : 'rgb(43, 165, 247)');
+      await expect(target).toHaveCSS('color', 'rgb(255, 255, 255)');
+      await expect(target).toHaveCSS('text-shadow', 'none');
+    }
+    await expect(floating.locator('svg')).toHaveCSS('color', 'rgb(255, 255, 255)');
+  }
+  await page.emulateMedia({ contrast: 'no-preference' });
+  await primary.focus();
+  await expect(primary).toHaveCSS('text-shadow', 'none');
+  if (!isMobile) {
+    await primary.hover();
+    await expect(primary).toHaveCSS('text-shadow', 'none');
+    await page.mouse.down();
+    await expect(primary).toHaveCSS('text-shadow', 'none');
+    await page.mouse.up();
+  }
 });

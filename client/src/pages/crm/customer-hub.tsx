@@ -3,6 +3,7 @@
 // is read-only with links into the module that owns the record; a tab or action shows only with that module's
 // access, and the server checks it again (server/crm/hub.ts). Prices and invoice amounts come only when the server
 // sends them (seesMoney / seesFinances).
+import { peerRow } from '@/components/ui/peer-row';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { ArrowDownLeft, ArrowUpRight, ExternalLink, FileText, LifeBuoy, Plus, Server } from 'lucide-react';
@@ -111,7 +112,7 @@ const Loading = () => <p className="text-sm text-muted-foreground">Loading…</p
 function CountLink({ href, label, value, testId }: { href: string; label: string; value: number | null; testId: string }) {
   if (value === null) return null;
   return (
-    <Link href={href} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-brand-soft px-3 text-sm text-brand hover:underline" data-testid={testId}>
+    <Link href={href} className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-lg bg-brand-soft px-2 text-center text-sm text-brand hover:underline" data-testid={testId}>
       <span className="text-muted-foreground">{label}</span> <span className="font-semibold tabular-nums">{value}</span>
     </Link>
   );
@@ -145,7 +146,7 @@ export function JobsTab({ customerId }: { customerId: string }) {
                 <div className="h-full rounded-full bg-primary" style={{ width: `${Math.round((j.stage.done / Math.max(1, j.stage.total)) * 100)}%` }} />
               </div>
             )}
-            <div className="flex flex-wrap gap-1.5">
+            <div className={cn(peerRow('columns'), 'w-fit max-w-full grid-cols-2 gap-1.5 md:grid-flow-col md:auto-cols-fr md:grid-cols-none')}>
               <CountLink href={`/projects/${j.id}?tab=equipment`} label="Equipment" value={j.counts.equipmentLines} testId={`count-equipment-${j.id}`} />
               <CountLink href={`/rack-builder/jobs/${j.id}`} label="Racks" value={j.counts.racks} testId={`count-racks-${j.id}`} />
               <CountLink href={`/projects/${j.id}?tab=packages`} label="Packages" value={j.counts.packages} testId={`count-packages-${j.id}`} />

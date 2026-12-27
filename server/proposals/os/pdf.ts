@@ -1,10 +1,13 @@
-import { investmentRows } from '@shared/proposals/project-fees';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { modelLabel, resolvePresentation } from '@shared/proposals/presentation';
+import { proposalTextBlocks } from '@shared/proposals/proposal-text';
 import { policyLines, recurrence } from '@shared/proposals/service-plans';
 // The proposal as a PDF for ProTech Sign (plan 5.9): built only from the allowlisted customer document (no costs,
 // margins or internal ids), with an acceptance page whose signature, name and date boxes are where Sign's fields go.
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
-import type { CustomerDocument } from '@shared/proposals/document';
-import { formatCents } from '@shared/proposals/money';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { investmentSummary, proposalBreakdown, systemRows, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
+import { formatBps, formatCents } from '@shared/proposals/money';
 
 const W = 612;
 const H = 792;
@@ -33,7 +36,7 @@ class Writer {
   page!: PDFPage;
   y = 0;
   pages: PDFPage[] = [];
-  constructor(private pdf: PDFDocument, private font: PDFFont, private bold: PDFFont) {
+  constructor(private pdf: PDFDocument, readonly font: PDFFont, private bold: PDFFont, private readonly download = false) {
     this.newPage();
   }
   newPage() {
@@ -46,6 +49,8 @@ class Writer {
   }
   wrap(text: string, size: number, width: number, font = this.font): string[] {
     const out: string[] = [];
+    // The standard PDF font has no double prime (common for screen diagonals).
+    if (this.download) text = text.replace(/″/g, '"').replace(/′/g, "'").replace(/−/g, '-');
     for (const para of clean(text).split('\n')) {
       let line = '';
       for (const word of para.split(/\s+/).filter(Boolean)) {
@@ -70,12 +75,30 @@ class Writer {
     const size = opts.size ?? 10;
     const font = opts.bold ? this.bold : this.font;
     const x = M + (opts.indent ?? 0);
-    for (const line of this.wrap(text, size, W - M - x, font)) {
-      this.ensure(size + 4);
+    const lines = this.wrap(text, size, W - M - x, font);
+    const leading = size + (this.download && size === 9 ? 3 : 4);
+    // Keep short notes together and avoid a lone final line on the next page.
+    if (this.download) this.ensure(Math.min(lines.length, 4) * leading);
+    for (const [index, line] of lines.entries()) {
+      this.ensure((this.download && index === lines.length - 2 ? 2 : 1) * leading);
       this.page.drawText(line, { x, y: this.y - size, size, font, color: opts.color ?? INK });
-      this.y -= size + 4;
+      this.y -= leading;
     }
     this.y -= opts.gap ?? 4;
+  }
+  prose(text: string, size = 10, rooms?: ReadonlySet<string>) {
+    if (!this.download) return this.text(text, { size });
+    // Follow the reader's room headings and preserve the exact authored list markers.
+    for (const block of proposalTextBlocks(text, true, rooms)) {
+      if (block.kind === 'list') {
+        for (const item of block.items) this.text(item.marker + ' ' + item.text, { size, gap: 2 });
+      } else if (block.kind === 'paragraph') {
+        this.text(block.text, { size, gap: 3 });
+      } else {
+        this.ensure(65);
+        this.text(block.text, { size, bold: true, gap: 1 });
+      }
+    }
   }
   row(left: string, right: string, opts: { size?: number; bold?: boolean; indent?: number } = {}) {
     const size = opts.size ?? 10;
@@ -94,7 +117,7 @@ class Writer {
   heading(text: string) {
     this.ensure(40);
     this.y -= 8;
-    this.text(text, { size: 13, bold: true, color: ACCENT, gap: 2 });
+    this.text(text, { size: 13, bold: true, color: this.download ? INK : ACCENT, gap: 2 });
     this.page.drawLine({ start: { x: M, y: this.y }, end: { x: W - M, y: this.y }, thickness: 0.5, color: rgb(0.85, 0.84, 0.8) });
     this.y -= 8;
   }
@@ -102,60 +125,130 @@ class Writer {
 
 const money = (c: number) => formatCents(c);
 
-export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8Array; pageCount: number }> {
+export function proposalPdf(doc: CustomerDocument) {
+  return renderProposal(doc);
+}
+
+/** A read-only customer copy without ProTech Sign's empty signature page. */
+export function proposalDownloadPdf(doc: CustomerDocument, photos: ReadonlyMap<string, Uint8Array>) {
+  return renderProposal(doc, { photos });
+}
+
+async function renderProposal(doc: CustomerDocument, download?: { photos: ReadonlyMap<string, Uint8Array> }) {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const w = new Writer(pdf, font, bold);
+  const w = new Writer(pdf, font, bold, !!download);
   const p = doc.proposal;
 
-  w.text(doc.preparedBy.name || 'ProTech Audio & Video', { size: 18, bold: true, color: ACCENT, gap: 2 });
+  let logo: PDFImage | undefined;
+  if (download) {
+    const bytes = await readFile(join(process.cwd(), 'server/assets/rackbuilder/protech-logo.png')).catch(() => null);
+    if (bytes) logo = await pdf.embedPng(bytes);
+  }
+  if (logo) {
+    const size = logo.scaleToFit(104, 40);
+    w.page.drawImage(logo, { x: M, y: w.y - size.height, ...size });
+    w.y -= size.height + 6;
+  } else {
+    w.text(doc.preparedBy.name || 'ProTech Audio & Video', { size: 18, bold: true, color: ACCENT, gap: 2 });
+  }
   const company = [doc.preparedBy.address, doc.preparedBy.phone, doc.preparedBy.email, doc.preparedBy.website].filter(Boolean).join(' · ');
   if (company) w.text(company, { size: 9, color: MUTED });
   w.y -= 10;
   w.text(p.title || p.projectName, { size: 16, bold: true, gap: 2 });
-  w.text(`Proposal ${p.number}, version ${p.version}${p.expiresOn ? ` · valid through ${p.expiresOn}` : ''}`, { size: 10, color: MUTED });
+  const reference = download ? p.number : `${p.number} v${p.version}`;
+  w.text(`Proposal ${p.number}${download ? '' : ', version ' + p.version}${p.expiresOn ? ` · valid through ${p.expiresOn}` : ''}`, { size: 10, color: MUTED });
   const client = doc.preparedFor;
   w.text(`Prepared for ${[client.name, client.contact && client.contact !== client.name ? client.contact : '', client.address].filter(Boolean).join(', ')}`, { size: 10 });
   if (p.revisionNote) w.text(`Revision: ${p.revisionNote}`, { size: 9, color: MUTED });
 
   if (doc.companyIntro) {
     w.heading('About ' + doc.preparedBy.name);
-    w.text(doc.companyIntro);
+    w.prose(doc.companyIntro);
   }
   if (doc.summary) {
     w.heading('Summary');
-    w.text(doc.summary);
+    w.prose(doc.summary);
   }
   if (doc.scope) {
-    w.heading('Scope of work');
-    w.text(doc.scope);
+    w.heading(download ? 'Scope of Work' : 'Scope of work');
+    const rooms = download ? new Set(doc.groups.flatMap(g => g.items.map(i => i.location.trim()))) : undefined;
+    w.prose(doc.scope, 10, rooms);
   }
 
-  w.heading('Equipment and services');
-  for (const g of doc.groups) {
+  const view = resolvePresentation(doc.presentation);
+  const { groups } = proposalBreakdown(doc);
+  // Render only the amounts in the publication. Never reconstruct a missing
+  // price from a group total or fetch an asset from a customer document URL.
+  const photos = new Map<string, PDFImage>();
+  if (download && view.showImages) {
+    for (const [url, bytes] of download.photos) photos.set(url, await pdf.embedJpg(bytes));
+  }
+  const itemRow = (item: CustomerDocumentItem, indent: number) => {
+    const quantity = view.showQuantity && item.kind !== 'labor' ? `${item.quantity} × ` : '';
+    const hours = view.showLaborHours && item.laborHours ? ` (${item.laborHours} hr)` : '';
+    const model = modelLabel(item, doc.presentation);
+    const detail = [model, view.showDescriptions && item.description].filter(Boolean).join(' · ');
+    const amounts: string[] = [];
+    if (item.unitPriceCents !== undefined && (item.quantity !== 1 || item.extendedCents === undefined))
+      amounts.push(money(item.unitPriceCents) + (item.kind === 'labor' ? '/hr' : ' each'));
+    if (item.extendedCents !== undefined) amounts.push(money(item.extendedCents));
+    const image = photos.get(item.imageUrl);
+    const imageSize = 25;
+    w.ensure(image ? imageSize + 5 : detail ? 26 : 13);
+    const start = w.y, page = w.page;
+    if (image) {
+      page.drawImage(image, { x: M + indent, y: start - imageSize - 2, width: imageSize, height: imageSize });
+      indent += imageSize + 6;
+    }
+    w.row(quantity + item.name + hours, amounts.join(' · '), { indent, size: 9 });
+    if (detail) w.text(detail, { indent, size: 8, color: MUTED, gap: 2 });
+    if (image && w.page === page) w.y = Math.min(w.y, start - imageSize - 5);
+  };
+  if (groups.length || doc.services.length || doc.options.length) {
+    // Room, system and the first two device rows need to fit below the heading.
+    w.ensure(photos.size ? 136 : 90);
+    w.heading('Equipment and services');
+  }
+  for (const g of groups) {
+    w.ensure(view.groupBySystem ? 54 : 40);
     w.row(g.label, g.subtotalCents !== undefined ? money(g.subtotalCents) : '', { bold: true });
-    for (const i of g.items) {
-      w.row(`${i.quantity} × ${i.name}`, i.extendedCents !== undefined ? money(i.extendedCents) : '', { indent: 12, size: 9 });
+    for (const { label, items, amount } of systemRows(g, view.groupBySystem)) {
+      if (label) {
+        w.ensure(40);
+        w.row(label, amount === undefined ? '' : money(amount), { bold: true, indent: 12, size: 9 });
+      }
+      for (const item of items) itemRow(item, label ? 24 : 12);
     }
     w.y -= 4;
   }
   if (doc.services.length) {
+    w.ensure(40);
     w.row('Installation and services', '', { bold: true });
-    for (const s of doc.services) w.row(`${s.name}${s.laborHours !== undefined ? ` (${s.laborHours} hr)` : ''}`, s.extendedCents !== undefined ? money(s.extendedCents) : '', { indent: 12, size: 9 });
+    for (const item of doc.services) itemRow(item, 12);
   }
   if (doc.options.length) {
     w.y -= 4;
+    w.ensure(40);
     w.row('Options (not included in the total)', '', { bold: true });
-    for (const o of doc.options) w.row(o.name, o.extendedCents !== undefined ? money(o.extendedCents) : '', { indent: 12, size: 9 });
+    for (const item of doc.options) itemRow(item, 12);
   }
 
-  w.heading('Investment');
+  w.ensure(65);
+  w.heading('Project Summary');
   const t = doc.totals;
-  for (const fee of investmentRows(t)) w.row(fee.label, money(fee.amountCents));
-  w.row('Subtotal', money(t.subtotalCents));
-  if (t.discountCents) w.row('Discount', `-${money(t.discountCents)}`);
+  for (const row of investmentSummary(doc)) {
+    w.row(row.label, row.amountCents === null ? '' : money(row.amountCents));
+    if (view.showDescriptions && row.description) w.text(row.description, { indent: 12, size: 8, color: MUTED, gap: 2 });
+  }
+  if (view.showDiscount && t.discountCents) {
+    const percent = view.discountAsPercent && t.discountBps !== undefined ? ` (${formatBps(t.discountBps)})` : '';
+    w.row('Discount' + percent, `-${money(t.discountCents)}`);
+  }
   for (const a of t.adjustments) w.row(a.label, a.amountCents < 0 ? `-${money(-a.amountCents)}` : money(a.amountCents));
+  w.ensure((view.showSubtotal ? 14 : 0) + (t.taxCents ? 14 : 0) + 16);
+  if (view.showSubtotal) w.row('Subtotal', money(t.totalCents - t.taxCents));
   if (t.taxCents) w.row('Tax', money(t.taxCents));
   w.row('Total', money(t.totalCents), { bold: true, size: 12 });
 
@@ -164,8 +257,10 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
     for (const m of doc.paymentSchedule) w.row(`${m.label} (${m.basisPoints / 100}%)${m.due ? ` · ${m.due}` : ''}`, money(m.amountCents));
   }
   if (doc.supportPlans.length) {
+    if (download) w.ensure(100);
     w.heading('Service plans');
     for (const s of doc.supportPlans) {
+      if (download) w.ensure(60);
       w.row(`${s.name}${s.selected ? s.clientChoice ? ' (chosen)' : ' (recommended)' : ''}`, `${money(s.monthlyCents)}/month${s.annualCents ? ` or ${money(s.annualCents)}/year` : ''}`, { bold: s.selected });
       if (s.description) w.text(s.description, { size: 9, color: MUTED, indent: 12 });
       if (s.terms) w.text(s.terms, {size:9, indent:12});
@@ -177,9 +272,22 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
   for (const [title, body] of [['Payment terms', doc.paymentTerms], ['Assumptions', doc.assumptions], ['Exclusions', doc.exclusions], ['Service terms', doc.serviceTerms]] as const) {
     if (!body) continue;
     w.heading(title);
-    w.text(body, { size: 9 });
+    w.prose(body, 9);
   }
 
+  if (!download) appendAcceptance(w, doc);
+
+  // Page numbers.
+  w.pages.forEach((pg, i) => pg.drawText(`${reference} · page ${i + 1} of ${w.pages.length}`, { x: M, y: 28, size: 8, font, color: MUTED }));
+  pdf.setTitle(`Proposal ${reference}`);
+  pdf.setProducer('ProTech OS');
+  const bytes = await pdf.save();
+  return { bytes, pageCount: w.pages.length };
+}
+
+function appendAcceptance(w: Writer, doc: CustomerDocument) {
+  const { proposal: p, preparedFor: client, totals: t } = doc;
+  const font = w.font;
   // Acceptance page: Sign places its fields on these boxes.
   w.newPage();
   w.text('Acceptance', { size: 18, bold: true, color: ACCENT, gap: 8 });
@@ -196,11 +304,4 @@ export async function proposalPdf(doc: CustomerDocument): Promise<{ bytes: Uint8
   box(ACCEPTANCE_FIELDS.signature, 'Signature');
   box(ACCEPTANCE_FIELDS.name, 'Name');
   box(ACCEPTANCE_FIELDS.date, 'Date');
-
-  // Page numbers.
-  w.pages.forEach((pg, i) => pg.drawText(`${p.number} v${p.version} · page ${i + 1} of ${w.pages.length}`, { x: M, y: 28, size: 8, font, color: MUTED }));
-  pdf.setTitle(`Proposal ${p.number} v${p.version}`);
-  pdf.setProducer('ProTech OS');
-  const bytes = await pdf.save();
-  return { bytes, pageCount: w.pages.length };
 }

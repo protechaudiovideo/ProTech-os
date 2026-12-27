@@ -15,8 +15,8 @@ export const PROPOSAL_STATE: Record<ProposalState, { label: string; tone: Status
   signing: { label: 'Waiting for your signature', tone: 'warn' },
   accepted: { label: 'Accepted', tone: 'ok' },
   expired: { label: 'Expired', tone: 'neutral' },
-  replaced: { label: 'Replaced by a newer version', tone: 'neutral' },
-  withdrawn: { label: 'Being updated', tone: 'neutral' },
+  replaced: { label: 'Unavailable', tone: 'neutral' },
+  withdrawn: { label: 'Unavailable', tone: 'neutral' },
 };
 export const CO_STATE: Record<CoState, { label: string; tone: StatusTone }> = {
   open: { label: 'Ready for you', tone: 'info' },

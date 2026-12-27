@@ -113,7 +113,7 @@ export const sendView = (s: { id: string; channel: string; recipient: string | n
 // ---------------------------------------------------------------------------------------------------------------
 
 /** The proposal document behind a publication, only when it belongs to this portal's job. */
-async function documentForPublication(db: Db, portal: ClientPortal, publicationId: string): Promise<{ doc: ClientDocument; quoteId: string }> {
+export async function documentForPublication(db: Db, portal: ClientPortal, publicationId: string): Promise<{ doc: ClientDocument; quoteId: string }> {
   const { ctx, tenantId } = await os();
   const pub = await ctx.db.prepare('SELECT quote_id FROM publications WHERE tenant_id = ? AND id = ? AND shared_at IS NOT NULL').get(tenantId, publicationId) as Row | undefined;
   const doc = pub ? await findDocument(db, 'proposal', String(pub.quote_id)) : null;
@@ -121,20 +121,53 @@ async function documentForPublication(db: Db, portal: ClientPortal, publicationI
   return { doc, quoteId: String(pub!.quote_id) };
 }
 
-/** The newest copy of the same proposal shown to the client, when it is not this one. */
-async function newerCopy(quoteId: string, publicationId: string): Promise<string | null> {
-  const { ctx, tenantId } = await os();
-  const r = await ctx.db.prepare('SELECT id FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL ORDER BY shared_at DESC, created_at DESC LIMIT 1').get(tenantId, quoteId) as Row | undefined;
-  return r && String(r.id) !== publicationId ? String(r.id) : null;
+const reviewRequired = 'Please review the proposal before continuing.';
+type SharedDetail = Awaited<ReturnType<typeof sharedProposalDetail>>;
+
+function signingReason(detail: SharedDetail, submitting = false) {
+  if (detail.canSign) return null;
+  if (detail.state === 'replaced' || detail.state === 'withdrawn') {
+    return submitting ? reviewRequired : 'This proposal is unavailable for signing. Please contact ProTech.';
+  }
+  return detail.reason;
+}
+
+/** Follow shared links on reads only. The job and customer are checked before this
+ * lookup. Never redirect price, acceptance, deposit or signing requests made
+ * against an earlier copy. Those require the exact id returned to the reader.
+ *
+ * A restored offer can reuse an old publication, so timestamps alone cannot
+ * identify the current one. The accepted record is authoritative after signing.
+ */
+async function linkedProposal(db: Db, ctx: AppContext, tenantId: string, customerId: string, quoteId: string, publicationId: string) {
+  const original = await sharedProposalDetail(db, customerId, publicationId);
+  if (original.state !== 'replaced') return original;
+  const quote = await getQuote(ctx.db, tenantId, quoteId);
+  let current: Row | undefined;
+  if (quote?.status === 'accepted' && quote.acceptedPublicationId) {
+    current = await ctx.db.prepare(
+      'SELECT id FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL AND id = ?',
+    ).get(tenantId, quoteId, quote.acceptedPublicationId) as Row | undefined;
+  } else if (quote?.status === 'presented') {
+    const live = await liveDocument(ctx, tenantId, quote).catch(() => null);
+    if (!live) return original;
+    current = await ctx.db.prepare(
+      'SELECT id FROM publications WHERE tenant_id = ? AND quote_id = ? AND shared_at IS NOT NULL AND fingerprint = ?',
+    ).get(tenantId, quoteId, live.fingerprint) as Row | undefined;
+  }
+  if (!current || current.id === original.id) return original;
+  // Re-check the customer, actual state, and signature on the resolved copy.
+  // Do not chase a second link if the owner published during this read.
+  return sharedProposalDetail(db, customerId, String(current.id));
 }
 
 // Choice keys are positional. Match the exact offered copy again when loading
 // the lines, including under the write lock before any reopen or save.
-async function selectableQuote(ctx: AppContext, tenantId: string, quoteId: string, offered: CustomerDocument) {
+export async function selectableQuote(ctx: AppContext, tenantId: string, quoteId: string, offered: CustomerDocument) {
   const quote = await getQuote(ctx.db, tenantId, quoteId);
   if (!quote || quote.status !== 'presented' || unsafeOption(quote) || await benchHold(ctx,quoteId) ||
       (await liveDocument(ctx, tenantId, quote)).fingerprint !== fingerprintOf(offered)) {
-    throw conflict('Please ask ProTech for the latest proposal.', 'cannot_change');
+    throw conflict(reviewRequired, 'cannot_change');
   }
   return quote;
 }
@@ -142,14 +175,14 @@ async function selectableQuote(ctx: AppContext, tenantId: string, quoteId: strin
 export async function portalProposal(db: Db, portal: ClientPortal, publicationId: string) {
   const { ctx, tenantId } = await os();
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
-  const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
+  const detail = await linkedProposal(db, ctx, tenantId, doc.customerId!, quoteId, publicationId);
   const offered = detail.canSign
     ? contentOf(await selectableQuote(ctx, tenantId, quoteId, detail.document))
     : null;
   const fresh = (await findDocument(db, 'proposal', quoteId))!;
   return {
     ...detail,
-    supersededBy: detail.state === 'accepted' ? null : await newerCopy(quoteId, publicationId),
+    reason: signingReason(detail),
     choices: offered ? choicesView(offered) : null,
     // Enrich this view only. Never change the published copy or its signature fingerprint.
     document: offered ? { ...detail.document, allowances: summaryAllowances(offered, calculateQuote(offered)) } : detail.document,
@@ -163,7 +196,7 @@ export async function viewProposal(db: Db, portal: ClientPortal, publicationId: 
   await recordView(db, doc, { staff });
 }
 
-function checkChoices(input: unknown): ClientChoices {
+export function checkChoices(input: unknown): ClientChoices {
   const c = input as ClientChoices;
   if (!c || !Array.isArray(c.options) || c.options.length > 400 || c.options.some((k) => typeof k !== 'string' || !/^o\d{1,4}$/.test(k))) throw badRequest('Those choices are not valid.');
   if (c.plan !== null && (typeof c.plan !== 'string' || !/^p\d{1,3}$/.test(c.plan))) throw badRequest('That service plan is not valid.');
@@ -177,7 +210,7 @@ export async function priceProposal(db: Db, portal: ClientPortal, publicationId:
   const { ctx, tenantId } = await os();
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
-  if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal can no longer change.', 'cannot_change');
+  if (!detail.canSign) throw conflict(signingReason(detail, true) ?? 'This proposal can no longer change.', 'cannot_change');
   const quote = await selectableQuote(ctx, tenantId, quoteId, detail.document);
   try {
     return priceChoices(contentOf(quote), checkChoices(raw), await getBusinessRules(db));
@@ -223,7 +256,7 @@ export async function acceptProposal(db: Db, req: Request, portal: ClientPortal,
   const { doc, quoteId } = await documentForPublication(db, portal, publicationId);
   const detail = await sharedProposalDetail(db, doc.customerId!, publicationId);
   if (detail.state === 'accepted') return { publicationId, signToken: null, accepted: true };
-  if (!detail.canSign) throw conflict(detail.reason ?? 'This proposal cannot be accepted.', 'cannot_sign');
+  if (!detail.canSign) throw conflict(signingReason(detail, true) ?? 'This proposal cannot be accepted.', 'cannot_sign');
   const quote = await selectableQuote(ctx, tenantId, quoteId, detail.document);
   let target = publicationId;
   if (input.choices !== undefined) {

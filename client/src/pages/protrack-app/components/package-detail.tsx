@@ -45,7 +45,7 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useIsMobile } from "@/pages/protrack-app/hooks/use-mobile";
+import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -814,6 +814,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               <div className="flex min-h-11 items-center justify-between gap-2">
                 <h3 className="text-muted-foreground">Photos{pkg.photos?.length ? ` (${pkg.photos.length})` : ""}</h3>
                 <CameraCapture
+                  showCamera={mobile}
                   packageId={pkg.id}
                   packageName={actionTarget}
                   packageStatus={pkg.status}
@@ -983,7 +984,7 @@ function getLocationLabel(value: string): string {
 }
 
 export function PackageDetail({ pkg, open, onOpenChange }: PackageDetailProps) {
-  const mobile = useIsMobile();
+  const mobile = useIsPhone();
   const lastPkg = useRef<PackageWithLabels | null>(null);
   if (pkg) lastPkg.current = pkg;
   const item = pkg ?? lastPkg.current;

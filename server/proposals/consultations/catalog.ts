@@ -15,7 +15,8 @@ import { catalogProduct } from '../../spine/catalog';
 import { proposalsContext, proposalsTenant } from '../index';
 import { catalogIdentity, normalizePart, partKey } from '@shared/proposals/catalogIdentity';
 import { isExcluded } from '../services/catalogExclusions';
-import { mapProduct, type ProductRow, getProducts } from '../services/repo';
+import { productImage } from '../services/product-image';
+import { mapProduct, type ProductRow } from '../services/repo';
 import { searchCatalog as searchPriceList } from '../services/catalog';
 
 export interface CatalogHit {
@@ -68,7 +69,7 @@ function fromCatalog(p: Product, rules: BusinessRules): CatalogHit {
       id: p.id, name: p.name, manufacturer: p.brand ?? '', model: p.model ?? '', sku: p.partNumber ?? p.model ?? '',
     }, p.laborHours ?? 0),
     taxable: p.isTaxable ?? true,
-    imageUrl: '',
+    imageUrl: productImage(undefined, p.imageUrl),
     discontinued: Boolean(p.isDiscontinued),
     rack: c.rack.rackUnits || c.rack.depthIn || c.rack.watts || c.rack.poeBudgetW || c.rack.networkPorts
       ? { rackUnits: c.rack.rackUnits, depthIn: c.rack.depthIn, watts: c.rack.watts, poeBudgetW: c.rack.poeBudgetW, networkPorts: c.rack.networkPorts }
@@ -76,7 +77,7 @@ function fromCatalog(p: Product, rules: BusinessRules): CatalogHit {
   };
 }
 
-function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
+function fromPriceList(p: PriceListProduct, rules: BusinessRules, coreImage?: string | null): CatalogHit {
   const priced = p.pricingStatus !== 'needs_price' && (p.priceCents > 0 || isClientSupplied(p));
   return {
     productId: p.id,
@@ -92,7 +93,7 @@ function fromPriceList(p: PriceListProduct, rules: BusinessRules): CatalogHit {
     costCents: p.costCents,
     laborHoursPerUnit: defaultCatalogHours(p, p.laborHours),
     taxable: p.taxable,
-    imageUrl: p.imageUrl,
+    imageUrl: productImage(p.imageUrl, coreImage),
     discontinued: false,
     rack: null,
   };
@@ -113,7 +114,7 @@ async function resolveCore(rows: Product[], rules: BusinessRules): Promise<Catal
     const linked = matches.find(r => r.core_product_id === p.id);
     const exact = matches.filter(r => partKey(r.manufacturer, r.sku) === partKey(identity.manufacturer, identity.sku));
     const chosen = linked ?? (exact.length === 1 ? exact[0] : null);
-    if (chosen) hits.push({ ...fromPriceList(mapProduct(chosen), rules), rack: core.rack, discontinued: core.discontinued });
+    if (chosen) hits.push({ ...fromPriceList(mapProduct(chosen), rules, linked ? core.imageUrl : undefined), rack: core.rack, discontinued: core.discontinued });
     else if (!exact.length && !identity.retired && !isExcluded(identity.manufacturer, identity.sku)) hits.push(core);
   }
   return hits;
@@ -161,7 +162,11 @@ export async function draftProduct(db: Db, rules: BusinessRules, productId: stri
   if (!/^[A-Za-z0-9_\-:.]{1,100}$/.test(productId)) return null;
   const ctx = proposalsContext();
   const tenantId = await proposalsTenant();
-  const found = await getProducts(ctx.db, tenantId, [productId]);
-  const p = found.get(productId);
-  return p ? fromPriceList(p, rules) : null;
+  // add_line re-reads by the returned price-list id before materializing the quote.
+  const p = await ctx.db.prepare(`
+    SELECT p.*, c.image_url AS core_image FROM products p
+    LEFT JOIN core.products c ON c.id = p.core_product_id AND c.is_active
+    WHERE p.tenant_id = ? AND p.id = ?
+  `).get<ProductRow & { core_image: string | null }>(tenantId, productId);
+  return p ? fromPriceList(mapProduct(p), rules, p.core_image) : null;
 }

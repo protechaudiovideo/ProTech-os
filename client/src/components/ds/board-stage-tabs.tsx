@@ -1,9 +1,9 @@
-import { useLayoutEffect, useState, type KeyboardEvent } from 'react';
-import { useTabStrip } from '@/components/page-chrome';
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useTabStrip } from '@/components/ui/use-tab-strip';
+import { MAX_VISIBLE_CHOICES } from '@/components/ui/choice-items';
 import { choiceLabel, choiceMarker, choiceTrack } from '@/components/ui/collection-styles';
+import { peerRow } from '@/components/ui/peer-row';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
-import { GlassLens } from '@/components/liquid-glass/glass-lens';
-import { useGlassHost } from '@/components/ui/glass';
 import { cn } from '@/lib/utils';
 import { useIsPhone } from './use-phone';
 
@@ -11,6 +11,7 @@ interface Stage<T extends string> {
   value: T;
   label: string;
   accessibleLabel?: string;
+  shortLabel?: string;
   count: number;
   columnId: string;
   testId?: string;
@@ -20,7 +21,7 @@ interface Props<T extends string> {
   stages: Stage<T>[];
   value: T;
   onSelect: (value: T) => void;
-  /** The compact five-stage board supports dragging between columns. Longer lists scroll. */
+  /** Layout outside the scrolling phone strip. */
   layout: 'inline' | 'stacked' | 'stacked-scroll';
   /** Let each column expose tabpanel semantics only when its tab is visible. */
   onVisibilityChange?: (shown: boolean) => void;
@@ -34,9 +35,31 @@ export function BoardStageTabs<T extends string>({ stages, value, onSelect, layo
   const strip = useTabStrip(value);
   const [track, setTrack] = useState<HTMLDivElement | null>(null);
   const phone = useIsPhone();
-  const lens = useGlassHost<HTMLDivElement>(phone && layout === 'stacked', setTrack);
-  useSelectionTravel(lens.on ? null : track, value);
-  const stacked = layout !== 'inline';
+  useSelectionTravel(track, value);
+  const scroll = phone && stages.length > MAX_VISIBLE_CHOICES;
+  const stacked = scroll || layout !== 'inline';
+  const draggable = phone && !scroll && layout === 'stacked';
+  const dragged = useRef(false);
+
+  // Preserve drag-to-select on the compact board without drawing a sliding
+  // lens across the gaps. Leave panning to the browser on scrolling boards.
+  function startDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return;
+    dragged.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function finishDrag(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+    const end = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLButtonElement>('[role="tab"]');
+    if (!track || !end || end === event.currentTarget || end.parentElement !== track) return;
+    const index = Array.from(track.querySelectorAll('[role="tab"]')).indexOf(end);
+    if (!stages[index]) return;
+    // The ensuing native click goes to the button that captured the pointer.
+    dragged.current = true;
+    end.focus({ preventScroll: true });
+    onSelect(stages[index].value);
+  }
 
   // Opportunities uses a container query, so a desktop sidebar can also
   // switch the board between columns and tabs without resizing the window.
@@ -69,35 +92,50 @@ export function BoardStageTabs<T extends string>({ stages, value, onSelect, layo
   }
 
   return (
-    <div ref={strip.ref} {...strip.attrs} className={cn('tab-strip no-scrollbar overflow-x-auto rounded-full', className)}>
+    <div
+      ref={strip.ref} {...strip.attrs}
+      data-choice-scroll={scroll || undefined}
+      data-no-edge-swipe={scroll || undefined}
+      className={cn('tab-strip no-scrollbar overflow-x-auto md:rounded-full', className)}
+    >
       <div
-        ref={lens.ref}
+        ref={setTrack}
         role="tablist"
         aria-label="Stage"
         data-testid={testId}
-        data-glass-host={lens.on ? '' : undefined}
-        className={cn('relative isolate', choiceTrack, stacked ? 'grid grid-flow-col auto-cols-fr max-[350px]:gap-0' : 'flex w-max min-w-full')}
-        style={layout === 'stacked-scroll' ? { minWidth: stages.length * 76 } : undefined}
+        className={cn(
+          'relative isolate', choiceTrack, draggable && 'touch-pan-y',
+          // Reuse the inline track's vertical padding for the second line.
+          scroll && layout === 'inline' && 'py-0',
+          stacked ? peerRow('fill') : [peerRow('fit'), 'min-w-full'],
+        )}
+        style={!scroll && layout === 'stacked-scroll' ? { minWidth: stages.length * 76 } : undefined}
       >
-        {lens.on && <GlassLens value={value} orientation="horizontal" disabled={lens.covered} />}
         {stages.map((stage, index) => {
           const selected = stage.value === value;
+          const label = scroll ? stage.shortLabel ?? stage.label : stage.label;
+          const description = stage.accessibleLabel ?? (label !== stage.label ? stage.label : undefined);
           return (
             <button
               key={stage.value}
               type="button"
               role="tab"
               data-testid={stage.testId}
-              aria-label={stage.accessibleLabel ? stage.accessibleLabel + ' ' + stage.count : undefined}
+              aria-label={description ? description + ' ' + stage.count : undefined}
               data-tap="inline"
               aria-controls={stage.columnId}
               aria-selected={selected}
               tabIndex={selected ? 0 : -1}
               onKeyDown={event => navigate(event, index)}
-              onClick={() => onSelect(stage.value)}
+              onPointerDown={draggable ? startDrag : undefined}
+              onPointerUp={draggable ? finishDrag : undefined}
+              onClick={event => {
+                if (!dragged.current || event.detail === 0) onSelect(stage.value);
+                dragged.current = false;
+              }}
               className={cn(
                 choiceLabel, 'relative flex items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-                stacked ? 'board-pick-chip h-9 min-w-0 flex-col text-xs leading-4' : 'h-8 flex-auto shrink-0 gap-1.5 px-3',
+                stacked ? 'board-pick-chip h-9 min-w-0 flex-col text-label leading-4' : 'h-8 gap-1.5 px-3 max-sm:px-1.5',
                 selected ? 'text-ink' : 'text-ink-muted',
               )}
             >
@@ -106,7 +144,7 @@ export function BoardStageTabs<T extends string>({ stages, value, onSelect, layo
                 data-glass-highlight={selected ? '' : undefined}
                 className={cn('pointer-events-none absolute inset-0 rounded-full', choiceMarker, !selected && 'invisible')}
               />
-              <span className="relative z-20">{stage.label}</span>
+              <span className="relative z-20">{label}</span>
               <span className="relative z-20 tabular-nums">{stage.count}</span>
             </button>
           );

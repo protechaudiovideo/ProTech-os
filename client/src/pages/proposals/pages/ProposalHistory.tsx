@@ -1,3 +1,4 @@
+import { useIsPhone } from '@/components/ds/use-phone';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { DirectoryTools } from '../components/DirectoryTools';
 import { useState } from 'react';
@@ -15,6 +16,9 @@ type Result = {
   summary?:{newClients:number;newOpportunities:number;newQuotes:string[];linkedQuotes:number;reviews:string[];empty:string[];differences:string[]};
 };
 const labels:Record<string,string>={quote:'Proposals',opportunity:'Opportunities',client:'Clients',project:'Projects',change:'Change orders',service:'Service contracts',attachments:'Attachments'};
+const phoneLabels: Record<string, string> = {
+  opportunity: 'Opps.', change: 'Changes', service: 'Contracts', attachments: 'Files',
+};
 const base='/api/proposals/os/history';
 async function read<T>(path:string, body?:unknown):Promise<T> {
   const res=await fetch(base+path, body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
@@ -33,18 +37,21 @@ export function HistoryLink({quoteId}:{quoteId?:string}) {
 }
 
 export function ProposalHistory() {
+  const phone = useIsPhone();
   const records=useRecords();
   const [kind,setKind]=useState('quote');
   const [q,search]=useState('');
   const kinds = Object.entries(labels).flatMap(([id, label]) => {
     const count = records.data?.filter(r => r.kind === id).length;
-    return count ? [{ id, label, count }] : [];
+    if (!count) return [];
+    const compact = phone && phoneLabels[id];
+    return [{ id, label: compact || label, count, ariaLabel: compact ? `${label} ${count}` : undefined }];
   });
   const rows=(records.data??[]).filter(r=>r.kind===kind && (r.title+' '+r.number).toLowerCase().includes(q.trim().toLowerCase()));
   return <div className="stack-l">
     <PageHeader title="D-Tools history" sub="Original records, revisions and attachments" />
     {kinds.length > 0 && (
-      <Segmented label="Record type" options={kinds} value={kind} className="flex-wrap"
+      <Segmented label="Record type" options={kinds} value={kind} wrap
         onChange={id => { setKind(id); search(''); }} />
     )}
     <DirectoryTools label="Search history" value={q} setValue={search} />

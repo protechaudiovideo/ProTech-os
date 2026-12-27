@@ -101,7 +101,7 @@ export function StylePreview() {
   // Only the two specimens inherit this override. Clearing style restores the
   // real theme tokens, including the OS's increased-contrast preference.
   const sampleStyle = strong ? {
-    '--action-blue': '#096bb4',
+    '--action-blue': 'var(--action-contrast)',
     '--control-face': 'hsl(var(--foreground) / .16)',
   } as CSSProperties : undefined;
 
@@ -195,17 +195,18 @@ export function CardPreview() {
 const boardExamples = [
   { value: 'new', label: 'New', columnId: 'sample-new', records: ['Media room', 'Garden speakers'] },
   { value: 'discovery', label: 'Discovery', columnId: 'sample-discovery', records: ['Kitchen audio'] },
+  { value: 'quoted', label: 'Quoting', columnId: 'sample-quoted', records: ['Living room audio'] },
   { value: 'sent', label: 'Sent', columnId: 'sample-sent', records: [] },
 ];
 
 export function BoardPreview() {
   const [stage, setStage] = useState('new');
   return (
-    <div className="mt-4 max-w-md">
+    <div className="mt-3 max-w-md">
       <h3 className="mb-1 text-sm font-semibold">Board stages</h3>
       <p className="mb-2 text-small text-ink-muted">Use the arrow keys to switch stages. Home and End jump to the first and last.</p>
       <BoardStageTabs
-        layout="inline"
+        layout="stacked"
         value={stage}
         onSelect={setStage}
         stages={boardExamples.map(item => ({ ...item, count: item.records.length }))}

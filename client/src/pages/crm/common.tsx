@@ -1,4 +1,5 @@
 // Shared bits for the Customers (CRM) screens: types, sub-navigation, formatting and paging.
+import { peerRow } from '@/components/ui/peer-row';
 import { useEffect, useState } from 'react';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { ChevronLeft, ChevronRight, ChevronDown, Users, Columns3, CalendarCheck } from 'lucide-react';
@@ -147,20 +148,20 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
   }, [current, phone, track, visible.length]);
   const rest = phone ? visible.slice(2) : [];
   const active = rest.find(t => t.key === current);
-  const layout = phone ? 'min-w-0 whitespace-normal' : 'flex-auto';
+  const layout = 'min-w-0 whitespace-normal';
   const marker = (selected: boolean) => (
     <span aria-hidden data-glass-highlight={selected ? '' : undefined}
       className={cn('pointer-events-none absolute inset-0 rounded-[inherit]', choiceMarker, !selected && 'invisible')} />
   );
   const name = (t: typeof visible[number]) => (
-    <span className="relative z-20">
-      {t.label}{t.count != null && <span className="ml-1 text-xs tabular-nums text-ink-muted">{t.count}</span>}
+    <span className={cn('relative z-20', !phone && 'min-w-0 text-label')}>
+      {t.label}{t.count != null && <>{' '}<span className="text-xs tabular-nums text-ink-muted">{t.count}</span></>}
     </span>
   );
   return (
     <TabStripNav activeKey={current} aria-label={label} className={phone ? 'mb-3' : 'mb-5 overflow-x-auto'}>
       <div ref={setTrack} className={cn('relative isolate', choiceTrack,
-        !phone ? 'flex w-max min-w-full' : rest.length ? 'grid grid-cols-3' : 'grid grid-flow-col auto-cols-fr')}>
+        !phone ? peerRow('rail') : rest.length ? 'grid grid-cols-3' : peerRow('fill'))}>
         {(phone ? visible.slice(0, 2) : visible).map((t, index) => (
           <Button surface="section-tab" key={t.key} type="button" aria-current={current === t.key ? 'page' : undefined}
             className={cn(layout, !!rest.length && 'z-10 row-start-1 self-start', !!rest.length && (index === 0 ? 'col-start-1' : 'col-start-2'))}
@@ -179,7 +180,7 @@ export function HubSections<T extends string>({ label, tabs, current, choose, pr
               <span className="relative z-20">{active?.label ?? 'More'}</span>
               <ChevronDown aria-hidden className="relative z-20 size-3.5 shrink-0 motion-safe:transition-transform group-open:rotate-180" />
             </summary>
-            <div className="grid grid-cols-2 gap-1 p-1">
+            <div className={cn(peerRow('columns'), 'grid-cols-2 gap-1 p-1')}>
               {rest.map(t => (
                 <Button key={t.key} type="button" variant={current === t.key ? 'outline' : 'ghost'}
                   inset="tight" className="min-w-0 whitespace-normal" aria-current={current === t.key ? 'page' : undefined}
@@ -207,7 +208,7 @@ export function ExtraActions({ children }: { children: React.ReactNode }) {
       <Button asChild variant="outline" className="w-full cursor-pointer [&::-webkit-details-marker]:hidden">
         <summary data-testid="crm-more-actions">Actions <ChevronDown aria-hidden className="motion-safe:transition-transform group-open:rotate-180" /></summary>
       </Button>
-      <div className="mt-1 grid grid-cols-2 gap-2 [&_:is(a,button)]:whitespace-normal">{children}</div>
+      <div className={cn(peerRow('columns'), 'mt-1 grid-cols-2 gap-2 [&_:is(a,button)]:whitespace-normal')}>{children}</div>
     </details>
   );
 }

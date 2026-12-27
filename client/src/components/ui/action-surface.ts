@@ -15,6 +15,8 @@ const surfaces = {
   // keyboard cue visible on both the dark cover and the white document.
   document: 'focus-visible:outline-current motion-reduce:transition-none [&>svg]:pointer-events-none',
   statistic: 'min-w-0 px-1 py-1.5 transition-colors',
+  // Separate status totals stack the value over its label when the content column is narrow.
+  'count-filter': 'flex min-w-0 flex-col items-center justify-center rounded-surface bg-surface-sunk px-0.5 py-1 text-center @max-xs:px-0 text-ink-muted transition-colors enabled:hover:text-ink aria-pressed:bg-brand-soft aria-pressed:text-brand-ink @2xl:min-h-control-compact @2xl:flex-row @2xl:gap-1 @2xl:rounded-pill @2xl:px-1 @6xl:px-2.5',
   'icon-picker': iconPicker + ' size-7 max-md:size-control-prominent',
   'row-icon-picker': iconPicker + ' size-6',
   'tab-card': 'flex min-h-control-prominent items-center gap-2 rounded-lg border bg-card px-2 py-1 text-left text-label font-medium aria-pressed:border-primary/50 aria-pressed:bg-accent aria-pressed:text-accent-foreground',

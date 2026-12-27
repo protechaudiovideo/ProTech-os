@@ -20,11 +20,11 @@ Start with the [universal UI plan](universal-ui-plan.md), [route register](surfa
 ## Colour
 
 - **Grounds:** `canvas` (page), `surface` (cards, lists, bars), `surface-sunk` (bands between sections). Text is `ink`; secondary text is `ink-muted` (5.5:1 or better on every ground, both themes).
-- **Action.** Use `--action-blue` (#0079cc) with `--action-label` (white) for filled actions. This pair measures 4.56:1. Keep the lighter brand blue on accents. Increased contrast uses #096bb4.
-- **Identity:** `sky` (#2BA5F7) and `indigo` (#4362AC) come straight from the logo. They are used for the logo, charts and the cover, never for small text on white.
+- **Action.** Primary buttons, button links and floating actions share `--action-blue` (ProTech sky #2BA5F7) and `--action-label` (flat white, no text shadow) in both themes. The base pair measures 2.68:1, below the 4.5:1 normal text target. Increased contrast uses `--action-contrast` (#096BB4, 5.56:1). Check both and respect forced colors.
+- **Identity:** `sky` (#2BA5F7) and `indigo` (#4362AC) come straight from the logo. Sky also fills primary controls. Use the themed ink for small links on white.
 - **Status:** `ok`, `warn`, `danger`, each with a `-soft` ground for badges (see the Badge component for exactly what each means).
 - **Edges.** Separate rows with the decorative `line` hairline. Standard fields have a neutral fill, a visible focus cue on interaction and a stronger edge in increased contrast mode. Retain native forced-color and validation signals.
-- **Dark mode** is the same system with its own values, chosen so every pair passes contrast. Cards lose their shadow and keep the hairline.
+- **Dark mode** uses its own surfaces and ink. The primary fill and white label stay consistent across themes. Cards lose their shadow and keep the hairline.
 
 ## Type
 
@@ -136,9 +136,15 @@ The Projects materials row uses Input and Textarea with `variant="inline-editor"
 
 - Use the styles in `components/ui/collection-styles.ts` for `ListGroup`, `Group`, `Section` and custom staff directories. Keep related records on one solid surface with 12px corners, a hairline edge and one separator per row. Use 12px horizontal and 8px vertical padding. Keep tables for comparative data and preserve tile views for visual browsing.
 - Start with a 14px semibold name and 12px muted supporting text. Align amounts on the right using tabular figures. Keep statuses readable without relying on color. Allow important names to wrap when space permits. Keep the existing compact sidebar typography.
-- Use `Segmented` for a short choice, filter or sort and `Tabs` for panels. Both share the neutral moving marker. Use `SectionTabs` or `SectionPicker` if a horizontal list crowds content.
-- Use `BoardStageTabs` for Pipeline and Opportunities when the board shows one column. Keep one keyboard stop, associate each tab with its panel and reveal the focused stage on arrow, Home or End. Keep drag navigation in the compact Opportunities board and allow horizontal scrolling on the expanded strip. Wide boards retain separate named regions. Try the example in [/design](https://os.protechaudiovideo.com/design#ds-segmented).
-- Use the same control shape across widths. Changing a selection must preserve relevant drafts, sorting, focus and scroll position.
+- Give controls that answer the same question equal width and height. Use `peerRow` from `components/ui/peer-row` for separate peers. Use `fit` for a compact group sized by its longest label, `fill` to divide bounded space, `wrap` for repeated options, `commands` for wider actions with icons, `directory` for a wrapping set of filters, `rail` for many sections in a scrollable parent or `columns` with a responsive column count. Center the label and icon together. Keep the last row aligned. Leave unrelated actions, icon-only tools and fields sized by their roles.
+- Compare the inner button boxes at 320, 393, 820 and 1440 px. Allow one CSS pixel for rounding. Check label clipping, long counts, active indicators, keyboard focus, 125% text, reduced motion and the number of complete records. Keep all options reachable by wrapping, a compact accessible label or a navigable strip.
+- Below 768px, count choices **before** moving a reset. Keep two or three joined. Use the shared `Segmented` for filters, `Tabs` for panels and `BoardStageTabs` for boards. For four or more choices, use separate equal buttons with a transparent space between them and a soft blue selected state. No highlight travels between separate buttons.
+- **C · All and stages.** Use the value `all` for the reset. Put the original All control and its count in a compact summary above the peers. A Total that clears the status filter follows the same rule. Reuse the summary line for existing context through `mobileSummary`. Three remaining peers stay separate. For custom counts or navigation links, use `ChoiceItems` inside `pt-choices` with the reset index. Never infer a reset from displayed text or duplicate a control.
+- **B · Stages only.** Keep four stages in one equal row with 8px outer gutters on standard phone pages and the shared choice radius.
+- **A · Overflow.** After moving All, show up to four equal buttons in full. With five or more peers, fade only the edge of the next or previous button where more choices remain. Leave All and its summary stationary. Swiping browses and snaps to a button without selecting or triggering app navigation. Tapping selects. Reveal a clipped selection without shifting an already visible button. Use short phone labels with full accessible names when needed. Keep the desktop layout from 768px up. Check both ends, keyboard focus, label clearance, the first visible records and the 767/768px transition, plus 320 and 393px widths.
+- Use `statisticRow` for four interactive totals. Use `SectionTabs` or `SectionPicker` if a horizontal list crowds content.
+- Use `BoardStageTabs` for Pipeline and Opportunities when the board shows one column. Keep one keyboard stop, associate each tab with its panel and reveal the focused stage on arrow, Home or End. Use drag-to-select only on non-scrolling compact boards. Swipe to browse both the five-stage and expanded Opportunities lists. Wide boards retain separate named regions. Try the example in [/design](https://os.protechaudiovideo.com/design#ds-segmented).
+- Changing a selection must preserve relevant drafts, sorting, focus and scroll position.
 
 ## App navigation (C3)
 
@@ -173,7 +179,7 @@ For a custom surface, use `motionStyle` to choose the matching timings. Keep the
 
 ## Glass
 
-Use Liquid Glass only on navigation and search. [DesignSurfaceProvider](../../client/src/components/ui/design-surface.tsx) sets the hybrid material from the [vendored kit](../../client/src/components/liquid-glass/README.md) once for the entire client. New routes and portals inherit it. Keep page code independent of the renderer.
+Use Liquid Glass only on navigation and search. The floating project total is document navigation to the signing step. It uses the clear material with a solid fallback and a flat primary action. [DesignSurfaceProvider](../../client/src/components/ui/design-surface.tsx) sets the hybrid material from the [vendored kit](../../client/src/components/liquid-glass/README.md) once for the entire client. New routes and portals inherit it. Keep page code independent of the renderer.
 
 - Use the shared shell or portal header, section switcher and document toolbar for navigation. The backdrop uses the kit’s frost and saturation values. Leave the foreground icons, title and individual commands crisp.
 - Pass the field to `PageTools` or `PilotHeader` through `search`. Those slots and the sidebar use `SearchSurface`. Keep adjacent actions and search results outside it. The CRM dialog uses the same CSS material on the field alone. Embedded forms and table filters remain solid.

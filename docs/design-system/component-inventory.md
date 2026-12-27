@@ -22,7 +22,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 
 | Family | JSX sites |
 | --- | ---: |
-| adapter-field | 154 |
+| adapter-field | 156 |
 | button | 10 |
 | combobox | 7 |
 | dialog | 3 |
@@ -30,7 +30,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | editor-material-pickup | 1 |
 | editor-material-quantity | 1 |
 | editor-pdf-text | 1 |
-| kit-field | 990 |
+| kit-field | 987 |
 | listbox | 4 |
 | local-Badge | 1 |
 | local-Button | 1 |
@@ -47,7 +47,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | local-Tabs | 1 |
 | local-Textarea | 1 |
 | native | 116 |
-| radiogroup | 2 |
 | slider | 1 |
 | summary | 108 |
 | table | 2 |
@@ -196,7 +195,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/photos/viewer.tsx](../../client/src/pages/photos/viewer.tsx) | kit-field 2 |
 | [pages/portal/AcceptAndSign.tsx](../../client/src/pages/portal/AcceptAndSign.tsx) | kit-field 1 |
 | [pages/portal/ChangeOrderPage.tsx](../../client/src/pages/portal/ChangeOrderPage.tsx) | kit-field 1 |
-| [pages/portal/ProposalPage.tsx](../../client/src/pages/portal/ProposalPage.tsx) | radiogroup 1 |
 | [pages/projects-app/components/combobox-with-add.tsx](../../client/src/pages/projects-app/components/combobox-with-add.tsx) | combobox 1, kit-field 2 |
 | [pages/projects-app/components/create-project-dialog.tsx](../../client/src/pages/projects-app/components/create-project-dialog.tsx) | kit-field 5, native 1 |
 | [pages/projects-app/components/daily-notes.tsx](../../client/src/pages/projects-app/components/daily-notes.tsx) | kit-field 2, native 1 |
@@ -259,9 +257,10 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/proposals/pages/quotes/QuoteEditor.tsx](../../client/src/pages/proposals/pages/quotes/QuoteEditor.tsx) | adapter-field 6, summary 1 |
 | [pages/proposals/pages/quotes/QuotesDirectory.tsx](../../client/src/pages/proposals/pages/quotes/QuotesDirectory.tsx) | adapter-field 5 |
 | [pages/proposals/pages/quotes/editor/CrewPlan.tsx](../../client/src/pages/proposals/pages/quotes/editor/CrewPlan.tsx) | adapter-field 1 |
+| [pages/proposals/pages/quotes/editor/PresentationSettings.tsx](../../client/src/pages/proposals/pages/quotes/editor/PresentationSettings.tsx) | adapter-field 3 |
 | [pages/proposals/pages/quotes/editor/ProTechTab.tsx](../../client/src/pages/proposals/pages/quotes/editor/ProTechTab.tsx) | adapter-field 2 |
 | [pages/proposals/pages/quotes/editor/ReviewTab.tsx](../../client/src/pages/proposals/pages/quotes/editor/ReviewTab.tsx) | adapter-field 2, summary 2 |
-| [pages/proposals/pages/quotes/editor/sections.tsx](../../client/src/pages/proposals/pages/quotes/editor/sections.tsx) | adapter-field 12, native 1, summary 5 |
+| [pages/proposals/pages/quotes/editor/sections.tsx](../../client/src/pages/proposals/pages/quotes/editor/sections.tsx) | adapter-field 11, native 1, summary 5 |
 | [pages/proposals/pages/settings/Settings.tsx](../../client/src/pages/proposals/pages/settings/Settings.tsx) | adapter-field 8, kit-field 2, native 2 |
 | [pages/proposals/pages/studio/Studio.tsx](../../client/src/pages/proposals/pages/studio/Studio.tsx) | adapter-field 6, kit-field 1, native 1 |
 | [pages/protrack-app/components/add-package-form.tsx](../../client/src/pages/protrack-app/components/add-package-form.tsx) | kit-field 5 |
@@ -270,7 +269,6 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/protrack-app/components/label-manager.tsx](../../client/src/pages/protrack-app/components/label-manager.tsx) | kit-field 2 |
 | [pages/protrack-app/components/package-card.tsx](../../client/src/pages/protrack-app/components/package-card.tsx) | kit-field 5 |
 | [pages/protrack-app/components/package-detail.tsx](../../client/src/pages/protrack-app/components/package-detail.tsx) | kit-field 5 |
-| [pages/protrack-app/components/package-list-row.tsx](../../client/src/pages/protrack-app/components/package-list-row.tsx) | kit-field 3 |
 | [pages/protrack-app/components/photo-match.tsx](../../client/src/pages/protrack-app/components/photo-match.tsx) | kit-field 1 |
 | [pages/protrack-app/components/tracking-review.tsx](../../client/src/pages/protrack-app/components/tracking-review.tsx) | kit-field 2 |
 | [pages/protrack-app/pages/audit-logs.tsx](../../client/src/pages/protrack-app/pages/audit-logs.tsx) | kit-field 5, native 2 |
@@ -285,7 +283,7 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/purchasing/returns.tsx](../../client/src/pages/purchasing/returns.tsx) | kit-field 11, native 1 |
 | [pages/purchasing/to-order.tsx](../../client/src/pages/purchasing/to-order.tsx) | kit-field 9 |
 | [pages/rackbuilder/BuilderPage.tsx](../../client/src/pages/rackbuilder/BuilderPage.tsx) | kit-field 2 |
-| [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 6, native 1, radiogroup 1, summary 3 |
+| [pages/rackbuilder/DevicesPage.tsx](../../client/src/pages/rackbuilder/DevicesPage.tsx) | kit-field 6, native 1, summary 3 |
 | [pages/rackbuilder/Elevation.tsx](../../client/src/pages/rackbuilder/Elevation.tsx) | button 3 |
 | [pages/rackbuilder/EquipmentArt.tsx](../../client/src/pages/rackbuilder/EquipmentArt.tsx) | kit-field 1, summary 1 |
 | [pages/rackbuilder/HomePage.tsx](../../client/src/pages/rackbuilder/HomePage.tsx) | kit-field 1 |

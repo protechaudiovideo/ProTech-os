@@ -37,6 +37,12 @@ import { canEdit, CrmNav, day, money, today, useCrmLevel, useDebounced, type Cus
 /** The stages shown as their own column by default (plan 5.11); the rest share the "Other stages" column. */
 const PRIMARY_STAGES = ['lead', 'discovery_call', 'site_consultation', 'proposal', 'signature', 'project'];
 
+// The panel and the accessible tab name retain the complete stage label.
+const shortStageLabels: Record<string, string> = {
+  discovery_call: 'Discovery', site_consultation: 'On-site', other: 'Other',
+  design_agreement: 'Agreement', design_services: 'Design', closeout: 'Closeout',
+};
+
 const errorText = (err: unknown) => (err instanceof ApiError ? err.message : 'Something went wrong.');
 const refreshCrm = (qc: ReturnType<typeof useQueryClient>) => qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/api/crm') });
 
@@ -118,6 +124,7 @@ function PipelineBoard() {
           stages={columns.map(col => ({
             value: col.keys[0],
             label: col.label,
+            shortLabel: shortStageLabels[col.id],
             count: leads.filter(l => col.keys.includes(l.stage)).length,
             testId: 'button-stage-pick-' + col.id,
             columnId: 'lead-stage-' + col.id,

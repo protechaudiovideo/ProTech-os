@@ -1,7 +1,9 @@
+import { ChoiceItems } from '@/components/ui/choice-items';
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import { cn } from '@/lib/utils';
 import { useSelectionTravel } from '@/components/ui/sliding-highlight';
+import { peerRow } from './peer-row';
 import { choiceLabel, choiceMarker, choiceTrack } from './collection-styles';
 
 /** The selected value, for the triggers to draw the highlight in the selected one. */
@@ -38,17 +40,22 @@ const TabsList = React.forwardRef<
   React.useImperativeHandle(ref, () => node!, [node]);
   const value = React.useContext(TabsValueContext);
   useSelectionTravel(node, value);
+  const triggers = React.Children.toArray(children);
+  const allIndex = triggers.findIndex(child =>
+    React.isValidElement<{ value: string }>(child) && child.type === TabsTrigger && child.props.value === 'all');
   return (
     <TabsPrimitive.List
       ref={setNode}
       data-slot="section-tabs"
       className={cn(
-        'relative isolate inline-flex h-9 items-center justify-center text-ink-muted', choiceTrack,
+        peerRow('fit'), 'relative isolate inline-grid min-h-9 max-w-full overflow-x-auto no-scrollbar text-ink-muted', choiceTrack,
         className,
       )}
       {...props}
     >
-      {children}
+      {triggers.length >= 4 && triggers.every((child): child is React.ReactElement => React.isValidElement(child) && child.type === TabsTrigger)
+        ? <ChoiceItems allIndex={allIndex} value={value}>{triggers}</ChoiceItems>
+        : children}
     </TabsPrimitive.List>
   );
 });
@@ -64,8 +71,8 @@ const TabsTrigger = React.forwardRef<
       ref={ref}
       value={value}
       className={cn(
-        'relative inline-flex items-center justify-center px-3 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-ink', choiceLabel,
-        density === 'compact' && 'min-h-control-compact gap-1.5 px-2.5 max-sm:px-1.5 focus-visible:ring-offset-0',
+        'relative inline-flex min-w-0 items-center justify-center px-3 max-sm:px-1.5 py-1 ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:text-ink', choiceLabel, 'whitespace-normal text-center',
+        density === 'compact' && 'min-h-control-compact gap-1.5 px-2.5 max-sm:px-0.5 focus-visible:ring-offset-0',
         className,
       )}
       {...props}
@@ -75,7 +82,8 @@ const TabsTrigger = React.forwardRef<
         data-glass-highlight={selected ? '' : undefined}
         className={cn('pointer-events-none absolute inset-0 rounded-[inherit] ', choiceMarker, !selected && 'invisible')}
       />
-      <span className="relative z-20 inline-flex items-center justify-center gap-[inherit]">{children}</span>
+      <span className={cn('relative z-20 inline-flex max-w-full items-center justify-center gap-[inherit]',
+        density === 'compact' && 'max-[360px]:text-label')}>{children}</span>
     </TabsPrimitive.Trigger>
   );
 });

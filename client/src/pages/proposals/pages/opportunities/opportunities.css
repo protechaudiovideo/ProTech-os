@@ -133,7 +133,6 @@
 /* With the desktop sidebar open, portrait tablets can have less room than a phone in landscape. */
 @container (max-width: 839px) {
   .fl-root.fl-in-shell .board-pick.tab-strip { display: block; margin: 0; padding: 0; }
-  .fl-root .board-pick [data-glass-moving] [data-glass-highlight] { opacity: 0; }
   .fl-root .board { grid-template-columns: minmax(0, 1fr) !important; }
   .fl-root .board-col { min-height: 0; }
   .fl-root .board-pick + .board .board-cards { border-top: 0; }

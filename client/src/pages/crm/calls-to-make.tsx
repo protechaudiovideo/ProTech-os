@@ -1,3 +1,5 @@
+import { peerLabel, peerRow } from '@/components/ui/peer-row';
+import { cn } from '@/lib/utils';
 import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
 import { Link } from 'wouter';
@@ -167,13 +169,13 @@ function CallDialog({ selection, today, close, saved }: {
           <DialogDescription className="[overflow-wrap:anywhere]">{item.title}{editing && ` · ${c.title}`}</DialogDescription>
         </DialogHeader>
         {editing ? (
-          <form className="min-w-0 space-y-4" onSubmit={e => { e.preventDefault(); if (outcome && !busy) mutation.mutate(); }}>
-            <fieldset disabled={busy} className="flex min-w-0 flex-wrap gap-2">
+          <form className="@container min-w-0 space-y-4" onSubmit={e => { e.preventDefault(); if (outcome && !busy) mutation.mutate(); }}>
+            <fieldset disabled={busy} className={cn(peerRow('columns'), 'min-w-0 grid-cols-2 gap-1 @3xs:grid-cols-3 @md:grid-flow-col @md:auto-cols-fr @md:grid-cols-none')}>
               <legend className="sr-only">Call outcome</legend>
               {c.allowedOutcomes.map(choice => <Button type="button" key={choice} size="sm"
                 variant={outcome === choice ? 'secondary' : 'outline'} aria-pressed={outcome === choice}
                 onClick={() => { setOutcome(choice); mutation.reset(); }}
-                className="max-w-full whitespace-normal [overflow-wrap:anywhere]">
+                inset="tight" className={cn(peerLabel, 'min-w-0')}>
                 {outcome === choice && <Check />}{CALL_LABELS[choice]}
               </Button>)}
             </fieldset>

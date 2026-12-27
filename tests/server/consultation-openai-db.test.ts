@@ -8,6 +8,8 @@ import { resetEnvCache } from '../../server/env';
 import { products } from '@shared/schema';
 import { db, resetDb } from './helpers';
 import { normalizeKey, searchTextFor } from '../../server/proposals/services/catalog';
+import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
+import { draftProduct } from '../../server/proposals/consultations/catalog';
 import { draftWithOpenAI, sampleDraft } from '../../server/proposals/consultations/openai-draft';
 
 // Real Proposals + core catalog queries, with only the OpenAI response simulated.
@@ -78,6 +80,23 @@ describe('OpenAI consultation catalog grounding (Postgres)', () => {
     const { plan, catalog } = await draft('Add 2 UA-Hub-Door in the Kitchen.', 'current');
     expect(catalog).toEqual([{ id: 'current', manufacturer: 'UniFi', name: 'UniFi Door Hub', model: '', sku: 'UA-Hub-Door', category: 'Equipment' }]);
     expect(plan.lines).toMatchObject([{ productId: 'current', priceCents: 30660, costCents: 21900, laborHoursPerUnit: 1.25, taxable: true }]);
+  });
+
+  it('keeps images local to the draft and prefers the curated photo to the exact linked catalog photo', async () => {
+    await seed('hub', 'UniFi Door Hub', 'UA-Hub-Door');
+    const text = 'Install two Door Hubs in the Kitchen.';
+    const url = 'https://example.test/images/door-hub.jpg';
+    await db.execute(sql`update core.products set image_url = ${url}`);
+    const first = await draft(text, 'hub');
+    expect(JSON.stringify(first.catalog)).not.toContain(url);
+    expect(first.plan.lines[0]?.imageUrl).toBe(url);
+    expect((await draftProduct(db, DEFAULT_BUSINESS_RULES, 'hub'))?.imageUrl).toBe(url);
+    await db.execute(sql`update core.products set image_url = '/api/assets/not-a-core-url'`);
+    expect((await draft(text, 'hub')).plan.lines[0]?.imageUrl).toBe('');
+    await db.execute(sql`update core.products set image_url = ${url}`);
+    await db.execute(sql`update proposals.products set image_url = '/api/assets/as_hub'`);
+    expect((await draft(text, 'hub')).plan.lines[0]?.imageUrl).toBe('/api/assets/as_hub');
+    expect((await draftProduct(db, DEFAULT_BUSINESS_RULES, 'hub'))?.imageUrl).toBe('/api/assets/as_hub');
   });
 
   it('accepts an unambiguous spoken product name without its brand and rechecks availability after generation', async () => {

@@ -32,7 +32,7 @@ export function CustomerPhotosTab({ customerId, customerName }: { customerId: st
       {!!facets?.jobs.length && (
         <Segmented
           aria-label="Filter photos by job" testId="filter-photo-jobs"
-          size="compact" fill={false} className="mb-3 flex w-fit [&>button]:min-h-6"
+          size="compact" fill={false} className="mb-3 w-fit max-sm:w-full [&>button]:min-h-6"
           value={job} onChange={setJob}
           options={[
             option('all', 'All jobs', total),

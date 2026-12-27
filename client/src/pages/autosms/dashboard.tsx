@@ -11,6 +11,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { StatusBadge, type StatusTone } from "@/components/ds/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { statisticRow } from "@/components/ui/collection-styles";
 import { Input } from "@/components/ui/input";
 import { FieldStack } from "@/components/ui/field-stack";
 import { Label } from "@/components/ui/label";
@@ -95,7 +96,7 @@ function StatCard({ title, value, icon: Icon, color, labelColor, active, onClick
       data-testid={`stat-${title.toLowerCase().replace(/\s+/g, "-")}`}
     >
       <p className="text-[15px] font-semibold leading-5 tabular-nums">{value}</p>
-      <p className={`flex items-center justify-center sm:justify-start gap-1 whitespace-nowrap text-xs leading-4 ${labelColor || "text-muted-foreground"}`}>
+      <p className={`flex items-center justify-center sm:justify-start gap-1 whitespace-nowrap text-xs max-sm:text-label leading-4 ${labelColor || "text-muted-foreground"}`}>
         <Icon className={`hidden sm:block size-3 shrink-0 bg-transparent ${color.replace(/bg-\S+/g, "")}`} />{title}
       </p>
     </Button>
@@ -471,7 +472,7 @@ export default function Dashboard() {
       />
 
       {statsError && <LoadError label="message totals" error={statsError} retry={() => void retryStats()} />}
-      <div className="grid grid-cols-4 divide-x divide-line overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
+      <div role="group" aria-label="Message totals" className={`${statisticRow} divide-line overflow-hidden bg-surface ring-1 ring-line/70`}>
         <StatCard
           title="Upcoming"
           value={statsError ? "—" : stats?.upcoming ?? "—"}

@@ -10,6 +10,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { changeOrders, clientDocuments, clientSends, customers, notifications, projects, properties, signDocuments, smsMessages, timelineEvents, users } from '@shared/schema';
 import { setClickSendFetch } from '../../server/autosms/clicksend';
 import type { QuoteLine } from '@shared/proposals/schemas';
+import { addDays } from '@shared/proposals/dates';
 import { setProposalsContext } from '../../server/proposals';
 import { resetEnvCache } from '../../server/env';
 import { setEmailSender, type EmailMessage } from '../../server/platform/email';
@@ -181,6 +182,80 @@ describe('CLP-010..015 sending a proposal', () => {
 });
 
 describe('CLP-030..033 opens and views', () => {
+  it('uses the current shared offer on existing portal links without permitting stale signatures or private edits', async () => {
+    const { customerId, ben, pm } = await setup();
+    const quoteId = await proposal(pm, customerId);
+    const copy = async () => {
+      const { body } = await ben.post(`/api/client-portal/proposals/${quoteId}/link`).send({}).expect(200);
+      expect(body.sends).toEqual([]);
+      return { path: '/api/public' + new URL(body.url).pathname, id: pubOf(body.url) };
+    };
+    const edit = async (patch: Record<string, unknown>) => {
+      for (const command of [{ type: 'quote.transition', quoteId, to: 'open' }, { type: 'quote.save', quoteId, patch }]) {
+        await ben.post('/api/proposals/workspace').send({ command, revision: (await ws(ben)).revision }).expect(200);
+      }
+    };
+    const old = await copy();
+    const original = (await request(app).get(old.path).expect(200)).body;
+    const oldDate = original.document.proposal.expiresOn;
+    const expiresOn = addDays(oldDate, 10);
+    await edit({ expiresOn });
+    const withdrawn = (await request(app).get(old.path).expect(200)).body;
+    expect(withdrawn).toMatchObject({ id: old.id, document: { proposal: { expiresOn: oldDate } }, canSign: false, state: 'withdrawn', choices: null });
+    expect(withdrawn.reason).not.toMatch(/newer|latest|updating|replaced/i);
+    await pm.post(`/api/client-portal/proposals/${quoteId}/link`).send({}).expect(403);
+    // A staff-only presentation is a snapshot, not a customer publication.
+    const publications = '/api/proposals/proposals';
+    const current = (await ben.get(publications + '?quoteId=' + quoteId).expect(200)).body.current;
+    const internal = (await ben.post(publications).send({ quoteId, expectedFingerprint: current.fingerprint, action: 'present' }).expect(201)).body.publication;
+    const stillPrivate = (await request(app).get(old.path).expect(200)).body;
+    expect(stillPrivate.document).toEqual(original.document);
+    expect(stillPrivate.canSign).toBe(false);
+    expect(stillPrivate.reason).not.toMatch(/newer|latest|updating|replaced/i);
+    await request(app).get(old.path.replace(old.id, internal.id)).expect(404);
+    const replacement = await copy();
+    const refreshed = (await request(app).get(old.path).expect(200)).body;
+    expect(refreshed).toMatchObject({ id: replacement.id, state: 'open', canSign: true, reason: null, document: { proposal: { expiresOn } } });
+    expect(refreshed).toEqual((await request(app).get(replacement.path).expect(200)).body);
+    expect(refreshed).not.toHaveProperty('supersededBy');
+    expect(refreshed).not.toHaveProperty('expiryUpdated');
+    await request(app).post(old.path + '/price').send({ choices: original.choices.current }).expect(409);
+    await request(app).post(old.path + '/accept').send({ signerName: 'Jane Smith' }).expect(409);
+
+    // Restoring an already shared date reuses the original snapshot and URL,
+    // even when another publication has a more recent shared_at.
+    await edit({ expiresOn: oldDate });
+    expect(await copy()).toEqual(old);
+    const restored = (await request(app).get(replacement.path).expect(200)).body;
+    expect(restored).toEqual(original);
+    const home = old.path.split('/proposals/')[0];
+    expect((await request(app).get(home).expect(200)).body.proposals).toMatchObject([{ id: old.id, state: 'open' }]);
+
+    // A signature session opened before an edit is never valid against another offer.
+    const initial = (await request(app).post(old.path + '/accept').send({ signerName: 'Jane Smith' }).expect(200)).body;
+    await edit({ expiresOn: addDays(expiresOn, -2), lines: LINES.map(l => l.id === 'ln_tv' ? { ...l, priceCents: 220_000 } : l) });
+    await ben.post(`/api/proposals/os/quotes/${quoteId}/apply-rules`).send({}).expect(200);
+    expect((await request(app).get(old.path).expect(200)).body.document).toEqual(original.document);
+    const revised = await copy();
+    const active = (await request(app).get(revised.path).expect(200)).body;
+    expect(active.id).toBe(revised.id);
+    expect(active.document.totals.totalCents).toBeGreaterThan(original.document.totals.totalCents);
+    expect(active.state).toBe('open');
+    for (const link of [old, replacement]) {
+      expect((await request(app).get(link.path).expect(200)).body).toEqual(active);
+      await request(app).post(link.path + '/price').send({ choices: original.choices.current }).expect(409);
+      const blocked = await request(app).post(link.path + '/accept').send({ signerName: 'Jane Smith', choices: original.choices.current }).expect(409);
+      expect(blocked.text).not.toMatch(/newer|latest|replaced/i);
+    }
+    await request(app).get('/api/public/sign/' + initial.signToken).expect(410);
+    await request(app).post(revised.path + '/price').send({ choices: active.choices.current }).expect(200);
+    expect((await request(app).get(home).expect(200)).body.proposals).toMatchObject([{ id: revised.id, totalCents: active.document.totals.totalCents }]);
+    const job = (await db.select().from(clientDocuments).where(eq(clientDocuments.refId, quoteId)))[0]!.jobId;
+    await ben.post(`/api/client-portal/jobs/${job}/new-link`).send({}).expect(200);
+    for (const link of [old, replacement, revised]) await request(app).get(link.path).expect(404);
+    expect(sent).toHaveLength(0);
+  });
+
   it('counts the client’s opens (not ProTech people’s), tells Ben once at the first open and puts it on the timeline', async () => {
     const { customerId, ben, pm } = await setup();
     const quoteId = await proposal(pm, customerId);
@@ -190,7 +265,7 @@ describe('CLP-030..033 opens and views', () => {
     expect(detail.status).toBe(200);
     expect(detail.headers['x-robots-tag']).toMatch(/noindex/);
     expect(detail.headers['cache-control']).toBe('no-store');
-    expect(detail.body).toMatchObject({ state: 'open', canSign: true, supersededBy: null });
+    expect(detail.body).toMatchObject({ id: pub, state: 'open', canSign: true, reason: null });
     expect(JSON.stringify(detail.body)).not.toMatch(/costCents|marginPercent|ln_tv|ln_arc|tenant/);
 
     await request(app).post(`/api/public/portal/${token}/proposals/${pub}/view`).send({});
@@ -236,14 +311,18 @@ describe('CLP-020..028 optional items, accept, sign, deposit', () => {
     expect(accept.body.publicationId).not.toBe(pub);
     expect(accept.body.signToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
     const old = (await request(app).get(`/api/public/portal/${token}/proposals/${pub}`)).body;
-    expect(old).toMatchObject({ state: 'replaced', supersededBy: accept.body.publicationId });
+    expect(old).toMatchObject({ id: accept.body.publicationId, state: 'signing', reason: null });
+    expect(old.document.totals.totalCents).toBe(priced.body.totals.totalCents);
     await signInline(accept.body.signToken);
 
     const quote = (await ws(pm)).quotes.find((q: { id: string }) => q.id === quoteId);
     expect(quote.status).toBe('accepted');
     expect(quote.acceptanceSnapshot).toMatchObject({ method: 'e_signature', publicationId: accept.body.publicationId, approverName: 'Jane Q. Smith' });
     const done = (await request(app).get(`/api/public/portal/${token}/proposals/${accept.body.publicationId}`)).body;
-    expect(done.state).toBe('accepted');
+    expect(done).toMatchObject({ id: accept.body.publicationId, state: 'accepted', canSign: false, reason: null });
+    expect((await request(app).get(`/api/public/portal/${token}/proposals/${pub}`).expect(200)).body).toEqual(done);
+    await request(app).post(`/api/public/portal/${token}/proposals/${pub}/deposit`).send({}).expect(409);
+    expect(done.document.proposal.expiresOn).toBe(detail.document.proposal.expiresOn);
     expect(done.document.totals.totalCents).toBe(priced.body.totals.totalCents);
     const included = done.document.groups.flatMap((g: { items: Array<{ name: string }> }) => g.items.map((i) => i.name));
     expect(included).toEqual(expect.arrayContaining(['Sonos Arc soundbar', 'Control4 remote']));

@@ -18,7 +18,8 @@ import { runDToolsSync } from '../../server/crm/dtools-sync';
 import { setProposalsContext } from '../../server/proposals';
 import { onProposalAccepted } from '../../server/proposals/os/accepted';
 import { os } from '../../server/proposals/os/context';
-import { NOT_IN_CATALOG } from '../../server/proposals/os/dtools-revise';
+import { getQuote } from '../../server/proposals/services/repo';
+import { NOT_IN_CATALOG, revisedContentFromImport } from '../../server/proposals/os/dtools-revise';
 import { refreshAllShortages } from '../../server/purchasing/watch';
 import { jobGates, loadJobs } from '../../server/purchasing/context';
 import { buildImportedQuote, detectLaborUnit, importedQuoteStatus } from '../../server/datamove/dtools/quote-content';
@@ -99,6 +100,23 @@ describe('DTM-012/021/025 imported history fires nothing and stays read-only', (
     expect((await ctx.db.prepare('SELECT COUNT(*) AS n FROM job_handoffs WHERE tenant_id = ?').get(tenantId) as { n: number }).n).toBe(0);
     expect(accepted).toBe(0);
     expect(jobGates(jobs[0]!).find((g) => g.key === 'reconciled')).toMatchObject({ ok: true, label: 'Equipment list in ProTech OS' });
+  });
+
+  it('retains an imported image on revision when a linked product has no photo, without rewriting history', async () => {
+    await importAll();
+    const { ctx, tenantId } = await os();
+    const source = (await quoteRows()).find(q => q.number === 'DT-1050')!;
+    const quote = (await getQuote(ctx.db, tenantId, source.id))!;
+    const arc = quote.lines.find(line => line.name === 'Sonos Arc')!;
+    arc.imageUrl = 'https://example.test/imported.jpg';
+    const revision = () => revisedContentFromImport(db, ctx, tenantId, quote);
+    const first = (await revision()).content.lines.find(line => line.name === 'Sonos Arc')!;
+    expect(first.imageUrl).toBe(arc.imageUrl);
+    await db.update(products).set({ imageUrl: 'https://example.test/catalog.jpg' }).where(eq(products.dtoolsId, 'p-arc'));
+    const second = (await revision()).content.lines.find(line => line.name === 'Sonos Arc')!;
+    expect(second.imageUrl).toBe('https://example.test/catalog.jpg');
+    expect(second.priceCents).toBe(arc.priceCents);
+    expect((await quoteRows()).find(q => q.number === 'DT-1050')!.content).toEqual(source.content);
   });
 
   it('an imported proposal cannot be edited, reopened, shared, won or given a job; Revise makes an editable version on catalog products', async () => {

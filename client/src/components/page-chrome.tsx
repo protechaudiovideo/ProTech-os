@@ -2,7 +2,7 @@ import { useSectionAnchor } from '@/shell/use-section-anchor';
 // Section links stay in the module router. Portals put them in the global header
 // on wide screens, or the title dropdown on compact screens.
 import { PageSlots } from '@/shell/PageTools';
-import { type ComponentType, type ReactNode, useEffect, useContext, useRef, useState } from 'react';
+import { type ComponentType, type ReactNode, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import type * as React from 'react';
 import { Link, useLocation } from 'wouter';
@@ -14,6 +14,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { MenuSelectionMark } from '@/components/ui/menu-selection-mark';
 import { cn } from '@/lib/utils';
+import { useTabStrip } from './ui/use-tab-strip';
+export { useTabStrip } from './ui/use-tab-strip';
 
 // The one PageHeader lives with the design-system components (title, context line, headline numbers, primary action).
 export { PageHeader, type PageHeaderProps, type HeadlineNumber, type PageAction } from '@/components/ds/page-header';
@@ -33,67 +35,6 @@ export interface ModuleTab {
   /** Group heading inside the "More" menu. */
   group?: string;
   hidden?: boolean;
-}
-
-/**
- * A sideways-scrolling tab strip (phones, UI-032): fades the edge that has more tabs behind it, and keeps the
- * current tab scrolled into view. Nothing happens while every tab fits (desktop).
- */
-export function useTabStrip(key?: unknown) {
-  const ref = useRef<HTMLElement | null>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-  // Bring the current tab into view when it changes, and again whenever the strip or its tabs change size
-  // (tabs, fonts and actions that load later), until the person scrolls the strip themselves.
-  const pending = useRef(true);
-  const reveal = useRef(() => {});
-  reveal.current = () => {
-    const el = ref.current;
-    if (!el || !pending.current || el.scrollWidth <= el.clientWidth + 2) return;
-    if (!window.matchMedia('(max-width: 767px), (pointer: coarse)').matches) return; // desktop keeps its tabs as they are
-    const current = el.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"], [data-state="active"]');
-    if (!current) return;
-    const box = el.getBoundingClientRect();
-    const r = current.getBoundingClientRect();
-    if (r.left < box.left + 40 || r.right > box.right - 40) el.scrollLeft += r.left - box.left - (box.width - r.width) / 2;
-  };
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const update = () => {
-      const left = el.scrollLeft > 2;
-      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
-      setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
-    };
-    const resized = () => { update(); reveal.current(); };
-    const mine = () => { pending.current = false; };
-    update();
-    el.addEventListener('scroll', update, { passive: true });
-    el.addEventListener('pointerdown', mine, { passive: true });
-    el.addEventListener('wheel', mine, { passive: true });
-    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resized);
-    ro?.observe(el);
-    for (const child of Array.from(el.children)) ro?.observe(child);
-    const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(() => {
-      for (const child of Array.from(el.children)) ro?.observe(child);
-      resized();
-    });
-    mo?.observe(el, { childList: true });
-    return () => {
-      el.removeEventListener('scroll', update);
-      el.removeEventListener('pointerdown', mine);
-      el.removeEventListener('wheel', mine);
-      ro?.disconnect();
-      mo?.disconnect();
-    };
-  }, []);
-  useEffect(() => {
-    pending.current = true;
-    reveal.current();
-  }, [key]);
-  return {
-    ref: (node: HTMLElement | null) => { ref.current = node; },
-    attrs: { 'data-fade-left': edges.left || undefined, 'data-fade-right': edges.right || undefined } as Record<string, true | undefined>,
-  };
 }
 
 /** A `<nav>` tab row that scrolls sideways with the edge fade and keeps `activeKey`'s tab in view (UI-032). */

@@ -34,21 +34,47 @@ test('a package photo opens across the whole thumbnail and requires confirmation
   await page.goto('/protrack');
   const cameraName = 'Take a photo for Ceiling speaker';
   const galleryName = 'Choose a photo for Ceiling speaker';
-  await expect(page.getByTestId('button-camera-capture-gallery')).toHaveAccessibleName(cameraName);
+  const camera = page.getByTestId('button-camera-capture-gallery');
+  if (isMobile) await expect(camera).toHaveAccessibleName(cameraName);
+  else await expect(camera).toHaveCount(0);
   await expect(page.getByTestId('button-gallery-upload-gallery')).toHaveAccessibleName(galleryName);
   if (!isMobile) await expect(page.getByTestId('button-delete-package-gallery')).toHaveAccessibleName('Package actions for Ceiling speaker');
   // Cancel both pickers without attaching anything. Neither action should open the package behind it.
-  for (const source of ['camera', 'gallery']) {
-    if (source === 'gallery') await page.getByTestId('button-gallery-upload-gallery').click();
+  for (const source of isMobile ? ['camera', 'gallery'] : ['gallery']) {
+    if (source === 'gallery') {
+      await page.getByTestId('button-gallery-upload-gallery').click();
+      const dialog = page.getByRole('dialog', { name: 'Add photo' });
+      const choices = dialog.locator('[data-testid^="button-choose-"]');
+      await expect(choices).toHaveCount(2);
+      const bounds = await choices.evaluateAll(buttons => buttons.map(button => {
+        const panel = button.closest('[role="dialog"]')!.getBoundingClientRect();
+        const box = button.getBoundingClientRect();
+        return {
+          offset: (box.left + box.right - panel.left - panel.right) / 2,
+          centered: getComputedStyle(button).justifyContent === 'center',
+          width: box.width, height: box.height,
+          overflow: button.scrollWidth - button.clientWidth,
+        };
+      }));
+      for (const box of bounds) {
+        expect(Math.abs(box.offset)).toBeLessThanOrEqual(1);
+        expect(box.centered).toBe(true);
+        expect(box.width).toBeCloseTo(bounds[0].width, 0);
+        expect(box.height).toBeCloseTo(bounds[0].height, 0);
+        expect(box.overflow).toBeLessThanOrEqual(1);
+      }
+    }
     const [picker] = await Promise.all([
       page.waitForEvent('filechooser'),
       page.getByTestId(source === 'camera' ? 'button-camera-capture-gallery' : 'button-choose-camera-roll').click(),
     ]);
+    expect(await picker.element().getAttribute('capture')).toBe(source === 'camera' ? 'environment' : null);
     await picker.setFiles([]);
     await expect(page.getByTestId('text-detail-name')).toHaveCount(0);
   }
   await page.getByTestId('text-package-name-gallery').click();
-  await expect(page.getByTestId('button-camera-capture')).toHaveAccessibleName(cameraName);
+  if (isMobile) await expect(page.getByTestId('button-camera-capture')).toHaveAccessibleName(cameraName);
+  else await expect(page.locator('input[capture]')).toHaveCount(0);
   await expect(page.getByTestId('button-gallery-upload')).toHaveAccessibleName(galleryName);
   await expect(page.getByTestId('detail-footer').getByTestId(isMobile ? 'button-detail-delete' : 'button-desktop-delete'))
     .toHaveAccessibleName('Package actions for Ceiling speaker');

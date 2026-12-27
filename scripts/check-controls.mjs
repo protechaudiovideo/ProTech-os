@@ -304,16 +304,11 @@ export const reviewed = [
   },
   {
     file: signingSurface, reason: signingReason,
-    site: ['css .proposal-sign :is(input,[data-testid=button-add-signature])', 'background=white', 'border=1px solid #9d9b95', 'color=#22211f'],
+    site: ['css .proposal-sign :is(input:not([type=checkbox]),[data-testid=button-add-signature])', 'background=white', 'border=1px solid #9d9b95', 'color=#22211f'],
   },
   {
     file: signingSurface, reason: signingReason,
     site: ['css .proposal-sign input[type=checkbox]', 'border-radius=6px'],
-  },
-  {
-    file: signingSurface, reason: signingReason,
-    site: ['css .proposal-sign :is(input[type=checkbox][data-state=checked],[data-testid=button-sign-accept])',
-      'background=#0a6fbe', 'border-color=#0a6fbe', 'color=white'],
   },
   // Two pre-existing demo sites at bcae656. Neither exists in production.
   {

@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { login } from './login';
 
-async function publish(staff: Page, run: string) {
+async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMount the display above the family room fireplace.') {
   const headers = { Origin: new URL(staff.url()).origin };
   async function post(path: string, data: object) {
     const response = await staff.request.post(path, { headers, data });
@@ -23,9 +23,7 @@ async function publish(staff: Page, run: string) {
     { id: 'ln_arc', name: 'Sonos Arc soundbar', manufacturer: 'Sonos', model: 'ARC', quantity: 1, priceCents: 99_900, costCents: 75_000, laborHours: 1, location: 'Family room', system: 'Audio', optional: true, selected: false },
     { id: 'ln_setup', kind: 'labor', name: 'System setup and walkthrough', quantity: 1, priceCents: 29_500, taxable: false },
   ];
-  const patch = {
-    lines, scope: 'Project Overview\n\nMount the display above the family room fireplace.',
-  };
+  const patch = { lines, scope };
   await post('/api/proposals/workspace', { command: { type: 'quote.save', quoteId, patch }, revision });
   await post(`/api/proposals/os/quotes/${quoteId}/apply-rules`, {});
   const { url, sends } = await post(`/api/client-portal/proposals/${quoteId}/link`, {});
@@ -38,16 +36,42 @@ test('a sent link scrolls, while the presenter can navigate privately between se
   try {
     await login(staff, 'admin@e2e.test');
     const {path,quoteId} = await publish(staff, info.project.name);
+    await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
     await page.goto(path);
     const cover = page.getByTestId('section-cover');
     await expect(cover).toBeVisible();
+    // A short scope is already readable in full, including its imported heading.
+    const scope = page.locator('[data-chapter=scope]');
+    await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();
+    await expect(scope.getByRole('button', { name: /Read more/ })).toHaveCount(0);
     await cover.locator('img.is-current').evaluate((img: HTMLImageElement) => img.decode());
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({path: info.outputPath('client.png'), animations:'disabled', scale:'css'});
-    await expect(page.getByTestId('button-review-sign')).toHaveText('Accept & Pay');
+    const capsule = page.locator('[data-proposal-review]');
+    await expect(capsule).toHaveAttribute('data-glass-host', '');
+    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+    const review = page.getByTestId('button-review-sign');
+    await expect(review).toHaveText('Accept & Pay');
+    await expect(review).not.toHaveAttribute('data-glass-host', '');
+    await page.emulateMedia({ forcedColors: 'active' });
+    if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+      await expect(capsule.locator('canvas')).toHaveCount(0);
+      await expect(capsule).toHaveCSS('backdrop-filter', 'none');
+    }
+    await page.emulateMedia({ forcedColors: 'none' });
     await expect(page.getByTestId('card-included')).not.toContainText(/Mobilization|Project management/i);
     await page.getByTestId('card-included').evaluate(el=>el.scrollIntoView());
     await page.screenshot({path: info.outputPath('products.png'), animations:'disabled', scale:'css'});
+    const room = page.locator('.pdoc-group-head').first();
+    await expect(room).toContainText('$3,000.00');
+    await expect(page.locator('.pdoc-item-equipment').first()).not.toContainText('$');
+    const option = page.getByRole('checkbox').filter({ hasText: 'Sonos Arc soundbar' });
+    await option.click();
+    await expect(room).toContainText('$3,999.00');
+    await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toContainText('$999.00');
+    await option.click();
+    await expect(room).toContainText('$3,000.00');
+    await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toHaveCount(0);
     await page.getByRole('button', {name:'View pricing'}).click();
     const summary = page.getByTestId('card-investment');
     await expect(summary).toBeInViewport();
@@ -106,5 +130,81 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await staff.screenshot({path: info.outputPath('slides.png'), animations:'disabled', scale:'css'});
     await staff.keyboard.press('Escape');
     await expect(staff.getByRole('link',{name:'Back to editor'})).toBeVisible();
+  } finally { await staff.close(); }
+});
+
+test('long proposal introductions expand independently and print in full', async ({ browser, page }, info) => {
+  const staff = await browser.newPage();
+  const first = 'Mount a TV in the family room and add kitchen speakers.';
+  const last = 'Test the wall keypad and demonstrate each room separately.';
+  try {
+    await login(staff, 'admin@e2e.test');
+    const { path } = await publish(staff, 'reader-' + info.project.name, [
+      first, 'Family room', 'Confirm the display location and route the signal cables inside the wall.',
+      'Walkthrough', last,
+    ].join('\n\n'));
+    await page.addInitScript(() => localStorage.setItem('protech-glass', 'off'));
+    await page.goto(path);
+    const about = page.locator('[data-chapter=summary]');
+    const scope = page.locator('[data-chapter=scope]');
+    const bar = page.getByTestId('bar-accept');
+    const review = page.getByTestId('button-review-sign');
+    await expect(review).toHaveCount(1);
+    await expect(bar).toBeInViewport();
+    await expect(bar.locator('canvas')).toHaveCount(0);
+    await expect(bar.locator('[data-proposal-review]')).toHaveCSS('backdrop-filter', 'none');
+    const clearFooter = () => bar.evaluate(el => {
+      const paper = el.parentElement!.querySelector('.proposal-reader')!;
+      const safeBottom = paper.getBoundingClientRect().bottom - parseFloat(getComputedStyle(paper).scrollPaddingBottom);
+      return safeBottom <= el.getBoundingClientRect().top + 1;
+    });
+    await expect.poll(clearFooter).toBe(true);
+    const more = scope.getByRole('button', { name: /Read more/ });
+    const profile = about.getByRole('button', { name: /Read more/ });
+    await expect(profile).toHaveAttribute('aria-expanded', 'false');
+    await expect(scope.getByText(first).filter({ visible: true })).toHaveCount(1);
+    await expect(scope.getByText(last)).toBeHidden();
+    await more.press('Enter');
+    const less = scope.getByRole('button', { name: /Show less/ });
+    await expect(less).toHaveAttribute('aria-expanded', 'true');
+    await expect(scope.getByRole('heading', {name: 'Family room'})).toBeVisible();
+    await expect(scope.getByRole('heading', {name: 'Walkthrough'})).toBeVisible();
+    await expect(scope.getByText(last)).toBeVisible();
+    await expect(profile).toHaveAttribute('aria-expanded', 'false');
+    await less.press('Space');
+    await expect(scope.getByText(last)).toBeHidden();
+    // Tab focus must raise a partially covered choice above the review capsule.
+    const option = page.getByRole('checkbox').filter({ hasText: 'Sonos Arc soundbar' });
+    await option.evaluate(el => {
+      const paper = el.closest('.proposal-reader')!;
+      const footer = document.querySelector('[data-testid=bar-accept]')!;
+      paper.scrollTop += el.getBoundingClientRect().top - footer.getBoundingClientRect().top;
+    });
+    await option.focus();
+    await expect.poll(() => option.evaluate(el =>
+      el.getBoundingClientRect().bottom <= document.querySelector('[data-testid=bar-accept]')!.getBoundingClientRect().top + 1
+    )).toBe(true);
+    const paper = page.locator('.proposal-reader');
+    await scope.evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    // WebKit dispatches scroll during the next render. Emulate printing from
+    // the visible frame, not an in-flight programmatic scroll.
+    const readingPosition = await paper.evaluate(el => new Promise<number>(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.scrollTop)))));
+    expect(readingPosition).toBeGreaterThan(0);
+    await page.emulateMedia({ media: 'print' });
+    await expect(scope.getByText(first).filter({ visible: true })).toHaveCount(1);
+    await expect(scope.getByText(last)).toBeVisible();
+    await expect(about.getByRole('heading', { name: 'Philosophy' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Read more|Show less/ })).toHaveCount(0);
+    await page.emulateMedia({ media: 'screen' });
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await expect(scope.getByText(last)).toBeHidden();
+    await expect.poll(() => paper.evaluate(el => el.scrollTop)).toBeCloseTo(readingPosition, 0);
+    await expect(bar).toBeInViewport();
+    await expect.poll(clearFooter).toBe(true);
+    await review.click();
+    await expect(page.getByTestId('card-accept')).toBeInViewport();
+    await expect(bar).toBeHidden();
+    await expect(page.getByTestId('button-sign-accept')).toBeDisabled();
   } finally { await staff.close(); }
 });

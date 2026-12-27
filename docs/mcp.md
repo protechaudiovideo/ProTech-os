@@ -158,6 +158,68 @@ Read the chosen version with `proposals_proposal` using its `id` as `quoteId` to
 line items, locations, systems and editability. Sorting and column visibility
 are personal display settings and do not change a saved proposal.
 
+### Client display settings for one proposal
+
+Call `proposals_proposal` with a verified `quoteId` and `presentationOnly: true`.
+Check the version, `editable`, and `quote.expiresOn` (YYYY-MM-DD). Read the saved
+`quote.presentation` and `quote.resolvedPresentation` with inherited settings
+applied. On imports both settings are null because the original D-Tools
+display settings are unknown.
+Use `proposals_history` followed by `proposals_snapshot` to check the display
+and expiry frozen on a specific published copy.
+
+For an editable internal draft, call `proposals_edit_proposal` with its
+`quoteId`, the latest workspace `revision`, a fresh `requestId`, and only
+the changes under `presentation`. For example, this shows quantities and
+subtotals by room and system while hiding regular item prices and labor hours.
+
+```json
+{
+  "groupBy": "location",
+  "groupBySystem": true,
+  "showQuantity": true,
+  "showGroupTotals": true,
+  "showSystemTotals": true,
+  "showLaborHours": false,
+  "showItemPrices": false
+}
+```
+
+Use `showItemPrices: true` to restore the saved price columns. If both columns
+were off, this restores the extended price. Choose `showUnitPrices` and
+`showExtendedPrices` explicitly for a particular combination. Unselected upgrades
+follow the master switch unless `showOptionalPrices` is set separately.
+New drafts show upgrade prices even with regular item prices hidden. Set
+`showOptionalPrices: false` as well to hide upgrade prices. Room and system
+subtotals include equipment before labor, tax and project discounts.
+Use `showDiscount` for the discount line and `discountAsPercent` to include its
+percentage. `showSubtotal` and `separateLabor` control the summary. Use
+`showImages`, `showModelNumbers` and `showDescriptions` for product detail.
+
+Set `allowPdfDownload` only when requested. It controls the client portal's
+Download PDF action independently of price presets. It defaults to off and
+applies to the published copy. The client-only download endpoint requires
+an authorized portal link, not the agent token. It cannot revoke files that
+were already saved or disable a browser's printing features.
+
+Existing job portal links resolve to the current explicitly shared copy of
+the same quote for that customer and job. A private draft never replaces the
+customer's document. Price, download and acceptance requests bind to the
+displayed publication. Read the current offer again after a conflict and
+require renewed consent. Signed snapshots stay fixed.
+
+Read the same version again. Reuse the request ID only for an identical retry.
+A stale revision requires another read and review. This workflow needs Proposals
+view access and `proposals:read` for lookup, then edit access and
+`proposals:write` to save. It cannot
+change the discount amount, expire or extend a proposal, present, send, or
+rewrite a client snapshot. The owner handles expiry and sharing in the editor.
+An existing job portal link (`/portal/…`) can follow an expiry-only replacement
+after the owner explicitly shares it. Earlier customer history links (`/c/…`),
+staff snapshots and signed copies keep the original terms.
+
+### Stock and review
+
 Use `proposals_quote_stock` with linked catalog `productIds` for sell units.
 Set `includeInventory` to true for unpromised warehouse quantities with Inventory
 read access. Missing counts are unknown. Rows for the same product share a balance.

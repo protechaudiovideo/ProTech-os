@@ -1,19 +1,21 @@
 import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
 import { ChoiceField } from '@/components/ui/choice-field';
-import { moveRadioChoice } from '@/components/ui/radio-group';
-import { feeRows } from '@shared/proposals/project-fees';
-import { useContext, useState, type ReactNode } from 'react';
-import { proposalBreakdown, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
+import { RadioChoiceGroup } from '@/components/ui/radio-group';
+import { modelLabel, resolvePresentation } from '@shared/proposals/presentation';
+import { Fragment, useContext, useState, type ReactNode } from 'react';
+import { investmentSummary, proposalBreakdown, systemRows, type CustomerDocument, type CustomerDocumentItem } from '@shared/proposals/document';
 import { formatBps, formatCents } from '@shared/proposals/money';
 import { proposalSections, proposalTextBlocks } from '@shared/proposals/proposal-text';
 import { monitoringOffers, policyLines, recurrence } from '@shared/proposals/service-plans';
 import { Check, ChevronDown } from 'lucide-react';
+import { SectionExcerpt } from './SectionExcerpt';
 import { ProposalCover } from './ProposalCover';
 import { proposalGallery } from '@shared/proposals/artwork';
 import { CurrentChapter, usePresenter } from './presentation';
 import './proposal.css';
 import './presentation.css';
+import './reader.css';
 
 /**
  * Customer-style proposal. Renders ONLY the allowlisted CustomerDocument DTO —
@@ -57,10 +59,10 @@ function qty(q: number): string {
 }
 
 /** Text nodes only. Keep the source numbering and punctuation in legal clauses. */
-export function RichText({ text, className = '', headings = true }: { text: string; className?: string; headings?: boolean }) {
+export function RichText({ text, className = '', headings = true, roomNames }: { text: string; className?: string; headings?: boolean; roomNames?: ReadonlySet<string> }) {
   return (
     <div className={`pdoc-rich ${className}`}>
-      {proposalTextBlocks(text, headings).map((block, i) => {
+      {proposalTextBlocks(text, headings, roomNames).map((block, i) => {
         if (block.kind === 'list') {
           const List = block.ordered ? 'ol' : 'ul';
           return (
@@ -91,8 +93,8 @@ export function DevicePhoto({ src, alt }: { src: string; alt: string }) {
 
 function Chips({ item, skip }: { item: CustomerDocumentItem; skip: string }) {
   const chips: [string, string][] = [];
-  if (skip !== 'location' && item.location) chips.push(['Room', item.location]);
-  if (skip !== 'system' && item.system) chips.push(['System', item.system]);
+  if (skip !== 'nested' && skip !== 'location' && item.location) chips.push(['Room', item.location]);
+  if (skip !== 'nested' && skip !== 'system' && item.system) chips.push(['System', item.system]);
   if (skip !== 'phase' && item.phase) chips.push(['Phase', item.phase]);
   if (!chips.length) return null;
   return (
@@ -128,9 +130,11 @@ function SummaryRow({ name, amountCents, children }: { name: string; amountCents
 function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentItem; doc: CustomerDocument; variant?: 'equipment' | 'option' }) {
   const [expanded, setExpanded] = useState(false);
   const hasDetails = variant === 'equipment' && !!item.description;
-  const showPrices = doc.presentation.showItemPrices;
+  const view = resolvePresentation(doc.presentation);
+  const model = modelLabel(item, doc.presentation);
+  const grouping = view.groupBySystem ? 'nested' : view.groupBy;
   const showHours = doc.presentation.showLaborHours;
-  // Preserve the signed document data. Only display the customer title and description.
+  // Older signed documents retain the display rules of their original presentation.
   return (
     <li className={`pdoc-item pdoc-item-${variant}`}>
       <DevicePhoto key={item.imageUrl} src={item.imageUrl} alt={item.name} />
@@ -147,21 +151,16 @@ function ItemRow({ item, doc, variant = 'equipment' }: { item: CustomerDocumentI
             </Button>
           )}
         </div>
-        <Chips item={item} skip={variant === 'equipment' ? doc.presentation.groupBy : ''} />
+        {model && <div className="pdoc-item-note">{model}</div>}
+        <Chips item={item} skip={variant === 'equipment' ? grouping : ''} />
         {item.description && <RichText className="pdoc-item-desc" text={item.description} headings={false} />}
         {item.optionGroup && variant === 'option' && <div className="pdoc-item-note">Alternative for: {item.optionGroup}</div>}
       </div>
       <div className="pdoc-item-fig">
-        <div className="pdoc-qty">Qty {qty(item.quantity)}</div>
-        {showPrices && item.unitPriceCents !== undefined && (
-          <>
-            <div className="pdoc-ext">{formatCents(item.extendedCents ?? 0)}</div>
-            {item.quantity !== 1 && (
-              <div className="pdoc-unit">
-                {formatCents(item.unitPriceCents)} each
-              </div>
-            )}
-          </>
+        {view.showQuantity && <div className="pdoc-qty">Qty {qty(item.quantity)}</div>}
+        {item.extendedCents !== undefined && <div className="pdoc-ext">{formatCents(item.extendedCents)}</div>}
+        {item.unitPriceCents !== undefined && (item.quantity !== 1 || item.extendedCents === undefined) && (
+          <div className="pdoc-unit">{formatCents(item.unitPriceCents)} each</div>
         )}
         {showHours && item.laborHours !== undefined && item.laborHours > 0 && <div className="pdoc-unit">Install {hours(item.laborHours)}</div>}
       </div>
@@ -275,6 +274,7 @@ function ServicePlan({ plan, index, choice }: {
 
 export function ProposalDocument({ document: doc, notice, toolbar, presenting = false, onExitPresentation, paymentSlot, optionsSlot, priceStatus, planChoice, accepted }: ProposalDocumentProps) {
   const t = doc.totals;
+  const view = resolvePresentation(doc.presentation);
   const [groupNoun] = GROUP_NOUN[doc.presentation.groupBy];
   const company = doc.preparedBy;
   const client = doc.preparedFor;
@@ -282,9 +282,12 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
   const running = `${company.name} · Proposal ${p.number} v${p.version} · ${client.name}`;
 
   const { intro, scope, payment, legal } = proposalSections(doc);
+  // Keep the author's project overview visible even when the company profile is folded.
+  const showOverview = !presenting && !!doc.companyIntro?.trim() && !!doc.summary.trim();
+  const profile = showOverview ? intro.slice(0, -1) : intro;
   const hasSchedule = doc.paymentSchedule.length > 0;
   const scheduleTotal = doc.paymentSchedule.reduce((s, m) => s + m.amountCents, 0);
-  const { groups, allowances } = proposalBreakdown(doc);
+  const { groups } = proposalBreakdown(doc);
   const offers = doc.supportPlans.map((plan, index) => ({plan, index, alarm: monitoringOffers.some(o => o.key === plan.tier)}));
   const summary = [false, true].flatMap(alarm => {
     const set = offers.filter(o => o.alarm === alarm);
@@ -294,8 +297,6 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
     const annual = !alarm && !!offer.plan.annualCents && (planChoice?.cadence ?? offer.plan.cadence ?? 'annual') === 'annual';
     return [{ ...offer, chosen: !!chosen, annual }];
   });
-  const otherAllowances = t.allowanceCents - (t.projectFeesCents ?? 0);
-  const combined = allowances.some(a => a.amountCents === null) || (!allowances.length && otherAllowances > 0);
 
   const destinations = [
     [intro.length ? 'summary' : '', intro[0]?.title === 'Summary' ? 'Overview' : 'About'], [doc.scope && 'scope', 'Scope'],
@@ -317,7 +318,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
     photo: detail ? '/proposal-art/' + detail + '.webp' : gallery[(step + 1) % gallery.length],
   } : null;
   return (
-    <article className={presenter ? 'pdoc proposal-deck' : 'pdoc proposal-paper'} aria-label={`Proposal ${p.number} version ${p.version}: ${p.title}`}>
+    <article className={presenter ? 'pdoc proposal-deck' : 'pdoc proposal-paper light'} aria-label={`Proposal ${p.number} version ${p.version}: ${p.title}`}>
       <style>{`@page { size: letter; margin: 15mm 13mm 17mm;
   @bottom-left { content: ${cssString(running)}; font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
   @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 7.5pt 'Poppins', sans-serif; color: #7b8088; }
@@ -337,18 +338,27 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
 
       {intro.length > 0 && (
         <Section id="summary" title={intro[0].title === 'Summary' ? 'Project Overview' : 'About ' + company.name} className="pdoc-about">
-          <div className="pdoc-two">
-            {intro.map(({title, body}, i) => <div key={i}>
-              {title !== 'Summary' && <h3>{title}</h3>}
-              <RichText text={body} />
-            </div>)}
-          </div>
+          <SectionExcerpt label={'about ' + company.name}
+            text={!presenter && doc.companyIntro?.trim() ? profile.map(({body}) => body).join('\n\n') : ''}>
+            <div className="pdoc-two">
+              {profile.map(({title, body}, i) => <div key={i}>
+                {title !== 'Summary' && <h3>{title}</h3>}
+                <RichText text={body} />
+              </div>)}
+            </div>
+          </SectionExcerpt>
+          {showOverview && <div className="mt-3">
+            <h3>Project overview</h3>
+            <RichText text={doc.summary} />
+          </div>}
         </Section>
       )}
 
       {doc.scope && (
         <Section id="scope" className="pdoc-prose" title={scope.title}>
-          <RichText text={scope.body} />
+          <SectionExcerpt label="of the scope of work" text={presenter ? '' : scope.body}>
+            <RichText text={scope.body} roomNames={new Set(groups.flatMap(g => g.items.map(i => i.location.trim())))} />
+          </SectionExcerpt>
         </Section>
       )}
 
@@ -373,7 +383,7 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
 
       {/* ------------------------------------------------------------ equipment */}
       {groups.length > 0 && (
-        <Section id="equipment" eyebrow={`By ${groupNoun}`} title="Products" className="pdoc-break-before">
+        <Section id="equipment" eyebrow={view.groupBySystem ? 'By room and system' : `By ${groupNoun}`} title="Products" className="pdoc-break-before">
           <div className="pdoc-groups">
             {groups.map((g) => (
               <details open className="pdoc-group" key={g.label}>
@@ -385,11 +395,17 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
                   </span>
                   <ChevronDown aria-hidden size={20} strokeWidth={1.25} />
                 </summary>
-                <ul className="pdoc-items">
-                  {g.items.map((it, i) => (
-                    <ItemRow key={i} item={it} doc={doc} />
-                  ))}
-                </ul>
+                {systemRows(g, view.groupBySystem).map(({ label, items, amount }) => (
+                  <Fragment key={label}>
+                    {label && <div className="pdoc-system-head">
+                      <h4>{label}</h4>
+                      {amount !== undefined && <span>{formatCents(amount)}</span>}
+                    </div>}
+                    <ul className="pdoc-items">
+                      {items.map((it, i) => <ItemRow key={i} item={it} doc={doc} />)}
+                    </ul>
+                  </Fragment>
+                ))}
               </details>
             ))}
           </div>
@@ -412,13 +428,9 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
       <Section id="investment" title="Project Summary" className="pdoc-keep">
         <Table layout="embedded" density="inherit" className="pdoc-table pdoc-totals">
           <tbody>
-            <SummaryRow name="Equipment" amountCents={t.equipmentCents - t.allowanceCents} />
-            <SummaryRow name="Installation & labor" amountCents={t.laborCents} />
-            {feeRows(t).map((fee,i) => <SummaryRow key={'fee-'+i} name={fee.label} amountCents={fee.amountCents} />)}
-            {combined && <SummaryRow name="Allowances" amountCents={otherAllowances} />}
-            {allowances.map((a, i) => (
-              <SummaryRow key={i} name={a.name} amountCents={combined ? null : a.amountCents}>
-                {a.description && <RichText text={a.description} headings={false} />}
+            {investmentSummary(doc).map((row, i) => (
+              <SummaryRow key={i} name={row.label} amountCents={row.amountCents}>
+                {row.description && <RichText text={row.description} headings={false} />}
               </SummaryRow>
             ))}
             {summary.map(({plan, index, alarm, chosen, annual}) => (
@@ -430,9 +442,9 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
                 <td>{formatCents(annual ? plan.annualCents! : plan.monthlyCents)}<span>/{annual ? 'year' : 'month'}</span></td>
               </tr>
             ))}
-            {t.discountCents > 0 && (
+            {view.showDiscount && t.discountCents !== undefined && t.discountCents > 0 && (
               <tr>
-                <th scope="row">Discount ({formatBps(t.discountBps)})</th>
+                <th scope="row">Discount{view.discountAsPercent && t.discountBps !== undefined && ` (${formatBps(t.discountBps)})`}</th>
                 <td>−{formatCents(t.discountCents)}</td>
               </tr>
             )}
@@ -442,10 +454,10 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
                 <td>{a.amountCents < 0 ? `−${formatCents(-a.amountCents)}` : formatCents(a.amountCents)}</td>
               </tr>
             ))}
-            <tr className="pdoc-rule">
+            {view.showSubtotal && <tr className="pdoc-rule">
               <th scope="row">Subtotal</th>
               <td>{formatCents(t.totalCents - t.taxCents)}</td>
-            </tr>
+            </tr>}
             <tr>
               <th scope="row">Sales tax{t.equipmentTaxBps > 0 && ` (${formatBps(t.equipmentTaxBps)})`}</th>
               <td>{formatCents(t.taxCents - (t.laborTaxCents || 0))}</td>
@@ -477,12 +489,11 @@ export function ProposalDocument({ document: doc, notice, toolbar, presenting = 
             return <div key={title} data-testid={alarm ? 'card-monitoring' : undefined}>
               {alarm && <h3>Alarm monitoring</h3>}
               {accepted && !set.some(({plan}) => plan.clientChoice && plan.selected) && <strong>No {title.toLowerCase()} selected.</strong>}
-              <div className="pdoc-plans" role={planChoice ? 'radiogroup' : undefined} aria-label={title}
-                onKeyDown={planChoice ? moveRadioChoice : undefined}>
+              <RadioChoiceGroup className="pdoc-plans" label={title} interactive={!!planChoice}>
                 {set.map(({plan, index}) => <ServicePlan key={index} plan={plan} index={index} choice={planChoice} />)}
                 {pick && <Button surface="document" type="button" role="radio" aria-checked={!selected} tabIndex={selected ? -1 : 0} className="pdoc-no-plan" data-testid={alarm ? 'monitoring-none' : 'plan-none'}
                   onClick={() => pick(null)}>No {title.toLowerCase()} for now</Button>}
-              </div>
+              </RadioChoiceGroup>
               {!alarm && planChoice && set.some(({plan,index}) => selected === 'p'+index && plan.annualCents && plan.monthlyCents) &&
                 <label className="light my-4 block">Support billing frequency
                   <ChoiceField className="mt-1 block w-full" value={planChoice.cadence} onChange={e => planChoice.frequency(e.target.value === 'monthly' ? 'monthly' : 'annual')}>

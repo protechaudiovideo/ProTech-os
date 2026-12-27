@@ -3,6 +3,7 @@
 // deposit (invoicing is not built in this branch, so the page falls back to the deposit instructions), the job's
 // portal page, and a change order accepted and signed, or declined with a reason. Nothing is emailed or paid.
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { addDays, formatDateOnly } from '../../shared/proposals/dates';
 import { login } from './login';
 
 async function call(page: Page, method: string, path: string, body?: unknown) {
@@ -57,6 +58,114 @@ async function newProposal(page: Page, run: string) {
   expect((await call(page, 'POST', `/api/proposals/os/quotes/${quoteId}/apply-rules`, {})).status).toBe(200);
   return { quoteId, customerName };
 }
+
+test('the original client link follows a re-shared expiry-only change and counts one open', async ({ page, browser }, info) => {
+  await login(page, 'admin@e2e.test');
+  const { quoteId } = await newProposal(page, `date-${info.project.name}-${Date.now().toString(36)}`);
+  const copy = async () => {
+    const { status, body } = await call(page, 'POST', `/api/client-portal/proposals/${quoteId}/link`, {});
+    expect(status).toBe(200);
+    expect(body.sends).toEqual([]);
+    return new URL(body.url).pathname;
+  };
+  const original = await copy();
+  const current = await call(page, 'GET', '/api/public' + original);
+  const expiresOn = addDays(current.body.document.proposal.expiresOn, 10);
+  for (const command of [{ type: 'quote.transition', quoteId, to: 'open' }, { type: 'quote.save', quoteId, patch: { expiresOn } }]) {
+    const { revision } = (await call(page, 'GET', '/api/proposals/workspace')).body;
+    expect((await call(page, 'POST', '/api/proposals/workspace', { command, revision })).status).toBe(200);
+  }
+  const updated = await copy();
+  expect(updated).not.toBe(original);
+  const client = await clientPage(browser, page);
+  try {
+    const views: string[] = [];
+    client.on('request', req => {
+      const { pathname } = new URL(req.url());
+      if (pathname.endsWith('/view')) views.push(pathname);
+    });
+    await client.goto(new URL(original, page.url()).href);
+    const validity = client.locator(`time[datetime="${expiresOn}"]`).first();
+    await expect(validity).toBeVisible();
+    await expect(validity).toHaveText(formatDateOnly(expiresOn));
+    await expect(validity.locator('..')).toContainText('Valid through');
+    await expect(client.getByTestId('button-open-latest')).toHaveCount(0);
+    await expect(client.getByTestId('card-accept')).toBeVisible();
+    expect(new URL(client.url()).pathname).toEqual(original);
+    await expect.poll(() => views).toEqual(['/api/public' + updated + '/view']);
+    await noSidewaysScroll(client);
+  } finally {
+    await client.context().close();
+  }
+});
+
+test('download is opt-in and a bookmarked offer requires fresh consent after sharing changes', async ({ page, browser }, info) => {
+  await login(page, 'admin@e2e.test');
+  const { quoteId } = await newProposal(page, `copy-${info.project.name}-${Date.now().toString(36)}`);
+  const publish = async () => {
+    const result = await call(page, 'POST', `/api/client-portal/proposals/${quoteId}/link`, {});
+    expect(result.body.sends).toEqual([]);
+    return new URL(result.body.url).pathname;
+  };
+  const revise = async (allowPdfDownload: boolean) => {
+    for (const command of [{ type: 'quote.transition', quoteId, to: 'open' }, {
+      type: 'quote.save', quoteId,
+      patch: { scope: allowPdfDownload ? 'Include the room controller.' : 'Install the display.', presentation: { allowPdfDownload } },
+    }]) {
+      const { revision } = (await call(page, 'GET', '/api/proposals/workspace')).body;
+      expect((await call(page, 'POST', '/api/proposals/workspace', { command, revision })).status).toBe(200);
+    }
+    return publish();
+  };
+  const original = await publish();
+  const client = await clientPage(browser, page);
+  try {
+    await client.goto(new URL(original, page.url()).href);
+    await expect(client.getByTestId('button-review-sign')).toBeVisible();
+    const download = client.getByRole('button', { name: 'Download PDF' });
+    await expect(download).toHaveCount(0);
+    const shared = await revise(true);
+    await client.reload();
+    await expect(client.getByText('Include the room controller.')).toBeVisible();
+    await expect(client.getByText(/newer version|open the latest/i)).toHaveCount(0);
+    await expect(download).toBeEnabled();
+    const option = client.getByTestId('option-o1');
+    await option.click();
+    await expect(client.getByTestId('text-total-updated')).toBeVisible();
+    const file = client.waitForEvent('download');
+    const request = client.waitForRequest(r => r.url().endsWith('/pdf'));
+    await download.click();
+    const posted = await request;
+    expect(new URL(posted.url()).pathname).toEqual('/api/public' + shared + '/pdf');
+    expect(posted.postDataJSON().choices.options).toContain('o1');
+    const pdf = await file;
+    expect(pdf.suggestedFilename()).toMatch(/^Proposal-.*\.pdf$/);
+    expect(await pdf.failure()).toBeNull();
+    expect(new URL(client.url()).pathname).toBe(original);
+    await client.getByTestId('button-review-sign').click();
+    await client.getByTestId('input-signer-name').fill('Review only');
+    await client.getByTestId('checkbox-consent').click();
+    await revise(false);
+    // Re-focus a still-open browser tab. Do not reuse a name, consent or a prior selection.
+    await client.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', {value:'hidden', configurable:true});
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await client.evaluate(() => {
+      delete (document as { visibilityState?: string }).visibilityState;
+      document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+    });
+    await expect(client.getByText('Install the display.')).toBeVisible();
+    await expect(download).toHaveCount(0);
+    await expect(client.getByTestId('input-signer-name')).not.toHaveValue('Review only');
+    await expect(client.getByTestId('checkbox-consent')).not.toBeChecked();
+    await expect(option).toHaveAttribute('aria-checked', 'false');
+    await expect(client.getByTestId('button-sign-accept')).toBeDisabled();
+    await noSidewaysScroll(client);
+  } finally {
+    await client.context().close();
+  }
+});
 
 test('a designer keeps a private draft and preview while release stays with the owner', async ({ page }, info) => {
   await login(page, 'pm@e2e.test');

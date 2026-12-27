@@ -13,7 +13,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { FieldStack } from '@/components/ui/field-stack';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { moveRadioChoice } from '@/components/ui/radio-group';
+import { peerLabel, peerRow } from '@/components/ui/peer-row';
+import { RadioChoiceGroup } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -207,15 +208,17 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
               <Input id="rb-f-model" value={f.model} onChange={set('model')} maxLength={120} required data-testid="input-device-model" />
             </FieldStack>
           </div>
-          <FieldStack>
-            <span className="text-sm font-medium leading-4" id="rb-category">Category</span>
-            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-labelledby="rb-category" onKeyDown={moveRadioChoice}>
+          <FieldStack className="@container">
+            <span className="text-sm font-medium leading-4">Category</span>
+            <RadioChoiceGroup label="Category" className={cn(peerRow('columns'), 'grid-cols-2 @2xs:grid-cols-3 gap-1')}>
               {CATEGORIES.map((c, i) => (
-                <Button key={c.value} type="button" size="sm" variant={f.category === c.value ? 'default' : 'outline'}
+                <Button key={c.value} type="button" size="sm" inset="tight" className={peerLabel} variant={f.category === c.value ? 'default' : 'outline'}
                   role="radio" aria-checked={f.category === c.value} tabIndex={i === categoryTabStop ? 0 : -1}
-                  onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}>{c.label}</Button>
+                  onClick={() => setF({ ...f, category: c.value })} data-testid={`chip-category-${c.value}`}>
+                  {c.label}
+                </Button>
               ))}
-            </div>
+            </RadioChoiceGroup>
           </FieldStack>
           <div className="grid grid-cols-2 gap-3">
             {field('ru', 'Rack units', 'U', 'input-device-ru')}

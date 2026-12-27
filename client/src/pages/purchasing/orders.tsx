@@ -1,3 +1,5 @@
+import { ChoiceItems } from '@/components/ui/choice-items';
+import { peerRow } from '@/components/ui/peer-row';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -63,7 +65,7 @@ export function OrdersPage() {
       <PageHeader title="Orders" description="Follow orders from approval through delivery." className="mb-4" />
       <PageTools search={<PageSearch aria-label="Search orders" placeholder="Search orders" value={query} onChange={e => setQuery(e.target.value)} />} />
       <div className="@container mb-4">
-        <label className="flex items-center justify-between gap-3 text-sm font-medium @[38rem]:hidden">
+        <label className="flex items-center justify-between gap-3 text-sm font-medium @2xl:hidden">
           Filter orders
           <ChoiceField className="flex-1" value={chosen ?? filters[0].href}
             onChange={e => navigate(e.target.value)} data-testid="select-order-filter">
@@ -71,16 +73,18 @@ export function OrdersPage() {
           </ChoiceField>
         </label>
         {/* These filters are real destinations. Keep open-in-new-tab and browser history. */}
-        <div ref={setFilterTrack} className={cn(choiceTrack, 'relative isolate hidden max-w-full flex-wrap align-top @[38rem]:inline-flex')} role="group" aria-label="Filter orders">
-          {filters.map((f) => (
-            <Link key={f.label} href={f.href} aria-current={f.active ? 'true' : undefined}
-              className={cn(choiceLabel, 'relative inline-flex h-7 items-center px-2.5 no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', f.active ? 'text-ink' : 'text-ink-muted hover:text-ink')}
-              data-testid={`filter-${f.label.toLowerCase().replace(/\s+/g, '-')}`}>
-              <span aria-hidden data-glass-highlight={f.active ? '' : undefined}
-                className={cn(choiceMarker, 'pointer-events-none absolute inset-0 rounded-[inherit]', !f.active && 'invisible')} />
-              <span className="relative z-20">{f.label}</span>
-            </Link>
-          ))}
+        <div ref={setFilterTrack} className={cn(choiceTrack, peerRow('fit'), 'relative isolate hidden max-w-full align-top @2xl:inline-grid')} role="group" aria-label="Filter orders">
+          <ChoiceItems allIndex={filters.findIndex(f => f.href === '/purchasing/orders')}>
+            {filters.map((f) => (
+              <Link key={f.label} href={f.href} aria-current={f.active ? 'true' : undefined}
+                className={cn(choiceLabel, 'relative inline-flex min-h-7 items-center justify-center px-1.5 no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', f.active ? 'text-ink' : 'text-ink-muted hover:text-ink')}
+                data-testid={`filter-${f.label.toLowerCase().replace(/\s+/g, '-')}`}>
+                <span aria-hidden data-glass-highlight={f.active ? '' : undefined}
+                  className={cn(choiceMarker, 'pointer-events-none absolute inset-0 rounded-[inherit]', !f.active && 'invisible')} />
+                <span className="relative z-20">{f.label}</span>
+              </Link>
+            ))}
+          </ChoiceItems>
         </div>
       </div>
       {error ? <LoadError label="orders" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : items.length === 0 ? (

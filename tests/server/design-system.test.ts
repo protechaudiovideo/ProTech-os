@@ -39,6 +39,8 @@ const contrast = (a: [number, number, number], b: [number, number, number]) => {
   return (x + 0.05) / (y + 0.05);
 };
 
+const actions = readFileSync('client/src/components/ui/clear-control.css', 'utf8');
+const actionVars = Object.fromEntries([...actions.matchAll(/^  --(action-[a-z-]+): ([^;]+);/gm)].map(([, name, value]) => [name!, value!]));
 const THEMES = { light: block(':root, .light'), dark: block('.dark') } as const;
 
 describe('theme tokens (index.css) match docs/design-system/tokens.json', () => {
@@ -47,6 +49,15 @@ describe('theme tokens (index.css) match docs/design-system/tokens.json', () => 
       const vars = THEMES[theme];
       for (const t of tokens.color.tokens) {
         const hex = t.value[theme];
+        if (t.name.startsWith('action-')) {
+          if (t.name === 'action-blue') {
+            expect(hex).toBe('{sky}');
+            expect(actionVars[t.name]).toBe('hsl(var(--brand-sky))');
+          } else {
+            expect(actionVars[t.name]).toBe(hex);
+          }
+          continue;
+        }
         if (!hex.startsWith('#')) continue; // focus = {brand}
         const name = t.name === 'sky' ? 'brand-sky' : t.name === 'indigo' ? 'brand-indigo' : t.name;
         expect(vars[name], `--${name} (${theme})`).toBeDefined();
@@ -56,6 +67,17 @@ describe('theme tokens (index.css) match docs/design-system/tokens.json', () => 
       }
     });
   }
+
+  it('uses the exact logo sky for primary fills and offers increased contrast in either theme', () => {
+    const white = hexToRgb(actionVars['action-label']!);
+    expect(white).toEqual([255, 255, 255]);
+    for (const theme of Object.values(THEMES)) {
+      const sky = hslToRgb(theme['brand-sky']!);
+      expect(sky).toEqual([43, 165, 247]);
+      expect(contrast(sky, white)).toBeCloseTo(2.68, 2);
+    }
+    expect(contrast(hexToRgb(actionVars['action-contrast']!), white)).toBeGreaterThanOrEqual(4.5);
+  });
 
   it('the shadcn names every page uses point at the tokens', () => {
     const alias = block(':root, .light, .dark');

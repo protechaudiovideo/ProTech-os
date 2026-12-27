@@ -1,5 +1,6 @@
 import { useContext, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { peerRow } from '@/components/ui/peer-row';
 import { PageSlots } from '@/shell/PageTools';
 import { AppBackButton } from "@/shell/AppBack";
 // PageHeader (docs/design-system/component-PageHeader.md): the top of every page and the app's only page title
@@ -84,30 +85,32 @@ export function PageHeader({ title, description, actions, primaryAction, stats, 
         </div>}
         {slots && description && <p className="text-small text-ink-muted">{description}</p>}
       {stats && stats.length > 0 && (
-        <div className="no-scrollbar -mx-1 mt-3 flex gap-2 overflow-x-auto" role="group" aria-label="Summary">
-          {stats.slice(0, 3).map((s) => {
-            const body = (
-              <>
-                <span className={cn('block text-title tabular-nums', s.active ? 'text-brand' : s.tone ? toneText[s.tone] : 'text-ink')}>{s.value}</span>
-                <span className={cn('block text-small', s.active ? 'text-brand' : 'text-ink-muted')}>{s.label}</span>
-              </>
-            );
-            const cls = 'flex min-h-11 shrink-0 flex-col justify-center rounded-xl px-2 py-1 text-left';
-            return s.onClick ? (
-              <button
-                key={s.label}
-                type="button"
-                onClick={s.onClick}
-                aria-pressed={!!s.active}
-                className={cn(cls, 'hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand', s.active && 'bg-brand-soft hover:bg-brand-soft')}
-                data-testid={s.testId}
-              >
-                {body}
-              </button>
-            ) : (
-              <div key={s.label} className={cls} data-testid={s.testId}>{body}</div>
-            );
-          })}
+        <div className="no-scrollbar -mx-1 mt-3 overflow-x-auto" role="group" aria-label="Summary">
+          <div className={cn(peerRow('fit'), 'gap-2')}>
+            {stats.slice(0, 3).map((s) => {
+              const body = (
+                <>
+                  <span className={cn('block text-title tabular-nums', s.active ? 'text-brand' : s.tone ? toneText[s.tone] : 'text-ink')}>{s.value}</span>
+                  <span className={cn('block text-small', s.active ? 'text-brand' : 'text-ink-muted')}>{s.label}</span>
+                </>
+              );
+              const cls = 'flex min-h-11 flex-col items-center justify-center rounded-xl px-2 py-1 text-center';
+              return s.onClick ? (
+                <button
+                  key={s.label}
+                  type="button"
+                  onClick={s.onClick}
+                  aria-pressed={!!s.active}
+                  className={cn(cls, 'hover:bg-surface-sunk focus-visible:outline-2 focus-visible:outline-brand', s.active && 'bg-brand-soft hover:bg-brand-soft')}
+                  data-testid={s.testId}
+                >
+                  {body}
+                </button>
+              ) : (
+                <div key={s.label} className={cls} data-testid={s.testId}>{body}</div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>}

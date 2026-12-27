@@ -264,7 +264,7 @@ function SyncLog({ change }: { change: boolean }) {
           setFilter(next as typeof filter);
           setLimit(50);
         }}>
-          <TabsList aria-label="Show" className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto max-sm:flex max-sm:w-full">
+          <TabsList aria-label="Show" className="no-scrollbar h-auto max-w-full justify-start overflow-x-auto max-sm:w-full">
             {FILTERS.map(([k, label]) => (
               <TabsTrigger key={k} value={k} density="compact" className="shrink-0 max-sm:grow" data-testid={`filter-${k}`}>
                 {label}

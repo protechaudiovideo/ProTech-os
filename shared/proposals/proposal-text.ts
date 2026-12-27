@@ -40,7 +40,7 @@ function isHeading(line: string, marker?: string) {
     words.every(word => /^[A-Z0-9]/.test(word) || /^(?:and|of|the|in|for|to|with|&|–|—)$/.test(word));
 }
 
-export function proposalTextBlocks(text: string, headings = true): ProposalTextBlock[] {
+export function proposalTextBlocks(text: string, headings = true, roomNames?: ReadonlySet<string>): ProposalTextBlock[] {
   const blocks: ProposalTextBlock[] = [];
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   for (const [i, raw] of lines.entries()) {
@@ -48,7 +48,7 @@ export function proposalTextBlocks(text: string, headings = true): ProposalTextB
     if (!line) continue;
     const previous = lines[i - 1]?.trim() ? blocks[blocks.length - 1] : undefined;
     const match = item.exec(line);
-    if (headings && isHeading(line, match?.[1])) {
+    if (headings && (roomNames?.has(line) || isHeading(line, match?.[1]))) {
       blocks.push({ kind: match ? 'section' : 'heading', text: line });
     } else if (match) {
       const [, marker, body] = match;
