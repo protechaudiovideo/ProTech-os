@@ -260,6 +260,34 @@ describe('ProTech Estimating', () => {
     expect(plan.openQuestions).toHaveLength(3);
   });
 
+  it('limits a follow-up to pending purchases, with original citations and no second scope or summary', async () => {
+    const offer = {...equipment, id:'modem', manufacturer:'Studio', sku:'CM-22', name:'Studio cable modem', model:'CM-22', category:'Modems'};
+    const { id, manufacturer, sku, name, model, category } = offer;
+    const sentence = 'Install one cable modem in the office.';
+    const first = await estimateAI(fixture({ ...draft, items: [] }));
+    first.plan.pendingProducts = [{ name:'Cable modem', query:'cable modem', status:'needs_match', evidence:sentence, quantity:1, room:'Office' }];
+    const correction = { previous:first, specialtyOnly:true, feedback:[], products:[{ id, manufacturer, sku, name, model, category, preferredFor:[] }] };
+    const chosen = { ...item, productId:id, room:'Office', system:'Network', quantity:1, request:1, citations:['[22]'] };
+    for (const [choice, count] of [[chosen,1],[{...chosen, quantity:2},0],[{...chosen,room:'Guest'},0],
+      [{...chosen, request:2},0],[{...chosen, citations:['[1]']},0]] as const) {
+      const opts = fixture({items:[choice]}, [offer]);
+      opts.transcript = 'Unrelated design discussion. ' + 'We enjoy music here. '.repeat(20) + sentence;
+      const result = await estimateAI({...opts, recorderSummary:'Long private recorder recap.', standards:{text:'',skus:[],topics:[],hold:false}},correction);
+      const request = JSON.parse(String(opts.fetch.mock.calls[0][1]?.body));
+      const body = JSON.parse(request.input);
+      expect(request.input).not.toContain('Unrelated design discussion');
+      expect(body.recorderSummary).toBeUndefined();
+      expect(body.requests[0].cites).toEqual([22]);
+      expect(Object.keys(request.text.format.schema.properties)).toEqual(['items']);
+      expect(result.plan.lines).toHaveLength(count);
+      expect(result.plan.scope).toBe(first.plan.scope);
+    }
+    const opts = fixture({items:[]}, [offer]);
+    first.plan.pendingProducts[0].evidence = undefined;
+    await estimateAI({...opts,standards:{text:'',skus:[],topics:[],hold:false}},correction);
+    expect(opts.fetch).not.toHaveBeenCalled();
+  });
+
   it('meters malformed outputs and does not issue a second request', async () => {
     const bad = fixture({ ...draft, markup: 38 });
     await expect(estimateAI(bad)).rejects.toThrow('complete, valid estimate');

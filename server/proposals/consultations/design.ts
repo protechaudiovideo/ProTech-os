@@ -10,7 +10,7 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
-import { accessPointChoice, countedRadios, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { accessPointChoice, countedRadios, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { namesProTurret, proTurretFor, proTurretModel, type ProTurret } from './design-camera-family';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
@@ -228,7 +228,7 @@ function affirmative(text: string, role: Role) {
       : role === 'contact'
         ? text.split(/,\s*skip (?:the )?fixed\b/i)[0]
         : text;
-  return anchors[role].test(clause) && positiveClause(clause);
+  return anchors[role].test(clause) && positiveClause(accessPointRole(role) ? radioInstruction(clause) : clause);
 }
 function positiveClause(clause: string) {
   return (
@@ -248,7 +248,7 @@ const notStandard = {
 };
 // Spoken product families can be decisive even when the SKU itself is
 // never read aloud. Keep the requested variant through catalog validation.
-function dreamMachine(text: string, citations: string[]) {
+function dreamMachine(text: string, citations: string[], fallback: string | null = 'UDM-Pro') {
   // An installed unit can be cited for transfer context. Only discount a
   // positively identified existing unit when there is an independent order.
   const existing = /\b(?:already (?:have|own)|existing|current|installed|it['’]s in|connected to|plugged into) (?:the |our |your |my |a )?(?:unifi )?(?:dream machine|udm)\b/i;
@@ -261,7 +261,7 @@ function dreamMachine(text: string, citations: string[]) {
   const models = [...text.matchAll(/\b(?:dream machine|udm)[ -](pro[ -]max|pro|beast|se|special edition)\b/gi)]
     .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
   if (new Set(models).size > 1) return null;
-  return models.length ? 'UDM-' + models[0] : 'UDM-Pro';
+  return models.length ? 'UDM-' + models[0] : fallback;
 }
 
 // A discarded alternative is not the chosen alarm platform. Only clear
@@ -566,7 +566,7 @@ export function compileDesign(
     const radio = r.state === 'include' && accessPointRole(r.role);
     const outdoor = r.role === 'outdoorAP' || outside.test(r.room);
     let choice = radio
-      ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, positiveClause)
+      ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, s => positiveClause(radioInstruction(s)))
       : undefined;
     if (radio && choice === null && radioRecap && !replacements.choices.has(raw) &&
         r.cites.includes(radioRecap.index + 1) && outdoor === (r.role === 'outdoorAP') &&
@@ -731,9 +731,19 @@ export function compileDesign(
         return held('Resolve conditional or excluded ' + r.role + ' in ' + r.room + '.');
       if (!r.quantity && !singular.has(r.role) && r.role !== 'dataWire')
         return held('Count ' + r.role + ' in ' + r.room + ' before pricing.');
+      // The reader may return a SKU for a spoken product name. If our
+      // own resolver independently reaches the same SKU, use the ordinary
+      // spoken-order path. Never use a default as proof of a model.
       if (r.model && !normalize(text).includes(normalize(r.model)) &&
-          !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text)))
-        return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
+          !(r.role === 'camera' && proTurretModel(r.model) && namesProTurret(text))) {
+        const resolved = choice?.sku ??
+          (r.role === 'router' ? dreamMachine(text, citations, null) :
+           r.role === 'switch' ? switchRequest(text, '') :
+           r.role === 'rack' ? rackRequest(text, '')?.sku : null);
+        if (!resolved || !same(resolved, r.model))
+          return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
+        r = { ...r, model: '' };
+      }
       if (choice) r = { ...r, model: choice.sku };
       if (extension)
         ask('Confirm the standard indoor access point for ' + r.room + ' matches the installed network before ordering.');
@@ -1011,6 +1021,7 @@ export function compileDesign(
     });
     plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
   }
+  const expansions: DraftLine[] = [];
   // Machine suggestions must never displace an assembly component. An explicit
   // nonstandard product stays on its own catalog/evidence path.
   if (input.length) {
@@ -1036,6 +1047,19 @@ export function compileDesign(
         )
       )
         return true;
+      // Keep a directly ordered, reader-matched expansion separate from
+      // automatic rack sizing. Port count proves size, not power capacity.
+      const edge = hardwareFor(l.sku);
+      if (edge?.kind === 'switch' && edge.feed !== 'AC' && !l.clientSupplied && l.quantity === 1 &&
+          !same(l.room, rackRoom) && !blocked('switch', l.room) && affirmative(source, 'switch') &&
+          /\b(?:add|install|include|supply|we want to do) (?:like )?(?:a|one|1) (?:new )?(?:unifi )?(?:five|5)[ -]port (?:poe )?switch\b/i.test(source) &&
+          !/\?|\b(?:if|or|unless|already|instead|only|our|own|non[ -]?poe|unmanaged|example)\b/i.test(source) &&
+          (verifiedLocation(l.room, source) || /\b(?:here|there)[.!]?$/i.test(source.trim())) &&
+          switchRequest(source, '') === edge.ports?.filter(p => p.media === 'copper').length + ' ports' &&
+          !transcript.split(/[.!?\n]/).some(s => /\b(?:five|5)[ -]port (?:poe )?switch\b/i.test(s) &&
+            (!positiveClause(s) || /\b(?:keep|retain|cancel|scratch|already|owned|our|supplied|provided|instead)\b/i.test(s))) &&
+          plan.lines.filter(p => hardwareFor(p.sku)?.kind === 'switch' && same(p.room, l.room)).length === 1)
+        expansions.push(l);
       if (ampSkus.some(sku => same(sku,l.sku)) && !heldPart(l.room,l)) {
         // A suggested amplifier is not a verified load calculation. Keep
         // its identity for the calculator even when the proposal omits it.
@@ -1609,6 +1633,12 @@ export function compileDesign(
   const holdSwitch = sentences.some((s) =>
     /\b(?:keep|retain|reuse|skip|omit|cancel|exclude|drop|defer|hold off on|leave out|(?:do not|don['’]t) (?:include|buy|provide|order|install)) (?:the |our |that |a )?(?:old |existing |new )?(?:network |ethernet |poe )?switch(?:es)?(?: instead| for now| please)?[.!]?$/i.test(s),
   );
+  // A single confirmed room extension is not an alternative to the
+  // equipment-room switch. Never infer its brand or upstream capabilities.
+  const expansion = expansions.length === 1 && !holdSwitch && wantsUniFi && !unsafeNetwork &&
+    !selected.some(r => r.role === 'switch' && same(r.room, expansions[0].room)) &&
+    hardwareFor(expansions[0].sku)?.brand === 'UniFi'
+    ? expansions[0] : undefined;
   if (
     (full || sw) &&
     !heldElsewhere('switch', sw?.room ?? rackRoom) &&
@@ -1664,7 +1694,7 @@ export function compileDesign(
       const extraDrops = dataDrops(plan).filter(n => !n.dark).length - wiredRack;
       const params = {
         extraDrops,
-        rackLinks: wiredRack + rackReserve,
+        rackLinks: wiredRack + rackReserve + (expansion ? 1 : 0),
         brand,
         catalog: [...candidates.values()].filter((group) => group.length === 1).map((group) => group[0]),
         requested,
@@ -1698,6 +1728,10 @@ export function compileDesign(
         }
       }
     }
+  }
+  if (expansion) {
+    add(expansion.sku, 1, expansion.room, 'Network', proofOf(expansion));
+    ask('Verify room switch placement, uplink power and downstream PoE load in ' + expansion.room + ' before ordering.');
   }
   const activeRack = plan.lines.filter(
     (l) =>

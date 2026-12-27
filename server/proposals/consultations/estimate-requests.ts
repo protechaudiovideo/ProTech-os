@@ -64,6 +64,11 @@ export function fulfillsRequest(item: PendingProduct, line: DraftLine) {
   const accessory =
     /\b(?:mount|bracket|stake|stand|adapter|driver|cover|case|charger|holder|cable|extension|extender|lens|strap|feet)\b/i;
   if (accessory.test(line.name) !== accessory.test(item.query)) return false;
+  // A verified same-room purchase can fulfill an exact catalog name even
+  // when that name has no brand or model number (for example Studio Soundbar).
+  // Keep additional qualifiers, unresolved variants and other locations open.
+  if (query.length >= 2 && fold(item.query) === fold(line.name) &&
+      query.some(w => w.length >= 4 && words(item.evidence!).includes(w) && !words(item.room!).includes(w))) return true;
   if (!query.every((w) => terms.has(w))) return false;
   if (
     /\b(?:tv|display|television)\b/i.test(line.name) &&

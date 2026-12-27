@@ -80,7 +80,8 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
     const dependencies = review();
     const specialtyOnly = Boolean(first.designed);
     const requested = searchPhrases(
-      specialtyOnly ? draft.searches : [
+      specialtyOnly ? draft.searches.filter(q => !draft.plan.pendingProducts?.some(p => p.query === q) ||
+        draft.plan.pendingProducts.some(p => p.query === q && p.evidence && !p.productId && !p.sourceUrl)) : [
         ...dependencies.filter((d) => d.key.startsWith('scope.')).flatMap((d) => d.searches),
         ...dependencies
           .filter((d) => d.critical)
@@ -95,10 +96,10 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       seen,
     );
     if (!requested.length) return false;
-    const notes: string[] = [];
-    const added: string[] = [];
-    const rev = { round, searches: 0, added, notes };
-    revisions.push(rev);
+    // A free exact match and the correction on remaining requests are one round.
+    const rev: (typeof revisions)[number] = revisions.find(r => r.round === round) ?? { round, searches: 0, added: [], notes: [] };
+    const { notes, added } = rev;
+    if (!revisions.includes(rev)) revisions.push(rev);
     const hold = (message: string) => {
       notes.push(message);
       draft.plan.openQuestions.push(message);
@@ -118,7 +119,10 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       const products = specialtyOnly
         ? matched.filter((p) => !isStandardEstimatePart(p.sku))
         : matched;
-      rev.searches = requested.length;
+      rev.searches = Math.max(rev.searches, requested.length);
+      // A named pending request is already visible. Do not repeat it as a
+      // generic warning when there is no local product for a focused pass.
+      if (!products.length && sourcing) return false;
       if (!products.length) return hold('No additional verified catalog matches. Check the outstanding requirements.');
       const time = Math.min(specialtyOnly ? 105000 : 70000, deadline - Date.now() - 10000);
       if (time < 15000) return hold('Insufficient time for another correction. Review remaining design requirements.');
@@ -169,19 +173,26 @@ export async function reviseEstimate(opts: EstimateOptions, id: string, deadline
       );
     }
   }
-  // Research receives public identifiers only. Keep the legacy correction
-  // when unconfigured, in blind runs and for non-product design issues.
-  const enabled = opts.db && !opts.blind && (!first.designed || first.specialtyRecovery) &&
-    await isResearchEnabled(opts.db).catch(() => false);
-  if (enabled) collectRequests(opts, draft);
-  const sourcing = enabled && draft.plan.pendingProducts?.length;
-  if (sourcing) {
+  // Local SKU recovery uses the same verified prices and speech checks in
+  // production, private replays and rehearsals. It never needs a web key.
+  // Only an opted-in live run can request external research or stage products.
+  const recover = opts.db && (!first.designed || first.specialtyRecovery);
+  const research = Boolean(recover && !opts.blind && await isResearchEnabled(opts.db).catch(() => false));
+  if (research) collectRequests(opts, draft);
+  const sourcing = research && !!draft.plan.pendingProducts?.length;
+  const grounded = draft.plan.pendingProducts?.some(p => p.evidence && p.quantity && p.room);
+  if (sourcing || (recover && grounded)) {
     try {
-      revisions.push(await sourceProducts(opts, id, deadline, draft));
+      const local = await sourceProducts(opts, id, deadline, draft, research);
+      if (sourcing || local.added.length) revisions.push(local);
     } catch {
       draft.plan.openQuestions.push('Correction unavailable. Check outstanding equipment before presentation.');
     }
-  } else if (!first.designed || (first.specialtyRecovery && first.searches.length)) {
+  }
+  // Research may resolve only some products. A live design can still use
+  // the short, request-only match pass for its remaining catalog candidates.
+  const focused = first.designed && first.specialtyRecovery && draft.searches.length && (!sourcing || opts.standards);
+  if (focused || (!sourcing && !first.designed)) {
     await repair(1, first.designed ? [] : designFeedback(draft.plan));
   }
   // Engineering inspects the corrected configuration. Its review can request one
