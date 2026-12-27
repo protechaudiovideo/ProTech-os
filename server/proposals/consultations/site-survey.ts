@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { oneOffPrompt, responseUsage, type TokenUsage } from '../../engineering/response-meter';
 import type { PrewireRoute } from '@shared/schema/consultations';
 import { ESTIMATE_MODEL } from './estimate-ai';
 import type { EstimateMatch } from './estimate-match';
@@ -23,7 +24,7 @@ interface SurveyOptions {
   apiKey: string;
   deadline: number;
   fetch?: FetchLike;
-  onUsage: (u: { inputTokens: number; outputTokens: number; cachedTokens: number; searches: number }) => Promise<void>;
+  onUsage: (u: TokenUsage & { searches: number }) => Promise<void>;
 }
 const empty: SiteSurvey = { note: null, question: null, sqft: null, source: null, photos: false };
 const requestPlans = (question: string): SiteSurvey => ({ ...empty, question });
@@ -132,11 +133,7 @@ const result = z.strictObject({
   photos: z.boolean(),
 });
 const receipt = z.object({
-  usage: z.object({
-    input_tokens: z.int().nonnegative(),
-    output_tokens: z.int().nonnegative(),
-    input_tokens_details: z.object({ cached_tokens: z.int().nonnegative().nullish() }).nullish(),
-  }),
+  usage: responseUsage,
   output: z.unknown(),
   status: z.unknown(),
 });
@@ -178,7 +175,7 @@ async function lookup(opts: SurveyOptions, site: Address) {
   const { $schema: _, ...schema } = z.toJSONSchema(result);
   const payload = {
     model: ESTIMATE_MODEL,
-    store: false,
+    ...oneOffPrompt,
     max_output_tokens: 1200,
     reasoning: { effort: 'low' },
     instructions:
@@ -212,9 +209,7 @@ async function lookup(opts: SurveyOptions, site: Address) {
   const output = items.safeParse(parsed.data.output).data ?? [];
   // Pay for the search even if the result is unusable. Don't swallow a failed ledger write.
   await opts.onUsage({
-    inputTokens: usage.input_tokens,
-    outputTokens: usage.output_tokens,
-    cachedTokens: Math.min(usage.input_tokens, usage.input_tokens_details?.cached_tokens ?? 0),
+    ...usage,
     searches: output.filter((o) => o.type === 'web_search_call').length,
   });
   if (status !== 'completed') return null;

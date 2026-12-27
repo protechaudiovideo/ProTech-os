@@ -46,6 +46,7 @@ describe('property context for prewire', () => {
     const body = JSON.parse(String(init?.body));
     expect(body).toMatchObject({
       store: false,
+      prompt_cache_options: { mode: 'explicit' },
       max_tool_calls: 1,
       tools: [{ type: 'web_search', filters: { allowed_domains: ['zillow.com', 'redfin.com'] } }],
     });

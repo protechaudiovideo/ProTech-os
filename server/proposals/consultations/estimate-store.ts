@@ -4,6 +4,7 @@ import { conflict } from '../../lib/http';
 import type { Db } from '../../db';
 import { PROTECH_TENANT as tenant } from '../services/tenants';
 import type { EstimateRun, EstimateReport } from '@shared/estimating';
+import type { TokenUsage } from '../../engineering/response-meter';
 import { micros } from '../../engineering/usage';
 
 export const ESTIMATE_VERSION = 53;
@@ -86,7 +87,7 @@ export async function claimEstimate(db: Db, kind: Kind, source: string, request:
 export async function recordDraftUsage(
   db: Db,
   id: string,
-  u: { inputTokens: number; outputTokens: number; cachedTokens: number; searches?: number },
+  u: TokenUsage & { searches?: number },
 ) {
   const cost = micros({ ...u, searches: u.searches ?? 0 });
   await db.execute(sql`update proposals.estimate_runs set input_tokens=input_tokens+${u.inputTokens},output_tokens=output_tokens+${u.outputTokens},

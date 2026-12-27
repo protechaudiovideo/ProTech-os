@@ -500,7 +500,7 @@ describe('ProTech Estimating', () => {
     const body = String(options.fetch.mock.calls[0][1]?.body);
     expect(body).not.toMatch(/19040|38099|42000|PrivateVendor|222-333|example.com|Dealer markup|40%|https:\/\/private/);
     const payload = JSON.parse(body);
-    expect(payload).toMatchObject({ store: false, text: { format: { type: 'json_schema', strict: true } } });
+    expect(payload).toMatchObject({ store: false, prompt_cache_options: { mode:'explicit' }, text: { format: { type: 'json_schema', strict: true } } });
     expect(payload.tools).toBeUndefined();
     expect(JSON.parse(payload.input)).toMatchObject({ transcript: [purpose, location], products: [{ id: 'p1', preferredFor: ['ceiling speaker'] }] });
   });

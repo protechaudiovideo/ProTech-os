@@ -5,22 +5,27 @@ import { auditLog, engineeringRuns as runs } from '@shared/schema';
 import type { Db } from '../db';
 import { PROTECH_TENANT } from '../proposals/services/tenants';
 import { environment } from './settings';
+import type { TokenUsage } from './response-meter';
 
-type Meter = { inputTokens: number; cachedTokens: number; outputTokens: number; searches: number };
+type Meter = TokenUsage & { searches: number };
 
-// Standard Responses pricing, https://developers.openai.com/api/docs/pricing (2026-12-19).
+// Standard Responses pricing, https://developers.openai.com/api/docs/pricing (2026-12-27).
 // One dollar per million tokens is one microdollar per token. Select the tier for
 // each request separately, then add its cost to the review. Search contents are
 // already counted in input. No organization discounts or prepaid credits assumed.
 const pricedModel = 'gpt-6.3-astra';
 function validMeter(u: Meter) {
-  return Object.values(u).every((n) => Number.isSafeInteger(n) && n >= 0) && u.cachedTokens <= u.inputTokens;
+  return Object.values(u).every((n) => Number.isSafeInteger(n) && n >= 0) &&
+    u.cachedTokens + (u.writes30m ?? 0) + (u.writes12h ?? 0) <= u.inputTokens;
 }
 export function micros(u: Meter) {
   const long = u.inputTokens > 272000;
-  const input = (u.inputTokens - u.cachedTokens) * (long ? 16 : 8);
+  // Input has disjoint rates for ordinary, read and written tokens.
+  const { writes30m = 0, writes12h = 0 } = u;
+  const input = (u.inputTokens - u.cachedTokens - writes30m - writes12h) * (long ? 16 : 8);
+  const writes = writes30m * (long ? 20 : 10) + writes12h * (long ? 40 : 20);
   const cached = u.cachedTokens * (long ? 0.8 : 0.4);
-  return Math.round(input + cached + u.outputTokens * (long ? 60 : 40) + u.searches * 10000);
+  return Math.round(input + cached + writes + u.outputTokens * (long ? 60 : 40) + u.searches * 10000);
 }
 
 // A provider can charge for a response even when its answer fails validation.
@@ -151,7 +156,7 @@ export async function engineeringUsage(db: Db): Promise<EngineeringUsage> {
   const [runs, samples] = await Promise.all([monthlyRuns(db), monthlySamples(db)]);
   const all = [...runs, ...samples].sort((a, b) => b.date.getTime() - a.date.getTime());
   const dollars = (rows: typeof all) => rows.reduce((sum, r) => sum + (r.cost ?? 0), 0) / 1e6;
-  const total = (field: keyof Meter | 'reused') => all.reduce((sum, r) => sum + r[field], 0);
+  const total = (field: 'inputTokens' | 'cachedTokens' | 'outputTokens' | 'searches' | 'reused') => all.reduce((sum, r) => sum + r[field], 0);
   return {
     estimatedUsd: dollars(all),
     sampleUsd: dollars(samples),
