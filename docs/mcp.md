@@ -10,6 +10,10 @@ Use the returned links through that account. Check the relevant exception, actua
 
 For an owner question, check the exact page in **Open Questions for Ben** and the dated decision that names it. Retain the original record, any successor block and proof from each destination. Never close related questions from a shared message ID, title or omitted list entry. A saved answer and completion of the requested work are separate events.
 
+### Finding the right job
+
+Use `crm_projects` with an exact project number when available. Search matches literal text regardless of case. Exact project numbers rank first, followed by exact job names, exact customer names and partial matches. Ranking happens before pagination. Supply `status` and `customerId` when known. Multiple jobs can match even an exact name. Confirm the project ID and property before attaching work. The lookup never links records or returns prices.
+
 ### Customer profile history
 
 Admin users with CRM read scope can check `crm_profile_history` by customer and `crm_profile_revision` by exact source and revision. These tools identify the source, time, revision and integrity result. Only a signed-in administrator can open the saved private text at the returned path. The parent record controls availability after removal. No tool imports, restores over a newer record or bypasses current access.
