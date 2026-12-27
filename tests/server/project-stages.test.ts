@@ -1,12 +1,20 @@
 // Project stages as in D-Tools (Ben, Dec 13): the projects list sorts and filters by Deposit Paid … Completed, a job
 // D-Tools has moved on shows the steps up to there as done, and a project manager moves a job's stage.
 import { beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
 import { eq } from 'drizzle-orm';
 import { customers, projects } from '@shared/schema';
 import { projectStageOrder } from '@shared/project-stages';
-import { createUser, db, loggedIn, resetDb } from './helpers';
+import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { botTokens } from './projects/bot-tools';
 
 beforeEach(async () => { await resetDb(); });
+
+async function jobReader() {
+  const token = await (await botTokens()).mint(['crm:read']);
+  return async (args: object) => (await request(app).post('/api/agent/tools/crm_projects')
+    .set('Authorization', 'Bearer ' + token).send(args).expect(200)).body.result;
+}
 
 async function setup() {
   await createUser({ email: 'ben@example.com', role: 'admin', name: 'Ben Admin' });
@@ -37,6 +45,62 @@ describe('project stages (D-Tools order)', () => {
     const prewire = await ben.get('/api/crm/projects?status=all&stage=prewire');
     expect(prewire.body.items.map((p: { name: string }) => p.name)).toEqual(['Prewire job']);
     expect((await ben.get('/api/crm/projects?status=all&stage=none')).body.items.map((p: { name: string }) => p.name)).toEqual(['No stage job']);
+  });
+
+  it('ranks exact job numbers, names and customers before pagination, preserving filters and price permissions', async () => {
+    const { jobs, ben, jules } = await setup();
+    const read = await jobReader();
+    const [customer] = await db.insert(customers).values({ displayName: 'Theater' }).returning();
+    const old = { customerId: jobs.done.customerId, dtoolsStage: 'Completed', priceCents: 450000, createdAt: new Date('2024-01-01') };
+    const exact = await db.insert(projects).values([
+      { ...old, number: 'THEATER', name: 'Media room' },
+      { ...old, number: 'P-2001', name: 'Theater' },
+      { ...old, customerId: customer!.id, name: 'Lighting' },
+    ]).returning({ id: projects.id });
+    // More partial matches than a complete page, all tied within a higher stage.
+    const newer = await db.insert(projects).values(Array.from({ length: 55 }, (_, index) => ({
+      customerId: old.customerId, name: 'Theater installation ' + index, dtoolsStage: 'Deposit Paid', createdAt: new Date('2025-01-01'),
+    }))).returning({ id: projects.id });
+    const ids = (rows: { id: string }[]) => rows.map(row => row.id);
+    const expected = [...ids(exact), ...ids(newer).sort()];
+    const q = '  theATER  ';
+    const first = (await ben.get('/api/crm/projects').query({ q, status: 'all' }).expect(200)).body;
+    const second = (await ben.get('/api/crm/projects').query({ q, status: 'all', page: 2 }).expect(200)).body;
+    expect(first.total).toBe(58);
+    expect(first.items).toHaveLength(50);
+    expect([...ids(first.items), ...ids(second.items)]).toEqual(expected);
+    expect(first.items[0].priceCents).toBe(old.priceCents);
+    const filtered = (await jules.get('/api/crm/projects').query({ q, stage: 'completed' }).expect(200)).body;
+    expect(ids(filtered.items)).toEqual(ids(exact));
+    expect(filtered.stageCounts).toContainEqual({ stage: 'Deposit Paid', n: 55 });
+    expect(filtered.items.every((row: { priceCents: number | null }) => row.priceCents === null)).toBe(true);
+
+    const head = await read({ query: q, limit: 2 });
+    expect(head.nextOffset).toBe(2);
+    expect(head.items[0]).not.toHaveProperty('priceCents');
+    const rest = await read({ query: q, offset: head.nextOffset, limit: 100 });
+    expect([...ids(head.items), ...ids(rest.items)]).toEqual(expected);
+    expect(rest.nextOffset).toBeNull();
+  });
+
+  it('keeps wildcard characters literal and archived jobs subject to the requested status', async () => {
+    const { jobs, mike } = await setup();
+    const read = await jobReader();
+    const customerId = jobs.done.customerId;
+    const query = 'P%_\\21';
+    const [active, archived] = await db.insert(projects).values([
+      { customerId, name: 'Patio', number: query },
+      { customerId, name: query, status: 'archived' },
+      { customerId, name: 'Pother_\\21' },
+      { customerId, name: 'P%x\\21' },
+      { customerId, name: 'P%_21' },
+    ]).returning({ id: projects.id });
+    const current = await mike.get('/api/crm/projects').query({ q: query }).expect(200);
+    expect(current.body.items).toMatchObject([active]);
+    const all = await mike.get('/api/crm/projects').query({ q: query, status: 'all' }).expect(200);
+    expect(all.body.items).toMatchObject([active, archived]);
+    expect((await read({ query })).items).toMatchObject([active, archived]);
+    expect((await read({ query, status: 'archived' })).items).toMatchObject([archived]);
   });
 
   it('shows the steps up to the project stage as done', async () => {
