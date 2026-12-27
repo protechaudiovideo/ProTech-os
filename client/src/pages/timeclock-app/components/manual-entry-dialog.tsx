@@ -1,5 +1,3 @@
-import { WorkTypeField } from "./work-type-field";
-import { withWorkType, type WorkType } from "@shared/timeclock/work-type";
 import { useForm } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
 import { workerLabel, type WorkerIdentity } from "@/pages/timeclock-app/lib/workers";
@@ -33,7 +31,6 @@ interface ManualEntryDialogProps {
 const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
 export function ManualEntryDialog({ projects, onSubmit, isLoading, users, triggerButton, open: controlledOpen, onOpenChange: controlledOnOpenChange, userRole }: ManualEntryDialogProps) {
-  const [category, setCategory] = useState<WorkType | null>(null);
   const remoteOnly = userRole === "manager" && !users;
   const [internalOpen, setInternalOpen] = useState(false);
   const isControlled = controlledOpen !== undefined;
@@ -66,7 +63,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
 
   const selectedType = form.watch("locationType");
   const requiresProject = !remoteOnly && (selectedType === "on-site" || selectedType === "service-call" || selectedType === "consultation");
-  const showProjectField = requiresProject || selectedType === "remote";
+  const showProjectField = !remoteOnly && !!selectedType;
 
   const handleSubmit = (data: ManualEntryInput) => {
     if (users && !users.some(worker => worker.id === data.userId)) {
@@ -77,12 +74,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
       form.setError("projectId", { message: "Please select a project" });
       return;
     }
-    onSubmit({
-      ...data,
-      locationType: remoteOnly ? "remote" : data.locationType,
-      notes: data.projectId && category ? withWorkType(data.notes, category) : data.notes,
-    });
-    setCategory(null);
+    onSubmit(remoteOnly ? { ...data, locationType: "remote", projectId: undefined } : data);
     setOpen(false);
     form.reset({
       date: today,
@@ -199,11 +191,8 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                         label={option.label}
                         selected={field.value === option.type}
                         onClick={() => {
-                          if (field.value === option.type) return;
-                          setCategory(null);
                           field.onChange(option.type);
-                          if (field.value === "remote" ||
-                              !["on-site", "service-call", "consultation"].includes(option.type)) {
+                          if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
                             form.setValue("projectId", undefined);
                             form.setValue("address", "");
                           }
@@ -223,17 +212,14 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
                 name="projectId"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>{requiresProject ? "Project/Job" : "Project (optional)"} {requiresProject && <span className="text-destructive">*</span>}</FormLabel>
+                    <FormLabel>Project/Job {requiresProject && <span className="text-destructive">*</span>}</FormLabel>
                     <ProjectSelector
                       projects={projects}
                       value={field.value}
                       onValueChange={(projectId, project) => {
-                        if (projectId !== field.value) setCategory(null);
                         field.onChange(projectId || undefined);
-                        if (requiresProject) form.setValue("address", project?.address || "");
+                        form.setValue("address", project?.address || "");
                       }}
-                      compact={!requiresProject}
-                      placeholder="No project"
                       allowClear={!requiresProject}
                       resetKey={`${open}-${selectedType || ""}`}
                       testIdPrefix="button-manual-project"
@@ -245,11 +231,7 @@ export function ManualEntryDialog({ projects, onSubmit, isLoading, users, trigge
               />
             )}
 
-            {form.watch("projectId") && (
-              <WorkTypeField id="manual-work-type" value={category} onChange={setCategory} />
-            )}
-
-            {!!selectedType && userRole === "admin" && (
+            {showProjectField && userRole === "admin" && (
               <FormField
                 control={form.control}
                 name="address"

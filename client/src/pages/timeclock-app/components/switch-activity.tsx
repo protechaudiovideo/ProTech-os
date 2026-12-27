@@ -1,9 +1,7 @@
-import { WorkTypeField } from "./work-type-field";
-import { withWorkType, workType, type WorkType } from "@shared/timeclock/work-type";
 import { useEffect, useState } from "react";
 import { Building2, Laptop, HardHat, Wrench, Car, Users, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ProjectSelector, selectedJob, canSelect } from "@/pages/timeclock-app/components/project-selector";
+import { ProjectSelector, selectedJob } from "@/pages/timeclock-app/components/project-selector";
 import { getLocationLabel } from "@/pages/timeclock-app/lib/utils";
 import { LocationChoice, LocationChoices } from "@/pages/timeclock-app/components/location-choices";
 import type { ClockInInput, LocationType, Project, TimeEntryWithProject } from "@shared/schema/timeclock";
@@ -26,16 +24,13 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
   userRole?: string | null;
 }) {
   const remoteOnly = userRole === "manager";
-  const [assignRemote, setAssignRemote] = useState(false);
   const [target, setTarget] = useState<LocationType>();
   const [projectId, setProjectId] = useState("");
-  const [category, setCategory] = useState<WorkType | null>(null);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number }>();
 
   useEffect(() => {
     if (remoteOnly) {
       setTarget(undefined);
-      setAssignRemote(false);
       setProjectId("");
     }
   }, [remoteOnly]);
@@ -55,37 +50,23 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
     return () => { cancelled = true; };
   }, [target]);
 
-  const chooseLocation = (locationType: LocationType, assignProject = false) => {
+  const chooseLocation = (locationType: LocationType) => {
     if (remoteOnly && locationType !== "remote") return;
-    setCategory(null);
     setTarget(locationType);
     setProjectId("");
-    setAssignRemote(assignProject);
-    if (!assignProject && !["on-site", "service-call", "consultation"].includes(locationType)) {
+    if (!["on-site", "service-call", "consultation"].includes(locationType)) {
       onSwitch({ locationType, ...coords });
     }
   };
-  const pickingProject = target && (assignRemote || (!remoteOnly && ["on-site", "service-call", "consultation"].includes(target)));
+  const requiresProject = !remoteOnly && target && ["on-site", "service-call", "consultation"].includes(target);
   const selectedProject = selectedJob(projects, projectId);
-  const sameActivity = target === activeShift.locationType && projectId === activeShift.projectId &&
-    (!category || category === workType(activeShift.notes));
+  const sameActivity = target === activeShift.locationType && projectId === activeShift.projectId;
 
   return (
     <fieldset disabled={disabled} className="min-w-0 space-y-2" data-testid="switch-activity">
       <legend className="mb-1.5 flex w-full flex-wrap items-baseline justify-between gap-x-2 text-[12px] leading-4">
         <span className="font-medium text-ink-muted">Switch activity</span>
-        {projects.some(canSelect) && (
-          <Button
-            type="button"
-            variant="link"
-            size="inline"
-            disabled={disabled}
-            onClick={() => chooseLocation("remote", true)}
-            aria-expanded={assignRemote}
-            data-testid="button-switch-remote-project"
-          >Remote project</Button>
-        )}
-        <span className="basis-full text-ink-muted/80">
+        <span className="text-ink-muted/80">
           Ends this entry and starts the next automatically.
           {activeShift.breakStartTime && " Switching also ends your break."}
         </span>
@@ -93,42 +74,37 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
       <LocationChoices label="Switch activity">
          {options.filter(option => !remoteOnly || option.type === "remote").map(({ type, label, icon }) => {
           const current = activeShift.locationType === type;
-          const unassign = type === "remote" && current && !!activeShift.projectId;
-          const projectBased = ["on-site", "service-call", "consultation"].includes(type) || unassign;
+          const projectBased = ["on-site", "service-call", "consultation"].includes(type);
           return (
             <LocationChoice
               key={type}
               icon={icon}
-              label={unassign ? "Remote only" : label}
+              label={label}
               disabled={disabled || (current && !projectBased)}
               onClick={() => chooseLocation(type)}
-              selected={!assignRemote && !unassign && (target ? target === type : current)}
+              selected={target ? target === type : current}
               data-testid={`button-switch-${type}`}
             />
           );
         })}
       </LocationChoices>
-      {pickingProject && (
+      {requiresProject && (
         <div className="space-y-2" data-testid="switch-project-picker">
-          <p className="text-[12px] font-medium leading-4 text-ink-muted">{assignRemote ? "Select remote project" : "Select project/job"}</p>
+          <p className="text-[12px] font-medium leading-4 text-ink-muted">Select project/job</p>
           <ProjectSelector
             projects={projects}
             value={projectId}
-            onValueChange={id => {
-              if (id !== projectId) setCategory(null);
-              setProjectId(id);
-            }}
+            onValueChange={setProjectId}
             collapseOnSelect
             testIdPrefix="switch-project"
             searchTestId="input-switch-project-search"
           />
-          {selectedProject && <WorkTypeField id="switch-work-type" value={category} onChange={setCategory} />}
           <div className="flex gap-2">
             <Button
               type="button"
               variant="outline"
               disabled={disabled}
-              onClick={() => { setTarget(undefined); setProjectId(""); setAssignRemote(false); }}
+              onClick={() => { setTarget(undefined); setProjectId(""); }}
               data-testid="button-cancel-switch"
             >Cancel</Button>
             <Button
@@ -139,15 +115,14 @@ export function SwitchActivity({ activeShift, projects, disabled, switching, onS
               onClick={() => onSwitch({
                 locationType: target!,
                 projectId,
-                notes: category ? withWorkType(undefined, category) : undefined,
-                address: assignRemote ? undefined : selectedProject?.address || undefined,
+                address: selectedProject?.address || undefined,
                 ...coords,
               })}
             >
               {switching ? "Switching..." : `Switch to ${getLocationLabel(target!)}`}
             </Button>
           </div>
-          {sameActivity && <p className="text-xs text-muted-foreground">Choose another project or work type to switch.</p>}
+          {sameActivity && <p className="text-xs text-muted-foreground">You’re already working on this project.</p>}
         </div>
       )}
       {switching && <p role="status" className="flex items-center gap-2 text-[12px] text-ink-muted"><Loader2 className="h-3 w-3 animate-spin" />Switching activity…</p>}

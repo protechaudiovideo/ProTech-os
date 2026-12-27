@@ -4,9 +4,7 @@ import request from 'supertest';
 import { beforeEach, expect, it } from 'vitest';
 import { customers, projects, changeOrders, changeOrderItems, clientDocuments, dailyReports } from '@shared/schema';
 import { projects as clockJobs, timeEntries } from '@shared/schema/timeclock';
-import { workType, withWorkType } from '@shared/timeclock/work-type';
 import { fieldReconciliation } from '../../server/money/field-reconciliation';
-import { workReview } from '../../server/timeclock/work-review';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 const jobId = randomUUID(), customerId = randomUUID();
@@ -135,20 +133,6 @@ it('subtracts solo breaks and withholds comparisons for unclocked field reports'
   expect(result.varianceHours).toBeNull();
   expect(result.issues.join(' ')).toMatch(/daily report/);
   expect(result.issues.join(' ')).toMatch(/scope change/);
-});
-
-it('tags only explicit work, retaining notes and keeping same-day suggestions separate', () => {
-  expect(withWorkType('[programming] rack', 'training')).toBe('[training] rack');
-  expect(withWorkType('[programming] rack', null)).toBe('rack');
-  expect(workType('[installation] [programming]')).toBeNull();
-  const entries = [
-    shift('A', '10:00', '11:00', '[installation]'),
-    { ...shift('A', '11:00', '12:00', 'Programming scenes', 'remote'), projectId: null },
-    { ...shift('B', '11:00', '12:00', 'No programming', 'remote'), projectId: null },
-  ];
-  expect(workReview(entries)[1]).toMatchObject({ possibleProjectId: 'main', suggestedWorkType: 'programming', workType: null });
-  expect(workReview(entries)[2]).toMatchObject({ possibleProjectId: null, suggestedWorkType: null });
-  expect(workReview([...entries, { ...entries[0]!, projectId: 'other' }])[1]?.possibleProjectId).toBeNull();
 });
 
 it('requires admin and source access, pages complete jobs only, returns no private notes and changes no time', async () => {

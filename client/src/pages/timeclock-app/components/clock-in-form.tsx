@@ -1,5 +1,3 @@
-import { WorkTypeField } from "./work-type-field";
-import { withWorkType, type WorkType } from "@shared/timeclock/work-type";
 import { useState, useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -28,7 +26,6 @@ interface ClockInFormProps {
 const locationOptions = locationOptionsIn(CLOCK_IN_ORDER);
 
 export function ClockInForm({ projects, onClockIn, isLoading, footerAction, userRole, onOpenLeave }: ClockInFormProps) {
-  const [category, setCategory] = useState<WorkType | null>(null);
   const remoteOnly = userRole === "manager";
   const [showNotes, setShowNotes] = useState(false);
   const [gpsStatus, setGpsStatus] = useState<GpsStatus>("idle");
@@ -95,7 +92,7 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
     const payload = {
       ...data,
       locationType: remoteOnly ? "remote" as const : data.locationType,
-      notes: data.projectId && category ? withWorkType(data.notes, category) : data.notes,
+      projectId: remoteOnly ? undefined : data.projectId,
       latitude: gpsCoords?.latitude,
       longitude: gpsCoords?.longitude,
       address: resolvedAddress || undefined,
@@ -184,11 +181,8 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
                         label={option.label}
                         selected={field.value === option.type}
                         onClick={() => {
-                          if (field.value === option.type) return;
-                          setCategory(null);
                           field.onChange(option.type);
-                          if (field.value === "remote" ||
-                              !["on-site", "service-call", "consultation"].includes(option.type)) {
+                          if (option.type !== "on-site" && option.type !== "service-call" && option.type !== "consultation") {
                             form.setValue("projectId", undefined);
                           }
                         }}
@@ -201,26 +195,20 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
               )}
             />
 
-            {(isJobType || selectedType === "remote") && (
+            {isJobType && (
               <FormField
                 control={form.control}
                 name="projectId"
                 render={({ field }) => (
                   <FormItem className="gap-y-0">
                     <FormLabel className="mb-1.5 block text-[12px] font-medium leading-4 text-ink-muted">
-                      {selectedType === "remote" ? "Project (optional)" : "Select Project/Job"} {requiresProject && <span className="text-destructive">*</span>}
+                      Select Project/Job {requiresProject && <span className="text-destructive">*</span>}
                     </FormLabel>
                     <ProjectSelector
                       projects={projects}
                       collapseOnSelect
                       value={field.value}
-                      compact={selectedType === "remote"}
-                      allowClear={selectedType === "remote"}
-                      placeholder="No project"
-                      onValueChange={id => {
-                        if (id !== field.value) setCategory(null);
-                        field.onChange(id || undefined);
-                      }}
+                      onValueChange={field.onChange}
                       testIdPrefix="button-project"
                       searchTestId="input-project-search"
                     />
@@ -231,23 +219,18 @@ export function ClockInForm({ projects, onClockIn, isLoading, footerAction, user
             )}
 
             <div>
-              <div className="flex min-w-0 items-center justify-between gap-2">
-                <label className="flex min-h-9 w-fit shrink-0 cursor-pointer items-center gap-2 text-control text-ink">
-                  <Checkbox
-                    checked={showNotes}
-                    onCheckedChange={(checked) => {
-                      setShowNotes(checked === true);
-                      if (checked !== true) form.setValue("notes", "");
-                    }}
-                    aria-controls="clock-in-notes"
-                    data-testid="checkbox-add-notes"
-                  />
-                  Add notes
-                </label>
-                {selectedProjectId && (
-                  <WorkTypeField id="clock-work-type" value={category} onChange={setCategory} inline />
-                )}
-              </div>
+              <label className="flex min-h-9 w-fit cursor-pointer items-center gap-2 text-[14px] text-ink">
+                <Checkbox
+                  checked={showNotes}
+                  onCheckedChange={(checked) => {
+                    setShowNotes(checked === true);
+                    if (checked !== true) form.setValue("notes", "");
+                  }}
+                  aria-controls="clock-in-notes"
+                  data-testid="checkbox-add-notes"
+                />
+                Add notes
+              </label>
               {showNotes && <FormField
                 control={form.control}
                 name="notes"
