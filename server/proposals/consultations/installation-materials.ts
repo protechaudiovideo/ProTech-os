@@ -2,6 +2,7 @@ import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consulta
 import { cleanTranscript, laborOnlyRoom, suppliedEquipmentOnly, type Requirement } from './design';
 import { installationWork, wiringDemand } from './estimate-labor';
 import { spokenMeasures } from './installation-ownership';
+import { immediateVeto, orderVeto } from './order-veto';
 import { ownerDataMaterials, suppliedIncidentals } from './installation-owner-materials';
 import { installationStockCut } from './installation-stock-cut';
 import { cableStockAllocation } from './installation-stock-delivery';
@@ -399,6 +400,28 @@ function acceptedPackQuestion(raw: string, quote: string) {
   );
 }
 
+// A first-person promise to add stock needs both roles on the original
+// recording. A placement instruction alone does not sell a whole box.
+function acceptedPackOffer(raw: string, quote: string) {
+  const at = raw.indexOf(quote);
+  if (at < 0 || at !== raw.lastIndexOf(quote) || orderVeto(quote)) return false;
+  const customer = /^(?:owner|homeowner|client|customer|manager)$/;
+  const [seller, buyer = '', following = ''] = raw.slice(raw.lastIndexOf('\n', at) + 1).split(/\r?\n/, 3);
+  if (
+    !/^(?:installer|integrator|tech(?:nician)?|pro[ -]?tech|estimator)$/.test(voice(seller) ?? '') ||
+    !customer.test(voice(buyer) ?? '') ||
+    unsafe.test(seller) || tentative.test(seller) || cancelled.test(seller) ||
+    seller.split(sentences).some((s) => !s.includes(quote) && packageAction.test(s))
+  ) return false;
+  const [reply, ...rest] = buyer.replace(speakerLabel, '').split(sentences);
+  // A quick agreement can be followed by a correction to ownership.
+  if (customer.test(voice(following) ?? '')) rest.push(...following.split(sentences));
+  if (rest.some((s) => (packageName.test(s) || /\b(?:wire|cable)\b/i.test(s)) &&
+      (orderVeto(s) || /\b(?:my|our) (?:wire|cable)\b/i.test(s)))) return false;
+  return /^(?:yes|sure|great|agreed|sounds good|go ahead|let['’]s do that)(?:,? please)?[.!]?$/i.test(reply) &&
+    !immediateVeto(rest[0] ?? following);
+}
+
 // undefined = no independent purchase. null = a request was made but cannot
 // be priced safely. In the second case even a provisional box must be held.
 function packOrder(raw: string, source: string[], kind: Kind, capacity: number, inventory: DraftLine[], rooms: string[]) {
@@ -424,13 +447,24 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number, 
         break;
       }
     }
+    const promise = /^(?:i|we)(?:'ll| will) (?=add |include |quote |put )/.exec(words);
+    const document = /\b(?:on|in|to) (?:the |my |our |your )?(?:quote|order|estimate|proposal)\b/.test(words);
+    if (promise) {
+      // Outside an explicit quote, require transfer of the remaining
+      // stock to the customer. Cable left in our truck isn't theirs.
+      const handover = /\bleave (you )?the (?:excess|rest|surplus|remainder|leftovers|(?:unused|spare|leftover) (?:cable|wire))( (?:with|for) you)?\b/.exec(words);
+      const transfer = handover && (handover[1] || handover[2]) &&
+        (!words.startsWith('put ') || /\bon (?:there|it|that)\b/.test(words));
+      if ((!document && !transfer) || !acceptedPackOffer(raw, quote)) return null;
+      words = words.slice(promise[0].length);
+    }
     const request =
       /^(?:(can|could|would|will) you (?:please )?)?(?:include|add|quote|order|supply|provide|bring|furnish|deliver|ship|put) (?:us |me )?(a|\d{1,3}) (?:full )?(?:\d{3,4}[ -]?(?:foot|ft|feet)[ -])?(?:box(?:es)?|spools?|rolls?|reels?)\b/.exec(
         words,
       );
     if (
       !request ||
-      (/\bput\b/.test(words) && !/\bon (?:the |my |our )?(?:quote|order|estimate|proposal)\b/.test(words)) ||
+      (/\bput\b/.test(words) && !promise && !document) ||
       decline.test(words.replace(/\b(?:electrician|contractor|builder) (?:will )?(?:pull|run|install)\w*\b/g, '')) ||
       customerStock.test(words) ||
       /\b(?:if|maybe|or|optional|per|unless|instead|plus|later|might|another|approximately|around|about|extra|more|additional)\b/.test(

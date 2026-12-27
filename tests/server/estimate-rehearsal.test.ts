@@ -53,6 +53,7 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         expect(result.description).toContain('For v55, check exact catalog orders, package counts and who supplies the wiring.');
         expect(result.description).toContain('For v56, verify the sale unit, approved quantity and destination of each order, including separately retained equipment.');
         expect(result.description).toContain('For v57, compare full product names, quantities and rooms with the final purchase instructions. Check separate packages and who supplies each item.');
+        expect(result.description).toContain('For v58, check the final model, room and count, including changes across turns. Compare physical units with unitsPerSale and cable stock with route labor. Check standalone power separately from rack parts, camera finishes, mounts and usable recording capacity.');
         expect(result.description).toContain('can reach pendingProducts with zero readings.');
         expect(result.description).toContain('Compare explicit package assignments with base lines and options.');
         expect(result.description).toContain('For v53, verify a room and quantity against the specific order. Check later decisions on replacements, switches and confirmed wiring.');

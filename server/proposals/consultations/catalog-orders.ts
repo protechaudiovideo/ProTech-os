@@ -52,7 +52,12 @@ export function articleIndex(products:Article[]) {
     const longest = matched.filter(([id])=>!matched.some(([other])=>other!==id && phrase(other,id)));
     if (longest.length!==1) {
       const code = words.filter(w=>identifier.test(w) && /^[a-z]/.test(w));
-      if (matched.length || code.length!==1 || embedded.has(code[0]) || (!code[0].includes('-') && ![...makers].some(m=>phrase(subject,m)))) return;
+      if (matched.length || code.length!==1 || embedded.has(code[0])) return;
+      // A previously unknown brand, part number and device noun are
+      // enough for a lookup. Never turn that part into similar stock.
+      const unfamiliar = words.length>=3 && words[1]===code[0] && /^[a-z]{2,}\d{2,}[a-z]*$/.test(code[0]) &&
+        /^[a-z]{3,}$/.test(words[0]) && /^[a-z]{3,}$/.test(words.at(-1)!);
+      if (!unfamiliar && !code[0].includes('-') && ![...makers].some(m=>phrase(subject,m))) return;
       return {code:code[0],products:[]};
     }
     const [code,stock] = longest[0];
@@ -79,13 +84,23 @@ export function articleRequest(text:string) {
   const room = (order[1] ?? target![2]).replace(/,? (?:please|too|as well|then)$/i,'')
     .replace(/ to replace (?:the |our )?(?:old|broken|existing|current) (?:one|ones)$/i,'');
   const units = /^([\w-]+) (.+)$/.exec(raw);
-  if (!units || /\b(?:of|as|and|or|with|using|that|instead|from|on|by|except|into|for|pair|pairs|pack|packs)\b/i.test(raw)) return;
+  if (!units) return;
+  // A measured reel is a sale unit. Move only the stated dimension
+  // into the catalog's suffix, keeping all other product words intact.
+  const length = /^([a-z-]+|\d+(?:\.\d+)?)[ -](m|met(?:er|re)s?|feet|foot|ft) (?:(?:reel|roll|spool)s? of )?(.+)$/i.exec(units[2]);
+  let description=units[2];
+  if (length) {
+    const size=spokenMeasures(length[1]);
+    if (!/^\d+(?:\.\d+)?$/.test(size) || Number(size)<=0) return;
+    description=length[3]+' ('+size+' '+(/^m/i.test(length[2])?'m':'ft')+')';
+  }
+  if (/\b(?:of|as|and|or|with|using|that|instead|from|on|by|except|into|for|pair|pairs|pack|packs)\b/i.test(description)) return;
   const count = spokenMeasures(units[1]);
-  const quantity = /^(?:an?|the)$/.test(count) ? 1 : /^\d+$/.test(count) ? Number(count) : 0;
+  const quantity = /^(?:an?|the|another)$/.test(count) ? 1 : /^\d+$/.test(count) ? Number(count) : 0;
   if (!quantity || quantity>999) return;
-  const query = key(units[2].replace(/^(?:new|additional|more|second) /i,''));
+  const query = key(description.replace(/^(?:new|additional|more|second) /i,''));
   if (query.length<3 || query.length>100 || !/^[a-z\d .()+/"-]+$/.test(query)) return;
-  return {query,quantity,room};
+  return {query,quantity,room,measured:!!length};
 }
 
 // Keep a question and the buyer's order together. The words must resolve
@@ -103,6 +118,14 @@ export function orderedAnswer(raw:string, speech:string[], at:number) {
   const order = /^(?:yes[, ]+)?(?:please )?(?:put|add|include|order) (that one|both(?: [a-z]+)?) (?:to|in|on) (?:the |my |our )?([\w '-]+?) (?:quote|proposal|order|estimate)$/i.exec(reply);
   const proposed = /^(?:would|will|could) (?:one|an?) (.+?) (?:be enough|work|fit)$/i.exec(question);
   const requested = /^(?:can|will) you (?:please )?(?:include|order|add|supply) (?:a pair of|two) (.+?) (?:in|at|for) (?:the )?([\w '-]+)$/i.exec(question);
+  // A one-device request and a direction to purchase it in the
+  // same room must also agree on the kind of device.
+  const single = /^(?:can|will) you (?:please )?((?:order|supply|add|include|get) (?:an?|one) .+)$/i.exec(question);
+  const confirm = /^(?:yes[, ]+)?(?:please )?(?:order|buy|add|include) (?:that|the) ([a-z]+) (?:in|for|at) (?:the )?([\w '-]+)$/i.exec(reply);
+  if (single && confirm && !selfApproval(raw,offer,answer)) {
+    const request=articleRequest(single[1]);
+    if (request && key(request.room)===key(confirm[2])) return {...request,subject:key(confirm[1])};
+  }
   // Without speaker labels both an explicit request and the corresponding
   // purchase instruction are necessary. Reject a seller approving himself.
   if (selfApproval(raw,offer,answer,!requested)) return;

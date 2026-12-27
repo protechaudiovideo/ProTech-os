@@ -137,3 +137,14 @@ it('does not charge for related products, inventory, future work or equipment wi
   ]) expect(await read(player,[sale,change],[1]),change).toEqual([]);
   expect(await read(player,[sale,'The electrician will supply the speakers.'],[1])).toHaveLength(1);
 });
+
+it('checks each part of a multi-room request against its own requested count, in either order',async()=>{
+  const rooms=['one Harbor Streamer in the Workshop','two Harbor Streamers in the Studio'];
+  for(const clauses of [rooms,[...rooms].reverse()]){
+    const text='Order '+clauses.join(' and ')+'.';
+    for (const [room,n] of [['Workshop',1],['Studio',2]] as const) {
+      expect(await read(player,[text],[1],n,[room])).toHaveLength(1);
+      expect(await read(player,[text],[1],3-n,[room])).toEqual([]);
+    }
+  }
+});

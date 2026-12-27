@@ -64,7 +64,7 @@ Record missing equipment, uncertainties and work requiring labor estimates as qu
 const sensitive = /[$€£¥%]|\b(?:usd|dollars?|bucks?|cents?|price[ds]?|pricing|costs?|rates?|budget|margin|markup|discount|profit|msrp|retail|wholesale|dealer|deposit|payment|internal|confidential|private|off the record|password|passcode)\b|\b\d+[.,]\d{2,}\b|https?:|@|(?:\d[ ().+-]*){9}/i;
 // Keep the original evidence and sentence numbers. Explicit equipment
 // ratings can resemble amounts. Always screen the original for long numbers.
-const rating = /\b\d{1,3},\d{3}(?=[ -]*(?:ft|feet|foot|lumens?|lm|watts?|w|k?va|lbs?)\b(?!\/))|\b\d{1,3}\.\d{2,3}(?=\s*kva\b)/ig;
+const rating = /\b\d{1,3},\d{3}(?=[ -]*(?:ft|feet|foot|lumens?|lm|watts?|w|k?va|lbs?)\b(?!\/))|\b\d{1,3}\.\d{2,3}(?=(?:\s*|-)(?:kva|millimet(?:er|re)s?|met(?:er|re)s?|inches|inch|mm|cm|feet|ft)\b(?!\/))/ig;
 export function excerpts(text: string) {
   return text.split(/\r?\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s &&
     !/(?:\d[ ().+-]*){9}/.test(s) && !sensitive.test(s.replace(rating, 'measurement')));

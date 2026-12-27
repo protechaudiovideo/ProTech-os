@@ -552,3 +552,158 @@ it.each(['recommendation','dependency'])('a %s must not duplicate a named purcha
   const withStand = await orderAudio(text+' The Shelf S-91 tray fits them side by side.',[{...row,productId:stand.id,basis:'dependency',reason:'Tray for both amplifiers.'}],[ceiling,stand]);
   expect(withStand.plan.lines.map(l=>l.productId).sort()).toEqual([ceiling.id,stand.id].sort());
 });
+
+const bridge = {...amplifier('Bluebell','Link'),name:'Bluebell Link'};
+const dot = {...amplifier('Bluebell','Dot'),name:'Bluebell Dot'};
+const slate = {...amplifier('Nova','Tablet-W'),name:'Nova Tablet (White)'};
+const black = {...amplifier('Nova','Tablet-B'),name:'Nova Tablet (Black)'};
+const mic = {...amplifier('Soundstage','MX88'),name:'Soundstage MX88 microphone with holder'};
+const letters = [bridge,dot,slate,black,mic];
+const readWords = (text:string,items:ReturnType<typeof sale>[] = [],stock=letters) =>
+  run(text,[],bridge,undefined,items,stock);
+
+it.each([
+  ['Order two Bluebell Dots in the Den.',dot,2],
+  ['For the Den order three Bluebell Links.',bridge,3],
+  ['For the Den, please supply one white Nova Tablet.',slate,1],
+  ['Supply two Nova Tablets (White) for the Den.',slate,2],
+  ['Provide six Soundstage MX88 microphones with holder for the Den.',mic,6],
+] as const)('can recover an exact whole product through ordinary speech in %s',async(text,product,quantity)=>{
+  const {plan} = await readWords(text);
+  expect(plan.lines).toMatchObject([{room:'Den',productId:product.id,quantity}]);
+});
+
+it('a name with no digits can repeat in another room while conflicting counts stay on hold',async()=>{
+  const text = 'Supply one Bluebell Link for the Den. Buy three Bluebell Links for the Den. Include a Bluebell Link in the Hall.';
+  for (const cites of [['[1]'],['[1]','[2]']]) {
+    const {plan} = await readWords(text,[{...sale(bridge.id),citations:cites}]);
+    expect(plan.lines).toMatchObject([{room:'Hall',productId:bridge.id,quantity:1}]);
+  }
+});
+
+it('distinguishes an ordered model from a similar device seen elsewhere',async()=>{
+  const text = 'I saw a black Nova tablet at the mall. In the Den supply one white Nova Tablet.';
+  const {plan} = await readWords(text,[{...sale(black.id),citations:['[1]','[2]']}]);
+  expect(plan.lines).toMatchObject([{room:'Den',productId:slate.id,quantity:1}]);
+});
+
+it('keeps all of a product description in a count revision and prices the final decision',async()=>{
+  const text = 'Supply three Soundstage MX88 microphones with holder for the Den. Make it four, please.';
+  const {plan} = await readWords(text,[{...sale(mic.id),quantity:3}]);
+  expect(plan.lines).toMatchObject([{room:'Den',productId:mic.id,quantity:4}]);
+});
+
+it('does not buy a familiar substitute for an unfamiliar part number',async()=>{
+  const {plan} = await readWords('For the Den, order three Greenview MC84 tablets.',[sale(black.id)]);
+  expect(plan.lines).toEqual([]);
+  expect(plan.pendingProducts).toMatchObject([{room:'Den',quantity:3,query:'greenview mc84 tablets'}]);
+});
+
+it('does not convert comparisons, color conflicts, future work or fit questions into purchases',async()=>{
+  for(const s of ['Do three Bluebell Links fit in the Den?', 'For the Den compare two Bluebell Links.',
+    'Order one white Nova Tablet (Black) for the Den.', 'Order two Bluebell Dots in the Den if the other speakers fit.',
+    'Maybe order three Bluebell Dots in the Den.', 'Supply two Bluebell Links as an option in the Den.',
+    'Order two Bluebell Dot S for the Den.', 'Order two Bluebell Dot+ for the Den.']) {
+    expect((await readWords(s)).plan.lines,s).toEqual([]);
+  }
+});
+
+it('uses a confirmed count instead of an earlier assumption and preserves the independent rooms',async()=>{
+  const text='We originally expected six in the Den. Final choice, supply three Bluebell Dots in the Den. Add a second Bluebell Dot for the Study.';
+  const {plan}=await readWords(text,[{...sale(dot.id),quantity:6,citations:['[1]','[2]']}]);
+  expect(plan.lines).toHaveLength(2);
+  expect(plan.lines).toEqual(expect.arrayContaining([
+    expect.objectContaining({productId:dot.id,room:'Study',quantity:1}),
+    expect.objectContaining({productId:dot.id,room:'Den',quantity:3}),
+  ]));
+});
+
+it('recognizes a final move even with other orders between the two decisions',async()=>{
+  const text='Buy one Bluebell Link for the Den. Supply two Bluebell Dots in the Hall. To be clear, order one Bluebell Link for the Media Room and none in the Den.';
+  const {plan}=await readWords(text,[sale(bridge.id)]);
+  expect(plan.lines).toHaveLength(2);
+  expect(plan.lines).toEqual(expect.arrayContaining([
+    expect.objectContaining({productId:dot.id,room:'Hall',quantity:2}),
+    expect.objectContaining({productId:bridge.id,room:'Media Room',quantity:1}),
+  ]));
+});
+
+it('does not bill a spoken grand total as additional equipment in the last room',async()=>{
+  const text='Order one Bluebell Link in the Den. Supply three Bluebell Links in the Hall. That makes four links in total.';
+  const {plan}=await readWords(text,[sale(bridge.id),{...sale(bridge.id,'Hall','[2]'),quantity:3},
+    {...sale(bridge.id,'Hall','[3]'),quantity:4}]);
+  expect(plan.lines.map(l=>l.quantity).sort()).toEqual([1,3]);
+});
+
+it('splits a total between independently requested destinations, preserving each approval',async()=>{
+  const item={...amplifier('Century','Sound Mini'),name:'Century Sound Mini',category:'Audio > Speakers'};
+  const dialogue='Can you supply a Century Sound Mini for the Lounge? Yes, please buy that speaker for the Lounge. '+
+    'Add another Century Sound Mini in the Office. That makes two total.';
+  const {plan}=await readWords(dialogue,[{...sale(item.id,'Lounge'),quantity:2,citations:['[1]','[2]','[3]','[4]']}],[item]);
+  expect(plan.lines.map(l=>[l.room,l.quantity]).sort()).toEqual([['Lounge',1],['Office',1]]);
+  for(const x of ['buy that router for the Lounge','order that speaker in the Office','buy that speaker if it fits']) {
+    const sentence='Can you supply a Century Sound Mini for the Lounge? Yes, please '+x+'.';
+    expect((await readWords(sentence,[],[item])).plan.lines).toHaveLength(0);
+  }
+});
+
+it('never transfers a quantity between independent, fully specified orders with shared citations',async()=>{
+  const text='Supply two Bluebell Links in the Den. Order one Bluebell Dot in the Den.';
+  const {plan}=await readWords(text,[{...sale(dot.id),quantity:2,citations:['[1]','[2]']}, {...sale(bridge.id),quantity:2}]);
+  expect(plan.lines.map(l=>[l.productId,l.quantity]).sort()).toEqual([[dot.id,1],[bridge.id,2]]);
+});
+
+it('a quantity revision for a complete product supersedes the earlier quantity only in the named room',async()=>{
+  const text='Supply two Bluebell Links in the Den. Supply two Bluebell Links in the Loft. Revise the order to five Bluebell Links in the Den.';
+  const {plan}=await readWords(text,[{...sale(bridge.id),quantity:2,citations:['[1]','[3]']}]);
+  expect(plan.lines.map(l=>[l.room,l.quantity]).sort()).toEqual([['Den',5],['Loft',2]]);
+});
+
+it('keeps previously discussed parts and indecisive quantities off the bill',async()=>{
+  for(const words of ['It may be one or two Bluebell Links in the Den.', 'We discussed the Bluebell Link for the Den.']) {
+    const {plan}=await readWords(words+' Order one Bluebell Dot in the Den.',[sale(bridge.id)]);
+    expect(plan.lines).toMatchObject([{productId:dot.id,quantity:1}]);
+  }
+});
+
+it.each([
+  ['six meter roll of','6 m'], ['twenty-foot reel of','20 ft'], ['6 metre','6 m'], ['6 m spools of','6 m'],
+])('matches a dimensioned article without converting its length into a quantity — %s',async(spoken,size)=>{
+  const reels=['6 m','20 ft','60 m'].map(length=>({...amplifier('Arial',length),name:'Arial Flex Cable ('+length+')'}));
+  const text='We talked about the long runs last time. Buy two '+spoken+' Arial Flex Cable for the Den.';
+  const {plan}=await readWords(text,[{...sale(reels[2].id),citations:['[1]','[2]']}],reels);
+  expect(plan.lines).toMatchObject([{productId:'Arial'+size,quantity:2}]);
+  for (const bad of ['60 mm','20 m','6 ft','4 to 6 m','about 6 meter','6 meter or 20 foot']) {
+    expect((await readWords('Buy two '+bad+' reels of Arial Flex Cable for the Den.',[],reels)).plan.lines).toHaveLength(0);
+  }
+});
+
+it('moves a purchased item between rooms without duplicating it or moving an existing device onto the bill',async()=>{
+  const order='Order a Bluebell Dot for the Front Office. ';
+  for (const change of ['Transfer that order to the Boardroom.', 'Move that order to the Boardroom instead.']) {
+    const moved=await readWords(order+change,[sale(dot.id,'Front Office')]);
+    expect(moved.plan.lines).toMatchObject([{room:'Boardroom',productId:dot.id,quantity:1}]);
+    const owned=await readWords('Our existing Bluebell Dot is in the Front Office. '+change);
+    expect(owned.plan.lines).toHaveLength(0);
+  }
+  const interrupted=await readWords(order+'We also want new shades. Move that order to the Boardroom instead.',[sale(dot.id,'Front Office')]);
+  expect(interrupted.plan.lines.some(l=>l.room==='Boardroom')).toBe(false);
+});
+
+it('applies an intervening quantity correction only when the exact product and room confirm it',async()=>{
+  const intro='Buy two Bluebell Dots for the Lounge. The shelf can hold the unit. Please change the quantity to one. ';
+  const original={...sale(dot.id,'Lounge'),quantity:2};
+  const {plan}=await readWords(intro+'We are buying one Bluebell Dot in the Lounge.',[original]);
+  expect(plan.lines).toMatchObject([{productId:dot.id,quantity:1,room:'Lounge'}]);
+  for(const veto of ['We are buying one Bluebell Dot in the Lounge ourselves.',
+    'We are buying one Bluebell Dot for the Office.', 'We are buying three Bluebell Dots for the Lounge.']) {
+    const {plan}=await readWords(intro+veto,[original]);
+    expect(plan.lines.some(l=>l.productId===dot.id && l.quantity===1)).toBe(false);
+  }
+});
+
+it('does not include placement directions in the destination name',async()=>{
+  const text='Order a Bluebell Link in the Attic where it reaches the cable.';
+  const {plan}=await readWords(text,[sale(bridge.id,'Attic')]);
+  expect(plan.lines).toMatchObject([{productId:bridge.id,room:'Attic'}]);
+});

@@ -7,7 +7,7 @@ import type { EstimateRun, EstimateReport } from '@shared/estimating';
 import type { TokenUsage } from '../../engineering/response-meter';
 import { micros } from '../../engineering/usage';
 
-export const ESTIMATE_VERSION = 57;
+export const ESTIMATE_VERSION = 58;
 type Kind = 'studio' | 'native';
 const fields = sql`id, status, started_at as "startedAt",finished_at as "finishedAt",input_tokens as "inputTokens",output_tokens as "outputTokens",cost_micros/10000.0::float as "costCents", error, report`;
 export async function latestEstimate(db: Db, kind: Kind, source: string, admin: boolean) {

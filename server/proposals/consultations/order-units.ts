@@ -1,10 +1,33 @@
 import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 
+// Resolve measurements before splitting on "and". Keep a real extra
+// purchase separate, and leave part numbers and bare fractions alone.
+const fractions: Record<string, number> = { '¼': .25, '½': .5, '¾': .75, '⅛': .125, '⅜': .375, '⅝': .625, '⅞': .875 };
+const unitsPerLength: Record<string, number> = { half: 2, quarter: 4, eighth: 8, sixteenth: 16 };
+function fractionalLengths(text: string) {
+  return text
+    .replace(/(\d*)([¼½¾⅛⅜⅝⅞])(?=[ -]?(?:inch(?:es)?\b|in\.|["″]))/g,
+      (_, whole, part) => String(Number(whole) + fractions[part]))
+    .replace(/\b(?:(\d+)[ -])?(\d+)\/(2|4|8|16)(?=[ -]?(?:inch(?:es)?\b|in\.|["″]))/g,
+      (_, whole, n, d) => String(Number(whole || 0) + Number(n) / Number(d)))
+    .replace(/\b(?:(\d+)[ -]and[ -])?(?:(a|an|\d+)[ -])?(half|quarters?|eighths?|sixteenths?)(?: of an?)?(?=[ -](?:inch(?:es)?|feet|foot|met(?:er|re)s?)\b)/g,
+      (original, whole, n, part: string) => {
+        const denominator = unitsPerLength[part.replace(/s$/, '')];
+        const numerator = !n || n === 'a' || n === 'an' ? 1 : Number(n);
+        // "Four half-inch" is a quantity of four, not two inches.
+        if (numerator >= denominator || numerator % 2 === 0)
+          return whole || part.endsWith('s') ? original : n + ' ' + 1 / denominator;
+        return String(Number(whole || 0) + numerator / denominator);
+      });
+}
+const inches = (text: string) => [...text.matchAll(/\b(\d+(?:\.\d+)?)(?:[ -]?inch(?:es)?\b|\s*(?:["″]|in\.))/g)]
+  .map(m => Number(m[1]));
+
 // Measurements describe a product, never how many to buy. The original
 // words remain available to every other check and to the reviewer.
 export function withoutDimensions(sentence: string) {
-  return spokenMeasures(sentence).replace(/\d*[¼½¾]"/g, ' ').replace(
+  return fractionalLengths(spokenMeasures(sentence)).replace(
     /\b\d+(?:\.\d+)?(?:[ -]?(?:inches|inch|feet|foot|ft|yards?|met(?:er|re)s?|mm|cm|m|watts?|w|volts?|v|ports?|ghz|tb|terabytes?|gb|gigabytes?|u)\b|\s*(?:["'′″°]|in\.))|\b\d+\.\d+\b/g,
     ' ',
   );
@@ -157,6 +180,8 @@ export function packagedQuantity(
   const singular = (w: string) => w + 's' === head ||
     (head.endsWith('ies') && w === head.slice(0, -3) + 'y');
   const article = (w: string) => w === head || w === head + 's';
+  const sizes = new Set(inches(fractionalLengths(spokenMeasures(stock.name))));
+  if (!sizes.size) inches(fractionalLengths(spokenMeasures(stock.model))).forEach(n => sizes.add(n));
   const label = ' ' + normalize(withoutDimensions([stock.name.slice(0, bundle?.index), stock.model, stock.manufacturer].join(' '))) + ' ';
   const inLabel = (term: string) => label.includes(' ' + normalize(term) + ' ');
 
@@ -293,6 +318,61 @@ export function packagedQuantity(
       !(same && (orderVeto(follow) || /\b(?:another|additional|more)\b/.test(follow)));
   }
 
+  // A model and carton size can be cited in several rooms. Confirm the
+  // physical order only in the room with its own placement and agreement.
+  // Two sides or ends corroborate a total, never create one on their own.
+  function placedOrder() {
+    if (!scope?.transcript || !place) return;
+    const { transcript, byQuote, room } = scope;
+    const layout = /^([1-9]\d{0,2}) (?:(?!on |at |down |along )([a-z]+) )?(?:(?:on|at|down|along) )?(?:each|either) (?:side|end) (?:of|in|at) (?:the )?([a-z0-9 -]+)(?:, (?:aim|turn|point|tilt)ed [a-z' -]+)?$/;
+    const carton = /^(?:they|these|those) (?:come|ship|are sold) (\d+) (?:to a|per|in a|in each) (?:box|carton|pack)$/;
+    const unit = quotes.find(q => carton.test(wordsOf(q)));
+    const location = quotes.find(q => layout.test(wordsOf(q)));
+    if (!location || !unit) return;
+    const cited = transcript.filter(q => quotes.includes(q));
+    const [quote, first, second, answer] = cited;
+    if (!answer || cited.length !== quotes.length || cited.length !== 4 ||
+        ![first, second].every(q => q === location || q === unit) ||
+        cited.some(q => !byQuote.get(q)?.has(room) || orderVeto(q)) ||
+        byQuote.get(location)?.size !== 1 || byQuote.get(answer)?.size !== 1 ||
+        !/^(?:yes|okay|ok|good|great|perfect|sounds good|let's do (?:it|that)|go ahead)$/.test(wordsOf(answer))) return null;
+
+    // Match plural number words without stripping a real revision letter.
+    const spoken = wordsOf(quote.replace(/\b([a-z]+)s\b/gi, (word, base) => /^\d+$/.test(spokenMeasures(base)) ? base : word));
+    const order = /^(?:(?:(?:i|we)(?:'d| would| can)|let's|please) )?(?:use|get|add|order|install|place|put|supply) (\d+) (?:of )?(?:the )?(.+)$/.exec(spoken);
+    const split = layout.exec(wordsOf(location))!;
+    const physical = Number(order?.[1]), sales = physical / size;
+    if (!order || !physical || !Number.isInteger(sales) || Number(carton.exec(wordsOf(unit))![1]) !== size ||
+        (split[2] && !article(split[2]) && !singular(split[2])) ||
+        physical !== 2 * Number(split[1]) || roomName(split[3]) !== place) return null;
+
+    const model = stock.model.split(/[|([]/)[0].trim().toLowerCase();
+    const brand = stock.manufacturer.toLowerCase().split(' ')[0];
+    const color = /\b(?:in )?(white|black|silver|oak|walnut|gr[ae]y)\b/;
+    const label = order[2].replace(/,? (?:on|at) (?:the )?(?:walls?|ceiling|shelves|stands?)(?: (?:out |in )?here)?$/, '')
+      .replace(color, '').trim().replace(/ *,? (?:the )?(?:dash|hyphen) (\d+) (?:model|version)$/, '-$1').replace(/ +/g, ' ');
+    const named = brand + ' ' + model;
+    if (!brand || !/\d/.test(model) || (label !== named && label !== named+' '+head) ||
+        color.exec(order[2])?.[1] !== color.exec((stock.name+' '+stock.model).toLowerCase())?.[1]) return null;
+
+    const raw = scope.raw ?? transcript.join('\n');
+    if (selfApproval(raw, quote, answer, true) || withdrawnDecision(raw, cited, model) ||
+        !adjacentTurns(raw, quote, first) || !adjacentTurns(raw, first, second) || !consistent(answer, sales)) return null;
+    // Omitted speech cannot provide a count or an approval. Even a
+    // recap between the offer and reply can veto a conflicting quantity.
+    const gap = wordsOf(raw.slice(raw.indexOf(second) + second.length, raw.indexOf(answer)).trim());
+    if (gap) {
+      const recap = packageRecap(gap);
+      if (!recap || (recap[1] === 'a' ? 1 : Number(recap[1])) !== sales || (recap[2].startsWith('pair') && size !== 2) ||
+          !/^(?: (?:out |in )?here)?$/.test(gap.slice(recap[0].length))) return null;
+    }
+    return { quote, physical, sales, confirmedOffer: quote, rounding: undefined };
+  }
+
+  const placement = placedOrder();
+  if (placement !== undefined)
+    return placement && (quantity === placement.sales || quantity === placement.physical) ? placement : null;
+
   // Reusing the connecting wire is independent of buying a new device.
   const orderPart = (s: string) => /^(?:cables?|wires?|wiring)$/.test(head) ? s :
     s.replace(/ using (?:the |our |your )?(?:cables?|wires?|wiring) (?:that(?:'s| is| are) )?(?:already )?(?:there|in place)[.! ]*$/, '');
@@ -371,7 +451,8 @@ export function packagedQuantity(
             (singular(word) && /^(?:1|an?)$/.test(words[i]))) {
           const unit = pack ?? suffix;
           if (standalone?.[0].endsWith('s') || (pack && suffix) || unit?.[1] === '0') return null;
-          if (uncertain.test(words.join(' '))) return null;
+          // A size cannot be used as a count or silently changed to fit a different item.
+          if (uncertain.test(words.join(' ')) || (sizes.size === 1 && inches(clause).some(n => !sizes.has(n)))) return null;
           const n = Number(words[i]) || 1;
           if (unit) {
             const stated = unit[0].startsWith('pair') ? 2 : Number(unit[1]) || size;
@@ -418,6 +499,7 @@ export function packagedQuantity(
       spoken = spoken.replaceAll(title, (_, offset) =>
         /\b(?:[1-9]\d{0,2}|an?) $/.test(spoken.slice(0, offset)) ? size + '-pack ' + head : title);
     }
+    spoken = fractionalLengths(spoken);
     const locations = scope?.byQuote.get(quote);
     const rooms = locations && locations.size > 1 ? [...new Set([...locations].map(roomName))] : [];
     if (!decision && !rooms.length && size === 2 && named) {

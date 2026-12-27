@@ -782,10 +782,13 @@ it('keeps a clarified quantity on the unpriced request for any device without se
 
 it('retains original equipment measurements without allowing prices, long numbers or private notes', () => {
   const orders = [
+    'Supply the 0.75-inch fittings.', 'Supply 12.75 mm clips.', 'Order the 2.50 meter cable.',
     'Include one 2,400 W amplifier.', 'Add the 1.55 kVA backup.',
     'Specify a 5,500-lumen projector.', 'Please use the reel of 1,000 ft wire.',
   ];
   const privateLines = [
+    'Internal 2.50 meter cable.', 'Cost of 0.75-inch clips.', 'Those are $2.50 mm parts.',
+    'Use 0.75 per foot.', '0.75 ft/month.', 'Quoted 0.75-inch clips for 30.20.',
     'The 2,400 W amplifier costs 1,995.', 'This 1.55 kVA model is $450.',
     'Buy that 2,400 W amp for 499.99.', 'Call 212 555 1234 about our 1,000 ft reel.',
     'Private 1,500 VA estimate.', 'Budget for 3,000 watts is 900.',
