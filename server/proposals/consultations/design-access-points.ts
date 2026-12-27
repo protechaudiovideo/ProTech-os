@@ -236,6 +236,28 @@ export function withdrawnAccessPoint(
 
 // undefined leaves an unnamed AP with the existing platform defaults. Null
 // is an explicit but unresolved selection and must never fall back to stock.
+// A closing equipment list can name one family for the house, then
+// enumerate the total inside and outside separately from the room walk.
+// Require a matched total on both sides, a cited recap and a single
+// verified model. Do not treat a model number as a purchase count.
+export function countedRadios(rows: Requirement[], sentences: string[]) {
+  const included = rows.filter(r => r.state === 'include' && (r.role === 'ap' || r.role === 'outdoorAP'));
+  if (!included.length || included.some(r => !r.quantity)) return;
+  const list = /^(?:(?:we'll|we will|let's) (?:do|use|install) )?(?:araknis|arachn(?:us|is|os|ids)) (\d{3}) (?:aps|access points)(?: in the (?:house|home|building))?$/;
+  const totals = /^(?:i think )?(?:we counted |we'll do |we need )?([1-9]\d?) (?:inside|indoors?) and ([1-9]\d?) (?:outside|outdoors?)$/;
+  const index = sentences.findLastIndex((s, i) => list.test(instruction(s)) &&
+    i + 1 < sentences.length && totals.test(countPhrase(sentences[i + 1]).replace(/\bone\b/g,'1')));
+  if (index < 0) return;
+  const series = list.exec(instruction(sentences[index]))![1];
+  const [, indoor, outdoor] = totals.exec(countPhrase(sentences[index+1]).replace(/\bone\b/g,'1'))!;
+  const total = (role: Requirement['role']) => included.filter(r => r.role === role).reduce((n,r) => n + r.quantity!,0);
+  if (total('ap') !== Number(indoor) || total('outdoorAP') !== Number(outdoor) ||
+    !hardwareFor('AN-' + series + '-AP-I') || !hardwareFor('AN-' + series + '-AP-O') ||
+    sentences.flatMap(models).some(m => m.series !== series) ||
+    sentences.slice(index+2).some(s => namedAP.test(s) && /\b(?:cancel|instead|skip|optional|decline|keep|reuse|suppl(?:y|ied)|owner|scratch that|no|not|later|defer|only)\b/i.test(s))) return;
+  return { index, series, quote: sentences[index] };
+}
+
 export function accessPointChoice(
   citations: string[],
   requirement: Requirement,

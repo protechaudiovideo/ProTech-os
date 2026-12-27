@@ -88,11 +88,11 @@ export function tiltApplication(text: string, citations: string[]) {
 export function lanEvidence(text: string) {
   return text
     .replace(
-      /\barachn(?:is|os)\b(?=[^.!?]{0,62}\b(?:switch(?:es)?|poe|routers?|wi[ -]?fi|aps?|access points?|network)\b)/gi,
+      /\b(?:arachn(?:is|os|us|ids)|rackness)\b(?=[^.!?]{0,62}\b(?:switch(?:es)?|poe|routers?|wi[ -]?fi|aps?|access points?|network)\b)/gi,
       'Araknis',
     )
     .replace(
-      /\b(?:uni[ -]?fi(?:ed)?|unify|ubiquiti)\b (?:for (?:the |our )?)?(?:protect )?(?:video |ai |g6 )?(?:cameras?|turrets?|theta|doorbells?|surveillance|protect)\b(?! (?:and (?:the |our )?)?(?:network|switch(?:es)?|router|gateway)\b)/gi,
+      /\b(?:uni[ -]?fi(?:ed)?|unify|ubiquiti)\b (?:for (?:the |our )?)?(?:protect )?(?:video |ai |g6 )?(?:cameras?|turrets?|theta|doorbells?|surveillance|protect|entry|[mn]vr)\b(?! (?:and (?:the |our )?)?(?:network|switch(?:es)?|router|gateway)\b)/gi,
       '',
     );
 }

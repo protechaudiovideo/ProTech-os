@@ -141,7 +141,7 @@ export function selectStandards(transcript: string): { text: string; topics: str
     .replace(/[’‘]/g, "'")
     .split(/[.!?;\n]+|\b(?:but|however|instead)\b|,\s*(?=(?:no|skip|exclude|include|add|remove|omit|install)\b)/);
   for (const clause of clauses) {
-    if (noEstimate.test(clause)) hold = true;
+    if (noEstimate.test(clause.replace(/\b(?:do not|don't) quote me on (?:that|this|it)\b/g, ''))) hold = true;
     else if (resumeEstimate.test(clause)) hold = false;
     for (const key of Object.keys(triggers) as Specific[]) {
       if (!triggers[key].test(clause)) continue;

@@ -26,7 +26,7 @@ import { ownerConfirmations } from './estimate-questions';
 import { installationScope } from './installation-scope';
 import { getQuote } from '../services/repo';
 import { os } from '../os/context';
-import { estimateAI, type EstimateOptions } from './estimate-ai';
+import { ESTIMATE_MODEL, estimateAI, type EstimateOptions } from './estimate-ai';
 import { approvedPreferences } from '../feedback/store';
 import { designStandards, selectStandards } from './standards-library';
 import { compareHistory } from './history';
@@ -98,6 +98,7 @@ export async function estimate(
     origin,
     standards,
     blind: params.blind,
+    selection: params.blind ? { model: ESTIMATE_MODEL, passes: 0, lookups: 0, requirements: [], items: [] } : undefined,
     db,
     apiKey,
     transcript,
@@ -278,6 +279,7 @@ export async function estimate(
   });
   const report: EstimateReport = {
     designReview,
+    ...(options.selection && {selection: options.selection}),
     commercial: {
       construction,
       scheduleBps: content.paymentSchedule.map(m => m.basisPoints),
