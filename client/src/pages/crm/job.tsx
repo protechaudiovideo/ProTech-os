@@ -394,7 +394,7 @@ function DocumentsTab({ id }: { id: string }) {
         <Card density="compact">
           <CardHeader className="pb-3"><CardTitle>Sign documents</CardTitle></CardHeader>
           <CardContent className="space-y-2 text-sm">
-            {data.sign.length === 0 && <p className="text-muted-foreground">None for this customer.</p>}
+            {data.sign.length === 0 && <p className="text-muted-foreground">No Sign documents linked to this job.</p>}
             {data.sign.map((d) => (
               <Link key={d.id} href={`/sign/documents/${d.id}`} className="flex items-center justify-between gap-2 hover:underline">
                 <span className="truncate">{d.title}</span><Badge variant="outline">{d.status}</Badge>

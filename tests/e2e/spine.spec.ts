@@ -35,7 +35,16 @@ test('the job hub shows a linked materials list, and the list links back to its 
   }
   await revealCrmControl(page, 'tab-job-documents');
   await page.getByTestId('tab-job-documents').click();
-  await expect(page.getByText('Sign documents')).toBeVisible();
+  await expect(page.getByText('Sign documents', { exact: true })).toBeVisible();
+  const documents = await page.request.get(`/api/jobs/${jobId}/documents`);
+  expect(documents.ok()).toBe(true);
+  const { sign } = await documents.json() as { sign: Array<{ id: string }> };
+  expect(Array.isArray(sign)).toBe(true);
+  const noDocuments = page.getByText('No Sign documents linked to this job.', { exact: true });
+  if (sign.length === 0) await expect(noDocuments).toBeVisible();
+  else await expect(noDocuments).toHaveCount(0);
+  await expect(page.locator('a[href^="/sign/documents/"]')).toHaveCount(sign.length);
+  for (const doc of sign) await expect(page.locator(`a[href="/sign/documents/${doc.id}"]`)).toBeVisible();
 
   // Into the module and back: the materials list shows its job.
   await revealCrmControl(page, 'tab-job-equipment');

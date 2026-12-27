@@ -13,6 +13,8 @@ For a business decision, start with the current Notion **ProTech Knowledge and F
 
 Check software settings with `business_rules_get` and verify actual outcomes in the responsible system. Preserve signed terms, permissions, exceptions and the difference between a draft, an approval, a submitted action and a verified result. If sources conflict, hold only the disputed action. Record the source, revision, exact affected record and missing evidence before requesting an owner decision. Keep private material off shared screens.
 
+For who handles a task, use the current Shared Ops entry and `docs/grokbot-switch.md`. Keep the existing person or service responsible until the exact handoff, owner approval, fallback and first verified result are recorded. A software release alone does not transfer work. For a decision, check the exact question and the dated answer. Confirm the result in the destination before marking it done. Keep real sends separate from drafting and require explicit instructions to send. If local guides are missing or stale, read the current production copies of `docs/mcp.md`, `docs/grokbot-switch.md` and the relevant feature guide.
+
 ## Standing release rule for ProTech OS
 
 - Ben has authorized automatic production releases of completed changes, including their reviewed SQL migrations. Do not ask for another release or migration approval. Respect explicit instructions to hold a change, keep it demo-only, or work read-only.

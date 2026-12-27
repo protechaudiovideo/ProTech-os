@@ -29,7 +29,7 @@ registerTool({
   module: 'core',
   access: 'read',
   permitted: principal => principal.isAdmin && principal.via !== 'device',
-  description: 'Locate the relevant ProTech Notion procedures, S-number redirects, exceptions to check and live software settings for one task. Admin only. Use the caller’s existing Notion access to verify the source. No private decisions, policy text, approval, delivery or action.',
+  description: 'Locate the relevant ProTech Notion procedures, S-number redirects, exceptions to check and live software settings for one task. For change_order, compare the field and office units before quoting. Admin only. Use the caller’s existing Notion access to verify the source. No private decisions, policy text, approval, delivery or action.',
   strictInput: true,
   input: taskSourceInput,
   handler: (args, { db }) => taskSources(db, args),

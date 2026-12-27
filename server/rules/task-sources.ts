@@ -73,6 +73,10 @@ const routes = {
     sections: ['purchaseApproval', 'orderTiming', 'shipTo', 'vendorRouting', 'cardSplit'],
     verify: 'Check accepted scope, deposit or exception, reserved stock, exact item and supplier, cart total and approval. Check supplier history for any earlier attempt. A missing receipt needs review. Use confirmedNotSubmitted only after verifying that checkout stopped before submission. Return each approved lineId with the actual supplier model. A different model needs a separate warehouse check.',
   },
+  change_order: {
+    references: [55, 65, 122, 135, 147, 163], sections: ['laborRates'],
+    verify: 'Identify field or office work. Match the signed scope, the dated field decision, the current instructions and the actual calculator. Verify the labor unit before quoting. Hold conflicting terms for the owner. Follow sourceItemId and revisedById so a converted line is counted once. Check who can release this exact version. Internal approval cannot replace the client signature.',
+  },
   proposal_draft: {
     references: [65, 66, 67, 71, 72, 73, 119, 121, 130, 160, 175, 176, 177],
     sections: ['proposalPricing', 'paymentTerms', 'laborRates'],
