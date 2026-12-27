@@ -74,6 +74,14 @@ export interface PendingProduct {
 }
 
 export interface EstimateReport {
+  /** Private blind-test decisions. No transcript, room names or raw model output. */
+  selection?: {
+    model: string;
+    passes: number;
+    lookups: number;
+    requirements: {role: string; state: string; quantity: number | null}[];
+    items: {pass: number; sku: string | null; quantity: number; decision: string}[];
+  };
   /** Private final equipment checks. Empty findings do not certify a topology or authorize presentation. */
   designReview?: { checkedLines: number; corrections: string[]; findings: string[] };
   /** Complete internal checklist and the shorter decisions for the consultation inbox. */

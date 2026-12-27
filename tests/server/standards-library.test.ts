@@ -25,6 +25,7 @@ describe('reviewed estimating standards', () => {
   });
 
   it('distinguishes a whole-visit hold from a limited exclusion or an instruction not to send', () => {
+    expect(selectStandards("Install ceiling speakers. Don't quote me on that, but it was around nine hundred.").skus).toContain('D85');
     expect(selectStandards('No proposal.').hold).toBe(true);
     expect(selectStandards('Notes only. Actually create a proposal.').hold).toBe(false);
     expect(selectStandards('Quote Wi-Fi. No quote for cameras.').hold).toBe(false);

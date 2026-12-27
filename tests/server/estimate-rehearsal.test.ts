@@ -87,6 +87,11 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
     await call({ ...input, readings:[JSON.stringify({...reading,...extra})] }).expect(400);
   expect(start.request.text.format.schema.required).toContain('laborEvidence');
   const baseline = (await call({...input,readings:[JSON.stringify(reading)]}).expect(200)).body.result;
+  expect(baseline.report.selection).toMatchObject({
+    model:'gpt-6.3-astra', passes:1, requirements:[{role:'ap', state:'include', quantity:2}],
+  });
+  expect(JSON.stringify(baseline.report.selection)).not.toContain('Loft');
+  expect(baseline.proposal.selection).toBeUndefined();
   expect(baseline.report.hours).toBe(3.55); // Two APs, one shared Wi-Fi setup and two provisional feeds.
   expect(baseline.report.laborMinutes).toEqual({installation:198,programming:15,hubs:15,programmingRateCents:15000});
   expect(baseline.proposal.lines[0].deviceLabor).toEqual({catalogVersion:2,installMinutes:30,programmingMinutes:0});

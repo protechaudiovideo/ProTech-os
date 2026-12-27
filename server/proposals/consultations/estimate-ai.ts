@@ -1,3 +1,4 @@
+import { catalogPriorities, citedSpeech } from './equipment-selection';
 import { isResearchEnabled } from '../../openrouter/research';
 import { loadCatalog as loadOrigin } from '../../origin/catalog';
 import { audioSpeaker } from './audio-matching';
@@ -63,11 +64,16 @@ export interface EstimateOptions {
   fetch?: FetchLike;
   /** Isolated readings only. The caller handles any provider credentials and usage. */
   rehearsal?: (request: string) => unknown;
+  selection?: NonNullable<import('@shared/estimating').EstimateReport['selection']>;
   onUsage: (usage: { inputTokens: number; outputTokens: number; cachedTokens: number }) => Promise<void>;
 }
 
 // Search expansion only. A matching category never authorizes a line on its own.
 const families: Array<[RegExp, string[]]> = [
+  [/\b(modems?|docsis)\b/i, ['modem', 'docsis']],
+  [/\b(mant[el]+[ -]?mount|pull[ -]?down (?:tv )?mount)\b/i, ['mantelmount']],
+  [/\b(sub|subs|subwoofers?)\b/i, ['subwoofer','sonos sub']],
+  [/\b(dream machine|udm)\b/i, ['dream machine']],
   [
     /\b(wi[ -]?fi|aps?|internet|access points?|poe|routers?|switch(?:es)?|network\w*)\b/i,
     ['access point', 'wi-fi', 'networking', 'switch', 'router', 'gateway', 'ethernet', 'patch panel', 'poe'],
@@ -170,6 +176,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
   const rows = await catalog(db, [...new Set(search)], false, true);
   const pricing = await getBusinessRule(db, 'proposalPricing');
   const groups = new Map<string, number>();
+  const applicationScore = catalogPriorities(spoken);
   const primary = [
     /\b(?:access points?|aps?|waps?|wi[ -]?fi|wireless network)\b/i,
     /\b(?:cameras?|surveillance|cctv)\b/i,
@@ -205,6 +212,7 @@ async function shortlist(db: Db, transcript: string[], rulesText: string, sugges
         : categories.find((c) => name.includes(c)) || p.category || p.manufacturer;
       const identified = identifiers.some(token => !/^(?:cat[56]a?|[0-9]+[kuvw]|[24]ghz|[1-9]gb)$/i.test(token) && name.includes(token));
       let score = direct || identified ? 130 : hints.has(compact(p.sku)) ? 65 : 0;
+      score += applicationScore(p.name);
       if (direct && /[a-z]/i.test(p.sku) && /\d/.test(p.sku)) score += 150;
       // Short series such as C6 are useful only as a word, paired with a
       // named brand. A matching screen size ranks above the other variants.
@@ -298,6 +306,7 @@ type Candidate = Awaited<ReturnType<typeof shortlist>>[number];
 type Feedback = {
   specialtyOnly?: boolean;
   existing: Array<{ sku: string; name: string; room: string; quantity: number }>;
+  outstanding: { query:string; room?:string; quantity?:number }[];
   engineering: string[];
   openQuestions: string[];
 };
@@ -315,7 +324,7 @@ When a front entry is within the camera count, quote it once as doorbell, with t
 Use network for a complete new network, NEVER an AP add-on. Give each indoor ap and outdoorAP group by room independently of network. A Wi-Fi discussion is not proof of a network replacement. Capture new shared rack, router and switch separately when discussed. Distinguish cameras by view and location, video doorbell, recording host, existing storage and direct mounting. Separate general alarms, cellular, motions, contacts and supplemental smoke by floor. For a walkthrough count separate pointed-out positions, resolve "one here, another here" and totals, and do not repeat the total on each floor. Count only supplemental detectors in smoke. Capture shadeWire for motorized shade cable runs separately from finished shades. Use dataWire for contracted data pulls. For prewire-only work omit proposed future equipment. Record physical installations separately from monitoring, maintenance, options and service agreements.
 Use items for KGEAR and specifically requested specialty speakers, preserving model, room and count. For products sold as a pair, enter the quantity in pairs, explain the conversion and flag odd counts. Local calculators size amplifiers for Origin Acoustics and KGEAR. Only include a separate amp item when a specific model is explicitly required. Local rules select and price all standard equipment, including rack hardware, alarm panel and communicator, camera mounts and storage, cabling, network equipment, typical ceiling speakers and tilt mounts. Never put those in items or searches. Only use items for additional nonstandard equipment outside these roles or a specifically requested different product. Respect specified models and brands, including specialty cameras, displays, AV, automation and lighting. Use only supplied productId values, combining identical products by room. Avoid duplicating a requirement, its dependencies, allowances or accessories. Use [] if there are no specialty items. Never use a catalog product just because it is available.
 Return the full prewire list on every pass, including corrections and labor-only jobs. Include a route even when work is requested but count or responsibility is unresolved. For a stated total of separate drops use that many locations with one cable per drop. For several cables pulled together to one destination count the destination once. Never infer a confirmed drop from an endpoint or a box of cable. The application prices provisional wiring separately. Keep unresolved pulls conditional in the scope. Reconcile coverage with the actual rooms and keep repeated options and questions together. Use [] if wiring was not discussed. Group by room, endpoint and actual cable route. Separate new pulls by us, reuse, and work by others. Use unknown for undecided work. Give one contiguous verbatim transcript excerpt per route supporting the counts and conditions. Count endpoint locations separately from cables per location. Use null for unstated counts. Cable boxes and footage are not counts. Use the same short path identifier ONLY when cables explicitly share a pull, otherwise an empty string. Use attic or basement only for usable access. For access from below through exposed joists or an accessible crawl space use basement. Cite the installer’s route and location confirmation for every affected room. Open joists below alone do not establish open wall framing or a shared pull. Use open for open framing, blocked for inaccessible routes. Mark transition only for a floor change or wall to ceiling, cuts only for stated access openings. Only for new pulls by us, describe pulling, terminations, labeling, testing and necessary access cuts. Patching and painting are excluded and left to the client. Offer only a separate estimate for requested repairs. Never include repair charges, promises or subcontracting.
-Omit bracket numbers when copying evidence or citations. For each item use 1-4 exact short contiguous verbatim citations copied from the supplied transcript sentences. Start with a concrete selection or decision. Cite the equipment or parent requirement, room and count across separate sentences as necessary. Keep the new purchase distinct from a retained unit of the same model. Cite the purchase separately, and include ownership, exact variant, room and the approved action in clientInstallations. For inferred quantities, room assignments, product choices or dependencies, set basis to recommendation or dependency and give a brief concrete reason. Do not claim physical fit, product compatibility or performance has been verified.
+When copying words omit bracket numbers. For each item cite 1-4 exact short contiguous transcript excerpts or permitted sentence pointers. Start with a concrete selection or decision. Cite the equipment or parent requirement, room and count across separate sentences as necessary. Keep the new purchase distinct from a retained unit of the same model. Cite the purchase separately, and include ownership, exact variant, room and the approved action in clientInstallations. For inferred quantities, room assignments, product choices or dependencies, set basis to recommendation or dependency and give a brief concrete reason. Do not claim physical fit, product compatibility or performance has been verified.
 In searches list ONLY unresolved specialty devices outside standard functions. Use one request per product and location. Put only public product identifiers such as brand, family, model, finish and size in query. Provide room and quantity only when supported by the transcript, otherwise null. In evidence copy one exact transcript excerpt backing the item, otherwise null. Never include alternates, owner-supplied, declined or future items as purchases. Normalize spoken numbers and misspelled brands. Also search for dependencies that may be sold as modules under a related manufacturer. Never include customer, address or project details. Use [] if complete. Do not assume that an item absent from these candidates is absent from the full catalog. Do not ask a person to search the catalog.
 Write a short descriptive title, client-facing summary, and concise scope in plain paragraphs. Local rules generate detailed room scope for standard systems. Avoid repeating that work. Keep questions and assumptions brief. Ask only for an unresolved decision that changes the work, risk, access or price. Never turn an accessory search into a question or claim something is missing from a provisional list. Put unresolved products in searches. Use questions for actual verification, such as dimensions, access, conflicting source instructions or a stated limit. Group related checks together. Explicitly mention agreed tests and handover tasks, including split visits and programming of retained equipment. Describe the purpose, installation, configuration, testing and handover in natural language. Cover only included work. Mention important exclusions discussed and site assumptions explicitly. Never expose evidence, internal notes or opinions about the client. Include only client-safe assumptions. Put unresolved issues, separately supplied equipment labor, and needed measurements in questions for the estimator.`;
 
@@ -384,6 +393,10 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
     max_output_tokens: 12_000,
     instructions: [
       instructions,
+      'Make a room-by-room purchase list before matching. Separate the required device from decisions about its model. A required television with two quality levels is one base display, not zero displays or two purchases. Pick one suitable verified catalog recommendation for the base if specs support it. Use basis recommendation with a reason and put upgrades only in options. Never promote optional work. A selected accessory, mount, license or driver does not cover the parent hardware. Separate an existing device from a NEW purchase connected to it. Cite only the sentences establishing this particular new item, not nearby optional or existing devices.',
+      'Resolve speaker dictation in context. Check the final installer recap for a change of platform separately for each system. Cite only the final selection, not unrelated brands or previously rejected alternatives. A UniFi camera does not select UniFi Wi-Fi. For numbered standard roles leave model empty unless a literal SKU was spoken. For counts across floors give one row per room, never repeat the aggregate. Keep a secondary alarm touchscreen distinct from the main alarm. Dream Machine is router. Its storage is drive. Do not add a separate recorder when the gateway handles recording unless independently ordered.',
+      'A modem replacing ISP rental is a separate purchase from router and switch. Use items for modems, compact auxiliary switches, displays, projectors and mounts, specialty speakers, Sonos units, processors, remotes and motorized mounts. Use the actual catalog ID. When a committed application has no exact model decision, use a matching catalog recommendation subject to fit checks. Favor Samsung for typical indoor TVs, a full-size Sonos Sub for a required wireless sub with Arc unless Mini or another model is specified, and a cable modem only on cable service subject to ISP confirmation. Do not invent a size, alter a named variant, use a Halo Touch in place of a standard Halo, or replace a manual mount with motorized. If insufficient, return a separate search per function. Do not let a missing variant erase another confirmed item.',
+      ...(opts.standards ? ['For item citations prefer the exact bracket reference string such as "[42]" instead of copying that sentence. Use 1 to 4 references to individual short sentences. For a sentence over 400 characters use a short exact excerpt instead. Requirements still use integer cites and a verbatim anchor. Search evidence and prewire excerpts always use verbatim words.'] : []),
       'Keep each destination, supplied item, passive accessory and actively installed device in the correct room. A prewire-only room is not a wiring-only project. For each prewire row include cites with the 1-based sentence numbers of the evidence, authority to pull now, path, route count, access and final changes (at most 12). Name the actual destination. Keep today’s wire for a future system separate from optional future wire. Record different wire types, spare cables and feeds for other trades separately. Use the shortest complete verbatim evidence for each route.',
       'Use clientInstallations only for equipment already owned by the customer that ProTech is specifically asked to install, relocate or set up. Give the matching productId and cite the original speech for the model, size, ownership, destination, quantity and agreed work together. Include the room name in the cited sentences. Keep mere reuse, testing and items left in place out. Do not guess model variants. Never put an owned device in items or searches. Include a separately requested new purchase of the same model only with separate evidence. Use [] on a correction or if no qualifying work.',
       'Reconcile each room against the whole visit. Trace the physical connections between purchased devices, including sources, compatible mounts, short HDMI at both ends of a long link, extenders, rack kits, speaker stands, drivers, speaker pairs, subwoofers, protection, dedicated recording media and power. Explicitly include confirmed non-standard accessories in items with evidence. Preserve individually specified labor-only services like documenting existing connections, backups, system transfer and programming in scope. Keep important unpriced scope in searches or as a separate option when the client asked for a separate price. Never guess a missing item, price, fit, cable length or purchase. Use only useful short questions about unresolved decisions. Leave routine verifications to Engineering.',
@@ -400,7 +413,7 @@ async function generate(opts: EstimateOptions, transcript: string[], products: C
         : []),
       ...excerpts(opts.rulesText).filter((s) => !/^preferred product:/i.test(s)),
       ...(feedback?.specialtyOnly ? [
-        'Standard assemblies are already built. Only fill specifically requested specialty products in the outstanding catalog lookups. Use the exact model, size, variant and finish supported by the final transcript. Spoken names and transcribed model numbers may have punctuation or be spelled out. Never substitute a different model or add a separately sold dependency. Keep proposed options and unresolved or unpriced matches out of items. Retain unresolved design questions. Return empty requirements so standard assemblies are not repeated.',
+        'Standard assemblies are already built. Fill only the outstanding specialty products in feedback.outstanding. Resolve each request independently. Respect exact models, sizes, variants and finishes. When a device is committed but a variant is open, recommend one suitable catalog model subject to verification if there is no explicit constraint against it. Spoken names and transcribed model numbers may have punctuation or be spelled out. Never substitute a different model or add a separately sold dependency. Keep proposed options and unresolved or unpriced matches out of items. Retain unresolved design questions. Return empty requirements so standard assemblies are not repeated.',
       ] : []),
     ].join('\n'),
     input: JSON.stringify({
@@ -668,6 +681,8 @@ export async function estimateAI(
     correction && prior
       ? {
           specialtyOnly: correction.specialtyOnly,
+          outstanding: (prior.plan.pendingProducts ?? []).filter(p => !restricted.test(p.query) && !restricted.test(p.room ?? ''))
+            .slice(0, 32).map(({ query, room, quantity }) => ({ query, room, quantity })),
           existing: prior.plan.lines.map(({ sku, name, room, quantity }) => ({ sku, name, room, quantity })),
           engineering: correction.feedback
             .filter((t) => !restricted.test(t))
@@ -752,23 +767,40 @@ async function verifyEstimate(
   const pair = (i: z.infer<typeof line>) => JSON.stringify([i.productId, compact(i.room)]);
   const counts = new Map<string, number>();
   for (const i of draft.items) counts.set(pair(i), (counts.get(pair(i)) || 0) + 1);
-  for (const i of draft.items) {
+  const trace = opts.selection;
+  if (trace) {
+    trace.passes++;
+    for (const {role, state, quantity} of draft.requirements ?? []) {
+      if (!correction) trace.requirements.push({role, state, quantity});
+    }
+    trace.lookups += lookups.length;
+  }
+  for (const original of draft.items) {
+    const cited = citedSpeech(original.citations, transcript, !!opts.standards);
+    const i = { ...original, citations: cited?.quotes ?? [] };
     const p = current.get(i.productId);
+    const record = (decision: string) => trace?.items.push({
+      pass: trace.passes, sku: p?.sku ?? null, quantity: i.quantity, decision,
+    });
     const price = p ? productLinePrice(p, pricing) : null;
-    const proof = p && evidenceFor(i, p, transcript, correction?.specialtyOnly);
+    const sources = cited?.sources ?? [];
+    const proof = p && evidenceFor(i, p, sources, correction?.specialtyOnly);
     const safe = !restricted.test(i.room) && !restricted.test(i.system);
     if (p && held(i.room,p)) {
+      record('scope exclusion');
       questions.add('Design review · Check excluded equipment' + (safe ? ' in ' + i.room : '') + '.');
       continue;
     }
     // Look beyond a quoted fragment so a bare device name cannot turn an
     // optional or owner-provided line into a purchase on a correction pass.
-    const sources = i.citations.flatMap((q) => transcript.filter((s) => q.length >= 4 && s.includes(q)));
+
     if (p && safe && sources.length && [i.reason, i.system, ...sources].some((s) => optionalWork.test(s))) {
+      record('optional');
       options.add(i.quantity + ' × ' + p.name + ' · ' + i.room);
       continue;
     }
     if (p && safe && sources.some((s) => suppliedWork.test(s))) {
+      record('client supplied');
       questions.add('Confirm installation labor for client-supplied ' + p.name + ' in ' + i.room + '.');
       continue;
     }
@@ -801,6 +833,8 @@ async function verifyEstimate(
       !safe ||
       counts.get(pair(i)) !== 1
     ) {
+      record(!p ? 'catalog identity' : !safe ? 'unsafe label' : !proof ? 'evidence or quantity' :
+        counts.get(pair(i)) !== 1 ? 'duplicate' : !price ? 'pricing' : 'scope, variant or reuse check');
       questions.add(
         safe
           ? 'Review omitted equipment, evidence and quantity in ' + i.room + (p ? ' (' + p.name + ')' : '') + '.'
@@ -808,6 +842,7 @@ async function verifyEstimate(
       );
       continue;
     }
+    record('verified');
     const room = plan.rooms.find((room) => compact(room) === compact(i.room)) || i.room;
     if (!plan.rooms.includes(room)) plan.rooms.push(room);
     let index = plan.lines.length + 1;

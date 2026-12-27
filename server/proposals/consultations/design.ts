@@ -10,7 +10,7 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { rackCapacity, switchCapacity, networkSkus } from './design-capacity';
 import { driveCapacities, separateBackupDrive, sizeRetention, retentionSkus, storageVeto } from './retention';
-import { accessPointChoice, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
+import { accessPointChoice, countedRadios, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
 import { namesProTurret, proTurretFor, proTurretModel, type ProTurret } from './design-camera-family';
 import { applyBundledLabor } from './standards-checks';
 import { wiringDemand } from './estimate-labor';
@@ -37,7 +37,7 @@ const anchors = {
   outdoorAP: /\b(?:aps?|waps?|wi[ -]?fi|access points?|wireless (?:internet|coverage|network))\b/i,
   network: /\b(?:network\w*|internet|router|wi[ -]?fi|access points?)\b/i,
   switch: /\b(?:switch(?:es)?|poe|power over ethernet)\b/i,
-  router: /\b(?:routers?|gateway)\b/i,
+  router: /\b(?:routers?|gateway|dream machine|udm)\b/i,
   camera: /\b(?:surveillance|cameras?|turrets?|cctv|video security)\b/i,
   recorder: /\b(?:record\w*|[unm]+vr|video storage|retention|hard drive)\b/i,
   drive: /\b(?:storage|hard drives?|disks?|retention|terabytes?|tb|hdd)\b/i,
@@ -46,11 +46,11 @@ const anchors = {
   rack: /\b(?:racks?|equipment (?:closet|cabinet)|server cabinet)\b/i,
   alarm: /\b(?:alarm\w*|intrusion|security system|burglar|honeywell|resideo)\b/i,
   keypad:
-    /\b(?:keypads?|(?:secondary|second|additional) (?:wireless )?(?:alarm )?(?:panels?|touch[ -]?screens?)|prowl(?:touch)?)\b/i,
+    /\b(?:keypads?|(?:secondary|second|additional) (?:wireless )?(?:alarm )?(?:panels?|touch[ -]?screens?)|wireless panel|main panel[^.!?]{0,60}sub[ -]?panel|alarm system[^.!?]{0,44}touch[ -]?screen for both|prowl(?:touch)?)\b/i,
   cellular: /\b(?:cellular|lte|communicator|cell (?:service|unit|module)|at&t module|sim card)\b/i,
   smoke: /\b(?:smokes?|fire alarm|heat detectors?|co detectors?)\b/i,
   motion: /\b(?:motion\w*|motions?|pir)\b/i,
-  contact: /\b(?:contacts?|(?:window|door) sensors?)\b/i,
+  contact: /\b(?:contacts?|(?:window|door) sensors?|door[ /-]window(?: sensors?)?)\b/i,
   glass: /\bglass[ -]?break/i,
   shadeWire: /\b(?:shades?|blinds?|drapes?|curtains?)\b/i,
   dataWire: /\b(?:cat(?:egory)?[ -]?(?:six(?:es)?|6s?)|ethernet|data|cabl\w*|wir(?:e|ing)|drops?|hard line)\b/i,
@@ -246,6 +246,29 @@ const notStandard = {
   camera: /\b(?:hikvision|luma|arlo|reolink|nest|ring|wyze|blink|eufy|ptz|theta|black|dome|bullet)\b/i,
   alarm: /\b(?:qolsys|dsc|simplisafe|adt|ring(?! (?:video )?(?:door ?bell|camera))|vivint)\b/i,
 };
+// Spoken product families can be decisive even when the SKU itself is
+// never read aloud. Keep the requested variant through catalog validation.
+function dreamMachine(text: string) {
+  const models = [...text.matchAll(/\b(?:dream machine|udm)[ -](pro[ -]max|pro|beast|se|special edition)\b/gi)]
+    .map(m => m[1].toLowerCase().replace('special edition', 'se').replace(' ', '-'));
+  if (new Set(models).size > 1) return null;
+  return models.length ? 'UDM-' + models[0] : 'UDM-Pro';
+}
+
+// A discarded alternative is not the chosen alarm platform. Only clear
+// the conflict for an explicit replacement decision in the same recap.
+function choseStandardAlarm(sentences: string[]) {
+  const decision = sentences.findLastIndex(s =>
+    /\b(?:we(?:'re| are) (?:not|never) going to|we (?:won't|will not)|do not|don't want to|skip|drop) (?:do |use |install )?(?:the )?ring\b/i.test(s) &&
+    !/\?|\b(?:if|unless|door ?bell|camera|example|maybe)\b/i.test(s));
+  return decision >= 0 &&
+    sentences.slice(decision, decision + 5).some(s =>
+      /\b(?:we(?:'ll| will| do| are going to|'re going to)|let's) (?:do |use |install )?(?:a |the )?(?:honeywell|resideo)\b/i.test(s) &&
+      !/\?|\b(?:maybe|if|unless|instead of|or|existing|already|not)\b/i.test(s)) &&
+    !sentences.slice(decision + 1).some(s => notStandard.alarm.test(s) ||
+      /\b(?:no|not|skip|cancel|decline|avoid|don't)\b.{0,36}\b(?:honeywell|resideo)\b/i.test(s));
+}
+
 const singular = new Set<Role>([
   'network',
   'rack',
@@ -422,6 +445,7 @@ export function compileDesign(
     evidence.push({ lineKey, quote: proof.slice(0, 400) });
   };
 
+  const radioRecap = countedRadios(input, sentences);
   const replacements = replacementOrder(input, sentences, transcript);
   const access = approvedAccessExtension(input, sentences, plan.prewire ?? []);
   // The single verified ceiling feed is the AP location, not a second data outlet.
@@ -529,9 +553,17 @@ export function compileDesign(
     }
     const radio = r.state === 'include' && accessPointRole(r.role);
     const outdoor = r.role === 'outdoorAP' || outside.test(r.room);
-    const choice = radio
+    let choice = radio
       ? replacements.choices.has(raw) ? replacements.choices.get(raw) : accessPointChoice(citations, r, outdoor, positiveClause)
       : undefined;
+    if (radio && choice === null && radioRecap && !replacements.choices.has(raw) &&
+        r.cites.includes(radioRecap.index + 1) && outdoor === (r.role === 'outdoorAP') &&
+        (verifiedLocation(r.room, citations.join(' ')) ||
+          (r.role === 'outdoorAP' && /\b(?:outdoors?|outside|exterior)\b/i.test(r.room) && r.cites.includes(radioRecap.index + 2))) &&
+        !citations.some(c => anchors[r.role].test(c) &&
+          (!positiveClause(c) || /\?|\b(?:our own|already|provided by|if|or|wi[ -]?fi (?:7|seven))\b/i.test(c)))) {
+      choice = { sku: 'AN-' + radioRecap.series + '-AP-' + (outdoor ? 'O' : 'I'), quote: radioRecap.quote };
+    }
     // A walkthrough often names the device just once and continues with
     // "one in the hall and one in the bedroom". Bind the short continuation
     // only inside the same topic, never across a trade or device change.
@@ -774,7 +806,12 @@ export function compileDesign(
       (r) => roles.includes(r.role) && ['existing', 'include', 'unknown'].includes(r.state) && pattern.test(r.text),
     );
   const alarmRoles: Role[] = ['alarm', 'keypad', 'cellular', 'smoke', 'motion', 'contact', 'glass'];
-  const alarmConflict = platform(alarmRoles, notStandard.alarm);
+  const alarmConflict = platform(alarmRoles, notStandard.alarm) && !(
+    rows.some(r => r.role === 'alarm' && r.state === 'include' && /\b(?:honeywell|resideo)\b/i.test(r.text)) &&
+    !rows.some(r => alarmRoles.includes(r.role) && notStandard.alarm.test(r.text) &&
+      (r.state === 'existing' || /\b(?:qolsys|dsc|simplisafe|adt|vivint)\b/i.test(r.text))) &&
+    choseStandardAlarm(sentences)
+  );
   const scopeOnly = wiringOnly(sentences);
   // A wired detector that stays in place and a separately requested,
   // monitored detector may occupy the same room. Neither replaces the other.
@@ -1128,7 +1165,7 @@ export function compileDesign(
         !/\b(?:if|maybe|could|would|example|other job|previous|not|never|avoid)\b/i.test(s),
     )
     .join(' ');
-  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM-|USW-|U[67]-)/i.test(lanText + ' ' + preference);
+  const wantsUniFi = /\b(?:uni[ -]?fi|ubiquiti|dream machine|UDM\b|USW-|U[67]-)/i.test(lanText + ' ' + preference);
   const wantsAraknis = /\b(?:araknis|an-\d+-)/i.test(lanText + ' ' + preference);
   const commercial = sentences.some(
     (s) =>
@@ -1140,7 +1177,14 @@ export function compileDesign(
       ),
   );
   const unifi = wantsUniFi || (!wantsAraknis && commercial);
-  const alternateNetwork = platform(roles, notStandard.network);
+  // Comparing a structured system to mesh doesn't specify a mesh platform.
+  // Preserve any separate active, retained or requested mesh equipment.
+  const meshReferences = sentences.filter(s => /\bmesh\b/i.test(s));
+  const meshContrast = (wantsAraknis || wantsUniFi) && meshReferences.length > 0 &&
+    meshReferences.every(s =>
+      /\b(?:structured?|wired|hard[ -]?wired)\b[^.!?]{0,45}\b(?:versus|vs|instead of|rather than) (?:like )?(?:the |a )?mesh\b/i.test(s) &&
+      !/\b(?:keep|provide|install|reuse|want|prefer|retain|buy|include|add|choose|stick with|go with|use) (?:the |a |our |existing )*mesh\b/i.test(s));
+  const alternateNetwork = platform(roles, meshContrast ? /\b(?:eero|omada|meraki|ruckus)\b/i : notStandard.network);
   const wiredReplacement =
     alternateNetwork &&
     full &&
@@ -1182,6 +1226,10 @@ export function compileDesign(
     slots.add(role);
     const [defaultSku, system] = mapping[role];
     let sku = defaultSku;
+    if (role === 'recorder' && /\b(?:dream machine|udm)\b/i.test(text) && !/\b(?:unvr|separate recorder|separate nvr)\b/i.test(text)) {
+      if (!find('router')) ask('Confirm the Dream Machine gateway and recording role before pricing.');
+      continue;
+    }
     if (role === 'doorbell') {
       if (!isVideo) sku = 'Wired Doorbell Pro';
       if (
@@ -1269,7 +1317,19 @@ export function compileDesign(
     if (role === 'tiltMount')
       ask('Verify display size, VESA pattern, combined weight and movement clearance in ' + room + '.');
     if (unifi) {
-      if (role === 'router') sku = 'UDM-Pro';
+      if (role === 'router') {
+        const gateway = dreamMachine(text);
+        if (!gateway || (r.model && hardwareFor(r.model) !== hardwareFor(gateway) && /\b(?:dream machine|udm)[ -](?:pro|beast|se|special edition)\b/i.test(text))) {
+          ask('Resolve competing Dream Machine models before pricing.');
+          continue;
+        }
+        const match = catalog.filter(p => hardwareFor(p.sku) === hardwareFor(gateway));
+        if (match.length !== 1) {
+          ask('Confirm the exact Dream Machine gateway in the active catalog.');
+          continue;
+        }
+        sku = match[0].sku;
+      }
       if (role === 'ap' || role === 'outdoorAP')
         sku = role === 'outdoorAP' || outside.test(room) ? 'U7-Outdoor' : 'U7-PRO';
     }
@@ -1447,6 +1507,28 @@ export function compileDesign(
     else ask('Identify the camera recording host and confirm existing capacity.');
   }
   const host = parent(/^UNVR$/i);
+  // An expressly ordered surveillance disk on a gateway is independent
+  // of retention sizing for a separate recorder. Never invent the capacity.
+  const gateway = parent(/^UDM-/i);
+  const disk = find('drive');
+  if (!host && gateway && disk && disk.quantity === 1 && !storageVeto(transcript) &&
+      !existing(/HDD|hard drive|surveillance drive/i) && !heldElsewhere('drive', gateway.room) &&
+      /\b(?:cameras?|protect|surveillance|dream machine|udm)\b/i.test(disk.text) &&
+      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(disk.text)) {
+    const sizes = driveCapacities(disk.text);
+    const sku = retentionSkus.find(s => sizes.length === 1 && driveCapacities(s)[0] === sizes[0]);
+    const recording = sentences.filter(s => /\b(?:record\w*|storage|retention|camera\w*|video|footage)\b/i.test(s));
+    const continuous = recording.some(s => /\b(?:continuous(?:ly)?|24\s*\/\s*7|around the clock|always recording)\b/i.test(s));
+    const check = sizeRetention(plan.lines, [...candidates.values()].flat(), {
+      requestedTB: sizes[0], days: retentionDays(recording), motionPercent: continuous ? 100 : undefined,
+    });
+    if (check.note) calculations.push(check.note);
+    if (cameras.length && check.issue) ask(check.issue.replace(/UNVR/g, 'Dream Machine'));
+    else if (sku && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
+      add(sku, 1, gateway.room, 'Surveillance', disk.quote);
+      ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
+    }
+  }
   if (
     host &&
     !heldElsewhere('drive', host.room) &&

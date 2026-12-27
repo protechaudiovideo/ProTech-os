@@ -157,6 +157,25 @@ describe('ProTech Estimating', () => {
     expect(String(options.fetch.mock.calls[0][1]?.body)).not.toMatch(/PrivateVendor|38099|19040/);
   });
 
+  it('uses a numbered purchase decision without inheriting an unrelated option or selling declined work', async () => {
+    const modem = { ...equipment, name: 'Studio cable modem', sku:'CM-2', model:'CM-2', category:'Modem' };
+    for (const [cite, expected] of [['[1]',1],['[2]',0],['[3]',0],['[99]',0]] as const) {
+      const opts = fixture({...draft, items:[{...item, citations:[cite], quantity:1, room:'Office',system:'Network'}]}, [modem]);
+      opts.transcript = "Install a new modem in the office. Optional modem for the loft. Don't buy a modem for the den.";
+      const result = await estimateAI({...opts, standards:{text:'',skus:[],topics:[],hold:false}});
+      expect(result.plan.lines).toHaveLength(expected);
+      if (expected) expect(result.evidence[0].quote).toBe('Install a new modem in the office.');
+    }
+  });
+
+  it('keeps the correct display size and ISP device in a crowded shortlist', async () => {
+    const rows = Array.from({length:180}, (_,n) => ({...speaker('bracket'+n, 'Bracket'),name:'Full motion TV mount'}));
+    const ids = await shortlisted('A fifty-five inch TV with a full motion mount. Supply a cable modem.', [
+      ...rows, {...equipment,id:'tv',name:'Samsung 55" QLED TV'}, {...equipment,id:'modem',name:'Cable Modem'},
+    ]);
+    expect(ids).toEqual(expect.arrayContaining(['tv','modem']));
+  });
+
   it('filters stale, invented, duplicate, ungrounded and miscounted requests and their associated scope', async () => {
     for (const items of [
       [item, item], [{ ...item, productId: 'not-in-catalog' }], [{ ...item, citations: ['I would really like a pool.'] }],
