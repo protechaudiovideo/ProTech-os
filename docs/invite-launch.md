@@ -20,3 +20,13 @@ Ben approved ongoing demo-first production releases on December 17, 2026, includ
 2. The GitHub release workflow tests the release script, builds the candidate against current main, checks TypeScript and server startup, and requires a successful ProTech Vercel status for the demo commit. The separate, longer CI suite continues to run independently. Inspect the affected feature on demo and report any failing checks.
 3. The workflow recomputes the candidate and verifies both branch heads. It pushes a single child of main titled `Release verified demo <full demo SHA>`. Vercel builds that revision with Production settings. Confirm the matching deployment on the live hostname, check `/api/health` and verify the feature. Monitor build logs for migration results.
 4. If builds fail, changes overlap, or another release advances main, inspect the failure and reconcile only the intended changes. Repeat checks before retrying. Never force-push or merge old branch differences. A push limited to the release workflow or its own helper scripts requires the releasing agent to publish the verified delta directly. GitHub's default workflow token cannot publish workflow changes.
+
+### One shared server test
+
+An older demo can contain a different test of an unreleased feature below the test being fixed. By default an overlap stops the release. After separately reviewing both files, a release can pin one identical change in a regular `tests/server/<name>.test.ts` file. Assemble the expected production test from the current production copy and just the intended edits. Verify that all unrelated lines remain byte-for-byte the same on each branch. Run both variants. Put a blank line after the final commit subject, then include this single trailer.
+
+```text
+Reviewed-test-delta: tests/server/<name>.test.ts <previous-demo-blob> <tested-demo-blob> <current-production-blob> <reviewed-result-blob>
+```
+
+Use the four full Git file IDs. Get each ID from the corresponding tree with `git rev-parse REVISION:path` or from a separately inspected file with `git hash-object path`. This line records the exact files, without granting approval. The release still applies the normal patch to production and checks both the expected output and the full changed lines, context and offsets. A stale ID, shifted lines, a second overlapping file, an unused entry or a mode change stops the release. The exception cannot cover application code or migrations. Run `bash scripts/test-release-tree.sh` before using this path. All normal release checks still apply.
