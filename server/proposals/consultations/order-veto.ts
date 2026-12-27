@@ -22,7 +22,7 @@ export function unconfirmedChoice(sentence: string) {
 // the product. Match the entire reply so a different subject stays separate.
 export function replyText(s: string) {
   return s.replace(/[’‘]/g, "'").toLowerCase().trim().replace(/[.!]+$/, '')
-    .replace(/^(?:(?:on second thought|actually|instead|wait|no(?![, ]+thank)|never mind|please|let's|just(?! (?:install|the|charge|labor)))[, ]+)+/, '')
+    .replace(/^(?:(?:on second thought|actually|instead|wait|no(?![, ]+thank)|never mind|please|let's|just(?! (?:install|the|charge|labor|(?:quote|include) (?:the )?(?:labor|installation))))[, ]+)+/, '')
     .replace(/,? (?:please|instead|after all)$/, '');
 }
 // Keep a named refusal or installation-only instruction attached to
@@ -50,13 +50,16 @@ export function withdrawnReply(reply: string) {
 
 // Apply only to speech about the purchase being considered. A veto can
 // stop a sale. It is never positive evidence, even if the text was filtered.
+// A real product can be discussed for a different client or property.
+// This is negative context only. It never authorizes the product here.
+export const differentJob = /\b(?:for|at|on|in|to) (?:another|(?:my |our |a |the |your )?(?:other|different|previous|last)) (?:client|customer|project|job|property|site|house|home)\b/i;
 export function orderVeto(sentence: string) {
   const s = sentence.toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
   const retained = /\b(?:keep|reuse|retain|current|existing|previous|already|bought|ordered|purchased|owned|by others|provided by|supplied by|(?:my|our|your) own|(?:is|are|was|were) (?:mine|ours|theirs))\b/;
   const self = /\b(?:i|we|owner|client|homeowner|customer|contractor|builder|electrician|they)(?:'ll|'ve|'m|'re| (?:am|are|is|will|can|have|already|just|still))? (?:have|has|own|owns|got|brought|furnish\w*|sourc\w+|suppl\w+|provid\w+|purchas\w+|buy\w*|bring\w*|order\w*)\b|\b(?:owner|client|customer)[ -](?:supplied|provided)\b/;
   const change = /\b(?:cancel\w*|scratch|nevermind|never mind|skip|remove|leave out|leave .{1,50} (?:off|out)|omit|decline|hold off|instead|stop|drop|exclude|change (?:it|that|the)|make (?:it|that)|only|no|not|never|don't|isn't|aren't|won't|wouldn't|can't)\b/;
   const undecided = /\?|\b(?:if|unless|or|later|maybe|might|could|future|next year|optional|options?|pre[ -]?wir\w*|wiring only|labor only|defer\w*|pending|provided that|wait|undecided)\b/;
-  return retained.test(s) || self.test(s) || change.test(s) || undecided.test(s) || unconfirmedChoice(s);
+  return differentJob.test(s) || retained.test(s) || self.test(s) || change.test(s) || undecided.test(s) || unconfirmedChoice(s);
 }
 
 // Keep literal counts like "only one" distinct from a different subject,
@@ -73,10 +76,22 @@ const partial = new RegExp('(?:^| )(?:supply|provide|bring|buy|bought|own|have|o
 export function immediateVeto(sentence = '') {
   const s = spokenTurn(sentence).replace(/^\s*(?:[\w .'-]{1,30}:\s*)?/, '').replace(/[’‘]/g, "'").trim();
   if (/^(?:actually[, ]+)?(?:cancel|stop|wait|nevermind|never mind|hold off|no|scratch that|forget it|i changed my mind)[.! ]*$/i.test(s)) return true;
-  if (withdrawnReply(replyText(s)) || revised.test(s) || (partial.test(s) && orderVeto(s))) return true;
-  const pronoun = /\b(?:them|they|it)\b|\b(?:those|these|both|either|neither|this|that)(?=$|[.!?,]| (?:is|are|were|was|will|would|aren't|isn't|myself|ourselves|ones?|already|instead|after all|any(?:more|way)|please|at|for|by|off|out|as|until|next|if|on|from|fit|in|now|later|of (?:them|those|these))\b)/i;
+  const action = replyText(s);
+  if (/^(?:only if|provided that|subject to|pending approval|unless)\b/.test(action) ||
+      (/^(?:it|that|this|these|those|they|that (?:one|order|request)) (?:is|was|were|are|belongs?|goes?) /.test(action) &&
+        differentJob.test(action))) return true;
+  if (withdrawnReply(action) || revised.test(s) || (partial.test(s) && orderVeto(s))) return true;
+  const pronoun = /\b(?:them|they|it)\b|\b(?:those|these|both|either|neither|this|that)(?=$|[.!?,]| (?:is|are|were|was|will|would|aren't|isn't|myself|ourselves|ones?|already|instead|after all|any(?:more|way)|please|at|for|by|off|out|as|until|next|if|on|from|fit|in|now|later|too|also|of (?:them|those|these))\b)/i;
   if (/\b(?:make|change) (?:it|that)\b/i.test(s)) return true;
-  return (pronoun.test(s) || /^(?:only if|unless|pending|maybe|provided|optional|next year)\b/i.test(s)) &&
+  // In “skip the speakers that were upstairs”, 'that' describes the
+  // named item. Keep testing for an actual withdrawal elsewhere in the
+  // reply. The caller still checks whether the item is the same one.
+  const reply = s.replace(
+    /\b((?:skip|remove|omit|drop|cancel|exclude) (?:the|our|my|a|an) (?:[a-z-]+ ){1,4})that (?=(?:is|was|are|were)\b)/gi,
+    (phrase, subject: string) => /\b(?:orders?|purchases?|lines?|items?|ones?|packs?|pairs?|units?|sets?|quote|proposal|job|work|and|but|instead)\b/i.test(subject)
+      ? phrase : subject + 'which ',
+  );
+  return (pronoun.test(reply) || /^(?:only if|unless|pending|maybe|provided|optional|next year)\b/i.test(s)) &&
     (orderVeto(s) || /\b(?:furnished by|supplied by|(?:is|are) (?:mine|ours)|forget|neither|reconsider|changed? my mind|don't need|(?:take care of|decided to) (?:buy|purchas|order)\w*)\b/i.test(s));
 }
 
@@ -138,18 +153,17 @@ export function adjacentTurns(raw: string, earlier: string, later: string) {
 
 // Late changes may be separated from an order by a walkthrough. Avoid
 // unrelated purchases and generic "we already have" history elsewhere.
-export function withdrawnLater(speech: string, subject: string, room: string) {
+export function canceledLater(speech: string, subject: string, room: string) {
   if (!subject || !/^[a-z]{2,}$/i.test(subject)) return false;
   const target = new RegExp('\\b' + subject.replace(/s$/, '') + 's?\\b', 'i');
   return speech.split(/\r?\n|(?<=[.!?])\s+/).some(line => {
-    if (!target.test(line) || !orderVeto(line) ||
+    if (!target.test(line) ||
         /\?|\b(?:do not|don't|never) (?:skip|remove|drop|omit|cancel|exclude|scratch|forget)\b/i.test(line)) return false;
     if (/\b(?:the|a) (?:other|second|additional|extra|spare|older|previous)\b/i.test(line)) return false;
     const global = /\b(?:all|both|every|entire|anywhere|throughout)\b/i.test(line);
     const here = room && (' ' + line.toLowerCase().replace(/[^a-z0-9]+/g, ' ') + ' ').includes(
       ' ' + room.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ');
     const cancel = /\b(?:cancel\w*|scratch|remove|skip|omit|leave out|forget|declin\w*|no (?:new |more )?|don't (?:want|need)|do not (?:want|need))\b/i.test(line);
-    const assigned = /\b(?:i|we|owner|client|homeowner|customer|builder|electrician|contractor|they)(?:(?:'|’)ll| (?:will|can|are|is|shall|already|have))? (?:supp\w+|provide\w*|bring\w*|purchas\w+|buy\w*|bought|ordered)\b/i.test(line);
-    return (cancel || assigned) && (global || here || !/\b(?:in|for|by|at|on|to|outside|inside)\b/i.test(line));
+    return cancel && (global || here || !/\b(?:in|for|by|at|on|to|outside|inside)\b/i.test(line));
   });
 }

@@ -8,31 +8,22 @@ import { hasScope } from '../../access/middleware';
 import { registerTool } from '../../platform/mcp';
 import { badRequest, HttpError } from '../../lib/http';
 import { estimate } from './estimate';
+import { ESTIMATE_VERSION } from './estimate-store';
 import { quoteWithdrawalReason } from './quote-withdrawal';
 import { OpenAIDraftError } from './openai-draft';
 
 
 // Keep the private rehearsal and both receipt tools in sync.
 export const estimateReviewChecks = [
-  'For v59, check who approved and supplies each item, later revisions, separate options and the final model and count by room. Verify catalog dimensions, pack sizes and physical units. Compare disk, switch and camera orders to approvals and completed jacks to new wiring. A room reference cannot put an option in base. Separate orders and direct withdrawals skip external product research.',
-  'For v58, check the final model, room and count, including changes across turns. Compare physical units with unitsPerSale and cable stock with route labor. Check standalone power separately from rack parts, camera finishes, mounts and usable recording capacity.',
-  'For v49, check shared wiring, retained systems and new equipment separately.',
-  'For v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours.',
-  'Anonymous speaker changes are context only.',
-  'For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles.',
-  'Check direct panel requests and distinguish speaker positions from room names.',
-  'For v54, check agreed device counts separately from coverage and mounting locations.',
-  'For v55, check exact catalog orders, package counts and who supplies the wiring.',
-  'For v56, verify the sale unit, approved quantity and destination of each order, including separately retained equipment.',
-  'For v57, compare full product names, quantities and rooms with the final purchase instructions.',
-  'Check separate packages and who supplies each item.',
-  'Compare explicit package assignments with base lines and options.',
-  'Shared purchases stay in base.',
-  'A single explicit model order with no priced candidate can reach pendingProducts with zero readings.',
+  'Estimator v' + ESTIMATE_VERSION + '. Compare the buyer’s final order to the cited offer, room-specific cancellations and later changes.',
+  'Anonymous speaker changes are context only. A rejected alternative is separate from an approved model.',
+  'Review subsequent changes of supplier, installation-only work, and references to other jobs even if the initial order was cited.',
   'Check each named purchase against its own quantity, destination and supplier.',
-  'Verify unitsPerSale, separate disks and trade-supplied mounting hardware.',
-  'For v53, verify a room and quantity against the specific order.',
-  'Check later decisions on replacements, switches and confirmed wiring.',
+  'Verify unitsPerSale, separate disks and trade-supplied mounting hardware. Check physical counts, pack sizes, finishes, dimensions and parts supplied by others.',
+  'Check panel variants, speaker counts by room, cited camera approvals, recorder and disk capacity, separate switches, retained equipment and provisional wiring hours.',
+  'Compare explicit package assignments with base lines and options. Shared purchases stay in base.',
+  'Separate materials allowances from devices and cable stock from installation work. Verify completed jacks before proposing new runs.',
+  'A single explicit model order with no priced candidate can reach pendingProducts with zero readings.',
 ].join(' ');
 
 const input = {

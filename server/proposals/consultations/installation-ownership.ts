@@ -1,4 +1,4 @@
-import { declinedObject, immediateVeto, orderVeto, replyText, selfApproval, spokenTurn, turnPrefix, unconfirmedChoice, withdrawnLater, withdrawnReply } from './order-veto';
+import { adjacentTurns, canceledLater, declinedObject, differentJob, immediateVeto, orderVeto, replyText, selfApproval, spokenTurn, turnPrefix, unconfirmedChoice, withdrawnReply } from './order-veto';
 // An existing device is a separate installation, never a discounted sale.
 // Device, location, ownership, work and quantity must be grounded independently.
 // Neither a summary nor a matching product name can supply permission to install.
@@ -168,6 +168,8 @@ function refersTo(p: Product, text: string) {
     'cable',
     'amplifier',
     'subwoofer',
+    'keyboard',
+    'mouse',
   ].some((f) => new RegExp('\\b' + f + 's?\\b', 'i').test(p.name) && new RegExp('\\b' + f + 's?\\b', 'i').test(text));
 }
 function ownsDevice(p: Product, text: string) {
@@ -198,6 +200,7 @@ const equipmentNouns = [
   /\b(?:cameras?|turrets?)\b/i,
   /\b(?:body|belt)[ -]?packs?\b/i,
   /\bheadsets?\b/i,
+  /\b(?:computers?|laptops?|desktops?|workstations?|(?:mini )?pcs?|servers?|nucs?)\b/i,
 ];
 function deviceClass(text: string) {
   if (/\b(?:apple tv|remote|hub|controller|receiver mount|holder|cover|adapter|kit|bundle|rack|extender|driver)\b/i.test(text)) return;
@@ -315,6 +318,7 @@ export function installerTurn(source:string, raw:string) {
   return spokenBy(seller, source, raw);
 }
 const outsideParty = '(?:owner|client|customer|homeowner|builder|(?:general |electrical )?contractor|electrician|other trade|others)';
+const buyer = /^(?:\[[\d:.]+\]\s*)?(?:owner|customer|homeowner|client):/i;
 const customer = new RegExp('^(?:\\[[\\d:.]+\\]\\s*)?' + outsideParty + ':', 'i');
 const assigned = new RegExp("^(?:i|we)(?:'ll| will| can)? (?:have|ask|asked|get) (?:the |my |our )?(" + outsideParty + ") (?:to )?");
 const participant = new RegExp('^(?:the |our |my )?(' + outsideParty + '|i|we) ');
@@ -349,6 +353,55 @@ function outsideSupply(raw: string, reply = false, original = '') {
       !/^(?:brought|bought|ordered|purchased|have|got|own)$/.test(action) &&
       !/\b(?:ourselves|our own|independently|elsewhere|separately|online|from home)\b/.test(object)) return;
   return object.replace(/ (?:already|myself|ourselves|on (?:my|our) own|from home|with (?:me|us)|separately|elsewhere|independently|online)$/, '');
+}
+
+// The device is the object of a supply instruction. A bracket for it
+// or a separately named room does not transfer that device to the client.
+export function supplyClaim(line: string, raw: string, reply = false) {
+  const s = replyText(statement(line));
+  if (!s || /\?|\b(?:if|maybe|could|might|unless|example)\b/.test(s) || differentJob.test(s)) return;
+  // “I get …” often reports a signal, distance or measurement.
+  // “I'll get”, “I got” and “I'm getting” can assign procurement.
+  if (/^(?:i|we) get\b/.test(s)) return;
+  const subject = outsideSupply(line, reply, raw) ?? declinedObject(s) ??
+    /^(.+?) (?:is|are) already (?:here|on site|in place)$/.exec(s)?.[1];
+  if (!subject || /\b(?:another|other|older|old|previous|spare|additional|extra)\b/.test(subject)) return;
+  const before = /^(?:in|for|at) (?:the )?([^,;]+)[,;]/.exec(s)?.[1];
+  const location = / (?:in|for|at) (?:the )?([a-z0-9 '-]+)$/.exec(subject);
+  // “a bracket for the TV” is not a TV claim. Trim the location from
+  // the right without replacing the original device description.
+  const item = location ? subject.slice(0,location.index) : subject;
+  // “I have room for …” and “I have a port on …” describe the site.
+  if (/\b(?:room|clearance|space|signal|coverage|reach|reception|strength|speed|connection|ports?|outlets?|distance)\b/.test(item) &&
+      /\b(?:from|through|with|on|by|using|behind|near|past)\b/.test(item)) return;
+  return { items: item.split(/\s+and\s+(?!a half\b)/), room: before ?? location?.[1] };
+}
+
+// Restrict an all-equipment handoff to an explicit whole-job instruction.
+// A partial trade supply or a request for installation on one device
+// is handled by the named claim instead.
+export function laborScopeOnly(raw: string) {
+  const last = raw.trim().split(/\n|(?<=[.!?])\s+/).at(-1)?.trim();
+  if (!last || last.endsWith('?')) return false;
+  const s = statement(last).trim().replace(/[.!]+$/, '');
+  if (/^(?:(?:we|i) (?:only|just) (?:need|want) |(?:quote|charge for) (?:just |only ))(?:the |your )?(?:labor|installation|install)$/.test(s) ||
+      /^no (?:new |more )?(?:equipment|devices|hardware)$/.test(s)) return true;
+  return /^all (?:of )?(?:the |our |my )?(?:equipment|devices|hardware)$/.test(outsideSupply(last, false, raw) ?? '');
+}
+
+// Device requirements already reconcile provider changes by room in
+// compileDesign. Standalone catalog purchases also need that check.
+export function withdrawnLater(speech: string, subject: string, room: string) {
+  if (canceledLater(speech,subject,room)) return true;
+  if (!/^[a-z]{2,}$/i.test(subject)) return false;
+  const end = new RegExp('\\b' + subject.replace(/s$/, '') + 's?$', 'i');
+  return speech.split(/\r?\n|(?<=[.!?])\s+/).some(line => {
+    // In a reply to a direct order, ambiguous "we will supply" must
+    // suspend that sale. In a system description it can be the installer
+    // explaining the offer, so require evidence of the outside supplier.
+    const claim = supplyClaim(line,speech,true);
+    return claim && (!claim.room || fold(claim.room) === fold(room)) && claim.items.some(item => end.test(item));
+  });
 }
 
 // A provider may take responsibility for the same model in just one
@@ -745,7 +798,7 @@ function speakerOrderConflict(
 // An order can name both the new item and the property it will sit on
 // or connect to. Scope only the ownership check. Keep the entire sentence
 // for pricing evidence, counts, room checks and later withdrawals.
-function ownershipEvidence(p: Product, source: string, room: string) {
+function ownershipEvidence(p: Product, source: string, room: string, raw: string) {
   if (!/\bexisting /i.test(source)) return;
   const text = statement(source);
   const place = / (?:on|onto|in|into|inside|above|below|under|behind|beside|for|with|to|through) (?:(?:the|my|our|your|their) )?existing ([a-z0-9 -]+?)(?: (?:in|at) (?:the )?([a-z0-9 -]+))?[.!]?$/.exec(text);
@@ -759,13 +812,23 @@ function ownershipEvidence(p: Product, source: string, room: string) {
 
   const order = text.slice(0, place.index);
   if (qualifiedOrder.test(order) || owns.test(order) || cancel.test(order) ||
-      /;|\b(?:would|and|but|never|existing|current|already|own|provided|supplied|ours|mine|defer|hold|drop|remove)\b/.test(order)) return;
+      /;|\b(?:would|but|never|existing|current|already|own|provided|supplied|ours|mine|defer|hold|drop|remove)\b/.test(order)) return;
   const [request, purpose, more] = spokenMeasures(order).split(' so ');
-  if (more || (purpose && !/^[a-z-]+(?: [a-z-]+){1,5}$/.test(purpose))) return;
-  const action = /^(?:for (?:[a-z-]+ ){0,2}[a-z-]+,? )?(?:please |let's )?(?:supply|provide|order|buy|add|quote|include|put|place|install|mount) (?:an?|[1-9]\d?|new) (?:new )?(.+)$/.exec(request);
+  if (more || (purpose && (!/^[a-z-]+(?: [a-z-]+){1,5}$/.test(purpose) || /\band\b/.test(purpose)))) return;
+  const action = /^(?:for (?:[a-z-]+ ){0,2}[a-z-]+,? )?(?:please |let's )?(?:supply|provide|order|buy|add|quote|include|put|place|install|mount) (an?|[1-9]\d?|new) (?:new )?(.+)$/.exec(request);
   if (!action) return;
-  const [object, destination, extra] = action[1].split(/ (?:for|in|at) (?:the )?/);
+  const [object, destination, extra] = action[2].split(/ (?:for|in|at) (?:the )?/);
   if (extra || (destination && fold(destination) !== fold(room))) return;
+  // An "and" inside one complete catalog title is not a second order.
+  // Keep quantities and package labels intact for the sales-unit checks.
+  if (/\band\b/.test(order)) {
+    const title = spokenMeasures(p.name);
+    if (!/\band\b/.test(title) || !/^(?:an?|1)$/.test(action[1]) ||
+        object.replace(/^single /, '').replace(/ combo$/, '') !== title) return;
+    if (!(destination || location) || !verifiedLocation(room, source) || !spokenBy(buyer, source, raw) ||
+        !stillOrdered(p, source, room, raw)) return;
+    return order;
+  }
   // The ordered object must stand alone. A model inside an accessory
   // name or a longer variant cannot establish a sale of the base unit.
   const code = [p.model, p.sku].some(id => /[a-z]/i.test(id) && /\d/.test(id) &&
@@ -837,9 +900,16 @@ function stillOrdered(p: Product, decision: string, room: string, raw: string) {
   if (at < 0 || at !== raw.lastIndexOf(decision)) return false;
   const after = raw.slice(at + decision.length).trim();
   const next = spokenTurn(after.split(/\r?\n|(?<=[.!?])\s+/)[0]);
-  const noun = p.name.split(/[([]/)[0].trim().split(' ').at(-1)!;
-  return !immediateVeto(next) && orderReply(next, raw) === undefined &&
-    !withdrawnLater(after, noun.toLowerCase(), room);
+  const title = p.name.split(/[([]/)[0].trim().toLowerCase();
+  const noun = title.split(' ').at(-1)!;
+  if (immediateVeto(next) || orderReply(next, raw) !== undefined || withdrawnLater(after, noun, room)) return false;
+  // The immediate reply can assign the article to the owner by its short
+  // name. A later use of "cord" elsewhere in the walkthrough cannot.
+  if (!orderVeto(next) && !outsideSupply(next, true, raw)) return true;
+  if (/^(?:skip|cancel|drop|withdraw|omit) the order[.!]?$/.test(statement(next))) return false;
+  const subject = title.split(' ').filter(word => /^[a-z]{3,}$/.test(word)).at(-1);
+  return !refersTo(p, next) && !(subject && boundary(next, subject)) &&
+    !(leadNoun.test(title) && leadNoun.test(next));
 }
 
 // A buyer can approve an offered part without buying the equipment it
@@ -860,6 +930,82 @@ function approvedPart(p: Product, source: string, sources: string[], raw: string
         (/^(?:cable|cord)$/.test(object) ? /\b(?:cable|cord)s?\b/i.test(gap) : boundary(gap, object))) return false;
     return !orderVeto(gap.replace(/\bchange the (?:input|channel|source)\b/gi,''));
   });
+}
+
+// Normalize only the physical length of a lead. Do not treat a length,
+// model number or the contents of a package as a count of sale units.
+const leadNoun = /\b(?:lead|cord|cable)s?\b/i;
+function leadText(s: string) {
+  return spokenMeasures(s).replace(/\b(\d+(?:\.\d+)?)[ -]?(m|met(?:er|re)s?|ft|feet|foot)\b/g,
+    (_, n, unit) => n + (unit.startsWith('m') ? 'm' : 'ft'));
+}
+function measuredLead(p: Product) {
+  const part = /^(.+ (?:cable|cord|lead)) \((\d+(?:\.\d+)?(?:m|ft))\)$/.exec(leadText(p.name));
+  if (!part || /\b(?:kit|pair|pack|bundle|set)\b/.test(part[1])) return;
+  const [, title, length] = part;
+  return { title, length, matches: (s: string) =>
+    s.replace(/(?: at |, | )(?=\d+(?:\.\d+)?(?:m|ft)(?: long)?$)/, ' ').replace(/ long$/, '') === title + ' ' + length };
+}
+
+// A statement about space available for installation or the disposition
+// of a boxed spare cannot stand in for an order. Only scope it out when a
+// buyer independently names the entire item and its destination.
+function separateContext(p: Product, source: string, sources: string[], room: string, raw: string) {
+  const text = statement(source);
+  const space = /^(?:you|we|i) have (?:an? |some )?(?:clear |open |free |enough )?(?:room|space|spot|clearance)(?: (?:on|under|above|below|beside|behind) (?:the|that|this) [a-z-]+)? to (?:put|place|set|mount|install) (?:the |an? )?(.+?)[.!]?$/.exec(text);
+  const clauses = text.replace(/[.!]$/, '').split(/, | (?=if )/);
+  const spare = clauses.length === 2 &&
+    clauses.some(c => /^if it (?:comes|ships) with a (?:short )?(?:lead|cord|cable)$/.test(c)) &&
+    clauses.some(c => /^(?:keep|leave|save|set aside) (?:it as a spare|(?:a spare|it) in the (?:box|package))$/.test(c));
+  if (!space && !spare) return false;
+  const part = spare && measuredLead(p);
+  const title = p.name.toLowerCase();
+  const available = space && (space[1] === title || space[1] === title + ' base');
+  if (!available && !part) return false;
+  const at = raw.indexOf(source);
+  if (at < 0 || raw.lastIndexOf(source) !== at) return false;
+  return sources.some(s => {
+    if (raw.indexOf(s) <= at || !spokenBy(buyer, s, raw) || orderVeto(s) || !verifiedLocation(room, s)) return false;
+    const request = /^(?:please |let's |(?:i|we) (?:want|need) you to )?(?:buy|supply|bring|provide|include|order|put|place|add) (?:an?|1) (.+?)[.!]?$/.exec(leadText(statement(s)))?.[1];
+    if (!request) return false;
+    const [object, place, extra] = request.split(/,? (?:in|for|at|to reach (?:across|behind|around|over)) (?:the |this )?(?=[a-z])/);
+    if (extra || !place || fold(place.replace(/ (?:shelf|desk|rack|cabinet)$/, '')) !== fold(room)) return false;
+    return (part ? part.matches(object) : object === leadText(p.name)) && stillOrdered(p, s, room, raw);
+  });
+}
+
+// A conditional prediction about reach can precede a definite order.
+// A matching length alone is insufficient. Require the complete offered
+// variant, an adjacent buyer instruction and an unambiguous reference.
+function acceptedLead(p: Product, offer: string, sources: string[], room: string, raw: string) {
+  const part = measuredLead(p);
+  if (!part || !installerTurn(offer, raw) || !/^if /.test(statement(offer))) return false;
+  const prediction = leadText(statement(offer)).slice(3);
+  const proposed = /^(?:we|i) (?:use|install|run|do the (?:long |short )?run with) (?:1|an?) (.+?),? (?:it|that) (?:will|should|would) reach(?:,? with (?:some |extra )?(?:room|slack)(?: to [a-z -]+)?)?[.!]?$/.exec(prediction);
+  if (!proposed || !part.matches(proposed[1]) || orderVeto(prediction)) return false;
+  return sources.some(s => {
+    if (!spokenBy(buyer, s, raw) || !adjacentTurns(raw, offer, s) || selfApproval(raw, offer, s, true) || orderVeto(s)) return false;
+    if (sources.some(other => other !== offer && other !== s && leadNoun.test(other))) return false;
+    const order = /^(?:(?:ok(?:ay)?|yes)[, ]+)?(?:please )?(?:order|add|include|supply|buy|provide) (.+?)[.!]?$/.exec(leadText(statement(s)))?.[1];
+    if (!order) return false;
+    const [items, place, extra] = order.split(/ (?:in|for|at) (?:the )?/);
+    if (extra || (place ? fold(place) !== fold(room) || !verifiedLocation(room, place) :
+        !wholeRoomOrder(raw.slice(0, raw.indexOf(offer)), room))) return false;
+    const parts = items.split(' and ').map(item => item.replace(/^(?:the|that|this) /, ''));
+    const leads = parts.filter(item => !/^(?:bracket|mount|stand|shelf|holder|adapter)$/.test(item));
+    if (parts.length > 2 || leads.length !== 1) return false;
+    const match = /^(\d+(?:\.\d+)?(?:m|ft)) (?:([a-z0-9 -]+) )?(lead|cord|cable)$/.exec(leads[0]);
+    if (!match || match[1] !== part.length || (match[2] && !boundary(part.title, match[2]))) return false;
+    const after = raw.slice(raw.indexOf(s) + s.length);
+    return stillOrdered(p, s, room, raw) && !withdrawnLater(after, match[3], room);
+  });
+}
+function wholeRoomOrder(raw: string, room: string) {
+  const places = raw.split(/\r?\n|(?<=[.!?])\s+/).flatMap(s => {
+    const job = /^(?:all (?:this|the|our) work(?: today)?|the (?:whole|entire) (?:job|project)) is (?:in|for) (?:the )?([a-z -]+)[.!]?$/.exec(statement(s));
+    return job && !unsafe.test(s) && spokenBy(buyer, s, raw) ? [job[1]] : [];
+  });
+  return places.length > 0 && places.every(place => fold(place) === fold(room) && verifiedLocation(room, place));
 }
 
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string, raw = '') {
@@ -885,7 +1031,12 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
     return /^there (?:was|were|used to be) /.test(text) ||
       (/\b(?:bought|ordered|purchased|sourced)\b/.test(text) && !!outsideSupply(s,false,raw));
   })) return true;
-  const chosen=purchasedDisplay(p,sources,raw);
+  const chosen = purchasedDisplay(p, sources, raw);
+  // This is only the conflict check. The evidence, quantity and scope
+  // validators still receive the original citations and transcript.
+  if (sources.length > 1 && raw) sources = sources.filter(s =>
+    !separateContext(p, s, sources, room, raw) &&
+    !(conditionalPurchase.test(s) && acceptedLead(p, s, sources, room, raw)));
   if (sources.some(s => {
     if (s === approvedPlacement || !conditionalPurchase.test(s) || (sources.length > 1 && !refersTo(p,s))) return false;
     if (chosen && raw.indexOf(s)>=0 && raw.lastIndexOf(s)<raw.indexOf(chosen) &&
@@ -947,7 +1098,7 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
           requested(q) && !selfApproval(raw, s, q, true) && stillOrdered(p, q, room, raw) && new RegExp('\\b' + noun + 's?\\b', 'i').test(q)))))
         s = s.replace(exclusion[0], '');
     }
-    const context = ownershipEvidence(p, s, room);
+    const context = ownershipEvidence(p, s, room, raw);
     return context ? [context] : refersTo(p, s) ? [s] : [];
   });
   // A comparison may be cited alongside a decision. Require a separate

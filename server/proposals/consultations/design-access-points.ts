@@ -1,7 +1,7 @@
 import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
 import { roomLimits, verifiedLocation } from './room-evidence';
-import { immediateVeto, orderVeto, withdrawnLater } from './order-veto';
+import { canceledLater, immediateVeto, orderVeto } from './order-veto';
 import { acceptedOffer } from './design-agreement';
 import { networkReply } from './design-named-network';
 import { unitsForRoom } from './design-standard-orders';
@@ -455,7 +455,7 @@ function companionRadio(row: Requirement, rows: Requirement[], speech: string[],
       exchange.between.some(s => orderVeto(s) || otherEquipment.test(s) || (s !== quote && models(s).length))) return;
   const places = exchange.between.filter(s => row.cites.includes(speech.indexOf(s) + 1) && verifiedLocation(row.room, s) &&
     /\b(?:another|(?:second|other) new) (?:one|unit|ap|access point)\b/i.test(s));
-  return places.length === 1 && !['point','ap','radio'].some(noun => withdrawnLater(exchange.tail, noun, row.room));
+  return places.length === 1 && !['point','ap','radio'].some(noun => canceledLater(exchange.tail, noun, row.room));
 }
 
 // undefined leaves an unnamed AP with the existing platform defaults. Null

@@ -62,6 +62,16 @@ const retainScope = [
 ];
 const retain = new RegExp(`^(?:${retainScope.join('|')})$`);
 const uncertain = /\b(?:if|unless|until|once|when|later|maybe|perhaps|might|possibly|could|would|another|other|different|next|future|new (?:home|house|place|project|job|site|property|location)|no|none|nothing|not|never|don't|except|but|or)\b/;
+// An order is not necessarily a request for a quote. These short reversals
+// apply only to the same buyer's immediately preceding purchase instruction.
+const purchase = /^(?:let's )?(?:supply|provide|order|include|install|add|put in|buy|get) .+/;
+const otherOrder = /\b(?:existing|previous|prior|old|purchase order|vendor|supplier|from|comparison|labor only|price only)\b/;
+const cancelOrder = new RegExp('^' + intent + '(?:cancel|call off|scratch|drop) (?:everything|(?:the|this|my|our) (?:whole|entire|full) order)(?: ' + discussed + ')?(?: now| for now| please)?$');
+const keepPricing = [
+  /^(?:still )?(?:quote|price|estimate|bid) .+$/,
+  /^(?:compare (?:the )?prices|(?:give|show|send) (?:us|me) (?:a )?price comparison)$/,
+  /^(?:we|i) (?:only |still |just )?(?:want|need) (?:just |only )?(?:the )?(?:labor|installation|a price comparison)(?: only)?$/,
+];
 const speaker =
   /^(?:\[?\d{1,2}:\d{2}(?::\d{2})?\]?\s+)?(speaker[ _-]*\d*|[a-z][\w'-]{0,24}(?: [a-z][\w'-]{0,24})?):\s*/i;
 const narrative = /\b(?:said|asked|thought|example|story|hypothetical|recap|summary|if|unless|not|never|don't|maybe|system|assistant|private|internal)\b/;
@@ -74,14 +84,18 @@ const preface =
 
 export function quoteWithdrawalReason(transcript: string, operatorNotes?: string | null): string | null {
   let withdrawnBy: string | null = null;
+  let orderOnly = false;
   for (const [source, staff] of [[transcript, false], [operatorNotes, true]] as const) {
     if (!source) continue;
+    let orderBy = '';
     // Mask quoted examples before splitting so their interior sentences
     // cannot be mistaken for new instructions.
     const text = source.toLowerCase().replace(/[’‘]/g, "'").replace(quoted, '[quoted]');
     for (const line of text.split(/\r?\n/)) {
       let voice = '';
       for (const sentence of line.replace(/\s+/g, ' ').match(/[^.!?;]+[.!?;]*/g) ?? []) {
+        const priorOrder = orderBy;
+        orderBy = '';
         const words = sentence.trim();
         const label = speaker.exec(words);
         if (label) voice = label[1];
@@ -97,13 +111,18 @@ export function quoteWithdrawalReason(transcript: string, operatorNotes?: string
         // a different anonymous speaker cannot undo the client's instruction.
         const reported = report.test(instruction);
         if (seller.test(voice) && !reported) continue;
-        if (stop.test(instruction)) {
+        if (!staff && (buyer.test(voice) || /^speaker[ _-]*\d+$/.test(voice)) &&
+            purchase.test(instruction) && !uncertain.test(instruction) && !otherOrder.test(instruction)) orderBy = voice;
+        const reversal = withdrawnBy === null && priorOrder === voice && !!voice && cancelOrder.test(instruction);
+        if (reversal || stop.test(instruction)) {
+          orderOnly = reversal;
           withdrawnBy = voice;
           continue;
         }
         if (withdrawnBy === null) continue;
         const authorized = staff || reported || buyer.test(voice) || !voice || !withdrawnBy || voice === withdrawnBy;
-        if (authorized && (resume.test(instruction) || (retain.test(instruction) && !uncertain.test(instruction)))) {
+        const smallerScope = retain.test(instruction) || (orderOnly && keepPricing.some(p => p.test(instruction)));
+        if (authorized && (resume.test(instruction) || (smallerScope && !uncertain.test(instruction)))) {
           withdrawnBy = null;
         }
       }

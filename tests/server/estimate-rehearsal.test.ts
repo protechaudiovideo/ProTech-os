@@ -49,19 +49,18 @@ it('limits synthetic rehearsals to admin managers and rejects a real ID, prices 
         if (result.name !== 'proposals_rehearse_estimate')
           expect(result.description).toContain('costCents estimates token usage including any reported writes');
         expect(result.description).toContain('Check each named purchase against its own quantity, destination and supplier. Verify unitsPerSale, separate disks and trade-supplied mounting hardware.');
-        expect(result.description).toContain('For v54, check agreed device counts separately from coverage and mounting locations.');
-        expect(result.description).toContain('For v55, check exact catalog orders, package counts and who supplies the wiring.');
-        expect(result.description).toContain('For v56, verify the sale unit, approved quantity and destination of each order, including separately retained equipment.');
-        expect(result.description).toContain('For v57, compare full product names, quantities and rooms with the final purchase instructions. Check separate packages and who supplies each item.');
-        expect(result.description).toContain('For v59, check who approved and supplies each item, later revisions, separate options and the final model and count by room. Verify catalog dimensions, pack sizes and physical units. Compare disk, switch and camera orders to approvals and completed jacks to new wiring. A room reference cannot put an option in base. Separate orders and direct withdrawals skip external product research.');
-        expect(result.description).toContain('For v58, check the final model, room and count, including changes across turns. Compare physical units with unitsPerSale and cable stock with route labor. Check standalone power separately from rack parts, camera finishes, mounts and usable recording capacity.');
         expect(result.description).toContain('can reach pendingProducts with zero readings.');
         expect(result.description).toContain('Compare explicit package assignments with base lines and options.');
-        expect(result.description).toContain('For v53, verify a room and quantity against the specific order. Check later decisions on replacements, switches and confirmed wiring.');
-        expect(result.description).toContain('For v51, check room-specific cancellations against the surviving orders and verify component exclusions in product titles. Check direct panel requests and distinguish speaker positions from room names.');
-        expect(result.description).toContain('v50, compare panel variants, speaker counts by room, cited camera approvals and provisional wiring hours');
+        expect(result.description).toContain('Estimator v' + ESTIMATE_VERSION + '.');
         expect(result.description).toContain('Anonymous speaker changes are context only');
-        expect(result.description).toContain('v49, check shared wiring, retained systems and new equipment separately');
+        expect(result.description).toContain('subsequent changes of supplier, installation-only work, and references to other jobs');
+        expect(result.description).toContain('room-specific cancellations and later changes');
+        expect(result.description).toContain('A rejected alternative is separate from an approved model');
+        expect(result.description).toContain('pack sizes, finishes, dimensions and parts supplied by others');
+        expect(result.description).toContain('panel variants, speaker counts by room, cited camera approvals');
+        expect(result.description).toContain('recorder and disk capacity, separate switches, retained equipment and provisional wiring hours');
+        expect(result.description).toContain('materials allowances from devices and cable stock from installation work');
+        expect(result.description).toContain('completed jacks before proposing new runs');
         expect(result.description).toContain('recorder labor separately from bundled drives');
         expect(result.description).toContain('shared packs and exact models');
         expect(result.description).toContain('short product names, equipment ratings and retained devices');

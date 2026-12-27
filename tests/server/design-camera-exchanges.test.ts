@@ -231,3 +231,38 @@ it('carries a single model into separately cited purchases without repeating the
   expect(run([exchange[0], exchange[1], '01:21 [C] Can we see the courtyard?', exchange[2]])).toEqual([]);
   expect(run([exchange[0], exchange[1], '01:24 [A] Skip them for $790.', exchange[2]])).toEqual([]);
 });
+
+it('distinguishes the ordered model from a declined alternate after configuration details', () => {
+  const start = [
+    'Customer: We need a camera in the Workshop.',
+    'Designer: The UniFi G6 Bullet in white would fit above that door.',
+    'Do you want notifications when you are away?',
+    'Customer: Yes, just on my phone.',
+    'One white G6 Bullet for the Workshop.',
+  ];
+  const request=order('Workshop',1,[1,2,4,5]);
+  const alternate={...order('Workshop',1,[5,6]),state:'exclude' as const};
+  const result=(s:string[], refusal='Skip the G6 Bullet Pro.')=>build([...s,refusal],[request,alternate]).items;
+  for(const refusal of ['Skip the G6 Bullet Pro.','No G6 Pro Bullet.','Omit the G6 Mini Bullet.'])
+    expect(result(start,refusal),refusal).toContainEqual([bullet,'Workshop',1]);
+  for(const refusal of ['No G6 Bullet.','Skip that.','Skip the camera.','No cameras.',
+     'Skip the G6 Mini Bullet and the regular one.','No G6 Bullet except in the Gallery.'])
+    expect(result(start,refusal),refusal).not.toContainEqual([bullet,'Workshop',1]);
+  for(const change of ['Two white G6 Bullets for the Workshop.', 'One black G6 Bullet for the Workshop.',
+    'One white G6 Bullet for the Porch.', 'One white G6 Bullet for the Workshop?', 'One white G6 Bullet cover for the Workshop.'])
+    expect(result([...start.slice(0,-1),change]),change).not.toContainEqual([bullet,'Workshop',1]);
+  expect(result([...start.slice(0,2),'Do you already own one?',...start.slice(3)])).not.toContainEqual([bullet,'Workshop',1]);
+  expect(result(start.map(s=>s.replace('Customer: Yes','Designer: Yes')))).not.toContainEqual([bullet,'Workshop',1]);
+  expect(result([...start,'Hold off on that camera.'])).not.toContainEqual([bullet,'Workshop',1]);
+});
+
+it('separates property protection from ownership of the proposed equipment', () => {
+  const instant='UVC-G6-INS-W';
+  const products=[...stock,{...stock[0],sku:instant,name:'G6 Instant White',key:instant,productId:instant,model:instant}];
+  const choose=(s:string)=>build([s,'Please order one white G6 Instant in the Sewing Room.'],
+    [order('Sewing Room',1,[1,2])],products).items.some(l=>l[0]===instant);
+  expect(choose('Keep the original cameras.')).toBe(false);
+  expect(choose('Keep that one.')).toBe(false);
+  expect(choose('We want to keep our walls intact.')).toBe(true);
+  expect(choose('Please keep the drywall untouched.')).toBe(true);
+});

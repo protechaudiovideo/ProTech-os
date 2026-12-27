@@ -123,3 +123,32 @@ it('a matching quantity limit confirms an explicit order, but never sets a diffe
   expect(await check('Just two.', 'Change the quantity to four.')).toEqual([]);
   expect(await check('Just two.', 'Cancel all beacons.')).toEqual([]);
 });
+
+it('does not split a fractional measurement into a new location and still checks a real destination', async () => {
+  const part={name:'Horizon Reference Optical Lead (2.5 m)',model:'Reference Optical Lead'};
+  const order=(s:string,room='Music Room',n=1)=>read(part,[s],n,[room,[1]]);
+  for(const size of ['two and a half meters','two and one half metres','2.5 meters']) {
+    const sentence='Supply one Horizon Reference Optical Lead in the '+size+' size for the player.';
+    expect(await order(sentence),size).toHaveLength(1);
+    expect(await order(sentence,'Music Room',2)).toHaveLength(0);
+  }
+  const rooms='Supply one Horizon Reference Optical Lead in the Den and one in the Workshop.';
+  expect(await order(rooms,'Patio')).toHaveLength(0);
+  expect(await order('Supply one Horizon Reference Optical Lead for the Office.','Gallery')).toHaveLength(0);
+});
+
+it('counts the later model with its finish and room without moving a shop example onto the bill', async () => {
+  const example='We heard a black Horizon Stream Duo at the showroom.';
+  const choice='I want you to order one black Stream Duo for the Den.';
+  const sound={name:'Horizon Stream Duo (Black)',model:'Stream Duo - Black'};
+  const orders=(s:string,room='Den',n=1,p=sound)=>read(p,[example,s],n,[room,[1,2]]);
+  expect(await orders(choice)).toHaveLength(1);
+  expect(await orders(choice,'Study')).toHaveLength(0);
+  expect(await orders(choice,'Den',2)).toHaveLength(0);
+  expect(await orders(choice.replace('black','white'))).toHaveLength(0);
+  expect(await orders(choice.replace('Stream Duo','Stream Duo Max'))).toHaveLength(0);
+  expect(await orders(choice.replace('order','consider buying'))).toHaveLength(0);
+  expect(await orders(choice.replace('order','reuse'))).toHaveLength(0);
+  expect(await orders(choice.replace('for the Den','bracket for the Den'))).toHaveLength(0);
+  expect(await orders(choice.replace('order one','order two'))).toHaveLength(0);
+});
