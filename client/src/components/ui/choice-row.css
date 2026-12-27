@@ -59,7 +59,7 @@
 
   /* C. Keep the reset independent of the scrollable choices below it. */
   .pt-choices:has(> [data-choice-summary]) {
-    @apply w-full grid-flow-col grid-cols-3 grid-rows-[auto_auto] auto-cols-fr gap-y-2 py-0;
+    @apply w-full overflow-visible grid-flow-col grid-cols-3 grid-rows-[auto_auto] auto-cols-fr gap-y-2 py-0;
     &:has(> :nth-child(4 of :is(button, a))) { @apply grid-cols-4; }
 
     & > :is(button, a) {
@@ -70,6 +70,8 @@
       & > :first-child > [data-choice-count] { order: 1; }
     }
     & > [data-choice-summary] > :is(button, a):first-child {
+      /* Extend the reset into the gap, without moving the choices below it. */
+      @apply relative before:absolute before:inset-x-0 before:-inset-y-0.5;
       @apply inline-flex h-7 min-h-0 flex-none flex-row items-center justify-center gap-1 rounded-pill border-0 bg-surface-sunk px-3 py-0 text-small font-medium whitespace-nowrap text-ink tabular-nums;
       &:is([aria-pressed=true], [aria-selected=true], [aria-current=true], [aria-current=page]) {
         @apply bg-brand-soft text-brand-ink;

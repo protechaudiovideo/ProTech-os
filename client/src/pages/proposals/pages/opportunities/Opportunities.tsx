@@ -93,7 +93,7 @@ export default function Opportunities() {
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <KitButton variant="ghost" size="sm" tone="muted" inset="tight" className="gap-1" aria-label={`Stage filter: ${stageFilters[filter]}`}>
-                {stageFilters[filter]} <ChevronDown aria-hidden />
+                <span className="opp-stage-name truncate">{stageFilters[filter]}</span> <ChevronDown aria-hidden />
               </KitButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">

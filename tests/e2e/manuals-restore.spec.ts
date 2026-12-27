@@ -77,7 +77,12 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
     await page.getByTestId('button-restore-start').click();
     const filenames = page.getByTestId('restore-filenames');
     await expect(filenames).toContainText(files.cam);
-    await expect(page.getByTestId('button-toggle-edit-mode')).toBeHidden();
+    // PageTools stays mounted behind the modal. Editing must remain inaccessible during restore.
+    await expect(page.getByRole('button', { name: 'Edit manuals' })).toBeHidden();
+    expect(await page.getByTestId('button-toggle-edit-mode').evaluate(edit => {
+      const { x, y, width, height } = edit.getBoundingClientRect();
+      return edit.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    })).toBe(false);
     for (const expanded of [false, true]) {
       if (expanded) await filenames.locator('summary').click();
       if (expanded) await expect(filenames.getByText(files.cam, { exact: true }).last()).toBeVisible();
@@ -109,6 +114,7 @@ test('an admin restores missing manual PDFs from a zip; a second run finds them 
   // The PDF that matched nothing is added as a new manual through the page's normal upload.
   await page.getByTestId('button-restore-add-unmatched').click();
   await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Edit manuals' })).toBeVisible();
   await expect(page.getByTestId('list-manuals')).toContainText(`${tag} Unknown remote`);
 
   // The rows now open their own PDFs.

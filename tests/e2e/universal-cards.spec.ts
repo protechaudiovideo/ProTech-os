@@ -5,6 +5,8 @@ test('compact job cards and directory tables use the shared surface without extr
   await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1440, height: 900 });
   await login(page, 'admin@e2e.test');
   await page.goto('/customers');
+  // Earlier specs add clients. Find the seeded job owner even after the directory spans multiple pages.
+  await page.getByTestId('input-customer-search').fill('Smith Residence');
   const client = page.getByRole('link', { name: 'Smith Residence', exact: true });
   const compact = page.locator('[data-slot="card"][data-card-density="compact"]');
   const directory = compact.filter({ has: client });

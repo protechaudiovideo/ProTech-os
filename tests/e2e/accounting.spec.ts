@@ -77,7 +77,9 @@ test('an admin sees why nothing is sent, switches sending, reads the log in plai
   await expect(page.getByTestId(`note-${IDS.failed}`)).toHaveText('QuickBooks refused it: Transaction date is in a closed period');
   await expect(page.getByTestId(`status-${IDS.failed}`)).toHaveText('Failed');
   const retry = page.getByTestId(`button-retry-${IDS.failed}`);
-  expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+  // Retry is a compact row action with the shared touch-screen minimum.
+  await expect(retry).toBeVisible();
+  expect((await retry.boundingBox())!.height).toBe(isMobile ? 34 : 32);
   await retry.click();
   await expect(page.getByTestId('stat-failed')).toHaveText('0');
   await page.getByTestId('filter-all').click();

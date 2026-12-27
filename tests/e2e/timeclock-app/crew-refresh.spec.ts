@@ -23,18 +23,22 @@ test("an open crew screen picks up a remote correction without clocking in, even
     if (r.method() !== "GET" && r.url().includes("/api/timeclock/")) writes.push(r.url());
   });
   // Exercise the bell's existing foreground refresh without adding a schedule timer.
-  await page.clock.install();
-  await page.goto("/timeclock");
+  // The route handler starts before the browser has received the bell's
+  // response. Advancing its clock while that query is in flight can fold
+  // two polls into one. Also avoid a rollover at Eastern midnight.
+  await page.clock.install({ time: new Date(today + "T16:00:00Z") });
+  const feedComplete = () => page.waitForResponse("**/api/notifications").then(response => response.finished());
+  await Promise.all([feedComplete(), page.goto("/timeclock")]);
   const plan = page.getByTestId("today-stops");
   await expect(plan).toContainText("9:00 AM");
   await expect.poll(() => feedReads).toBeGreaterThan(0);
   const firstReads = planReads;
   const initial = feedReads;
-  await page.clock.fastForward(61_000);
+  await Promise.all([feedComplete(), page.clock.fastForward(61_000)]);
   await expect.poll(() => feedReads).toBeGreaterThan(initial);
   expect(planReads).toBe(firstReads);
   revision++;
-  await page.clock.fastForward(61_000);
+  await Promise.all([feedComplete(), page.clock.fastForward(61_000)]);
   await expect(plan).toContainText("10:30 AM");
   await expect(plan).toContainText("Updated");
   expect(planReads).toBe(firstReads + 1);

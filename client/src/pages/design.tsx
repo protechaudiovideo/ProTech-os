@@ -526,7 +526,7 @@ export function DesignPage() {
             <ListRow icon={TriangleAlert} tone="warn" title="“That P.O. number doesn’t look right.”" meta="“P.O. numbers are PO- and four digits.”" chevron={false} />
           </ListGroup>
         </Section>
-        <p className="mt-10 max-md:mb-20 text-center text-small text-ink-muted" data-testid="design-end"><a href="#ds-catalog" className="text-brand-ink">Back to component catalog</a></p>
+        <p className="mt-10 max-md:mb-20 text-center text-small text-ink-muted" data-testid="design-end"><a href="#ds-catalog" className="relative text-brand-ink pointer-coarse:before:absolute before:inset-x-0 before:top-1/2 before:h-control-compact before:-translate-y-1/2">Back to component catalog</a></p>
       </div>
     </div>
   );

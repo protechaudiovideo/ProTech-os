@@ -62,11 +62,28 @@ test('labor plan separates quoted crew time from scheduling, including after sav
     await apply.click();
     await expect(trigger).toContainText('164.61 hr');
     const pricing = page.getByRole('heading', { name: 'Pricing', exact: true });
+    // The Pricing heading and help control are a single flex item. System font widths vary
+    // across platforms, so allow a second row at 320px only when the full label cannot fit.
+    const help = page.getByRole('button', { name: 'How pricing works' });
+    const header = page.locator('.qo-pricing > .row-between');
+    await expect.poll(async () => {
+      const [button, title, info, row] = await Promise.all([
+        trigger.boundingBox(), pricing.boundingBox(), help.boundingBox(),
+        header.evaluate(el => ({ right: el.getBoundingClientRect().right, gap: parseFloat(getComputedStyle(el).columnGap) })),
+      ]);
+      if (!button || !title || !info || button.x + button.width > row.right + 1) return false;
+      const next = info.x + info.width + row.gap;
+      if (next + button.width <= row.right) {
+        return button.x >= next - 1 && Math.abs(button.y + button.height / 2 - title.y - title.height / 2) <= 1;
+      }
+      return Math.abs(button.x - title.x) <= 1 && button.y >= info.y + info.height;
+    }).toBe(true);
+    await expect.poll(() => header.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await page.setViewportSize(size);
     await expect.poll(async () => {
       const [button, title] = await Promise.all([trigger.boundingBox(), pricing.boundingBox()]);
       return Math.abs(button!.y + button!.height / 2 - title!.y - title!.height / 2);
     }).toBeLessThanOrEqual(1);
-    await page.setViewportSize(size);
   }
   await trigger.click();
   await expect(buffer).toHaveValue('');

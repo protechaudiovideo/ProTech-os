@@ -371,10 +371,17 @@ test.describe('Shared motion', () => {
     const trigger = page.getByTestId('button-filters');
     await expect(trigger).toBeVisible();
     const before = (await trigger.boundingBox())!;
+    const layout = () => trigger.evaluate((el: HTMLElement) => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight]);
+    const resting = await layout();
     await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
     await page.mouse.down();
     await expect(trigger.locator('svg')).toHaveCSS('scale', '0.89');
-    expect(await trigger.boundingBox()).toEqual(before);
+    // The pressed surface scales visually. The layout and the four original edges must still take the tap.
+    expect(await layout()).toEqual(resting);
+    expect(await trigger.evaluate((el, { x, y, width, height }) => [
+      [x + .5, y + height / 2], [x + width - .5, y + height / 2],
+      [x + width / 2, y + .5], [x + width / 2, y + height - .5],
+    ].every(([left, top]) => el.contains(document.elementFromPoint(left, top))), before)).toBe(true);
     await page.mouse.up();
     await expect(page.getByRole('dialog')).toBeVisible();
   });

@@ -56,12 +56,15 @@ test('one proposal signing action at a time', async ({page}) => {
       totals: {equipmentCents: 1000, allowanceCents: 0, laborCents: 0, subtotalCents: 1000, discountCents: 0, adjustments: [], taxCents: 0, totalCents: 1000}},
   }}));
   await page.goto('/portal/' + 'a'.repeat(43) + '/proposals/example');
+  // Scope now opens as a short excerpt. Exercise the jump on the full document.
+  await page.locator('[data-chapter=scope]').getByRole('button', { name: /Read more/ }).click();
   const jump = page.getByTestId('button-review-sign');
   await expect(jump).toHaveText('Review and sign');
   await jump.click();
   await expect(page.getByTestId('card-accept')).toBeInViewport();
   await expect(jump).toBeHidden();
   await expect(page.getByTestId('button-sign-accept')).toBeDisabled();
+  await expect(page.getByTestId('button-sign-accept')).toBeInViewport();
   await page.locator('.proposal-reader').evaluate(reader => reader.scrollTo({ top: 0, behavior: 'instant' }));
   await expect(jump).toBeVisible();
 });
@@ -178,9 +181,9 @@ test('Files exposes document origin and scoped access without creating a folder'
   await expect(page.getByTestId('drive-linked')).toBeFocused();
   await page.getByTestId('button-drive-new-folder').click();
   const toggle = page.getByTestId('checkbox-admins-only');
-  await expect(toggle).toHaveAttribute('aria-checked','false');
+  await expect(toggle).not.toBeChecked();
   await page.getByText(/Anyone with access/).click();
-  await expect(toggle).toHaveAttribute('aria-checked','true');
+  await expect(toggle).toBeChecked();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('input-drive-name')).toBeHidden();
 });

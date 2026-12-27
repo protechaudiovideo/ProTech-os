@@ -165,7 +165,7 @@
 }
 @media (pointer:coarse) {
   /* Keep the resting labels aligned. Use the iOS editing size on focus. */
-  :root input:is([type=search],[type=text],[type=email],[type=tel]):focus, :root [data-design-search] input:focus, :root [data-design-search] input.kit-field:focus {
+  :root input:is([type=search],[type=text],[type=email],[type=tel]):focus, :root [data-design-search] input:focus, :root [data-design-search] input:is(.kit-field,.kit-filter-control):focus {
     font-size:max(16px,1rem) !important;
   }
 }

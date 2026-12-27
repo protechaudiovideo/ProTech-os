@@ -38,7 +38,7 @@ for (const [path, request, app, icon, ready] of [
   ['/inventory', '/api/inventory/auth/me', 'Inventory', 'boxes', 'input-mobile-search'],
   ['/timeclock', '/api/timeclock/auth/me', 'Timeclock', 'clock', 'card-clock-in'],
   // The app icon is available even before session and module data arrive.
-  ['/jobs', '/api/auth/state', 'Projects', 'folder-kanban', 'nav-projects'],
+  ['/jobs', '/api/auth/state', 'Projects', 'folder-kanban', 'input-search-projects'],
 ] as const) {
   test(`${app} displays one branded loading status during a slow opening`, async ({ page, baseURL }) => {
     const gate = await mockOpening(page, baseURL!, request);

@@ -1,4 +1,10 @@
 .fl-root .opp-directory { container-type: inline-size; }
+/* The stage picker lives in the shell header. Keep the options button in
+   reach when the title and stage compete for room on narrow phones. */
+.pilot-filter:has(.opp-stage-name) { min-width: 0; }
+@container pilot (width < 22rem) {
+  .opp-stage-name + svg { display: none; }
+}
 .fl-root .board {
   display: grid;
   gap: var(--fl-space-3);

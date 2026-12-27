@@ -32,6 +32,8 @@ async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMo
 }
 
 test('a sent link scrolls, while the presenter can navigate privately between sections', async ({ browser, page }, info) => {
+  // Forcing glass on the software GPU pays a cold shader compile before the reader appears.
+  test.setTimeout(90_000);
   const staff = await browser.newPage({ viewport: page.viewportSize()! });
   try {
     await login(staff, 'admin@e2e.test');
@@ -39,7 +41,7 @@ test('a sent link scrolls, while the presenter can navigate privately between se
     await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
     await page.goto(path);
     const cover = page.getByTestId('section-cover');
-    await expect(cover).toBeVisible();
+    await expect(cover).toBeVisible({ timeout: 45_000 });
     // A short scope is already readable in full, including its imported heading.
     const scope = page.locator('[data-chapter=scope]');
     await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();

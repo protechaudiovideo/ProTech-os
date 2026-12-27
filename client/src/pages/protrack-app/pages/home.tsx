@@ -616,7 +616,7 @@ export default function Home() {
                 onFilterChange={setStatusFilter}
               />
             )}
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 @max-4xl:w-full">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 @max-xs:gap-x-1 @max-4xl:w-full">
             {!selectionMode && (
               <Segmented<PackageStatus | "all">
                 aria-label="Package view"
