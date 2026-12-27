@@ -3,10 +3,11 @@ import { networkCoverage } from '@shared/network-coverage';
 import type { NetworkNode } from '@shared/network-types';
 import type { DraftPlan } from '@shared/schema/consultations';
 import { connectNetwork, dataDrops } from '../../engineering/network-map';
-import { localCoaxKit } from './design-capacity';
+import { localCoaxKit, switchCapacity } from './design-capacity';
 import { immediateVeto, orderVeto } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
 import { lanEvidence, switchRequest, verifiedLocation } from './room-evidence';
+import { acceptedOffer } from './design-agreement';
 import { networkReply, networkRoom } from './design-named-network';
 import type { Requirement } from './design';
 
@@ -228,4 +229,57 @@ export function edgeFeedFits(main: string, edge: { room: string; sku: string }, 
   if (power && !area.lines.some(l => /^WB-800-IPVM-(6|12)$/i.test(l.sku))) plug('LAN');
   for (let i = 0; i < links; i++) plug('LAN');
   return calculateNetwork(connectNetwork(nodes)).status === 'pass';
+}
+
+
+// Quoting a named data-only switch is different from recommending a
+// main PoE switch. The entire catalog name (including speed, port count
+// and manufacturer's series) and the buyer's decision must both agree.
+export function dataSwitchTitle(text:string) {
+  return /\b(?:\d+|[a-z]+)[ -]port gigabit (?:ethernet )?switch$/i.test(text) &&
+    !/\b(?:poe|multigig|multi[ -]gig|power|bundle)\b/i.test(text);
+}
+const switchWords=(s:string)=>spokenMeasures(s).replace(/[- ]+/g,' ').replace(/\bseries /g,'')
+  .replace(/\bgigabit ethernet\b/g,'gigabit').replace(/ non poe$/,'').trim();
+export function dataSwitchOrder(rows:Requirement[], speech:string[], raw:string, plan:DraftPlan, stock:DraftPlan['lines']) {
+  const switches=rows.filter(r=>r.role==='switch');
+  const searches=plan.pendingProducts?.filter(p=>/\bswitch(?:es)?\b/i.test(p.query)) ?? [];
+  if (switches.length+searches.length!==1 || rows.some(r=>r.role==='network' && r.state==='include')) return;
+  const row=switches[0], lookup=searches[0];
+  if ((row && row.state!=='include') || (lookup && (lookup.status!=='needs_match' || !lookup.evidence))) return;
+  const room=row?.room ?? lookup?.room;
+  if (!room || (row ?? lookup).quantity!==1) return;
+  const cites=row?.cites ?? [speech.indexOf(lookup.evidence!)+1,
+    ...rows.filter(r=>['ap','outdoorAP'].includes(r.role) && r.state==='include').flatMap(r=>r.cites)];
+  const cited=row ? cites.map(n=>speech[n-1]) : [lookup.evidence];
+  const [quote,other]=cited.filter(s=>s && /\b(?:gigabit|gig) (?:ethernet )?switch\b/i.test(s));
+  if (!quote || other || orderVeto(quote) || switchReversal(room,quote,raw) ||
+      !networkRoom({role:'switch',room,state:'include',quantity:1,model:'',cites},rows,speech,quote) ||
+      !/\b(?:put|install|place|supply|add|use|connect|hook up|move)\b/i.test(quote)) return;
+  const text=switchWords(quote);
+  const [part,duplicate]=stock.filter(p=>{
+    const name=switchWords(p.name);
+    if (!dataSwitchTitle(p.name) || !name.startsWith(switchWords(p.manufacturer).replace(/ networks$/,'')+' ') ||
+        !/\b\d+ port gigabit switch$/.test(name) || /\bpoe\b/i.test(p.sku+' '+p.model)) return false;
+    const [before,after,...again]=text.split(name);
+    if (after===undefined || again.length || !/\b(?:an?|1) (?:new |little |small )?$/.test(before) ||
+        !/^(?:[.!]?| (?:in|at|behind|for) [\w ',-]+[.!]?)$/.test(after) ||
+        !(verifiedLocation(room,after) || /^ (?:in this \w+|at the \w+ end)(?:, so [\w ']+)?[.!]?$/.test(after)) ||
+        /\b(?:another|instead|each|per|if|already|cover|bracket|mount|adapter|spare|plus|poe|power)\b/.test(text)) return false;
+    const desired=lookup?.query || row?.model;
+    return (!lookup?.sku || lookup.sku.toUpperCase()===p.sku.toUpperCase()) &&
+      (!lookup?.manufacturer || switchWords(lookup.manufacturer).replace(/ networks$/,'')===switchWords(p.manufacturer).replace(/ networks$/,'')) &&
+      (!desired || switchWords(desired)===name || desired.toUpperCase()===p.sku.toUpperCase());
+  });
+  if (!part || duplicate || !acceptedOffer({room,cites},speech,raw,quote,
+    /^(?:the|that) (?:little |small |new )?switch$/,true)) return;
+  // These switches have no PoE budget. A new device which needs power
+  // must have its own supply; never use this as an automatic substitute.
+  const powered=rows.filter(r=>r.state==='include' && ['ap','outdoorAP','camera','doorbell'].includes(r.role));
+  const injectors=plan.lines.filter(p=>/\b(?:poe|power over ethernet)\b.*\binjector\b/i.test(p.name));
+  const loads=switchCapacity(plan.lines);
+  const needed=Math.max(loads.poePorts,powered.reduce((n,r)=>n+(r.quantity ?? Infinity),0));
+  if (needed>injectors.reduce((n,p)=>n+p.quantity,0) ||
+      Math.max(loads.ports,needed+1)>Number(/(\d+) port/.exec(switchWords(part.name))?.[1])) return;
+  return {row,lookup,room,part,quote};
 }

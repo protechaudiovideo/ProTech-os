@@ -121,3 +121,38 @@ it('stages only the standard Halo model from its official family data sheet', as
   expect(plan.pendingProducts).toMatchObject([{ sku: 'C4-HALO-BL', status: 'needs_price', sourceUrl: remote.sources[0] }]);
   expect(plan.lines).toEqual([]);
 });
+
+it.each(['UniFi AI Theta camera','UniFi black turret camera','Control4 Halo remote','Control4 CORE 3 processor'])
+('does not reopen a separate package during unpriced research · %s', async product => {
+  const source = 'For the patio package, supply one ' + product + ' in the pavilion.';
+  const result = await run(options([source,'Give me a separate quote for the patio package.'].join('\n')));
+  expect(researchProduct).not.toHaveBeenCalled();
+  expect(result.plan.pendingProducts).toBeUndefined();
+});
+
+it('retains independently requested research when the final mention is an option',async()=>{
+  const main = 'Supply a Control4 Halo remote in the den.';
+  const later = 'For the media package, order one Control4 Halo remote in the loft.';
+  const opts = options([main,later,'Price the media package separately.'].join('\n'));
+  const result = await run(opts);
+  expect(researchProduct).toHaveBeenCalledOnce();
+  expect(result.plan.pendingProducts).toMatchObject([{evidence:main}]);
+});
+
+it.each(['Cancel it.', 'Never mind.', 'I already own it.', 'Only if the price comes down.'])
+('skips external research after a direct reversal while keeping the local request visible · %s',async reply => {
+  const evidence = 'Supply one UniFi AI Theta camera for the porch.';
+  const searches = [{query:'UniFi AI Theta camera',room:'Porch',quantity:1,evidence}];
+  for (const requests of [[],searches]) {
+    const result = await run(options('Speaker 1: '+evidence+'\nSpeaker 2: '+reply,requests));
+    expect(result.plan.pendingProducts?.length).toBeGreaterThan(0);
+    expect(result.plan.lines).toEqual([]);
+  }
+  expect(researchProduct).not.toHaveBeenCalled();
+});
+
+it.each(['Cancel the second TV.', 'The TV price is confidential. Cancel it.'])
+('keeps research when a later cancellation concerns another item · %s', async reply => {
+  await run(options('Supply one UniFi AI Theta camera for the porch. '+reply));
+  expect(researchProduct).toHaveBeenCalledOnce();
+});

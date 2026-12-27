@@ -16,7 +16,7 @@ async function read(stock: Stock, speech: string[], quantity: number, ...request
     lines: [], rooms: [], openQuestions: [], labor: [], finished: false }, evidence: [], searches: [] };
   const items = requests.map(([room, cites]) => ({ productId: product.id, quantity, room,
     citations: cites.map(n => '[' + n + ']'), basis: 'requested' as const, system: 'Signal', reason: '' }));
-  const result = await verifySpecialtyMatches(opts, prior, [{ ...product, preferredFor: [] }], items);
+  const result = await verifySpecialtyMatches(opts, prior, [{ ...product, unit:stock.unit, preferredFor: [] }], items);
   return result.plan.lines.map(line => [line.room, line.quantity, result.evidence.find(e => e.lineKey === line.key)?.quote]);
 }
 
@@ -94,4 +94,32 @@ it('keeps the price when the next instruction places it on existing furniture or
   }
   for (const after of ["I'll supply it.", 'Use mine instead.', 'We own it.'])
     expect(await read(beacon,[order,after],1,['Loft',[1]]), after).toEqual([]);
+});
+
+it('lets a complete room order override one placement only when the whole layout agrees', async () => {
+  const order = 'I need six Horizon Safety Beacons for the Loft.';
+  const locations = 'Installer: Two over the stairs and two on each side of the railing.';
+  const check = (speech:string[]) => read({...beacon,unit:'Each'}, speech, 2, ['Loft',[1,speech.length]]);
+  for (const pair of [
+    [order,locations], [locations,order],
+    ['Two above the window, then four by the table.',order],
+  ]) expect(await check(pair),pair.join(' ')).toEqual([['Loft',6,order]]);
+  for (const layout of [
+    'Two by the door and two above the steps.', 'Two above the door and four on each wall.',
+    'Two at the door and four on the wall if needed.', 'Two at the door and four by the old ones?',
+    'Two over the door and four by the table already owned.',
+  ]) expect(await check([order,layout]),layout).toEqual([]);
+  expect(await check([order,'Hold off until Friday.',locations])).toEqual([]);
+});
+
+it('a matching quantity limit confirms an explicit order, but never sets a different count', async () => {
+  const order = 'Customer: Add two Horizon Safety Beacons for the Loft.';
+  const check = (...words:string[]) => read(beacon,[order,...words],2,['Loft',[1,2]]);
+  for (const reply of ['Customer: Just two.', 'Only 2, please.'])
+    expect(await check(reply)).toEqual([['Loft',2,order]]);
+  for (const reply of ['Customer: Just one.', 'Only three.', 'Just one of those.', 'Just two for now.'])
+    expect(await check(reply),reply).toEqual([]);
+  expect(await check('Just two.', 'No.')).toEqual([]);
+  expect(await check('Just two.', 'Change the quantity to four.')).toEqual([]);
+  expect(await check('Just two.', 'Cancel all beacons.')).toEqual([]);
 });

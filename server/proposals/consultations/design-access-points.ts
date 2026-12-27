@@ -2,6 +2,7 @@ import type { Requirement } from './design';
 import { hardwareFor } from '@shared/network-planner';
 import { roomLimits, verifiedLocation } from './room-evidence';
 import { immediateVeto, orderVeto, withdrawnLater } from './order-veto';
+import { acceptedOffer } from './design-agreement';
 import { networkReply } from './design-named-network';
 import { unitsForRoom } from './design-standard-orders';
 
@@ -497,6 +498,21 @@ export function accessPointChoice(
   )
     return null;
   if (companion) return { sku, quote: labels[0].sentence };
+  // A named, counted offer can be confirmed with the rest of an installation.
+  // A nearby location is evidence only when the same offer points back to it.
+  if (labels.length===1 && quantity===1) {
+    const quote=labels[0].sentence;
+    const at=speech.indexOf(quote);
+    const device=instruction(quote);
+    const placed=verifiedLocation(room,quote) || (/\b(?:here|there)[.!]?$/.test(device) && at>0 &&
+      requirement.cites.includes(at) && verifiedLocation(room,speech[at-1]) &&
+      !orderVeto(speech[at-1]));
+    if (placed && namedAP.test(device) && !orderVeto(quote) &&
+        /^(?:(?:i|we)(?:'d| can| will| would) (?:give you|add|supply|install|use|provide|put(?: in)?) )?(?:one|a single|1|an?) (?:new |indoor |outdoor )*(?:araknis |an[ -])\d{3}\b/.test(device) &&
+        !/\b(?:only|per|each|more|other|extra|kit|cover|bracket|injector|mounting|switch|and)\b/.test(device) &&
+        acceptedOffer(requirement,speech,raw,quote,/^(?:that|the) (?:access point|radio|w?ap)$/,true))
+      return {sku,quote};
+  }
   if (recap !== undefined) return recap ? { sku, quote: recap } : null;
   // A later, explicit model and location are stronger proof than the earlier
   // product description. A bare model on an existing unit is not an order.

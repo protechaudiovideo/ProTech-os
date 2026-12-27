@@ -1,9 +1,10 @@
 import { hardwareFor } from '@shared/network-hardware';
 import { localPowerCamera } from '@shared/network-coverage';
 import { cameraMountIntent, matchesDesignation } from './design-standard-orders';
-import { adjacentTurns, immediateVeto, orderVeto, selfApproval } from './order-veto';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, turnId, turnPrefix } from './order-veto';
 import { spokenMeasures } from './installation-ownership';
-import { verifiedLocation } from './room-evidence';
+import { indoorLocation, verifiedLocation } from './room-evidence';
+import { outside } from './design-access-points';
 import type { DraftLine } from '@shared/schema/consultations';
 import type { Requirement } from './design';
 
@@ -447,6 +448,139 @@ function differentPosition(placement: string, purchase: string, exclusion: strin
     [0, 1].some(j => identifies(command[3], j) && identifies(other, 1 - j));
 }
 
+const timestamp = /^\s*\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*/;
+// The deciding exchange consists of one offer and one response. Check
+// the original gaps so filtered sentences and intervening speakers cannot
+// make an unrelated answer appear adjacent.
+function directResponse(speech: readonly string[], raw: string, from: number, to: number) {
+  if (from >= to || to > from + 10 || selfApproval(raw, speech[from - 1], speech[to - 1], true)) return;
+  const label = /^[\w '-]{1,32}:/;
+  if (label.test(speech[from - 1]) && !provider(speech[from - 1], raw)) return;
+  // In an anonymous group conversation, a third voice may be another trade.
+  const voices = raw.split(/\r?\n/).map(s => turnId(s.replace(timestamp, ''))).filter(Boolean);
+  if (new Set(voices).size > 2) return;
+  let response = 0;
+  for (let i = from; i < to; i++) {
+    const a = speech[i - 1], b = speech[i];
+    if (!adjacentTurns(raw, a, b)) return;
+    if (label.test(b) || raw.slice(raw.indexOf(a) + a.length, raw.indexOf(b)).trim()) {
+      if (response || (label.test(b) && !buyer.test(b))) return;
+      response = i + 1;
+    }
+  }
+  return response;
+}
+
+// A complete placement offer and a separate, unqualified approval
+// authorize the named cameras. A matching box requires explicit one-per-
+// camera language in that same offer. A color on the box can't establish
+// the camera finish, nor can a view count establish the number of boxes.
+function approvedPlacement(row: Requirement, speech: readonly string[], raw: string) {
+  if (!row.quantity || row.state !== 'include') return;
+  const offers = row.cites.map(n => ({ n, s: clean(speech[n - 1]) })).filter(c => shape.test(c.s));
+  const [offer, other] = offers;
+  if (!offer || other || !verifiedLocation(row.room, offer.s)) return;
+  const text = spokenMeasures(offer.s).replace(/\?$/, '');
+  if (!/^(?:what|how) about /.test(text) || orderVeto(text) || uncertain.test(text) || withdrawn.test(text) ||
+    /\b(?:our|their|yours?|owned|repair|replace|service|move|backordered|unavailable|used|examples?)\b/.test(text)) return;
+  const form = shape.exec(text);
+  if (!form || text.match(new RegExp(shape, 'g'))?.length !== 1) return;
+  const subject = /^(?:what|how) about (\d+|an?) (?:new |standard |regular |fixed )*(?:(black|white) )?(?:uni[ -]?fi )?$/.exec(text.slice(0, form.index));
+  if (!subject || (/^an?$/.test(subject[1]) ? 1 : Number(subject[1])) !== row.quantity) return;
+  const [where, ...details] = text.slice(form.index + form[0].length).split(/, | (?=with )/);
+  const site = /^(?: cameras?)?(?: in (white|black))? (?:in|on|for|at|by|near|under|over|above) (?:the )?([\w '-]+)$/.exec(where);
+  if (!site || place(site[2]) !== place(row.room) || !(subject[2] || site[1]) || (subject[2] && site[1] && subject[2] !== site[1])) return;
+  let box: string | undefined;
+  for (const detail of details) {
+    if (/^(?:1 )?(?:aimed|facing|looking|pointed|pointing)\b/.test(detail) &&
+      !/\b(?:with|and|plus|except|camera|boxes|box|install|add|order|provide|include|buy|supply)\b/.test(detail)) continue;
+    const one = /^with (?:an?|1) (?:matching )?(black|white) (?:uni[ -]?fi )?(?:camera )?junction box (?:for|behind|at|under) each(?: camera| 1)?$/.exec(detail);
+    if (box || !one || one[1] !== (subject[2] || site[1])) return;
+    box = 'UACC-Camera-JB-' + one[1][0].toUpperCase();
+  }
+  const n = row.cites.find(i => i > offer.n &&
+    (agreed.test(clean(speech[i - 1])) || /^go ahead[.! ]*$/.test(clean(speech[i - 1]))));
+  if (!n || directResponse(speech, raw, offer.n, n) !== n) return;
+  // Nothing else can compete for the answer. Aiming details are still
+  // about the same purchase and must be from the proposing speaker.
+  for (const s of speech.slice(offer.n, n - 1)) {
+    if (!/^(?:we|i|you)(?: can|'ll| will) (?:aim|turn|point|face|angle|position) (?:the )?(?:left |right |first |second |last )?(?:it|both|those|them|one|cameras?|bullets?|domes?)\b/i.test(s) ||
+      orderVeto(s) || /\b(?:but|extra|additional|buy|install|order|include|also|change|other|and|plus)\b/i.test(s)) return;
+  }
+  return { form, reply: { n, s: clean(speech[n - 1]) }, quote: speech[offer.n - 1], box };
+}
+
+// Preserve raw withdrawals, even from sentences filtered out for pricing.
+// Switching a TV input changes viewing, not the purchase.
+function cameraDecision(raw: string) {
+  return clean(raw.replace(timestamp, '').replace(turnPrefix, ''))
+    .replace(/^(?:but|except|actually)[, ]+/, '')
+    .replace(/\bchange the ((?:hdmi |video |tv )?(?:input|source|channel))\b/g, 'select the $1');
+}
+
+// A distinct indoor-only exclusion cannot cancel an exterior order.
+function indoorOnly(s: string, room: string, speech: readonly string[]) {
+  return outside.test(room) && !indoorLocation(room, [...speech]) &&
+    /^no (?:new )?(?:indoor cameras?|cameras? (?:indoors?|inside))(?:,? (?:not )?even (?:in|at) (?:the )?[\w -]+)?[.! ]*$/.test(s) &&
+    !outside.test(s) && !/\b(?:also|or|and|all|anywhere)\b/.test(s);
+}
+
+// A customer can order one model across several rooms. Require the
+// entire spoken breakdown, including total, and the named product and
+// finish. Never treat the number of plugs or views as a device count.
+export function allocatedCamera(row: Requirement, speech: readonly string[], raw: string) {
+  if (row.state !== 'include' || row.role !== 'camera' || !row.quantity ||
+    !/^UVC-G[56]-(?:Bullet|Dome|Turret)-[WB]$/i.test(row.model)) return;
+  const cited = row.cites.map(n => ({ n, s: spokenMeasures(clean(speech[n - 1])) }));
+  const [order, otherOrder] = cited.filter(c =>
+    /\b(?:all \d+|\d+ (?:cameras|turrets|bullets|domes)), /.test(c.s));
+  if (!order) return;
+  const match = /^(?:let's (?:have you )?|please )?(?:install|order|put in|include|provide|add) (?:all )?(\d+)(?: (camera|turret|bullet|dome)s)?, (.+?)[.! ]*$/.exec(order.s);
+  if (!match || otherOrder || orderVeto(order.s)) return null;
+  const rooms = new Map<string, number>();
+  for (const part of match[3].split(/, (?:and )?| and /)) {
+    const unit = /^(?:just )?(?:the |that )?(\d+) (?:in|for|at|on|over|under|by|near) (?:the )?([\w '-]+)$/.exec(part);
+    if (!unit || !Number(unit[1]) || rooms.has(place(unit[2])) || !verifiedLocation(unit[2], part)) return null;
+    rooms.set(place(unit[2]), Number(unit[1]));
+  }
+  if (rooms.size < 2 || rooms.get(place(row.room)) !== row.quantity ||
+    [...rooms.values()].reduce((a, b) => a + b, 0) !== Number(match[1])) return null;
+  const [offer, other] = cited.filter(c => /\bg[56] (?:turrets?|bullets?|domes?)\b/.test(c.s));
+  if (!offer || other || orderVeto(offer.s)) return null;
+  const product = /^(?:i|we)(?:'d|'ll| would| will) (?:use|install|put|provide|recommend) (?:the )?(white|black) (?:uni[ -]?fi )?(g[56]) (turret|bullet|dome)s? /.exec(offer.s);
+  if (!product) return null;
+  const [, color, generation, kind] = product;
+  const sku = ['UVC', generation, kind, color[0]].join('-').toUpperCase();
+  if (sku !== row.model.toUpperCase() || (match[2] && match[2] !== 'camera' && match[2] !== kind)) return null;
+  const location = /^(?:flush )?(?:under|at|on|in|for|by) (?:the )?([\w '-]+?)(?: ceiling| wall)?(?:, 1 (?:at|for|over) each (?:plug|feed|drop|cable|jack|spot))?[.! ]*$/.exec(offer.s.slice(product[0].length));
+  if (!location || !rooms.has(place(location[1]))) return null;
+  const answer = directResponse(speech, raw, offer.n, order.n);
+  if (!answer) return null;
+  // Continuations must keep the same product. A move to another room
+  // can explain a new position but cannot authorize a different device.
+  const sameProduct = new RegExp('\\bsame (?:' + color + ' )?(?:uni[ -]?fi )?(?:' + generation + ' )?' + kind + 's?\\b');
+  const between = speech.slice(offer.n, order.n - 1).map(clean);
+  if (between.some(s => {
+    if (s.includes('?')) return !/^(?:can|shall|could) we (?:see|go to|look at|check)\b/.test(s) ||
+      ![...rooms.keys()].some(room => inRoom(s, room)) || /,|\b(?:and|or|also|if|add|order|include|supply|buy)\b/.test(s);
+    const description = s.replace(/^there (?:is|was|are|were) only /, 'there is ');
+    if (withdrawn.test(s) || cancelledOrder.test(s) || orderVeto(description) ||
+      (purchase.test(s) && !sameProduct.test(s)) ||
+      /\b(?:change|pro|mini|other|order|buy|supply|provide|include|install|add|replace|owned|sold|speakers?|lights?|switches?|alarms?|access points?)\b/.test(s)) return true;
+    return /\b(?:cameras?|turrets?|g\d|bullets?|domes?|white|black)\b/.test(s.replace(sameProduct, ''));
+  })) return null;
+  if (place(location[1]) !== place(row.room) && !cited.some(c => c.n >= answer && c.n < order.n && sameProduct.test(c.s))) return null;
+  const quote = speech[order.n - 1];
+  if (raw.slice(raw.indexOf(quote) + quote.length).trim().split(/\r?\n|(?<=[.!?])\s+/).some((line, i) => {
+    const s = cameraDecision(line);
+    if (indoorOnly(s, row.room, speech)) return false;
+    return (!i && immediateVeto(s)) || (/\b(?:cameras?|turrets?|bullets?|domes?)\b/.test(s) &&
+      (orderVeto(s.replace(/\?/g, '')) || withdrawn.test(s) ||
+        /\b(?:black|white|pro|different|replace|instead|switch|make|change|forget)\b/.test(s)));
+  })) return null;
+  return { sku: row.model, quote, acceptedOffer: speech[offer.n - 1] };
+}
+
 // A counted proposal needs a matching answer. A choice between models
 // also needs words in the purchase that identify exactly one variant.
 function acceptedShape(row: Requirement, offer: Citation, cited: Citation[], sentences: readonly string[], raw: string, rooms: readonly string[]) {
@@ -555,19 +689,38 @@ export function sharedDirectMount(
     /\b(?:direct mount(?:ing)?|mount directly|no (?:extra |new )?boxes)\b/i.test(b.text)));
 }
 
+// Keep the mount tied to its matching camera line. Every original
+// supply, cancellation and quantity check still runs during assembly.
+export function confirmedCameraBox(row: Requirement, cameras: readonly Requirement[], speech: readonly string[], raw: string) {
+  if (row.role !== 'junction') return;
+  const accepted = approvedPlacement(row, speech, raw);
+  if (!accepted?.box || (row.model && row.model.toUpperCase() !== accepted.box.toUpperCase())) return;
+  const offer = speech.indexOf(accepted.quote) + 1;
+  const sameOrder = cameras.filter(c => c.role === 'camera' && c.state === 'include' && c.room === row.room &&
+    c.quantity === row.quantity && c.cites.includes(offer) && c.cites.includes(accepted.reply.n));
+  if (sameOrder.length !== 1) return;
+  const answer = speech[accepted.reply.n - 1];
+  const after = raw.slice(raw.indexOf(answer) + answer.length).trim().split(/\r?\n|(?<=[.!?])\s+/);
+  if (after.some((s, i) => (!i && immediateVeto(cameraDecision(s))) ||
+    (isBox.test(clean(s)) && (orderVeto(s) || withdrawn.test(s) || /\b(?:change|different|swap|lighter|darker)\b/i.test(s))))) return;
+  return { sku: accepted.box, quote: accepted.quote };
+}
+
 // An approved installer commitment can name one junction box per camera.
 // A later “those boxes” still needs its own matching count, color, camera
 // order and buyer approval. It cannot authorize equipment in a new room.
 export function matchingCameraBox(
   row: Requirement, cameras: readonly (Requirement & { quote:string })[], speech: readonly string[], raw: string,
 ) {
+  const combined = confirmedCameraBox(row, cameras, speech, raw);
+  if (combined) return combined;
   const references = row.cites.map(n=>({n,s:clean(speech[n-1])}));
   const [offer,other] = references.filter(c=>provider(speech[c.n-1],raw) &&
     /^(?:i|we)(?:'ll| will) (?:buy|provide|supply|order|include) (?:the |a )?(?:matching )?(black|white) (?:uni[ -]?fi )?(?:camera )?junction box (?:for|behind|at) each (?:one|camera)[.! ]*$/.test(c.s));
   if (!offer || other || !row.quantity) return;
   const color = black.test(offer.s) ? 'black' : 'white';
   const sku = color === 'black' ? 'UACC-Camera-JB-B' : 'UACC-Camera-JB-W';
-  if (row.model && row.model.toUpperCase() !== sku) return;
+  if (row.model && row.model.toUpperCase() !== sku.toUpperCase()) return;
   const [camera,another] = cameras.filter(c=>c.room===row.room && c.quantity===row.quantity);
   if (!camera || another) return;
   const next = references.find(c=>c.n>offer.n && camera.cites.includes(c.n) && shape.test(c.s) &&
@@ -598,12 +751,18 @@ export function matchingCameraBox(
 export function specialtyCamera(row: Requirement, sentences: readonly string[], catalog: readonly DraftLine[], transcript: string, rooms: readonly string[] = []) {
   const cited = row.cites.map(n => ({ n, s: cameraMountIntent(clean(sentences[n - 1])).replace(/\bg (?:six|6)\b/g, 'g6') }));
   const specs = cited.filter(c => special(c.s));
+  const allocation = allocatedCamera(row, sentences, transcript);
+  if (allocation !== undefined) {
+    const matches = catalog.filter(p => p.sku.toUpperCase() === row.model.toUpperCase());
+    return matches.length === 1 ? allocation : null;
+  }
   if (!specs.length) return specialtySku(row.model) ? null : undefined;
   const text = cited.map(c => c.s).join(' ');
   if (unsupported.test(text) || /\b(?:for example|other job|provided by|owner[ -]supplied|keep|reuse)\b/.test(text))
     return null;
   const families = new Set<string>();
-  const chosen = (specs.length === 1 ? acceptedShape(row, specs[0], cited, sentences, transcript, rooms) : undefined)
+  const placement = approvedPlacement(row, sentences, transcript);
+  const chosen = placement ?? (specs.length === 1 ? acceptedShape(row, specs[0], cited, sentences, transcript, rooms) : undefined)
     ?? agreedModel(row, specs, sentences, transcript, rooms);
   if (panorama.test(text)) families.add('UVC-G6-180');
   if (independent.test(text)) families.add('UVC-AI-MS-2');
@@ -659,15 +818,16 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   const requestedShape = requested?.[0];
   const kind = requested?.[2].split(/[ -]/).at(-1);
   const retracted = (raw: string, offset: number, later: string[]) => {
-    const s = clean(raw);
+    const s = cameraDecision(raw);
     // "I don't know how the camera works" is not a withdrawal. A bare
     // "cancel that" can only refer to the immediate topic.
     if (offset < 2 && cancelledOrder.test(s)) return true;
+    if (chosen && /\b(?:forget|decline|withdraw)\b/.test(s) && /\b(?:cameras?|domes?|bullets?)\b/.test(s)) return true;
     // Restricting viewers is an instruction about access, not removal
     // of the camera. Do not ignore any accompanying purchase decision.
     if (/^(?:we|i) (?:don't|do not) want (?:(?:anyone|anybody)(?: else| but (?:us|me))|others) (?:seeing|viewing|watching|accessing) (?:the|that|this) [\w -]{0,40}(?:view|feed|footage|video|stream)(?: in the app)?[.! ]*$/.test(s) &&
         !/\b(?:cancel|drop|skip|omit|remove|hold|instead|and)\b/.test(s)) return false;
-    if (onlyCameraHardware(s)) return false;
+    if (onlyCameraHardware(s) || (chosen && indoorOnly(s, row.room, sentences))) return false;
     if (chosen && row.quantity === 1 && cited.some(c =>
         c.n < decision.n && differentPosition(c.s, decision.s, s))) return false;
     if (answer || placed || chosen) {
@@ -718,6 +878,6 @@ export function specialtyCamera(row: Requirement, sentences: readonly string[], 
   const sku = options[0].sku;
   const designation = direct ? (chosen ? specs[0].s : decision.s).replace(/\b(bullet|dome)s\b/g, '$1') : decision.s;
   if (row.model && row.model.toUpperCase() !== family && !matchesDesignation(row.model, options[0], designation)) return null;
-  return { sku, quote,
+  return { sku, quote: placement?.quote ?? quote,
     acceptedOffer: chosen ? sentences[specs[0].n - 1] : !named && offer ? sentences[offer.n - 1] : undefined };
 }

@@ -1,3 +1,6 @@
+import { optionScope } from './separate-purchases';
+import { spokenTurn } from './order-veto';
+import { catalogConflict } from './catalog-integrity';
 // Draft suggestions only. The provider never receives recording URLs, operator notes, CRM data,
 // supplier fields or pricing. The server checks the evidence, re-reads the products and prices locally.
 import { sql } from 'drizzle-orm';
@@ -65,9 +68,23 @@ const sensitive = /[$€£¥%]|\b(?:usd|dollars?|bucks?|cents?|price[ds]?|pricin
 // Keep the original evidence and sentence numbers. Explicit equipment
 // ratings can resemble amounts. Always screen the original for long numbers.
 const rating = /\b\d{1,3},\d{3}(?=[ -]*(?:ft|feet|foot|lumens?|lm|watts?|w|k?va|lbs?)\b(?!\/))|\b\d{1,3}\.\d{2,3}(?=(?:\s*|-)(?:kva|millimet(?:er|re)s?|met(?:er|re)s?|inches|inch|mm|cm|feet|ft)\b(?!\/))/ig;
-export function excerpts(text: string) {
+// In an option request "price" can be an instruction instead of a figure.
+// Require a whole, short noun phrase. Reject standalone numbers, amounts,
+// comparisons and contact details. Apply the full filter to the subject.
+function optionRequest(s: string) {
+  const request = /^(?:(?:client|customer|owner|homeowner): *)?(?:please )?price (.+)$/i.exec(spokenTurn(s))?.[1];
+  if (!request || request.length>220 || sensitive.test(request) || /\d{4}/.test(request)) return false;
+  // Screen all qualifiers as well as the product, before removing any.
+  if (/\b(?:at|per|over|under|above|below|around|about|near|up to|fees?|tax|grand|hundred|thousand|million|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b/i.test(request)) return false;
+  const subject = /^([a-z][a-z0-9 -]{1,119}) (?:separately|as an? (?:separate )?(?:option|alternative))$/i
+    .exec(optionScope(request.replace(/[.!]$/, '')))?.[1];
+  return !!subject && !/(?:^| )[^a-z]|\bfor\b/i.test(subject);
+}
+export function excerpts(text: string, options?: { optionRequests: boolean }) {
   return text.split(/\r?\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(s => s &&
-    !/(?:\d[ ().+-]*){9}/.test(s) && !sensitive.test(s.replace(rating, 'measurement')));
+    !/(?:\d[ ().+-]*){9}/.test(s) && (
+      !sensitive.test(s.replace(rating, 'measurement')) || (options?.optionRequests && optionRequest(s))
+    ));
 }
 
 type Row = {
@@ -76,6 +93,7 @@ type Row = {
   pricingStatus: 'verified'; unit: string; active: boolean; discontinued: boolean;
 };
 export const identity = ({ id, name, manufacturer, sku, model, category }: Row) => ({ id, name, manufacturer, sku, model, category });
+
 
 /** A catalog UPC has its own field and check digit. Never apply this exception
  * to speech, notes, product descriptions or an arbitrary string of digits.
@@ -125,6 +143,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
       and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true and ${match}
     order by ${rank} limit ${estimating ? (selected ? 160 : 2500) : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&
+    (!exactSku || !catalogConflict(p)) &&
     (p.priceCents > 0 || isClientSupplied(p)) && !isExcluded(p.manufacturer, p.sku) &&
     !Object.entries(identity(p)).some(([field, value]) => {
       if (!estimating) return sensitive.test(value);
@@ -272,7 +291,7 @@ async function suggest(opts: Options, sample?: Row) {
   for (const i of draft.items) {
     const p = i.productId && available.get(i.productId);
     const price = p ? productLinePrice(p, rules) : null;
-    if (!p || !candidates.has(p.id) || JSON.stringify(identity(p)) !== JSON.stringify(identity(candidates.get(p.id)!)) ||
+    if (!p || catalogConflict(p) || !candidates.has(p.id) || JSON.stringify(identity(p)) !== JSON.stringify(identity(candidates.get(p.id)!)) ||
       price === null || !Number.isSafeInteger(price) || !i.quantity || i.quantity < 1 || i.quantity > 999 ||
       !grounded(i, p, i.quantity) ||
       draft.items.filter(other => key(other) === key(i)).length !== 1) {

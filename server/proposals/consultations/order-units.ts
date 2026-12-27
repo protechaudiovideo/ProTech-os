@@ -1,5 +1,5 @@
 import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
-import { spokenMeasures } from './installation-ownership';
+import { installerTurn, spokenMeasures } from './installation-ownership';
 
 // Resolve measurements before splitting on "and". Keep a real extra
 // purchase separate, and leave part numbers and bare fractions alone.
@@ -223,25 +223,30 @@ export function packagedQuantity(
     return recap && /^(?:pairs?|packs?|cartons?|box(?:es)?)$/.test(recap[2]) ? recap : null;
   };
 
+  const packDescription = /^(?:the )?(.+?) (?:comes?|ships?|(?:is|are) sold) in (pairs|packs(?: of (\d+))?|(?:an? )?(\d+)[ -]packs?)$/;
   // A second sentence can supply the number of complete packages when
   // its immediate predecessor names the exact product and how it is sold.
   function packageOrder(quote: string): Count | null | undefined {
-    const order = /^(?:(?:please|let's|we'll|we will) )?(?:get|order|supply|provide|include|quote|install|add|use) (?:just )?([1-9]\d{0,2}|a) (pairs?|packs?) (?:here )?(?:for|at|in|on) (?:the )?([a-z0-9 -]+)$/.exec(wordsOf(quote));
+    const order = /^(?:(?:please|let's|we'll|we will) )?(?:get|order|supply|provide|include|quote|install|add|use) (?:just )?([1-9]\d{0,2}|a) (?:of (?:those|these|the) )?(pairs?|packs?) (?:here )?(?:for|at|in|on) (?:the )?([a-z0-9 -]+)$/.exec(wordsOf(quote));
     if (!order) return;
     const speech = scope?.transcript;
     const i = speech?.indexOf(quote) ?? -1;
     if (!speech || i < 1) return;
     const source = speech[i - 1];
-    const pack = /^(?:the )?(.+?) (?:comes?|ships?|(?:is|are) sold) in (pairs|packs(?: of (\d+))?|(\d+)[ -]packs)$/.exec(wordsOf(source));
+    const pack = packDescription.exec(wordsOf(source));
     // The short order interpretation applies only to a just-described
     // sales unit. Otherwise let the regular product/count checks run.
     if (!pack) return;
+    const raw = scope?.raw ?? speech.join('\n');
+    const firm = /^we(?:'ll| will) /.test(wordsOf(quote));
+    const supplier = firm && installerTurn(quote, raw);
+    if (firm && !supplier && /^(?:owner|client|customer|builder|electrician|contractor):/i.test(quote)) return null;
     if (i !== speech.lastIndexOf(quote) || scope?.byQuote.get(quote)?.size !== 1 ||
         !scope.byQuote.get(quote)?.has(scope.room) ||
-        !localRoom(quote, roomName(order[3])) || orderVeto(quote)) return null;
+        !localRoom(quote, roomName(order[3])) ||
+        orderVeto(supplier ? wordsOf(quote).replace(/^we(?:'ll| will) /, '') : quote)) return null;
     if (!quotes.includes(source) || orderVeto(source) || (pack[2] === 'pairs') !== order[2].startsWith('pair') ||
         (pack[2] === 'pairs' ? 2 : Number(pack[3] ?? pack[4] ?? size)) !== size) return null;
-    const raw = scope?.raw ?? speech.join('\n');
     if (!adjacentTurns(raw, source, quote)) return null;
     const finish = /^(black|white|oak|walnut|silver|gr[ae]y) /;
     const color = finish.exec(pack[1])?.[1];
@@ -253,6 +258,14 @@ export function packagedQuantity(
       .some(m => /[a-z]/.test(m) && /\d/.test(m) && (id === m || id === maker + ' ' + m));
     if (!exact && subject !== normalize(stock.name.split(/[([]/)[0])) return null;
     const sales = Number(order[1]) || 1, physical = sales * size;
+    // A speaker explaining a pack cannot approve their own suggestion.
+    // They can restate an agreed physical count in complete sales units.
+    if (selfApproval(raw, source, quote)) {
+      const stated = speech[i-2];
+      if (!stated || !quotes.includes(stated) || !adjacentTurns(raw, stated, source) ||
+          !supplier || orderVeto(stated) || uncertain.test(stated) ||
+          (withoutDimensions(stated).match(/\b\d+\b/g) ?? []).join(' ') !== String(physical)) return null;
+    }
     // The reader may cite an earlier physical count as well as a sales
     // recap. Neither is an additional order.
     if (quotes.some(q => q !== source && q !== quote && !(q === speech[i + 1] && packageRecap(wordsOf(q))) &&
@@ -491,6 +504,12 @@ export function packagedQuantity(
   const required = new Set<string>();
   const selected = grouped ?? decision;
   for (const quote of selected ? [selected.quote] : quotes) {
+    // A stocking description states the size of a package. It needs
+    // independent purchase evidence and cannot recap a sales count.
+    if (packDescription.test(wordsOf(quote))) {
+      unresolved = true;
+      continue;
+    }
     // Normalize compound spoken numbers before breaking up an order.
     let spoken = decision?.order ?? quote.split(/\bhundred\b/i).map(spokenMeasures).join('hundred')
       .replace(/\b([1-9]|a) hundred(?: (?:and )?(\d{1,2}))?\b/g,

@@ -1,9 +1,10 @@
+import { acceptedOffer } from './design-agreement';
 import { roomPowerOrder, roomPowerSkus } from './design-room-power';
-import { namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './design-named-network';
+import { confirmsNetworkModel, namedRadioOrder, rackBackup, rackBackupOrder, retainedStrip } from './design-named-network';
 import { matchesSpeakerOrder } from './speaker-order';
-import { immediateVeto, orderVeto, selfApproval } from './order-veto';
+import { dialogue, immediateVeto, orderVeto, selfApproval, turnId, turnPrefix } from './order-veto';
 import { packagedQuantity } from './order-units';
-import { agreedSwitch, edgeFeedFits, priorSwitchInventory, settledRackOrder, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
+import { dataSwitchOrder, agreedSwitch, edgeFeedFits, priorSwitchInventory, settledRackOrder, rackSwitchOrders, switchInstruction, switchSubject, switchReversal } from './design-switch-sites';
 import {readyExistingFeed} from './installation-ready-feed';
 import { approvedAccessExtension, separateAccessInquiry } from './installation-access-evidence';
 import { ampSkus, audioSpeaker, matchAudio } from './audio-matching';
@@ -16,9 +17,9 @@ import { planEquipmentLinks } from './network-drops';
 import { hardwareFor } from '@shared/network-planner';
 import { localPowerCamera } from '@shared/network-coverage';
 import { audioRackLoad, localCoaxKit, rackCapacity, switchCapacity, networkSkus } from './design-capacity';
-import { driveCapacities, mirroredOrder, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
+import { confirmedDisk, driveCapacities, mirroredOrder, orderedDrives, separateBackupDrive, sizeRetention, retentionSkus, storageVeto, storageInstruction } from './retention';
 import { accessPointChoice, countedRadios, exteriorPlacement, outside, radioInstruction, reconcileRadioFloors, replacementOrder, roomSetAside, withdrawnAccessPoint, withoutAccessPointModels } from './design-access-points';
-import { matchingCameraBox, sharedDirectMount, namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
+import { allocatedCamera, confirmedCameraBox, matchingCameraBox, sharedDirectMount, namesProTurret, proTurretFor, proTurretModel, reuseCameraBox, separateCameraPosition, specialtyCamera, specialtySku, suppliedCameraBoxes, type ProTurret } from './design-camera-family';
 import { matchesDesignation, standardOrder, namedPanel, junctionSku, orderedCameraBox, cameraInstruction } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { doorbellReplacement, tentativeDoorbell } from './design-doorbell';
@@ -152,8 +153,8 @@ const protectedPart = (l: DraftLine) =>
   (/\b(?:cat[ -]?6|category six)\b/i.test(l.name) && bulkWire(l));
 const withoutTimes = (raw:string) =>
   raw.replace(/^\s*\[?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\]?\s*/gm, '');
-const utterances = (raw:string) => excerpts(raw)
-  .map(s => s.replace(/^Speaker\s*\d+\s*:\s*/i, ''))
+const utterances = (raw:string, conversation = dialogue(raw)) => excerpts(raw, { optionRequests: true })
+  .map(s => turnId(s, conversation) ? s.replace(turnPrefix, '') : s)
   .filter(Boolean);
 export function cleanTranscript(raw: string) {
   return utterances(withoutTimes(raw));
@@ -167,10 +168,12 @@ export function speakerChanges(raw: string, speech: string[], subset?: string[])
   const changes: string[] = [];
   const speakers = new Set<string>();
   let offset = 0, previous = '';
-  for (const line of withoutTimes(raw).split(/\r?\n/)) {
-    const id = /^\s*Speaker\s*(\d{1,2})\s*:/i.exec(line)?.[1];
+  const text = withoutTimes(raw);
+  const conversation = dialogue(text);
+  for (const line of text.split(/\r?\n/)) {
+    const id = turnId(line, conversation);
     const speaker = id ? 'S' + id : '?';
-    for (const s of utterances(line)) {
+    for (const s of utterances(line,conversation)) {
       if (speech[offset++] !== s) return;
       if (selected && !selected.has(offset)) continue;
       if (speaker !== previous) {
@@ -403,6 +406,11 @@ function networkOffers(input: Requirement[], sentences: string[], raw: string) {
     const subject = row.role === 'router' ? anchors.router : /\bswitch(?:es)?\b|\busw-/i;
     const proposed = row.cites.map(n => sentences[n-1]).filter(s => s && subject.test(s) && propose.test(s));
     if (!proposed.length) return [];
+    if (proposed.length === 1 && confirmsNetworkModel(row,input,sentences,raw,proposed[0],
+      row.role==='router' ? gatewayVariant(proposed[0]) : switchRequest(proposed[0],''))) {
+      offers.set(row,proposed[0]);
+      return [];
+    }
     if (row.role === 'switch' && row.quantity === 1) {
       if (proposed.length === 1 && agreedSwitch(row, input, sentences, raw, proposed[0])) {
         offers.set(row, proposed[0]);
@@ -612,6 +620,7 @@ export function compileDesign(
   options: string[],
   origin?: OriginCatalog,
   installed: DraftLine[] = [],
+  orderedSources: ReadonlyMap<string, number[]> = new Map(),
 ) {
   const sentences = cleanTranscript(transcript);
   const ask = (detail: string) => {
@@ -694,22 +703,32 @@ export function compileDesign(
   // A named catalog item and its functional requirement share a single proof
   // and pricing path. Never turn a duplicated suggestion into a second sale.
   for (const line of plan.lines) {
+    const ordered = orderedSources.get(line.key);
+    const spec = ordered && hardwareFor(line.sku);
     const role = specialtySku(line.sku) ? 'camera' : /^UDM-/i.test(line.sku) ? 'router' :
+      spec?.kind==='switch' && spec.feed==='AC' && !roomSwitch(line.sku) ? 'switch' :
+      spec?.source.includes('/unifi/wifi/') ? (/\boutdoor\b/i.test(line.name) ? 'outdoorAP' : 'ap') :
+      ordered && separateDrive(line) ? 'drive' :
       /^AN-\d{3}-AP-I$/i.test(line.sku) ? 'ap' : /^AN-\d{3}-AP-O$/i.test(line.sku) ? 'outdoorAP' :
       /^WB-800-IPVM-(?:6|12)$/i.test(line.sku) ? 'power' :
       /^UACC-Camera-JB-[WB]$/i.test(line.sku) ? 'junction' :
       (['camera', 'motion', 'contact', 'glass'] as const).find(role => same(mapping[role][0], line.sku));
-    if (!role || line.clientSupplied || input.some(r => r.role === role && (role === 'router' || same(line.room, r.room)))) continue;
+    if (!role || line.clientSupplied || input.some(r => r.role === role && ((role === 'router' && (!ordered || r.state !== 'existing')) || same(line.room, r.room)))) continue;
     const quote = proofOf(line)?.trim();
     if (!quote || quote.length < 4) continue;
     const cites = sentences.flatMap((s, i) => s.includes(quote) ? [i + 1] : []);
     const products = candidates.get(key(line.sku));
-    if (cites.length !== 1 || products?.length !== 1 || products[0].productId !== line.productId ||
-        input.some(r => r.role === role && r.cites.includes(cites[0]) && !verifiedLocation(line.room, quote))) continue;
-    input = [...input, { role, state: 'include', room: line.room, quantity: line.quantity, model: line.sku, cites }];
+    if (cites.length !== 1 || products?.length !== 1 || products[0].productId !== line.productId) continue;
+    const references = ordered?.includes(cites[0]) ? ordered : cites;
+    const request: Requirement = { role, state: 'include', room: line.room, quantity: line.quantity, model: line.sku, cites: references };
+    if (input.some(r => r.role === role && r.cites.includes(cites[0]) && !verifiedLocation(line.room, quote)) &&
+      !allocatedCamera(request, sentences, transcript)) continue;
+    input = [...input, request];
   }
   const entry = [...plan.lines, ...installed].some(p => /\b(?:door ?bell|uvc-g6-entry)\b/i.test(p.name + ' ' + p.sku))
     ? undefined : doorbellReplacement(input, sentences);
+  const dataSwitch = dataSwitchOrder(input,sentences,transcript,plan,catalog);
+  if (dataSwitch?.row) input=input.filter(r=>r!==dataSwitch.row);
   const offers = networkOffers(input, sentences, transcript);
   const approvedGateway = input.flatMap(r => r.role === 'router' && offers.get(r) ? [offers.get(r)!] : [])[0];
   const recovered = recoverOmissions(sentences, input, plan);
@@ -895,9 +914,23 @@ export function compileDesign(
     if (r.role === 'router' && approvedGateway && citations.includes(approvedGateway)) asserted.push(approvedGateway);
     if (r.role === 'drive' && r.quantity === 1 && !asserted.length) {
       const sizes = driveCapacities(citations.join(' '));
-      const confirmed = sizes.length === 1 && !storageVeto(transcript) &&
-        driveOrder(r, sizes[0], sentences, transcript);
+      const confirmed = sizes.length === 1 && (confirmedDisk(r, sentences, transcript) ||
+        (!storageVeto(transcript) && driveOrder(r, sizes[0], sentences, transcript)));
       if (confirmed) asserted.push(confirmed);
+    }
+    if (r.role==='tiltMount' && r.quantity===1 && !asserted.length) {
+      // Subsequent access to a display can be the reason for a mount
+      // being ordered now. Require the buyer's own purchase instruction.
+      const [mount,other] = candidates.get(key(mapping.tiltMount[0])) ?? [];
+      const agreed = mount && !other && citations.find(s => {
+        const offer = /(?:^|: )(?:i|we)(?:'d| would| can) (?:use|add|put in|install) (?:the |a )?(.+?) so (?:we|i|you) can (?:get|reach|access)\b.+\blater[.!]?$/i.exec(s);
+        const brand = mount.manufacturer.toLowerCase();
+        const words = (name:string) => name.toLowerCase().replace(/\b(?:tv|mount)\b/g,'').split(/\s+/).filter(Boolean).sort().join(' ');
+        return offer && /^[a-z0-9 -]+$/.test(brand) && words(offer[1])===words(mount.name) &&
+          !orderVeto(s.replace(/later[.!]?$/i,'')) && !withdrawnPurchase(mount,[s],r.room,sentences,transcript) &&
+          acceptedOffer(r,sentences,transcript,s,new RegExp('^(?:the|that) (?:'+brand+'|tilt mount|tilt bracket)$'));
+      });
+      if (agreed) asserted.push(agreed);
     }
     if (camera) asserted.push(camera.quote);
     if (extension) asserted.push(extension.quote);
@@ -925,10 +958,12 @@ export function compileDesign(
     const confirmedSwitch = rackOrder?.quote ?? (r.role === 'switch' ? offers.get(raw) : undefined);
     if (confirmedSwitch) asserted.push(confirmedSwitch);
     const targetSwitch = confirmedSwitch && switchSubject(r.room, confirmedSwitch);
+    const mountOffer = confirmedCameraBox(r, input, sentences, transcript);
     const backup = r.role === 'power' && r.state === 'include' ? rackBackupOrder(r,sentences,transcript,input) : undefined;
     const localPower = r.role === 'power' && r.state === 'include' && backup === undefined
       ? roomPowerOrder(r, citations, sentences, transcript, catalog, input) : undefined;
     let quote =
+      mountOffer?.quote ??
       localPower?.quote ??
       backup ??
       confirmedSwitch ??
@@ -1013,6 +1048,7 @@ export function compileDesign(
     if (r.state === 'include' && !['dataWire', 'shadeWire'].includes(r.role) && inSuppliedRoom(supplied, r.room))
       return [{ ...r, quote, text, state: 'others' as const }];
     if (r.state === 'include') {
+      if (mountOffer) return [{ ...r, quote, text, model: mountOffer.sku }];
       if (localPower !== undefined) {
         if (!localPower || !positiveClause(quote)) return held('Verify the room power model, outlet count and order in ' + r.room + '.');
         return [{ ...r, quote, text, model: localPower.sku }];
@@ -1158,7 +1194,7 @@ export function compileDesign(
            r.role === 'drive' ? spokenDrive(text) :
            r.role === 'switch' ? (roomSwitch(r.model) && smallSwitch.test(text) ? r.model : switchRequest(text, '')) :
            r.role === 'rack' ? rackRequest(text, '')?.sku : null);
-        const alias = r.role === 'router' && resolved && hardwareFor(resolved);
+        const alias = (r.role === 'router' || r.role === 'switch') && resolved && hardwareFor(resolved);
         if (!resolved || (!same(resolved, r.model) && (!alias || alias !== hardwareFor(r.model))))
           return held('Verify requested model for ' + r.role + ' in ' + r.room + '.');
         r = { ...r, model: '' };
@@ -1612,6 +1648,16 @@ export function compileDesign(
     plan.rooms = [...new Set(plan.lines.map((l) => l.room))];
   }
 
+  if (dataSwitch && !scopeOnly && !blocked('switch',dataSwitch.room) &&
+      !limits.declined(dataSwitch.room,'switch') && !heldPart(dataSwitch.room,dataSwitch.part)) {
+    const {room,part,quote,lookup}=dataSwitch;
+    const competing=[...plan.lines,...installed].some(p=>/\b(?:gigabit|network|poe) (?:ethernet )?switch\b/i.test(p.name));
+    if (!competing) add(part.sku,1,room,'Network',quote);
+    if (bySku(part.sku).some(l=>same(l.room,room) && !l.clientSupplied && l.quantity===1)) {
+      if (lookup) plan.pendingProducts=plan.pendingProducts?.filter(p=>p!==lookup);
+      ask('Verify the data-only switch uplink, available ports and separate power for any PoE devices in '+room+'.');
+    } else ask('Confirm the ordered data switch in '+room+'.');
+  }
   for (const r of protectors) {
     if (protectors.some(p => same(p.room, r.room) && (p.model !== r.model || p.quantity !== r.quantity))) {
       ask('Resolve the conflicting power orders in ' + r.room + '.');
@@ -2159,10 +2205,12 @@ export function compileDesign(
   // of retention sizing for a separate recorder. Never invent the capacity.
   const gateway = parent(/^UDM-/i);
   const disk = find('drive');
-  if (!host && gateway && disk && disk.quantity === 1 && !storageVeto(transcript) &&
+  const acceptedDisk = disk && confirmedDisk(disk, sentences, transcript);
+  if (!host && gateway && disk && disk.quantity === 1 && same(disk.room,gateway.room) &&
+      (acceptedDisk || !storageVeto(transcript)) &&
       !includesStorage(gateway) && !plan.lines.some(separateDrive) && !heldElsewhere('drive', gateway.room) &&
       /\b(?:cameras?|protect|surveillance|dream machine|udm)\b/i.test(disk.text) &&
-      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(storageInstruction(disk.text))) {
+      !/\?|\b(?:or|if|multiple|raid|backup|redundan\w*|mirror\w*|additional|second|plus|other)\b/i.test(storageInstruction(acceptedDisk ? disk.text.replace(acceptedDisk,'') : disk.text))) {
     const sizes = driveCapacities(disk.text);
     const sku = spokenDrive(disk.text);
     const recording = sentences.filter(s => /\b(?:record\w*|storage|retention|camera\w*|video|footage)\b/i.test(s));
@@ -2172,7 +2220,7 @@ export function compileDesign(
     });
     if (check.note) calculations.push(check.note);
     if (cameras.length && check.issue) ask(check.issue.replace(/UNVR/g, 'Dream Machine'));
-    else if (sku && driveOrder(disk,sizes[0],sentences,transcript) && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
+    else if (sku && (acceptedDisk || driveOrder(disk,sizes[0],sentences,transcript)) && (!disk.model || same(sku, disk.model)) && (!cameras.length || check.sku === sku)) {
       add(sku, 1, gateway.room, 'Surveillance', disk.quote);
       ask('Verify the ordered surveillance drive, available gateway bay and camera retention before ordering.');
     }

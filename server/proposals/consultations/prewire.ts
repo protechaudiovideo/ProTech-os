@@ -6,7 +6,7 @@ import type { EstimateHistory } from '@shared/estimating';
 import type { DraftLine, DraftPlan, PrewireRoute } from '@shared/schema/consultations';
 import { changedWire } from './prewire-review';
 import { terminatedDrop, workstationWithdrawal } from './prewire-commitments';
-import { completedNetworkFeeds } from './prewire-confirmed';
+import { completedNetworkFeeds, observedNetworkFeeds } from './prewire-confirmed';
 import { matchesRouteRoom } from './prewire-locations';
 import { distributedPull, openingMinutes, passedFeed, testedFeeds, verifiedFinish } from './prewire-bundle';
 import { pullSchedule, recordedProof, splitPair } from './prewire-schedule';
@@ -364,13 +364,15 @@ function provisionNetwork(
       count -= n;
     }
   }
-  const handoff = networkHandoff(recordedProof(text).safe);
+  const { safe } = recordedProof(text);
+  const handoff = networkHandoff(safe);
   if (handoff) {
     if (handoff.status === 'unknown' && !verified.some(r => r.status === 'unknown'))
       ask('Confirm responsibility for any additional network cable runs before pricing them.');
     return verified;
   }
   const completed = completedNetworkFeeds(text, verified, slots);
+  observedNetworkFeeds(safe, verified, slots);
   for (const slot of slots) if (completed.has(slot.endpoint)) slot.left = 0;
   if (!slots.some((d) => d.left)) return verified;
   const clauses = text

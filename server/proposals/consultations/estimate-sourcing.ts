@@ -12,6 +12,8 @@ import { executeMutation } from '../services/workspace';
 import { cleanTranscript, wiringOnly, suppliedEquipmentOnly } from './design';
 import { followupQuantity, isStandardEstimatePart, sourcingEvidence, verifySpecialtyMatches, type EstimateOptions, type EstimatePass } from './estimate-ai';
 import { searchEstimateCatalog } from './estimate-search';
+import { separatePurchases } from './separate-purchases';
+import { immediateVeto } from './order-veto';
 
 type Identity = { manufacturer: string; sku: string; name?: string };
 type Request = Identity & { query: string; domain: string; candidate?: RegExp };
@@ -218,6 +220,7 @@ export function collectRequests(opts: EstimateOptions, draft: EstimatePass) {
   if (opts.blind || suppliedEquipmentOnly(opts.transcript) || wiringOnly(cleanTranscript(opts.transcript))) return;
   const pending = draft.plan.pendingProducts || [];
   const sentences = cleanTranscript(opts.transcript);
+  const separate = separatePurchases(sentences,opts.transcript);
   const candidates: [RegExp, string, RegExp][] = [
     [/\btheta\b/i, 'UniFi AI Theta camera', /\b(?:theta|uvc-ai-theta)\b/i],
     [/\bturrets?\b/i, 'UniFi black outdoor turret camera', /\bturrets?\b/i],
@@ -225,7 +228,8 @@ export function collectRequests(opts: EstimateOptions, draft: EstimatePass) {
     [/\b(?:core[ -]?3|core three|control (?:four|4),? three processor)\b/i, 'Control4 CORE 3 processor', /\bcore[ -]?3\b/i],
   ];
   for (const [pattern, query, match] of candidates) {
-    const index = sentences.findLastIndex(s => pattern.test(s));
+    // A later option cannot reopen a product or replace an independent order.
+    const index = sentences.findLastIndex(s => pattern.test(s) && !separate.has(s));
     const evidence = sentences[index];
     if (!evidence || evidence.length > 400 || !sourcingEvidence(evidence) ||
         !publicRequest({ query, evidence, name: query, status: 'needs_match' })) continue;
@@ -305,6 +309,16 @@ export async function sourceProducts(
       continue;
     }
     if (!research || opts.blind || !request || isStandardEstimatePart(request.sku)) continue;
+    // A withdrawn request can still need internal review. Do not spend
+    // a research call on it. Check the immediate, unfiltered reply so a
+    // hidden change of subject cannot transfer a veto to this product.
+    if (item.evidence) {
+      const at = opts.transcript.indexOf(item.evidence);
+      if (at >= 0 && at === opts.transcript.lastIndexOf(item.evidence)) {
+        const rest = opts.transcript.slice(at + item.evidence.length).replace(/^[.!](?=\s|$)/,'').trim();
+        if (immediateVeto(rest.split(/\r?\n|(?<=[.!?])\s+/,1)[0])) continue;
+      }
+    }
     const time = Math.min(20000, cutoff - Date.now());
     if (!lookups.has(request.query) && lookups.size < 5 && time > 2000)
       lookups.set(request.query, await lookup(request, opts.db, id, AbortSignal.timeout(time)).catch(() => undefined));

@@ -281,6 +281,77 @@ export function reconcileWiringChecks(plan: DraftPlan, transcript: string[], tas
   );
 }
 
+// Seeing a termination on a walkthrough can rule out a speculative pull
+// without proving the feed works. Keep its status and inspection open.
+// Credit only the named endpoint, once, up to the physical count observed.
+export function observedNetworkFeeds(
+  safe: string[], routes: PrewireRoute[], slots: { room: string; endpoint: 'camera' | 'ap'; left: number }[],
+) {
+  const pending = routes.flatMap(r => {
+    if (r.status !== 'unknown' || !['ap', 'camera'].includes(r.endpoint) || !r.evidence || !roomKey(r.room)) return [];
+    const hits = safe.flatMap((s, i) => s.includes(r.evidence) ? [i] : []);
+    return hits.length === 1 ? [{ r, i: hits[0] }] : [];
+  });
+  if (!pending.length) return;
+  const words = safe.map(s => spokenMeasures(s.replace(/^(?:\[\w+\]|[\w -]+:)\s*/, '')));
+  const veto = /\?|\b(?:if|maybe|might|could|unsure|assume|think|not|no|never|need|will|would|should|going to|example|previous|last (?:house|job)|cannot|can't|don't|doesn't|didn't|isn't|won't|new|future|plan|install|add|pull|failed|broken|dead|power|electrical|outlet strip|speaker|coax|hdmi|desk|tv)\b/;
+  const numbered = routes.some(r => r.endpoint === 'data' && r.status === 'reuse' && safe.some((s, i) => s.includes(r.evidence) && !veto.test(words[i])) &&
+    /\b(?:network|ethernet|data|patch panel|cat ?[56])\b/i.test(r.evidence) &&
+    /\b(?:punched down|terminated|tested)\b/i.test(r.evidence) && /\b(?:numbered|labelled|labeled|tagged)\b/i.test(r.evidence));
+  const replace = /\b(?:re-?pull|failed|unusable|broken|damaged|doesn't work|not working|replace|replacement|(?:new|extra|another|run|pull|fish) (?:a |an |the |\d+ |new |cat ?6 |network |data |ethernet |camera |ap )*(?:cat ?6|wires?|cables?|lines?|drops?|feeds?|runs?))\b/;
+  const seen = new Map<string, number>();
+  // Walk the recording in order, independent of the model's row order.
+  const priced = routes.filter(r => r.status === 'new' && r.locations && r.cablesPerLocation && r.evidence);
+  for (const { r, i } of pending.sort((a, b) => a.i - b.i)) {
+    const s = words[i], room = roomKey(r.room);
+    const names = (t: string) => (' ' + roomKey(t) + ' ').includes(' ' + room + ' ');
+    // A shared quote cannot allocate the same jack to two different devices.
+    if (pending.some(p => p.i === i && (p.r.endpoint !== r.endpoint || roomKey(p.r.room) !== room))) continue;
+    const wrongDevice = r.endpoint === 'camera' ? /\b(?:access points?|w?aps?)\b/ : /\b(?:cameras?|doorbells?)\b/;
+    if (veto.test(s) || uncertain.test(s) || wrongDevice.test(s) ||
+        words.some((t, j) => replace.test(t) && (names(t) || j === i + 1) && !priced.some(p => safe[j].includes(p.evidence))) ||
+        routes.some(other => other.endpoint === r.endpoint && roomKey(other.room) === room &&
+          (other.status === 'reuse' || other.status === 'others' || (other.status === 'new' && !other.locations)))) continue;
+
+    const jack = /\b(?:(\d+) )?(?:finished|terminated|working|live|active|punched[ -]down) (?:network|data|ethernet|cat ?6) (?:jacks?|drops?|outlets?|feeds?)\b/.exec(s);
+    let count = names(s) && jack ? Number(jack[1] || 1) : 0;
+    if (numbered) {
+      // A port ID identifies one location, never a device quantity.
+      if ((names(s) && /^(?:(?:jack|drop|number|port) )?#?\d+ (?:is|goes|comes out|lands|runs)\b/.test(s)) ||
+          (i >= 2 && names(words[i - 1]) && !veto.test(words[i - 1]) &&
+            /\bwhere(?:'s| is) (?:(?:jack|drop|number|port) )?#?\d+\?$/i.test(words[i - 2]) &&
+            /\b(?:comes out|ends here|terminates|lands here)\b/.test(s))) count = 1;
+
+      // A visible cable end at the camera mounting point. A free power
+      // receptacle or room to fit a plug on its own is not a data feed.
+      const ends = /\b(?:these|those|this|that|there are|there's|we have) (?:(\d+|a) )?(?:ceiling |data |network |ethernet |camera |cable )?(?:plugs?|tails?|ends?)\b/.exec(s);
+      if (r.endpoint === 'camera' && ends && (names(s) ||
+          (names(words[i + 1] || '') && room.split(' ').some(w => w.length > 3 && roomKey(s).split(' ').includes(w)))))
+        count = ends[1] && ends[1] !== 'a' ? Number(ends[1]) : 1;
+
+      // A comparison needs a single previously witnessed connection,
+      // and the new location identified on both sides of that reference.
+      const like = /\b(?:just like|same (?:wiring |connection |setup )?as) ([^.,;!?]{3,48})/.exec(s);
+      if (r.endpoint === 'camera' && like && /\b(?:plug|connector|tail|jack)\b/.test(s) &&
+          words.slice(Math.max(0, i - 4), i).some(names) && words.slice(i + 1, i + 5).some(names)) {
+        const alias = roomKey(like[1]);
+        const matches = [...seen].filter(([key, n]) => n && key.startsWith('camera:') &&
+          (' ' + key.slice('camera:'.length)).endsWith(' ' + alias));
+        if (matches.length === 1) count = 1;
+      }
+    }
+    const key = r.endpoint + ':' + room;
+    seen.set(key, Math.max(count, seen.get(key) || 0));
+  }
+  for (const slot of slots) {
+    const key = slot.endpoint + ':' + roomKey(slot.room);
+    const count = seen.get(key) || 0;
+    const used = Math.min(count, slot.left);
+    slot.left -= used;
+    seen.set(key, count - used);
+  }
+}
+
 // A completed site-wide or device-wide test can be the only wiring statement
 // in a device installation. This prevents an inferred pull, never cancels a
 // verified route, supplies a missing count, or resolves a disputed feed.

@@ -3,6 +3,8 @@ import type { Requirement } from './design';
 import { matchesDesignation } from './design-standard-orders';
 import { spokenMeasures, withdrawnPurchase } from './installation-ownership';
 import { verifiedLocation } from './room-evidence';
+import { networkRoom } from './design-named-network';
+import { acceptedOffer } from './design-agreement';
 import { immediateVeto, orderVeto } from './order-veto';
 
 // These have no load-based default. A local protector is a separate purchase
@@ -39,8 +41,24 @@ export function roomPowerOrder(row: Requirement, citations: string[], speech: st
   const sources = citations.filter(local);
   if (!sources.length && !local(row.model) && !roomPowerSkus.includes(row.model)) return;
   const [quote, another] = sources;
-  if (!quote || another || !row.quantity || orderVeto(quote)) return null;
+  if (!quote || another || !row.quantity) return null;
   const text = words(quote.replace(/^[\w .'-]{1,32}:\s*/, '').replace(/[.!]$/, ''));
+  // The seller can name and locate one protector and the buyer order it
+  // by function or brand. Every descriptor must match one catalog record.
+  const offer=/\b(?:can we|we can|i can|i'd|we'd) (?:add|supply|put|include|install|use|provide) (?:an?|1|the) (.+?) (?:back |up )?(?:there|here|in |at |for |on )/.exec(text);
+  if (offer && row.quantity===1 && !orderVeto(text.replace(/\?$/,'')) &&
+      !/\b(?:your|own|already|old|additional|another|extra|each|per|other|two units|not|later)\b/.test(text) &&
+      networkRoom(row,rows,speech,quote) && (verifiedLocation(row.room,quote) ||
+        /\b(?:there|here|on (?:the|this) shelf)(?: for just [\w ]+)?\??$/.test(text)) &&
+      acceptedOffer(row,speech,raw,quote,/^(?:the|that) (?:wattbox|protection|conditioner|surge protector)$/)) {
+    const description=(s:string)=>words(s).replace(/\bseries /,'').replace(/surge unit$/,'surge protector')
+      .replace(/^(\d+ outlet) wattbox /,'wattbox $1 ');
+    const [part,other]=catalog.filter(p=>roomPowerSkus.includes(p.sku) &&
+      (namesProduct(offer[1],p) || description(offer[1])===description(p.name)));
+    if (part && !other && matchesDesignation(row.model,part,quote) &&
+        !withdrawnPurchase(part,[quote],row.room,speech,raw)) return {quote,sku:part.sku};
+  }
+  if (orderVeto(quote)) return null;
   const order = /^(?:(?:in|for|at) (?:the )?([\w '-]+?),? )?(?:please |(?:i|we)(?:'ll| will) |let's )?(?:add|supply|include|order|buy|provide|quote|install|put|get) (?:us |me )?(an?|\d+) (?:of (?:the|these|those) )?(?:new )?(.+)$/.exec(text);
   if (!order || (/^an?$/.test(order[2]) ? 1 : Number(order[2])) !== row.quantity || !verifiedLocation(row.room, quote)) return null;
   const end = /^(.+?) (?:for|in|at) (?:the )?(.+?)(?: for .+)?$/.exec(order[3]);

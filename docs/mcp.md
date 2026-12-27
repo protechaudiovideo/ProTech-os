@@ -381,6 +381,28 @@ out of the base. A name in a generated option note is insufficient. Check
 mixed or missing assignments and approval changes before presenting.
 This does not create a second quote or send anything.
 
+For v59, compare the confirmed order to the earlier discussion in each
+private estimate result. A count broken down by placement may confirm the
+same order. A package description alone never orders that package. Check
+the final sale count and the physical count separately. Inspect options
+and base charges independently. Hold conflicts in published dimensions,
+pack sizes and cable lengths for review before billing. Check both sides
+of a purchase. An installer offering to supply a drive is different from
+the client offering to provide it. Check that the priced model, color and
+location match the approval for each network device, camera and accessory.
+Leave confirmed, finished network jacks out of new cable purchases and
+pulling labor. A second endpoint cannot silently claim the same jack.
+A separate option remains outside base pricing, route work and product
+research even if the reading also cites a room. Check for an independent
+base instruction when the same product is discussed in multiple rooms.
+An immediate cancellation can remain visible for review without triggering
+a paid product lookup. Blind runs and rehearsals never do outside research.
+For new estimates only, timed PLAUD headings are attached to the speech
+before assigning sentence numbers. Retain the original recording identity
+and interpret old receipts using their original numbering.
+Use the private rehearsal to test paired decisions and withdrawals with
+fictional data. Access and request fields are unchanged.
+
 For v58, use the private rehearsal, blind result and fictional result
 tools to compare the approved product, room, quantity and supporting
 speech. Inspect the purchase decisions in `selection.items` and final

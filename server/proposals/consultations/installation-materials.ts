@@ -151,6 +151,7 @@ function selectWire(kind: Kind, spec: string, outdoor: boolean) {
   // and burial rating must both be supported. Never upgrade by guesswork.
   if (plenum || (outdoor && !buried) || buried !== /^12\//.test(gauge ?? '')) return;
   if (/\bblack\b/.test(spec)) {
+    if (speakerStock[gauge]?.endsWith('-BLK')) return speakerStock[gauge];
     if (gauge === '14/2') return 'SP-142-500-BLK';
     if (gauge === '16/2') return 'NST-162-500-BLK';
     return;
@@ -496,20 +497,24 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number, 
     order = { quote, count, spec };
   }
   if (!order) return;
+  return packWithdrawn(raw, kind, order.quote) ? null : order;
+}
+
+function packWithdrawn(raw: string, kind: Kind, quote: string) {
   if (
     /\b(?:cancel|scratch|forget|skip|remove) (?:that|those|it|them)\b|\b(?:make (?:that|it)|change (?:that|it) to)\b.{0,35}\b(?:boxes|rolls|spools|reels)\b/i.test(
-      raw.slice(raw.lastIndexOf(order.quote) + order.quote.length),
+      raw.slice(raw.lastIndexOf(quote) + quote.length),
     )
   )
-    return null;
+    return true;
   // Cancellations and ownership in private clauses still veto a purchase.
-  const withheld = raw.split(/[.!?;\n]/).some((s) => {
+  return raw.split(/[.!?;\n]/).some((s) => {
     if (accessory.test(s)) return false;
     const clause = normalized(s);
     if (Object.entries(topics).some(([family, re]) => family !== kind && re.test(clause)) && !topics[kind].test(clause))
       return false;
     return (
-      (packageName.test(s) || topics[kind].test(clause) || /\b(?:wire|cable|stock|order|materials)\b/i.test(s)) &&
+      (packageName.test(s) || topics[kind].test(clause) || /\b(?:wire|cable|stock|order|materials?)\b/i.test(s)) &&
       (cancelled.test(s) ||
         customerStock.test(s) ||
         /\b(?:never mind|scratch|forget|no (?:more )?(?:boxes|rolls|wire|cable)|i (?:can|will) (?:supply|provide|buy)|(?:we|i) (?:have|own) (?:the |our |my )?(?:wire|cable|stock|boxes))\b/i.test(
@@ -517,7 +522,6 @@ function packOrder(raw: string, source: string[], kind: Kind, capacity: number, 
         ))
     );
   });
-  return withheld ? null : order;
 }
 
 function matchesPack(spec: string, kind: Kind, sku: string) {
@@ -526,6 +530,78 @@ function matchesPack(spec: string, kind: Kind, sku: string) {
   const colors = spec.match(/\b(?:red|green|gray|grey|orange|purple|yellow|brown|pink|blue|black|white)\b/g) ?? [];
   const color = sku.endsWith('-BLK') ? 'black' : sku.endsWith('-BLU') ? 'blue' : 'white';
   return colors.every((c) => c === color);
+}
+
+// A room-specific order for different gauges cannot be reconciled as
+// one cable type. Keep only independently verified stock, with a complete
+// list in one offer and explicit approval of all the packages.
+function separateSpeakerStock(
+  raw: string, source: string[], inventory: DraftLine[], stock: DraftLine[], evidence: Proof[], capacity: number,
+) {
+  if (stock.length < 2 || new Set(stock.map(l => l.sku)).size !== stock.length) return false;
+  const quotes = stock.map(l => evidence.find(e => e.lineKey === l.key)?.quote ?? '');
+  if (quotes.some(q => !q || !source.includes(q) || raw.indexOf(q) < 0 || raw.indexOf(q) !== raw.lastIndexOf(q))) return false;
+  const at = raw.indexOf(quotes[0]);
+  const [offer, reply = '', next = ''] = raw.slice(raw.lastIndexOf('\n', at) + 1).split(/\r?\n/, 3);
+  const seller = voice(offer), buyer = voice(reply);
+  const anonymous = /^(?:speaker *\d{1,2}|[a-z])$/;
+  if (!seller || !buyer || seller === buyer ||
+      !((anonymous.test(seller) && anonymous.test(buyer)) ||
+        (/^(?:installer|integrator|tech(?:nician)?|pro[ -]?tech|estimator)$/.test(seller) &&
+         /^(?:owner|homeowner|client|customer|manager)$/.test(buyer)))) return false;
+  if (!packageAction.test(offer) || unsafe.test(offer) || tentative.test(offer) || decline.test(offer) ||
+      /\b(?:or|alternative|unless|our stock|from stock|partial|half)\b/i.test(offer) ||
+      /\b(?:by the foot|per foot|cut footage only|time (?:and|&) materials)\b/i.test(raw)) return false;
+  const [acceptance, ...rest] = reply.split(sentences);
+  const decision = acceptance.replace(speakerLabel, '').replace(/^(?:(?:yes|okay|good|please|agreed|go ahead and)[, ]+)+/i, '');
+  const handover = /^(?:leave|give) (?:me|us) (?:what['’]s left|the (?:rest|balance|remainder|excess|leftovers?|unused (?:wire|cable))) (?:from|of|on) /i;
+  const confirmed = decision.replace(handover, '').replace(/^(?:include|supply|deliver|order|add) /i, '');
+  // A buyer can revise the whole set, one package, or its ownership
+  // without repeating the gauge. Never keep the old grouped purchase.
+  const changed = (s: string) => {
+    if (immediateVeto(s) || /\b(?:my|our|your) (?:own |spare )?(?:materials?|wires?|cables?|rolls?|reels?|spools?|boxes)\b/i.test(s))
+      return true;
+    // A new billing basis requires review even when both full packages
+    // are physically delivered. Keep unrelated equipment decisions apart.
+    if (/\b(?:charge|bill|pay)\b/i.test(s) && /\b(?:actual\w*|only|just|footage|length|used|pull\w*)\b/i.test(s)) return true;
+    const packageRef = packageName.test(s) ||
+      /\b(?:them|those|these|ones?|both|either|neither|first|second|last|other)\b(?=$|[.,!? ]*$| (?:one|ones|instead|separately|for|on|to|from|off|are|is|as|a|the|only|out)\b)/i.test(s);
+    const materialRef = /\b(?:gauge|wires?|cables?|quantit(?:y|ies)|counts?|stock|lengths?|footage|remainder)\b/i.test(s);
+    const revision = /\b(?:separate(?:ly)?|alternative|upgrade|revis\w*|change|switch|swap|make|double|increase|reduce|instead|meant|ours|mine)\b/i.test(s);
+    return (packageRef && orderVeto(s)) || ((packageRef || materialRef) && revision);
+  };
+  if (confirmed === decision || unsafe.test(acceptance) || changed(acceptance) || !cleanTranscript(acceptance).length ||
+      !/^(?:both|all) (?:the )?(?:full )?(?:reels|spools|boxes|rolls)\b/i.test(confirmed) ||
+      (/\bboth\b/i.test(acceptance) && stock.reduce((n,l) => n + l.quantity,0) !== 2) ||
+      rest.some(changed) || changed(next.split(sentences, 1)[0]) || packWithdrawn(raw, 'speaker', offer)) return false;
+  const orders = raw.split(sentences).filter(s => packageName.test(s) && Object.values(topics).some(t => t.test(normalized(s))));
+  if (orders.length !== stock.length || orders.some(s => !quotes.some(q => s.includes(q)))) return false;
+
+  return stock.every((line,index) => {
+    const quote = quotes[index];
+    if (!/^L\d+$/.test(line.key) || !line.productId || line.priceCents <= 0 || line.clientSupplied ||
+        laborOnlyRoom(raw, line.room) || !offer.includes(quote) || !matchesPack(normalized(quote), 'speaker', line.sku)) return false;
+    const [product, other] = inventory.filter(p => equal(p.sku,line.sku));
+    if (!product || other || product.productId !== line.productId || product.priceCents !== line.priceCents || product.clientSupplied) return false;
+    const words = spokenMeasures(normalized(quote)).replace(/\b(\d)[ -]hundred\b/g, (_, n) => n + '00');
+    const counts = [...words.matchAll(/\b(a|\d+) (?:full )?(?:(\d+)[ -]?(?:ft|foot|feet) )?(?:box(?:es)?|rolls?|spools?|reels?)\b/g)];
+    if (!counts.length || Number(counts[0][2]) !== capacity ||
+        counts.some(m => (m[1] === 'a' ? 1 : Number(m[1])) !== line.quantity)) return false;
+    const contents = ' ' + words.slice(counts[0].index! + counts[0][0].length).trim() + ' ';
+    const maker = product.manufacturer.trim().toLowerCase();
+    if (!containsWire('speaker',maker ? contents.replace(' '+maker+' ',' ') : contents)) return false;
+    // Accept a shortened destination only when unique among these orders.
+    const context = offer.slice(0, offer.indexOf(quote) + quote.length).split(sentences).slice(-2).reverse()
+      .map(s => ' '+s.toLowerCase().replace(/[^a-z0-9-]+/g, ' ')+' ');
+    const assignment = context.find(s => stock.some(l => s.includes(' '+l.room.toLowerCase().trim()+' ')));
+    const full = line.room.trim().toLowerCase();
+    if (!full) return false;
+    if (assignment) return assignment.includes(' '+full+' ');
+    const room = full.split(' ').at(-1)!;
+    return room.length >= 3 && !/^(?:room|floor|area|zone)$/.test(room) &&
+      stock.filter(l => l.room.toLowerCase().split(' ').at(-1)===room).length === 1 &&
+      context.some(s => s.includes(' '+room+' '));
+  });
 }
 
 // A box size, number of outlets, trench length or longest path isn't a takeoff.
@@ -1070,6 +1146,10 @@ export function addInstallationMaterials(
         ' data runs and service loops. Verify cable rating and stock quantity before quoting.';
       plan.openQuestions = plan.openQuestions.filter(q => q !== pending);
       review('Check the available cable length and jacket rating. Price only any additional cable needed for the new runs.');
+      continue;
+    }
+    if (kind === 'speaker' && separateSpeakerStock(transcript, source, inventory, stock, evidence, capacity)) {
+      for (const line of stock) line.laborHoursPerUnit = 0;
       continue;
     }
     if (purchase === null) {

@@ -1,4 +1,4 @@
-import { declinedObject, immediateVeto, orderVeto, replyText, unconfirmedChoice, withdrawnReply } from './order-veto';
+import { declinedObject, immediateVeto, orderVeto, replyText, selfApproval, spokenTurn, turnPrefix, unconfirmedChoice, withdrawnLater, withdrawnReply } from './order-veto';
 // An existing device is a separate installation, never a discounted sale.
 // Device, location, ownership, work and quantity must be grounded independently.
 // Neither a summary nor a matching product name can supply permission to install.
@@ -311,6 +311,9 @@ function spokenBy(label: RegExp, source: string, raw: string) {
   const prefix = raw.slice(raw.lastIndexOf('\n',at)+1,at).trim();
   return label.test(prefix) && !prefix.replace(label,'').includes(':') && !source.includes(':');
 }
+export function installerTurn(source:string, raw:string) {
+  return spokenBy(seller, source, raw);
+}
 const outsideParty = '(?:owner|client|customer|homeowner|builder|(?:general |electrical )?contractor|electrician|other trade|others)';
 const customer = new RegExp('^(?:\\[[\\d:.]+\\]\\s*)?' + outsideParty + ':', 'i');
 const assigned = new RegExp("^(?:i|we)(?:'ll| will| can)? (?:have|ask|asked|get) (?:the |my |our )?(" + outsideParty + ") (?:to )?");
@@ -589,9 +592,7 @@ export function changedDisplay<T extends Product>(p: T, catalog: T[], sources: s
 const placement =
   /^if we (?:move|shift|slide|rearrange|clear) (?:the |those |these )?(?:books|vases?|bowls?|pictures?|shelves|chair|sofa|table|furniture)(?: over| aside| out of the way)?[,]? we (?:can|could) (?:put|place|fit|set|install) /;
 const statement = (s: string) =>
-  s
-    .trim()
-    .replace(/^\[[\d:.]+\]\s*/, '')
+  spokenTurn(s.trim())
     .replace(/^[\w '-]{1,32}:\s*/, '')
     .replace(/’/g, "'")
     .toLowerCase();
@@ -829,6 +830,38 @@ function purchasedDisplay(p:Product,sources:string[],raw:string) {
     }));
 }
 
+// Short approvals can omit the brand or use a pronoun. The next
+// reply can withdraw that approval without repeating the product name.
+function stillOrdered(p: Product, decision: string, room: string, raw: string) {
+  const at = raw.indexOf(decision);
+  if (at < 0 || at !== raw.lastIndexOf(decision)) return false;
+  const after = raw.slice(at + decision.length).trim();
+  const next = spokenTurn(after.split(/\r?\n|(?<=[.!?])\s+/)[0]);
+  const noun = p.name.split(/[([]/)[0].trim().split(' ').at(-1)!;
+  return !immediateVeto(next) && orderReply(next, raw) === undefined &&
+    !withdrawnLater(after, noun.toLowerCase(), room);
+}
+
+// A buyer can approve an offered part without buying the equipment it
+// attaches to. Keep the raw speech for every ownership and refusal check.
+function approvedPart(p: Product, source: string, sources: string[], raw: string, room: string) {
+  if (!raw || spokenBy(customer, source, raw) || !refersTo(p, source) ||
+      raw.indexOf(source) !== raw.lastIndexOf(source)) return false;
+  const names = [p.name, p.model, p.sku].filter(name => name.length >= 4 && /[a-z]/i.test(name)).map(fold);
+  if (/\bcable\b/i.test(p.name)) names.push('cable', 'cord');
+  return sources.some(reply => {
+    const object = /^(?:please )?(?:add|buy|order|include|provide|supply) (?:the |that |this |a |an )?(.+?)(?: and | in | for |[.!]?$)/.exec(statement(reply))?.[1];
+    const place = / (?:in|for) (?:the )?([a-z -]+)[.!]?$/.exec(statement(reply))?.[1];
+    if (!object || !names.includes(fold(object)) || (place && !verifiedLocation(place, room)) ||
+        orderVeto(reply) || selfApproval(raw, source, reply, true) || !stillOrdered(p, reply, room, raw)) return false;
+    const gap = raw.slice(raw.indexOf(source) + source.length, raw.indexOf(reply));
+    // A shortened answer is ambiguous after a second matching offer.
+    if (fold(object) !== fold(p.name) &&
+        (/^(?:cable|cord)$/.test(object) ? /\b(?:cable|cord)s?\b/i.test(gap) : boundary(gap, object))) return false;
+    return !orderVeto(gap.replace(/\bchange the (?:input|channel|source)\b/gi,''));
+  });
+}
+
 export function contradictsPurchase(p: Product, sources: string[], room: string, approvedPlacement?: string, raw = '') {
   // If all evidence is about retaining existing equipment, even an
   // unfamiliar model is not a sale. Separate orders keep their own proof.
@@ -839,6 +872,19 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   })) return true;
   if (sources.some(s => ownerRequest(p, room, s))) return true;
   if (sources.length && sources.every(unconfirmedChoice)) return true;
+  // A proposed placement, inventory history or a completed outside
+  // purchase can name a precise product without placing an order.
+  if (sources.length && sources.every(s => {
+    const text = statement(s).replace(/^please /,'');
+    if (s===approvedPlacement || /[,;]|\b(?:but|then|so|and|instead|except|yes|please)\b/.test(text)) return false;
+    if (/^(?:should (?:we|i)|perhaps) (?:install|add|buy|order|include|supply|quote|get|use|put)\b/.test(text)) return true;
+    // Deferring the purchase is different from buying now for later use.
+    if (/^(?:order|buy|supply|provide|include|add|get)\b.*\b(?:later|next phase|next year|in the future)[.!]?$/.test(text) &&
+        !/\b(?:now|today|immediately|to|for (?:use|installation|delivery))\b/.test(text)) return true;
+    if (/\b(?:supply|provide|order|quote|buy|add|include|replace|need|want|choose)\b/.test(text)) return false;
+    return /^there (?:was|were|used to be) /.test(text) ||
+      (/\b(?:bought|ordered|purchased|sourced)\b/.test(text) && !!outsideSupply(s,false,raw));
+  })) return true;
   const chosen=purchasedDisplay(p,sources,raw);
   if (sources.some(s => {
     if (s === approvedPlacement || !conditionalPurchase.test(s) || (sources.length > 1 && !refersTo(p,s))) return false;
@@ -882,6 +928,25 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
         .replace(/\s+instead of (?:moving|relocating|carrying|passing) [^.!?,;]+[.!]?$/i,'');
       if (order !== s && refersTo(p,order) && !refersTo(p,s.slice(order.length))) s = order;
     }
+    // A locative phrase identifies the retained host, not the new
+    // attachment. Require its exact title and a separate order.
+    const host = / (?:behind|above|below|beside|under|on) (?:the )?existing (?:([a-z -]+?) )?(tv|display|television|monitor|projector|speaker|receiver|rack)(?=[,.!]|$)/i.exec(s);
+    if (host && (!host[1] || fold(host[1]) === fold(room)) && !refersTo(p, host[2]) &&
+        !boundary(p.name, host[2]) && boundary(s.slice(0, host.index), p.name) && approvedPart(p, s, sources, raw, room))
+      s = s.replace(host[0], ' ');
+    // An explicit refusal about a different accessory must stay a refusal
+    // for that accessory. Preserve any other veto on the ordered device.
+    const exclusion = /, (?:but )?no (?:wireless |wired |additional )?(adapter|bracket|mount|case|stand|cable|kit)s?(?=[,.!]|$)/i.exec(s);
+    if (exclusion) {
+      if (new RegExp('\\b' + exclusion[1] + 's?\\b', 'i').test(p.name)) return [s];
+      const primary = s.slice(0, exclusion.index);
+      const noun = /\b(adapter|bracket|mount|case|stand|cable|kit)\b/i.exec(p.name)?.[1];
+      const requested = (line: string) => /\b(?:buy|order|include|supply|provide|add|let['’]s do)\b/i.test(line) &&
+        !orderVeto(line) && !conditionalPurchase.test(line);
+      if (refersTo(p, primary) && !orderVeto(primary) && (requested(primary) || (noun && sources.some(q =>
+          requested(q) && !selfApproval(raw, s, q, true) && stillOrdered(p, q, room, raw) && new RegExp('\\b' + noun + 's?\\b', 'i').test(q)))))
+        s = s.replace(exclusion[0], '');
+    }
     const context = ownershipEvidence(p, s, room);
     return context ? [context] : refersTo(p, s) ? [s] : [];
   });
@@ -897,7 +962,8 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   if (relevant.some(unconfirmedChoice) && !relevant.some(orderedHere)) return true;
   if (relevant.some(s => {
     const supplied = outsideSupply(s, false, raw) ?? declinedObject(statement(s));
-    if (supplied && refersTo(p, supplied)) return true;
+    if (supplied && refersTo(p, supplied) &&
+        !(/^(?:i|we)(?: can| will|'ll) (?:get|bring) you /.test(statement(s)) && approvedPart(p, s, sources, raw, room))) return true;
     const parts = statement(s).split(/[,;]|\b(?:and|but|with|using)\b/);
     if (/^(?:we|i) (?:looked at|considered|discussed|talked about) .+ but (?:i |we )?(?:chose|decided|went with) .+ instead[.!]?$/.test(statement(s)) &&
         refersTo(p, parts[0]) && !parts.slice(1).some(part=>refersTo(p,part))) return true;
@@ -923,7 +989,12 @@ export function contradictsPurchase(p: Product, sources: string[], room: string,
   const brands = speech.match(/\b(?:sony|samsung|lg|sylvox|tcl|hisense|vizio|panasonic)\b/g) ?? [];
   if (brands.length && !brands.some((b) => p.manufacturer.toLowerCase().startsWith(b))) return true;
   const size = inches(p);
-  const stated = [...speech.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].map((m) => m[1]);
+  // Clear wall space has a width independent of the screen diagonal.
+  // Only disregard it when an order also states the selected screen size.
+  const chosenSize = size && sources.some(q =>
+    new RegExp('\\b(?:order|buy|add|include|supply) (?:the |a |1 )?' + size + '\\b').test(spokenMeasures(q)) && stillOrdered(p, q, room, raw));
+  const sizes = chosenSize ? speech.replace(/\b\d{2,3}(?:[- ]inch(?:es)?|") (?:of )?clear(?:ance)?\b/g,'') : speech;
+  const stated = [...sizes.matchAll(/\b(\d{2,3})(?:[- ]inch(?:es)?|")/g)].map((m) => m[1]);
   if (size && stated.length && !stated.includes(size)) return true;
   const location =
     /\b(?:in|for|into) (?:the )?((?:(?:great|living|family|primary|guest|media|game|movie|exercise|dining|equipment|home) )?(?:room|office|den|bedroom|kitchen|studio|patio|porch|garage|basement|theater))\b/i.exec(

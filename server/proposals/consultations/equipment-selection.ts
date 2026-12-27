@@ -2,7 +2,7 @@
 // common transcription variants. These are retrieval rules, never purchase
 // evidence. Existing, declined and optional mentions can also score here.
 import { conditionalPurchase, spokenMeasures, displayTierComment, separatePackageOrder, orderReply } from './installation-ownership';
-import { adjacentTurns, immediateVeto, orderVeto, selfApproval, withdrawnLater } from './order-veto';
+import { adjacentTurns, immediateVeto, orderVeto, selfApproval, spokenTurn, withdrawnLater } from './order-veto';
 import { verifiedLocation } from './room-evidence';
 import type { DraftLine } from '@shared/schema/consultations';
 import { withoutDimensions } from './order-units';
@@ -194,11 +194,11 @@ export function conflictsWithCount(
   const at = Math.max(...targets.map(q=>raw.lastIndexOf(q.source)));
   const source = targets.find(q=>raw.indexOf(q.source) === at)?.source;
   if (!source || at < 0) return false;
-  return revisedOrder(raw.slice(at+source.length).trim(), noun, item.room);
+  return revisedOrder(raw.slice(at+source.length).trim(), noun, item.room, item.quantity);
 }
 
-function revisedOrder(later: string, noun: string, room: string) {
-  const turn = later.split(/\r?\n|(?<=[.!?])\s+/)[0];
+function revisedOrder(later: string, noun: string, room: string, quantity?: number) {
+  const [turn, next] = later.split(/\r?\n|(?<=[.!?])\s+/, 2).map(spokenTurn);
   const reply = turn.replace(/^[\w '-]{1,32}:\s*/, '');
   // Limit pronoun-only corrections to direct replies. "Put it on
   // the existing shelf" is installation context, not client ownership.
@@ -206,7 +206,12 @@ function revisedOrder(later: string, noun: string, room: string) {
   const correction = /^(?:actually[, ]+)?(?:just|only|cancel|forget|scratch|make|change|never mind|no|stop|wait|hold off|skip|remove|unless|do not|don't)\b/i.test(reply)
     || /^(?:i|we)(?:'|’)ll (?:supply|buy|provide|bring|order|purchase) (?:one|1)(?:[ .!]*| of (?:them|those|these)[ .!]*)$/i.test(reply)
     || /\b(?:will|can|already) (?:supply|buy|provide|bring|have|own)\b/i.test(reply);
-  return (correction && immediateVeto(reply)) || withdrawnLater(later, noun, room);
+  // A bare limit can repeat the exact quantity already requested. It
+  // cannot set a new count or cancel a later refusal.
+  const limit = /^(?:just|only) (\d+)(?: units?)?(?:,? please)?[.!]?$/.exec(spokenMeasures(reply));
+  const changed = Number(limit?.[1]) === quantity
+    ? immediateVeto(next) || orderReply(next) !== undefined : correction && immediateVeto(reply);
+  return changed || withdrawnLater(later, noun, room);
 }
 
 const words = (s: string) => spokenMeasures(s.replace(/^[\w '-]{1,32}:\s*/, '')).replace(/[.!]$/, '');
@@ -291,6 +296,25 @@ function placedOrder(
   const model = product.model.toLowerCase().trim();
   const code = / ([a-z]+-?\d+[a-z]?)$/.exec(model)?.[1];
   for (const quote of sources) {
+    // A second placement can refer to the preceding model without
+    // repeating its name. Require a shared room and independent approval.
+    const pair = /^(?:we|i)(?:'d| would| could| can) (?:do|put|use|suggest|install) (?:an?|1) (.+?) for (?:the )?([a-z-]+)(?:,? and|,) another for (?:the )?([a-z-]+)(?= and |$)/.exec(words(quote));
+    if (pair && [title, short].includes(pair[1])) {
+      const at = transcript.indexOf(quote);
+      const reply = sources.find(s => /^(?:please )?(?:order|include|add|buy|get)(?: us| me)? (?:both|those|them)(?: and |$)/.test(words(s)));
+      const together = sources.some(s => /\b(?:both|all \d+)\b/.test(words(s)) && verifiedLocation(item.room, s));
+      if (!reply || selfApproval(raw, quote, reply, true) || at < 0 || at !== transcript.lastIndexOf(quote) ||
+          !together || pair[2] === pair[3] || /\b(?:another|third|extra|more)\b/.test(words(quote).slice(pair[0].length)) ||
+          item.quantity !== 2 || item.basis !== 'requested' || !/^(?:each|ea)$/i.test(product.unit) ||
+          /\b(?:pair|pack|kit|set|bundle)\b/.test(title) || byQuote.get(quote)?.size !== 1 ||
+          !byQuote.get(quote)?.has(item.room) || sources.some(s => orderVeto(s)) ||
+          orderVeto(raw.slice(raw.indexOf(quote) + quote.length, raw.indexOf(reply)))) return null;
+      // “Buy both” cannot select this pair after a competing count.
+      const between = transcript.slice(at + 1, transcript.indexOf(reply));
+      if (between.some(s => /\b(?:\d+|another|pair|couple|set of)\b/.test(words(s).replace(/^all \d+ /, '')))) return null;
+      const tail = raw.slice(raw.indexOf(reply) + reply.length).trim();
+      return revisedOrder(tail, title.split(' ').at(-1)!, item.room) ? null : quote;
+    }
     const place = /^(?:an?|1)(?: of the)? (.+?) (?:down |up )?(by|at|above|below|over|under|beside|near|in|on|for) (.+)$/.exec(words(quote));
     if (!place) continue;
     const start = transcript.indexOf(quote);
@@ -325,9 +349,18 @@ function placedOrder(
         // An installation choice alone is not permission to sell. Require
         // the buyer to request the named item as well as place both.
         const gap = raw.slice(raw.indexOf(quote)+quote.length,raw.indexOf(reply)).trim();
-        if (gap && (!/^we can \w+ (?:those|them) [^.!?]+[.!]$/i.test(gap) || orderVeto(gap.replace(/ or /i,' ')))) return null;
         const answer = words(reply);
-        const purchase = /^(?:please )?(?:buy|order|supply|include|provide|add) both(?: of (?:them|those|these))?(?: please)?$/.test(answer);
+        const count = /^(?:great,? |yes,? |please )?(?:order|supply|add|buy|include|provide) both ([a-z]+)s with (?:the )?2 ([a-z]+)s$/.exec(answer);
+        const counted = count && count[2] === noun && count[1] !== noun;
+        // A no-wiring instruction is independent of an explicit
+        // accessory purchase. Do not skip any other intervening words.
+        const prior = transcript[transcript.indexOf(reply) - 1];
+        const separate = counted && /^(?:bracket|mount|holder|stand|clip|adapter)$/.test(noun) && prior &&
+          /^no (?:new )?(?:wire|wiring)(?: is needed| needed| to (?:either|both)(?: of)? (?:them|1))?$/.test(words(prior)) &&
+          adjacentTurns(raw, quote, prior) && adjacentTurns(raw, prior, reply);
+        if (gap && !separate && !adjacentTurns(raw, quote, reply) &&
+            (!/^we can \w+ (?:those|them) [^.!?]+[.!]$/i.test(gap) || orderVeto(gap.replace(/ or /i,' ')))) return null;
+        const purchase = counted || /^(?:please )?(?:buy|order|supply|include|provide|add) both(?: of (?:them|those|these))?(?: please)?$/.test(answer);
         const placement = /^(?:please )?(?:install|fix|mount|put|place) both (?:of (?:them|those|these) |on |in |at |to )/.test(answer);
         const separatePurchase = placement && sources.some(s =>
           transcript.indexOf(s) > transcript.indexOf(reply) && !orderVeto(s) && !selfApproval(raw, quote, s, true) &&

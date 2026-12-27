@@ -5,6 +5,7 @@ import { consultationQuotePatch } from '../../server/proposals/consultations/mat
 import { defaultQuoteContent } from '../../server/proposals/services/quotes';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
 import type { Db } from '../../server/db';
+import { excerpts } from '../../server/proposals/consultations/openai-draft';
 import { estimateAI } from '../../server/proposals/consultations/estimate-ai';
 
 vi.mock('../../server/rules/store', () => ({ getBusinessRule: async () => DEFAULT_BUSINESS_RULES.proposalPricing }));
@@ -24,12 +25,14 @@ const order = (room:string,cite:number) => ({
 const need = {role:'rack', quantity:1, room:'Loft', state:'include', model:'', cites:[3], anchor:'one rack'};
 
 async function quote(decisions:string[], extra = {}, lines = [direct,member,support]) {
+  let submitted: string[] = [];
   const result = await estimateAI({
     db: {execute: async()=>({rows:[consoleItem,rack]})} as unknown as Db, blind:true,
     rulesText:'',apiKey:'',signal:AbortSignal.timeout(5000),transcript:[...lines,...decisions].join('\n'),
     standards:{text:'',skus:[],topics:[],hold:false},
     onUsage: async () => { throw Error('No paid tests'); },
     rehearsal:body=>{
+      submitted = JSON.parse(JSON.parse(body).input).transcript;
       const schema = JSON.parse(body).text.format.schema;
       expect(Object.keys(schema.properties)[0]).toBe('options');
       return {title:'Music',summary:'Music.',scope:'Music in the den and loft.',assumptions:[],questions:[],
@@ -37,7 +40,7 @@ async function quote(decisions:string[], extra = {}, lines = [direct,member,supp
         options:[], ...extra};
     },
   });
-  return { ...result, sales:result.plan.lines.map(l=>[l.sku,l.room,l.quantity]) };
+  return { ...result, submitted, sales:result.plan.lines.map(l=>[l.sku,l.room,l.quantity]) };
 }
 
 const separate = 'Give me a separate quote for the guest suite package.';
@@ -164,4 +167,132 @@ it('a choice about a similarly named package cannot affect this one',async()=>{
   const lines = [direct,dark,support];
   const result = await quote([separate],{},lines);
   expect(result.sales).toEqual([['R-575','Den',1], ['R-575','Loft',1]]);
+});
+
+it.each([
+  'Put the guest suite package in a separate proposal.',
+  'Show the guest suite package as a separate quote.',
+  'Quote the guest suite package as an alternative.',
+  'Please price the guest suite package separately.',
+  'Customer: Price the guest suite package as an option.',
+  'Speaker 2: Price the guest suite package as a separate option.',
+])('keeps a separate package off the base even if the model selects every line · %s', async decision => {
+  const result = await quote([decision]);
+  expect(result.sales).toEqual([['R-575','Den',1]]);
+  expect(result.options).toEqual(expect.arrayContaining(['1 × Pearl R-575 player · Loft','Loft · rack']));
+});
+
+it('separates an option-only order with a safe quote request in the active verb', async () => {
+  const lines = ['Price one Pearl R-575 player in the loft as an option.'];
+  const result = await quote([], {requirements:[], items:[order('Loft',1)]}, lines);
+  expect(result.sales).toEqual([]);
+  expect(result.options).toContain('1 × Pearl R-575 player · Loft');
+});
+
+it('retains the decision, but keeps private details and amounts out of the numbered reading', async () => {
+  const request = 'Please price the guest suite package separately.';
+  const hidden = [
+    'Price the rack as an option at $900.', 'Price this under 900 separately.',
+    'Price the player nine hundred as an option.', 'Price this for six grand as an option.', 'Price the rack six grand separately.',
+    'Price 500 separately.', 'Price the rack -900 separately.', 'Price the player 800 as an alternative.',
+    'Price the installer rate as an option.', 'Price the service fee separately.', 'Price the account password as an option.',
+    'Price the other equipment at cost separately.', 'Private: price the remaining items separately.',
+    'Price the rack with 25% markup as an option.', 'Price the rack with the discount separately.',
+    'Price the rack at 999.95 separately.', 'Price to a@example.com as an option.',
+    'Price the service call 2125557900 separately.', 'Price abc-212-555-7900 as an option.',
+    'Internal markup was discussed.', 'The price of the new rack is private.',
+  ];
+  const result = await quote([...hidden,request]);
+  expect(result.submitted).toEqual([direct,member,support,request].map((s,i) => '['+(i+1)+'] '+s));
+  expect(result.sales).toEqual([['R-575','Den',1]]);
+  expect(excerpts(request)).toEqual([]); // Legacy drafting, lookups, rules and recorder notes remain unchanged.
+});
+
+it('keeps the main job and honors a later explicit customer choice',async () => {
+  const request='Customer: Price the guest suite package as an option.';
+  const base=(await quote([])).sales;
+  expect((await quote([request,'Installer: Add the guest suite package to the main quote.'])).sales)
+    .toEqual([['R-575','Den',1]]);
+  expect((await quote([request,'Customer: Add the guest suite package to the main quote.'])).sales).toEqual(base);
+  expect((await quote(['Price the guest suite support package as an option.'])).sales).toEqual(base);
+  expect((await quote(['Price the guest suite package.'])).sales).toEqual(base);
+});
+
+it('connects the exact named package at either end of a single instruction', async () => {
+  const lines=[direct,'Include one Pearl R-575 player in the loft for the guest suite package.',
+    'Guest suite package: install one rack in the loft.'];
+  const result = await quote([separate], {}, lines);
+  expect(result.sales).toEqual([['R-575','Den',1]]);
+  expect(result.options).toEqual(expect.arrayContaining(['1 × Pearl R-575 player · Loft','Loft · rack']));
+});
+
+it('does not pull the main order into a later package clause', async () => {
+  const mixed='Include one Pearl R-575 player in the loft and a cable for the guest suite package.';
+  const result=await quote([separate], {requirements:[]}, [direct,mixed]);
+  expect(result.sales).toEqual([['R-575','Den',1],['R-575','Loft',1]]);
+});
+
+it.each(['This is the loft.', 'The loft needs power.', 'We like music.', 'Include a lighting plan in the loft.'])
+('does not move an optional sale into the base via additional context · %s', async context => {
+  const result = await quote([context,separate],{
+    items:[order('Den',1),{...order('Loft',2),citations:['[4]','[2]']}],
+    requirements:[{...need,cites:[3,4]}],
+  });
+  expect(result.sales).toEqual([['R-575','Den',1]]);
+  expect(result.options).toEqual(expect.arrayContaining(['1 × Pearl R-575 player · Loft','Loft · rack']));
+});
+
+it('retains independent base orders in the same room using just their own proof', async () => {
+  const main=['Include one Pearl R-575 player in the loft.', 'Install one rack in the loft.'];
+  const result=await quote([separate,...main],{
+    items:[order('Den',1),{...order('Loft',2),citations:['[2]','[5]']}],
+    requirements:[{...need,cites:[3,6]}],
+  });
+  expect(result.sales).toEqual([['R-575','Den',1],['R-575','Loft',1],['0E-WMR8RMS','Loft',1]]);
+  for (const e of result.evidence) expect([direct,...main]).toContain(e.quote);
+});
+
+it('keeps independent purchases in different rooms apart from a separate service plan',async()=>{
+  const base = [direct,'Include one Pearl R-575 player in the loft.','Install one rack in the loft.'];
+  const result=await quote(['Price the monitoring plan separately.'],{
+    items:[{...order('Den',1),citations:['[4]','[1]']},{...order('Loft',2),citations:['[4]','[2]']}],
+    requirements:[{...need,cites:[3,4]}],
+  },base);
+  expect(result.sales).toEqual([['R-575','Den',1],['R-575','Loft',1],['0E-WMR8RMS','Loft',1]]);
+});
+
+it('keeps context from assigning optional cable and setup to an unrelated main run',async()=>{
+  const extra='For the guest suite package, pull one Cat6 cable to the loft player.';
+  const main='Pull two Cat6 cables for the den.';
+  const own='For the guest suite package, install my own player in the library.';
+  const route={room:'Loft',endpoint:'data',status:'new',locations:1,cablesPerLocation:1,path:'',access:'unknown',
+    transition:false,cuts:false,evidence:extra,cites:[4,5]};
+  const result=await quote([extra,main,own,separate],{
+    clientInstallations:[{productId:consoleItem.id,quantity:1,room:'Library',cites:[6,5]}],
+    prewire:[route,{...route,room:'Den',locations:2,evidence:main,cites:[4,5]}],
+  });
+  expect(result.plan.prewire?.map(r=>r.room)).toEqual(['Den']);
+  expect(result.options).toEqual(expect.arrayContaining(['Installation · Library','Wiring · Loft']));
+});
+
+it.each(['Order screws for one rack in the loft.', 'Quote one rack shelf in the loft.',
+  'Did you order one rack in the loft?', 'They will install one rack in the loft.'])
+('does not use a reference to an accessory or a question to approve the original package · %s', async context => {
+  const result=await quote([context,separate],{items:[order('Den',1)],requirements:[{...need,cites:[3,4]}]});
+  expect(result.sales).toEqual([['R-575','Den',1]]);
+});
+
+it('does not let optional work in another room authorize or suppress any part of an independent count',async()=>{
+  const result=await quote([separate],{
+    items:[{...order('Den',1),quantity:2,citations:['[2]','[1]']},order('Loft',2)],
+  },['Include two Pearl R-575 players in the den.',member,support]);
+  expect(result.sales).toEqual([['R-575','Den',2]]);
+});
+
+it.each(['Order the Pearl R-575 player for the den.', 'For the den, order Pearl R-575 player.'])
+('keeps one independently ordered catalog unit without an explicit numeral · %s', async request => {
+  const result=await quote([separate],{
+    items:[{...order('Den',1),citations:['[1]','[2]']},order('Loft',2)],
+  },[request,member,support]);
+  expect(result.sales).toEqual([['R-575','Den',1]]);
 });
