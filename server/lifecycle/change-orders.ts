@@ -132,7 +132,7 @@ async function insertItem(db: Db, input: AddItemInput) {
   }
   let draft = await getOrCreateDraft(db, input.jobId);
   // A cleared draft is hidden from the office. Its next capture starts a fresh quote.
-  if (draft.laborUnit !== 'elapsed_crew_hour' && !(await activeItems(db, draft.id)).length) {
+  if ((draft.laborUnit !== 'elapsed_crew_hour' || draft.laborRateCents !== CHANGE_ORDER_CREW_RATE_CENTS) && !(await activeItems(db, draft.id)).length) {
     [draft] = await db.update(changeOrders).set({ laborUnit: 'elapsed_crew_hour', laborRateCents: CHANGE_ORDER_CREW_RATE_CENTS })
       .where(eq(changeOrders.id, draft.id)).returning();
   }

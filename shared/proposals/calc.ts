@@ -120,6 +120,8 @@ export function calculateQuote(input: PricingInput, hubContext: readonly QuoteLi
       }
     } else {
       const sellRate = line.laborRateCents ?? line.changeOrderCrewRateCents ?? input.laborRateCents;
+      // A change-order device uses its locked crew rate for the entire addition, including hub setup.
+      const programmingRate = line.changeOrderCrewRateCents ?? PROGRAMMING_RATE_CENTS;
       const costRate = line.laborCostCents ?? input.laborCostCents;
       lt.extendedCents = extendCents(line.quantity, line.priceCents);
       lt.extendedCostCents = extendCents(line.quantity, line.costCents);
@@ -141,9 +143,9 @@ export function calculateQuote(input: PricingInput, hubContext: readonly QuoteLi
           : laborHundredths(line.quantity, line.laborHours)) * UNITS_PER_HUNDREDTH;
       }
       lt.laborHundredths = mulDivRound(install + programming, 1, UNITS_PER_HUNDREDTH);
-      lt.laborCents = sellRate === PROGRAMMING_RATE_CENTS
+      lt.laborCents = sellRate === programmingRate
         ? mulDivRound(install + programming, sellRate, UNITS_PER_HOUR)
-        : mulDivRound(install, sellRate, UNITS_PER_HOUR) + mulDivRound(programming, PROGRAMMING_RATE_CENTS, UNITS_PER_HOUR);
+        : mulDivRound(install, sellRate, UNITS_PER_HOUR) + mulDivRound(programming, programmingRate, UNITS_PER_HOUR);
       if (included) {
         includedLineCount++;
         equipment += lt.extendedCents;
@@ -151,12 +153,12 @@ export function calculateQuote(input: PricingInput, hubContext: readonly QuoteLi
         lineCost += lt.extendedCostCents;
         timeUnits += install + programming;
         addToGroup(sellGroups, sellRate, install);
-        if (programming) addToGroup(sellGroups, PROGRAMMING_RATE_CENTS, programming);
+        if (programming) addToGroup(sellGroups, programmingRate, programming);
         addToGroup(costGroups, costRate, install + programming);
         if (line.taxable) {
           taxableEquipment += lt.extendedCents;
           addToGroup(taxableSellGroups, sellRate, install);
-          if (programming) addToGroup(taxableSellGroups, PROGRAMMING_RATE_CENTS, programming);
+          if (programming) addToGroup(taxableSellGroups, programmingRate, programming);
         }
       }
     }

@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { eq, sql } from 'drizzle-orm';
-import { auditLog, customers, matchReviews, products, projects as coreProjects, properties } from '@shared/schema';
+import { auditLog, businessRules, customers, matchReviews, products, projects as coreProjects, properties } from '@shared/schema';
 import * as P from '@shared/schema/projects';
 import * as T from '@shared/schema/timeclock';
 import { kgearProjects } from '@shared/schema/kgear';
@@ -291,10 +291,17 @@ describe('SPN-040..042 equipment line status and human-only Staged / Installed',
 });
 
 describe('SPN-030..034 business rules', () => {
+  it('reads previously saved labor settings without losing the project and service rates', async () => {
+    const saved = { ...DEFAULT_BUSINESS_RULES.laborRates, standardCents: 26000, withAlmanCents: 31000,
+      changeOrderPerTechCents: 11500, changeOrderCrewCents: 15000, notes: 'Custom label' };
+    await db.insert(businessRules).values({ key: 'laborRates', value: saved });
+    expect((await getBusinessRules(db)).laborRates).toEqual({ ...saved, changeOrderCrewCents: 12500 });
+  });
+
   it('defaults come from the decisions; admins edit with an audit entry; others cannot; field roles see scope sections only', async () => {
     const { ben, mike, jules, tech, admin } = await people();
     const rules = await getBusinessRules(db);
-    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderCrewCents: 15_000, changeOrderPerTechCents: 12_500 });
+    expect(rules.laborRates).toMatchObject({ standardCents: 25_000, withAlmanCents: 29_500, changeOrderCrewCents: 12_500, changeOrderPerTechCents: 12_500 });
     expect(rules.paymentTerms.standard.milestones.map((m) => m.percent)).toEqual([50, 40, 10]);
     expect(rules.paymentTerms.wholeHome.milestones.map((m) => m.percent)).toEqual([30, 30, 30, 10]);
     expect(rules.shipTo.primary).toMatchObject({ name: 'NextFab', line1: '1800 N American St', city: 'Philadelphia' });

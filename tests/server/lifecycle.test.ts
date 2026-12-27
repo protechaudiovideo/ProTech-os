@@ -222,7 +222,7 @@ describe('LIF-040..049 change orders', () => {
     expect((await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'extra parts' })).status).toBe(400);
     expect((await val.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Anything' })).status).toBe(403);
 
-    // The office adds labor (3 crew hours at $150 with 2 technicians) and a credit (needs a promise).
+    // The office adds labor (3 crew hours at $125 with 2 technicians) and a credit (needs a promise).
     res = await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'labor', description: 'Patio TV install', technicians: 2, hours: 3 });
     expect(res.status).toBe(201);
     expect((await mike.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, kind: 'credit', description: 'Goodwill credit', creditCents: 5000 })).status).toBe(400);
@@ -236,7 +236,7 @@ describe('LIF-040..049 change orders', () => {
     expect(JSON.stringify(techView.body.changeOrders)).not.toMatch(/Cents/);
     let office = await mike.get(`/api/lifecycle/jobs/${j.id}/change-orders`);
     const co = office.body.changeOrders[0];
-    expect(co).toMatchObject({ status: 'draft', laborUnit: 'elapsed_crew_hour', laborRateCents: 15_000, unpriced: 1, totalCents: 45_000 - 5_000 });
+    expect(co).toMatchObject({ status: 'draft', laborUnit: 'elapsed_crew_hour', laborRateCents: 12_500, unpriced: 1, totalCents: 37_500 - 5_000 });
 
     // Send needs every line priced.
     expect((await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({})).status).toBe(400);
@@ -246,7 +246,7 @@ describe('LIF-040..049 change orders', () => {
     res = await mike.post(`/api/lifecycle/change-orders/${co.id}/send`).send({});
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'ready', routedTo: 'test-inbox' });
-    expect(routed).toEqual(['Kitchen and theater:85000']);
+    expect(routed).toEqual(['Kitchen and theater:77500']);
 
     // The draft is locked: a new capture opens change order 2.
     res = await jules.post(`/api/lifecycle/jobs/${j.id}/change-orders/items`).send({ review: { requestedBy: 'Client on site', ourMistake: false, exception: 'standard' }, description: 'Add a second keypad by the door' });
@@ -636,10 +636,10 @@ describe('Mobile field quotes', () => {
   });
 
   it('rounds the full crew time once, with ties up and distinct trip minimums', () => {
-    for (const [minutes, cents] of [[0, 0], [5, 7500], [30, 7500], [44, 7500], [45, 15000], [70, 15000], [90, 22500], [105, 30000], [120, 30000]]) {
+    for (const [minutes, cents] of [[0, 0], [5, 6250], [30, 6250], [44, 6250], [45, 12500], [70, 12500], [90, 18750], [105, 25000], [120, 25000]]) {
       expect(fieldPrice({ ...input(), minutes }).totalCents).toBe(cents);
     }
-    expect(fieldPrice({ ...input(), minutes: 5, separateTrip: true }).totalCents).toBe(15000);
+    expect(fieldPrice({ ...input(), minutes: 5, separateTrip: true }).totalCents).toBe(12500);
   });
 
   it('charges crew time once with or without headcount and preserves technician pricing on old orders', () => {
@@ -647,10 +647,10 @@ describe('Mobile field quotes', () => {
       const office = lineAmountCents({ kind:'labor', technicians, hours:1, quantity:1, unitPriceCents:null, creditCents:null }, 12_500);
       const field = fieldPrice({ ...input(), minutes:60, separateTrip:false });
       expect(office).toBe(technicians * 12_500);
-      expect(field.laborCents).toBe(15_000);
+      expect(field.laborCents).toBe(12_500);
       for (const count of [technicians, null]) {
         expect(lineAmountCents({ kind:'labor', technicians:count, hours:2, quantity:1, unitPriceCents:null, creditCents:null },
-          15_000, 'elapsed_crew_hour')).toBe(30_000);
+          12_500, 'elapsed_crew_hour')).toBe(25_000);
       }
     }
   });
@@ -677,9 +677,9 @@ describe('Mobile field quotes', () => {
     expect(results[0].body.coId).toBe(results[1].body.coId);
     await mike.post(url).send({ ...data, minutes: 90 }).expect(409);
     const { changeOrders: orders } = (await mike.get(base + '/change-orders')).body;
-    expect(orders).toMatchObject([{ seq: 2, status: 'ready', scopeAccepted:false, totalCents: 64800, field: data },
+    expect(orders).toMatchObject([{ seq: 2, status: 'ready', scopeAccepted:false, totalCents: 59800, field: data },
       { seq: 1, status: 'draft', lines: [{ description: 'Unrelated speaker' }] }]);
-    expect((await jules.get(base + '/change-orders')).text).not.toMatch(/Private gesture|64800|17900/);
+    expect((await jules.get(base + '/change-orders')).text).not.toMatch(/Private gesture|59800|17900/);
     expect(await db.select().from(clientDocuments)).toHaveLength(0);
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'change_order.field_prepared'))).toHaveLength(1);
     const extra = { ...input(), kind: 'extension', minutes: 60, parentId: orders[0].id };
@@ -688,10 +688,10 @@ describe('Mobile field quotes', () => {
     await mike.post('/api/lifecycle/change-orders/' + orders[0].id + '/approve').send({}).expect(403);
     await ben.post('/api/lifecycle/change-orders/' + orders[0].id + '/approve').send({}).expect(200);
     await db.update(changeOrders).set({ status:'sent' }).where(eq(changeOrders.id, orders[0].id));
-    await db.insert(clientDocuments).values({ jobId: j.id, customerId: j.customerId, changeOrderId: orders[0].id, acceptedTotalCents:64800,
+    await db.insert(clientDocuments).values({ jobId: j.id, customerId: j.customerId, changeOrderId: orders[0].id, acceptedTotalCents:59800,
       refId: orders[0].id, kind: 'change_order', title: 'TV', acceptedAt: now, signedAt: now });
-    expect((await mike.post(url).send(extra).expect(201)).body.totalCents).toBe(15000);
-    expect((await mike.get(base + '/change-orders')).body.changeOrders[1]).toMatchObject({ clientSigned: true, totalCents: 64800 });
+    expect((await mike.post(url).send(extra).expect(201)).body.totalCents).toBe(12500);
+    expect((await mike.get(base + '/change-orders')).body.changeOrders[1]).toMatchObject({ clientSigned: true, totalCents: 59800 });
   });
 
   it('holds courtesy work until the owner decides, then records a single no-charge note with internal effort', async () => {
@@ -795,7 +795,7 @@ describe('Mobile field quotes', () => {
     const args = { minutes: 70, separateTrip: false };
     expect((await mcpCall(narrow, 'change_order_field_preview', args)).isError).toBe(true);
     expect((await mcpCall(authorized, 'change_order_field_preview', args)).json).toMatchObject({
-      laborUnit: 'elapsed_crew_hour', crewRateCents: 15000, laborCents: 15000, requiresClientSignature: true,
+      laborUnit: 'elapsed_crew_hour', crewRateCents: 12500, laborCents: 12500, requiresClientSignature: true,
     });
     expect((await mcpCall(authorized, 'change_order_field_products', { jobId: j.id, q: 'amp' })).json).toEqual({ products: [] });
     const path = '/api/lifecycle/jobs/' + j.id + '/field-change';
@@ -806,7 +806,7 @@ describe('Mobile field quotes', () => {
     expect(result.json.changeOrders[0].lines).toContainEqual(expect.objectContaining({
       kind: 'labor', laborUnit: 'elapsed_crew_hour',
     }));
-    expect(result.text).not.toMatch(/Cents|reason|30000/);
+    expect(result.text).not.toMatch(/Cents|reason|25000/);
     expect(clicksendCalls).toBe(0);
   });
 });
