@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // Admin → Data move (Phase 6, docs/phase-6-plan.md): copy each Replit app's production data into
 // ProTech OS. Sources are only read. The worker copies in the background (every minute, ~4 minutes at
 // a time) and this page shows progress, the checks and who or what could not be matched.
@@ -79,12 +80,12 @@ export function DataMovePage() {
           </div>
         </Card>
       )}
-      <div className="space-y-4">
+      <LayoutStack space="section">
         {data?.apps.some(a => !a.configured) && <p className="rounded-lg bg-warn-soft p-3 text-sm">
           Connections needed · {data.apps.filter(a => !a.configured).map(a => a.label).join(', ')}
         </p>}
         {data?.apps.map((a) => <DataMoveRun key={a.key} app={a} blocked={!!data.blocked} what={what} />)}
-      </div>
+      </LayoutStack>
       <DataMoveFiles />
     </div>
     </>
@@ -112,7 +113,7 @@ function DataMoveRun({ app, blocked, what }: { app: App; blocked: boolean; what:
   return (
     <Card density="compact" data-testid={`card-datamove-${app.key}`}>
       <CardHeader>
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <LayoutRow space="group" className="items-start justify-between">
           <div>
             <h2 className="text-[15px] font-semibold leading-5">{app.label}</h2>
             <details className="mt-1 text-[13px] text-muted-foreground [overflow-wrap:anywhere]">
@@ -124,7 +125,7 @@ function DataMoveRun({ app, blocked, what }: { app: App; blocked: boolean; what:
               )}
             </details>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <LayoutRow>
             {run?.status === 'failed' && (
               <Button variant="outline" size="sm" disabled={blocked || resume.isPending} onClick={() => resume.mutate()} data-testid={`button-resume-${app.key}`}>
                 <RotateCcw /> Resume {what}
@@ -133,8 +134,8 @@ function DataMoveRun({ app, blocked, what }: { app: App; blocked: boolean; what:
             <Button size="sm" disabled={blocked || !app.configured || active || start.isPending} onClick={() => start.mutate()} data-testid={`button-start-${app.key}`}>
               <Play /> {run ? `Start a new ${what}` : `Start ${what}`}
             </Button>
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutRow>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {!run ? (
@@ -217,10 +218,10 @@ function UnmatchedList({ title, hint, rows, csv, testid }: { title: string; hint
   if (!rows.length) return <div />;
   return (
     <div data-testid={testid}>
-      <div className="mb-1 flex items-center justify-between gap-2">
+      <LayoutRow wrap={false} className="mb-1 justify-between">
         <h3 className="font-medium">{title} ({rows.length})</h3>
         <Button asChild variant="outline" size="sm"><a href={csv} download data-testid={`${testid}-csv`}><Download /> CSV</a></Button>
-      </div>
+      </LayoutRow>
       <p className="mb-2 text-xs text-muted-foreground">{hint}</p>
       <ul className="divide-y divide-line rounded-lg border border-line">
         {rows.slice(0, 20).map((u) => (

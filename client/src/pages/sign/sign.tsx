@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "wouter";
 import { useGetSigning, getGetSigningQueryKey, useFinishSigning, useDeclineSigning, useRequestSigningCode, type DocumentField, type ActionResult } from "@/pages/sign/lib/api";
@@ -54,6 +55,7 @@ export default function SignPage() {
   const [done, setDone] = useState<ActionResult | null>(null);
   const [declined, setDeclined] = useState(false);
   const inited = useRef(false);
+  const actionBar = useRef<HTMLDivElement>(null);
   const s = q.data;
 
   useEffect(() => {
@@ -76,8 +78,11 @@ export default function SignPage() {
     const f = missing[0];
     if (!f) return;
     const target = document.querySelector<HTMLElement>('[data-sign-field="' + CSS.escape(f.id) + '"]');
-    target?.focus({ preventScroll: true });
-    target?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? "instant" : "smooth", block: "center", inline: "center" });
+    if (!target) return;
+    // Center in the visible part of the PDF, even when the code or consent row wraps.
+    target.style.scrollMarginBottom = `${actionBar.current?.offsetHeight ?? 0}px`;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? "instant" : "smooth", block: "center", inline: "center" });
   };
 
   const submit = () => {
@@ -110,8 +115,8 @@ export default function SignPage() {
 
   return (
     <Frame business={s.businessName}>
-      <div className="mx-auto max-w-5xl px-5 pb-[max(22rem,52dvh)] pt-8">
-        <div className="mb-8">
+      <div className="mx-auto max-w-5xl px-5 pb-[max(22rem,52dvh)] pt-8 [@media(max-height:40rem)]:pt-3">
+        <div className="mb-8 [@media(max-height:40rem)]:mb-2">
           <div className="text-sm font-medium text-primary">For {s.recipient.name}</div>
           <h1 className="mt-1 font-heading text-2xl font-semibold tracking-tight md:text-3xl" data-testid="text-signing-title">{s.title}</h1>
           {s.message && <p className="mt-4 max-w-2xl whitespace-pre-line rounded-lg border-l-2 border-primary bg-card px-4 py-3 text-[15px] text-muted-foreground">{s.message}</p>}
@@ -144,25 +149,25 @@ export default function SignPage() {
         </div>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 max-h-[55dvh] overflow-y-auto border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
-        <div className="mx-auto max-w-5xl space-y-3 px-5 py-4">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span className="font-medium" aria-live="polite" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields complete</span>
+      <div ref={actionBar} className="fixed inset-x-0 bottom-0 z-30 max-h-[55dvh] overflow-y-auto border-t bg-card pb-[env(safe-area-inset-bottom)]">
+        <div className="mx-auto max-w-5xl space-y-3 px-5 py-4 [@media(max-height:40rem)]:space-y-2 [@media(max-height:40rem)]:py-2">
+          <LayoutRow className="@container text-sm">
+            <span className="font-medium" aria-live="polite" data-testid="text-progress">{required.length - missing.length} of {required.length} required fields<span className="@max-xs:sr-only"> complete</span></span>
             {missing.length > 0 && <Button type="button" variant="link" size="row" inset="flush" onClick={jumpToNext} data-testid="button-next-field">Go to next field</Button>}
-          </div>
+          </LayoutRow>
           {missing[0] && (missing[0].type === "signature" || missing[0].type === "initials") && (
             <Button size="row" className="w-full" variant="outline" onClick={() => setSigField(missing[0]!)}>
               <PenLine /> Add {missing[0].type} · Page {missing[0].page}
             </Button>
           )}
           {s.requiresCode && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Input aria-label="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" variant="code" className="w-36" data-testid="input-code" />
+            <LayoutRow>
+              <Input aria-label="6-digit code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" placeholder="6-digit code" variant="code" className="min-w-28 max-w-36 flex-1" data-testid="input-code" />
               <Button variant="outline" size="sm" disabled={codeReq.isPending} onClick={() => { setCodeMsg(null); codeReq.mutate({ token }, { onSuccess: (r) => setCodeMsg(r?.message || "Code sent to your email."), onError: (e) => setCodeMsg(errorMessage(e)) }); }} data-testid="button-request-code">
                 {codeReq.isPending && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}Email me a code
               </Button>
               {codeMsg && <span className="text-xs text-muted-foreground" data-testid="text-code-message">{codeMsg}</span>}
-            </div>
+            </LayoutRow>
           )}
           <label className="flex items-start gap-3 text-sm">
             <Checkbox checked={consent} onCheckedChange={(v) => setConsent(v === true)} className="mt-0.5" data-testid="checkbox-consent" />

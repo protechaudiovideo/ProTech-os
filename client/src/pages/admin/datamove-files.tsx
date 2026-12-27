@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // Admin → Data move → Files (Phase 6, docs/phase-6-plan.md "Files"): per app, a one-time import code and the
 // one-line command a person pastes into that Replit app's Shell; what arrived; and the checks.
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -38,9 +39,9 @@ export function DataMoveFiles() {
         app’s Replit <strong>Shell</strong>. The script only reads the app’s files and sends a copy here; it changes nothing on Replit. A code works for one app,
         for {data.codeHours} hours, until the export finishes, or until you revoke it. Running it again skips files already here.
       </p>
-      <div className="space-y-4">
+      <LayoutStack space="section">
         {data.apps.map((a) => <FileAppCard key={a.key} app={a} blocked={data.blocked} onCode={(c) => setShown({ ...c, label: a.label })} />)}
-      </div>
+      </LayoutStack>
       <CommandDialog code={shown} onClose={() => setShown(null)} />
     </section>
   );
@@ -68,12 +69,12 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-files-${app.key}`}>
       <div className="px-4 pb-2 pt-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <LayoutRow space="group" className="items-start justify-between">
           <div>
             <h2 className="text-[15px] font-semibold leading-5">{app.label} files</h2>
             <p className="mt-0.5 text-[13px] text-muted-foreground">{app.where}. Up to {mb(app.maxBytes)} per file.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <LayoutRow>
             {open && (
               <Button variant="outline" size="sm" disabled={revoke.isPending} onClick={() => revoke.mutate(open.id)} data-testid={`button-revoke-${app.key}`}>
                 <ShieldOff /> Revoke code …{open.hint}
@@ -82,10 +83,10 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
             <Button size="sm" disabled={!!blocked || create.isPending} onClick={() => create.mutate()} data-testid={`button-code-${app.key}`}>
               <KeyRound /> {open ? 'New import code' : 'Create import code'}
             </Button>
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutRow>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         <p data-testid={`text-received-${app.key}`}>
           Received: <strong>{app.received.files}</strong> files ({mb(app.received.bytes)}).
         </p>
@@ -126,7 +127,7 @@ function FileAppCard({ app, blocked, onCode }: { app: FileApp; blocked: string |
             </ul>
           </details>
         )}
-      </div>
+      </LayoutStack>
     </section>
   );
 }

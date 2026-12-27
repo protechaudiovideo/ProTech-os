@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { justCallHref } from '@/lib/justcall';
 import { useState } from 'react';
@@ -185,11 +187,10 @@ function RouteInquiry({
                 </DisclosureSummary>
                 <FieldStack>
                   <Label htmlFor="inquiry-search">Search by name, email or phone</Label>
-                  <Input
+                  <SearchField label="Search by name, email or phone" placeholder=""
                     id="inquiry-search"
-                    type="search"
                     maxLength={100}
-                    value={search}
+                   value={search}
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </FieldStack>
@@ -285,7 +286,7 @@ function RouteInquiry({
             {save.error.message}
           </p>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <LayoutRow>
           <Button size="row" disabled={!valid || save.isPending || loading} onClick={() => save.mutate()}>
             {save.isPending
               ? 'Saving…'
@@ -298,7 +299,7 @@ function RouteInquiry({
           <Button variant="outline" size="row" disabled={save.isPending} onClick={() => void refresh()}>
             Refresh
           </Button>
-        </div>
+        </LayoutRow>
       </div>
     </SectionBand>
   );

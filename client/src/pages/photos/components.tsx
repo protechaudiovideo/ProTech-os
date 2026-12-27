@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 // Photos UI pieces shared by the job tab, the customer tab and the Photos page (docs/features/photos.md):
 // the timeline (grouped by day, newest first), selection with saving and move, the "Take photos" button with
 // its job picker, and the upload queue dock. The full-screen viewer is in viewer.tsx, the data hooks in data.ts.
@@ -557,9 +558,9 @@ function MoveDialog({ ids, sourceKey, onClose, onMoved }: {
             <div className="rounded-xl bg-surface-sunk p-3"><FolderSummary folder={destination} /></div>
           ) : (
             <>
-              <Input autoFocus type="search" className="shrink-0" value={search} maxLength={100}
+              <SearchField autoFocus  className="shrink-0" value={search} maxLength={100}
                 onChange={e => setSearch(e.target.value)} placeholder="Search folders, clients or addresses"
-                aria-label="Search folders, clients or addresses" data-testid="input-folder-search" />
+               label="Search folders, clients or addresses" data-testid="input-folder-search" />
               <div className="max-h-[50dvh] min-h-20 divide-y divide-line overflow-y-auto overscroll-contain rounded-xl border border-line bg-surface" data-testid="list-pick-folder">
                 {search.trim() !== q || isLoading ? <p className="p-4 text-center text-sm text-ink-muted">Loading folders…</p>
                   : error ? <div className="p-3 text-center text-sm"><p>{errText(error)}</p><Button variant="ghost" onClick={() => void refetch()}>Try again</Button></div>

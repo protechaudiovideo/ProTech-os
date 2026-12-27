@@ -367,6 +367,36 @@ test('a change order: Ben copies the link, the client sees the new contract tota
   await client.context().close();
 });
 
+test('a proposal link stays inside the project frame while loading and when inactive', async ({ page }) => {
+  const path = `/portal/${'B'.repeat(43)}/proposals/pub_unavailable`;
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/public${path}`, async route => {
+    await paused;
+    await route.fulfill({ status: 404, json: { error: 'Inactive link' } });
+  });
+  const checkFrame = async () => {
+    await expect(page.getByTestId('link-portal-home')).toBeVisible();
+    await expect(page.locator('main')).toHaveCount(1);
+    const bounds = await page.locator('main > :first-child').boundingBox();
+    const header = await page.locator('[data-portal-header]').boundingBox();
+    expect(bounds!.x).toBeGreaterThan(0);
+    expect(bounds!.y).toBeGreaterThan(header!.y + header!.height);
+    expect(bounds!.width + bounds!.x * 2).toBeCloseTo(page.viewportSize()!.width, 0);
+    await noSidewaysScroll(page);
+  };
+  try {
+    await page.goto(path, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('main').getByRole('status')).toContainText('Loading');
+    await checkFrame();
+  } finally {
+    release();
+  }
+  await expect(page.getByTestId('text-portal-invalid')).toContainText('not active');
+  await checkFrame();
+  await expect(page.getByTestId('bar-accept')).toHaveCount(0);
+});
+
 test('an unknown or replaced portal link says so; the settings card shows email held', async ({ page, browser }) => {
   const client = await clientPage(browser, page);
   await client.goto(`/portal/${'A'.repeat(43)}`);

@@ -301,3 +301,31 @@ for (const uncertain of [true,false]) {
     expect(submissions).toBe(1);
   });
 }
+
+test('empty message history hides its tools and an unmatched filter can restore the list', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const entry = {
+    id: 'sample-message', phone: '+12155550144', direction: 'inbound', status: 'delivered',
+    body: 'Confirmed for the morning', createdAt: '2030-01-12T14:00:00Z',
+  };
+  let populated = false;
+  await page.route('**/api/autosms/messages', route => route.fulfill({ json: populated ? [entry] : [] }));
+  await page.goto('/auto-sms/messages');
+  const search = page.getByTestId('input-search-messages');
+  const status = page.getByTestId('select-status-filter');
+  const direction = page.getByTestId('select-direction-filter');
+  await expect(page.getByRole('heading', { name: 'No messages found' })).toBeVisible();
+  for (const control of [search, status, direction]) await expect(control).toHaveCount(0);
+
+  populated = true;
+  await page.reload();
+  await expect(page.getByText(entry.body)).toBeVisible();
+  await search.fill('Unmatched');
+  await pick(page, 'select-direction-filter', 'Outbound');
+  await pick(page, 'select-status-filter', 'Failed');
+  await page.getByRole('button', { name: 'Clear filter', exact: true }).click();
+  await expect(search).toHaveValue('');
+  await expect(status).toHaveText('All statuses');
+  await expect(direction).toHaveText('All directions');
+  await expect(page.getByText(entry.body)).toBeVisible();
+});

@@ -1,9 +1,8 @@
+import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
-import { Search } from 'lucide-react';
 // The icon key (/layout/icons): every ProTech device icon with its full name, by category, as it prints on plans.
 // Technicians use it on site to read a plan.
 import { useState } from 'react';
-import { Input } from '@/components/ui/input';
 import { ListGroup, ListRow } from '@/components/ds';
 import { PageHeader } from '@/components/page-chrome';
 import { CATEGORIES, DEVICES } from '@shared/layout/devices';
@@ -20,10 +19,7 @@ export default function IconsPage() {
       <LayoutNav />
       <PageTools
         search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" aria-label="Find an icon" placeholder="Search icons" value={query} onChange={e => setQuery(e.target.value)} leadingIconInset className="min-w-0" />
-          </div>
+          <SearchField inToolbar className="flex-1" label="Find an icon" placeholder="Search icons" value={query} onChange={e => setQuery(e.target.value)} />
         }
       />
       {!matches.length && <p role="status" className="py-4 text-sm text-ink-muted">No matching icons.</p>}

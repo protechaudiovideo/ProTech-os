@@ -1,6 +1,7 @@
+import { SearchField } from '@/components/ui/search-field';
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Circle, Loader2, Search } from "lucide-react";
+import { CheckCircle2, Circle, Loader2 } from "lucide-react";
 import type { Package, UnassignedPhoto } from "@shared/schema/protrack";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -107,10 +108,8 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
               <DialogDescription>Search or scroll to find the package.</DialogDescription>
             </DialogHeader>
           </div>
-          <div className="relative shrink-0">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="search" aria-label="Search packages" placeholder="Search packages"
-              leadingIconInset density="prominent" className="text-base" value={search} disabled={link.isPending}
+          <SearchField label="Search packages" placeholder="Search packages"
+              density="prominent" className="shrink-0" value={search} disabled={link.isPending}
               onChange={event => {
                 setSearch(event.target.value);
                 setSelectedId(null);
@@ -118,7 +117,6 @@ function PhotoPicker({ photo, onClose }: { photo: UnassignedPhoto; onClose: () =
                 if (listRef.current) listRef.current.scrollTop = 0;
               }}
               data-testid="input-photo-match-search" />
-          </div>
           <div ref={listRef} className="min-h-16 max-h-[50dvh] overflow-y-auto overscroll-contain rounded-xl border border-border"
             role="group" aria-label="Packages" data-testid="photo-match-list">
             {isLoading ? (

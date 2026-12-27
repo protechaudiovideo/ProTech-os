@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -128,11 +129,11 @@ function AddItemName({ line }: { line: Line }) {
     } catch (err) { setError(errorText(err)); } finally { setBusy(false); }
   }
   return <form onSubmit={e => { e.preventDefault(); void save(); }} className="space-y-1">
-    <div className="flex items-center gap-2">
+    <LayoutRow wrap={false}>
       <Input aria-label="Verified item name" className="min-w-0" placeholder="Verified item name" value={name} maxLength={180}
         onChange={e => setName(e.target.value)} disabled={busy} />
       <Button type="submit" variant="secondary" size="sm" disabled={busy || name.trim().length < 2}>Save name</Button>
-    </div>
+    </LayoutRow>
     {error && <p className="text-destructive" role="alert">{error}</p>}
   </form>;
 }
@@ -183,10 +184,10 @@ export function LedgerPage() {
   const { data, error, refetch } = useQuery<Results>({
     queryKey: [base, q, kind, offset], queryFn: () => get<Results>(base + '?' + params),
   });
-  const pages = data && (offset > 0 || data.total > size) ? <div className="flex items-center gap-1">
+  const pages = data && (offset > 0 || data.total > size) ? <LayoutRow space="tight" wrap={false}>
     <Button size="icon" variant="outline" aria-label="Previous ledger page" disabled={!offset} onClick={() => setOffset(offset - size)}><ChevronLeft /></Button>
     <Button size="icon" variant="outline" aria-label="Next ledger page" disabled={offset + size >= data.total} onClick={() => setOffset(offset + size)}><ChevronRight /></Button>
-  </div> : null;
+  </LayoutRow> : null;
   return <div className="w-full min-w-0" data-testid="order-ledger">
     <PurchasingTabs />
     <PageHeader title="Ledger" description="Purchase history, shipments and credits." className="mb-4" />

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { listSurface, rowDividers, rowTitle } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 import { PageHeader } from '@/components/page-chrome';
@@ -192,7 +193,7 @@ export default function Dashboard() {
                 <TabsTrigger value="Complete" data-testid="tab-complete">Completed</TabsTrigger>
               </TabsList>
             </Tabs>
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button
@@ -232,7 +233,7 @@ export default function Dashboard() {
                   testId: `button-projects-${id}-view`,
                 }))}
               />
-            </div>
+            </LayoutRow>
           </div>
 
           {error ? <LoadError label="projects" error={error} retry={() => void refetch()} /> : isLoading ? (

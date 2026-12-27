@@ -160,9 +160,6 @@
 .fl-root .le-facet {
   margin-top: 6px;
 }
-.fl-root .le-title,
-.fl-root .le-toolbar,
-.fl-root .le-selbar,
 .fl-root .le-batch {
   display: flex;
   align-items: center;
@@ -183,35 +180,17 @@
 .fl-root .le .le-mobile-filter {
   display: none;
 }
-.fl-root .le-toolbar {
-  margin: 12px 0 10px;
-}
-.fl-root .le-main h3 {
+.fl-root .le-main :is(.le-toolbar, .le-summary) h3 {
   font-size: 19px;
   letter-spacing: -0.025em;
   font-weight: 620;
 }
-.fl-root .le-search {
-  width: clamp(175px, 30%, 275px);
-  margin-left: auto;
-}
-/* Keep the quick add combobox inline. The field, adjacent action and
-   autocomplete panel take their shape and type from the shared kit. */
-.fl-root .le-catalog {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--control-gap);
-  min-width: 0;
-}
 .fl-root .le-selbar {
-  margin: 6px 0;
   font-size: 12px;
   color: var(--quiet);
 }
 .fl-root .le-selbar:not(.active) {
   justify-content: end;
-  margin-bottom: 0;
 }
 .fl-root .le-selbar:not(.active) > span {
   display: none;
@@ -232,7 +211,6 @@
 }
 .fl-root .le-group {
   min-width: 0;
-  padding-top: 10px;
 }
 .fl-root .le-group-head,
 .fl-root .le-row-lead,
@@ -418,20 +396,6 @@
 .fl-root .le-row-main:has(.le-include) {
   padding-block: 24px 7px;
 }
-.fl-root .le-empty {
-  clear: both;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
-  padding: 38px 15px;
-  color: var(--quiet);
-  text-align: center;
-}
-.fl-root .le-empty svg {
-  margin: 0 auto 8px;
-}
-.fl-root .le-summary {
-  margin-top: 32px;
-}
 .fl-root .le-summary h3 span {
   color: var(--quiet);
   font-size: 12px;
@@ -486,13 +450,6 @@
 .fl-root .le-row-main {
   font-size: 13px;
 }
-.fl-root .le-main .le-toolbar {
-  padding: 0;
-}
-.fl-root .le-main .le-toolbar .le-search {
-  flex-basis: auto;
-  min-width: 0;
-}
 .fl-root .le .le-row-fields .le-cell {
   overflow-wrap: anywhere;
 }
@@ -500,7 +457,7 @@
   white-space: normal;
 }
 @container items (max-width:675px) {
-  .fl-root .le-main h3 {
+  .fl-root .le-main :is(.le-toolbar, .le-summary) h3 {
     font-size: 16px;
   }
   .fl-root .le-row-main:first-child,
@@ -537,24 +494,12 @@
   .fl-root .le-sub {
     flex-wrap: wrap;
   }
-  .fl-root .le-summary {
-    margin-top: 22px;
-  }
-  .fl-root .le-main .le-toolbar {
-    gap: 4px;
-    margin: 7px 0;
-  }
-  .fl-root .le-toolbar .le-search {
-    flex: 1;
-    min-width: 95px;
-    width: auto;
-  }
   .fl-root .le-catalog > button svg {
     display: none;
   }
 }
 @container items (max-width:550px) {
-  .fl-root .le-toolbar h3,
+  .fl-root .le-with-lines .le-toolbar h3,
   .fl-root .le-disclosure {
     display: none;
   }
@@ -610,9 +555,6 @@
 .fl-root .le-price-read {
   display: none;
 }
-.fl-root .le-group:first-of-type {
-  padding-top: 0;
-}
 .fl-root .le-table .le-system:first-child {
   overflow-wrap: anywhere;
 }
@@ -641,11 +583,6 @@
   }
   .fl-root .le-cell-price:hover {
     background: var(--wash);
-  }
-}
-@container items (max-width:550px) {
-  .fl-root .le .le-toolbar {
-    flex-wrap: nowrap;
   }
 }
 
@@ -705,14 +642,6 @@
   }
 }
 @container items (max-width:725px) {
-  .fl-root .le-main .le-toolbar {
-    gap: 4px;
-    margin-block: 6px;
-  }
-  .fl-root .le .le-toolbar .le-search {
-    flex: 1 1 0;
-    min-width: 0;
-  }
   .fl-root .le .le-title .le-group-picker {
     max-width: calc(50% - 4px);
   }

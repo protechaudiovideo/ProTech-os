@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { cn } from "@/lib/utils";
 import { rowPad } from "@/components/ui/collection-styles";
 import { Checkbox } from '@/components/ui/checkbox';
@@ -320,10 +321,10 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
       )}
       <div className="min-w-0 flex-1">
         {isEditingName ? (
-          <div className="flex min-w-0 items-center gap-1" {...packageEditHandlers(handleSaveName, () => {
+          <LayoutRow {...packageEditHandlers(handleSaveName, () => {
             setIsEditingName(false);
             setEditedName(pkg.name || "");
-          })}>
+          })} space="tight" wrap={false}>
             <div className="relative flex-1 min-w-0">
               <Input
                 ref={nameInput}
@@ -357,7 +358,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
               onClick={handleSaveName} disabled={updateNameMutation.isPending}>
               <Check className="h-3 w-3" />
             </Button>
-          </div>
+          </LayoutRow>
         ) : (
           <div className="flex min-w-0 items-start gap-1">
             <h3 className="flex min-w-0 items-center text-row font-semibold">
@@ -392,7 +393,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
   const destinationName = destination(pkg.deliveryLocation);
   const carrierName = getCarrierLabel(pkg.carrier);
   const tracking = (
-    <div className="flex min-w-0 items-center gap-1" data-testid={`row-tracking-${pkg.id}`}>
+    <LayoutRow data-testid={`row-tracking-${pkg.id}`} space="tight" wrap={false}>
       {!orderOnly && <span className="text-small text-ink-muted">{carrierName}</span>}
       <div className="flex min-w-0 flex-1 items-center gap-0.5">
         {(() => {
@@ -433,10 +434,10 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           </Button>
         )}
       </div>
-    </div>
+    </LayoutRow>
   );
   const vendor = (
-    <div className="flex min-w-0 items-center gap-1">
+    <LayoutRow space="tight" wrap={false}>
       {packageLabel ? (
         tiles ? <LabelBadge label={packageLabel} size="sm" className="max-w-full" />
        : <span title={packageLabel.name} data-testid={'badge-label-'+packageLabel.id} className="truncate text-small text-ink-muted">{packageLabel.name}</span>
@@ -539,15 +540,15 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
           </PopoverContent>
         </Popover>
       )}
-    </div>
+    </LayoutRow>
   );
   const order = (
     <div className="flex min-w-0 items-center">
       {isEditingPO ? (
-        <div className="flex min-w-0 items-center gap-1" {...packageEditHandlers(handleSavePO, () => {
+        <LayoutRow {...packageEditHandlers(handleSavePO, () => {
           setIsEditingPO(false);
           setEditedPO(pkg.poNumber || "");
-        })}>
+        })} space="tight" wrap={false}>
           <Input
             value={editedPO}
             onChange={(e) => setEditedPO(e.target.value)}
@@ -561,7 +562,7 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
             onClick={handleSavePO} disabled={updatePOMutation.isPending}>
             <Check className="h-3 w-3" />
           </Button>
-        </div>
+        </LayoutRow>
       ) : pkg.poNumber ? (
         <Button surface="cell" type="button"
           onClick={(e) => { e.stopPropagation(); setIsEditingPO(true); }}

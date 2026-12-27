@@ -1,5 +1,7 @@
+import { SearchField } from '@/components/ui/search-field';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
+import { EmptyState } from '@/components/ds/empty-state';
 import { Link, useLocation } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -10,7 +12,6 @@ import {
   Folder,
   RefreshCw,
   ScanLine,
-  Search,
   SlidersHorizontal,
 } from 'lucide-react';
 import { PilotHeader } from '@/shell/PilotHeader';
@@ -75,17 +76,15 @@ export function StagingBoard({
         kind="staging"
         search={
           <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              type="search"
-              value={search}
+            <SearchField inToolbar
+             value={search}
               onChange={(e) => setSearch(e.target.value)}
               onKeyDown={(e) => {
                 if (inventorySearch && e.key === 'Enter') openInventory();
               }}
-              aria-label={inventorySearch ? 'Search inventory' : 'Search staging'}
+             label={inventorySearch ? 'Search inventory' : 'Search staging'}
               placeholder={inventorySearch ? 'Search inventory' : 'Search staging'}
-              leadingIconInset trailingIconInset className="w-full"
+              trailingIconInset
             />
             {inventorySearch ? (
               <Button
@@ -181,12 +180,16 @@ export function StagingBoard({
           The Projects inventory connection is off. An administrator can review it in Projects.
         </p>
       ) : !tasks.length ? (
-        <div className="py-4 text-small text-ink-muted">
-          {data.tasks.length ? 'No matching tasks.' : 'Choose an accepted project to assign its first room.'}
-          <Button variant="ghost" size="sm" onClick={() => setDialog('project')}>
-            Materials list
-          </Button>
-        </div>
+        query || filter !== 'All tasks' ? (
+          <EmptyState density="compact" title="No matching tasks." onClearFilter={() => {
+            setSearch('');
+            setFilter('All tasks');
+          }} />
+        ) : (
+          <EmptyState density="compact" icon={Folder} title="No warehouse tasks"
+            description="Choose an accepted project to assign its first room."
+            action={<Button variant="ghost" size="sm" onClick={() => setDialog('project')}>Materials list</Button>} />
+        )
       ) : (
         <div className="divide-y divide-line">
           <div className={columns + ' hidden pb-2 text-label text-ink-muted'}>

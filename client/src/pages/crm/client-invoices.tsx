@@ -1,9 +1,10 @@
+import { SearchField } from '@/components/ui/search-field';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/page-chrome';
 import { lazy, Suspense, useLayoutEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, Download, FileText, Search } from 'lucide-react';
+import { ArrowUpRight, Download, FileText } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { Group, GroupNote } from '../grouped';
 
@@ -79,11 +80,8 @@ function InvoiceList({ invoices, copies }: { invoices: ReturnType<typeof describ
         <p className="text-xs text-ink-muted">
           {copies ? heading : 'Original PDFs from QuickBooks'}
         </p>
-        <div className="relative">
-          <Search aria-hidden className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
-          <Input type="search" value={query} onChange={e => { setQuery(e.target.value); setExpanded(false); }}
-            leadingIconInset placeholder="Number, date, amount or status" aria-label="Search QuickBooks invoices" />
-        </div>
+        <SearchField value={query} onChange={e => { setQuery(e.target.value); setExpanded(false); }}
+            placeholder="Number, date, amount or status" label="Search QuickBooks invoices" />
       </div>
       {matches.length === 0 && <GroupNote>No matching invoices.</GroupNote>}
       {matches.slice(0, expanded ? undefined : firstPage).map(invoice => (

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -227,10 +228,10 @@ export function JobHandover({ jobId }: { jobId: string }) {
           <div className="divide-y divide-line">
             {open.map(item => <div className="flex flex-wrap items-center justify-between gap-2 py-2" key={item.id}>
               <div className="min-w-0 flex-1 basis-52">
-                <div className="flex flex-wrap items-center gap-2">
+                <LayoutRow>
                   <span className="font-medium">{item.action}</span>
                   <StatusBadge tone={item.blocking ? 'danger' : 'warn'}>{item.blocking ? 'Blocks use' : 'Minor'}</StatusBadge>
-                </div>
+                </LayoutRow>
                 <p className="mt-1 text-small text-ink-muted">{item.owner} · {item.dueDate < view.today ? 'Overdue since ' : 'Return '}{longDay(item.dueDate)}</p>
               </div>
               <div className="flex gap-2">

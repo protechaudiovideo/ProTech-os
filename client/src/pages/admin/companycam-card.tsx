@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 // Admin → Integrations → CompanyCam (docs/features/companycam-move.md CCM-001..CCM-004): paste a CompanyCam access token
 // (tested with one read call, sealed with DATA_ENCRYPTION_KEY, never shown again), see "Connected as <company>",
 // disconnect, and open the move. CompanyCam is only read.
@@ -52,7 +53,7 @@ export function CompanyCamCard() {
           This read-only connection is for copying historical photos. New job photos belong in Photos. <Link href="/settings/maintenance" className="underline">Maintenance tools</Link>
         </p>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         <div className="flex gap-2" data-testid="text-companycam-connection">
           {data.connected ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CirclePause className="mt-0.5 size-4 shrink-0" />}
           <div className="min-w-0">
@@ -87,7 +88,7 @@ export function CompanyCamCard() {
           </ol>
         </details>
         <p className="text-xs text-muted-foreground">Opening the transfer page continues a move already in progress.</p>
-        <div className="flex flex-wrap items-center gap-2 border-t pt-3">
+        <LayoutRow className="border-t pt-3">
           <Button asChild size="sm" variant={data.connected ? 'default' : 'outline'} className="gap-1">
             <Link href="/admin/data-move/companycam" data-testid="link-companycam-move">Open the photo move <ArrowRight className="size-3" /></Link>
           </Button>
@@ -96,8 +97,8 @@ export function CompanyCamCard() {
               <Unplug className="size-3" /> Disconnect
             </Button>
           )}
-        </div>
-      </div>
+        </LayoutRow>
+      </LayoutStack>
     </section>
   );
 }

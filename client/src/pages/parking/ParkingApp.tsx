@@ -10,7 +10,9 @@ import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link, Route, Switch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, Search, Download, Plus, X } from 'lucide-react';
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
+import { Camera, Download, Plus, X } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -66,10 +68,8 @@ function ListPage() {
       />
       <PageTools
         search={a.manage && (
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search tickets" leadingIconInset aria-label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
-          </div>
+          <SearchField inToolbar value={q} onChange={e => setQ(e.target.value)} placeholder="Search tickets"
+            label="Search tickets by ticket, plate, vehicle or person" data-testid="input-parking-search" />
         )}
         action={a.capture && <Button size="sm" asChild><Link href="/parking-tickets/new" aria-label="New parking ticket" data-testid="button-new-ticket"><Camera /> <span>New</span></Link></Button>}
       />
@@ -96,11 +96,14 @@ function ListPage() {
       </div>
       {isLoading && <p className="py-8 text-center text-sm text-muted-foreground">Loading…</p>}
       {error && <p className="py-8 text-center text-sm text-destructive">{errorText(error)}</p>}
-      {data && !data.tickets.length && (
+      {data && !data.tickets.length && (debounced ? (
+        <EmptyState density="compact" testId="text-no-tickets" title="No matching tickets"
+          onClearFilter={() => { setQ(''); setDebounced(''); }} />
+      ) : (
         <p className="py-10 text-center text-sm text-muted-foreground" data-testid="text-no-tickets">
           {status === 'open' ? 'No unpaid tickets.' : 'No tickets here.'}{a.capture ? ' Got one on the van? Tap “New”.' : ''}
         </p>
-      )}
+      ))}
       <div className={cn(groupedRows, !data?.tickets.length && 'hidden')} data-testid="list-parking-tickets">
         {data?.tickets.map((t) => (
           <Link key={t.id} href={`/parking-tickets/${t.id}`} className="grid min-h-14 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 text-inherit no-underline hover:bg-surface-sunk/60 active:bg-surface-sunk" data-testid={`row-ticket-${t.id}`}>

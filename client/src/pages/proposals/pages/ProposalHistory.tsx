@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/ds/empty-state';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { DirectoryTools } from '../components/DirectoryTools';
@@ -47,17 +48,21 @@ export function ProposalHistory() {
     const compact = phone && phoneLabels[id];
     return [{ id, label: compact || label, count, ariaLabel: compact ? `${label} ${count}` : undefined }];
   });
-  const rows=(records.data??[]).filter(r=>r.kind===kind && (r.title+' '+r.number).toLowerCase().includes(q.trim().toLowerCase()));
+  const selected = kinds.find(option => option.id === kind)?.id ?? kinds[0]?.id;
+  const rows=(records.data??[]).filter(r=>r.kind===selected && (r.title+' '+r.number).toLowerCase().includes(q.trim().toLowerCase()));
   return <div className="stack-l">
     <PageHeader title="D-Tools history" sub="Original records, revisions and attachments" />
     {kinds.length > 0 && (
-      <Segmented label="Record type" options={kinds} value={kind} wrap
+      <Segmented label="Record type" options={kinds} value={selected ?? kind} wrap
         onChange={id => { setKind(id); search(''); }} />
     )}
-    <DirectoryTools label="Search history" value={q} setValue={search} />
+    {kinds.length > 0 && <DirectoryTools label="Search history" value={q} setValue={search} />}
     {records.isLoading?<Loading/>:records.error?<ErrorState title="History unavailable" error={records.error} onRetry={()=>void records.refetch()}/>:
       <section className="card">
-        {rows.length===0?<div className="card-body">No matching records</div>:rows.map(r=>
+        {rows.length === 0 ? (
+          <EmptyState density="compact" icon={History} title={q.trim() ? 'No matching records' : 'No history yet'}
+            onClearFilter={q.trim() ? () => search('') : undefined} />
+        ) : rows.map(r=>
           <Link key={r.id} className="row-between" style={{padding:'14px 16px',borderBottom:'1px solid var(--line)',gap:12}} to={'/history/'+r.kind+'/'+r.id}>
             <span style={{overflowWrap:'anywhere'}}>{r.title}</span>
             <span className="row muted" style={{flexShrink:0}}>{r.number}<ChevronRight size={15}/></span>

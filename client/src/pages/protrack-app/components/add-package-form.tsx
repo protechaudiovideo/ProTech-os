@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -235,13 +236,13 @@ export function AddPackageForm({ open, onOpenChange }: AddPackageFormProps) {
                           value={label.id}
                           data-testid={`option-label-${label.id}`}
                         >
-                          <div className="flex items-center gap-2">
+                          <LayoutRow wrap={false}>
                             <div 
                               className="w-3 h-3 rounded-full" 
                               style={{ backgroundColor: label.color }}
                             />
                             {label.name}
-                          </div>
+                          </LayoutRow>
                         </SelectItem>
                       ))}
                     </SelectContent>

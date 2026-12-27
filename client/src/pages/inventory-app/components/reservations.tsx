@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { Segmented } from "@/components/ds/segmented";
 import { groupedRows } from "@/components/ui/collection-styles";
 import { PageTools } from "@/shell/PageTools";
@@ -5,11 +6,10 @@ import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearch } from "wouter";
-import { ArrowUpRight, Boxes, ChevronDown, ChevronRight, FolderKanban, Search } from "lucide-react";
+import { ArrowUpRight, Boxes, ChevronDown, ChevronRight, FolderKanban } from "lucide-react";
 import type { ReservationOverview } from "@shared/inventory/reservation-overview";
 import { isProjectsLocation, type ItemWithReservation } from "@shared/inventory/reserved-items";
 import type { Location } from "@shared/schema/inventory";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { queryClient } from "../lib/queryClient";
 import { useShellUser } from "./project-connection";
@@ -185,10 +185,7 @@ export function ReservationsPage() {
               ]}
             />
           )}
-          {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <PageTools search={<div className="relative flex w-full min-w-0 items-center">
-            <Search className="pointer-events-none absolute left-3 size-4 text-muted-foreground" />
-            <Input value={query} onChange={e => setQuery(e.target.value)} type="search" aria-label="Find a project" placeholder="Find a project" leadingIconInset/>
-          </div>} />}
+          {!projectId && active.length + jobs.length + empty.length + roomStock.length > 5 && <PageTools search={<SearchField inToolbar className="w-full" value={query} onChange={e => setQuery(e.target.value)} label="Find a project" placeholder="Find a project"/>} />}
           <p className="text-[13px] leading-5 text-muted-foreground">
             {showPull ? "Requested in Projects. Check stock before pulling." :
               projectId ? "Only this project’s units are counted. Shared folders may include other items." :

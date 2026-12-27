@@ -2,8 +2,9 @@
 //   /portal/<token>                        the job: proposals, change orders, invoices, payments, signed documents
 //   /portal/<token>/proposals/<id>         one proposal: options, accept and sign, deposit
 //   /portal/<token>/change-orders/<id>     one change order: accept and sign or decline, pay
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { BrandLogo } from '@/components/brand-logo';
 import { PortalHome } from './PortalHome';
 import { ProposalPage } from './ProposalPage';
@@ -30,21 +31,27 @@ export default function PortalApp({ token }: { token: string }) {
   const proposal = /^\/proposals\/([A-Za-z0-9_\-:.]+)$/.exec(rest);
   const co = /^\/change-orders\/([0-9a-f-]{36})$/.exec(rest);
   if (proposal) return (
-    <main className="proposal-page light">
-      <ProposalPage key={proposal[1]} token={token} id={proposal[1]!} />
-    </main>
+    <ProposalPage key={proposal[1]} token={token} id={proposal[1]!} statusFrame={PortalFrame} />
   );
+  return (
+    <PortalFrame token={token}>
+      {co ? <ChangeOrderPage key={co[1]} token={token} id={co[1]!} />
+          : <PortalHome token={token} />}
+    </PortalFrame>
+  );
+}
+
+function PortalFrame({ token, children }: { token: string; children: ReactNode }) {
   return (
     <div className="min-h-svh bg-muted/30">
       <header data-portal-header className="top-row-divider sticky top-0 z-20 bg-background">
-        <div className="top-row mx-auto flex max-w-3xl justify-between gap-3 px-4">
+        <LayoutRow space="group" className="top-row mx-auto max-w-3xl justify-between px-4">
           <Link href={`/portal/${token}`} className="flex items-center" aria-label="Your project page" data-testid="link-portal-home"><BrandLogo className="h-8" /></Link>
           <span className="text-xs text-muted-foreground">Your private project page</span>
-        </div>
+        </LayoutRow>
       </header>
       <main className="mx-auto max-w-3xl px-4 pb-32 pt-5">
-        {co ? <ChangeOrderPage key={co[1]} token={token} id={co[1]!} />
-            : <PortalHome token={token} />}
+        {children}
       </main>
     </div>
   );

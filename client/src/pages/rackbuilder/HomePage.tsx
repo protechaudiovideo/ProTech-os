@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { PageTools } from '@/shell/PageTools';
 // Rack Builder home (D-42): racks grouped by job and customer, with search. Old rack projects that could not be
@@ -5,10 +6,9 @@ import { PageTools } from '@/shell/PageTools';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link2, Plus, Search } from 'lucide-react';
+import { Link2, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { LoadError } from '@/components/load-error';
 import { useToast } from '@/hooks/use-toast';
 import { get, put } from '@/lib/api';
@@ -51,10 +51,7 @@ export default function HomePage() {
       <RackNav />
       <PageTools
         search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" leadingIconInset className="min-w-0" aria-label="Search racks" data-testid="input-rack-search" />
-          </div>
+          <SearchField inToolbar className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search racks" label="Search racks" data-testid="input-rack-search" />
         }
         action={canEdit && <Button size="sm" onClick={() => setPicking({ mode: 'new' })} data-testid="button-new-rack"><Plus /> New rack</Button>}
       />

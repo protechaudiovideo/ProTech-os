@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // The client's pay page (docs/features/payments.md PAY-013..PAY-019): public, opened from the invoice's private link
 // (/pay/<token>), made for phones. The invoice, what is due, the payment schedule, and paying by bank transfer (ACH,
 // no fee) or card through Stripe's own fields. Only the local payment fixture simulates a fee.
@@ -383,13 +384,13 @@ export function ReceiptPage({ token, paymentId }: { token: string; paymentId: st
     <Shell>
       <Card data-testid="card-receipt">
         <CardContent className="space-y-4 py-6">
-          <div className="flex items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             {processing ? <Clock className="size-8 text-amber-600" /> : <CheckCircle2 className="size-8 text-emerald-600" />}
             <div>
               <h1 className="text-xl font-semibold" data-testid="text-receipt-title">{processing ? 'Payment processing' : r.status === 'succeeded' ? 'Payment received' : PAYMENT_TEXT[r.status] ?? 'Payment'}</h1>
               <p className="text-sm text-muted-foreground">Thank you{data.customer.firstName ? `, ${data.customer.firstName}` : ''}.</p>
             </div>
-          </div>
+          </LayoutRow>
           <div className="space-y-1 rounded-md border p-3 text-sm tabular-nums">
             <Row label="Amount" value={money(r.amountCents)} strong testId="text-receipt-amount" />
             {r.cardFeeCents > 0 && <Row label="Includes card processing fee" value={money(r.cardFeeCents)} />}

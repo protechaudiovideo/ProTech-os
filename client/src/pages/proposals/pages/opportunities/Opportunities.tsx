@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
 import { ProposalListOptions } from '../../components/DToolsSync';
 import { ClientResult, ClientResults } from '@/components/ds/client-result';
@@ -621,7 +622,7 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
               ) : client ? (
                 <ButtonLink size="s"><Link to={`/clients?focus=${encodeURIComponent(client.id)}`}><UserRound aria-hidden /> View client</Link></ButtonLink>
               ) : <span className="muted small">No linked client</span>}
-              <div className="flex items-center gap-1">
+              <LayoutRow space="tight" wrap={false}>
                 <Button size="s" variant="ghost" icon={<EditIcon aria-hidden />} aria-label="Edit opportunity" disabled={pending}
                   onClick={() => { setError(null); setEdit({ name: o.name, clientId: o.clientId, revision: ws.revision }); }}>
                   Edit
@@ -631,7 +632,7 @@ function OpportunityDialog({ opportunity: o, project, onClose }: {
                   pending={checking} disabled={pending} onClick={previewDelete}>
                   <span className="max-[375px]:hidden">Delete</span>
                 </Button>}
-              </div>
+              </LayoutRow>
             </div>
             <div className="row-between opp-proposals-head">
               <h3>Proposals</h3>

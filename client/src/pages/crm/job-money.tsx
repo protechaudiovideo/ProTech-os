@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { OwnerGuide } from '../service/OwnerGuide';
@@ -467,17 +468,17 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                     <Button size="sm" variant="outline" disabled={ack.trim().length < 3} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/change-orders/ack`, { note: ack.trim() }), 'Noted')}>Acknowledge</Button></div>
                 </div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <Button size="sm" variant="outline" onClick={() => act(() => post<{ added: number }>(`/api/money/jobs/${jobId}/closeout/register`), 'Added to the service register')} data-testid="button-closeout-register">
                   <Plus /> {step('register').done ? 'Update the service register' : 'Add to the service register'}
                 </Button>
                 {data.site && <Link href={`/service/sites/${data.site.id}`} className="text-xs text-primary hover:underline" data-testid="link-closeout-site">{data.site.name}</Link>}
-              </div>
+              </LayoutRow>
               <OwnerGuide jobId={jobId} />
               {data.racks.length > 0 && (
                 <div className="text-xs text-muted-foreground">Rack printouts: {data.racks.map((r, i) => <span key={r.id}>{i ? ', ' : ''}<a className="text-primary hover:underline" href={`/api/rackbuilder/racks/${r.id}/print.pdf`} target="_blank" rel="noreferrer">{r.name}</a></span>)}</div>
               )}
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 {data.plan ? <span data-testid="text-closeout-plan">{data.plan.tierName} plan ({data.plan.billingPeriod}), renews {longDay(data.plan.renewalDate)}</span>
                   : data.planDecision?.decision === 'declined' ? <span className="text-muted-foreground" data-testid="text-closeout-plan">Service plan declined</span>
                     : <>
@@ -489,7 +490,7 @@ export function CloseoutTab({ jobId }: { jobId: string }) {
                         <Button size="sm" variant="ghost" data-testid="button-closeout-plan-declined">Client declined</Button>
                       </TextActionDialog>
                     </>}
-              </div>
+              </LayoutRow>
               <div className="border-t pt-3">
                 <Button size="sm" disabled={!data.finalEligible || step('final_invoice').done} onClick={() => act(() => post(`/api/money/jobs/${jobId}/closeout/final-invoice`, {}), 'Final installment sent to the office for review')} data-testid="button-final-invoice">
                   <Receipt /> {step('final_invoice').done ? 'Final installment recorded' : 'Notify office of handover'}

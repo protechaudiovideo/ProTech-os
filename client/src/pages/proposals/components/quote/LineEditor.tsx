@@ -2,8 +2,9 @@ import { Button as KitButton } from '@/components/ui/button';
 import { DisclosureButton } from '@/components/ui/disclosure';
 import { Checkbox } from '@/components/ui/checkbox';
 import { stockEdit, wireStock, wiringWork } from '@shared/proposals/crew-plan';
-import { SearchSurface } from '@/components/ui/design-surface';
-import { DirectorySearch } from '../DirectoryTools';
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
@@ -126,6 +127,14 @@ const KIND_LABEL: Record<QuoteLine['kind'], string> = { equipment: 'Equipment', 
  */
 export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts = true, viewKey, pendingReview }: LineEditorProps) {
   const [view, setView] = useState<ViewState>(() => loadView(viewKey));
+  const hasLines = lines.length > 0;
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const closeSearch = (clearGroup = false) => {
+    setSearchOpen(false);
+    setView(v => ({ ...v, query: '', groupKey: clearGroup ? null : v.groupKey }));
+    searchButton.current?.focus();
+  };
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [itemId, setItemId] = useState<string | null>(null);
@@ -171,8 +180,15 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   }, [view.groupBy, view.nested, view.paneOpen, viewKey]);
 
   useEffect(() => {
-    setSelected((s) => (s.size ? pruneSelection(s, lines) : s));
-  }, [lines]);
+    setSelected(s => !s.size ? s : disabled ? new Set() : pruneSelection(s, lines));
+  }, [lines, disabled]);
+
+  // Removing the last line must not leave a hidden filter for the next item.
+  useEffect(() => {
+    if (hasLines) return;
+    setSearchOpen(false);
+    setView(v => v.query ? { ...v, query: '' } : v);
+  }, [hasLines]);
 
   // The navigator includes installation. Use the same per-rate rounding as the proposal,
   // independent of the display options for individual item prices.
@@ -256,6 +272,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
       setAnnounce(`Only ${accepted.length} of ${newLines.length} lines were added: a proposal can have at most ${LIMITS.quoteLines} lines.`);
     else setAnnounce(`Added ${accepted.length} ${accepted.length === 1 ? 'line' : 'lines'}.`);
     if (accepted.length) {
+      setSearchOpen(false);
       setCollapsed((c) => new Set([...c].filter((key) => !accepted.some((l) => groupKeyOf(l, view.groupBy) === key))));
       setView((v) => ({
         ...v,
@@ -296,7 +313,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
   };
 
   return (
-    <div className={`le ${view.paneOpen ? 'le-with-pane' : ''} ${display.compact ? 'le-compact' : ''}`}>
+    <div className={`le ${hasLines ? 'le-with-lines' : ''} ${hasLines && view.paneOpen ? 'le-with-pane' : ''} ${display.compact ? 'le-compact' : ''}`}>
       {atLimit && !disabled && <Banner kind="warn">This proposal has reached the {LIMITS.quoteLines}-line limit.</Banner>}
       <datalist id={`${ids}-rooms`}>
         {locations.map((l) => (
@@ -314,11 +331,11 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
         ))}
       </datalist>
       <div className="sr-only" aria-live="polite">
-        {announce}
+        {disabled && filterActive ? `Showing ${visibleIds.length} of ${lines.length} lines` : announce}
       </div>
 
       <div className="le-body">
-        {view.paneOpen && (
+        {hasLines && view.paneOpen && (
           <nav className="le-pane" aria-label="View by">
             <div className="le-pane-title mb-1.5">
               <span>View by</span>
@@ -368,199 +385,227 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
             ))}
           </nav>
         )}
-        <div className="le-main" ref={main}>
-          <div className="le-title">
-            {!view.paneOpen && (
-              <Button
-                size="s"
-                variant="ghost"
-                iconOnly
-                icon={<PanelLeftOpen />}
-                aria-label="Show groups"
-                onClick={() => setView((v) => ({ ...v, paneOpen: true }))}
-              />
-            )}
-            <h2>{activeGroup?.label ?? 'All Items'}</h2>
-            <Select value={group} onValueChange={key => selectGrouping(key as GroupChoice)}>
-              <SelectTrigger density="compact" inset="compact" className="le-group-picker" aria-label="Group lines by">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="start">
-                {Object.entries(groupChoices).map(([key, label]) => (
-                  <SelectItem key={key} value={key}>
-                    {key === 'locationSystem' ? 'Location → system' : key === 'systemLocation' ? 'System → location' : label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={String(activeGroup ? allGroups.indexOf(activeGroup) : -1)}
-              onValueChange={value => chooseGroup(view.groupBy, allGroups[Number(value)]?.key ?? null)}
-            >
-              <SelectTrigger density="compact" inset="compact" className="le-group-picker le-mobile-filter" aria-label="Filter group">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent align="end">
-                <SelectItem value="-1">All items</SelectItem>
-                {view.groupBy !== 'none' &&
-                  allGroups.map((g, i) => (
-                    <SelectItem value={String(i)} key={g.key}>
-                      {g.label} · {formatCents(withLabor(g.lines))}
+        <LayoutStack className="le-main" space="related" ref={main}>
+          {hasLines ? (
+            <LayoutRow className="le-title">
+              {!view.paneOpen && (
+                <Button
+                  size="s"
+                  variant="ghost"
+                  iconOnly
+                  icon={<PanelLeftOpen />}
+                  aria-label="Show groups"
+                  onClick={() => setView((v) => ({ ...v, paneOpen: true }))}
+                />
+              )}
+              <h2>{activeGroup?.label ?? 'All Items'}</h2>
+              <Select value={group} onValueChange={key => selectGrouping(key as GroupChoice)}>
+                <SelectTrigger density="compact" inset="compact" className="le-group-picker" aria-label="Group lines by">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="start">
+                  {Object.entries(groupChoices).map(([key, label]) => (
+                    <SelectItem key={key} value={key}>
+                      {key === 'locationSystem' ? 'Location → system' : key === 'systemLocation' ? 'System → location' : label}
                     </SelectItem>
                   ))}
-              </SelectContent>
-            </Select>
-            {pendingReview}
-          </div>
-          <div className="le-toolbar">
-            <h3>Items &amp; Labor</h3>
-            {view.groupBy !== 'none' && !!lines.length && (
-              <div className="le-disclosure inline-flex gap-1">
-                <Button
-                  size="s"
-                  iconOnly
-                  icon={<ChevronsDown />}
-                  aria-label="Expand all"
-                  title="Expand all"
-                  onClick={() => setCollapsed(new Set())}
-                />
-                <Button
-                  size="s"
-                  iconOnly
-                  icon={<ChevronsUp />}
-                  aria-label="Collapse all"
-                  title="Collapse all"
-                  onClick={() => setCollapsed(new Set(allGroups.map((g) => g.key)))}
-                />
-              </div>
-            )}
-            {!manual && (
-              <Button
-                size="s"
-                variant="ghost"
-                onClick={() => changeDisplay({ ...display, order: 'manual' })}
-                className="le-unsort"
-                aria-label="Restore display order"
-                inset="compact"
-                title="Restore display order"
-                icon={<X />}
+                </SelectContent>
+              </Select>
+              <Select
+                value={String(activeGroup ? allGroups.indexOf(activeGroup) : -1)}
+                onValueChange={value => chooseGroup(view.groupBy, allGroups[Number(value)]?.key ?? null)}
               >
-                <span>Sorted</span>
-              </Button>
-            )}
-            <div className="le-search">
-              <SearchSurface variant="inline" className="relative">
-                <DirectorySearch
-                  inline
-                  label="Search lines"
-                  placeholder="Search quote items"
-                  value={view.query}
-                  setValue={query => setView(v => ({ ...v, query }))}
-                />
-              </SearchSurface>
-            </div>
-            {!disabled && (
-              <Menu
-                trigger={
-                  <Button size="s" variant="ghost" icon={<Plus aria-hidden />} disabled={atLimit}>
-                    New item
+                <SelectTrigger density="compact" inset="compact" className="le-group-picker le-mobile-filter" aria-label="Filter group">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  <SelectItem value="-1">All items</SelectItem>
+                  {view.groupBy !== 'none' &&
+                    allGroups.map((g, i) => (
+                      <SelectItem value={String(i)} key={g.key}>
+                        {g.label} · {formatCents(withLabor(g.lines))}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
+              {pendingReview}
+            </LayoutRow>
+          ) : pendingReview}
+          {(hasLines || !disabled) && (
+            <LayoutRow className="le-toolbar">
+              <h3>Items &amp; Labor</h3>
+              {hasLines && view.groupBy !== 'none' && (
+                <div className="le-disclosure inline-flex gap-1">
+                  <Button
+                    size="s"
+                    iconOnly
+                    icon={<ChevronsDown />}
+                    aria-label="Expand all"
+                    title="Expand all"
+                    onClick={() => setCollapsed(new Set())}
+                  />
+                  <Button
+                    size="s"
+                    iconOnly
+                    icon={<ChevronsUp />}
+                    aria-label="Collapse all"
+                    title="Collapse all"
+                    onClick={() => setCollapsed(new Set(allGroups.map((g) => g.key)))}
+                  />
+                </div>
+              )}
+              {hasLines && !manual && (
+                <Button
+                  size="s"
+                  variant="ghost"
+                  onClick={() => changeDisplay({ ...display, order: 'manual' })}
+                  className="le-unsort"
+                  aria-label="Restore display order"
+                  inset="compact"
+                  title="Restore display order"
+                  icon={<X />}
+                >
+                  <span>Sorted</span>
+                </Button>
+              )}
+              <LayoutRow className="ml-auto justify-end" space="tight">
+                {hasLines && (
+                  <Button
+                    ref={searchButton}
+                    size="s"
+                    variant={searchOpen ? 'signal' : 'ghost'}
+                    inset="compact"
+                    aria-label={searchOpen ? 'Close quote search' : 'Search quote items'}
+                    aria-expanded={searchOpen}
+                    icon={searchOpen ? <X aria-hidden /> : <Search aria-hidden />}
+                    onClick={() => searchOpen ? closeSearch() : setSearchOpen(true)}
+                  >
+                    {searchOpen ? 'Close' : 'Search items'}
                   </Button>
-                }
-                items={[
-                  { label: 'Standalone labor (hours)', icon: <Hammer aria-hidden />, onSelect: () => add([laborLine(rates, defaultRoom)]) },
-                  {
-                    label: 'Custom equipment item',
-                    icon: <PackagePlus aria-hidden />,
-                    onSelect: () => add([baseLine({ name: 'Custom item', location: defaultRoom })]),
-                  },
-                  {
-                    label: 'Allowance',
-                    icon: <Wallet aria-hidden />,
-                    onSelect: () => add([baseLine({ name: 'Allowance', kind: 'allowance', location: defaultRoom })]),
-                  },
-                ]}
-              />
-            )}
-            <QuoteViewMenu display={display} onChange={changeDisplay} group={group} onGroup={selectGrouping} showCosts={showCosts} />
-          </div>
+                )}
+                {!disabled && (
+                  <Menu
+                    trigger={
+                      <Button size="s" variant="ghost" inset="compact" icon={<Plus aria-hidden />} disabled={atLimit}>
+                        New item
+                      </Button>
+                    }
+                    items={[
+                      { label: 'Standalone labor (hours)', icon: <Hammer aria-hidden />, onSelect: () => add([laborLine(rates, defaultRoom)]) },
+                      {
+                        label: 'Custom equipment item',
+                        icon: <PackagePlus aria-hidden />,
+                        onSelect: () => add([baseLine({ name: 'Custom item', location: defaultRoom })]),
+                      },
+                      {
+                        label: 'Allowance',
+                        icon: <Wallet aria-hidden />,
+                        onSelect: () => add([baseLine({ name: 'Allowance', kind: 'allowance', location: defaultRoom })]),
+                      },
+                    ]}
+                  />
+                )}
+                {hasLines && <QuoteViewMenu display={display} onChange={changeDisplay} group={group} onGroup={selectGrouping} showCosts={showCosts} />}
+              </LayoutRow>
+            </LayoutRow>
+          )}
+          {hasLines && searchOpen && (
+            <SearchField
+              autoFocus
+              label="Search lines"
+              placeholder="Search quote items"
+              value={view.query}
+              onChange={e => {
+                const query = e.target.value;
+                setView(v => ({ ...v, query }));
+              }}
+              onKeyDown={e => {
+                if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                closeSearch();
+              }}
+            />
+          )}
           {!disabled && (
-            <CatalogBar disabled={atLimit} room={defaultRoom} onBrowse={() => setPickerOpen(true)} onAdd={(p) => onPick([p], defaultRoom)} />
+            <CatalogBar hidden={searchOpen && hasLines} disabled={atLimit} room={defaultRoom} onBrowse={() => setPickerOpen(true)} onAdd={(p) => onPick([p], defaultRoom)} />
           )}
           {/* --------------------------------------------------------- selection bar */}
-          <div className={summary.selected || filterActive ? 'le-selbar active' : 'le-selbar'} role="region" aria-label="Line selection">
-            <label className="check">
-              <Indeterminate
-                state={checkStateOf(selected, visibleIds)}
-                onChange={() => setSelected((s) => toggleMany(s, visibleIds))}
-                label={filterActive ? 'Select all lines matching the current filter' : 'Select all lines'}
-                disabled={!visibleIds.length}
-              />
-              <span>{filterActive ? `Select all ${visibleIds.length} shown` : `Select all ${visibleIds.length}`}</span>
-            </label>
-            <span className="small muted" aria-live="polite">
-              {summary.selected ? (
-                <>
-                  {summary.selected} selected
-                  {summary.hiddenSelected > 0 && ` (${summary.hiddenSelected} hidden by the current filter — batch actions still apply to them)`}
-                </>
-              ) : filterActive ? (
-                `Showing ${visibleIds.length} of ${lines.length} lines`
-              ) : (
-                `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`
-              )}
-            </span>
-            {summary.selected > 0 && !disabled && (
-              <div className="le-batch">
-                <Input
-                  sizeVariant="s"
-                  list={`${ids}-rooms`}
-                  placeholder="Room name"
-                  aria-label="Move selected lines to room"
-                  value={moveTarget}
-                  onChange={(e) => setMoveTarget(e.target.value)}
-                  maxLength={100}
-                  className="w-36 max-w-full"
+          {!disabled && (visibleIds.length > 0 || summary.selected > 0) && (
+            <LayoutRow className={summary.selected || filterActive ? 'le-selbar active' : 'le-selbar'} role="region" aria-label="Line selection">
+              <label className="check">
+                <Indeterminate
+                  state={checkStateOf(selected, visibleIds)}
+                  onChange={() => setSelected((s) => toggleMany(s, visibleIds))}
+                  label={filterActive ? 'Select all lines matching the current filter' : 'Select all lines'}
+                  disabled={!visibleIds.length}
                 />
-                <Button
-                  size="s"
-                  icon={<MoveRight aria-hidden />}
-                  disabled={!moveTarget.trim()}
-                  onClick={() => {
-                    onChange(batchMove(lines, selected, moveTarget.trim()));
-                    setAnnounce(`Moved ${selected.size} lines to ${moveTarget.trim()}.`);
-                  }}
-                >
-                  Move to room
-                </Button>
-                <Button
-                  size="s"
-                  variant="danger"
-                  icon={<Trash2 aria-hidden />}
-                  onClick={() => setConfirmRemove({ ids: new Set(selected), label: `${selected.size} selected lines` })}
-                >
-                  Remove
-                </Button>
-                <Button size="s" variant="ghost" icon={<X aria-hidden />} onClick={() => setSelected(new Set())}>
-                  Clear
-                </Button>
-              </div>
-            )}
-          </div>
-          {lines.length === 0 ? (
-            <div className="le-empty">
-              <PackagePlus size={26} aria-hidden />
-              <div>
-                <strong>No lines yet.</strong> Add products from your catalog, standalone labor, custom items or allowances.
-              </div>
-            </div>
+                <span>{filterActive ? `Select all ${visibleIds.length} shown` : `Select all ${visibleIds.length}`}</span>
+              </label>
+              <span className="small muted" aria-live="polite">
+                {summary.selected ? (
+                  <>
+                    {summary.selected} selected
+                    {summary.hiddenSelected > 0 && ` (${summary.hiddenSelected} hidden by the current filter — batch actions still apply to them)`}
+                  </>
+                ) : filterActive ? (
+                  `Showing ${visibleIds.length} of ${lines.length} lines`
+                ) : (
+                  `${lines.length} ${lines.length === 1 ? 'line' : 'lines'}`
+                )}
+              </span>
+              {summary.selected > 0 && (
+                <div className="le-batch">
+                  <Input
+                    sizeVariant="s"
+                    list={`${ids}-rooms`}
+                    placeholder="Room name"
+                    aria-label="Move selected lines to room"
+                    value={moveTarget}
+                    onChange={(e) => setMoveTarget(e.target.value)}
+                    maxLength={100}
+                    className="w-36 max-w-full"
+                  />
+                  <Button
+                    size="s"
+                    icon={<MoveRight aria-hidden />}
+                    disabled={!moveTarget.trim()}
+                    onClick={() => {
+                      onChange(batchMove(lines, selected, moveTarget.trim()));
+                      setAnnounce(`Moved ${selected.size} lines to ${moveTarget.trim()}.`);
+                    }}
+                  >
+                    Move to room
+                  </Button>
+                  <Button
+                    size="s"
+                    variant="danger"
+                    icon={<Trash2 aria-hidden />}
+                    onClick={() => setConfirmRemove({ ids: new Set(selected), label: `${selected.size} selected lines` })}
+                  >
+                    Remove
+                  </Button>
+                  <Button size="s" variant="ghost" icon={<X aria-hidden />} onClick={() => setSelected(new Set())}>
+                    Clear
+                  </Button>
+                </div>
+              )}
+            </LayoutRow>
+          )}
+          {!hasLines ? (
+            <EmptyState
+              density="compact"
+              className="le-empty rounded-surface border border-line"
+              icon={PackagePlus}
+              title="No lines yet."
+              description={disabled ? undefined : 'Find a product above or use New item for labor, custom items and allowances.'}
+            />
           ) : filtered.length === 0 ? (
-            <div className="le-empty">
-              <Search size={22} aria-hidden />
-              <div>No lines match this filter.</div>
-              <Button size="s" onClick={() => setView((v) => ({ ...v, query: '', groupKey: null }))}>
-                Clear filter
-              </Button>
-            </div>
+            <EmptyState
+              density="compact"
+              className="le-empty rounded-surface border border-line"
+              title="No lines match this filter."
+              onClearFilter={() => closeSearch(true)}
+            />
           ) : (
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
               {sections.map((g) => {
@@ -570,13 +615,15 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                   <section key={g.key} className="le-group" aria-label={view.groupBy === 'none' ? 'All lines' : `${g.label} lines`}>
                     {view.groupBy !== 'none' && (
                       <div className="le-group-head">
-                        <label className="le-hit">
-                          <Indeterminate
-                            state={checkStateOf(selected, gIds)}
-                            onChange={() => setSelected((s) => toggleMany(s, gIds))}
-                            label={`Select all shown lines in ${g.label}`}
-                          />
-                        </label>
+                        {!disabled && (
+                          <label className="le-hit">
+                            <Indeterminate
+                              state={checkStateOf(selected, gIds)}
+                              onChange={() => setSelected((s) => toggleMany(s, gIds))}
+                              label={`Select all shown lines in ${g.label}`}
+                            />
+                          </label>
+                        )}
                         <DisclosureButton
                           expanded={!isCollapsed}
                           onClick={() => setCollapsed((c) => toggleInSet(c, g.key))}
@@ -662,7 +709,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
               </div>
             </section>
           )}
-        </div>
+        </LayoutStack>
       </div>
 
       {item && (
@@ -797,9 +844,11 @@ const LineRow = memo(function LineRow({ line: l, lt, disabled, checked, display,
                 <GripVertical size={16} aria-hidden />
               </KitButton>
             )}
-            <label className="le-hit">
-              <Checkbox checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
-            </label>
+            {!disabled && (
+              <label className="le-hit">
+                <Checkbox checked={checked} onChange={onToggleCheck} aria-label={`Select ${l.name}`} />
+              </label>
+            )}
             {isLabor ? (
               <div className="thumb le-labor-icon" aria-hidden>
                 <Hammer size={18} />

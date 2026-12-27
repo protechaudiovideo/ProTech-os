@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { Link } from 'wouter';
@@ -161,7 +162,7 @@ function PreferencesCard() {
               <p id={`pref-category-${c.category}`} className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
               <p className="text-[12px] leading-4 text-ink-muted">{c.description}</p>
             </div>
-            <div className="flex items-center gap-4">
+            <LayoutRow space="section" wrap={false}>
               <label className="flex items-center gap-2 text-small text-ink">
                 <Switch aria-labelledby={`pref-category-${c.category} pref-app-${c.category}`} checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
                 <span id={`pref-app-${c.category}`}>In the app</span>
@@ -170,7 +171,7 @@ function PreferencesCard() {
                 <Switch aria-labelledby={`pref-category-${c.category} pref-push-${c.category}`} checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
                 <span id={`pref-push-${c.category}`}>Phone</span>
               </label>
-            </div>
+            </LayoutRow>
           </div>
         ))}
       </div>
@@ -269,11 +270,11 @@ function PushCard() {
     <div data-glass-off="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5">
       <Smartphone className="size-4 shrink-0 text-ink-muted" />
       <p className="min-w-0 flex-1 basis-40 text-small text-ink" data-testid="text-push-status">{status ? PUSH_TEXT[status] : 'Checking this device…'}</p>
-      <div className="flex items-center gap-1">
+      <LayoutRow space="tight" wrap={false}>
         {status === 'error' && <Button size="sm" disabled={busy} onClick={() => run(pushStatus)}>Retry</Button>}
         {(status === 'off' || status === 'reconnect') && <Button size="sm" disabled={busy} onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> {status === 'off' ? 'Turn on' : 'Reconnect'}</Button>}
         {status === 'on' && <Button size="sm" disabled={busy} variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
-      </div>
+      </LayoutRow>
       {status && status !== 'not-configured' && status !== 'error' && (
         <div className="flex w-full flex-wrap items-center gap-1 border-t border-line pt-2">
           <p className="mr-auto text-xs text-ink-muted">Test your registered devices</p>

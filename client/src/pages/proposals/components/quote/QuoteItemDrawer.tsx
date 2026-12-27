@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { deviceHours, PROGRAMMING_RATE_CENTS, wireStock, wireTotal } from '@shared/proposals/crew-plan';
 import { ArrowDown, ArrowUp, ChevronDown, Copy, Ellipsis, Replace, Trash2 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
@@ -153,14 +154,14 @@ export function QuoteItemDrawer({
             </div>
           )}
           <SheetHeader className="pr-0">
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <SheetTitle ref={title} tabIndex={-1} className="line-clamp-2 outline-none">
                 {l.name}
               </SheetTitle>
               {!disabled && (
                 <Button size="s" variant="ghost" iconOnly aria-label="Edit item details" icon={<EditIcon />} onClick={() => showSection('description')} />
               )}
-            </div>
+            </LayoutRow>
             <SheetDescription className="line-clamp-2">
               {l.description || [l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ') || 'Quote item'}
             </SheetDescription>

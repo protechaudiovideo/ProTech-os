@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { useAuth } from '@/hooks/use-auth';
 import { FieldStack } from '@/components/ui/field-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -68,7 +69,7 @@ export function TokensPage() {
         <ul className="divide-y divide-line md:hidden">
           {(data?.tokens ?? []).map(t => (
             <li key={t.id} className="space-y-2 p-3 text-sm [overflow-wrap:anywhere]">
-              <div className="flex items-start justify-between gap-2">
+              <LayoutRow wrap={false} className="items-start justify-between">
                 <div className="min-w-0">
                   <p className="font-medium">{t.name}</p>
                   <p className="text-xs text-muted-foreground">{t.tokenPrefix}… · Acts as {t.userName}</p>
@@ -77,8 +78,8 @@ export function TokensPage() {
                   <details className="shrink-0"><DisclosureSummary className="rounded-full bg-muted px-3" aria-label={'Actions for ' + t.name}>Actions</DisclosureSummary>
                   <Button variant="outline" tone="destructive" className="mt-1" aria-label={`Revoke ${t.name}`} onClick={() => revoke(t)}>Revoke</Button></details>
                 )}
-              </div>
-              <div className="flex flex-wrap items-center gap-1">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}<ScheduleAccess token={t} /></div>
+              </LayoutRow>
+              <LayoutRow space="tight">{t.scopes.map(s => <Tag key={s}>{s}</Tag>)}<ScheduleAccess token={t} /></LayoutRow>
               <p className="text-xs text-muted-foreground">Last used · {t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Never'}</p>
             </li>
           ))}
@@ -93,14 +94,14 @@ export function TokensPage() {
                 <TableRow key={t.id}>
                   <TableCell><div className="font-medium">{t.name}</div><div className="font-mono text-xs text-muted-foreground">{t.tokenPrefix}…</div></TableCell>
                   <TableCell>{t.userName}</TableCell>
-                  <TableCell className="max-w-xs"><div className="flex flex-wrap gap-1">{t.scopes.map((s) => <Tag key={s}>{s}</Tag>)}</div></TableCell>
+                  <TableCell className="max-w-xs"><LayoutRow space="tight">{t.scopes.map((s) => <Tag key={s}>{s}</Tag>)}</LayoutRow></TableCell>
                   <TableCell className="text-sm text-muted-foreground">{t.lastUsedAt ? new Date(t.lastUsedAt).toLocaleString() : 'Never'}</TableCell>
                   <TableCell>
                     {t.revokedAt ? <Tag>Revoked</Tag> : (
-                      <div className="flex flex-wrap justify-end gap-2">
+                      <LayoutRow className="justify-end">
                         <ScheduleAccess token={t} />
                         <Button variant="outline" size="sm" onClick={() => revoke(t)}>Revoke</Button>
-                      </div>
+                      </LayoutRow>
                     )}
                   </TableCell>
                 </TableRow>
@@ -148,7 +149,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
             <DialogTitle>New bot token</DialogTitle>
             <DialogDescription>The token can never do more than the user it acts as. It expires in a year.</DialogDescription>
           </DialogHeader>
-          <div className="my-4 space-y-3">
+          <LayoutStack className="my-4">
             {error && <p className="text-sm text-destructive">{error}</p>}
             <FieldStack><Label htmlFor="tok-name">Name</Label><Input id="tok-name" required value={name} onChange={(e) => setName(e.target.value)} /></FieldStack>
             <FieldStack>
@@ -174,7 +175,7 @@ function NewTokenDialog({ scopes, onClose, onCreated }: { scopes: string[]; onCl
                 ))}
               </div>
             </FieldStack>
-          </div>
+          </LayoutStack>
           <DialogFooter><Button type="submit" disabled={!userId || !picked.length}>Create token</Button></DialogFooter>
         </form>
       </DialogContent>

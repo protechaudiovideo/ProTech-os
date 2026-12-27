@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useMutation } from "@tanstack/react-query";
@@ -322,7 +323,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
                       <Label className="text-sm text-muted-foreground mb-2 block">
                         Quick Quantity Update
                       </Label>
-                      <div className="flex items-center gap-2">
+                      <LayoutRow wrap={false}>
                         <Button
                           size="icon"
                           variant="outline"
@@ -351,7 +352,7 @@ export function BarcodeScanner({ open, onOpenChange }: BarcodeScannerProps) {
                         >
                           <Plus className="w-4 h-4" />
                         </Button>
-                      </div>
+                      </LayoutRow>
                     </div>
                   )}
                 </CardContent>

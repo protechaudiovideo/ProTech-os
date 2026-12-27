@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -21,10 +22,10 @@ function VendorRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
   if (site.source === 'gmail') {
     return (
       <section aria-labelledby="vendor-snapone" data-testid="credential-snapone" className="space-y-3 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <LayoutRow className="justify-between">
           <h2 id="vendor-snapone" className="font-semibold text-ink">{SITE_NAMES.snapone}</h2>
           <StatusBadge tone={site.configured ? 'info' : 'warn'}>{site.configured ? 'Gmail' : 'Connect Gmail'}</StatusBadge>
-        </div>
+        </LayoutRow>
         <p className="text-sm text-ink-muted">A daily Gmail scan updates the Partner Store ledger from invoices, statements and confirmed payments. No portal login is needed.</p>
         <Button asChild variant="outline" size="sm">
           {site.configured ? <Link href="/balances">View email estimate</Link> : <Link href="/protrack/settings">Gmail settings</Link>}
@@ -90,7 +91,7 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
 
   return (
     <section aria-labelledby={`vendor-${site.id}`} data-testid={`credential-${site.id}`} className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <LayoutRow className="justify-between">
         <div>
           <h2 id={`vendor-${site.id}`} className="font-semibold text-ink">{name}</h2>
           <p className="mt-0.5 text-xs text-ink-muted">
@@ -100,8 +101,8 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
         <StatusBadge tone={site.configured ? 'ok' : hasSaved ? 'danger' : 'warn'}>
           {site.configured ? 'Configured' : hasSaved ? 'Check encryption' : 'Setup needed'}
         </StatusBadge>
-      </div>
-      <div className="flex flex-wrap gap-2">
+      </LayoutRow>
+      <LayoutRow>
         <Dialog open={editing} onOpenChange={open => {
           if (!pending) {
             setNotice(null);
@@ -163,7 +164,7 @@ function PortalRow({ site, encryptionReady }: { site: VendorCredentialStatus; en
             </AlertDialogContent>
           </AlertDialog>
         )}
-      </div>
+      </LayoutRow>
       {!editing && notice && <p role={notice.error ? 'alert' : 'status'} className={notice.error ? 'text-sm text-danger' : 'text-sm text-ok'}>{notice.text}</p>}
     </section>
   );
@@ -177,7 +178,7 @@ export function VendorCredentialsPage() {
       <AdminNav />
       <div className="mx-auto max-w-3xl">
         <PageHeader title="Vendor Credentials" description="Only admins can change these shared logins. ProTech OS encrypts them and hides saved values."
-          actions={<Button size="sm" variant="outline" asChild><Link href="/balances">Account Balances</Link></Button>} />
+          actions={<Button size="sm" variant="outline" asChild><Link href="/balances" aria-label="Account Balances"><span><span className="hidden sm:inline">Account </span>Balances</span></Link></Button>} />
         {error ? <LoadError label="vendor credentials" error={error} retry={() => void refetch()} /> : !data ? <p role="status">Loading…</p> : (
           <>
             {!data.encryptionReady && <p role="alert" className="mb-3 rounded-xl bg-warn-soft p-3 text-sm text-warn">

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
@@ -224,13 +225,13 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
               );
             })}
           </dl>
-          <div className="flex flex-wrap items-center gap-3">
+          <LayoutRow space="group">
             <Button type="button" variant="ghost" size="sm" tone="muted" className="-ml-3 gap-2" onClick={beginEditing} data-testid="button-edit-contact-details">
               <EditIcon />
               Edit contact details
             </Button>
             {saved && <p role="status" className="text-xs text-muted-foreground">Contact details saved.</p>}
-          </div>
+          </LayoutRow>
         </div>
       )}
       </div>

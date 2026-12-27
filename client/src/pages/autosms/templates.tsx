@@ -1,3 +1,6 @@
+import { SearchField } from '@/components/ui/search-field';
+import { EmptyState } from '@/components/ds/empty-state';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { PageHeader } from '@/components/page-chrome';
 // Auto SMS Templates (protech-auto-sms `client/src/pages/templates.tsx`), unchanged except that New / Edit / Delete need
 // Auto SMS "edit" access.
@@ -20,7 +23,6 @@ import {
   Trash2,
   Eye,
   MessageSquareText,
-  Copy,
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { apiRequest, queryClient } from "./lib/queryClient";
@@ -88,6 +90,7 @@ function TemplateForm({
   const [priority, setPriority] = useState(template?.priority || 0);
   const [showPreview, setShowPreview] = useState(false);
 
+  const matches = TEMPLATE_TAGS.filter(t => (t.tag + " " + t.desc).toLowerCase().includes(tagQuery.trim().toLowerCase()));
   const charCount = body.length;
   const smsCount = Math.ceil(charCount / 160) || 1;
 
@@ -115,7 +118,7 @@ function TemplateForm({
   };
 
   return (
-    <div className="space-y-4">
+    <LayoutStack>
       <div className="grid gap-3 sm:grid-cols-2">
         <FieldStack>
           <Label htmlFor="sms-template-name">Template Name</Label>
@@ -144,12 +147,12 @@ function TemplateForm({
       </div>
 
       <FieldStack>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
+        <LayoutRow className="justify-between">
           <Label htmlFor="sms-body">Message Body</Label>
           <span className="text-xs text-muted-foreground">
             {charCount} chars / {smsCount} SMS
           </span>
-        </div>
+        </LayoutRow>
         <Textarea id="sms-body"
           value={body}
           onChange={(e) => setBody(e.target.value)}
@@ -161,14 +164,15 @@ function TemplateForm({
 
       <FieldStack>
         <Label htmlFor="sms-tags">Insert a tag</Label>
-        <Input type="search" id="sms-tags" value={tagQuery} onChange={e => setTagQuery(e.target.value)} placeholder="Search tags" />
+        <SearchField label="Search tags" id="sms-tags" value={tagQuery} onChange={e => setTagQuery(e.target.value)} placeholder="Search tags" />
         {/* Three complete compact rows plus two gaps. On touch the shared button minimum is 34px. */}
-        <div
+        <LayoutRow
           role="group"
           aria-label="Message tags"
-          className="flex max-h-26 snap-y snap-mandatory flex-wrap gap-1 overflow-y-auto touch:max-h-[calc(3*max(34px,var(--control-leading))+0.5rem)]"
+          space="tight" className="max-h-26 snap-y snap-mandatory overflow-y-auto touch:max-h-[calc(3*max(34px,var(--control-leading))+0.5rem)]"
         >
-          {TEMPLATE_TAGS.filter(t => (t.tag + " " + t.desc).toLowerCase().includes(tagQuery.trim().toLowerCase())).map((t) => (
+          {!matches.length && <p role="status" className="text-small text-ink-muted">No matching tags.</p>}
+          {matches.map((t) => (
             <Button
               key={t.tag}
               variant="outline"
@@ -180,19 +184,19 @@ function TemplateForm({
               {t.tag}
             </Button>
           ))}
-        </div>
+        </LayoutRow>
       </FieldStack>
 
-      <div className="flex items-center gap-6 flex-wrap">
-        <div className="flex items-center gap-2">
+      <LayoutRow space="section">
+        <LayoutRow wrap={false}>
           <Switch id="sms-template-active" checked={isActive} onCheckedChange={setIsActive} data-testid="switch-active" />
           <Label htmlFor="sms-template-active">Active</Label>
-        </div>
-        <div className="flex items-center gap-2">
+        </LayoutRow>
+        <LayoutRow wrap={false}>
           <Switch id="sms-template-reply" checked={isReplyTemplate} onCheckedChange={setIsReplyTemplate} data-testid="switch-reply-template" />
           <Label htmlFor="sms-template-reply">Reply Template</Label>
-        </div>
-      </div>
+        </LayoutRow>
+      </LayoutRow>
 
       {isReplyTemplate && (
         <FieldStack>
@@ -224,12 +228,12 @@ function TemplateForm({
       {showPreview ? (
         <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
           <div className="px-4 py-3">
-            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
+            <LayoutRow className="justify-between mb-2">
               <p className="text-xs font-medium text-muted-foreground">Preview (sample data)</p>
               <Button variant="ghost" size="sm" onClick={() => setShowPreview(false)}>
                 Hide
               </Button>
-            </div>
+            </LayoutRow>
             <div className="bg-muted rounded-md p-3">
               <p className="text-sm whitespace-pre-wrap" data-testid="text-preview">{renderPreview(body)}</p>
             </div>
@@ -237,7 +241,7 @@ function TemplateForm({
           </div>
         </div>
       ) : (
-        <Button variant="outline" onClick={() => setShowPreview(true)} data-testid="button-preview">
+        <Button className="self-start" variant="outline" onClick={() => setShowPreview(true)} data-testid="button-preview">
           <Eye className="w-4 h-4 mr-2" />
           Preview with Sample Data
         </Button>
@@ -253,7 +257,7 @@ function TemplateForm({
           {saveMutation.isPending ? "Saving..." : template ? "Update" : "Create"}
         </Button>
       </DialogFooter>
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -294,7 +298,7 @@ export default function Templates() {
   };
 
   return (
-    <div className="p-6 space-y-6">
+    <LayoutStack space="section" className="p-4 sm:p-6">
       <PageHeader title="Templates" testId="text-templates-title"
         actions={canEdit && <Dialog open={isOpen} onOpenChange={setIsOpen}>
           <DialogTrigger asChild>
@@ -313,94 +317,56 @@ export default function Templates() {
       />
 
       {error ? <LoadError label="message templates" error={error} retry={() => void refetch()} /> : isLoading ? (
-        <div className="space-y-4">
+        <LayoutStack space="section">
           {[1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-24 w-full" />
           ))}
-        </div>
+        </LayoutStack>
       ) : (
-        <>
-          <div>
-            <h2 className="text-lg font-semibold mb-3">Confirmation Templates</h2>
-            {regularTemplates.length === 0 ? (
-              <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-                <div className="px-4 py-3 text-center">
-                  <MessageSquareText className="w-10 h-10 mx-auto text-muted-foreground/50 mb-3" />
-                  <p className="text-muted-foreground">No templates yet. Create your first one.</p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {regularTemplates.map((template) => (
-                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
-                    <div className="px-4 py-3">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm" data-testid={`text-template-name-${template.id}`}>{canEdit ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button> : template.name}</h3>
-                            <Badge variant="outline" className="capitalize">{template.eventType}</Badge>
-                            {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
-                          </div>
-                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
-                          <p className="text-xs text-muted-foreground mt-1">
-                            {template.body.length} chars / {Math.ceil(template.body.length / 160)} SMS
-                          </p>
-                        </div>
-                        {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
-                          <Button variant="outline" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
-                            <EditIcon /> Edit
-                          </Button>
-                          <details>
-                            <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
-                          <Button variant="ghost" tone="destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
-                            <Trash2 className="w-4 h-4" /> Delete
-                          </Button>
-                          </details>
-                        </div>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {replyTemplates.length > 0 && (
-            <div>
-              <h2 className="text-lg font-semibold mb-3">Reply Templates</h2>
-              <div className="space-y-3">
-                {replyTemplates.map((template) => (
-                  <div className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70 hover-elevate" key={template.id}>
-                    <div className="px-4 py-3">
-                      <div className="flex items-start justify-between gap-4">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-medium text-sm">{canEdit ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button> : template.name}</h3>
-                            <Badge variant="outline" className="capitalize">Reply: {template.replyType}</Badge>
-                            {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
-                          </div>
-                          <p className="text-sm text-muted-foreground mt-1 line-clamp-2">{template.body}</p>
-                        </div>
-                        {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
-                          <Button variant="outline" onClick={() => openEdit(template)}>
-                            <EditIcon /> Edit
-                          </Button>
-                          <details>
-                            <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
-                          <Button variant="ghost" tone="destructive" onClick={() => deleteMutation.mutate(template.id)}>
-                            <Trash2 className="w-4 h-4" /> Delete
-                          </Button>
-                          </details>
-                        </div>}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </>
+        [
+          { title: "Confirmation Templates", items: regularTemplates },
+          { title: "Reply Templates", items: replyTemplates },
+        ].map(({ title, items }) => items.length > 0 ? (
+          <LayoutStack key={title} space="related">
+            <h2 className="text-heading">{title}</h2>
+            {items.map((template) => (
+              <LayoutRow key={template.id} wrap={false} space="group"
+                className="items-start justify-between rounded-surface bg-surface px-4 py-3 ring-1 ring-line/70">
+                <LayoutStack space="tight" className="flex-1">
+                  <LayoutRow space="tight">
+                    <h3 className="text-row [overflow-wrap:anywhere]" data-testid={`text-template-name-${template.id}`}>
+                      {canEdit
+                        ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button>
+                        : template.name}
+                    </h3>
+                    <Badge variant="outline" className="capitalize">{template.isReplyTemplate ? "Reply: " + template.replyType : template.eventType}</Badge>
+                    {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
+                  </LayoutRow>
+                  <p className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{template.body}</p>
+                  {!template.isReplyTemplate && (
+                    <p className="text-xs text-muted-foreground">{template.body.length} chars / {Math.ceil(template.body.length / 160)} SMS</p>
+                  )}
+                </LayoutStack>
+                {canEdit && <div className="flex shrink-0 flex-col gap-1 md:flex-row">
+                  <Button variant="outline" size="sm" onClick={() => openEdit(template)} data-testid={`button-edit-template-${template.id}`}>
+                    <EditIcon /> Edit
+                  </Button>
+                  <details>
+                    <DisclosureSummary data-testid="template-actions" className="py-2" aria-label={"Actions for " + template.name}>Actions</DisclosureSummary>
+                    <Button variant="ghost" size="sm" tone="destructive" onClick={() => deleteMutation.mutate(template.id)} data-testid={`button-delete-template-${template.id}`}>
+                      <Trash2 /> Delete
+                    </Button>
+                  </details>
+                </div>}
+              </LayoutRow>
+            ))}
+          </LayoutStack>
+        ) : null)
       )}
-    </div>
+      {!error && !isLoading && !templates.length && (
+        <EmptyState density="compact" titleAs="h2" title="No templates yet" icon={MessageSquareText}
+          description={canEdit ? "Create a template for an event reminder or reply." : "Saved templates appear here."} />
+      )}
+    </LayoutStack>
   );
 }

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // The customer page as the hub (plan 5.11, CRM-HUB-001..010): the tabs that bring each module's records for this
 // customer together (Jobs, Proposals, Documents, Messages, Service) and the header's quick actions. Everything here
 // is read-only with links into the module that owns the record; a tab or action shows only with that module's
@@ -132,14 +133,14 @@ export function JobsTab({ customerId }: { customerId: string }) {
                 <Link href={`/projects/${j.id}`} className="font-medium text-primary hover:underline" data-testid={`link-hub-job-${j.id}`}>{j.name}</Link>
                 <div className="text-xs text-muted-foreground">{[j.dtoolsStage, j.projectManager && `PM ${j.projectManager}`, j.status === 'active' ? null : j.status].filter(Boolean).join(' · ') || 'Job'}</div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 {j.stage && (
                   <Badge variant={j.stage.key ? 'outline' : 'secondary'} data-testid={`badge-stage-${j.id}`}>
                     {j.stage.label}<span className="ml-1 text-muted-foreground">{j.stage.done} of {j.stage.total}</span>
                   </Badge>
                 )}
                 {j.priceCents != null && <span className="text-sm tabular-nums" data-testid={`text-job-price-${j.id}`}>{money(j.priceCents)}</span>}
-              </div>
+              </LayoutRow>
             </div>
             {j.stage && (
               <div className="h-1 overflow-hidden rounded-full bg-surface-sunk" aria-hidden>

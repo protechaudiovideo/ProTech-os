@@ -1,4 +1,5 @@
-import { Input } from '@/components/ui/input';
+import { LayoutStack } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
@@ -7,7 +8,7 @@ import { useRef, useState } from 'react';
 import { Link, useRoute } from 'wouter';
 import {
   Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
-  MessagesSquare, MonitorSmartphone, PencilRuler, Search, SlidersHorizontal, Users, X,
+  MessagesSquare, MonitorSmartphone, PencilRuler, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
@@ -107,15 +108,15 @@ function sections(group: Group, filtering: boolean): [string, Row[]][] {
 
 function Appearance() {
   const { choice, setChoice } = useTheme();
-  return <div className="px-3.5 py-3">
-    <p className="mb-2 text-sm font-medium">Appearance <span className="text-xs font-normal text-ink-muted">· This device</span></p>
+  return <LayoutStack space="related" className="px-3.5 py-3">
+    <p className="text-sm font-medium">Appearance <span className="text-xs font-normal text-ink-muted">· This device</span></p>
     <Segmented aria-label="Appearance" size="compact" className="w-full" value={choice} onChange={setChoice}
       options={[
         { value: 'light', label: 'Light' },
         { value: 'dark', label: 'Dark' },
         { value: 'system', label: 'System', ariaLabel: 'System (match device)' },
       ]} />
-  </div>;
+  </LayoutStack>;
 }
 
 const rowStyle = 'flex min-h-12 items-center gap-3 px-3.5 py-2.5 transition-colors hover:bg-accent focus-visible:bg-accent aria-[current=page]:bg-brand-soft';
@@ -140,21 +141,19 @@ export function SettingsHub() {
   }).sort((a, b) => rank(a) - rank(b)) }))
     .filter(g => g.rows.length)
     .sort((a, b) => rank(a.rows[0]!) - rank(b.rows[0]!)) : [current ?? groups[0]!];
-  return <div className="mx-auto max-w-4xl space-y-4" data-testid="settings-hub">
+  return <LayoutStack space="section" className="mx-auto max-w-4xl" data-testid="settings-hub">
     <PageHeader title={current?.name ?? 'Settings'} />
     {current && !filtering && <ModuleTabs label="Settings categories"
       tabs={groups.map(({ key, name, icon }) => ({ href: '/settings/' + key, label: name, icon, testId: 'settings-' + key }))} />}
     <PageTools searchWidth="wide" search={
-      <div className="relative flex min-w-0 flex-1 items-center">
-        <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-        <Input ref={searchField} type="search" variant="embedded" aria-label="Search settings" data-testid="search-settings" placeholder="Search settings"
-          value={search} onChange={e => setSearch(e.target.value)} leadingIconInset trailingIconInset={Boolean(search)} className="min-w-0 [&::-webkit-search-cancel-button]:hidden"/>
-        {search && <Button type="button" variant="ghost" size="icon" tabIndex={0} aria-label="Clear search"
+      <SearchField inToolbar ref={searchField} className="flex-1" variant="embedded" label="Search settings" data-testid="search-settings"
+        value={search} onChange={e => setSearch(e.target.value)}
+        suffix={search && <Button type="button" variant="ghost" size="icon" tabIndex={0} aria-label="Clear search"
           className="absolute right-0 focus-visible:-outline-offset-3!"
           onClick={() => { setSearch(''); searchField.current?.focus({ preventScroll: true }); }}>
           <X aria-hidden />
         </Button>}
-      </div>
+      />
     } />
     <div className={cn('grid items-start gap-5', !current && !filtering && 'md:grid-cols-[17.5rem_minmax(0,1fr)]')}>
       {!current && !filtering && <nav aria-label="Settings categories" className={panel}>
@@ -185,5 +184,5 @@ export function SettingsHub() {
         {!results.length && <p role="status" className="py-6 text-center text-sm text-ink-muted">No matching settings. Try an app name or a shorter search.</p>}
       </div>
     </div>
-  </div>;
+  </LayoutStack>;
 }

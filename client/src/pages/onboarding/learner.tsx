@@ -1,10 +1,13 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { PageTools } from '@/shell/PageTools';
 // The trainee's other screens (ONB-030..ONB-065): the Training Library, outside tools, help requests, equipment receipts
 // and the team (Dale shown as an AI assistant, not a person).
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, LifeBuoy, Package, Search, Smartphone, UserRound, Wrench } from 'lucide-react';
+import { BookOpen, Bot, CheckCircle2, ChevronDown, ClipboardCheck, ExternalLink, LifeBuoy, Package, Smartphone, UserRound, Wrench } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { EmptyState, Segmented, StatusBadge, type StatusTone } from '@/components/ds';
 import { Button } from '@/components/ui/button';
@@ -37,16 +40,14 @@ export function LibraryPage() {
     <OnbPage>
       <PageHeader title="Library" description="Use the handbook for current procedures. Find training lessons and quizzes below." actions={<HandbookButton />} />
       <PageTools
-        search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" aria-label="Search the library" leadingIconInset className="min-w-0" data-testid="input-library-search" />
-          </div>
-        }
+        search={<SearchField inToolbar className="flex-1" label="Search the library" value={q}
+          onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" data-testid="input-library-search" />}
       />
       {isLoading && <Loading />}
       {error && <Problem error={error} />}
-      {data && !data.length && <EmptyState icon={BookOpen} title="Nothing matches" description="Try another word." onClearFilter={q ? () => setQ('') : undefined} />}
+      {data && !data.length && (debounced
+        ? <EmptyState density="compact" title="Nothing matches" description="Try another word." onClearFilter={() => setQ('')} />
+        : <EmptyState density="compact" icon={BookOpen} title="No lessons yet" description="Published lessons and quizzes will appear here." />)}
       {topics.map((t) => (
         <Group key={t} title={t}>
           {data!.filter((i) => (i.topic ?? 'Other') === t).map((i) => (
@@ -121,7 +122,7 @@ export function ToolsPage() {
                   <ChevronDown aria-hidden className={cn('size-4 shrink-0 self-center text-ink-muted', isOpen && 'rotate-180')} />
                 </Button>
                 {isOpen && (
-                  <div className="space-y-3 border-t border-line px-4 py-3">
+                  <LayoutStack className="border-t border-line px-4 py-3">
                     <p className="text-small text-ink">{t.description}</p>
                     {t.state === 'blocked' && t.blockedReason && <p className="rounded-lg bg-danger-soft px-3 py-2 text-small">Blocked: {t.blockedReason}</p>}
                     {t.setupInstructions && <div><p className="mb-1 text-body-strong">How to set it up</p><Md className="text-[14px] leading-[20px]">{t.setupInstructions}</Md></div>}
@@ -129,12 +130,12 @@ export function ToolsPage() {
                     {t.troubleshooting && <p className="text-small text-ink-muted">Stuck? {t.troubleshooting}</p>}
                     {['not_requested', 'requested', 'invitation_sent'].includes(t.state) &&
                       <p className="text-sm text-ink-muted">Choose “I can log in” to report access for verification.</p>}
-                    <div className="flex flex-wrap gap-2">
+                    <LayoutRow>
                       {link && <Button variant="outline" size="sm" asChild><a href={link} target="_blank" rel="noreferrer"><ExternalLink /> Open {t.name.split(' (')[0]}</a></Button>}
                       {(t.state === 'not_requested' || t.state === 'blocked') && <Button size="sm" variant="secondary" disabled={act.isPending} onClick={() => act.mutate({ id: t.accessId, action: 'request' })} data-testid={`button-request-${t.accessId}`}>Ask for access</Button>}
                       {['not_requested', 'requested', 'invitation_sent'].includes(t.state) && <Button size="sm" disabled={act.isPending} onClick={() => act.mutate({ id: t.accessId, action: 'report_access' })} data-testid={`button-can-login-${t.accessId}`}><CheckCircle2 /> I can log in</Button>}
-                    </div>
-                  </div>
+                    </LayoutRow>
+                  </LayoutStack>
                 )}
               </li>
             );
@@ -196,7 +197,7 @@ export function NewHelpPage() {
   return (
     <OnbPage>
       <PageHeader title="Ask for help" description="Saved first, then your manager is told in ProTech OS." />
-      <div className="space-y-4 rounded-xl bg-surface p-4 shadow-card">
+      <LayoutStack space="section" className="rounded-xl bg-surface p-4 shadow-card">
         <div>
           <p className="mb-1.5 text-body-strong">What’s it about?</p>
           <RadioGroup aria-label="Category" value={category} onValueChange={value => setCategory(value as typeof category)}
@@ -221,8 +222,8 @@ export function NewHelpPage() {
         <div><p className="mb-1.5 text-body-strong">How urgent?</p>
           <Segmented aria-label="How urgent" value={urgency} onChange={setUrgency} options={[{ value: 'low', label: 'Whenever' }, { value: 'normal', label: 'Today' }, { value: 'urgent', label: 'Urgent' }]} />
         </div>
-        <Button onClick={() => send.mutate()} disabled={text.trim().length < 5 || send.isPending} data-testid="button-send-help">Send</Button>
-      </div>
+        <Button className="self-start" onClick={() => send.mutate()} disabled={text.trim().length < 5 || send.isPending} data-testid="button-send-help">Send</Button>
+      </LayoutStack>
     </OnbPage>
   );
 }
@@ -255,22 +256,22 @@ export function HelpDetailPage({ id }: { id: string }) {
         </Group>
       )}
       {data.status !== 'resolved' && (
-        <div className="mt-4 space-y-2">
+        <LayoutStack space="related" className="mt-4">
           <Textarea rows={3} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Write a reply" aria-label="Reply" data-testid="input-help-reply" />
-          <Button variant="secondary" size="sm" onClick={() => comment.mutate()} disabled={reply.trim().length < 2 || comment.isPending} data-testid="button-help-reply">Reply</Button>
-        </div>
+          <Button className="self-start" variant="secondary" size="sm" onClick={() => comment.mutate()} disabled={reply.trim().length < 2 || comment.isPending} data-testid="button-help-reply">Reply</Button>
+        </LayoutStack>
       )}
       {data.canManage && data.status !== 'resolved' && (
         <details className="mt-5 space-y-2 rounded-xl bg-surface p-4 shadow-card">
-          <summary className="cursor-pointer py-1 font-medium">Manager actions</summary>
+          <DisclosureSummary density="inline" className="py-1 font-medium">Manager actions</DisclosureSummary>
           <FieldStack>
             <label htmlFor="resolution" className="block text-body-strong">Resolution</label>
             <Input id="resolution" value={resolution} onChange={(e) => setResolution(e.target.value)} placeholder="How it was sorted out" data-testid="input-help-resolution" />
           </FieldStack>
-          <div className="flex flex-wrap gap-2">
+          <LayoutRow>
             {data.status === 'open' && <Button variant="outline" size="sm" onClick={() => status.mutate('in_progress')} data-testid="button-help-take">I’m on it</Button>}
             <Button size="sm" onClick={() => status.mutate('resolved')} disabled={!resolution.trim() || status.isPending} data-testid="button-help-resolve">Resolve</Button>
-          </div>
+          </LayoutRow>
         </details>
       )}
     </OnbPage>

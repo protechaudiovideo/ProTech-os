@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -5,6 +6,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SearchField } from '@/components/ui/search-field';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { get, post } from '@/lib/api';
 import { errText, invalidatePhotos } from '../photos/data';
@@ -94,7 +96,7 @@ export function ArchiveFolders() {
   const hidden = moves.length - visible.filter(r => r.checked).length;
   return (
     <section className="mt-4 min-w-0 rounded-xl bg-surface text-sm ring-1 ring-line/70" data-testid="archive-folders">
-      <div className="space-y-2 p-4">
+      <LayoutStack space="related" className="p-4">
         <h2 className="text-base font-semibold">Organize by project</h2>
         {folders.data && <p className="text-muted-foreground" data-testid="archive-folder-totals">
           {folders.data.assigned.toLocaleString()} photo{folders.data.assigned === 1 ? '' : 's'} linked
@@ -113,23 +115,23 @@ export function ArchiveFolders() {
         {!!history.length && <details>
           <DisclosureSummary className="text-brand-ink" data-testid="archive-folder-history">Organized groups ({history.length})</DisclosureSummary>
           {history.map(item => (
-            <div className="flex flex-wrap items-center gap-2 border-t border-line py-2" key={item.id}>
+            <LayoutRow className="border-t border-line py-2" key={item.id}>
               <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
                 <p className="font-medium">{item.name} #{item.id} · {item.count} photo{item.count === 1 ? '' : 's'}</p>
                 <p className="text-xs text-muted-foreground">{item.address}</p>
                 <p className="text-xs">Linked to {item.label}</p>
               </div>
               {confirm?.id === item.id && confirm.revision === item.revision ? (
-                <div className="flex w-full flex-wrap items-center gap-2">
+                <LayoutRow className="w-full">
                   <p className="text-xs">Return this group to unassigned photos?</p>
                   <Button size="sm" variant="outline" disabled={pending} data-testid={'archive-folder-cancel-' + item.id}
                     onClick={() => setConfirm(null)}>Cancel</Button>
                   <Button size="sm" disabled={pending || folders.isFetching || folders.isError} data-testid={'archive-folder-confirm-' + item.id}
                     onClick={() => { albumSave.reset(); save.reset(); undo.mutate(item); }}>Confirm undo</Button>
-                </div>
+                </LayoutRow>
               ) : <Button size="sm" variant="secondary" disabled={pending} data-testid={'archive-folder-undo-' + item.id}
                 onClick={() => setConfirm(item)}>Undo</Button>}
-            </div>
+            </LayoutRow>
           ))}
         </details>}
         {save.error && <p role="alert" className="text-destructive">{errText(save.error)} Review the refreshed list before trying again.</p>}
@@ -138,21 +140,21 @@ export function ArchiveFolders() {
         </p>}
         {rows.length > 0 && <>
           <p className="text-muted-foreground">Check each destination before moving the entire group. Only checked projects will move.</p>
-          <Input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Project name, address or #ID"
-            aria-label="Search original projects" data-testid="archive-folder-search" />
-          <div className="flex flex-wrap items-center gap-2">
+          <SearchField value={query} onChange={e => setQuery(e.target.value)} placeholder="Project name, address or #ID"
+            label="Search original projects" data-testid="archive-folder-search" />
+          <LayoutRow>
             <Button size="sm" variant="secondary" className="max-w-full whitespace-normal py-1" data-testid="archive-folder-exact" disabled={!matches.length || pending}
               onClick={selectMatches}>Select name and address matches ({matches.length})</Button>
             <Button size="sm" variant="ghost" data-testid="archive-folder-clear" disabled={pending} onClick={() => setChoices({})}>Clear all</Button>
-          </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          </LayoutRow>
+          <LayoutRow className="justify-between">
             <span data-testid="archive-folder-selection">{moves.length} selected{hidden > 0 && ' (' + hidden + ' hidden by search)'}</span>
             <Button size="sm" disabled={!moves.length || pending || folders.isFetching || folders.isError} data-testid="archive-folder-apply"
               onClick={() => { setConfirm(null); albumSave.reset(); undo.reset(); save.mutate(moves); }}>{save.isPending ? 'Moving…' : 'Move ' + count.toLocaleString() + (count === 1 ? ' photo' : ' photos')}</Button>
-          </div>
+          </LayoutRow>
           {!visible.length && <p>No matching projects</p>}
         </>}
-      </div>
+      </LayoutStack>
       {visible.map(({ group: g, destination, checked, options, manual }) => {
         const choose = (key: string, active: boolean) =>
           setChoices(prev => ({ ...prev, [g.id]: { revision: g.revision, key, checked: active, manual } }));
@@ -168,7 +170,7 @@ export function ArchiveFolders() {
                 <span className="block text-xs text-muted-foreground">{g.address || 'No source address'}</span>
               </span>
             </label>
-            <div className="min-w-0 space-y-1">
+            <LayoutStack space="tight">
               {options.length ? <ChoiceField className="w-full truncate"
                 aria-label={'Destination for ' + g.name + ' #' + g.id} data-testid={'archive-folder-select-' + g.id}
                 value={destination ? keyOf(destination) : ''} disabled={pending} onChange={e => choose(e.target.value, false)}>
@@ -176,7 +178,7 @@ export function ArchiveFolders() {
                 {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
               </ChoiceField> : <p className="text-muted-foreground">No suggested folder</p>}
               {destination && <p className="text-xs text-muted-foreground">{describe(destination)}</p>}
-              <Button variant="secondary" size="sm" type="button" disabled={pending}
+              <Button className="self-start" variant="secondary" size="sm" type="button" disabled={pending}
                 aria-expanded={searchId === g.id} data-testid={'archive-folder-find-' + g.id}
                 onClick={() => setSearchId(searchId === g.id ? null : g.id)}>
                 {searchId === g.id ? 'Close search' : 'Find a client or job'}
@@ -185,7 +187,7 @@ export function ArchiveFolders() {
                 setChoices(prev => ({ ...prev, [g.id]: { revision: g.revision, key: keyOf(d), checked: false, manual: d } }));
                 setSearchId(null);
               }} />}
-            </div>
+            </LayoutStack>
           </div>
         );
       })}
@@ -213,9 +215,9 @@ function ClientSearch({ group, disabled, onPick }: {
     ];
   });
   return (
-    <div className="space-y-2">
-      <Input type="search" disabled={disabled} value={text} maxLength={100} placeholder="Client name or street (3+ characters)"
-        aria-label={'Find client for ' + group.name} data-testid={'archive-folder-lookup-' + group.id}
+    <LayoutStack space="related">
+      <SearchField disabled={disabled} value={text} maxLength={100} placeholder="Client name or street (3+ characters)"
+        label={'Find client for ' + group.name} data-testid={'archive-folder-lookup-' + group.id}
         onChange={e => setText(e.target.value)} />
       {lookup.length >= 3 && (results.isFetching ? <p role="status">Searching…</p>
         : results.error ? <p role="alert">{errText(results.error)}</p>
@@ -228,7 +230,7 @@ function ClientSearch({ group, disabled, onPick }: {
           <option value="">Choose a client or job</option>
           {options.map(d => <option key={keyOf(d)} value={keyOf(d)}>{describe(d)}</option>)}
         </ChoiceField>)}
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -250,7 +252,7 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
   return (
     <details className="min-w-0">
       <DisclosureSummary className="text-brand-ink" data-testid="archive-album-details">Edit album details</DisclosureSummary>
-      <div className="space-y-3 rounded-lg bg-secondary/40 p-3">
+      <LayoutStack className="rounded-lg bg-secondary/40 p-3">
         <label className={fieldLabelClass}>
           <span className="text-xs font-medium">Original folder</span>
           <ChoiceField className="w-full truncate" data-testid="archive-album-select"
@@ -289,19 +291,19 @@ function AlbumDetails({ albums, disabled, saving, saved, error, reset, submit }:
                 Company collection
               </label>
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <LayoutRow>
               <Button type="submit" size="sm" data-testid="archive-album-save" disabled={disabled || !changed || !!stale}>
                 {saving ? 'Saving…' : 'Save album details'}
               </Button>
               {draft && <Button type="button" size="sm" variant="ghost" disabled={saving}
                 onClick={() => { reset(); setDraft(null); }}>Reset</Button>}
-            </div>
+            </LayoutRow>
           </form>
         )}
         {stale && !saving && <p role="alert">This folder changed. Reset your edits or select the folder again.</p>}
         {!!error && <p role="alert" className="text-destructive" data-testid="archive-album-error">{errText(error)}</p>}
         {saved && <p role="status" className="text-sm font-medium" data-testid="archive-album-result">Album details saved.</p>}
-      </div>
+      </LayoutStack>
     </details>
   );
 }

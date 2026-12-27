@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { groupedRows } from '@/components/ui/collection-styles';
 import { FieldStack } from '@/components/ui/field-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
@@ -157,10 +159,10 @@ export function UsersPage() {
                     </div>
                     <details className="text-sm [overflow-wrap:anywhere] md:hidden">
                       <DisclosureSummary className="py-0" secondary={<UserStatus user={u} />}>{u.name}</DisclosureSummary>
-                      <div className="mt-1 space-y-1 text-xs text-muted-foreground">
+                      <LayoutStack space="tight" className="mt-1 text-xs text-muted-foreground">
                         <p>{u.email}</p>
                         <p>Last sign-in · {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : '—'}</p>
-                      </div>
+                      </LayoutStack>
                     </details>
                     {Object.keys(u.overrides).length > 0 && <Tag className="mt-1">{Object.keys(u.overrides).length} custom access</Tag>}
                   </TableCell>
@@ -333,6 +335,7 @@ function LinkDialog({ link, onClose }: { link: (LinkResult & { name: string }) |
 function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: AdminRole; onClose: () => void }) {
   const { toast } = useToast();
   const [search, setSearch] = useState('');
+  const matchingApps = MODULES.filter(m => m.name.toLowerCase().includes(search.trim().toLowerCase()));
   const [draft, setDraft] = useState<Record<string, AccessLevel | 'role'>>(() =>
     Object.fromEntries(MODULES.map((m) => [m.key, user.overrides[m.key] ?? 'role'])),
   );
@@ -354,16 +357,17 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
         {role?.isAdmin ? (
           <p className="text-sm text-muted-foreground">Admins always have full access.</p>
         ) : (
-          <div className="min-h-0 space-y-2">
-            <Input type="search" aria-label="Filter apps" placeholder="Find an app" value={search} onChange={e => setSearch(e.target.value)} />
+          <LayoutStack space="related" className="min-h-0">
+            <SearchField label="Filter apps" placeholder="Find an app" value={search} onChange={e => setSearch(e.target.value)} />
             <p className="text-xs text-muted-foreground">{Object.values(draft).filter(v => v !== 'role').length} individual overrides</p>
             <div className="max-h-[45dvh] space-y-1.5 overflow-y-auto overscroll-contain px-1 py-1 sm:space-y-2">
-              {MODULES.filter(m => m.name.toLowerCase().includes(search.trim().toLowerCase())).map((m) => {
+              {!matchingApps.length && <p role="status" className="text-small text-ink-muted">No matching apps.</p>}
+              {matchingApps.map((m) => {
                 const selected = draft[m.key];
                 const inherited = LEVEL_NAMES[role?.permissions[m.key] ?? 'none'];
                 const roleOption = `Same as role (${inherited})`;
                 return (
-                  <div key={m.key} className="flex items-center justify-between gap-2">
+                  <LayoutRow key={m.key} wrap={false} className="justify-between">
                     <span className="min-w-0 text-sm [overflow-wrap:anywhere]">{m.name}</span>
                     <Select value={selected} onValueChange={(v) => setDraft({ ...draft, [m.key]: v as AccessLevel | 'role' })}>
                       <SelectTrigger
@@ -379,11 +383,11 @@ function OverridesDialog({ user, role, onClose }: { user: AdminUser; role?: Admi
                         {ACCESS_LEVELS.map((l) => <SelectItem key={l} value={l}>{LEVEL_NAMES[l]}</SelectItem>)}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </LayoutRow>
                 );
               })}
             </div>
-          </div>
+          </LayoutStack>
         )}
         <DialogFooter><Button onClick={save} disabled={role?.isAdmin} data-testid="button-save-overrides">Save</Button></DialogFooter>
       </DialogContent>

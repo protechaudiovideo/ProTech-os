@@ -1,3 +1,5 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { PageTools } from '@/shell/PageTools';
 // Device list (D-42): the handful of devices ProTech racks, favorites first. Adding one takes 8 fields (brand, model,
 // category, rack units, depth, watts, weight; "More" for ports, PoE, outlets, half width and a picture). Managers also
@@ -5,7 +7,7 @@ import { PageTools } from '@/shell/PageTools';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Plus, Search, Settings2, Star } from 'lucide-react';
+import { Archive, ChevronDown, ChevronUp, ImagePlus, MoreHorizontal, Plus, Settings2, Star } from 'lucide-react';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Button } from '@/components/ui/button';
@@ -55,10 +57,7 @@ export default function DevicesPage() {
       {error && <LoadError label="rack devices" error={error} retry={() => void refetch()} />}
       <PageTools
         search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" leadingIconInset className="min-w-0" aria-label="Search devices" data-testid="input-device-search" />
-          </div>
+          <SearchField inToolbar className="flex-1" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search devices" label="Search devices" data-testid="input-device-search" />
         }
         action={canEdit && <Button size="sm" onClick={() => setEditing('new')} data-testid="button-add-device"><Plus /> Add device</Button>}
       />
@@ -85,13 +84,13 @@ export default function DevicesPage() {
                     </Button>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center gap-2">
+                    <LayoutRow wrap={false}>
                       <span className={cn('h-7 w-1 shrink-0 rounded-full border', categoryTone(d.category))} aria-hidden />
                       <div className="min-w-0">
                         <p className="font-medium">{deviceName(d)}</p>
                         <p className="text-xs text-muted-foreground">{categoryLabel(d.category)}<span className="sm:hidden"> · {d.ru ? `${d.ru}U` : 'RU not set'}</span></p>
                       </div>
-                    </div>
+                    </LayoutRow>
                   </TableCell>
                   <TableCell className="hidden text-sm sm:table-cell">{d.ru ? `${d.ru}U${d.width === 'half' ? ' half' : ''}` : <span className="text-amber-700 dark:text-amber-400">RU not set</span>}{d.depthIn != null ? ` · ${d.depthIn}"` : ''}</TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{d.watts != null ? `${d.watts} W` : '—'}</TableCell>

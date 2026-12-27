@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -94,7 +95,7 @@ export function NotificationSettings() {
       <CardContent className="space-y-3">
         {updateSettings.isError && <p role="alert" className="text-sm text-destructive">Could not save team alerts. Try again.</p>}
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             <div className="flex shrink-0">
               {isEnabled ? (
                 <BellRing className="h-4 w-4 text-green-600 dark:text-green-400" />
@@ -112,7 +113,7 @@ export function NotificationSettings() {
                   : "Team alerts are paused. Your choices below are saved."}
               </p>
             </div>
-          </div>
+          </LayoutRow>
         </div>
 
         <div className="flex items-center justify-between">
@@ -141,7 +142,7 @@ export function NotificationSettings() {
             const isTypeEnabled = settings?.[type.key] ?? true;
             return (
               <div key={type.key} className="flex items-center justify-between py-1">
-                <div className="flex items-center gap-3">
+                <LayoutRow space="group" wrap={false}>
                   <Icon className={`h-4 w-4 ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`} />
                   <div>
                     <p className={`text-sm ${isTypeEnabled ? 'text-foreground' : 'text-muted-foreground'}`}>
@@ -151,7 +152,7 @@ export function NotificationSettings() {
                       {type.description}
                     </p>
                   </div>
-                </div>
+                </LayoutRow>
                 <Switch
                   id={type.key}
                   aria-label={type.label}

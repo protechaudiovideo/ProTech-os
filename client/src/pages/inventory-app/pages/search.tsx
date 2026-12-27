@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { createPortal } from "react-dom";
 import { FolderSearchSlot } from "../components/layout/main-layout";
 import { getFolderIcon } from "../components/inventory/add-folder-modal";
@@ -340,9 +342,8 @@ export default function SearchPage() {
           {/* Search Header */}
           <div className="space-y-3">
             {searchSlot && createPortal(<div className="relative flex items-center">
-              <Search className="absolute left-3 size-4 text-muted-foreground pointer-events-none z-10" />
-              <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-                aria-label="Search inventory" placeholder="Search inventory" leadingIconInset trailingIconInset
+              <SearchField inToolbar className="flex-1" value={query} onChange={(e) => setQuery(e.target.value)}
+               label="Search inventory" placeholder="Search inventory" trailingIconInset
                 data-testid={phone ? "input-mobile-search" : "input-search"} />
               <Sheet open={filtersOpen} onOpenChange={setFiltersOpen}>
                 <SheetTrigger asChild>
@@ -444,7 +445,7 @@ export default function SearchPage() {
 
             {/* Active Filters */}
             {hasFilters && (
-              <div className="flex flex-wrap items-center gap-2">
+              <LayoutRow>
                 <span className="text-sm text-muted-foreground">Filters:</span>
                 {category !== "all" && (
                   <Badge variant="secondary" className="gap-1 capitalize">
@@ -462,7 +463,7 @@ export default function SearchPage() {
                     </Button>
                   </Badge>
                 )}
-              </div>
+              </LayoutRow>
             )}
           </div>
 

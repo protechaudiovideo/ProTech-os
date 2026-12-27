@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { PageTools } from "@/shell/PageTools";
@@ -355,7 +356,7 @@ export default function UnassignedPhotos() {
     <div className="min-h-dvh bg-background">
       <PageTools action={<>
           {selectionMode ? (
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <Button
                 variant="ghost"
                 size="sm"
@@ -384,7 +385,7 @@ export default function UnassignedPhotos() {
                 <Trash2 className="h-4 w-4 mr-1.5" />
                 Delete ({selectedGalleryPhotos.length})
               </Button>
-            </div>
+            </LayoutRow>
           ) : (
             <Button
               variant="outline"

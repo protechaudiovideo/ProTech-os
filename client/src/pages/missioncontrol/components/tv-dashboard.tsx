@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // Mission Control: the app's `src/components/tv-dashboard.tsx`, the same layout on phone and TV. ProTech OS changes
 // (marked "ProTech OS:"):
 //  - it is what a device screen (D-30b) shows, filling the window as the app did; the in-shell copy of the inbox was
@@ -453,7 +454,7 @@ export function TvDashboard(p: TvDashboardProps) {
 
               {/* TV pagination controls */}
               {isTv && totalPages > 1 && (
-                <div className="flex items-center gap-2" data-testid="pagination-controls">
+                <LayoutRow data-testid="pagination-controls" wrap={false}>
                   <span className="tv-meta font-mono tabular-nums tv-muted" data-testid="text-page-indicator">
                     Page {safePage + 1} of {totalPages}
                   </span>
@@ -477,7 +478,7 @@ export function TvDashboard(p: TvDashboardProps) {
                   >
                     <ChevronRight className="h-4 w-4" />
                   </Button>
-                </div>
+                </LayoutRow>
               )}
 
               {/* TV older questions toggle sits in the lower header bar so it never clips */}
@@ -551,7 +552,7 @@ export function TvDashboard(p: TvDashboardProps) {
                       return (
                         <div key={g.client} className="space-y-3">
                           {clientHeading && (
-                            <div className="flex items-center gap-3">
+                            <LayoutRow space="group" wrap={false}>
                               <span
                                 className="tv-label font-mono font-medium text-[color:var(--tv-soft)]"
                                 data-testid={`text-group-${g.client}`}
@@ -560,7 +561,7 @@ export function TvDashboard(p: TvDashboardProps) {
                               </span>
                               <span className="h-px flex-1 bg-[var(--tv-secondary)]/25" />
                               <span className="tv-label font-mono tv-muted">{g.qs.length}</span>
-                            </div>
+                            </LayoutRow>
                           )}
                           {g.qs.map((x) => (
                             <QuestionCard

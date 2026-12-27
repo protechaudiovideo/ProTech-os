@@ -227,7 +227,7 @@ export function CreateProjectDialog({ open, onOpenChange }: CreateProjectDialogP
             />
 
             </div>
-            <DialogFooter className="max-md:flex-row max-md:justify-end max-md:gap-2">
+            <DialogFooter layout="compact">
               <Button 
                 type="button" 
                 variant="outline" 

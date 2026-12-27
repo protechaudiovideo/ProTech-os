@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
 import { useState, useEffect } from "react";
 import { Loader2, AlertCircle } from "lucide-react";
@@ -165,7 +166,7 @@ export default function SharedProject({ token }: { token: string }) {
                   <div className="flex items-center justify-between">
                     <div>
                       <span className="text-[13px] font-semibold text-[hsl(var(--foreground))] block">{rackAmp.amplifierName}</span>
-                      <div className="flex items-center gap-2">
+                      <LayoutRow wrap={false}>
                         <span className="text-[11px] text-[hsl(var(--muted-foreground))] font-normal">Unit {idx + 1} of {result.totalAmplifiers}</span>
                         {rackAmp.totalCost != null && (
                           <span className="text-[11px] font-medium text-[hsl(var(--primary))]">${rackAmp.totalCost.toLocaleString()}</span>
@@ -176,7 +177,7 @@ export default function SharedProject({ token }: { token: string }) {
                             Dante
                           </span>
                         )}
-                      </div>
+                      </LayoutRow>
                     </div>
                     <AmplifierStatus status={rackAmp.status} />
                   </div>

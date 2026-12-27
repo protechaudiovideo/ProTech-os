@@ -1,15 +1,15 @@
+import { SearchField } from '@/components/ui/search-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowUpRight, FileText, LockKeyhole, Paperclip, Search } from 'lucide-react';
+import { ArrowUpRight, FileText, LockKeyhole, Paperclip } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router';
 import { formatDToolsScope } from '@shared/projects/dtools-scope-format';
 import { formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
-import { SearchSurface } from '@/components/ui/design-surface';
 import { Button as KitButton } from '@/components/ui/button';
 import { rowTitle } from '@/components/ui/collection-styles';
-import { Badge, Button, ErrorState, Input, Loading, PageHeader } from '../components/ui';
+import { Badge, Button, ErrorState, Loading, PageHeader } from '../components/ui';
 import './dtools-history.css';
 
 type Row = Record<string, unknown>;
@@ -84,11 +84,8 @@ function Items({ data }: { data: Row }) {
   const query = search.trim().toLowerCase();
   const matches = query ? items.filter(i => join(i.name, i.shortName, i.brand, i.model, i.partNumber, i.category, place(i)).toLowerCase().includes(query)) : items;
   return <Section title={`Line items (${items.length})`} action={
-    <SearchSurface>
-      <Search size={16} className="pointer-events-none absolute left-3" aria-hidden />
-      <Input type="search" leadingIconInset aria-label="Search line items" placeholder="Item, model or room" value={search}
-        onChange={e => { setSearch(e.target.value); setLimit(40); }} />
-    </SearchSurface>}>
+    <SearchField className="pilot-search" label="Search line items" placeholder="Item, model or room" value={search}
+        onChange={e => { setSearch(e.target.value); setLimit(40); }} />}>
     {query && <span className="muted small" role="status">{matches.length} matching items</span>}
     {matches.slice(0, limit).map((i, n) => <details key={text(i.id) || n} className="history-item">
       <DisclosureSummary density="row">

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { BoardStageTabs } from '@/components/ds/board-stage-tabs';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { ArrowUp, Check, ChevronDown, FileText, Filter, Receipt, RotateCcw } from 'lucide-react';
@@ -108,10 +109,10 @@ export function StylePreview() {
   return (
     <Section id="styles" note="Change the shared palette for both examples or swap just the proposal button. Changes stay in this preview.">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="flex items-center gap-2">
+        <LayoutRow wrap={false}>
           <Switch id="design-contrast" data-testid="design-contrast" checked={strong} onCheckedChange={setStrong} />
           <Label htmlFor="design-contrast">Stronger contrast</Label>
-        </div>
+        </LayoutRow>
         <Button variant="ghost" size="sm" className="ml-auto" data-testid="design-sample-reset"
           disabled={!strong && local === 'default'} onClick={() => { setStrong(false); setLocal('default'); }}>
           <RotateCcw /> Reset
@@ -126,13 +127,13 @@ export function StylePreview() {
           return (
             <Card key={item} className="min-w-0">
               <CardContent className="flex flex-wrap items-center justify-between gap-2 p-3">
-                <div className="flex items-center gap-2">
+                <LayoutRow wrap={false}>
                   <Icon className="size-5 text-brand-ink" aria-hidden />
                   <div>
                     <h3 className="text-sm font-semibold">{title}</h3>
                     <p className="text-label text-ink-muted">{actionStyles[variant]}</p>
                   </div>
-                </div>
+                </LayoutRow>
                 <div className="flex items-center gap-1.5">
                   <Button size="sm" variant="outline" aria-label={`Edit sample ${item}`}
                     onClick={() => toast({ title: `Edit ${item} · Neutral button` })}>Edit</Button>

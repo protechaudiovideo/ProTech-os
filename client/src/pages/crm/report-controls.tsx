@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -188,7 +189,7 @@ export function ItemDecision({ day, row, edit }: {
         : data.map(source => {
           const checked = selected.includes(source.id);
           const name = sourceName[source.kind] + ' · ' + source.label;
-          return <div key={source.id} className="flex items-center gap-2">
+          return <LayoutRow key={source.id} wrap={false}>
             <label className="flex min-h-11 min-w-0 flex-1 items-center gap-2">
               <Checkbox checked={checked} disabled={!checked && selected.length >= 8}
                 onCheckedChange={v => edit({sourceIds:v === true ? [...selected,source.id] : selected.filter(id=>id!==source.id)})} />
@@ -196,7 +197,7 @@ export function ItemDecision({ day, row, edit }: {
             </label>
             <a href={source.href} target="_blank" rel="noopener noreferrer" aria-label={'Open ' + name}
               className="flex min-h-11 min-w-11 items-center justify-center text-brand underline">Open</a>
-          </div>;
+          </LayoutRow>;
         })}
       {data && selected.some(id => !data.some(s => s.id === id)) &&
         <p role="alert">A linked source changed. Remove the links and choose again.</p>}

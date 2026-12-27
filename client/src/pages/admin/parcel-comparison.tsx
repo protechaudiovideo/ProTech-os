@@ -1,3 +1,4 @@
+import { LayoutStack } from '@/components/ui/layout-stack';
 import { useEffect, useRef, useState } from 'react';
 import { post } from '@/lib/api';
 import { Button } from '@/components/ui/button';
@@ -105,7 +106,7 @@ export function ParcelComparison({demo}: {demo: boolean}) {
     }
   }
 
-  return <div className="space-y-2">
+  return <LayoutStack space="related">
     <p>{demo ? 'Copy the code into this panel on Live within one hour.'
       : 'Paste the code from Demo. The two package lists are compared in this tab.'}</p>
     {(!demo || code) && <Textarea aria-label="Package comparison code" rows={3} readOnly={demo}
@@ -113,18 +114,18 @@ export function ParcelComparison({demo}: {demo: boolean}) {
       placeholder="Paste the code from Demo" value={code} maxLength={maxLength}
       onFocus={event => { if (demo) event.currentTarget.select(); }}
       onChange={event => reset(event.currentTarget.value)} />}
-    <Button type="button" variant="secondary" className="max-w-full whitespace-normal"
+    <Button type="button" variant="secondary" className="self-start max-w-full whitespace-normal"
       disabled={busy || (!demo && !code.trim())} onClick={check}>
       {busy ? 'Checking…' : demo ? 'Create ProTrack code' : 'Compare live packages'}
     </Button>
     {error && <p role="alert">{error}</p>}
     <div role="status">
       {end && <p>14 days ending {new Date(end).toLocaleString()}</p>}
-      {counts && <div className="space-y-1">
+      {counts && <LayoutStack space="tight">
         <p className="text-ink">{counts.matched} matched · {counts.missing} missing from Live · {counts.only} only in Live</p>
         <p>{counts.gaps} matched packages marked delivered in ProTrack and still open in Live.</p>
-      </div>}
+      </LayoutStack>}
     </div>
     <p>Only carrier numbers are compared. Amazon order numbers alone are excluded. This check cannot confirm phone alerts or independent discovery.</p>
-  </div>;
+  </LayoutStack>;
 }

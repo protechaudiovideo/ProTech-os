@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 // Customers → Review: the review list for matches the system won't guess. Until D-51 this page also showed the D-Tools
 // import (connection test, Import now, recent imports); D-Tools is no longer used, so that part is gone.
 import { LoadError } from '@/components/load-error';
@@ -87,10 +88,10 @@ function ReviewSection() {
             const choice = picked[r.id] ?? '';
             return (
               <div key={r.id} className="space-y-2 px-4 py-3 text-sm" data-testid={`row-review-${r.id}`}>
-                <div className="flex flex-wrap items-center gap-2">
+                <LayoutRow>
                   <Badge variant="outline">{REASONS[r.reason] ?? r.reason}</Badge>
                   <span className="text-xs text-muted-foreground">{isImport ? (r.source === 'import:notion-kb' ? 'From the Notion Clients Knowledge Base' : `From ${r.source.slice(7)}`) : 'Customer records'} · {dateTime(r.createdAt)}</span>
-                </div>
+                </LayoutRow>
                 <div className="font-medium">{r.label}</div>
                 {isImport && (
                   <div className="text-xs text-muted-foreground">
@@ -129,7 +130,7 @@ function ReviewSection() {
                   </div>
                 )}
                 {status === 'pending' && !isImport && (
-                  <div className="flex flex-wrap items-center gap-2">
+                  <LayoutRow>
                     <Select value={choice} onValueChange={(v) => setPicked({ ...picked, [r.id]: v })}>
                       <SelectTrigger density="compact" className="w-60" aria-label="Which record" data-testid={`select-record-${r.id}`}><SelectValue placeholder="Pick a record" /></SelectTrigger>
                       <SelectContent>{ids.map((id) => <SelectItem key={id} value={id}>{nameOf(id)}</SelectItem>)}</SelectContent>
@@ -137,7 +138,7 @@ function ReviewSection() {
                     <Button size="sm" disabled={!choice} onClick={() => act.mutate({ id: r.id, action: 'resolve', body: { outcome: 'same_person', keepCustomerId: choice } })} data-testid={`button-same-${r.id}`}>Same person, keep this one</Button>
                     <Button size="sm" variant="outline" disabled={!choice} onClick={() => act.mutate({ id: r.id, action: 'resolve', body: { outcome: 'removed', removeCustomerIds: [choice] } })} data-testid={`button-remove-${r.id}`}>Remove this one</Button>
                     <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: r.id, action: 'resolve', body: { outcome: 'different' } })} data-testid={`button-different-${r.id}`}>Different people</Button>
-                  </div>
+                  </LayoutRow>
                 )}
               </div>
             );

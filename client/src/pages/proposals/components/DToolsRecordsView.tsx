@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -58,7 +59,7 @@ export function DToolsRecordsView({ kind }: { kind: DToolsRecordKind }) {
   return (
     <>
       <form className="flex items-center gap-2" onSubmit={e => { e.preventDefault(); setSearch(term.trim()); setOffset(0); }}>
-        <Input type="search" placeholder="Name or number" aria-label="Search records" maxLength={80} value={term}
+        <SearchField className="flex-1" placeholder="Name or number" label="Search records" maxLength={80} value={term}
           onChange={e => { setTerm(e.target.value); if (!e.target.value) { setSearch(''); setOffset(0); } }} />
         <Button type="submit" variant="outline" size="sm">Search</Button>
       </form>

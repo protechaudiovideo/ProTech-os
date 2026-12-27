@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'wouter';
 import { ChevronRight, CreditCard, Download, FileSignature, FileText, Receipt, Wallet } from 'lucide-react';
 import { StatusBadge, type StatusTone } from '@/components/ds/status-badge';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ApiError, post } from '@/lib/api';
@@ -27,9 +28,10 @@ export const CO_STATE: Record<CoState, { label: string; tone: StatusTone }> = {
 };
 const METHOD: Record<string, string> = { card: 'Card', ach: 'Bank transfer (ACH)', check: 'Check', cash: 'Cash', wire: 'Wire', other: 'Other' };
 
-export function PortalError({ error }: { error: unknown }) {
+export function PortalStatus({ loading, error }: { loading: boolean; error: unknown }) {
+  if (loading) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
   return (
-    <Card><CardContent className="py-10 text-center text-sm" data-testid="text-portal-invalid">
+    <Card><CardContent role="alert" className="py-8 text-center text-sm" data-testid="text-portal-invalid">
       {error instanceof ApiError && error.status === 404 ? 'This link is not active any more. Please ask ProTech for a new one.' : error instanceof ApiError && error.status === 429 ? 'Too many requests. Please wait a minute and try again.' : 'This page could not load. Please try again in a moment.'}
     </CardContent></Card>
   );
@@ -54,8 +56,7 @@ export function PortalHome({ token }: { token: string }) {
   const { data, error, isLoading } = useQuery<PortalOverview>({ queryKey: [base(token)], retry: false, staleTime: 0, gcTime: 0 });
   const [paying, setPaying] = useState<string | null>(null);
   const [payError, setPayError] = useState<string | null>(null);
-  if (isLoading) return <p className="text-sm text-muted-foreground">Loading…</p>;
-  if (error || !data) return <PortalError error={error} />;
+  if (isLoading || error || !data) return <PortalStatus loading={isLoading} error={error} />;
 
   const pay = async (id: string) => {
     setPaying(id);
@@ -72,7 +73,7 @@ export function PortalHome({ token }: { token: string }) {
   const change = data.changeOrders.find(c => c.state === 'open' || c.state === 'signing');
   const due = data.invoices.reduce((s, i) => s + (i.state === 'open' || i.state === 'partial' ? i.balanceCents : 0), 0);
   return (
-    <div className="space-y-5">
+    <LayoutStack space="section" className="[overflow-wrap:anywhere]">
       <section className="space-y-1 [overflow-wrap:anywhere]">
         <p className="text-sm text-muted-foreground">Hello{data.customerName ? `, ${data.customerName}` : ''}</p>
         <h1 className="text-2xl font-semibold tracking-tight" data-testid="text-portal-job">{data.job.name}</h1>
@@ -95,10 +96,10 @@ export function PortalHome({ token }: { token: string }) {
           <CardHeader className="pb-2"><CardTitle>Your system guide</CardTitle></CardHeader>
           <CardContent className="space-y-3 text-sm">
             <p>Everyday controls, equipment, warranty details and how to get help.</p>
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               <Button asChild><a href={`${base(token)}/guide`} rel="noreferrer">Open guide</a></Button>
               <Button asChild variant="secondary"><a href={`${base(token)}/guide.pdf`} rel="noreferrer"><Download /> Printable PDF</a></Button>
-            </div>
+            </LayoutRow>
           </CardContent>
         </Card>
       )}
@@ -181,6 +182,6 @@ export function PortalHome({ token }: { token: string }) {
         </CardContent>
       </Card>
       <p className="text-center text-xs text-muted-foreground">Keep this link: it always shows your latest documents. Questions? Reply to our email or call ProTech Audio &amp; Video.</p>
-    </div>
+    </LayoutStack>
   );
 }

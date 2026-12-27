@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -130,18 +131,18 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
                 onValueChange={(v) => setQuantityMode(v as UpdateMode)}
                 className="flex flex-col gap-2"
               >
-                <div className="flex items-center gap-2">
+                <LayoutRow wrap={false}>
                   <RadioGroupItem value="none" id="qty-none" data-testid="radio-qty-none" />
                   <Label htmlFor="qty-none" className="font-normal">No change</Label>
-                </div>
-                <div className="flex items-center gap-2">
+                </LayoutRow>
+                <LayoutRow wrap={false}>
                   <RadioGroupItem value="set" id="qty-set" data-testid="radio-qty-set" />
                   <Label htmlFor="qty-set" className="font-normal">Set to specific value</Label>
-                </div>
-                <div className="flex items-center gap-2">
+                </LayoutRow>
+                <LayoutRow wrap={false}>
                   <RadioGroupItem value="delta" id="qty-delta" data-testid="radio-qty-delta" />
                   <Label htmlFor="qty-delta" className="font-normal">Add/subtract amount</Label>
-                </div>
+                </LayoutRow>
               </RadioGroup>
 
               {quantityMode !== "none" && (
@@ -195,14 +196,14 @@ export function BatchEditModal({ open, onOpenChange, selectedItems, onComplete }
                 onValueChange={(v) => setStatusMode(v as "none" | "set")}
                 className="flex flex-col gap-2"
               >
-                <div className="flex items-center gap-2">
+                <LayoutRow wrap={false}>
                   <RadioGroupItem value="none" id="status-none" data-testid="radio-status-none" />
                   <Label htmlFor="status-none" className="font-normal">No change</Label>
-                </div>
-                <div className="flex items-center gap-2">
+                </LayoutRow>
+                <LayoutRow wrap={false}>
                   <RadioGroupItem value="set" id="status-set" data-testid="radio-status-set" />
                   <Label htmlFor="status-set" className="font-normal">Set status to</Label>
-                </div>
+                </LayoutRow>
               </RadioGroup>
 
               {statusMode === "set" && (

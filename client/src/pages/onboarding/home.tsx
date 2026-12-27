@@ -1,6 +1,7 @@
 // My training (ONB-002): one next step, a compact progress line, the six phases as plain rows, what waits on someone
 // else, readiness, and ProTech Academy. Launchpad's charcoal "Next up" hero, phase tiles and team cards are gone.
 // Managers and mentors also see what waits on them.
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -169,7 +170,7 @@ function QueueRows({ q }: { q: NonNullable<OnbMeView['queue']> }) {
   const any = q.reviews + q.help + q.unassigned > 0;
   if (!any) return null;
   return (
-    <details className="my-4 rounded-xl border px-3"><summary className="cursor-pointer py-3 text-body-strong">Team · {q.reviews + q.unassigned + q.help} waiting on you</summary>
+    <details className="my-4 rounded-xl border px-3"><DisclosureSummary density="row">Team · {q.reviews + q.unassigned + q.help} waiting on you</DisclosureSummary>
     <Group testId="group-queue" className="mb-2">
       {q.unassigned > 0 && <Row icon={UserPlus} tone="info" title={`${q.unassigned} ${q.unassigned === 1 ? 'person needs' : 'people need'} a path`} href="/onboarding/people" testId="row-queue-unassigned" />}
       {q.reviews > 0 && <Row icon={ClipboardCheck} tone="warn" title={`${q.reviews} to review or sign off`} href="/onboarding/reviews" testId="row-queue-reviews" />}

@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { StatusBadge } from '@/components/ds/status-badge';
 // Google Calendar shares one read-only connection across apps. Other providers use individual switches.
 import { FieldStack } from '@/components/ui/field-stack';
@@ -189,20 +190,20 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
   return (
     <section className="min-w-0 space-y-3 rounded-xl bg-surface px-4 py-3 text-sm ring-1 ring-line/70" data-testid="card-shared-ai">
       <h2 className="text-[15px] font-semibold">Shared AI services</h2>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+      <LayoutStack space="related">
+        <LayoutRow>
           <span className="font-medium">OpenAI · Sales drafts</span>
           <Tag tone={details.salesDrafts ? 'good' : 'muted'}>{details.salesDrafts ? 'Enabled' : details.openai?.source ? 'Test required' : 'Off'}</Tag>
-        </div>
+        </LayoutRow>
         <p className="text-muted-foreground">GPT-6.3 Astra prepares room-by-room proposal drafts for review. Automatic sales drafts and drafts requested by editors use this key.</p>
-      </div>
-      <div className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
+      </LayoutStack>
+      <LayoutStack space="related">
+        <LayoutRow>
           <span className="font-medium">Deepgram</span>
           <Tag tone={details.deepgram.source ? 'good' : 'warn'}>{details.deepgram.source ? 'Key configured' : 'Key missing'}</Tag>
-        </div>
+        </LayoutRow>
         <p className="text-muted-foreground">Transcribes photo notes and consultation recordings. Use a Member key for live photo dictation.</p>
-      </div>
+      </LayoutStack>
       <p className="text-xs text-muted-foreground">This shows saved configuration. Studio checks its own provider separately.</p>
       <Link className="inline-flex min-h-10 items-center font-medium text-primary" href="/admin/integrations?section=plaud">Manage keys in Plaud →</Link>
     </section>
@@ -212,14 +213,14 @@ function SharedAiCard({ details }: { details: PlaudDetails }) {
 function CalendarAccess({ item }: { item: Integration }) {
   const count = item.connection?.calendarIds.length ?? 0;
   return (
-    <div className="space-y-1 text-[13px] text-muted-foreground" data-testid="calendar-access">
+    <LayoutStack space="tight" className="text-[13px] text-muted-foreground" data-testid="calendar-access">
       <p>Auto SMS, Time Clock, Projects and conflict checks share this connection. ProTech OS won’t add or edit Google events.</p>
       {item.connection?.connected && (
         <p className="font-medium text-foreground">
           {count} work {count === 1 ? 'calendar' : 'calendars'} selected
         </p>
       )}
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -245,7 +246,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
   return (
     <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70" data-testid={`card-integration-${item.key}`}>
       <div className="px-4 pb-2 pt-3">
-        <div className="flex items-start justify-between gap-3">
+        <LayoutRow wrap={false} space="group" className="items-start justify-between">
           <div className="min-w-0">
             <h2 className="flex flex-wrap items-center gap-1.5 text-[15px] font-semibold leading-5">
               {item.name}
@@ -255,7 +256,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
             {!isCalendar && <p className="mt-0.5 text-[13px] text-muted-foreground">{item.description}</p>}
           </div>
           {!isCalendar && (
-            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+            <LayoutRow wrap={false} className="shrink-0 pt-0.5">
               <Label htmlFor={`switch-${item.key}`} className="text-[13px] text-muted-foreground">{item.enabled ? 'On' : 'Off'}</Label>
               <Switch
                 id={`switch-${item.key}`}
@@ -265,11 +266,11 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
                 aria-label={`${item.name} on or off`}
                 data-testid={`switch-${item.key}`}
               />
-            </div>
+            </LayoutRow>
           )}
-        </div>
+        </LayoutRow>
       </div>
-      <div className="px-4 pb-3 space-y-3 text-sm">
+      <LayoutStack className="px-4 pb-3 text-sm">
         {isCalendar ? <CalendarAccess item={item} /> : (
           <p className={`flex gap-2 ${item.status.state === 'needs_keys' ? 'text-destructive' : ''}`} data-testid={`text-status-${item.key}`}>
             {item.status.state === 'connected' ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-primary" /> : <CircleAlert className="mt-0.5 size-4 shrink-0" />}
@@ -293,7 +294,7 @@ function IntegrationCard({ item, slackKinds }: { item: Integration; slackKinds: 
         {item.key === 'slack' && <SlackSection item={item} kinds={slackKinds} />}
         {item.key === 'plaud' && item.plaud && <PlaudSection details={item.plaud} />}
         <LastEvents item={item} />
-      </div>
+      </LayoutStack>
     </section>
   );
 }
@@ -303,7 +304,7 @@ function LastEvents({ item }: { item: Integration }) {
   const last = item.lastEvent;
   return (
     <div className="-mx-4 border-t border-line px-4 pt-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <LayoutRow className="justify-between">
         <div className="min-w-0" data-testid={`text-last-event-${item.key}`}>
           <span className="text-xs text-muted-foreground">Last event: </span>
           {last ? <span>{last.summary} <span className="text-xs text-muted-foreground">· {when(last.createdAt)}</span></span> : <span className="text-muted-foreground">Nothing yet</span>}
@@ -311,7 +312,7 @@ function LastEvents({ item }: { item: Integration }) {
         {item.recentEvents.length > 1 && (
           <Button variant="ghost" size="sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : `Recent (${item.counts.last30} in 30 days)`}</Button>
         )}
-      </div>
+      </LayoutRow>
       {open && (
         <ul className="mt-2 space-y-1.5">
           {item.recentEvents.map((e) => (
@@ -348,7 +349,7 @@ function SlackSection({ item, kinds }: { item: Integration; kinds: ListResponse[
     },
   });
   return (
-    <div className="space-y-2">
+    <LayoutStack space="related">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {kinds.map((k) => (
           <FieldStack key={k.key}>
@@ -357,11 +358,11 @@ function SlackSection({ item, kinds }: { item: Integration; kinds: ListResponse[
           </FieldStack>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
+      <LayoutRow>
         <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending} data-testid="button-save-slack">Save channels</Button>
         <Button size="sm" variant="outline" onClick={() => test.mutate()} disabled={test.isPending} data-testid="button-test-slack">Send a test</Button>
-      </div>
-    </div>
+      </LayoutRow>
+    </LayoutStack>
   );
 }
 
@@ -384,7 +385,7 @@ function CalendarSection({ item }: { item: Integration }) {
   });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setForm({ ...form, [k]: e.target.value });
   return (
-    <div className="space-y-2">
+    <LayoutStack space="related">
       {item.calendars && item.calendars.length > 0 && !item.connection?.connected && <p className="text-xs text-muted-foreground">Calendars checked: {item.calendars.join(', ')}</p>}
       <details className="scroll-mt-6 rounded-lg bg-surface-sunk/60 px-3 py-2 [&_input]:scroll-mb-32 [&_textarea]:scroll-mb-32" onToggle={e => {
         if (e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'start' });
@@ -417,7 +418,7 @@ function CalendarSection({ item }: { item: Integration }) {
           </div>
         )}
       </details>
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -465,10 +466,10 @@ function MeetingKey({ which, missing }: { which: 'api' | 'webhook'; missing: boo
   };
   return <details open={missing} className="space-y-2">
     <DisclosureSummary className="py-0">{label}{missing ? '' : ' · Configured'}</DisclosureSummary>
-    <div className="flex items-center gap-2">
+    <LayoutRow wrap={false}>
       <Input aria-label={label} type="password" autoComplete="off" className="min-w-0 flex-1" placeholder={missing ? 'Paste here' : 'Enter a replacement'} value={value} onChange={e => setValue(e.target.value)} />
       <Button size="sm" variant="outline" aria-label={'Save ' + label} disabled={save.isPending || !value.trim()} onClick={() => save.mutate()}>Save</Button>
-    </div>
+    </LayoutRow>
     {which === 'webhook' && missing && <Button size="sm" variant="secondary" disabled={save.isPending || !!value} onClick={() => void generate()}>Generate and copy secret</Button>}
   </details>;
 }
@@ -498,7 +499,7 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
   });
   const s = details.webhookSecret;
   return (
-    <div className="space-y-3">
+    <LayoutStack>
       <div className="space-y-1.5 rounded-lg bg-surface-sunk/60 p-3" data-testid="section-plaud-webhook">
         <div className="font-medium">Webhook address for your Zapier Zap</div>
         {fresh ? (
@@ -512,11 +513,11 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
           <p className="text-muted-foreground">No address yet. Make one, then paste it in your Zap’s “Webhooks by Zapier” step.</p>
         )}
         {s.set && !fresh && confirming ? (
-          <div className="flex flex-wrap items-center gap-2">
+          <LayoutRow>
             <span className="text-xs">The current address stops working.</span>
             <Button size="sm" variant="destructive" onClick={() => make.mutate()} disabled={make.isPending} data-testid="button-plaud-secret-confirm">Make a new address</Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>Cancel</Button>
-          </div>
+          </LayoutRow>
         ) : (
           <Button size="sm" variant={s.set ? 'outline' : 'default'} className="gap-1" onClick={() => (s.set ? setConfirming(true) : make.mutate())} disabled={make.isPending} data-testid="button-plaud-secret">
             <KeyRound className="size-3" /> {s.set ? 'Make a new address' : 'Make the webhook address'}
@@ -529,16 +530,16 @@ function PlaudSection({ details }: { details: PlaudDetails }) {
         </details>
       </div>
       <KeyRow which="deepgram" label="Deepgram key (Photo dictation and consultation recordings)" envName="DEEPGRAM_API_KEY" state={details.deepgram} pastingEnabled={details.pastingEnabled} />
-      <div className="space-y-2 rounded-lg bg-surface-sunk/60 p-3">
+      <LayoutStack space="related" className="rounded-lg bg-surface-sunk/60 p-3">
         <h3 className="font-medium">Sales drafts · GPT-6.3 Astra</h3>
         <p className="text-xs text-muted-foreground">After a successful sample test, new PLAUD consultations and site visits with transcripts can become internal drafts. <strong>[Sales]</strong> marks a recording for drafting. <strong>[Client]</strong> keeps it as notes.</p>
         <KeyRow which="openai" label="OpenAI API key" state={details.openai ?? { source: null, hint: null }} pastingEnabled={details.pastingEnabled} />
         <p className="text-xs font-medium">{details.salesDrafts ? 'Sales drafts enabled' : 'Automatic drafting off'}</p>
         <ProposalPreferences details={details} />
         <DraftSample key={details.openai?.hint} enabled={details.openai?.source === 'pasted'} />
-      </div>
+      </LayoutStack>
       <p className="text-muted-foreground">Review drafts and notes in <Link href="/proposals/consultations" className="underline">Proposals → Consultations</Link>. Nothing is sent to a client.</p>
-    </div>
+    </LayoutStack>
   );
 }
 
@@ -569,10 +570,10 @@ function ProposalPreferences({ details }: { details: PlaudDetails }) {
         <form className="grid min-w-0 gap-2" onSubmit={e => { e.preventDefault(); change.mutate(false); }}>
           <Input autoComplete="off" aria-label="Notion page ID" placeholder="Notion page ID" value={pageId} onChange={e => setPageId(e.target.value)} />
           <Input type="password" autoComplete="off" aria-label="Notion connection token" placeholder="Notion connection token" value={token} onChange={e => setToken(e.target.value)} />
-          <div className="flex flex-wrap gap-2">
+          <LayoutRow>
             <Button size="sm" type="submit" disabled={!pageId.trim() || !token.trim() || change.isPending}>Verify and save</Button>
             {prefs?.source && <Button type="button" variant="ghost" size="sm" disabled={change.isPending} onClick={() => change.mutate(true)}>Use built-in rules</Button>}
-          </div>
+          </LayoutRow>
           {change.isError && <p role="alert" className="text-destructive">{errorText(change.error)}</p>}
         </form>
       )}

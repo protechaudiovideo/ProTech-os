@@ -1,3 +1,4 @@
+import { LayoutStack } from '@/components/ui/layout-stack';
 import { useEffect, useState } from 'react';
 import { Download, Share } from 'lucide-react';
 import { isVideoType, type PhotoView } from '@shared/photos';
@@ -88,7 +89,7 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
           </Button>
         )}
         {individual && photos.length > 1 && (
-          <div className="flex flex-col gap-2">
+          <LayoutStack space="related">
             {Array.from({ length: Math.ceil(photos.length / 100) }, (_, index) => {
               const start = index * 100;
               const batch = photos.slice(start, start + 100);
@@ -100,7 +101,7 @@ export function SavePhotos({ photos, onClose }: { photos: PhotoView[]; onClose: 
                 </Button>
               );
             })}
-          </div>
+          </LayoutStack>
         )}
       </DialogContent>
     </Dialog>

@@ -1,3 +1,4 @@
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { FieldStack } from '@/components/ui/field-stack';
 import { LoadError } from '@/components/load-error';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -61,13 +62,13 @@ export function RolesPage() {
         actions={<Button onClick={() => setCreating(true)} data-testid="button-new-role"><Plus /> New role</Button>}
       />
       {phone && selected && (
-        <div className="sticky top-[var(--shell-header-height)] z-10 flex items-center gap-3 bg-background py-2">
+        <LayoutRow wrap={false} space="group" className="sticky top-[var(--shell-header-height)] z-10 bg-background py-2">
           <Label htmlFor="role-filter">Role</Label>
           <Select value={selected.id} onValueChange={selectRole}>
             <SelectTrigger id="role-filter" className="min-w-0 flex-1" data-testid="role-filter"><SelectValue /></SelectTrigger>
             <SelectContent>{roles.map((role) => <SelectItem key={role.id} value={role.id}>{role.name}</SelectItem>)}</SelectContent>
           </Select>
-        </div>
+        </LayoutRow>
       )}
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
         <div className="px-2 py-1">
@@ -77,7 +78,7 @@ export function RolesPage() {
                 <TableHead className="md:min-w-40">Module</TableHead>
                 {columns.map((r) => (
                   <TableHead key={r.id} className="w-[max(46%,8.75rem)] md:w-auto md:min-w-32">
-                    <div className="flex items-center justify-between gap-1">
+                    <LayoutRow wrap={false} space="tight" className="justify-between">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
                         <span className="font-semibold text-ink">{r.name}</span>
                         <span className="font-normal text-ink-muted">{r.userCount} {r.userCount === 1 ? 'person' : 'people'}</span>
@@ -85,7 +86,7 @@ export function RolesPage() {
                       {!r.isBuiltIn && (
                         <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Delete ${r.name}`} onClick={() => remove(r)}><Trash2 className="size-3.5" /></Button>
                       )}
-                    </div>
+                    </LayoutRow>
                   </TableHead>
                 ))}
               </TableRow>
@@ -141,7 +142,7 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
             <DialogTitle>New role</DialogTitle>
             <DialogDescription>Start with no access or copy the permissions of an existing role.</DialogDescription>
           </DialogHeader>
-          <div className="my-4 space-y-3">
+          <LayoutStack className="my-4">
             {error && <p className="text-sm text-destructive">{error}</p>}
             <FieldStack><Label htmlFor="role-name">Name</Label><Input id="role-name" required value={name} onChange={(e) => setName(e.target.value)} data-testid="input-role-name" /></FieldStack>
             <FieldStack>
@@ -158,7 +159,7 @@ function NewRoleDialog({ open, onOpenChange, roles, onCreated }: { open: boolean
                 <p className="text-xs text-muted-foreground">Copies this role’s module permissions. Individual user overrides stay with those users.</p>
               )}
             </FieldStack>
-          </div>
+          </LayoutStack>
           <DialogFooter><Button type="submit" data-testid="button-create-role">Create role</Button></DialogFooter>
         </form>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/ds/empty-state';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { PageTools } from '@/shell/PageTools';
 import { PageSearch } from '../money/common';
@@ -39,10 +40,12 @@ export function PaymentsPage() {
 
 const datePill = `${pill} max-[390px]:flex-col max-[390px]:items-stretch max-[390px]:gap-0 max-[390px]:h-auto! max-[390px]:pt-0.5`;
 
+const initialFilters = { from: '', to: '', status: '', method: '', q: '' };
+
 function Payments() {
   const search = useSearch();
   const [, navigate] = useLocation();
-  const [f, setF] = useState({ from: '', to: '', status: '', method: '', q: '' });
+  const [f, setF] = useState(initialFilters);
   const qs = useMemo(() => new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(), [f]);
   const { data, isLoading, error, refetch } = useQuery<List>({ queryKey: [`/api/money/payments${qs ? `?${qs}` : ''}`] });
   const open = new URLSearchParams(search).get('payment');
@@ -78,7 +81,11 @@ function Payments() {
       </div>
       <Section className="mb-6">
           {isLoading && <p className="px-4 py-3 text-sm text-muted-foreground">Loading…</p>}
-          {data && data.rows.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground" data-testid="text-no-payments">No payments match.</p>}
+          {data && data.rows.length === 0 && (
+            <EmptyState density="compact" icon={null} testId="text-no-payments"
+              title={qs ? 'No payments match.' : 'No payments yet.'}
+              onClearFilter={qs ? () => setF(initialFilters) : undefined} />
+          )}
           {data && data.rows.length > 0 && (
             <>
               <div className="hidden sm:block">

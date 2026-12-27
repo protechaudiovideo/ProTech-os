@@ -1,3 +1,4 @@
+import { LayoutStack } from '@/components/ui/layout-stack';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -20,8 +21,8 @@ function Source({ name, label }: { name: string; label: string }) {
     retry: false,
   });
   const result = check.data;
-  return <div className="space-y-1 py-1">
-    <Button type="button" variant="secondary"
+  return <LayoutStack space="tight" className="py-1">
+    <Button className="self-start" type="button" variant="secondary"
       disabled={check.isPending} onClick={() => check.mutate()}>
       {check.isPending ? 'Checking' : 'Check'} {label}
     </Button>
@@ -34,7 +35,7 @@ function Source({ name, label }: { name: string; label: string }) {
           {t.modifiedAfterCopy !== null && t.unknownModification > 0 && <p>{t.unknownModification} without a reliable edit date</p>}
         </div>))}
     </div>
-  </div>;
+  </LayoutStack>;
 }
 
 export function SourceReview() {
@@ -74,10 +75,10 @@ export function InventoryReview({demo}: {demo:boolean}) {
     }
   }
   const mismatch = rows.filter(g => !input.includes(g.key + '=' + g.digest));
-  return <div className="space-y-2">
+  return <LayoutStack space="related">
     <p>{demo ? 'Read Replit Inventory and active project demand. Paste the comparison code into the same panel on Live.'
       : 'Check current OS stock against the code from Demo. Comparison stays in this browser.'}</p>
-    <Button type="button" variant="secondary"
+    <Button className="self-start" type="button" variant="secondary"
       disabled={check.isPending} onClick={() => check.mutate()}>
       {check.isPending ? 'Checking…' : demo ? 'Check Replit stock' : 'Check OS stock'}
     </Button>
@@ -106,5 +107,5 @@ export function InventoryReview({demo}: {demo:boolean}) {
       </details>
       <p>Checks include active demand before deductions. Files, prices, audit history and connector activity require separate review.</p>
     </>}
-  </div>;
+  </LayoutStack>;
 }

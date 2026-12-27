@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
 import { PageTools } from "@/shell/PageTools";
 import { PageHeader } from "@/components/page-chrome";
@@ -6,13 +7,12 @@ import { TrackingReview } from "../components/tracking-review";
 import { useAuth } from "../hooks/useAuth";
 import { packageTitle } from "../lib/package-title";
 import { packageLocationText } from "../lib/package-location";
-import { Input } from "@/components/ui/input";
 import { ReturnRequests } from '../components/return-requests';
 import { LoadError } from '@/components/load-error';
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Undo2 } from "lucide-react";
+import { Undo2 } from "lucide-react";
 import { StatusBadge, type StatusTone } from "@/components/ds";
 import type { Package } from "@shared/schema/protrack";
 import { CarrierIcon } from "@/pages/protrack-app/components/carrier-icon";
@@ -85,11 +85,8 @@ export default function ReturnsPage() {
       <ReturnRequests linkedIds={linkedIds} />
       <h2 className="mb-2 px-1 text-[13px] font-semibold text-muted-foreground">Carrier tracking</h2>
       {packages.length > 0 && (
-        <PageTools search={<div className="relative flex w-full min-w-0 items-center">
-          <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-          <Input type="search" value={search} onChange={event => setSearch(event.target.value)}
-            leadingIconInset aria-label="Filter carrier tracking" placeholder="Search carrier tracking" />
-        </div>} />
+        <PageTools search={<SearchField inToolbar className="w-full" value={search} onChange={event => setSearch(event.target.value)}
+            label="Filter carrier tracking" placeholder="Search carrier tracking" />} />
       )}
       {error ? <LoadError label="return packages" error={error} retry={() => void refetch()} /> : isLoading ? <p className="text-sm text-muted-foreground">Loading…</p> : rows.length === 0 ? (
         <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground" data-testid="text-no-return-packages">

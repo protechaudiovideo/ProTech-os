@@ -1,6 +1,8 @@
 // One step (ONB-010..ONB-025): lessons with a checklist that autosaves, quizzes and scenario sets graded on the server
 // (explanations shown after sending), the practice day, the ProTech Academy check, policies, outside paperwork,
 // practical submissions, and check-ins. Same flows as Launchpad, on the kit.
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { scrollPageTop } from '@/lib/scroll-page';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
@@ -185,10 +187,10 @@ function Lesson({ data, url }: { data: StepData; url: string }) {
       </p>}
       <Blocks blocks={blocks} checked={checked} onToggle={v.done || !v.actionable ? undefined : toggle} readOnly={v.done} />
       {!v.done && v.actionable && (
-        <div className="mt-5 flex items-center gap-3">
+        <LayoutRow wrap={false} space="group" className="mt-5">
           <Button onClick={() => done.mutate()} disabled={!allTicked || done.isPending} data-testid="button-complete-lesson"><Check /> Mark lesson done</Button>
           <span className="text-small text-ink-muted" aria-live="polite">{saving === 'saving' ? 'Saving…' : saving === 'saved' ? 'Saved' : saving === 'error' ? 'Not saved' : required.length && !allTicked ? 'Tick each item first' : ''}</span>
-        </div>
+        </LayoutRow>
       )}
     </>
   );
@@ -217,7 +219,7 @@ function Quiz({ data, url }: { data: StepData; url: string }) {
       {data.content && data.content.blocks.length > 0 && <div className="mb-5"><Blocks blocks={data.content.blocks} readOnly /></div>}
       {v.kind === 'guide' && data.guide.chapters.length > 0 && (
         <details className="mb-5 rounded-xl bg-surface shadow-card">
-          <summary className="flex min-h-11 cursor-pointer items-center px-4 text-body-strong">All ProTech Academy modules</summary>
+          <DisclosureSummary density="row" className="px-4">All ProTech Academy modules</DisclosureSummary>
           <ul className="divide-y divide-line border-t border-line">{data.guide.chapters.map((ch) => <li key={ch.url}><a href={ch.url} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-2 px-4 text-[15px] text-brand"><ExternalLink className="size-4 shrink-0" />{ch.title}</a></li>)}</ul>
         </details>
       )}
@@ -275,18 +277,18 @@ function Quiz({ data, url }: { data: StepData; url: string }) {
         })}
       </ol>
       {!v.done && v.actionable && !result?.passed && (
-        <div className="mt-5 space-y-3">
+        <LayoutStack className="mt-5">
           {v.kind === 'guide' && (
             <label className="flex items-start gap-3 rounded-xl bg-surface px-4 py-3 shadow-card">
               <Checkbox checked={read} onCheckedChange={(x) => setRead(!!x)} className="mt-0.5" data-testid="check-guide-read" />
               <span className="text-body">I’ve read the ProTech Academy modules this step asks for.</span>
             </label>
           )}
-          <div className="flex flex-wrap gap-2">
+          <LayoutRow>
             {result && !result.passed && <Button variant="outline" onClick={() => { setResult(null); setAnswers({}); }} data-testid="button-retry">Try again</Button>}
             {!result && <Button onClick={() => send.mutate()} disabled={!allAnswered || send.isPending || (v.kind === 'guide' && !read)} data-testid="button-submit-quiz">Check my answers</Button>}
-          </div>
-        </div>
+          </LayoutRow>
+        </LayoutStack>
       )}
     </>
   );
@@ -354,11 +356,11 @@ function PracticeDay({ data, url }: { data: StepData; url: string }) {
         </div>
       )}
       {f && (f.explanation || f.problem) && <p className={cn('mt-3 text-small', f.correct ? 'text-ink-muted' : 'text-danger')}>{f.problem ?? f.explanation}</p>}
-      <div className="mt-5 flex flex-wrap gap-2">
+      <LayoutRow className="mt-5">
         {i > 0 && <Button variant="outline" onClick={() => setI(i - 1)} data-testid="button-sim-back">Back</Button>}
         {!last && <Button onClick={() => setI(i + 1)} data-testid="button-sim-next">Next</Button>}
         {last && !locked && <Button onClick={() => send.mutate()} disabled={send.isPending} data-testid="button-sim-submit">Finish the day</Button>}
-      </div>
+      </LayoutRow>
     </>
   );
 }
@@ -388,7 +390,7 @@ function Practical({ data, url }: { data: StepData; url: string }) {
       )}
       <p className="mt-4 text-small text-ink-muted">Sending this never signs it off by itself: your mentor observes you and records the result.</p>
       {!v.done && v.status !== 'submitted' && (
-        <div className="mt-3 space-y-3 rounded-xl bg-surface p-4 shadow-card">
+        <LayoutStack className="mt-3 rounded-xl bg-surface p-4 shadow-card">
           <FieldStack>
             <label className="block text-body-strong" htmlFor="practical-body">What did you do?</label>
             <Textarea id="practical-body" value={body} onChange={(e) => setBody(e.target.value)} rows={4} placeholder="Where, what you did, anything you weren’t sure about" data-testid="input-practical-body" />
@@ -397,8 +399,8 @@ function Practical({ data, url }: { data: StepData; url: string }) {
             <label className="block text-small text-ink-muted" htmlFor="practical-link">Link to Photos or Projects (optional)</label>
             <Input id="practical-link" value={link} onChange={(e) => setLink(e.target.value)} inputMode="url" placeholder="https://" data-testid="input-practical-link" />
           </FieldStack>
-          <Button onClick={() => send.mutate()} disabled={body.trim().length < 20 || send.isPending} data-testid="button-send-practical">Send to my mentor</Button>
-        </div>
+          <Button className="self-start" onClick={() => send.mutate()} disabled={body.trim().length < 20 || send.isPending} data-testid="button-send-practical">Send to my mentor</Button>
+        </LayoutStack>
       )}
     </>
   );

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { TextActionDialog } from '@/components/ui/text-action-dialog';
 import { PackageActionsDialog } from "./package-actions-dialog";
 import { usePhotoDialog } from "../contexts/photo-dialog-context";
@@ -542,7 +543,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 <DetailEditor field="name" label="Package name" value={editedName} onChange={setEditedName}
                   onSave={handleSaveName} onCancel={handleCancelEdit} pending={updateNameMutation.isPending} />
               ) : (
-                <div className="flex items-center gap-1">
+                <LayoutRow space="tight" wrap={false}>
                   <h2 className="min-w-0 font-heading text-[17px] font-semibold leading-snug" data-testid="text-detail-name">
                     {displayName}
                   </h2>
@@ -559,7 +560,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                   >
                     <EditIcon />
                   </Button>
-                </div>
+                </LayoutRow>
               )}
             </div>
             {isEditingTracking ? (

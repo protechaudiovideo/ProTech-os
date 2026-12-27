@@ -1,3 +1,5 @@
+import { DisclosureSummary } from '@/components/ui/disclosure';
+import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -46,12 +48,12 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
       className="space-y-3 border-y border-line py-4 [overflow-wrap:anywhere] max-sm:[&_button]:min-h-11! max-sm:[&_a]:min-h-11!"
       data-testid="owner-guide"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <LayoutRow className="justify-between">
         <h3 className="text-base font-semibold">Owner’s guide</h3>
         <Chip tone={portal === 'visible' ? 'good' : portal === 'stale' ? 'warn' : 'muted'}>
           {portal === 'visible' ? 'On client portal' : portal === 'stale' ? 'Hidden · review changes' : 'Private'}
         </Chip>
-      </div>
+      </LayoutRow>
       <p className="text-ink-muted">
         {guide.equipment.length} installed {guide.equipment.length === 1 ? 'unit' : 'units'} ·{' '}
         {guide.coverage ? guide.coverage.tier + ' through ' + longDay(guide.coverage.through) : 'Coverage unconfirmed'}
@@ -61,7 +63,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
           Resolve the equipment check before printing or sharing the guide.
         </p>
       ) : (
-        <div className="flex flex-wrap gap-2">
+        <LayoutRow>
           <Button asChild variant="secondary">
             <a href={base} rel="noreferrer" target="_blank" data-testid="link-client-web-guide">
               <BookOpen /> Preview guide
@@ -78,7 +80,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
               <FileText /> Open PDF
             </a>
           </Button>
-        </div>
+        </LayoutRow>
       )}
       {data.remaining.length > 0 && (
         <div className="flex items-start gap-2" role="status">
@@ -88,8 +90,8 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
         </div>
       )}
       <details>
-        <summary className="flex min-h-11 cursor-pointer items-center text-brand">Review support and delivery</summary>
-        <div className="space-y-3">
+        <DisclosureSummary density="row" className="text-brand">Review support and delivery</DisclosureSummary>
+        <LayoutStack>
           {data.remaining.length > 1 && (
             <ul className="list-disc space-y-1 pl-5 text-ink-muted">
               {data.remaining.slice(1).map((item) => (
@@ -122,7 +124,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
             )}
           </div>
           {data.canVerify && (
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               <Button variant="outline" onClick={() => setReview('verify')}>
                 {actions.verify}
               </Button>
@@ -131,7 +133,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
                   {actions.withdraw}
                 </Button>
               )}
-            </div>
+            </LayoutRow>
           )}
           <p className="text-ink-muted">
             Training · {longDay(guide.trainedOn)}
@@ -141,7 +143,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
             Receipt of this version · {longDay(data.receivedOn)}
           </p>
           {data.canEdit && (
-            <div className="flex flex-wrap gap-2">
+            <LayoutRow>
               <Button
                 variant="secondary"
                 disabled={!guide.trainedOn || !guide.equipment.length}
@@ -172,9 +174,9 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
                   Clear earlier approval
                 </Button>
               )}
-            </div>
+            </LayoutRow>
           )}
-        </div>
+        </LayoutStack>
       </details>
       {review && (
         <GuideDialog

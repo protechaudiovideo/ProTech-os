@@ -1,3 +1,5 @@
+import { SearchField } from '@/components/ui/search-field';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Plus, Trash2 } from 'lucide-react';
@@ -42,7 +44,7 @@ export function FieldEquipment({ jobId, items, onChange }: {
     <div className="space-y-2">
       <FieldStack>
         <Label htmlFor="field-catalog">Equipment (optional)</Label>
-        <Input id="field-catalog" maxLength={120} type="search" placeholder="Search by name, model or SKU" value={search} onChange={e => setSearch(e.target.value)} />
+        <SearchField label="Equipment (optional)" id="field-catalog" maxLength={120} placeholder="Search by name, model or SKU" value={search} onChange={e => setSearch(e.target.value)} />
       </FieldStack>
       {search.trim().length >= 2 && (
         <div className="text-sm text-muted-foreground" aria-live="polite">
@@ -65,7 +67,7 @@ export function FieldEquipment({ jobId, items, onChange }: {
       {items.length >= 50 && <p className="text-[13px] text-muted-foreground">Limit of 50 products per change.</p>}
       {items.map(item => (
         <div key={item.product.id} className="border-t py-2">
-          <div className="flex items-center gap-2">
+          <LayoutRow wrap={false}>
             <div className="min-w-0 flex-1 text-sm font-medium">
               {item.product.name}
               <span className="block text-[13px] font-normal text-muted-foreground">{formatCents(item.product.priceCents)} each</span>
@@ -74,7 +76,7 @@ export function FieldEquipment({ jobId, items, onChange }: {
               <Input className="w-14 px-2" aria-label={`Quantity for ${item.product.name}`} inputMode="numeric" value={item.quantity} onChange={e => update(item, { quantity: e.target.value })} />
             </Label>
             <Button variant="ghost" size="icon" className="shrink-0" aria-label={`Remove ${item.product.name}`} onClick={() => onChange(items.filter(row => row !== item))}><Trash2 /></Button>
-          </div>
+          </LayoutRow>
           {!validItem(item) && <p className="text-[13px] text-destructive">Enter a whole quantity from 1 to 999.</p>}
         </div>
       ))}

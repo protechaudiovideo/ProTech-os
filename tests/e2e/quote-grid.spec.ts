@@ -48,6 +48,30 @@ test('quote workspace filters and edits real lines by room without changing proj
   await page.getByTestId('button-create-customer-proposal').click();
   await expect(page).toHaveURL(/\/proposals\/quotes\/[^/?]+\?tab=quoting/);
   const quoteId = new URL(page.url()).pathname.split('/').pop()!;
+  const quickAdd = page.getByRole('combobox', { name: 'Find a product to add' });
+  const searchButton = page.getByRole('button', { name: 'Search quote items' });
+  const filter = page.getByLabel('Search lines');
+  const surfaces = page.locator('.le-main [data-design-search]');
+  const empty = page.locator('.le-empty');
+  await expect(empty).toBeVisible();
+  await expect(surfaces).toHaveCount(1);
+  await expect(surfaces.getByRole('combobox')).toHaveAccessibleName('Find a product to add');
+  await expect(searchButton).toHaveCount(0);
+  await expect(filter).toHaveCount(0);
+  await expect(page.getByRole('combobox', {name: 'Group lines by'})).toHaveCount(0);
+  await expect(page.getByRole('region', {name: 'Line selection'})).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'New item', exact: true})).toBeVisible();
+  const spacing = await empty.evaluate(panel => {
+    const stack = panel.closest('[data-layout-stack]')!;
+    const lookup = stack.querySelector('.le-catalog')!;
+    return {
+      actual: panel.getBoundingClientRect().top - lookup.getBoundingClientRect().bottom,
+      expected: parseFloat(getComputedStyle(stack).rowGap),
+    };
+  });
+  expect(spacing.expected).toBeGreaterThan(0);
+  expect(spacing.actual).toBeCloseTo(spacing.expected);
+  await noSidewaysScroll(page);
   const sku = 'SOUNDBAR-' + Date.now();
   const created = await call(page, 'POST', '/api/proposals/workspace', {
     command: {
@@ -106,6 +130,26 @@ test('quote workspace filters and edits real lines by room without changing proj
   });
   if (process.env.QUOTE_SHOTS) await page.screenshot({ path: process.env.QUOTE_SHOTS + '-' + info.project.name + '.png' });
 
+  await expect(filter).toHaveCount(0);
+  await quickAdd.fill('unfinished lookup');
+  await searchButton.click();
+  await expect(filter).toBeFocused();
+  await expect(quickAdd).toHaveCount(0);
+  await expect(surfaces).toHaveCount(1);
+  await filter.fill('no-matching-quote-item');
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole('region', {name: 'Line selection'})).toHaveCount(0);
+  await filter.press('Escape');
+  await expect(searchButton).toBeFocused();
+  await expect(quickAdd).toHaveValue('unfinished lookup');
+  await quickAdd.fill('');
+  await expect(page.locator('.le-row')).toHaveCount(lines.length);
+  await searchButton.click();
+  await filter.fill('no-matching-quote-item');
+  await page.getByRole('button', {name: 'Clear filter'}).click();
+  await expect(quickAdd).toBeVisible();
+  await expect(page.locator('.le-row')).toHaveCount(lines.length);
+
   const amount = page.locator('.qe-aside .qe-grand dd');
   const original = await amount.innerText();
   const options = page.getByRole('button', { name: 'Quote display options' });
@@ -139,7 +183,8 @@ test('quote workspace filters and edits real lines by room without changing proj
   } else await page.locator('.le-pane-item').filter({ hasText: 'Equipment Closet' }).click();
   await expect(page.locator('.le-row')).toHaveCount(2);
   await expect(amount).toHaveText(original);
-  await page.getByLabel('Search lines').fill('Araknis');
+  await searchButton.click();
+  await filter.fill('Araknis');
   await expect(page.locator('.le-row')).toHaveCount(1);
   await page.getByRole('button', { name: 'Show all fields for Araknis AN-220' }).click();
   await noSidewaysScroll(page);
@@ -160,7 +205,6 @@ test('quote workspace filters and edits real lines by room without changing proj
   await page.getByRole('option', { name: 'System', exact: true }).click();
   await expect(page.locator('.le-group-label')).toHaveText(['Audio & Video', 'Network']);
   await noSidewaysScroll(page);
-  const quickAdd = page.getByRole('combobox', { name: 'Find a product to add' });
   // A short viewport used to leave the active result under the fixed Save bar.
   const originalViewport = page.viewportSize()!;
   const catalog = await call(page, 'GET', '/api/proposals/catalog?q=' + sku + '&offset=0&limit=6');
@@ -202,5 +246,21 @@ test('quote workspace filters and edits real lines by room without changing proj
   await drawer.getByRole('button', { name: 'Copy item' }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.le-name').filter({ hasText: 'Theater Soundbar' })).toHaveCount(3);
+  await noSidewaysScroll(page);
+
+  // Simulate an accepted copy without accepting or converting a real proposal.
+  const readOnly = (await call(page, 'GET', '/api/proposals/workspace')).body;
+  readOnly.quotes.find((quote: {id: string}) => quote.id === quoteId).status = 'accepted';
+  await page.route('**/api/proposals/workspace', route => route.fulfill({json: readOnly}));
+  await page.reload();
+  await expect(searchButton).toBeVisible();
+  await expect(quickAdd).toHaveCount(0);
+  await expect(page.locator('.le-main').getByRole('checkbox')).toHaveCount(0);
+  await searchButton.click();
+  await filter.fill('Araknis');
+  await expect(page.locator('.le-row')).toHaveCount(1);
+  await page.getByRole('button', {name: 'Create project', exact: true}).click();
+  await expect(page.getByRole('heading', { name: 'Create a project and mark the opportunity Won?' })).toBeVisible();
+  await page.keyboard.press('Escape');
   await noSidewaysScroll(page);
 });

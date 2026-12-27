@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
 import { SavedDesignActions } from "./components/saved-design-actions";
 import { groupedRows, rowMeta, rowTitle } from "@/components/ui/collection-styles";
@@ -660,7 +661,7 @@ export default function ProjectBuilder() {
           </Button>}
           {canEdit && currentConfig && result && (
             currentConfig.shareToken ? (
-              <div className="flex items-center gap-1">
+              <LayoutRow space="tight" wrap={false}>
                 <Button
                   type="button"
                   variant="outline"
@@ -688,7 +689,7 @@ export default function ProjectBuilder() {
                 >
                   <Unlink />
                 </Button>
-              </div>
+              </LayoutRow>
             ) : (
               <Button
                 type="button"
@@ -767,7 +768,7 @@ export default function ProjectBuilder() {
                     aria-label="Zone name"
                     density="compact" className="w-48 min-w-0"
                   />
-                  <div className="flex items-center gap-1">
+                  <LayoutRow space="tight" wrap={false}>
                     <Button type="button" variant="ghost" size="sm" title="Duplicate zone" aria-label="Duplicate zone" onClick={() => {
                       const zoneData = form.getValues(`zones.${zIndex}`);
                       appendZone({
@@ -780,7 +781,7 @@ export default function ProjectBuilder() {
                     <Button type="button" variant="ghost" size="sm" onClick={() => removeZone(zIndex)} aria-label={`Remove zone ${zIndex + 1}`} data-testid={`button-remove-zone-${zIndex}`} iconOnly="always" tone="quiet-delete">
                       <Trash2 />
                     </Button>
-                  </div>
+                  </LayoutRow>
                 </CardHeader>
 
                 <CardContent className="pt-4">
@@ -835,7 +836,7 @@ export default function ProjectBuilder() {
               <Card density="compact">
                 <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-line pt-2">
                   <span className="text-sm font-semibold">System rack</span>
-                  <div className="flex items-center gap-2">
+                  <LayoutRow wrap={false}>
                     <Button
                       type="button"
                       variant="outline"
@@ -867,7 +868,7 @@ export default function ProjectBuilder() {
                         </div>
                       );
                     })()}
-                  </div>
+                  </LayoutRow>
                 </CardHeader>
 
                 {(() => {

@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
 // The job hub (plan 5.1, SPN-012): the CRM project is the job, and this page shows everything
@@ -286,9 +287,9 @@ function EquipmentTab({ id, reconciled }: { id: string; reconciled?: Summary['eq
     <Card density="compact">
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
         <CardTitle>Equipment</CardTitle>
-        <div className="flex flex-wrap items-center gap-3">
+        <LayoutRow space="group">
           {data.projects.map((pr) => <Link key={pr.id} href={`/jobs/projects/${pr.id}`} className="text-sm text-primary hover:underline" data-testid={`link-open-materials-${pr.id}`}>Open in Projects</Link>)}
-        </div>
+        </LayoutRow>
       </CardHeader>
       <CardContent className="p-0">
         <Table>
@@ -371,10 +372,10 @@ function PackagesTab({ id }: { id: string }) {
               <div className="font-medium">{pk.name || pk.items.join(', ') || 'Package'}</div>
               <div className="break-all text-xs text-muted-foreground">{pk.carrier.toUpperCase()} {pk.trackingNumber}{pk.deliveryLocation ? ` · to ${pk.deliveryLocation}` : ''}</div>
             </div>
-            <div className="flex items-center gap-2">
+            <LayoutRow wrap={false}>
               <Badge variant="secondary">{pk.status.replace(/_/g, ' ')}</Badge>
               <span className="text-xs text-muted-foreground">{pk.actualDelivery ? `Delivered ${day(pk.actualDelivery)}` : pk.estimatedDelivery ? `Due ${day(pk.estimatedDelivery)}` : ''}</span>
-            </div>
+            </LayoutRow>
           </CardContent>
         </Card>
       ))}

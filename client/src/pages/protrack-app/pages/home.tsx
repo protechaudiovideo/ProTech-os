@@ -1,3 +1,5 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
+import { SearchField } from '@/components/ui/search-field';
 import { groupedRows } from "@/components/ui/collection-styles";
 import { Checkbox } from '@/components/ui/checkbox';
 import { Segmented } from "@/components/ds/segmented";
@@ -52,13 +54,11 @@ import {
   Camera,
   CheckCheck,
   RotateCcw,
-  Search,
   Filter,
   Check,
   LayoutGrid,
   X,
-  List,
-} from "lucide-react";
+  List } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PhotoMatchDialog, usePhotoMatchUpload } from "../components/photo-match";
 import type { PackageWithLabels, Carrier, PackageStatus, Label, ProcessedLocation } from "@shared/schema/protrack";
@@ -748,7 +748,7 @@ export default function Home() {
             </div>
           </div>
           {(activeDestination || carrierFilter !== "all" || labelFilter || statusFilter === "exception" || statusFilter === "canceled") && (
-            <div className="flex min-w-0 flex-wrap items-center gap-1" aria-label="Applied filters">
+            <LayoutRow aria-label="Applied filters" space="tight">
               {(statusFilter === "canceled" || statusFilter === "exception") && (
                 <Button variant="secondary" size="sm" aria-label="Clear status filter" onClick={() => setStatusFilter("all")}>
                   {statusFilter === "exception" ? "Exception" : "Canceled"} <X />
@@ -763,7 +763,7 @@ export default function Home() {
               {labelFilter && <Button variant="secondary" size="sm" aria-label="Clear label filter" onClick={() => setLabelFilter(null)}>
                 {labels.find(label => label.id === labelFilter)?.name ?? "Label"} <X />
               </Button>}
-            </div>
+            </LayoutRow>
           )}
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 max-sm:sr-only">
@@ -871,7 +871,7 @@ export default function Home() {
               <p className="text-sm text-muted-foreground" data-testid="text-processed-page-summary">
                 Showing {processedResultStart}–{processedResultEnd} of {processedData.total}
               </p>
-              <div className="flex items-center gap-2">
+              <LayoutRow wrap={false}>
                 <Button
                   variant="outline"
                   size="sm"
@@ -901,7 +901,7 @@ export default function Home() {
                 >
                   Next
                 </Button>
-              </div>
+              </LayoutRow>
             </div>
           )}
 
@@ -990,11 +990,8 @@ export default function Home() {
       {(!phone || (!selectionMode && !photo && !detailOpen && !isPhotoDialogOpen && !showAddPackage && !actionPackages.length)) && (
         <PageTools
           search={
-            <div className="relative flex w-full min-w-0 items-center">
-              <Search aria-hidden className="absolute left-3 size-4 text-muted-foreground" />
-                <Input type="search" enterKeyHint="search" autoComplete="off" aria-label="Search packages"
+            <SearchField inToolbar className="w-full" enterKeyHint="search" autoComplete="off" label="Search packages"
                   placeholder="Search packages" data-testid="input-search" value={search}
-                  leadingIconInset
                   onChange={event => {
                     setSearch(event.target.value);
                     // A search from deep in the list should show the first matches.
@@ -1005,7 +1002,6 @@ export default function Home() {
                   }}
                   onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); }}
                 />
-            </div>
           }
           action={phone ? <>
               <Input ref={cameraInput} hidden type="file" accept="image/*" capture="environment"

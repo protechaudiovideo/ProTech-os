@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { useState, useEffect, useId } from 'react';
 import { ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -61,7 +62,7 @@ export function SerialField({ barcode, onBarcode }: { barcode?: boolean; onBarco
   return (
     <div className="grid min-w-0 gap-1.5">
       <Label htmlFor={'serial-' + id}>{barcode ? 'Inventory barcode' : 'Serial number, if present'}</Label>
-      <div className="flex items-center gap-2">
+      <LayoutRow wrap={false}>
         <Input
           id={'serial-' + id}
           name={barcode ? 'barcode' : 'serial'}
@@ -87,7 +88,7 @@ export function SerialField({ barcode, onBarcode }: { barcode?: boolean; onBarco
           <ScanLine />
           {active ? 'Stop' : 'Scan'}
         </Button>
-      </div>
+      </LayoutRow>
       <div id={'camera-' + id} hidden={!active} className="min-w-0 overflow-hidden rounded-lg" />
       {warning && (
         <p role="status" className="text-xs text-muted-foreground">

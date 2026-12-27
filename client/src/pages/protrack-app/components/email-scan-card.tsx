@@ -1,3 +1,4 @@
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -194,7 +195,7 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex min-w-0 items-center gap-3">
+          <LayoutRow space="group" wrap={false}>
             <div className="flex shrink-0">
               {status?.connected ? (
                 <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
@@ -210,7 +211,7 @@ export function EmailScanCard({ isAdmin = false }: EmailScanCardProps) {
                 {status?.email || (!isAdmin && "Contact an administrator to connect Gmail.")}
               </p>
             </div>
-          </div>
+          </LayoutRow>
           {status?.connected && isAdmin && (
             <Button
               variant="ghost"

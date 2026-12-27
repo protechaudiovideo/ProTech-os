@@ -1,3 +1,4 @@
+import { SearchField } from '@/components/ui/search-field';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Table } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,7 +14,7 @@ import { QUOTE_STATUSES, QUOTE_STATUS_LABELS, type QuoteStatus } from '@shared/p
 import { formatDateOnly } from '@shared/proposals/dates';
 import { formatCents } from '@shared/proposals/money';
 import { QuoteStatusBadge } from '../../components/StatusBadges';
-import { ButtonLink, Banner, Button, Dialog, EmptyState, Field, Input, IssueList, Money, PageHeader, Segmented, Select } from '../../components/ui';
+import { ButtonLink, Banner, Button, Dialog, EmptyState, Field, IssueList, Money, PageHeader, Segmented, Select } from '../../components/ui';
 import { errorMessage } from '../../lib/api';
 import { isQuoteExpired, latestVersions, presentedAwaiting, quoteTotal, versionKey } from '../../lib/metrics';
 import { indexWorkspace, useCommand, useWs } from '../../lib/workspace';
@@ -211,7 +212,7 @@ function NewProposalDialog({ onClose, onCustomer }: { onClose: () => void; onCus
         ) : (
           <>
           <Field label="Search by job or client">
-            {p => <Input {...p} type="search" value={search} onChange={e => { setSearch(e.target.value); setOpportunityId(''); }} />}
+            {p => <SearchField label="Search by job or client" placeholder="" {...p} value={search} onChange={e => { setSearch(e.target.value); setOpportunityId(''); }} />}
           </Field>
           <Field label="Opportunity">
             {(p) => (

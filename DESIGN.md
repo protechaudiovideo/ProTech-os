@@ -67,6 +67,25 @@ Use `text-control`, `text-pane-title`, `rounded-surface`, `rounded-menu`, `round
 - The proposal total is a floating navigation control to the signing step. Align the dark glass pill at the lower right with Project Total above the amount and a cream `proposal-review` button. Use an opaque fallback for reduced transparency. Keep the final signing action blue. Keep text legible while scrolling, reserve clearance for keyboard focus and hide the control during signing.
 - Test equal width and height within one CSS pixel on the actual clickable elements at 320, 393, 820 and 1440 px. Check text zoom, clipping, spacing, active indicators and record count. Include the short, long, empty, disabled and selected cases.
 
+## Composing compact screens
+
+Start with the working examples in `/design#ds-kit`. Use the same patterns for an empty collection, a single item and a long list. Allow controls to disappear without collapsing the space between the remaining groups.
+
+| Intent | Shared pattern | Rule |
+| --- | --- | --- |
+| Related lines or controls | `LayoutStack` or `LayoutRow` from `@/components/ui/layout-stack` | `tight` uses 4px, `related` 8px, `group` 12px and `section` 16px. The parent owns the gap. Keep sibling margins off. |
+| Commands and selectors | `LayoutRow` | Defaults to `related` and wraps. Reserve `wrap={false}` for a measured row with a flexible track. Keep actions reachable when labels grow. |
+| Sections and form groups | `LayoutStack`, `FieldStack` | Stacks default to `group`. Each field owns its label, description and validation. A direct page header defers its bottom margin to the stack. |
+| Directory search | `PageTools` or `PilotHeader` + `SearchField inToolbar` | One host owns the surface. Keep sibling actions outside it. Give the field a specific accessible name. |
+| Lookup while editing | `SearchField` + `SuggestionMenu` | The standalone field owns its surface. Preserve combobox roles, arrow keys, text composition, pending and error feedback. Use one visible search at a time for competing lookups in a small group. |
+| Editable list | `LayoutStack space="related"` | Order tools, optional selection, then content. When no records exist, prioritize adding. A filter can stay visible if it reaches other records, dates or folders. Never hide the action needed to leave a filtered view. |
+| Empty collection | `EmptyState` | Use a brief next step. Inside a pane choose `density="compact"`. When a query or filter caused the empty result supply `onClearFilter`. Keep loading, access denial, and failure distinguishable. |
+| Summary and totals | `StatLine` and the shared peer rows | Four metrics can use `wrap="narrow"` for two equal pairs in a narrow pane. Check long values before choosing a one-line layout. |
+| Dialog commands | `DialogFooter` | Use `layout="compact"` for short actions that can share a wrapping row. The default stacks longer actions on phones. Do not force full-width buttons into one row. |
+| Floating controls | `PageTools`, shared FAB or document navigation | Keep the final row and focused field reachable above the actual footer and keyboard. Check the focus destination at short heights and after zoom. |
+
+Existing canvas, document and media tools can own their geometry. Use shared layout around their controls. Keep dark media surfaces, drag targets, keyboard navigation and screen-reader labels intact.
+
 ## Required evidence
 
 Before editing, identify actual routes, roles and states, including menu portals and shared consumers. Capture the baseline with synthetic data. For a new page record that it has no previous render. After editing capture the running page, open the images, compare first visible results, row count, alignment, whitespace, hierarchy and mobile reflow. Inspect errors, large text, long values, dark and light themes, keyboard and touch. Exercise controls and inspect intermediate motion. Repair verified defects at their source and repeat until resolved. Report inaccessible states as pending. A build, inventory, lint result or image of the component gallery alone cannot establish page coverage. Include matched labeled screenshots inline in chat.

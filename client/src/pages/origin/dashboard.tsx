@@ -5,8 +5,9 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation, Link } from "wouter";
 import { useOriginAccess } from "./lib/access";
 import { originPath } from "./lib/paths";
-import { Plus, Search, Loader2, FolderOpen, Calendar, Briefcase } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Plus, Loader2, FolderOpen, Calendar, Briefcase } from "lucide-react";
+import { SearchField } from "@/components/ui/search-field";
+import { EmptyState } from "@/components/ds/empty-state";
 import { Button } from "@/components/ui/button";
 import { LoadError } from "@/components/load-error";
 import { jobLabel } from "@/components/job-link";
@@ -116,13 +117,10 @@ export default function Dashboard() {
   return (
     <div className="max-w-5xl space-y-3">
       <PageTools
-        search={
-          <div className="relative flex min-w-0 flex-1 items-center">
-            <Search aria-hidden className="pointer-events-none absolute left-3 z-10 size-4 text-ink-muted" />
-            <Input type="search" aria-label="Search designs" placeholder="Search designs" value={search}
-              onChange={e => setSearch(e.target.value)} leadingIconInset className="min-w-0" />
-          </div>
-        }
+        search={configs.length > 0 && (
+          <SearchField inToolbar label="Search designs" value={search} className="flex-1"
+            onChange={e => setSearch(e.target.value)} />
+        )}
         action={<Button asChild size="sm">
           <Link href={originPath("project-builder")} title="New design" data-testid="link-new-project">
             <Plus /> New design
@@ -138,17 +136,11 @@ export default function Dashboard() {
       ) : loadFailed ? (
         <LoadError label="saved designs" retry={() => void fetchConfigs()} />
       ) : configs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-surface py-10 text-center">
-          <FolderOpen className="mb-2 size-6 text-ink-muted" strokeWidth={1.5} />
-          <p className="mb-0.5 text-sm font-medium text-ink">
-            No saved projects yet
-          </p>
-          <p className="mb-3 text-xs text-ink-muted">
-            Saved designs keep your zones, speakers and amplifier choices together.
-          </p>
-        </div>
+        <EmptyState density="compact" icon={FolderOpen} title="No saved projects yet"
+          className="rounded-surface border border-dashed border-line bg-surface"
+          description="Saved designs keep your zones, speakers and amplifier choices together." />
       ) : matches.length === 0 ? (
-        <p role="status" className="text-sm text-ink-muted">No matching designs.</p>
+        <div role="status"><EmptyState density="compact" title="No matching designs." onClearFilter={() => setSearch('')} /></div>
       ) : (
         <ul className={groupedRows}>
           {matches.map((config) => {
