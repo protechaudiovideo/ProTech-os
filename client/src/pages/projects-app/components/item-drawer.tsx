@@ -512,8 +512,8 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
             <Skeleton className="h-10 w-full" />
           </div>
         ) : (
-          <Tabs defaultValue="details" className="flex-1 flex flex-col min-h-0 overflow-hidden">
-            <TabsList className="mx-3 grid h-11 shrink-0 grid-cols-3 md:mx-6 md:h-9 max-md:[&>button]:px-0 max-md:[&>button]:text-xs">
+          <Tabs defaultValue="details" className="@container flex-1 flex flex-col min-h-0 overflow-hidden">
+            <TabsList className="mx-3 grid h-11 shrink-0 @max-[15rem]:mx-2 md:mx-6 md:h-9 max-md:[&>button]:text-xs">
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="manuals" className="relative">
                 Manuals

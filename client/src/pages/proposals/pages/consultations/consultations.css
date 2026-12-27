@@ -30,10 +30,6 @@
 .fl-root .cns-speaker { font-weight: 700; font-size: var(--fl-text-xs, 12px); }
 @media (max-width: 860px) { .fl-root .cns-segments { max-height: none; } }
 
-.fl-root .consultation-mode {
-  display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
 .fl-root .cns-preferences { overflow-wrap: anywhere; }
 .fl-root .cns-preferences > .stack { padding-top: 12px; }
 .fl-root .cns-preferences .row { flex-wrap: wrap; }

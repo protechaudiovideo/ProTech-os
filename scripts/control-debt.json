@@ -425,9 +425,6 @@
   "pages/proposals/pages/catalog/catalog.css": [
     ["css .fl-root .error-list .mono","color=var(--fl-danger-ink)","font-weight=700"]
   ],
-  "pages/proposals/pages/consultations/consultations.css": [
-    ["css .fl-root .consultation-mode","width=100%"]
-  ],
   "pages/proposals/pages/dtools-history.css": [
     ["css .fl-root .history-reference .fl-badge","max-width=100%"]
   ],

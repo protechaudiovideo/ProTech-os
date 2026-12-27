@@ -28,7 +28,7 @@ async function expectPeers(group: Locator, layout: 'joined' | 'separate') {
     // Each fixture includes a short and a long label.
     const widths = cells.map(cell => cell.width);
     expect(Math.max(...widths) - Math.min(...widths), report).toBeGreaterThan(1);
-    expect(cells[0].padding, report).toBeGreaterThan(0);
+    expect([12, 16], report).toContain(cells[0].padding);
   }
   for (const cell of cells) {
     if (layout === 'joined') {
@@ -142,4 +142,29 @@ test('job section pills fit their labels while the overflow panel opens independ
   await expect.poll(() => row.locator(':scope > button').evaluateAll(nodes =>
     nodes.every(el => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('the shared text inset follows available space in filters, tabs and the consultation form', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  for (const [path, label] of [
+    ['/service/contracts', 'Contract view'],
+    ['/proposals/catalog', 'Catalog sections'],
+    ['/proposals/consultations', 'How to add it'],
+  ]) {
+    await page.goto(path);
+    if (label === 'How to add it') await page.getByTestId('button-new-consultation').filter({ visible: true }).first().click();
+    const track = page.locator('.pt-segments[aria-label="' + label + '"]');
+    for (const width of [320, 393, 1440]) {
+      await page.setViewportSize({ width, height: 852 });
+      await expect(track).toBeVisible();
+      const options = track.locator(':scope > button');
+      await expect(options).toHaveCount(3);
+      const inset = width === 320 ? '12px' : '16px';
+      await expect.poll(() => options.evaluateAll(items => items.map(el => {
+        const style = getComputedStyle(el);
+        return [style.paddingLeft, style.paddingRight];
+      }))).toEqual(Array(3).fill([inset, inset]));
+      await expect.poll(() => track.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  }
 });
