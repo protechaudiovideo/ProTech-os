@@ -4,6 +4,8 @@
 import { spokenMeasures } from './installation-ownership';
 
 const applications: [RegExp, RegExp][] = [
+  [/\b(?:column (?:line array|speaker)|line[ -]?array)s?\b/, /\b(?:column (?:array |line array )?(?:loud)?speaker|line[ -]?array|cbt 70)s?\b/],
+  [/\b(?:outdoor|terrace|exterior|weatherproof) sound[ -]?bars?\b/, /\b(?:terrace|outdoor|weatherproof) (?:outdoor )?sound[ -]?bars?\b/],
   [/\b(?:modem|comcast|xfinity|docsis)\b/, /\b(?:modem|docsis)\b/],
   [/\b(?:dream machine|udm)\b/, /\bdream machine\b/],
   [/\b(?:mini|5[ -]port) switch/, /\b(?:switch flex|5[ -]port switch|flex mini)\b/],
@@ -22,7 +24,7 @@ export function catalogPriorities(speech: string) {
   const sizes = new Set([...text.matchAll(/\b(\d{2,3})(?:[ -]?inch(?:es)?\b|"| (?:(?:samsung|sony|lg) )?(?:tv|television)\b)/g)].map(m => m[1]));
   return (name: string) => {
     const label = name.toLowerCase();
-    if (/\b(?:drivers?|adapters?|cases?|cables?|covers?|kits?|straps?|stands?)\b/.test(label)) return 0;
+    if (/\b(?:brackets?|drivers?|adapters?|cases?|cables?|covers?|kits?|straps?|stands?)\b/.test(label)) return 0;
     const size = /\b(\d{2,3})(?:[ -]?inch(?:es)?\b|")/.exec(label)?.[1];
     if (size && sizes.has(size) && /\b(?:tv|oled|qled|television)\b/.test(label) &&
         !/\b(?:mount|frame kit|bracket|bezel)\b/.test(label)) return 185;
@@ -49,4 +51,35 @@ export function citedSpeech(citations: string[], transcript: string[], numbered:
     }
   }
   return { quotes, sources: [...sources] };
+}
+
+// Only resolve an earlier "maybe" against an independent, later order
+// from the same cited exchange. Keep true alternatives, separate phases,
+// declined purchases and mixed ownership out of the included list.
+export function decidedSources(
+  product: { name:string; sku:string }, sources:string[], transcript:string[], optional:RegExp,
+) {
+  const label = product.name.toLowerCase();
+  const projector = /\bprojector\b/.test(label) && !/driver|cage|lens|kit/.test(label);
+  const display = /\b(?:tv|television|oled|qled)\b/.test(label) && !/mount|bracket|apple tv|frame kit/.test(label);
+  if (!projector && !display) return sources;
+  const mount = projector && /mount/.test(label);
+  const size = /\b(\d{2,3})(?:[ -]?inch|")/.exec(label)?.[1];
+  const match = projector ? (mount ? /\bprojector (?:ceiling )?mount\b/ : /\bprojector\b(?! mount)/) :
+    size ? new RegExp('\\b' + size + '(?:[ -]?inch(?:es)?|") (?:[a-z0-9]+ ){0,4}(?:tv|television)\\b') : null;
+  if (!match || !sources.some(s => optional.test(s))) return sources;
+  const decision = sources.find(s => {
+    const words = spokenMeasures(s);
+    return match.test(words) && /\b(?:we need|we will (?:do|add|buy|supply)|please (?:order|add|include)|let's (?:order|add|do))\b/.test(words) &&
+      !optional.test(words) && !/\?|\b(?:might|if|unless|instead|no|not|later|existing|already|by others|or|except|example|could|don't|won't)\b/.test(words);
+  });
+  if (!decision || transcript.indexOf(decision) !== transcript.lastIndexOf(decision)) return sources;
+  const end = transcript.indexOf(decision);
+  return sources.filter(s => {
+    if (!optional.test(s) || !/\bmaybe\b/i.test(s) || optional.test(s.replace(/\bmaybe\b/ig, '')) ||
+        /\b(?:no|not|never|already|own|keep|cancel|skip|existing|provided|supplied|instead|without)\b/i.test(s)) return true;
+    const from = transcript.indexOf(s);
+    return from < 0 || from !== transcript.lastIndexOf(s) || from >= end || end - from > 2 ||
+      !(projector ? /\bprojector\b/i.test(s) : match.test(spokenMeasures(s)));
+  });
 }

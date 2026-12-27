@@ -117,3 +117,22 @@ describe('spoken scope and equipment decisions', () => {
     expect(build(speech,[requirement('switch',1)]).parts).toContain('AN-220-SW-R-16-POE');
   });
 });
+
+it('recommends residential pairs for a confirmed music list and holds specialty or reused speakers', () => {
+  const rooms = ['Kitchen','Dining Room'];
+  const order = 'Two speakers in the kitchen, two speakers in the dining room.';
+  const rows = rooms.map(room => requirement('ceilingSpeaker',1,2,room));
+  const result = build(order,rows);
+  expect(result.qty('D85')).toBe(4);
+  expect(result.plan.openQuestions.join(' ')).toContain('clearance and finish');
+  expect(build('Two speakers in the kitchen.',rows.slice(0,1)).qty('D85')).toBe(0);
+  for (const lead of ['Use existing ', 'Prewire only for ', 'Maybe ', 'Use invisible '])
+    expect(build(lead+order,rows).qty('D85')).toBe(0);
+});
+
+it('distinguishes an explicitly ordered gateway from where the existing drive is installed', () => {
+  const item={ ...requirement('router',1),cites:[1,2] };
+  const order="Let's use the Dream Machine Beast.";
+  expect(build(order+" The disk is connected to the UDM Pro.",[item]).parts).toContain('UDM-Beast');
+  expect(build(order+" Keep the existing UDM Pro instead.",[item]).parts).not.toContain('UDM-Beast');
+});
