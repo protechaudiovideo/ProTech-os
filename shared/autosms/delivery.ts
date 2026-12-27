@@ -23,7 +23,7 @@ export const deliveryLabel: Record<SmsOutcome, string> = {
   failed: 'Failed', unknown: 'Check delivery', sending: 'Submitting', missed: 'Missed',
 };
 
-type Reminder = { status: SmsEventStatus; deliveryStatus?: SmsOutcome | null };
+type Reminder = { status: SmsEventStatus; deliveryStatus?: SmsOutcome | null; replyVerified?: boolean };
 
 // Older appointment rows used "sent" to close a simulation. Only count a
 // submission when the matching reminder has a receipt for this occurrence.
@@ -33,7 +33,7 @@ export function submitted(event: Reminder) {
 
 export function appointmentStatus(event: Reminder) {
   if (event.status === 'confirmed' || event.status === 'reschedule_requested')
-    return submitted(event) ? event.status : 'check_reply';
+    return submitted(event) && event.replyVerified === true ? event.status : 'check_reply';
   if (['pending', 'ready', 'scheduled', 'error', 'sent'].includes(event.status)) {
     if (event.deliveryStatus) return event.deliveryStatus;
     if (event.status === 'sent') return 'unverified';

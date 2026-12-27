@@ -636,14 +636,14 @@ before recording operational events.
 
 ### Appointment texts
 
-Use `autosms_events` or `autosms_event_status` with Auto SMS read access. Check `displayStatus`, `deliveryStatus`, and `submitted`. The stored `status` filter is for workflow history. Older simulations can have a stored status of sent. A reminder belongs to one appointment, recipient and exact start time. Never infer a new time from an earlier receipt.
+Use `autosms_events` or `autosms_event_status` with Auto SMS read access. Check `displayStatus`, `deliveryStatus`, `submitted` and `replyVerified`. The stored `status` filter is for workflow history. Older simulations can have a stored status of sent. A reminder belongs to one appointment, recipient and exact start time. Never infer a new time from an earlier receipt.
 
 | Evidence | What to report |
 | --- | --- |
 | `dry_run`, `queued`, `held` | Logged locally, awaiting approval or held. No provider acceptance. |
 | `sent` in deliveryStatus | The provider accepted the submission. Delivery is unconfirmed. |
 | `delivered` on an outbound record | Delivery evidence exists. Customer agreement still needs a reply. |
-| `confirmed` or `reschedule_requested` in displayStatus | A recorded appointment response with a matching submission. A change request supplies no replacement time. |
+| `confirmed` or `reschedule_requested` in displayStatus | Require `replyVerified` for a processed YES or NO linked to this accepted reminder and phone. A change request supplies no replacement time. |
 | `unknown`, `unverified`, `check_reply`, or `sending` | Verify the history before acting. Do not retry. |
 
 `autosms_status` counts appointments, once per current occurrence. The Dashboard calls the `sent` metric Submitted, and the `notSent` metric To check. The latter covers past, non-skipped appointments without a verified submission. `autosms_history` filters by delivery outcome before pagination. Use `unknown` for ambiguous failures or missing outbound receipts. The `failed` filter excludes those cases. History omits recipients, private text and provider references. Inbound messages without an unambiguous match stay in history with no event link. Inspect the conversation before interpreting a reply. `autosms_delivery_check` identifies local blockers, including a recorded simulation. These reads never sync a calendar, start a job, authorize delivery or contact anyone.
@@ -946,6 +946,6 @@ an unsupported installation or a pending technical check.
 
 For a private decision, see [the exact-page workflow](features/today-inbox.md#private-owner-questions).
 Use a stable short title and the complete prompt in `body`. For an open-ended question pass an empty array in `choices`. “Typed answer” is a prompt and cannot be used as the decision. The shared Mission Control question format still requires choices.
-The owner-issued connection uses Mission Control read access for `inbox_owner_status` and write access for `inbox_owner_question` and `inbox_owner_readback`. The existing signed-in Inbox records the answer. Public board tools and `inbox_answer` cannot submit private replies. A claimed readback cannot substitute for the original evidence.
+The owner-issued connection uses Mission Control read access for `inbox_owner_status` and write access for `inbox_owner_question` and `inbox_owner_readback`. The existing signed-in Inbox records the answer. Public board tools and `inbox_answer` cannot submit private replies. A claimed readback cannot substitute for the original evidence. The register and project log require distinct Notion page IDs. Use the compact or hyphenated form for these two destinations. Keep Linear and board IDs exact. Check `followUp` for the current result, including any uncertain historical project match.
 
 `crm_call_detail` may return no transcript when the call identifiers or available contact evidence disagree. Preserve the stored recording on a delayed event. Refer to [recording intake](features/consultations.md#recording-intake) before requesting a live PLAUD or Zapier draft. The receiver needs the separate transcript and summary for the same recording.

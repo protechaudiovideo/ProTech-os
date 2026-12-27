@@ -47,7 +47,7 @@ import type { SmsEvent, SmsMessage as Message } from "@shared/schema";
 import { formatDateEST } from "./lib/format-date";
 import { useSmsAccess } from "./lib/access";
 
-type CalendarEvent = SmsEvent & { deliveryStatus?: SmsOutcome | null };
+type CalendarEvent = SmsEvent & { deliveryStatus?: SmsOutcome | null; replyVerified?: boolean };
 
 function maySubmit(event: CalendarEvent) {
   if (!["ready","pending","scheduled"].includes(event.status)) return false;
@@ -249,7 +249,7 @@ function EventDetail({ event, onDelete }: { event: CalendarEvent; onDelete: () =
       </div>
 
       {appointmentStatus(event) === "check_reply" && (
-        <p className="text-sm text-ink-muted">A reply is on file. Check the conversation and the visit time before relying on it.</p>
+        <p className="text-sm text-ink-muted">No verified reply for this visit time. Check the conversation before acting.</p>
       )}
       {appointmentStatus(event) === "unverified" && (
         <p className="text-sm text-ink-muted">This appointment has no matching submission receipt. Check ClickSend before sending again.</p>

@@ -3,7 +3,7 @@
 // is a fake provider. The clock is fixed with setSchedulerClock.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   customers, notifications, smsEvents, smsInboundMessages, smsMessages, smsOptOuts, smsRules, smsSettings, smsTemplates, timelineEvents,
   userPermissionOverrides,
@@ -729,12 +729,17 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
   });
 
   it('YES confirms, notifies everyone who works in Auto SMS, and sends the YES reply (dry run here)', async () => {
-    const { e } = await textedEvent();
+    const { a, e } = await textedEvent();
+    // The webhook uses the database clock, dispatch uses the host clock and T0 is only the scheduler clock.
+    const [reminder] = await db.update(smsMessages).set({ sentAt: sql`now() - interval '1 minute'` })
+      .where(eq(smsMessages.eventId, e.id)).returning();
     const res = await inbound({ from: '+12155550101', body: 'Yes' });
     expect(res.body).toEqual({ success: true });
     expect((await eventRow(e.id)).status).toBe('confirmed');
     const [inb] = await db.select().from(smsInboundMessages);
-    expect(inb).toMatchObject({ phone: '+12155550101', replyType: 'yes', matchedEventId: e.id, processed: true });
+    expect(inb).toMatchObject({ phone: '+12155550101', replyType: 'yes', matchedEventId: e.id, matchedMessageId: reminder.id, processed: true });
+    expect((await a.get('/api/autosms/events').expect(200)).body).toMatchObject([{ id: e.id, status: 'confirmed', replyVerified: true }]);
+    expect((await a.get('/api/autosms/stats').expect(200)).body).toMatchObject({ sent: 1, confirmed: 1 });
     const all = await msgs();
     expect(all.map((m) => `${m.direction} ${m.status}`).sort()).toEqual(['inbound delivered', 'outbound dry_run', 'outbound sent']);
     const reply = all.find((m) => m.templateId && m.direction === 'outbound' && !m.dedupeKey)!;
@@ -1305,18 +1310,22 @@ describe('scheduled job registration', () => {
 });
 
 describe('Auto SMS read-only agent diagnostics', () => {
+  async function historyReader(owner: Awaited<ReturnType<typeof admin>>) {
+    const reader = await createUser({ email:'history-reader@example.test', role:'virtual_assistant' });
+    const token = (await owner.post('/api/admin/tokens').send({name:'Read SMS history',userId:reader.id,scopes:['autosms:read']}).expect(201)).body.token;
+    return async (tool: string, args: object) => {
+      const res = await request(app).post('/api/agent/tools/autosms_' + tool)
+        .set('Authorization', 'Bearer ' + token).send(args).expect(200);
+      expect(JSON.stringify(res.body)).not.toMatch(/21555501|fixture-reference|private-text|providerMessageId|dedupeKey|matchedMessageId|matchedEventId/);
+      return res.body.result;
+    };
+  }
+
   it('distinguishes historic simulations, current receipts, confirmation and missing proof without altering history', async () => {
     const owner = await admin();
     const e = await addEvent(owner, 'Example Project', 'Consultation 215-555-0111', at(24 * HOUR));
     const eventId = e.id;
-    const reader = await createUser({ email:'history-reader@example.test', role:'virtual_assistant' });
-    const token = (await owner.post('/api/admin/tokens').send({name:'Read SMS history',userId:reader.id,scopes:['autosms:read']}).expect(201)).body.token;
-    const read = async (tool: string, args: object) => {
-      const res = await request(app).post('/api/agent/tools/autosms_' + tool)
-        .set('Authorization', 'Bearer ' + token).send(args).expect(200);
-      expect(JSON.stringify(res.body)).not.toMatch(/2155550111|fixture-reference|private-text|providerMessageId|dedupeKey/);
-      return res.body.result;
-    };
+    const read = await historyReader(owner);
     const stats = async (sent: number, confirmed = 0) => {
       const actual = (await owner.get('/api/autosms/stats').expect(200)).body;
       expect(actual).toEqual({ upcoming:1, sent, confirmed, notSent:0 });
@@ -1346,10 +1355,13 @@ describe('Auto SMS read-only agent diagnostics', () => {
     expect((await read('history',{eventId,status:'unknown'})).messages).toMatchObject([{id:receipt!.id,deliveryStatus:'unknown'}]);
     expect((await read('history',{eventId,status:'sent'})).messages).toHaveLength(0);
     await db.update(smsMessages).set({providerMessageId:'fixture-reference'}).where(eq(smsMessages.id,receipt!.id));
-    await stats(1,1);
-    expect(await read('event_status',{eventId})).toMatchObject({submitted:true,displayStatus:'confirmed',deliveryStatus:'sent'});
+    await stats(1,0);
+    const unverified = { eventId, status:'confirmed', submitted:true, replyVerified:false, displayStatus:'check_reply' };
+    expect(await read('event_status',{eventId})).toMatchObject({...unverified,deliveryStatus:'sent'});
+    expect((await owner.get('/api/autosms/events').expect(200)).body).toMatchObject([{id:eventId,status:'confirmed',replyVerified:false}]);
     await db.update(smsMessages).set({status:'delivered'}).where(eq(smsMessages.id,receipt!.id));
-    expect((await read('events',{})).events).toMatchObject([{submitted:true,deliveryStatus:'delivered'}]);
+    expect((await read('events',{})).events).toMatchObject([{...unverified,deliveryStatus:'delivered'}]);
+    await stats(1,0);
     await db.update(smsEvents).set({phoneNormalized:'+12155550199'}).where(eq(smsEvents.id,eventId));
     await stats(0);
     expect(await read('event_status',{eventId})).toMatchObject({submitted:false,deliveryStatus:'unknown'});
@@ -1368,6 +1380,56 @@ describe('Auto SMS read-only agent diagnostics', () => {
     expect((await read('history',{eventId,status:'unknown'})).messages)
       .toMatchObject(Array(3).fill({deliveryStatus:'unknown'}));
     expect((await read('history',{eventId,status:'sent'})).messages).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it('verifies only the latest unambiguous processed reply for this recipient, event and accepted reminder', async () => {
+    const owner = await admin();
+    const read = await historyReader(owner);
+    const phone = '+12155550111';
+    const [event, other] = await db.insert(smsEvents).values([
+      { rawTitle: 'Visit', eventStart: at(24 * HOUR), phoneNormalized: phone, status: 'confirmed' },
+      { rawTitle: 'Another visit', eventStart: at(48 * HOUR), phoneNormalized: phone },
+    ]).returning();
+    const eventId = event.id;
+    const outbound = { eventId, phone, direction: 'outbound', status: 'sent', sentAt: T0, body: 'private-text' } as const;
+    const [current, previous] = await db.insert(smsMessages).values([
+      { ...outbound, dedupeKey: eventId + ':' + event.eventStart.toISOString() + ':reminder', providerMessageId: 'fixture-reference-current' },
+      { ...outbound, dedupeKey: eventId + ':' + at(12 * HOUR).toISOString() + ':manual', providerMessageId: 'fixture-reference-previous' },
+    ]).returning();
+    const yes = { phone, body: 'private-text', replyType: 'yes', processed: true, createdAt: T0,
+      matchedEventId: eventId, matchedMessageId: current.id } as const;
+    const verify = async (status: 'confirmed' | 'reschedule_requested', replyVerified: boolean) => {
+      const expected = { eventId, status, submitted: true, replyVerified, displayStatus: replyVerified ? status : 'check_reply' };
+      expect(await read('event_status', { eventId })).toMatchObject(expected);
+      expect((await read('events', { status })).events).toMatchObject([expected]);
+      const rows = (await owner.get('/api/autosms/events').expect(200)).body;
+      expect(rows).toContainEqual(expect.objectContaining({ id: eventId, status, replyVerified }));
+      expect(JSON.stringify(rows)).not.toMatch(/private-text|fixture-reference|matchedMessageId|matchedEventId/);
+      expect((await read('status', {})).stats).toMatchObject({ sent: 1, confirmed: status === 'confirmed' && replyVerified ? 1 : 0 });
+    };
+    await db.insert(smsInboundMessages).values([
+      { ...yes, matchedEventId: other.id }, { ...yes, matchedMessageId: previous.id }, { ...yes, phone: '+12155550199' },
+      { ...yes, processed: false }, { ...yes, createdAt: at(-1) },
+    ]);
+    await verify('confirmed', false);
+    await db.insert(smsInboundMessages).values({ ...yes, messageId: 'fixture-reference-inbound' });
+    await verify('confirmed', true); // Equality at the provider acceptance timestamp is valid.
+    await db.insert(smsInboundMessages).values({ ...yes, replyType: 'no', createdAt: at(1000) });
+    await verify('confirmed', false);
+    await db.update(smsEvents).set({ status: 'reschedule_requested' }).where(eq(smsEvents.id, eventId));
+    await verify('reschedule_requested', true);
+    await db.insert(smsInboundMessages).values({ ...yes, createdAt: at(1000) });
+    const before = await db.select().from(smsInboundMessages).orderBy(smsInboundMessages.id);
+    await verify('reschedule_requested', false);
+    expect((await eventRow(eventId)).status).toBe('reschedule_requested');
+    // A tie cannot prove either stored flag, regardless of row order.
+    await db.update(smsEvents).set({ status: 'confirmed' }).where(eq(smsEvents.id, eventId));
+    await verify('confirmed', false);
+    expect(await db.select().from(smsInboundMessages).orderBy(smsInboundMessages.id)).toEqual(before);
+    expect((await eventRow(eventId)).status).toBe('confirmed');
+    expect(await msgs()).toHaveLength(2);
+    expect(await db.select().from(notifications)).toHaveLength(0);
     expect(sent).toHaveLength(0);
   });
 
@@ -1445,6 +1507,8 @@ describe('Auto SMS read-only agent diagnostics', () => {
       await call(tool, {}, noScope).expect(403);
     }
     await call('preview', { eventId, send: true }).expect(400);
+    await call('event_status', { eventId, replyVerified: true }).expect(400);
+    await call('events', { replyVerified: true }).expect(400);
     await call('history', { from: at(HOUR).toISOString(), until: T0.toISOString() }).expect(400);
     await call('event_status', { eventId: 'missing' }).expect(404);
     expect(await msgs()).toEqual(before);
