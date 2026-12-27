@@ -14,6 +14,8 @@ const surfaces = {
   // A printed proposal defines its own typography, color and geometry. Keep the
   // keyboard cue visible on both the dark cover and the white document.
   document: 'focus-visible:outline-current motion-reduce:transition-none [&>svg]:pointer-events-none',
+  // The inverse action inside the client proposal's dark floating total.
+  'proposal-review': tool + ' relative min-h-control-action max-w-full whitespace-normal bg-[var(--review-paper)] px-3.5 py-3 text-body-strong text-[color:var(--review-ink)] sm:px-5 sm:text-heading lg:px-7 enabled:hover:bg-[var(--review-hover)] motion-safe:transition motion-safe:active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:cursor-wait disabled:opacity-70',
   statistic: 'min-w-0 px-1 py-1.5 transition-colors',
   // Separate status totals stack the value over its label when the content column is narrow.
   'count-filter': 'flex min-w-0 flex-col items-center justify-center rounded-surface bg-surface-sunk px-0.5 py-1 text-center @max-xs:px-0 text-ink-muted transition-colors enabled:hover:text-ink aria-pressed:bg-brand-soft aria-pressed:text-brand-ink @2xl:min-h-control-compact @2xl:flex-row @2xl:gap-1 @2xl:rounded-pill @2xl:px-1 @6xl:px-2.5',

@@ -62,7 +62,7 @@ test('one proposal signing action at a time', async ({page}) => {
   await expect(page.getByTestId('card-accept')).toBeInViewport();
   await expect(jump).toBeHidden();
   await expect(page.getByTestId('button-sign-accept')).toBeDisabled();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('.proposal-reader').evaluate(reader => reader.scrollTo({ top: 0, behavior: 'instant' }));
   await expect(jump).toBeVisible();
 });
 

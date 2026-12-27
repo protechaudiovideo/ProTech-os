@@ -81,8 +81,8 @@ function ReviewBar({ reader, children }: { reader: RefObject<HTMLDivElement | nu
   return (
     <footer ref={bar} className="proposal-accept-bar" data-testid="bar-accept">
       <div ref={host.ref} data-proposal-review="" data-glass-host={host.on ? '' : undefined}
-        className="relative mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-full border border-line bg-surface py-1 pl-4 pr-1 shadow-md sm:gap-x-4">
-        {host.on && <GlassLayer material="clear" floating
+        className="pc-glass relative ml-auto flex w-fit max-w-full flex-wrap items-center justify-between gap-x-3 gap-y-1 p-1.5 pl-4 sm:gap-x-6 sm:pl-5 lg:gap-x-7 lg:pl-6">
+        {host.on && <GlassLayer material="clear" floating tint={0.74} optics={{ tintColor: "#1b1b1a" }}
           swell={false} pull={false} disabled={host.covered} backdrop=".proposal-page" />}
         {children}
       </div>
@@ -389,11 +389,11 @@ function PublishedProposal({ token, data, source }: { token: string; data: Propo
     </div>
     {data.canSign && !signingVisible && (
       <ReviewBar reader={reader}>
-        <div className="flex min-w-0 flex-wrap items-baseline justify-center gap-x-2">
-          <span className="text-label">Project total</span>
-          <strong className="text-heading tabular-nums" data-testid="text-cover-total">{pricing ? 'Updating…' : priceError ? 'Unavailable' : usd(totals.totalCents)}</strong>
+        <div className="relative min-w-0">
+          <span className="block text-label">Project Total</span>
+          <strong className="block text-heading font-medium tabular-nums sm:text-title sm:font-medium" data-testid="text-cover-total">{pricing ? 'Updating…' : priceError ? 'Unavailable' : usd(totals.totalCents)}</strong>
         </div>
-        <Button type="button" size="sm" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</Button>
+        <Button surface="proposal-review" type="button" disabled={!!priceError || pricing} onClick={reviewSigning} data-testid="button-review-sign">{deposit ? 'Accept & Pay' : 'Review and sign'}</Button>
       </ReviewBar>
     )}
     </>
