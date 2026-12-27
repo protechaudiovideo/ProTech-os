@@ -1,5 +1,5 @@
 // Exercise the client reader and staff presentation on both devices. Link-only publication never emails a client.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { login } from './login';
 
 async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMount the display above the family room fireplace.') {
@@ -31,109 +31,151 @@ async function publish(staff: Page, run: string, scope = 'Project Overview\n\nMo
   return { path: new URL(url).pathname, quoteId: quoteId as string };
 }
 
-test('a sent link scrolls, while the presenter can navigate privately between sections', async ({ browser, page }, info) => {
-  // Forcing glass on the software GPU pays a cold shader compile before the reader appears.
+async function openSentLink(browser: Browser, page: Page, run: string) {
+  // Each reader journey pays for a cold glass shader compile on the software GPU.
   test.setTimeout(90_000);
   const staff = await browser.newPage({ viewport: page.viewportSize()! });
   try {
     await login(staff, 'admin@e2e.test');
-    const {path,quoteId} = await publish(staff, info.project.name);
+    const { path } = await publish(staff, run);
     await page.addInitScript(() => localStorage.setItem('protech-glass', 'on'));
     await page.goto(path);
-    const cover = page.getByTestId('section-cover');
-    await expect(cover).toBeVisible({ timeout: 45_000 });
-    // A short scope is already readable in full, including its imported heading.
-    const scope = page.locator('[data-chapter=scope]');
-    await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();
-    await expect(scope.getByRole('button', { name: /Read more/ })).toHaveCount(0);
-    await cover.locator('img.is-current').evaluate((img: HTMLImageElement) => img.decode());
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({path: info.outputPath('client.png'), animations:'disabled', scale:'css'});
-    const capsule = page.locator('[data-proposal-review]');
-    await expect(capsule).toHaveAttribute('data-glass-host', '');
-    await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
-    const review = page.getByTestId('button-review-sign');
-    await expect(review).toHaveText('Accept & Pay');
-    await expect(review).toHaveCSS('background-color', 'rgb(255, 254, 250)');
-    await expect(review).toHaveCSS('color', 'rgb(34, 33, 31)');
-    const coverAmount = page.getByTestId('text-cover-total');
-    const label = capsule.getByText('Project Total', { exact: true });
-    await expect.poll(async () => {
-      const [pill, caption, amount] = await Promise.all([capsule.boundingBox(), label.boundingBox(), coverAmount.boundingBox()]);
-      return !!pill && !!caption && !!amount && pill.x > 0 &&
-        pill.x > page.viewportSize()!.width - pill.x - pill.width &&
-        caption.y + caption.height <= amount.y + 1;
-    }).toBe(true);
-    await expect(review).not.toHaveAttribute('data-glass-host', '');
-    await page.emulateMedia({ forcedColors: 'active' });
-    if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
-      await expect(capsule.locator('canvas')).toHaveCount(0);
-      await expect(capsule).toHaveCSS('backdrop-filter', 'none');
-    }
-    await page.emulateMedia({ forcedColors: 'none' });
-    await expect(page.getByTestId('card-included')).not.toContainText(/Mobilization|Project management/i);
-    await page.getByTestId('card-included').evaluate(el=>el.scrollIntoView());
-    await page.screenshot({path: info.outputPath('products.png'), animations:'disabled', scale:'css'});
-    const room = page.locator('.pdoc-group-head').first();
-    await expect(room).toContainText('$3,000.00');
-    await expect(page.locator('.pdoc-item-equipment').first()).not.toContainText('$');
-    const option = page.getByRole('checkbox').filter({ hasText: 'Sonos Arc soundbar' });
-    // The checkbox changes first. The room keeps its previous subtotal until
-    // the server has priced this selection and the reader has applied it.
-    const [price] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'POST' &&
-        new URL(r.url()).pathname.endsWith('/price') && r.request().postDataJSON().choices?.options?.length === 1,
-      { timeout: 20_000 }),
-      option.click().then(() => expect(option).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 })),
-    ]);
-    expect(price.status()).toBe(200);
-    expect((await price.json()).groups[0].subtotalCents).toBe(399_900);
-    const priced = page.getByTestId('text-total-updated');
-    await expect(priced).toBeVisible({ timeout: 15_000 });
-    await expect(room).toContainText('$3,999.00');
-    await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toContainText('$999.00');
-    await option.click();
-    await expect(option).toHaveAttribute('aria-checked', 'false');
-    await expect(room).toContainText('$3,000.00');
-    await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toHaveCount(0);
-    await page.getByRole('button', {name:'View pricing'}).click();
-    const summary = page.getByTestId('card-investment');
-    await expect(summary).toBeInViewport();
-    await expect(summary).toContainText('Project Mobilization, Logistics & Closeout');
-    await expect(page.locator('#pdoc-investment')).toBeInViewport();
-    await page.screenshot({path: info.outputPath('pricing.png'), animations:'disabled', scale:'css'});
-    await expect(summary.getByRole('rowheader').nth(1)).toHaveText('Installation & labor');
-    await expect(page.getByTestId('summary-plan')).toContainText('Recommended · Not selected');
-    const total = await page.getByTestId('text-total').innerText();
-    const priority = page.getByTestId('plan-p1');
-    const none = page.getByTestId('plan-none');
-    const frequency = page.getByLabel('Support billing frequency');
-    await expect(none).toHaveAttribute('tabindex', '0');
-    await priority.click();
-    await expect(priced).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('summary-plan')).toContainText('$1,825.20/year');
-    await frequency.selectOption('monthly');
-    await expect(priced).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('summary-plan')).toContainText('$169.00/month');
-    await priority.press('Space');
-    await expect(frequency).toHaveValue('monthly');
-    await priority.click();
-    await expect(frequency).toHaveValue('monthly');
-    await priority.press('End');
-    await expect(none).toBeFocused();
-    await expect(none).toHaveAttribute('aria-checked', 'true');
-    await expect(frequency).toBeHidden();
-    await none.press('ArrowDown');
-    await expect(page.getByTestId('plan-p0')).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect(priority).toBeFocused();
-    await expect(priority).toHaveAttribute('aria-checked', 'true');
-    await expect(none).toHaveAttribute('tabindex', '-1');
-    await expect(frequency).toHaveValue('annual');
-    await expect(priced).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByTestId('text-total')).toHaveText(total);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  } finally { await staff.close(); }
+  const cover = page.getByTestId('section-cover');
+  await expect(cover).toBeVisible({ timeout: 45_000 });
+  const capsule = page.locator('[data-proposal-review]');
+  await expect(capsule).toHaveAttribute('data-glass-host', '');
+  await expect(capsule.locator('canvas')).toHaveCSS('pointer-events', 'none');
+  return { cover, capsule };
+}
 
+test('a sent link shows the review capsule and adapts to forced colors', async ({ browser, page }, info) => {
+  const { cover, capsule } = await openSentLink(browser, page, info.project.name);
+  // A short scope is already readable in full, including its imported heading.
+  const scope = page.locator('[data-chapter=scope]');
+  await expect(scope.getByText('Mount the display above the family room fireplace.')).toBeVisible();
+  await expect(scope.getByRole('button', { name: /Read more/ })).toHaveCount(0);
+  await cover.locator('img.is-current').evaluate((img: HTMLImageElement) => img.decode());
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({path: info.outputPath('client.png'), animations:'disabled', scale:'css'});
+  const review = page.getByTestId('button-review-sign');
+  await expect(review).toHaveText('Accept & Pay');
+  await expect(review).toHaveCSS('background-color', 'rgb(255, 254, 250)');
+  await expect(review).toHaveCSS('color', 'rgb(34, 33, 31)');
+  const coverAmount = page.getByTestId('text-cover-total');
+  const label = capsule.getByText('Project Total', { exact: true });
+  await expect.poll(async () => {
+    const [pill, caption, amount] = await Promise.all([capsule.boundingBox(), label.boundingBox(), coverAmount.boundingBox()]);
+    return !!pill && !!caption && !!amount && pill.x > 0 &&
+      pill.x > page.viewportSize()!.width - pill.x - pill.width &&
+      caption.y + caption.height <= amount.y + 1;
+  }).toBe(true);
+  await expect(review).not.toHaveAttribute('data-glass-host', '');
+  await page.emulateMedia({ forcedColors: 'active' });
+  if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+    await expect(capsule.locator('canvas')).toHaveCount(0);
+    await expect(capsule).toHaveCSS('backdrop-filter', 'none');
+  }
+  await page.emulateMedia({ forcedColors: 'none' });
+  await expect(capsule).toHaveAttribute('data-glass-host', '');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a sent link reprices the selected products and restores the original room total', async ({ browser, page }, info) => {
+  await openSentLink(browser, page, 'products-' + info.project.name);
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByTestId('card-included')).not.toContainText(/Mobilization|Project management/i);
+  await page.getByTestId('card-included').evaluate(el=>el.scrollIntoView());
+  await page.screenshot({path: info.outputPath('products.png'), animations:'disabled', scale:'css'});
+  const room = page.locator('.pdoc-group-head').first();
+  await expect(room).toContainText('$3,000.00');
+  await expect(page.locator('.pdoc-item-equipment').first()).not.toContainText('$');
+  const option = page.getByRole('checkbox').filter({ hasText: 'Sonos Arc soundbar' });
+  // The checkbox changes first. The room keeps its previous subtotal until
+  // the server has priced this selection and the reader has applied it.
+  const [price] = await Promise.all([
+    page.waitForResponse(r => r.request().method() === 'POST' &&
+      new URL(r.url()).pathname.endsWith('/price') && r.request().postDataJSON().choices?.options?.length === 1,
+    { timeout: 20_000 }),
+    option.click().then(() => expect(option).toHaveAttribute('aria-checked', 'true', { timeout: 10_000 })),
+  ]);
+  expect(price.status()).toBe(200);
+  expect((await price.json()).groups[0].subtotalCents).toBe(399_900);
+  const priced = page.getByTestId('text-total-updated');
+  await expect(priced).toBeVisible({ timeout: 15_000 });
+  await expect(room).toContainText('$3,999.00');
+  await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toContainText('$999.00');
+  // Returning to the original selection uses the published quote immediately.
+  await option.click();
+  await expect(option).toHaveAttribute('aria-checked', 'false');
+  await expect(priced).toHaveCount(0);
+  await expect(room).toContainText('$3,000.00');
+  await expect(page.locator('.pdoc-system-head').filter({ hasText: 'Audio' })).toHaveCount(0);
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('a sent link scrolls from the cover to pricing and updates support billing', async ({ browser, page }, info) => {
+  await openSentLink(browser, page, 'pricing-' + info.project.name);
+  await page.evaluate(() => document.fonts.ready);
+  const viewPricing = page.getByRole('button', { name: 'View pricing' });
+  if (info.project.use.hasTouch) await viewPricing.tap();
+  else await viewPricing.click();
+  const summary = page.getByTestId('card-investment');
+  const heading = page.locator('#pdoc-investment');
+  // The cover focuses the heading first, then smoothly scrolls the section
+  // to its CSS margin. Wait for that destination before capturing pricing.
+  await expect(heading).toBeFocused();
+  await expect.poll(() => summary.evaluate(section => {
+    const reader = section.closest('.proposal-reader')!;
+    const top = section.getBoundingClientRect().top - reader.getBoundingClientRect().top;
+    return Math.abs(top - parseFloat(getComputedStyle(section).scrollMarginTop));
+  }), { timeout: 15_000 }).toBeLessThanOrEqual(1);
+  await expect(summary).toBeInViewport();
+  await expect(summary).toContainText('Project Mobilization, Logistics & Closeout');
+  await expect(heading).toBeInViewport();
+  await page.screenshot({path: info.outputPath('pricing.png'), animations:'disabled', scale:'css'});
+  await expect(summary.getByRole('rowheader').nth(1)).toHaveText('Installation & labor');
+  await expect(page.getByTestId('summary-plan')).toContainText('Recommended · Not selected');
+  const total = await page.getByTestId('text-total').innerText();
+  const priced = page.getByTestId('text-total-updated');
+  const priority = page.getByTestId('plan-p1');
+  const none = page.getByTestId('plan-none');
+  const frequency = page.getByLabel('Support billing frequency');
+  await expect(none).toHaveAttribute('tabindex', '0');
+  await priority.click();
+  await expect(priced).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('summary-plan')).toContainText('$1,825.20/year');
+  await frequency.selectOption('monthly');
+  await expect(priced).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('summary-plan')).toContainText('$169.00/month');
+  await priority.press('Space');
+  await expect(frequency).toHaveValue('monthly');
+  await priority.click();
+  await expect(frequency).toHaveValue('monthly');
+  await priority.press('End');
+  await expect(none).toBeFocused();
+  await expect(none).toHaveAttribute('aria-checked', 'true');
+  await expect(frequency).toBeHidden();
+  await none.press('ArrowDown');
+  await expect(page.getByTestId('plan-p0')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(priority).toBeFocused();
+  await expect(priority).toHaveAttribute('aria-checked', 'true');
+  await expect(none).toHaveAttribute('tabindex', '-1');
+  await expect(frequency).toHaveValue('annual');
+  await expect(priced).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('text-total')).toHaveText(total);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('the presenter can navigate privately between sections of a sent proposal', async ({ browser, page }, info) => {
+  // Keep the same limit as the reader journeys on the software GPU.
+  test.setTimeout(90_000);
+  const staff = await browser.newPage({ viewport: page.viewportSize()! });
+  try {
+    await login(staff, 'admin@e2e.test');
+    const { quoteId } = await publish(staff, 'presenter-' + info.project.name);
     await staff.goto('/proposals/quotes/'+quoteId+'?tab=overview');
     await staff.getByRole('button', {name:'Present', exact:true}).click();
     await expect(staff).toHaveURL('/proposals/quotes/'+quoteId+'/preview?present=scroll');
