@@ -1,3 +1,3 @@
 @AGENTS.md
 
-Follow the standing ProTech OS release rule in AGENTS.md. Completed changes ship through demo to production without another approval unless Ben explicitly puts them on hold.
+Use “Check the source before acting” in the shared project instructions for business decisions. Follow the standing release rule there for completed changes.

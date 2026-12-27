@@ -189,7 +189,6 @@
     ["PlanCanvas Button appearance #ed01da467533","hover:bg-white/15!"]
   ],
   "pages/missioncontrol/components/question-card.tsx": [
-    ["QuestionCard Button appearance #b98ab17a7a0b","text-danger"],
     ["QuestionCard Textarea appearance #c9a232c9487c","min-h-0"]
   ],
   "pages/missioncontrol/components/tv-dashboard.tsx": [

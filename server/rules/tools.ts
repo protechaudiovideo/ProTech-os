@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { BUSINESS_RULE_KEYS } from '@shared/business-rules';
 import { registerTool } from '../platform/mcp';
+import { taskSourceInput, taskSources } from './task-sources';
 import { getBusinessRules, visibleRules } from './store';
 
 registerTool({
@@ -11,7 +12,7 @@ registerTool({
   module: 'core',
   access: 'read',
   description:
-    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, whole-charge rewards card threshold and who sees what. Always use these instead of rules remembered from Notion. Money values are in cents.',
+    'The current ProTech business rules: labor rates, payment terms, ship-to, PO naming, vendor routing, purchase approval, order timing, whole-charge rewards card threshold and who sees what. These are current software settings. For policy, verify the applicable owner decision and signed terms. Settings alone never authorize an action. Money values are in cents.',
   input: { section: z.enum(BUSINESS_RULE_KEYS as [string, ...string[]]).optional() },
   async handler({ section }, { db, principal }) {
     const rules = visibleRules(await getBusinessRules(db), principal);
@@ -20,4 +21,16 @@ registerTool({
     if (value === undefined) throw new Error('This token cannot read that section.');
     return { [section]: value };
   },
+});
+
+registerTool({
+  name: 'business_task_sources',
+  prefix: 'business',
+  module: 'core',
+  access: 'read',
+  permitted: principal => principal.isAdmin && principal.via !== 'device',
+  description: 'Locate the relevant ProTech Notion procedures, S-number redirects, exceptions to check and live software settings for one task. Admin only. Use the caller’s existing Notion access to verify the source. No private decisions, policy text, approval, delivery or action.',
+  strictInput: true,
+  input: taskSourceInput,
+  handler: (args, { db }) => taskSources(db, args),
 });

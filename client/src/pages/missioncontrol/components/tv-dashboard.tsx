@@ -7,7 +7,7 @@ import { LayoutRow } from '@/components/ui/layout-stack';
 //    says when answers are waiting for sending to be switched on
 //  - imports: types from the shared API contract, the module's own copies of the app's helpers
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import type { AnswerResult, Question, QuestionGroup, QuestionList, Task } from '@shared/missioncontrol/api';
+import type { Question, QuestionGroup, QuestionList, Task } from '@shared/missioncontrol/api';
 import {
   ChevronDown,
   ChevronLeft,
@@ -22,13 +22,15 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { darkControlClass } from '@/components/ui/kit-styles';
-import { QuestionCard } from './question-card';
+import { QuestionCard, type SendAnswer } from './question-card';
 import { plainLanguage } from '../lib/plain-language';
 import { getColumnCount, packPages } from '../lib/paginate-cards';
 import { formatDateNY, formatDue, formatLastPushNY, formatTimeNY } from '../lib/time-format';
 import { cn } from '@/lib/utils';
 
 export { formatDue };
+// A refresh can replace a question in place. Keep drafts and delayed dismissals on the revision originally shown.
+const questionKey = (q: Question) => JSON.stringify([q.question_id, q.questionVersion]);
 const AUTO_ADVANCE_MS = 20_000;
 
 export type SyncState =
@@ -65,7 +67,7 @@ export interface TvDashboardProps {
   // questions
   open: QuestionGroup[];
   older: Question[];
-  onSendAnswer: (questionId: string, answer: string) => Promise<AnswerResult>;
+  onSendAnswer: SendAnswer;
   onAnswerSettled?: () => void;
 }
 
@@ -139,7 +141,7 @@ export function TvDashboard(p: TvDashboardProps) {
   const measureRef = useRef<HTMLDivElement>(null);
   const pointerInside = useRef(false);
 
-  const markDone = useCallback((id: string) => setDone((s) => new Set(s).add(id)), []);
+  const markDone = useCallback((q: Question) => setDone((s) => new Set(s).add(questionKey(q))), []);
   const onInteractionChange = useCallback((id: string, active: boolean) => {
     setInteractingIds((prev) => {
       const has = prev.has(id);
@@ -154,11 +156,11 @@ export function TvDashboard(p: TvDashboardProps) {
   const open = useMemo(
     () =>
       p.open
-        .map((g) => ({ client: g.client, qs: g.qs.filter((x) => !done.has(x.question_id)) }))
+        .map((g) => ({ client: g.client, qs: g.qs.filter((x) => !done.has(questionKey(x))) }))
         .filter((g) => g.qs.length > 0),
     [p.open, done],
   );
-  const older = useMemo(() => p.older.filter((x) => !done.has(x.question_id)), [p.older, done]);
+  const older = useMemo(() => p.older.filter((x) => !done.has(questionKey(x))), [p.older, done]);
   const openCount = open.reduce((n, g) => n + g.qs.length, 0);
   const top = useMemo(() => sortTasks(p.tasks ?? []).slice(0, 7), [p.tasks]);
 
@@ -521,7 +523,7 @@ export function TvDashboard(p: TvDashboardProps) {
                       if (!item) return null;
                       return (
                         <QuestionGridSlot
-                          key={item.question.question_id}
+                          key={questionKey(item.question)}
                           item={item}
                           onDone={markDone}
                           onSend={p.onSendAnswer}
@@ -565,7 +567,7 @@ export function TvDashboard(p: TvDashboardProps) {
                           )}
                           {g.qs.map((x) => (
                             <QuestionCard
-                              key={x.question_id}
+                              key={questionKey(x)}
                               question={x}
                               onDone={markDone}
                               onSend={p.onSendAnswer}
@@ -595,7 +597,7 @@ export function TvDashboard(p: TvDashboardProps) {
                       <div className="mt-4 space-y-3">
                         {older.map((x) => (
                           <QuestionCard
-                            key={x.question_id}
+                            key={questionKey(x)}
                             question={x}
                             showClient
                             onDone={markDone}
@@ -619,7 +621,7 @@ export function TvDashboard(p: TvDashboardProps) {
                 style={{ width: measureWidth }}
               >
                 {activeItems.map((item) => (
-                  <div key={item.question.question_id}>
+                  <div key={questionKey(item.question)}>
                     <QuestionGridSlot
                       item={item}
                       measuring
@@ -648,8 +650,8 @@ function QuestionGridSlot({
 }: {
   item: FlatCardItem;
   measuring?: boolean;
-  onDone: (id: string) => void;
-  onSend: (questionId: string, answer: string) => Promise<AnswerResult>;
+  onDone: (question: Question) => void;
+  onSend: SendAnswer;
   onSettled?: () => void;
   onInteractionChange?: (questionId: string, active: boolean) => void;
 }) {

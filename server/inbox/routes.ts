@@ -22,6 +22,7 @@ const listQuery = z.object({
 export function inboxRoutes(db: Db) {
   const r = Router();
 
+  // @mcp inbox_list
   r.get('/', requireModule('missioncontrol', 'view'), async (req, res) => {
     const q = listQuery.parse(req.query);
     res.json(await listInbox(db, { lane: q.lane, status: q.status, type: q.type, customerId: q.customerId, coreProjectId: q.jobId, limit: q.limit }));
@@ -31,6 +32,7 @@ export function inboxRoutes(db: Db) {
     res.json({ open: await openCount(db) });
   });
 
+  // @mcp inbox_get
   r.get('/:id', requireModule('missioncontrol', 'view'), async (req, res) => {
     const item = await getInboxItem(db, uuidParam.parse(req.params.id));
     if (!item) throw notFound('That inbox item does not exist.');
@@ -43,6 +45,7 @@ export function inboxRoutes(db: Db) {
     res.status(created ? 201 : 200).json({ created, item: await getInboxItem(db, item.id) });
   });
 
+  // @mcp inbox_answer
   r.post('/:id/answer', requireModule('missioncontrol', 'edit'), async (req, res) => {
     const id = uuidParam.parse(req.params.id);
     const body = parseBody(inboxAnswerInput, req);

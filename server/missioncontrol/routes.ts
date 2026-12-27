@@ -1,5 +1,5 @@
 // Mission Control routes (`/api/missioncontrol/...`): the app's `routes/questions.ts` with the same paths under the
-// module, the same request bodies and the same answers (MC-012 – MC-032). ProTech OS changes:
+// module, with optional source timestamps for question pushes and chat acknowledgements. ProTech OS changes:
 //  - GrokBot pushes with a ProTech OS bot token that has the `missioncontrol:write` scope (D-30c) instead of
 //    MC_PUSH_KEY; GET /tasks also takes a token with `missioncontrol:read`
 //  - Ben answers with his ProTech OS login (D-30a) or a device screen (D-30b); answering and sync need edit
@@ -14,16 +14,11 @@ import { forbidden, HttpError, parseBody, uuidParam } from '../lib/http';
 import { audit } from '../core/audit';
 import { assertWebhookConfigured } from './webhook';
 import './tools';
-import { deliverAnswer, listQuestions, listTasks, markAnsweredInChat, replaceQuestions, replaceTasks, requestSync, slug, type StoredQuestion } from './store';
+import { deliverAnswer, listQuestions, listTasks, markAnsweredInChat, mergeQuestions, mergeTasks, requestSync, slug, type StoredQuestion } from './store';
 import { createDeviceLink, deviceStatus, findOpenLink, listDeviceLinks, redeemDeviceLink, revokeDeviceLink } from './devices';
 import { destroySession } from '../auth/sessions';
 import { actorFrom, answerInboxItem } from '../inbox/store';
-import { inboxIdFromQuestionId, isInboxQuestionId, settledQuestionIds, settleQuestion, syncQuestionsToInbox } from '../inbox/missioncontrol';
-
-/** The inbox mirror never breaks Mission Control: a failure there is logged without details and skipped. */
-const logInboxError = (err: unknown) => {
-  console.error('Mission Control: inbox mirror failed', err instanceof Error ? err.message.slice(0, 200) : 'unknown error');
-};
+import { inboxIdFromQuestionId, isInboxQuestionId } from '../inbox/missioncontrol';
 
 /** MC-010: every Mission Control answer is private and never cached. */
 const privateHeaders: RequestHandler = (_req, res, next) => {
@@ -72,7 +67,7 @@ export function missionControlRoutes(db: Db) {
 
   // ---------- GrokBot (MC-012 – MC-020) ----------
 
-  // MCP allows only targeted scheduling edits. Whole-feed replacement stays with the push integration.
+  // MCP supports targeted schedule edits. Only the scoped producer merges or completes board tasks.
   // @mcp missioncontrol_update_task
   r.post('/tasks', requireModule('missioncontrol', 'edit'), botOnly, async (req, res) => {
     const parsed = tasksPushBody.safeParse(req.body);
@@ -80,7 +75,7 @@ export function missionControlRoutes(db: Db) {
       res.status(400).json({ error: 'Invalid tasks: ' + parsed.error.issues.map((i) => i.message).join('; ') });
       return;
     }
-    res.json(await replaceTasks(db, parsed.data.tasks));
+    res.json(await mergeTasks(db, parsed.data, req));
   });
 
   // @mcp missioncontrol_list_tasks
@@ -88,22 +83,22 @@ export function missionControlRoutes(db: Db) {
     res.json(await listTasks(db));
   });
 
-  // The specific route before the full-list push, as in the app.
+  // @mcp skip Chat acknowledgements use the existing scoped inbound bot integration only, never the task board.
   r.post('/questions/answered', requireModule('missioncontrol', 'edit'), botOnly, async (req, res) => {
     const parsed = answeredChatBody.safeParse(req.body);
     if (!parsed.success) {
-      res.status(400).json({ error: 'Provide either question_id or a question_ids array containing 1 to 200 non-empty ids' });
+      const error = req.body?.issued_at !== undefined && !z.iso.datetime({ offset: true }).safeParse(req.body.issued_at).success
+        ? 'Provide issued_at as an ISO timestamp with an offset.'
+        : 'Provide either question_id or a question_ids array containing 1 to 200 non-empty ids';
+      res.status(400).json({ error });
       return;
     }
     const ids = 'question_id' in parsed.data ? [parsed.data.question_id] : parsed.data.question_ids;
-    const result = await markAnsweredInChat(db, ids);
-    // TOD-023: the mirrored inbox items are settled with the same words.
-    for (const r of result.results) {
-      if (r.status !== 'not_found') await settleQuestion(db, r.question_id, 'Answered in Grok chat', actorFrom(currentPrincipal(req))).catch(logInboxError);
-    }
+    const result = await markAnsweredInChat(db, ids, actorFrom(currentPrincipal(req)), parsed.data.issued_at, req);
     res.status(result.ok ? 200 : 404).json(result);
   });
 
+  // @mcp skip The private question feed is a scoped bot push integration, separate from MCP task scheduling.
   r.post('/questions', requireModule('missioncontrol', 'edit'), botOnly, async (req, res) => {
     const parsed = questionPushBody.safeParse(req.body);
     if (!parsed.success) {
@@ -115,25 +110,16 @@ export function missionControlRoutes(db: Db) {
       for (const q of group.qs) rows.push({ ...q, client: group.client, section: 'open', sort_order: rows.length, question_id: q.question_id ?? slug(group.client, q.name) });
     }
     for (const q of parsed.data.older) rows.push({ ...q, section: 'older', sort_order: rows.length, question_id: q.question_id ?? slug(q.client, q.name) });
-    if (rows.length > 1000 || rows.some((q) => !q.question_id || q.question_id.length > 300) || new Set(rows.map((q) => q.question_id)).size !== rows.length) {
-      res.status(400).json({ error: 'At most 1000 questions; question ids must be non-empty, unique, and at most 300 characters' });
-      return;
-    }
-    // TOD-021: a question whose inbox item is settled is never shown again, like an answered one.
-    const settled = await settledQuestionIds(db, rows.map((q) => q.question_id)).catch((err) => {
-      logInboxError(err);
-      return new Set<string>();
-    });
-    const { kept, ...result } = await replaceQuestions(db, rows, settled);
-    await syncQuestionsToInbox(db, kept, actorFrom(currentPrincipal(req))).catch(logInboxError);
+    const result = await mergeQuestions(db, rows, actorFrom(currentPrincipal(req)), parsed.data.issued_at, req);
     res.json(result);
   });
 
   // ---------- Ben (MC-018, MC-022 – MC-032) ----------
 
   // @mcp skip The peopleOnly guard prohibits bot access to questions, private answers and mirrored Inbox items.
-  r.get('/questions', requireModule('missioncontrol', 'view'), peopleOnly, async (_req, res) => {
-    res.json(await listQuestions(db));
+  r.get('/questions', requireModule('missioncontrol', 'view'), peopleOnly, async (req, res) => {
+    const principal = currentPrincipal(req);
+    res.json(await listQuestions(db, principal.via === 'session' && principal.isAdmin));
   });
 
   r.post('/sync-request', requireModule('missioncontrol', 'edit'), peopleOnly, sameOriginJson, async (_req, res) => {
@@ -142,22 +128,20 @@ export function missionControlRoutes(db: Db) {
     res.status(result.status).json(result.body);
   });
 
+  // @mcp skip Direct answers require a person or paired screen. Inbox decisions retain their existing separate permissions.
   r.post('/answer', requireModule('missioncontrol', 'edit'), peopleOnly, sameOriginJson, async (req, res) => {
     const parsed = sendAnswerBody.safeParse(req.body);
     // TOD-022: an inbox item shown on the TV is answered through the inbox (no Grok webhook involved).
     if (parsed.success && isInboxQuestionId(parsed.data.question_id) && parsed.data.answer.trim()) {
-      const { already } = await answerInboxItem(db, inboxIdFromQuestionId(parsed.data.question_id), { answer: parsed.data.answer }, actorFrom(currentPrincipal(req)), { req });
+      const { already } = await answerInboxItem(db, inboxIdFromQuestionId(parsed.data.question_id), { answer: parsed.data.answer, questionVersion: parsed.data.questionVersion }, actorFrom(currentPrincipal(req)), { req });
       res.json(already ? { ok: true, already_answered: true } : { ok: true });
       return;
     }
-    assertWebhookConfigured();
     if (!parsed.success || !parsed.data.answer.trim() || !parsed.data.question_id.trim()) {
       res.status(400).json({ error: 'A question id and non-empty answer are required' });
       return;
     }
-    const result = await deliverAnswer(db, parsed.data.question_id, parsed.data.answer);
-    // TOD-023: answered on the TV or in Mission Control → the mirrored inbox item is settled too.
-    if (result.status === 200) await settleQuestion(db, parsed.data.question_id, parsed.data.answer, actorFrom(currentPrincipal(req))).catch(logInboxError);
+    const result = await deliverAnswer(db, parsed.data.question_id, parsed.data.answer, actorFrom(currentPrincipal(req)), req, parsed.data.questionVersion);
     res.status(result.status).json(result.body);
   });
 

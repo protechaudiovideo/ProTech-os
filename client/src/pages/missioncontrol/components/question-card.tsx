@@ -3,20 +3,23 @@
 //    not "Sent"
 //  - A-MC-04: a question Grok closed while Ben was answering shows "This question was closed by Grok" instead of a
 //    retry bar that can never succeed
-//  - an answer given while ProTech OS sending is off shows "Saved" (it goes to Grok once sending is switched on)
+//  - an answer receipt distinguishes local storage from webhook acknowledgement
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { AnswerResult, Question } from '@shared/missioncontrol/api';
+import type { AnswerResult, Question, QuestionDelivery } from '@shared/missioncontrol/api';
 import { ASK_MORE } from '@shared/missioncontrol/api';
 import { Check, PenLine, RotateCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { plainLanguage, plainOrOriginal } from '../lib/plain-language';
+import { toast } from '@/hooks/use-toast';
+import { answerReceipt, staleQuestionToast } from '../lib/answer-receipt';
 import { McError } from '../lib/api';
 
-// ProTech OS: 'already', 'held' and 'closed' (see above).
-type Phase = 'idle' | 'sending' | 'sent' | 'failed' | 'pending' | 'already' | 'held' | 'closed';
-const DONE_TEXT: Partial<Record<Phase, string>> = { sent: 'Sent', already: 'Already answered', held: 'Saved, sends to Grok when sending is on' };
+export type SendAnswer = (questionId: string, answer: string, questionVersion?: string) => Promise<AnswerResult>;
+
+type Phase = 'idle' | 'sending' | 'saved' | 'failed' | 'pending' | 'already' | 'closed' | QuestionDelivery;
+const DONE_TEXT: Partial<Record<Phase, string>> = { saved: 'Saved', already: 'Already answered', ...answerReceipt };
 
 /**
  * Presentational answer card. The parent supplies `onSend` (live: API mutation,
@@ -36,8 +39,8 @@ export function QuestionCard({
   showClient?: boolean;
   measuring?: boolean;
   onInteractionChange?: (questionId: string, active: boolean) => void;
-  onDone: (id: string) => void;
-  onSend: (questionId: string, answer: string) => Promise<AnswerResult>;
+  onDone: (question: Question) => void;
+  onSend: SendAnswer;
   onSettled?: () => void;
 }) {
   const sendRef = useRef(onSend);
@@ -53,7 +56,7 @@ export function QuestionCard({
   const [phase, setPhase] = useState<Phase>(
     la?.status === 'failed' ? 'failed' : la?.status === 'pending' ? 'pending' : 'idle',
   );
-  const [answer, setAnswer] = useState<string>(la && la.status !== 'sent' ? la.answer : '');
+  const [answer, setAnswer] = useState('');
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
   const [expanded, setExpanded] = useState(false);
@@ -62,13 +65,12 @@ export function QuestionCard({
 
   useEffect(() => {
     setPhase((p) => {
-      if (p === 'sending' || p === 'sent' || p === 'already' || p === 'held' || p === 'closed') return p;
+      if (p === 'sending' || DONE_TEXT[p] || p === 'closed') return p;
       if (la?.status === 'failed') return 'failed';
       if (la?.status === 'pending') return 'pending';
       return p === 'failed' ? p : 'idle';
     });
-    if (la && la.status !== 'sent') setAnswer((a) => (a ? a : la.answer));
-  }, [la?.status, la?.answer]);
+  }, [la?.status]);
 
   const id = question.question_id;
   const interacting = typing || expanded || phase === 'sending';
@@ -94,27 +96,39 @@ export function QuestionCard({
     setAnswer(text);
     setPhase('sending');
     try {
-      const result = await sendRef.current(question.question_id, text);
-      setPhase(result?.already_answered ? 'already' : result?.held ? 'held' : 'sent');
+      const result = await sendRef.current(question.question_id, text, question.questionVersion);
+      if (!result?.ok) throw new Error('Answer unconfirmed');
+      setPhase(result.already_answered ? 'already' : result.delivery ?? (result.held ? 'held' : 'saved'));
       setTimeout(() => {
-        onDoneRef.current(question.question_id);
+        onDoneRef.current(question);
         settledRef.current?.();
-      }, 1400);
+      }, result.delivery || result.held ? 3000 : 1400);
     } catch (error) {
+      if (error instanceof McError && error.status === 409 && error.data?.code === 'stale_question') {
+        setAnswer('');
+        setDraft('');
+        setTyping(false);
+        setPhase('idle');
+        toast(staleQuestionToast);
+        settledRef.current?.();
+        return;
+      }
       // ProTech OS (A-MC-04): Grok closed the question; a retry would never succeed.
       if (error instanceof McError && error.status === 404) {
         setPhase('closed');
         setTimeout(() => {
-          onDoneRef.current(question.question_id);
+          onDoneRef.current(question);
           settledRef.current?.();
         }, 4000);
         return;
       }
       setPhase('failed');
+      settledRef.current?.();
     }
   };
 
-  const done = phase === 'sent' || phase === 'already' || phase === 'held';
+  const done = !!DONE_TEXT[phase];
+  const caution = phase === 'held' || phase === 'not_sent' || phase === 'uncertain';
   const locked = phase === 'sending' || done || phase === 'pending' || phase === 'closed';
   const shownAnswer = answer ? plainOrOriginal(answer) : '';
   const cleanedClient = plainLanguage(question.client);
@@ -128,14 +142,14 @@ export function QuestionCard({
       className={cn(
         'relative overflow-hidden rounded-xl border border-[color:var(--tv-secondary)]/35 bg-card transition-[opacity,scale] duration-[var(--pt-results-enter)] ease-[var(--pt-ease-out)]',
         !measuring && 'mc-rise',
-        done && 'scale-[0.98] opacity-60',
+        done && 'scale-[0.98]',
         phase === 'failed' && 'border-destructive/60',
       )}
     >
       <span
         className={cn(
           'absolute inset-y-0 left-0 w-1.5',
-          phase === 'failed' || phase === 'closed' ? 'bg-destructive' : done ? 'bg-chart-3' : 'bg-[var(--tv-heading)]',
+          phase === 'failed' || phase === 'closed' ? 'bg-destructive' : caution ? 'bg-warn' : 'bg-[var(--tv-heading)]',
         )}
       />
       <div className="px-4 py-3 pl-5 lg:px-4 lg:py-3 lg:pl-5">
@@ -181,10 +195,12 @@ export function QuestionCard({
 
         {done ? (
           <div
-            className="tv-btn mt-3 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-chart-3/15 px-3 py-2 font-bold text-chart-3"
+            role="status"
+            className={cn('tv-btn mt-3 flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-center font-bold',
+              caution ? 'bg-warn-soft text-warn' : 'bg-secondary text-secondary-foreground')}
             data-testid={tid(`status-${phase}-${id}`)}
           >
-            <Check className="h-4 w-4" /> {DONE_TEXT[phase]}
+            {!caution && <Check aria-hidden className="size-icon shrink-0" />} {DONE_TEXT[phase]}
           </div>
         ) : phase === 'closed' ? (
           <div
@@ -202,23 +218,20 @@ export function QuestionCard({
               >
                 <span className="mc-pulse h-2 w-2 shrink-0 rounded-full bg-[var(--tv-heading)]" />
                 <span className="min-w-0 truncate">
-                  {phase === 'sending' ? 'Sending' : 'Delivery pending'}:{' '}
-                  <span className="font-medium">{shownAnswer}</span>
+                  {phase === 'sending' ? <>Sending: <span className="font-medium">{shownAnswer}</span></> : 'Delivery pending'}
                 </span>
               </div>
             )}
             {phase === 'failed' && (
               <Button
                 type="button"
-                variant="destructive"
-                data-testid={tid(`button-retry-${id}`)}
-                onClick={() => fire(answer)}
-                className="mt-2.5 w-full justify-start text-left text-danger"
+                variant="outline"
+                data-testid={tid(`button-check-${id}`)}
+                onClick={() => settledRef.current?.()}
+                className="mt-2.5 w-full justify-start text-left"
               >
                 <RotateCw className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 truncate">
-                  Not sent, <span className="max-[360px]:sr-only">tap to </span>retry{shownAnswer ? `: ${shownAnswer}` : ''}
-                </span>
+                <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">Answer unconfirmed · Refresh</span>
               </Button>
             )}
 

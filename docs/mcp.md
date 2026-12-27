@@ -2,6 +2,20 @@
 
 Every release should keep agent workflows in step with the app. Consider lookup, data entry, corrections, diagnostics and safe testing when adding or changing a feature. Start with the current tools. A change to an existing field or rule often needs an updated tool even when it adds no route.
 
+## Company decisions and instructions
+
+With administrator access and `core:read`, use `business_task_sources` for a specific task such as `crew_plan`, `customer_appointment`, `owner_question` or `proposal_release`. An optional `ruleId` locates a known S-number. A supplied `indexEditedAt` checks the directory against a revision fetched in the authorized Notion account. A changed index or an unknown ID requires a new lookup. A matching timestamp cannot establish permission or the current text of the governing section.
+
+Use the returned links through that account. Check the relevant exception, actual record and signed terms. `business_rules_get` shows software settings, including defaults. The directory returns setting names and revision metadata only. It does not copy a private register, grant access to Notion, perform an action or expose an arbitrary URL reader. An isolated bridge, dispatch or operations connection keeps its existing narrow scope.
+
+For an owner question, check the exact page in **Open Questions for Ben** and the dated decision that names it. Retain the original record, any successor block and proof from each destination. Never close related questions from a shared message ID, title or omitted list entry. A saved answer and completion of the requested work are separate events.
+
+### Customer profile history
+
+Admin users with CRM read scope can check `crm_profile_history` by customer and `crm_profile_revision` by exact source and revision. These tools identify the source, time, revision and integrity result. Only a signed-in administrator can open the saved private text at the returned path. The parent record controls availability after removal. No tool imports, restores over a newer record or bypasses current access.
+
+For an authorized correction on the same date, supply the currently observed `expectedRevision` or a demonstrably newer `sourceEditedAt`. A conflict requires checking the source again. The current profile stays current until that check succeeds. Versions overwritten before revision history began cannot be recovered here.
+
 ## During development
 
 1. Use `registerTool` in the feature module, imported by the server. The shared registry powers MCP and the REST mirror. Use the same business function, validation and access checks as the app. Scope reads to the caller, require write access for side effects and audit writes. Use strict inputs for sensitive actions. Keep secrets and arbitrary request forwarding out of tools.

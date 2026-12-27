@@ -7,6 +7,12 @@
 - Keep a checklist of remaining, in-progress, and completed tasks.
 - Review each subagent's changes, integrate them, and run relevant tests on the combined result before marking the work complete. Report any checks you could not run.
 
+## Check the source before acting
+
+For a business decision, start with the current Notion **ProTech Knowledge and File Routes** and **Shared Ops**. Use the applicable procedure and scoped owner decision. With an authorized administrator connection, `business_task_sources` locates relevant pages and rule redirects. Read the current source in Notion with the caller’s existing access. Load only the sections the task needs. A saved copy can explain history. Verify its revision before using it as current.
+
+Check software settings with `business_rules_get` and verify actual outcomes in the responsible system. Preserve signed terms, permissions, exceptions and the difference between a draft, an approval, a submitted action and a verified result. If sources conflict, hold only the disputed action. Record the source, revision, exact affected record and missing evidence before requesting an owner decision. Keep private material off shared screens.
+
 ## Standing release rule for ProTech OS
 
 - Ben has authorized automatic production releases of completed changes, including their reviewed SQL migrations. Do not ask for another release or migration approval. Respect explicit instructions to hold a change, keep it demo-only, or work read-only.

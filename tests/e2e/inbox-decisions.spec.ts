@@ -129,3 +129,41 @@ test('technical evidence is linked separately from open questions, with no extra
   await expect(card.getByText(question, { exact: false })).toHaveCount(1);
   await expect(card.getByRole('link', { name: /^Source/ })).toHaveCount(0);
 });
+
+test('a saved reply shows the webhook receipt separately from any action, only on Mission Control answers', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  const group = 'Morgan Residence';
+  const first = {
+    id: 'choice', group, source: 'missioncontrol', type: 'decision', typeLabel: 'Decision', status: 'answered', statusLabel: 'Answered',
+    title: 'Patio speakers', options: ['Black', 'White'], answer: 'Black', createdAt: new Date().toISOString(), delivery: 'uncertain',
+  };
+  const activity = [
+    first, { ...first, id: 'paused', delivery: 'held' }, { ...first, id: 'ack', delivery: 'acknowledged' },
+    { ...first, id: 'blocked', delivery: 'not_sent' }, { ...first, id: 'chat', delivery: undefined },
+    { ...first, id: 'approval', type: 'payment_run', status: 'approved', statusLabel: 'Approved', delivery: undefined },
+  ];
+  let writes = 0;
+  await page.route(/\/api\/inbox(\?.*)?$/, route => {
+    const items = route.request().url().includes('activity') ? activity : writes ? [] : [{ ...first, status: 'open', answer: null, delivery: undefined }];
+    return route.fulfill({ json: { items, groups: [{ group, items }], open: writes ? 0 : 1 } });
+  });
+  await page.route('**/api/inbox/choice/answer', route => {
+    writes++;
+    return route.fulfill({ json: { already: false, item: first } });
+  });
+  await page.goto('/inbox');
+  await page.getByTestId('button-answer-choice-0').click();
+  await expect(page.getByText('Saved here · delivery unconfirmed').first()).toBeVisible();
+  await page.goto('/inbox/answered');
+  for (const [id, text] of [
+    ['choice', 'Saved here · delivery unconfirmed'], ['paused', 'Saved here · delivery paused'],
+    ['ack', 'Delivery accepted · follow-up unconfirmed'], ['blocked', 'Saved here · not sent'],
+  ]) {
+    await expect(page.getByTestId(`receipt-inbox-${id}`)).toHaveText(text);
+    await expect(page.getByTestId(`inbox-item-${id}`).getByRole('button')).toHaveCount(0);
+  }
+  await expect(page.getByTestId('receipt-inbox-chat')).toHaveCount(0);
+  await expect(page.getByTestId('receipt-inbox-approval')).toHaveCount(0);
+  await expect(page.getByTestId('status-inbox-approval')).toHaveText('Approved');
+  expect(writes).toBe(1);
+});

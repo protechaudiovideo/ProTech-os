@@ -7,30 +7,27 @@ import { seesFinances } from '@shared/money';
 import { currentPrincipal, requireAdmin, requireModule } from '../access/middleware';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
-import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
+import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { seal, unseal } from '../lib/seal';
 import { normName, normAddress, normEmail } from './matching';
 import { invoiceCopySchema, renderInvoiceCopy } from './invoice-copy';
 
-const profile = z.object({
-  kind: z.literal('profile'), name: z.string().min(1).max(300),
-  url: z.string().regex(/^https:\/\/app\.notion\.com\/p\/[0-9a-f]{32}$/),
-  preferred: z.string().max(300), communication: z.string().max(4000), updated: z.iso.date(),
-  sections: z.array(z.object({title: z.string().min(1).max(160), items: z.array(z.string().max(6000)).max(150)})).max(50),
-});
+import { profileHistory, profileImport, profileKey, profileRevision, revisionInput, saveProfiles,
+  sourceKeyInput, type ProfileUpload } from './client-profile-history';
+
 const invoice = z.object({
   kind: z.literal('invoice'), realm: z.string().regex(/^\d{1,32}$/), owner: z.string().min(1).max(150),
   email: z.string().max(512), address: z.string().max(1200),
   copy: invoiceCopySchema.extend({id: z.string().regex(/^\d{1,32}$/)}),
 });
 const batch = z.object({apply: z.boolean(), archive: z.object({
-  version: z.literal(1), records: z.array(z.discriminatedUnion('kind',[profile,invoice])).min(1).max(2500),
+  version: z.literal(1), records: z.array(z.discriminatedUnion('kind',[profileImport,invoice])).min(1).max(2500),
 })});
 type Entry = z.infer<typeof batch>['archive']['records'][number];
 const hash = (...parts: string[]) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 function keys(e: Entry) {
   if (e.kind === 'profile') {
-    const id = hash('notion', e.url);
+    const id = profileKey(e.url);
     return { source: id, group: id, date: e.updated };
   }
   return { source: hash('quickbooks', e.realm, e.copy.id), group: hash('customer', e.realm, e.owner), date: e.copy.asOf };
@@ -155,7 +152,7 @@ export async function archivedInvoiceClients(db: Db, clients: string[]) {
   return { billed, unreadable };
 }
 
-const keySchema = z.string().regex(/^[0-9a-f]{64}$/);
+const keySchema = sourceKeyInput;
 export function registerClientProfiles(r:Router, db:Db) {
   const view = requireModule('crm','view');
   r.post('/client-archive', requireAdmin, async (req,res)=>{
@@ -184,24 +181,33 @@ export function registerClientProfiles(r:Router, db:Db) {
     });
     const clients = new Set<string>();
     const counts = {profiles:0,invoices:0,unmatchedProfiles:0,unmatchedInvoices:0,clients:0};
-    const rows=entries.map(({source,group,date,entry,suggested})=>{
+    const profiles: ProfileUpload[] = [];
+    const rows=entries.flatMap(({source,group,date,entry,suggested})=>{
       const ids=owners.get(group);
       const owner=existing.get(source)?.customer_id ?? (ids?.size===1 && suggested!=='conflict' ? suggested : null);
       if (owner) clients.add(owner);
-      if (entry.kind==='invoice') owner ? counts.invoices++ : counts.unmatchedInvoices++;
-      else owner ? counts.profiles++ : counts.unmatchedProfiles++;
-      return {source,group_id:group,as_of:date,kind:entry.kind,owner,data:apply ? seal(entry):null};
+      if (entry.kind==='profile') {
+        if (owner && suggested && owner!==suggested) throw conflict('The profile now matches a different client. Check the source.');
+        owner ? counts.profiles++ : counts.unmatchedProfiles++;
+        profiles.push({entry,owner});
+        return [];
+      }
+      owner ? counts.invoices++ : counts.unmatchedInvoices++;
+      return [{source,group_id:group,as_of:date,kind:entry.kind,owner,data:apply ? seal(entry):null}];
     });
     counts.clients=clients.size;
-    if (apply) {
+    const actor = currentPrincipal(req).userId;
+    if (!apply) await saveProfiles(db, profiles, actor, false);
+    else {
       await db.transaction(async tx=>{
+        await saveProfiles(tx, profiles, actor, true);
         const result=await tx.execute(sql`
           insert into core.client_archive as a (source_key,group_key,kind,customer_id,as_of,sealed_data)
           select source,group_id,kind,owner,as_of,data from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
           as x(source text,group_id text,kind text,owner uuid,as_of date,data text)
           on conflict (source_key) do update set sealed_data=excluded.sealed_data,
             as_of=excluded.as_of, updated_at=now(),customer_id=coalesce(a.customer_id,excluded.customer_id)
-          where a.group_key=excluded.group_key and a.as_of<=excluded.as_of
+          where a.kind='invoice' and a.group_key=excluded.group_key and a.as_of<=excluded.as_of
             and (a.customer_id is null or a.customer_id=excluded.customer_id)
           returning source_key`);
         if(result.rows.length!==rows.length) throw badRequest('A newer or reassigned record exists. Refresh the export.');
@@ -253,6 +259,20 @@ export function registerClientProfiles(r:Router, db:Db) {
     if (currentPrincipal(req).via!=='session') throw forbidden('Staff sign-in required.');
     const rows=await forClient(uuidParam.parse(req.params.id),'profile');
     res.set('Cache-Control','private, no-store').json({profile:rows[0]?decode(rows[0]):null});
+  });
+  // @mcp crm_profile_history
+  r.get('/customers/:id/profile/history', requireAdmin, view, async (req,res) => {
+    const page = z.strictObject({ sourceKey: sourceKeyInput.optional(),
+      limit: z.coerce.number().int().min(1).max(20).default(10),
+      offset: z.coerce.number().int().min(0).max(100000).default(0) }).parse(req.query);
+    const result = await profileHistory(db, { customerId: uuidParam.parse(req.params.id), ...page });
+    res.set('Cache-Control','private, no-store').json(result);
+  });
+  // @mcp crm_profile_revision
+  r.get('/customers/:id/profile/history/:sourceKey/:revision', requireAdmin, view, async (req,res) => {
+    const result = await profileRevision(db, { customerId: uuidParam.parse(req.params.id),
+      sourceKey: sourceKeyInput.parse(req.params.sourceKey), revision: revisionInput.parse(Number(req.params.revision)) });
+    res.set('Cache-Control','private, no-store').json(result);
   });
   const copies='/customers/:id/invoice-copies';
   r.get(copies,view,async(req,res)=>{

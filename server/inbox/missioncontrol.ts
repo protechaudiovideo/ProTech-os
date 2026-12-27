@@ -1,43 +1,48 @@
-// Mission Control ↔ the inbox (TOD-020..TOD-023). Grok keeps pushing its full question list to Mission Control
-// (unchanged routes and payloads); every pushed question is mirrored as an inbox item (type decision, dedupe key
+// Mission Control ↔ the inbox (TOD-020..TOD-023). Each pushed question is mirrored as an inbox item (dedupe key
 // "missioncontrol:<question id>"), so Ben sees one list in the app and on the TV:
-//  - a question Grok stops pushing is no longer needed: its open inbox item expires;
+//  - a missing question stays open. Only an explicit answer can settle it.
 //  - a question whose inbox item is settled is never shown again, even if Grok pushes it again (never re-asked);
 //  - answering in the inbox sends the answer to Grok exactly as the TV does (the handler below);
 //  - answering on the TV, or Grok marking it answered in chat, settles the inbox item;
 //  - the TV also shows the other open inbox items (decisions, action items), answered through the inbox; approvals
 //    (purchases, change orders, client messages, payment runs) need a signed-in person and stay off the TV.
-import { and, eq, inArray, not, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { inboxItems, type InboxItem } from '@shared/schema';
 import type { Question, QuestionGroup } from '@shared/missioncontrol/api';
 import { APPROVAL_TYPES } from '@shared/inbox';
 import type { Db } from '../db';
-import { HttpError } from '../lib/http';
+import { conflict, HttpError } from '../lib/http';
+import { MC_SOURCE, MC_HANDLER, mcKey, mirrorId } from '../missioncontrol/delivery';
 import { deliverAnswer, type StoredQuestion } from '../missioncontrol/store';
-import { assertWebhookConfigured } from '../missioncontrol/webhook';
-import { expireInboxItems, itemsByKeys, notifyNew, postInboxItem, registerInboxHandler, settleInboxByKey, type InboxActor } from './store';
+import { postInboxItem, registerInboxHandler, settleInboxByKey, type InboxActor } from './store';
 
-export const MC_SOURCE = 'missioncontrol';
-export const MC_HANDLER = 'missioncontrol.answer';
-export const mcKey = (questionId: string) => `missioncontrol:${questionId}`;
+export { MC_SOURCE, MC_HANDLER, mcKey };
 /** The question id the TV uses for an inbox item that did not come from Grok. */
 export const INBOX_QUESTION_PREFIX = 'inbox:';
 
-registerInboxHandler(MC_HANDLER, async ({ db, item, answer }) => {
-  const questionId = String(item.data.questionId ?? '');
-  if (!questionId) return { ok: false, error: 'This question has no Mission Control id.' };
-  assertWebhookConfigured();
-  const result = await deliverAnswer(db, questionId, answer);
-  if (result.status === 200) return { ok: true };
-  if (result.status === 404) return { ok: false, error: 'Grok no longer has this question.' };
-  if (result.status === 409) return { ok: false, error: 'This answer is already being sent. Try again in a moment.' };
-  return { ok: false, error: 'Grok did not take the answer. Nothing was saved; please try again.' };
+registerInboxHandler(MC_HANDLER, async ({ db, item, answer, actor, req, questionVersion }) => {
+  const questionId = mirrorId(item);
+  if (!questionId) return { ok: false, error: 'This item does not match the Mission Control question.' };
+  const result = await deliverAnswer(db, questionId, answer, actor, req, questionVersion);
+  if (result.status === 200 && 'ok' in result.body) return { ok: true, already: !!result.body.already_answered };
+  if (result.status === 404) return { ok: false, error: 'This question is unavailable.' };
+  if (result.status === 409) throw conflict('An answer is already being saved. Refresh the question.');
+  return { ok: false, error: 'Could not save this answer.' };
 });
 
-/** Question ids whose inbox item is settled (hidden from Grok's pushes from now on). */
-export async function settledQuestionIds(db: Db, ids: string[]): Promise<Set<string>> {
-  const rows = await itemsByKeys(db, ids.map(mcKey));
-  return new Set(rows.filter((r) => r.status !== 'open').map((r) => String(r.data.questionId ?? r.dedupeKey.slice('missioncontrol:'.length))));
+/** Read after acquiring the question lock. Never overwrite an unrelated Inbox item on a key collision. */
+export async function questionMirrors(db: Db, ids: string[]) {
+  const mirrors = new Map<string, InboxItem>();
+  if (!ids.length) return mirrors;
+  const rows = await db.select().from(inboxItems).where(inArray(inboxItems.dedupeKey, ids.map(mcKey))).for('update');
+  for (const item of rows) {
+    const id = mirrorId(item);
+    if (!id) {
+      throw conflict('This question ID conflicts with an unrelated Inbox item.', 'question_identity');
+    }
+    mirrors.set(id, item);
+  }
+  return mirrors;
 }
 
 async function customerForClient(db: Db, client: string): Promise<string | null> {
@@ -46,30 +51,30 @@ async function customerForClient(db: Db, client: string): Promise<string | null>
   return rows.length === 1 ? rows[0]!.id : null;
 }
 
-/** Mirrors the questions Grok just pushed (those still shown) into the inbox, and expires the ones it dropped. */
-export async function syncQuestionsToInbox(db: Db, kept: StoredQuestion[], grok: InboxActor) {
+/** Part of the same transaction as the push. Notify only after it commits. */
+export async function syncQuestionsToInbox(db: Db, changed: StoredQuestion[], mirrors: Map<string, InboxItem>, grok: InboxActor) {
   const created: InboxItem[] = [];
   const customers = new Map<string, string | null>();
-  for (const q of kept) {
-    if (!customers.has(q.client)) customers.set(q.client, await customerForClient(db, q.client));
+  for (const q of changed) {
     const fields = {
-      title: q.name.slice(0, 300), body: q.q.slice(0, 10_000), options: q.opts.slice(0, 12).map((o) => o.slice(0, 300)),
-      clientLabel: q.client.slice(0, 200), older: q.section === 'older', sortOrder: q.sort_order,
+      title: q.name.trim(), body: q.q.trim(), options: q.opts.map(o => o.trim()),
+      clientLabel: q.client.trim(), older: q.section === 'older', sortOrder: q.sort_order,
     };
+    const existing = mirrors.get(q.question_id);
+    if (existing) {
+      await db.update(inboxItems).set({ ...fields, updatedAt: new Date() })
+        .where(and(eq(inboxItems.id, existing.id), eq(inboxItems.status, 'open')));
+      continue;
+    }
+    if (!customers.has(q.client)) customers.set(q.client, await customerForClient(db, q.client));
     const { item, created: isNew } = await postInboxItem(db, {
       type: 'decision', dedupeKey: mcKey(q.question_id), customerId: customers.get(q.client) ?? null, ...fields,
       source: MC_SOURCE, onAnswer: MC_HANDLER, data: { questionId: q.question_id }, createdBy: grok, notify: false,
     });
-    if (isNew) created.push(item);
-    // Grok may reword an open question or move it to "older": the open item follows.
-    else if (item.status === 'open') await db.update(inboxItems).set({ ...fields, updatedAt: new Date() }).where(eq(inboxItems.id, item.id));
+    if (!isNew) throw conflict('This Inbox item changed during the push. Retry the same update.', 'question_conflict');
+    created.push(item);
   }
-  const keys = kept.map((q) => mcKey(q.question_id));
-  const expired = await expireInboxItems(db,
-    keys.length ? and(eq(inboxItems.source, MC_SOURCE), not(inArray(inboxItems.dedupeKey, keys)))! : eq(inboxItems.source, MC_SOURCE),
-    'Grok no longer asks this');
-  await notifyNew(db, created);
-  return { created: created.length, expired: expired.length };
+  return created;
 }
 
 /** The TV / Mission Control answered (or Grok marked it answered in chat): settle the mirrored item. */

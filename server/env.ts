@@ -41,7 +41,7 @@ const schema = z.object({
   /** Shared secret in the ClickSend inbound-reply URL (/api/webhooks/autosms/clicksend/<secret>), A-SMS-02. */
   AUTOSMS_WEBHOOK_SECRET: z.string().min(16).optional(),
   /** Mission Control posts Ben's answers and sync requests here (Grok's webhook; HTTPS only). Sent only when
-   *  OUTBOUND_ENABLED=true as well; until then answers are held and sent once it is switched on. */
+   *  OUTBOUND_ENABLED=true and delivery is permitted. Re-enabling cannot replay an old answer. */
   GROK_WEBHOOK_URL: z.string().optional(),
   GROK_WEBHOOK_KEY: z.string().optional(),
   // Only enable once this receiver is verified for private, draft-only payroll commands.

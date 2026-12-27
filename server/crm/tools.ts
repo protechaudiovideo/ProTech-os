@@ -2,6 +2,7 @@ import { callDetail } from './call-media';
 // GrokBot tools for the CRM (plan §5). Read tools need crm:read, write tools crm:write, and the
 // token's user needs Customers view or edit like anyone else.
 import './review-tools';
+import { profileHistory, profileRevision, revisionInput, sourceKeyInput } from './client-profile-history';
 import { createCustomer, saveCustomer, customerPatch, customerInput, crmAssignees, crmSummary } from './customer-actions';
 import { products } from '@shared/schema';
 import { notFound } from '../lib/http';
@@ -320,4 +321,20 @@ registerTool({
     const { transcript, recordingUrl } = await callDetail(db, principal, customerId, eventId);
     return { transcript, hasRecording: !!recordingUrl };
   },
+});
+
+// As on the staff profile screen, household text is for a signed-in person.
+// Admin-owned CRM tokens can verify one source without gaining a bulk export.
+registerTool({
+  name: 'crm_profile_history', module: 'crm', access: 'read', strictInput: true, permitted: p => p.isAdmin,
+  description: 'Admin with CRM read scope. List saved Notion profile revisions for one client, optionally one sourceKey. A revision is current only for its own source page. Verified means the saved copy can be opened and matched, not that Notion is current. No household text, invoice data or writes.',
+  input: { customerId: z.uuid(), sourceKey: sourceKeyInput.optional(), limit: z.number().int().min(1).max(20).default(10),
+    offset: z.number().int().min(0).max(100000).default(0) },
+  handler: (query, { db }) => profileHistory(db, query),
+});
+registerTool({
+  name: 'crm_profile_revision', module: 'crm', access: 'read', strictInput: true, permitted: p => p.isAdmin,
+  description: 'Admin with CRM read scope. Verify the exact sourceKey and revision from crm_profile_history. Returns a digest and signed-in admin path for the saved copy. No private profile text, financial records, reimport or rollback.',
+  input: { customerId: z.uuid(), sourceKey: sourceKeyInput, revision: revisionInput },
+  async handler(query, { db }) { return (await profileRevision(db, query)).evidence; },
 });
