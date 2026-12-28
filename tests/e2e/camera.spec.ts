@@ -478,3 +478,20 @@ test('records beyond twenty seconds and saves a video larger than one request', 
   expect(original.status()).toBe(206);
   expect(Number(original.headers()['content-range'].split('/')[1])).toBeGreaterThan(4 * 1024 * 1024);
 });
+
+test('iPhone shell shows camera permission steps in Settings', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' ProTechOS-iPhone/1.2.3' });
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      getUserMedia: async () => { throw new DOMException('Denied', 'NotAllowedError'); },
+    } });
+  });
+  await openCamera(page);
+  await expect(page.getByTestId('in-app-camera')).toContainText('iPhone Settings');
+  await page.getByTestId('camera-access').click();
+  const help = page.getByTestId('camera-access-help');
+  await expect(help).toContainText('Privacy & Security');
+  await expect(help).not.toContainText(/Safari|browser|Home Screen/i);
+  await help.getByRole('button', { name: 'Close permissions' }).click();
+  await expect(help).toBeHidden();
+});

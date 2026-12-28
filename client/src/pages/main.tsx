@@ -1,3 +1,4 @@
+import { isIPhoneApp } from '@/lib/iphone-app';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
@@ -93,6 +94,8 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
 }
 
 export function NotificationsPage() {
+  // The iPhone shell supports the notification feed but has no native push bridge.
+  const inAppOnly = isIPhoneApp();
   const qc = useQueryClient();
   const { data, error, refetch } = useQuery<{ items: Notification[]; unread: number }>({ queryKey: ['/api/notifications'] });
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/notifications'] });
@@ -105,8 +108,8 @@ export function NotificationsPage() {
         title="Notifications"
         actions={data?.unread ? <Button size="sm" variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
       />
-      <PushCard />
-      <PreferencesCard />
+      {!inAppOnly && <PushCard />}
+      <PreferencesCard inAppOnly={inAppOnly} />
       <Group>
         {error ? <LoadError label="notifications" error={error} retry={() => void refetch()} /> : data && items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
         {items.map((n) => {
@@ -138,7 +141,7 @@ export function NotificationsPage() {
 }
 
 /** What to tell me (TOD-031): per category, in the app and on the phone. */
-function PreferencesCard() {
+function PreferencesCard({ inAppOnly }: { inAppOnly: boolean }) {
   const qc = useQueryClient();
   const { toast } = useToast();
   const { data, error, refetch } = useQuery<{ categories: NotificationPreferenceView[] }>({ queryKey: ['/api/notifications/preferences'] });
@@ -153,24 +156,30 @@ function PreferencesCard() {
     <section data-testid="card-notification-preferences">
       <div className="px-1 pb-1.5">
         <h2 className="text-small font-semibold text-ink-muted">What to tell me</h2>
-        <p className="text-[12px] leading-4 text-ink-muted">Choose your alerts here. Phone alerts also need push enabled on this device. Company rules determine which events generate alerts.</p>
+        <p className="text-[12px] leading-4 text-ink-muted">
+          {inAppOnly
+            ? 'Choose which alerts appear in the app. This version doesn’t send Lock Screen notifications.'
+            : 'Choose your alerts here. Phone alerts also need push enabled on this device. Company rules determine which events generate alerts.'}
+        </p>
       </div>
       <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
         {data.categories.map((c) => (
           <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5" data-testid={`row-pref-${c.category}`}>
-            <div className="min-w-0 flex-1 basis-48">
+            <div className={inAppOnly ? "min-w-0 flex-1" : "min-w-0 flex-1 basis-48"}>
               <p id={`pref-category-${c.category}`} className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
               <p className="text-[12px] leading-4 text-ink-muted">{c.description}</p>
             </div>
             <LayoutRow space="section" wrap={false}>
               <label className="flex items-center gap-2 text-small text-ink">
                 <Switch aria-labelledby={`pref-category-${c.category} pref-app-${c.category}`} checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
-                <span id={`pref-app-${c.category}`}>In the app</span>
+                <span className={inAppOnly ? 'sr-only' : undefined} id={`pref-app-${c.category}`}>In the app</span>
               </label>
-              <label className="flex items-center gap-2 text-small text-ink">
-                <Switch aria-labelledby={`pref-category-${c.category} pref-push-${c.category}`} checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
-                <span id={`pref-push-${c.category}`}>Phone</span>
-              </label>
+              {!inAppOnly && (
+                <label className="flex items-center gap-2 text-small text-ink">
+                  <Switch aria-labelledby={`pref-category-${c.category} pref-push-${c.category}`} checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
+                  <span id={`pref-push-${c.category}`}>Phone</span>
+                </label>
+              )}
             </LayoutRow>
           </div>
         ))}

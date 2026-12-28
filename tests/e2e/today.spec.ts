@@ -223,3 +223,15 @@ test('notification choices: a kind can be turned off and stays off', async ({ pa
   await expect(page.getByTestId('row-pref-balances')).toHaveCount(0);
   await noSideScroll(page);
 });
+
+test('iPhone shell keeps in-app choices without offering browser push setup', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' ProTechOS-iPhone/0.3' });
+  });
+  await login(page, 'admin@e2e.test');
+  await page.goto('/notifications');
+  await expect(page.getByTestId('switch-pref-app-low_stock')).toHaveAccessibleName('Low stock In the app');
+  await expect(page.getByTestId('card-notification-preferences')).toContainText('Lock Screen');
+  await expect(page.getByTestId(/^switch-pref-push-/)).toHaveCount(0);
+  await expect(page.getByTestId('text-push-status')).toHaveCount(0);
+});

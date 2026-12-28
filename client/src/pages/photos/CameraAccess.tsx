@@ -1,3 +1,4 @@
+import { isIPhoneApp } from '@/lib/iphone-app';
 import { useState } from 'react';
 import { Camera, Mic, Settings2, X } from 'lucide-react';
 import * as Dialog from '@radix-ui/react-dialog';
@@ -25,21 +26,29 @@ export function CameraAccess({ disabled }: { disabled: boolean }) {
               <Button type="button" surface="media-tool" aria-label="Close permissions"><X /></Button>
             </Dialog.Close>
           </div>
-          <Dialog.Description className="mt-2 text-sm leading-5 text-white/75">
-            Your browser remembers permissions for each site. To skip repeat prompts, change them for <strong className="break-all text-white">{location.hostname}</strong>.
-          </Dialog.Description>
-          <div className="my-4 rounded-2xl bg-white/[0.07] px-4 py-3 text-sm">
-            <h3 className="font-semibold">In Safari on iPhone</h3>
-            <p className="my-2 leading-5 text-white/80">Open this site in Safari. Tap the page menu in the address bar, then Website Settings. If needed, tap More (…) first.</p>
-            {[Camera, Mic].map((Icon, i) => (
-              <div key={i} className="flex items-center gap-2 border-t border-white/10 py-2">
-                <Icon className="size-4" />{i ? 'Microphone' : 'Camera'}<span className="ml-auto font-medium text-[#72c5ff]">Allow</span>
+          {isIPhoneApp() ? (
+            <Dialog.Description className="mt-2 text-sm leading-5 text-white/75">
+              Allow camera access when prompted. To change access later, open Settings → Privacy &amp; Security → Camera and turn on ProTech OS. For video with sound, repeat under Microphone.
+            </Dialog.Description>
+          ) : (
+            <>
+              <Dialog.Description className="mt-2 text-sm leading-5 text-white/75">
+                Your browser remembers permissions for each site. To skip repeat prompts, change them for <strong className="break-all text-white">{location.hostname}</strong>.
+              </Dialog.Description>
+              <div className="my-4 rounded-2xl bg-white/[0.07] px-4 py-3 text-sm">
+                <h3 className="font-semibold">In Safari on iPhone</h3>
+                <p className="my-2 leading-5 text-white/80">Open this site in Safari. Tap the page menu in the address bar, then Website Settings. If needed, tap More (…) first.</p>
+                {[Camera, Mic].map((Icon, i) => (
+                  <div key={i} className="flex items-center gap-2 border-t border-white/10 py-2">
+                    <Icon className="size-4" />{i ? 'Microphone' : 'Camera'}<span className="ml-auto font-medium text-[#72c5ff]">Allow</span>
+                  </div>
+                ))}
+                <p className="text-xs text-white/65">Choose Allow for both, then reopen the camera.</p>
               </div>
-            ))}
-            <p className="text-xs text-white/65">Choose Allow for both, then reopen the camera.</p>
-          </div>
-          {!apple && <p className="mb-3 text-sm text-white/75">In other browsers, open Site settings from the address bar and allow the camera and microphone.</p>}
-          <p className="text-xs leading-5 text-white/60">If you use a Home Screen shortcut and still see prompts, try opening this site directly in Safari.</p>
+              {!apple && <p className="mb-3 text-sm text-white/75">In other browsers, open Site settings from the address bar and allow the camera and microphone.</p>}
+              <p className="text-xs leading-5 text-white/60">If you use a Home Screen shortcut and still see prompts, try opening this site directly in Safari.</p>
+            </>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

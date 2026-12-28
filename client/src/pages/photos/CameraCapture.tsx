@@ -1,3 +1,4 @@
+import { isIPhoneApp } from '@/lib/iphone-app';
 import { useEffect, useRef, useState } from 'react';
 import { CameraOff, LoaderCircle, Mic, MicOff, SwitchCamera, X } from 'lucide-react';
 import { PHOTO_SIZES, VIDEO_MAX_BYTES, VIDEO_SECONDS as SECONDS, VIDEO_TYPES } from '@shared/photos';
@@ -27,7 +28,9 @@ const release = (stream: MediaStream | null | undefined) => stream?.getTracks().
 
 function cameraError(error: unknown) {
   const name = (error as { name?: string })?.name;
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Allow camera access in your browser’s site settings, then try again.';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return isIPhoneApp()
+    ? 'Allow camera access for ProTech OS in iPhone Settings, then try again.'
+    : 'Allow camera access in your browser’s site settings, then try again.';
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'This camera is unavailable. Try the other camera or use the device camera.';
   if (name === 'NotReadableError') return 'Close any other apps using the camera, then try again.';
   return 'Could not open the camera. Try again or use the device camera.';
@@ -141,7 +144,7 @@ export function CameraCapture({ paused, label, onClose, onFallback, onCapture }:
     setError('');
     if (hidden) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError('In-app capture isn’t available in this browser. Use your device camera to take a photo.');
+      setError(isIPhoneApp() ? 'Use your iPhone camera to take a photo.' : 'In-app capture isn’t available in this browser. Use your device camera to take a photo.');
       return;
     }
     const open = async () => {

@@ -5,7 +5,7 @@ import { notifications as n } from '@shared/schema';
 import { hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
 import { forbidden } from '../lib/http';
-import { preferencesFor } from './notifications';
+import { preferencesFor, pushConfigured } from './notifications';
 import { notificationVisibility } from './notification-privacy';
 import { registerTool } from './mcp';
 
@@ -32,7 +32,12 @@ registerTool({
 
 registerTool({
   name: 'core_notification_preferences', module: 'core', access: 'read', strictInput: true,
-  description: 'Review your own in-app and phone alert choices for accessible categories. Preference changes and device enrollment require a signed-in person.',
-  input: {},
-  handler: (_, { db, principal: p }) => preferencesFor(db, p.userId, visibleAccess(p)),
+  description: 'Review your own notification preferences. Include delivery information to distinguish enabled categories from device support. A push preference does not prove enrollment or delivery. Preference changes and enrollment require a signed-in person.',
+  input: { includeDeliveryInfo: z.boolean().optional().describe('Return categories and channel capabilities instead of the legacy category list.') },
+  async handler({ includeDeliveryInfo }, { db, principal: p }) {
+    const categories = await preferencesFor(db, p.userId, visibleAccess(p));
+    if (!includeDeliveryInfo) return categories;
+    // This describes server support, never the current phone's permission or actual delivery.
+    return { categories, channels: { inApp: true, webPushConfigured: pushConfigured(), nativeIOSPushSupported: false }, deviceEnrollment: 'unknown' };
+  },
 });
