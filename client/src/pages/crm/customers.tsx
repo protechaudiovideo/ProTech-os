@@ -1,3 +1,4 @@
+import { directionsUrl } from '@/lib/directions';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { PageTools } from '@/shell/PageTools';
 // Customers list, new-customer form and the customer page. The customer page is the hub (plan 5.11, CRM-HUB-xxx):
@@ -363,7 +364,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
                     <MapPin className="mt-1 size-4 shrink-0 text-ink-muted" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5 text-[15px] font-medium leading-[22px]">{p.label ?? 'Address'} {p.isBilling && <StatusBadge dot={false}>Billing</StatusBadge>}</div>
-                      <a className="inline-flex min-h-8 items-center text-small text-brand hover:underline" target="_blank" rel="noreferrer" href={`https://maps.google.com/?q=${encodeURIComponent(fullAddress(p))}`}>{fullAddress(p)}</a>
+                      <a className="inline-flex min-h-8 items-center text-small text-brand hover:underline" target="_blank" rel="noreferrer" title="Directions in Google Maps" href={directionsUrl(fullAddress(p))}>{fullAddress(p)}</a>
                     </div>
                     {canEdit(level) && (
                       <Button variant="ghost" size="sm" iconOnly="always" tone="muted" className="-mr-2" aria-label="Remove address" onClick={() => del(`/api/crm/properties/${p.id}`).then(refresh, fail)}><Trash2 /></Button>

@@ -154,9 +154,12 @@ describe('the Apps list (and the sidebar) follow the same model', () => {
 });
 
 describe('job header helpers', () => {
-  it('Directions opens Apple Maps on Apple devices and Google Maps elsewhere', () => {
-    expect(directionsUrl('12 Oak St, Bryn Mawr', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)')).toBe('https://maps.apple.com/?daddr=12%20Oak%20St%2C%20Bryn%20Mawr');
-    expect(directionsUrl('12 Oak St', 'Mozilla/5.0 (Linux; Android 14)')).toBe('https://www.google.com/maps/dir/?api=1&destination=12%20Oak%20St');
+  it('Directions opens a driving route and keeps multiline addresses in one destination', () => {
+    const url = new URL(directionsUrl('  12 Oak St\n Suite #4 & 5, Bryn Mawr   '));
+    expect(url.origin + url.pathname).toBe('https://www.google.com/maps/dir/');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      api: '1', destination: '12 Oak St, Suite #4 & 5, Bryn Mawr', travelmode: 'driving', dir_action: 'navigate',
+    });
   });
   it('stage badges: Completed is done, a stage in between is in progress, none is neutral', () => {
     expect(stageTone('Completed')).toBe('ok');
