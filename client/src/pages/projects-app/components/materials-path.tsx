@@ -34,7 +34,9 @@ export function MaterialsPath() {
     const measure = () => {
       raf = 0;
       const edge = bar.getBoundingClientRect();
-      const section = atEdge(rooms, edge.top);
+      // Once pinned, the bar covers the next room title before that title
+      // reaches the shell header. Follow the first unobscured content.
+      const section = atEdge(rooms, edge.top) && atEdge(rooms, edge.bottom);
       const room = section?.dataset.materialRoom;
       const group = atEdge(systems, edge.bottom);
       const system = group && section?.contains(group) && group.dataset.state === "open" &&

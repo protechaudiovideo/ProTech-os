@@ -193,7 +193,18 @@ test('materials show the current room and system during scrolling', async ({ pag
     expect(pinned!.y).toBeCloseTo(header!.y + header!.height, 0);
     expect(pinned!.x).toBeCloseTo(header!.x, 0);
     expect(pinned!.width).toBeCloseTo(header!.width, 0);
+    if (page.viewportSize()!.width >= 768) {
+      const rooms = page.getByTestId('project-rooms');
+      await expect(rooms).toBeInViewport();
+      expect((await rooms.boundingBox())!.y).toBeGreaterThanOrEqual(pinned!.y + pinned!.height);
+    }
   }
+  // The folder bar covers the incoming heading at this transition.
+  await page.locator('[data-material-room="Office"]').evaluate(el => {
+    const bar = document.querySelector('[data-testid="materials-path"]')!.getBoundingClientRect();
+    window.scrollBy({ top: el.getBoundingClientRect().top - bar.top - 5, behavior: 'instant' });
+  });
+  await expect(bar).toContainText('Office');
   await page.getByTestId('project-header').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
   await expect(bar).toBeHidden();
 });

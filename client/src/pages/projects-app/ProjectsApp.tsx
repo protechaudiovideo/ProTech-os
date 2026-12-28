@@ -62,8 +62,9 @@ function Sections({ children }: { children: ReactNode }) {
         ]}
       />
       {/* On phones, hidden makes the other axis scrollable. A switch's glass
-          canvas can then trap a vertical swipe in a few pixels of overflow. */}
-      <div className="overflow-x-clip md:overflow-x-hidden">
+          canvas can then trap a vertical swipe in a few pixels of overflow.
+          Project details also need the window as the desktop room menu's scroll container. */}
+      <div className={location.startsWith("/projects/") ? "overflow-x-clip" : "overflow-x-clip md:overflow-x-hidden"}>
         <Suspense fallback={<AppOpening />}>{children}</Suspense>
       </div>
     </div>

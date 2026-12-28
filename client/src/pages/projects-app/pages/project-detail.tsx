@@ -946,7 +946,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   );
 
   return (
-      <div className="flex-1 overflow-auto overflow-x-hidden">
+      <div className="flex-1 overflow-x-clip">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
         <div className={`px-4 pt-2 pb-4 md:px-6 md:pt-4 max-w-screen-2xl mx-auto space-y-2 md:space-y-3 min-w-0 ${
           isEditMode && itemView === "system" && bulkMenuOpen ? "md:pb-32" : "md:pb-20"
