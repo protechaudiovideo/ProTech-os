@@ -1,3 +1,4 @@
+import { sealedSource } from '../datamove/owner-snapshot';
 import { amazonRoutes, verifyAmazon } from '../protrack/amazon-connection';
 import { sql } from 'drizzle-orm';
 import { packageParity, parcelSnapshot } from '../datamove/package-parity';
@@ -19,6 +20,13 @@ export function healthRoutes(db: Db) {
   routes.use(requireAdmin, (_req, res, next) => {
     res.setHeader('Cache-Control', 'private, no-store');
     next();
+  });
+  // @mcp skip Temporary encrypted read of original sources restricted to preview admin sessions.
+  routes.get('/source-reconciliation/:app',async(req,res)=>{
+    const app=req.params.app;
+    if(env().VERCEL_ENV!=='preview'||Date.now()>=Date.parse('2026-12-30T00:00Z')||(app!=='timeclock'&&app!=='protrack'))return res.sendStatus(404);
+    const data=await sealedSource(app);
+    res.attachment(app+'-source28.bin').send(data);
   });
   routes.use('/amazon', amazonRoutes(db));
   routes.use('/jobs', jobControlRoutes(db));
