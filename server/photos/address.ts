@@ -1,5 +1,6 @@
-import { and, eq } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { properties } from '@shared/schema';
+import { normAddress } from '../crm/matching';
 import type { Db } from '../db';
 
 type Site = {
@@ -36,17 +37,35 @@ export function photoAddress(site?: Site | null, imported?: Record<string, strin
   });
 }
 
-/** No billing fallback or guess between sites. A linked property must belong to this client. */
-export async function serviceAddress(db: Db, customerId: string | null, propertyId?: string | null) {
-  if (!customerId) return null;
+type PhotoSite = { address: string; isBilling: boolean };
+
+/** A linked job site must belong to this client. Offer other valid sites for explicit selection. */
+export async function photoSites(db: Db, customerId: string | null, propertyId?: string | null) {
+  if (!customerId) return { address: null, addresses: [] };
   const sites = await db.select({
+    id: properties.id, isBilling: properties.isBilling,
     address1: properties.address1, address2: properties.address2, city: properties.city,
     state: properties.state, postalCode: properties.postalCode,
-  }).from(properties).where(and(
-    eq(properties.customerId, customerId), eq(properties.isBilling, false),
-    propertyId ? eq(properties.id, propertyId) : undefined,
-  )).limit(2);
-  return sites.length === 1 ? photoAddress(sites[0])?.replace('\n', ', ') ?? null : null;
+  }).from(properties).where(eq(properties.customerId, customerId))
+    .orderBy(properties.isBilling, properties.createdAt, properties.id);
+
+  const choices = new Map<string, PhotoSite>();
+  let linked: string | null = null;
+  for (const site of sites) {
+    const address = photoAddress(site)?.replace('\n', ', ');
+    if (!address) continue;
+    const key = normAddress(address) ?? address;
+    // Service addresses sort first. An explicit link wins even when duplicated as billing.
+    if (site.id === propertyId) linked = address;
+    else if (choices.has(key)) continue;
+    choices.set(key, { address, isBilling: site.isBilling });
+  }
+  const addresses = [...choices.values()];
+  const services = addresses.filter((site) => !site.isBilling);
+  const candidates = services.length ? services : addresses;
+  // Never silently substitute a different address for an invalid or foreign link.
+  const address = propertyId ? linked : candidates.length === 1 ? candidates[0]!.address : null;
+  return { address, addresses };
 }
 
 export function streetFields(address: Record<string, string>) {

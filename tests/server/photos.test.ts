@@ -693,33 +693,88 @@ describe('Photos iPhone site import', () => {
   const sitePath = '/api/photos/import-site';
   const checkPath = '/api/photos/import-check';
 
-  it('resolves an empty job at its exact site, and only falls back to an unambiguous service address', async () => {
+  it('offers a sole billing address on empty folders and prefers a unique service address or linked property', async () => {
     const s = await setup();
     const customerId = s.customer.id;
     const jobId = s.job.id;
     const site = async (query: object) => (await s.jules.get(sitePath).query(query).expect(200)).body;
-    await db.insert(properties).values({ customerId, address1: '5 Billing Way', isBilling: true });
+    const folder = async (key: string) => (await s.jules.get('/api/photos/projects/' + key).expect(200)).body;
+    const billing = { address: '5 Billing Way', isBilling: true };
+    const [bill] = await db.insert(properties).values({ customerId, address1: billing.address, isBilling: true }).returning();
     expect(await site({ jobId })).toEqual({
-      jobId, customerId, label: s.job.name, userId: s.tech.id, address: null, lat: null, lng: null,
+      jobId, customerId, label: s.job.name, userId: s.tech.id, address: billing.address, addresses: [billing], lat: null, lng: null,
     });
+    expect(await site({ customerId })).toMatchObject({ address: billing.address, addresses: [billing] });
+    expect((await folder('customer-' + customerId)).address).toBe(billing.address);
     const [home] = await db.insert(properties).values({
       customerId, address1: '1 Orchard Ln', city: 'Doylestown', state: 'PA', postalCode: '18901', notes: 'Private',
     }).returning();
     const address = '1 Orchard Ln, Doylestown, PA 18901';
+    const service = { address, isBilling: false };
     expect((await site({ jobId })).address).toBe(address);
     expect(await site({ customerId })).toEqual({
-      jobId: null, customerId, label: s.customer.displayName, userId: s.tech.id, address, lat: null, lng: null,
+      jobId: null, customerId, label: s.customer.displayName, userId: s.tech.id, address, addresses: [service, billing], lat: null, lng: null,
     });
-    await db.update(projects).set({ propertyId: home!.id }).where(eq(projects.id, s.job3.id));
-    expect((await site({ jobId: s.job3.id })).address).toBeNull();
     await db.insert(properties).values({ customerId, address1: '6 Second St' });
-    expect((await site({ customerId })).address).toBeNull();
-    expect((await site({ jobId })).address).toBeNull();
+    const addresses = [service, { address: '6 Second St', isBilling: false }, billing];
+    expect(await site({ customerId })).toMatchObject({ address: null, addresses });
+    expect(await site({ jobId })).toMatchObject({ address: null, addresses });
+    expect((await folder('job-' + jobId)).address).toBeNull();
     await db.update(projects).set({ propertyId: home!.id }).where(eq(projects.id, jobId));
-    expect((await site({ jobId })).address).toBe(address);
+    expect(await site({ jobId })).toMatchObject({ address, addresses });
+    expect((await folder('job-' + jobId)).address).toBe(address);
+    await db.update(projects).set({ propertyId: bill!.id }).where(eq(projects.id, jobId));
+    expect(await site({ jobId })).toMatchObject({ address: billing.address, addresses });
     await db.update(customers).set({ removedAt: new Date() }).where(eq(customers.id, customerId));
     await s.jules.get(sitePath).query({ customerId }).expect(404);
     await s.jules.get(sitePath).query({ jobId }).expect(404);
+  });
+
+  it('deduplicates equivalent sites, skips invalid streets, and never guesses between billing addresses or units', async () => {
+    const s = await setup();
+    const customerId = s.customer.id;
+    const site = async () => (await s.jules.get(sitePath).query({ customerId }).expect(200)).body;
+    await db.insert(properties).values([{ customerId, address1: 'N/A' }, { customerId, address1: '40.123, -75.555' }]);
+    expect(await site()).toMatchObject({ address: null, addresses: [] });
+    await db.insert(properties).values([
+      { customerId, address1: '5 Main Street', address2: 'Unit 2', isBilling: true },
+      { customerId, address1: '6 Second St', isBilling: true },
+    ]);
+    const result = await site();
+    expect(result.address).toBeNull();
+    expect(result.addresses).toHaveLength(2);
+    await db.insert(properties).values({ customerId, address1: '5 Main St', address2: 'Unit 2' });
+    await db.insert(properties).values({ customerId, address1: '5 MAIN ST.', address2: 'Unit 2' });
+    const address = '5 Main St, Unit 2';
+    expect(await site()).toMatchObject({
+      address, addresses: [{ address, isBilling: false }, { address: '6 Second St', isBilling: true }],
+    });
+    await db.insert(properties).values({ customerId, address1: '5 Main St', address2: 'Unit 3' });
+    const units = await site();
+    expect(units.address).toBeNull();
+    expect(units.addresses).toHaveLength(3);
+  });
+
+  it('offers only the correct client’s choices when a job property is invalid or belongs to another client', async () => {
+    const s = await setup();
+    const customerId = s.customer.id;
+    const jobId = s.job.id;
+    await db.insert(properties).values({ customerId, address1: '1 Orchard Ln' });
+    const sites = await db.insert(properties).values([
+      { customerId, address1: 'Unknown' }, { customerId: s.customer2.id, address1: '99 Private Way' },
+    ]).returning();
+    for (const property of sites) {
+      await db.update(projects).set({ propertyId: property.id }).where(eq(projects.id, jobId));
+      expect((await s.jules.get(sitePath).query({ jobId }).expect(200)).body).toMatchObject({
+        address: null, addresses: [{ address: '1 Orchard Ln', isBilling: false }],
+      });
+      expect((await s.jules.get('/api/photos/projects/job-' + jobId).expect(200)).body.address).toBeNull();
+    }
+    const foreign = sites.find((site) => site.customerId === s.customer2.id)!;
+    await db.update(projects).set({ propertyId: foreign.id }).where(eq(projects.id, jobId));
+    const { photo } = (await upload(s.jules, { jobId })).body;
+    expect((await s.jules.get('/api/photos/projects/job-' + jobId).expect(200)).body.address).toBeNull();
+    expect((await s.jules.get('/api/photos/' + photo.id).expect(200)).body.streetAddress).toBeNull();
   });
 
   it('requires upload permissions, one valid destination and 1–500 client UUIDs', async () => {
@@ -769,6 +824,7 @@ describe('Photos iPhone site import', () => {
     const s = await setup();
     const jobId = s.job.id, clientId = randomUUID();
     await upload(s.jules, { jobId, clientId });
+    await db.insert(properties).values({ customerId: s.customer.id, address1: '5 Billing Way', isBilling: true });
     for (const scope of ['photos:write', 'photos:read']) {
       const token = (await s.ben.post('/api/admin/tokens').send({
         name: 'Photo import ' + scope, userId: s.tech.id, scopes: [scope, 'crm:read'],
@@ -784,7 +840,9 @@ describe('Photos iPhone site import', () => {
       const site = await call('site', { jobId }).expect(write ? 200 : 403);
       const check = await call('check', { jobId, clientIds: [clientId] }).expect(write ? 200 : 403);
       if (write) {
-        expect(site.body.result).toMatchObject({ jobId, userId: s.tech.id });
+        expect(site.body.result).toMatchObject({
+          jobId, userId: s.tech.id, address: '5 Billing Way', addresses: [{ address: '5 Billing Way', isBilling: true }],
+        });
         expect(check.body.result).toEqual({ existing: [clientId] });
         await call('site', { jobId, customerId: s.customer.id }).expect(400);
         await call('check', { jobId, clientIds: [clientId], userId: s.tech2.id }).expect(400);

@@ -186,7 +186,7 @@ registerTool({
 
 registerTool({
   name: 'photos_import_site', module: 'photos', access: 'read', strictInput: true, permitted: canTakePhotos,
-  description: 'Get the upload destination and service address for exactly one jobId or customerId, including empty jobs. The address can be null. Only the iPhone app can search the camera roll.',
+  description: 'Get the upload destination and saved addresses (address, isBilling) for one jobId or customerId, including empty folders. The default address is the linked site, a unique service site or a sole billing address. Confirm billing addresses and ask the user to choose if the default is null. Only the iPhone app can search the camera roll.',
   input: importTarget.shape,
   handler: (args, { db, principal }) => importSite(db, principal, args),
 });

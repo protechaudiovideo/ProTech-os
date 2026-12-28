@@ -1072,7 +1072,7 @@ The owner-issued connection uses Mission Control read access for `inbox_owner_st
 
 ## iPhone site photo imports
 
-With CRM read and Photos capture access, use `photos_jobs` to find a job, including one without photos. `photos_import_site` takes exactly one `jobId` or direct `customerId`. It returns the destination and a service address when unambiguous. `photos_import_check` takes the same destination plus 1–500 opaque app-generated `clientIds` and returns the caller’s active matches there. Missing IDs can include moved or deleted photos. Verify the saved result with `photos_list`. Agents cannot open the iPhone library, grant access, select assets or start this upload. Only a user action on the phone can do that.
+With CRM read and Photos capture access, use `photos_jobs` to find a job, including one without photos. `photos_import_site` takes exactly one `jobId` or direct `customerId`. It returns the destination and distinct saved addresses with billing flags. The suggested address comes from the linked property, a unique service address or the only saved billing address. Confirm a billing address is the job site. If the suggestion is empty, ask which site to use. `photos_import_check` takes the same destination plus 1–500 opaque app-generated `clientIds` and returns the caller’s active matches there. Missing IDs can include moved or deleted photos. Verify the saved result with `photos_list`. Agents cannot open the iPhone library, grant access, select assets or start this upload. Only a user action on the phone can do that.
 
 ## New consultations in Photos
 
