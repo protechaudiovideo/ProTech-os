@@ -12,6 +12,59 @@ const API = '/api/rackbuilder';
 const tag = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 const phone = () => test.info().project.use.isMobile === true;
 
+test('the physical fit is separate from usable expansion space and the install lock', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  const t = tag();
+  const controller = await device(page, { manufacturer: 'Studio', model: `Source-${t}` });
+  const jobId = await jobWithLines(t, []);
+  const created = await page.request.post(`${API}/jobs/${jobId}/racks`, {
+    data: { name: 'Media room', heightU: 21, depthIn: 18, type: 'floor' },
+  });
+  const { id, doc, version } = await created.json();
+  const devices = Array.from({ length: 17 }, (_, i) =>
+    ({ id: String(i), name: 'Source', modelId: controller.id, uBottom: i + 5 }));
+  const save = () => page.request.put(`${API}/racks/${id}`, { data: { doc: { ...doc, devices }, expectedVersion: version } });
+  expect((await save()).ok()).toBe(true);
+  await page.goto(`/rack-builder/racks/${id}`);
+  if (phone()) await page.getByTestId('button-summary').click();
+  await expect(page.getByTestId('check-fits').filter({ visible: true })).toHaveAttribute('data-ok', 'true');
+  const spare = page.getByTestId('total-free').filter({ visible: true });
+  await expect(spare).toHaveText('1U short');
+  await expect(page.getByTestId('button-lock')).toBeDisabled();
+  devices.pop();
+  expect((await save()).ok()).toBe(true);
+  await page.reload();
+  if (phone()) await page.getByTestId('button-summary').click();
+  await expect(spare).toHaveText('5U free');
+  await expect(page.getByTestId('button-lock')).toBeEnabled();
+});
+
+test('managers can increase the minimum reserve but cannot reduce it', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/rack-builder/devices');
+  await page.getByTestId('button-rack-rules').click();
+  await page.getByText('Rack size and weight').click();
+  const percent = page.getByTestId('input-reserve-percent');
+  const units = page.getByTestId('input-reserve-min');
+  await expect(percent).toHaveAttribute('min', '20');
+  await expect(units).toHaveAttribute('min', '2');
+  await percent.fill('19');
+  await page.getByTestId('button-save-rules').click();
+  await expect(percent).toHaveValue('19');
+  await percent.fill('25');
+  await units.fill('3');
+  await page.getByTestId('button-save-rules').click();
+  await expect(percent).toBeHidden();
+  const settings = await page.request.get(API + '/settings');
+  expect(await settings.json()).toMatchObject({ reservePercent: 25, reserveMinU: 3 });
+  await page.getByTestId('button-rack-rules').click();
+  await page.getByText('Rack size and weight').click();
+  await percent.fill('20');
+  await units.fill('2');
+  await page.getByTestId('button-save-rules').click();
+  await expect(units).toBeHidden();
+});
+
 async function device(page: Page, fields: Record<string, unknown>) {
   const res = await page.request.post(`${API}/devices`, { data: { category: 'source', ru: 1, depthIn: 12, watts: 20, weightLb: 5, ...fields } });
   expect(res.status(), await res.text()).toBe(201);

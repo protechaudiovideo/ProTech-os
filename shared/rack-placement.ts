@@ -3,18 +3,28 @@
 import type { ArrangeResult, DeviceSpec, Placement, RackDoc, RackSettings } from './rackbuilder-rules';
 
 export const RACK_GROUPS = ['router', 'switch', 'sources', 'nvr', 'audio'] as const;
+export const MIN_RESERVE_PERCENT = 20;
+export const MIN_RESERVE_U = 2;
 export const PROTECH_SETTINGS: Required<RackSettings> = {
   ventGapU: 1, heavyThresholdLb: 30, spacingU: 1,
-  reservePercent: 10, reserveMinU: 2, receiverShelfU: 2,
+  reservePercent: MIN_RESERVE_PERCENT, reserveMinU: MIN_RESERVE_U, receiverShelfU: 2,
   brandPanel: true, wattBoxDisplay: true, groupOrder: [...RACK_GROUPS],
 };
 
 export function placementSettings(input: RackSettings) {
   const result = { ...PROTECH_SETTINGS, ...input };
+  // Older settings could request less room. Apply the minimum without rewriting saved layouts.
+  result.reservePercent = Math.max(MIN_RESERVE_PERCENT, input.reservePercent ?? 0);
+  result.reserveMinU = Math.max(MIN_RESERVE_U, input.reserveMinU ?? 0);
   if (result.groupOrder.length !== RACK_GROUPS.length || !RACK_GROUPS.every(g => result.groupOrder.includes(g))) {
     result.groupOrder = [...RACK_GROUPS];
   }
   return result;
+}
+
+export function requiredSpareU(heightU: number, input: RackSettings) {
+  const { reserveMinU, reservePercent } = placementSettings(input);
+  return Math.max(reserveMinU, Math.ceil(heightU * reservePercent / 100));
 }
 
 // Reserved model ids are independent of the editable library. They describe proposed
@@ -250,7 +260,8 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   const standalone = panel && !shareGap && free > stockHeight;
   if (standalone) free--;
   else if (panel && !shareGap) reject(panel);
-  let lowReserve = Math.min(free, Math.max(settings.reserveMinU, Math.ceil(heightU * settings.reservePercent / 100)));
+  const reserve = requiredSpareU(heightU, settings);
+  let lowReserve = Math.min(free, reserve);
   const starts = kept.map(() => 0);
   let cursor = heightU;
   // Spend excess room above the first heavy unit only as needed to keep it low.
@@ -325,10 +336,11 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   }
   if (opts.blank?.ru === 1) {
     let n = 0;
-    for (let u = 1; u <= heightU; u++) {
+    for (let u = 1; u <= heightU && heightU - occupied.size - n > reserve; u++) {
       if (occupied.has(u)) continue;
       const d = opts.blank;
-      devices.push({ id: opts.newId?.(n++) ?? 'blank-' + u, modelId: d.id, name: [d.manufacturer, d.model].join(' ').trim(), uBottom: u });
+      devices.push({ id: opts.newId?.(n) ?? 'blank-' + u, modelId: d.id, name: [d.manufacturer, d.model].join(' ').trim(), uBottom: u });
+      n++;
     }
   }
   devices.sort((a, b) => a.uBottom - b.uBottom || (a.side ?? '').localeCompare(b.side ?? '') || a.id.localeCompare(b.id));

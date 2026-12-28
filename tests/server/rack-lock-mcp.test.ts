@@ -43,6 +43,13 @@ it('locks exactly the reviewed rack, requires manage to reopen, and rejects stal
   await call('lock', { ...old, confirmReviewed: false }).expect(400);
   await call('lock', { ...old, bypass: true }).expect(400);
   await call('lock', { ...old, expectedVersion: 2 }).expect(409);
+  // A physically valid draft below the two-unit expansion minimum must stay unlocked.
+  await db.update(rackVersions).set({ doc: { ...doc, rack: { ...doc.rack, heightU: 1 } } }).where(eq(rackVersions.rackId, rackId));
+  const tight = await read();
+  expect(tight.checks[0].ok).toBe(true);
+  expect(tight.totals.expansion).toEqual({ requiredU: 2, availableU: 1, ok: false });
+  await call('lock', await review()).expect(409);
+  expect(await read()).toEqual(tight);
   // Same-version autosave invalidates the previous review.
   await db.update(rackVersions).set({ doc: { ...doc, rack: { ...doc.rack, name: 'New panel' } } }).where(eq(rackVersions.rackId, rackId));
   await call('lock', old).expect(409);

@@ -35,7 +35,7 @@ Tables in `shared/schema/rackbuilder.ts` (pg schema `rackbuilder`), all kept. Mi
 | Change | Why |
 | --- | --- |
 | `projects.core_project_id` (uuid, FK → `core.projects`, on delete set null, indexed) | A rack belongs to a job. A Rack Builder "project" is now just the container for a job's racks (made on the job's first rack). |
-| `rack_standards.heavy_threshold_lb` (default 30) | The "heavy gear low" threshold. With `ventilation_gap_u` (default 1) these are the only two rack settings. |
+| `rack_standards.heavy_threshold_lb` (default 30) | The "heavy gear low" threshold. Use `ventilation_gap_u` for cooling and `placement_rules` for expansion space and automatic layout. |
 
 How the kept tables are used now:
 
@@ -44,7 +44,7 @@ How the kept tables are used now:
 | `devices`, `favorites` | The device list. Unchanged columns; new devices are saved with `verified = true` (the old verified flag no longer gates anything). A device picture sets `artwork_url` to an uploaded asset. |
 | `projects`, `project_racks`, `rack_versions` | Racks and their history. "Locked for install" = `project_racks.approved_version` equals `current_version`; who and when = that version's `approved_by_id` / `approved_at`. So racks approved in the old app open as locked, with the approver and date. `projects.status` is no longer shown. |
 | `assets` | Device pictures (and the old app's files). |
-| `rack_standards` | The two rack settings (fixed row `…0002`). `reserved_u`, `group_order`, `heavy_low` are no longer used. |
+| `rack_standards` | Placement, cooling and weight settings (fixed row `…0002`). `reserved_u`, `group_order`, `heavy_low` are no longer used. |
 | `change_notifications`, `device_requests`, `device_evidence`, `proposal_imports`, `proposal_mapping_presets`, `proposal_import_comparisons`, `dtools_cloud_imports`, `artwork_jobs`, `ai_usage`, `rack_templates`, `rack_layout_plans` | Removed features (D-42). Kept with their data; nothing writes them now. |
 
 ## New features (D-42)
@@ -55,14 +55,20 @@ How the kept tables are used now:
 - **Where:** `shared/rackbuilder-rules.ts` `rackTotals` (shared by the screen, the server, the print and the bot tools); `BuilderPage.tsx` `TotalsGrid`.
 - **Tests:** server "totals (RCK-114)"; browser "job → new 24U rack…" (7U of 24U).
 
-#### RCK-115 Three checks
-- **What:** Only three: **Everything fits** (inside the rack, no overlap, not deeper than the rack, rack units set, half-width devices have a side, device known); **Vent above amps** (the U above every amplifier — 1U by default — is open or a blank/vent panel); **Heavy gear low** (devices at or over the threshold — 30 lb by default — must sit in the lower half). Problems name the device; tapping one selects it, and it is outlined in the elevation. A rack that does not fit cannot be locked.
+#### Expansion space
+
+Keep at least 20% of total height empty, rounding up to whole units, with a minimum of 2U. Use the larger requirement if a manager sets a higher percentage or minimum unit count. In a 21U rack, 17U occupied leaves 4U when at least 5U are needed. In **Totals**, **Spare** shows the minimum and the space available or missing. Allow for front and rear equipment, shelves, panels and cooling. A required open vent gap cannot double as expansion space.
+
+Recommendations check the finished layout. Keep a specified model for review if it falls short. The draft remains editable. Check unplaced equipment, current approvals and signed scope before changing an enclosure. A shortfall or unknown device height prevents a new install lock. Earlier approvals and rack positions remain unchanged. [Read the equipment procedure](https://app.notion.com/p/443ef63881a681dc9937f4e28ea50e7b).
+
+#### RCK-115 Three placement checks
+- **What:** **Physical fit** (inside the rack, no overlap, not deeper than the rack, rack units set, half-width devices have a side, device known); **Vent above amps** (the U above every amplifier — 1U by default — is open or a blank/vent panel); **Heavy gear low** (devices at or over the threshold — 30 lb by default — must sit in the lower half). Problems name the device; tapping one selects it, and it is outlined in the elevation. A rack that does not fit cannot be locked.
 - **Why:** Plan 5.10; replaces the old 20-odd findings, the two different heavy rules (40 lb / 30 lb, old open question 2) and "unverified draft" stamps.
 - **Where:** `rackChecks` in `shared/rackbuilder-rules.ts`; `ChecksList` in `BuilderPage.tsx`.
 - **Tests:** server "the three checks (RCK-115)", "lock for install…"; browser "job → …" (all three OK).
 
 #### RCK-116 Auto-arrange
-- **What:** Deterministic, no AI: power (UPS, PDU, surge) at the bottom; then heavy gear and amps, each amp with the vent gap left open above it; then everything else (sources), then control; network and patch at the top. Ties: heavier lower, then name. Optional "Fill empty spaces with blank panels" (when a 1U blank/vent panel is in the device list). Devices that do not fit are left out and listed; Undo brings them back.
+- **What:** Deterministic, no AI: power (UPS, PDU, surge) at the bottom; then heavy gear and amps, each amp with the vent gap left open above it; then everything else (sources), then control; network and patch at the top. Ties: heavier lower, then name. Optional "Add blank panels outside the expansion space" (when a 1U blank/vent panel is in the device list). Devices that do not fit are left out and listed; Undo brings them back.
 - **Why:** Plan 5.10 ("your standard"); the old proposal planner's order (power, heavy/amps, other, network/control) with network moved to the top and a vent gap.
 - **Where:** `autoArrange` in `shared/rackbuilder-rules.ts`; Arrange dialog in `BuilderPage.tsx`; used by the bot tool `rackbuilder_rack_create_from_job`.
 - **Tests:** server "auto-arrange (RCK-116)" (order, determinism, blanks, no room), bot tool test; browser (WattBox at U1, switch at U24).
@@ -91,12 +97,14 @@ How the kept tables are used now:
 - **Where:** `RACK_SIZES` in `shared/rackbuilder-rules.ts`; `NewRackDialog` in `common.tsx`; `SizeDialog` in `BuilderPage.tsx`.
 - **Tests:** browser "job → …"; server "access".
 
-#### RCK-121 Two rack rules
-- **What:** Managers set the open space above amps (U, 0–4) and the heavy gear threshold (lb). Used by the checks and Auto-arrange everywhere.
+#### RCK-121 Rack rules
+- **What:** Managers set cooling above amps (0–4U), heavy gear threshold (lb), expansion reserve (20–30% and 2–12U) and placement preferences. Used by the checks and Auto-arrange everywhere.
 - **Where:** `GET/PUT /api/rackbuilder/settings`; "Rack rules" on the Devices page.
 - **Tests:** server "access" (manage only), "the three checks".
 
 #### RCK-122 Bot tools (GrokBot)
+
+Use `rackbuilder_settings` for the effective minimums and a read-only size preview. Review `totals.expansion` on the saved version before any new lock. [MCP examples](../mcp.md#rack-expansion)
 - **What:** On the one MCP endpoint, respecting role tokens (read = `rackbuilder:read` + view; write = `rackbuilder:write` + edit). `rackbuilder_rack_list_for_job` (job id or exact number), `rackbuilder_rack_get` (devices top to bottom, totals, checks, lock; no prices), `rackbuilder_rack_create_from_job` (size key, optional depth and name; adds the job's matched lines and auto-arranges; created **unlocked** for a person to review; reports what did not fit and how many lines are not in the device list), `rackbuilder_list_devices`. A bot's rack shows "(bot)" in the history.
 - **Where:** `server/rackbuilder/tools.ts`.
 - **Tests:** server "print: …" (bot creates), "bot tools respect role tokens".
@@ -133,7 +141,7 @@ How the kept tables are used now:
 | RCK-030, 031 | Details panel; live server validation | **Changed:** totals and the three checks, computed live with the shared rules and stored with each save (RCK-114, 115). |
 | RCK-032 | Missing items kept | **Kept:** a placement whose device is gone shows in red ("not in the device list"). |
 | RCK-033 | Save browser draft into a project | Removed (D-42). |
-| RCK-034–036 | Rack sanity; unknown devices; bounds, depth, overlap | **Kept** as "Everything fits" (RCK-115). |
+| RCK-034–036 | Rack sanity; unknown devices; bounds, depth, overlap | **Kept** as "Physical fit" (RCK-115). |
 | RCK-037 | Half-width sides | **Changed:** half-width devices are saved with left/right and work (old open question 1 resolved). |
 | RCK-038 | Power and BTU formula | **Kept** (RCK-114). |
 | RCK-039 | Heavy device high | **Changed:** one threshold setting, default 30 lb, lower half (RCK-115, 121). |
@@ -162,7 +170,7 @@ How the kept tables are used now:
 | RCK-085 | Exact catalog matching | **Changed:** the job-line rule (RCK-117). |
 | RCK-091 | Auto-planner | **Changed:** Auto-arrange (RCK-116). |
 | RCK-095 | Three-step verified upload | Removed (D-42); RCK-096 **Kept** (asset content, used for device pictures). |
-| RCK-097 | Team standards | **Changed:** two settings (RCK-121). |
+| RCK-097 | Team standards | **Changed:** placement settings (RCK-121). |
 | RCK-098–105 | Standards review, layout eligibility, templates, AI arrange, layout plans and tray | Removed (D-42, kept data). |
 | RCK-106–108 | Client/technician PDF, content rules, notes | **Changed:** 3-page print (RCK-119); technician and office copies; no notes printed. |
 | RCK-109 | Accepted artwork in the PDF | Removed (D-42). |

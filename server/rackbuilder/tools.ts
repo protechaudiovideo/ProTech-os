@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { HttpError } from '../lib/http';
 import { registerTool, type ToolContext } from '../platform/mcp';
-import { RACK_SIZES } from '@shared/rackbuilder-rules';
+import { RACK_SIZES, expansionIssue, rackExpansion } from '@shared/rackbuilder-rules';
 import { db, devices, favorites } from './db';
 import { jobsByNumber, getJob, jobEquipment, searchJobs } from './lib/job-link';
 import { addFavorite } from './lib/products';
@@ -82,7 +82,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Rack Builder: one rack with its devices top to bottom (U position, size, power, weight), totals (RU used/free, watts, BTU/h, weight, PoE, outlets) and the three checks (fits, vent above amps, heavy gear low). Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Read one rack and its layout, totals and checks. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -102,7 +102,7 @@ const lockInput = {
 
 registerTool({
   name: 'rackbuilder_rack_lock', module: 'rackbuilder', access: 'write', strictInput: true,
-  description: 'Lock a reviewed rack for install only on explicit human instruction. Freezes the reviewed device facts, blocks edits and notifies other Rack Builder editors. Requires edit permission. Check current fit and wiring with rackbuilder_rack_get first.',
+  description: 'Lock a reviewed rack for install only on explicit human instruction. Freezes the reviewed device facts, blocks edits and notifies other Rack Builder editors. Requires edit permission. Check fit, totals.expansion.ok, unplaced equipment and wiring with rackbuilder_rack_get first. Insufficient expansion space prevents a new lock.',
   input: lockInput,
   async handler({ rackId, expectedVersion, expectedLockRevision }, ctx) {
     return rackRequest(async () => {
@@ -149,7 +149,7 @@ registerTool({
   name: 'rackbuilder_rack_create_from_job',
   module: 'rackbuilder',
   access: 'write',
-  description: `Rack Builder: make a new rack on a job from the job's rack-mountable equipment lines (matched to the device list), auto-arranged (rear WattBox, shelf groups, cooling panels and the job’s current placement rules). The rack is NOT locked: a person reviews and locks it. Sizes: ${RACK_SIZES.map((s) => s.label).join(', ')}.`,
+  description: `Create an unlocked draft at the specified size. Check notPlaced and rack.totals.expansion after shelves, panels and cooling. A shortage needs human review before a new install lock. Never substitute a different sold size automatically. Sizes: ${RACK_SIZES.map((s) => s.label).join(', ')}.`,
   input: {
     job: z.string().min(1).max(100).describe('Job id (uuid) or exact job number'),
     size: z.enum(RACK_SIZES.map((s) => s.key) as [string, ...string[]]).describe(`Rack size key: ${RACK_SIZES.map((s) => `${s.key} (${s.label})`).join(', ')}`),
@@ -164,7 +164,7 @@ registerTool({
     const { rack, notPlaced } = await createRackFromJob(j.id, { name, heightU: s.heightU, depthIn: depthIn ?? s.depthIn, type: s.type }, await actorFor(ctx));
     const equipment = await jobEquipment(j.id);
     return { rack: rackOut(rack), notPlaced, jobLinesNotInDeviceList: equipment.unmatched,
-      note: 'Created unlocked for a person to review in Rack Builder and lock for install.' };
+      note: expansionIssue(rack.totals.expansion) ?? 'Created unlocked for a person to review in Rack Builder and lock for install.' };
   },
 });
 
@@ -232,9 +232,18 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_settings', module: 'rackbuilder', access: 'read', strictInput: true,
-  description: 'Read current Rack Builder placement rules, ventilation gap, heavy gear threshold and available rack sizes.',
-  input: {},
-  async handler() { return { settings: await getSettings(), sizes: RACK_SIZES }; },
+  description: 'Read effective Rack Builder settings and available sizes. Optional preview checks spare space only. Reserve at least 20% of total U rounded up and at least 2U. Stricter settings apply. Check the actual layout, ventilation and physical fit separately.',
+  input: {
+    preview: z.strictObject({
+      heightU: z.number().int().min(1).max(100).describe('Total rack height in U'),
+      occupiedU: z.number().int().min(0).max(100).describe('Unique units needed for equipment, shelves, panels and cooling combined'),
+    }).optional(),
+  },
+  async handler({ preview }) {
+    const settings = await getSettings();
+    return { settings, sizes: RACK_SIZES,
+      ...(preview && { expansion: rackExpansion(preview.heightU, preview.occupiedU, settings) }) };
+  },
 });
 
 registerTool({
