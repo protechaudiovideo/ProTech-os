@@ -1,3 +1,4 @@
+import { importInitialEquipment, initialEquipment } from "./initial-equipment";
 import type { Express } from "express4";
 import { z } from "zod";
 import { companyCamUrlField } from "@shared/projects/company-cam";
@@ -158,7 +159,9 @@ tool("export_project_csv", "GET", "/api/projects/:id/export/csv", "read", empty,
 tool("export_project_excel", "GET", "/api/projects/:id/export/excel", "read", empty, false, { binary: true });
 tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 
-export const MCP_TOOL_MANIFEST = definitions;
+// Direct MCP action, with no second public upload route.
+const initialImport = { name: "import_initial_equipment", method: "POST", scope: "write", confirm: true } as const;
+export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
   list_project_items: "List project items with estimated install and programming hours per unit and per line. projectLabor covers the full project before pagination. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
   get_item: "Read an item including per-unit estimates and labor totals for installed and required quantities. Requires projects:read.",
@@ -252,13 +255,22 @@ function laborPage(rows: Item[], offset: number, limit: number, by?: "location" 
 export function registerProjectsTools(getApp: () => Promise<Express>) {
   const info = (name: string, description: string, data: unknown) =>
     registerTool({ name: `projects_${name}`, module: "projects", access: "read", description, input: {}, handler: async () => data });
+  registerTool({
+    name: `projects_${initialImport.name}`, module: "projects", access: "write", strictInput: true,
+    description: "With projects:write and approved scope, load a verified, converted D-Tools job's entire equipment list once into an existing empty active materials project. Check client/site first. No merge, orders, inventory, client contact or purchasing release. Replay identical inputs only.",
+    input: { projectId: id, body: initialEquipment, confirm: short.describe("Exactly import_initial_equipment:<projectId>.") },
+    async handler({ projectId, body, confirm }, { db, principal }) {
+      if (confirm !== `import_initial_equipment:${projectId}`) throw new Error("Confirm the exact target project.");
+      return importInitialEquipment(db, principal.userId, projectId, body);
+    },
+  });
   info("get_app_overview", "Application capabilities, safety boundaries and tool scopes.", {
     purpose: "Protech project equipment, procurement, installation and integration management",
     architecture: "Runs inside ProTech OS; tools call the same authorized route handlers and feature gates as the UI.",
     scopes: ["projects:read", "projects:write"],
     confirmation: "Destructive/bulk operations require confirm equal to tool_name:target_id (or tool_name:all), using the tool name without the projects_ prefix.",
-    limitations: "Files are bounded to 5 MiB; import up to 1000 rows/100 columns/20 sheets; export up to 2000 items; ZIP/migration up to 50 manuals/5 MiB total. External manual URLs are never fetched. Users and tokens are managed in ProTech OS.",
-    tools: definitions.map(({ name, scope, confirm }) => ({ name: `projects_${name}`, scope, confirmationRequired: confirm })),
+    limitations: "Files are bounded to 5 MiB; initial equipment up to 500 approved lines, no CSV/Excel import; export up to 2000 items; ZIP/migration up to 50 manuals/5 MiB total. External manual URLs are never fetched. Users and tokens are managed in ProTech OS.",
+    tools: MCP_TOOL_MANIFEST.map(({ name, scope, confirm }) => ({ name: `projects_${name}`, scope, confirmationRequired: confirm })),
   });
   info("list_features", "Implemented feature definitions; use projects_get_feature_settings for current gates.", FEATURE_DEFINITIONS);
   info("get_data_model", "Public entity relationships, without authentication data.", {
