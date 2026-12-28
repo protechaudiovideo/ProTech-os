@@ -38,7 +38,7 @@ function reviewer(req: Request) {
 
 function topic(req: Request) {
   const result = procedureTopic.safeParse(req.params.topic);
-  if (!result.success) throw notFound('Unknown handbook procedure.');
+  if (!result.success) throw notFound('Unknown field procedure.');
   return result.data;
 }
 

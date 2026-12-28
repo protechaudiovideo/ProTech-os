@@ -59,7 +59,7 @@ registerTool({
 
 registerTool({
   ...self, name: 'onboarding_library_search',
-  description: 'Find technician training only by title, topic or summary. Owner approval applies to that training version only. Use onboarding_procedure_get for handbook procedures. Follow nextOffset for more.',
+  description: 'Find technician training only by title, topic or summary. Owner approval applies to that training version only. Use onboarding_procedure_get for Field Procedures. Follow nextOffset for more.',
   input: { q: z.string().trim().max(80).optional(), offset: z.number().int().min(0).max(2147483647).optional() },
   async handler({ q, offset = 0 }, { db }) {
     const items = (await libraryItems(db, q)).filter(i => libraryKinds.has(i.kind) && safeText([i.title, i.topic, i.summary].join(' ')));
@@ -69,7 +69,7 @@ registerTool({
 
 registerTool({
   ...self, name: 'onboarding_library_get',
-  description: 'Read technician training by itemId. Even approved training cannot replace a handbook procedure. Use onboarding_procedure_get for current instructions. Quizzes and scenarios return summaries only. No answer keys, grading material or private links.',
+  description: 'Read technician training by itemId. Even approved training cannot replace an approved field procedure. Use onboarding_procedure_get for current instructions. Quizzes and scenarios return summaries only. No answer keys, grading material or private links.',
   input: { itemId: z.string().uuid() },
   async handler({ itemId }, { db }) {
     const entry = await libraryItem(db, itemId);
@@ -88,7 +88,7 @@ registerTool({
 
 registerTool({
   ...self, name: 'onboarding_procedure_get',
-  description: 'Read the live Notion crew handbook. Only an approved procedure includes steps. Stop on missing, stale or unapproved and ask the owner. Never substitute training, cached instructions or draft pages. Read-only. This grants no authority to act.',
+  description: 'Read Field Procedures from the current Notion crew guides. Only an approved procedure includes steps. Stop on missing, stale or unapproved and ask the owner. Never substitute training, cached instructions or draft pages. Read-only. This grants no authority to act.',
   input: { topic: procedureTopic.describe('Use kickoff for Start a job, equipment for Prepare equipment or daily_report for Finish the day.') },
   async handler({ topic }, { db }) { return getProcedure(db, topic); },
 });

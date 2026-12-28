@@ -24,9 +24,9 @@ async function currentDecision(db: Db, topic: ProcedureTopic) {
 async function project(db: Db, topic: ProcedureTopic, source: Source, decision?: Decision): Promise<Procedure> {
   const base = { topic, title: procedureTitles[topic], source: 'Notion' as const, checkedAt: new Date().toISOString() };
   if (!('candidate' in source)) return { ...base, ...source };
-  if (!decision?.approved) return { ...base, status: 'unapproved', reason: 'The company owner has not approved this handbook section.' };
+  if (!decision?.approved) return { ...base, status: 'unapproved', reason: 'The company owner has not approved this field procedure.' };
   if (decision.revision !== source.candidate.revision || await getOperationsOwnerId(db) !== decision.actorId) {
-    return { ...base, status: 'stale', reason: 'The handbook or its approval has changed. Ask the owner to review it again.' };
+    return { ...base, status: 'stale', reason: 'The procedure or its approval has changed. Ask the owner to review it again.' };
   }
   return { ...base, status: 'approved', ...source.candidate, approvedAt: decision.decidedAt.toISOString() };
 }
@@ -59,14 +59,14 @@ export async function decideProcedure(db: Db, actor: Actor, topic: ProcedureTopi
   if (input.action === 'approve') {
     const source = await currentProcedure(db, topic);
     if (!('candidate' in source) || source.candidate.revision !== input.revision) {
-      throw conflict('The exact handbook text could not be verified. Read it again before approving.', 'stale_procedure');
+      throw conflict('The exact procedure text could not be verified. Read it again before approving.', 'stale_procedure');
     }
     revision = source.candidate.revision;
     await assertOwner(db, actor);
   } else {
     const previous = await currentDecision(db, topic);
     if (!previous?.approved || previous.decisionId !== input.decisionId) {
-      throw conflict('This approval changed. Check the handbook again.', 'stale_approval');
+      throw conflict('This approval changed. Check the procedure again.', 'stale_approval');
     }
     revision = previous.revision;
   }
@@ -76,7 +76,7 @@ export async function decideProcedure(db: Db, actor: Actor, topic: ProcedureTopi
     const [saved] = input.decisionId
       ? await tx.update(decisions).set(values).where(and(eq(decisions.topic, topic), eq(decisions.decisionId, input.decisionId))).returning()
       : await tx.insert(decisions).values({ topic, ...values }).onConflictDoNothing().returning();
-    if (!saved) throw conflict('This approval changed. Check the handbook again.', 'stale_approval');
+    if (!saved) throw conflict('This approval changed. Check the procedure again.', 'stale_approval');
     await onbAudit(tx, actor, approved ? 'procedure.approved' : 'procedure.withdrawn',
       { type: 'handbook_procedure', id: saved.decisionId }, { reason: procedureTitles[topic], data: { topic, revision, previous: input.decisionId } });
     return { decisionId: saved.decisionId, approved, revision };

@@ -27,10 +27,10 @@ export function HandbookButton({ manage = false }: { manage?: boolean }) {
   return (
     <>
       <Button variant="outline" onClick={() => { setTopic(null); setOpen(true); }} data-testid="open-handbook">
-        <BookOpen /> Handbook
+        <BookOpen /> Field Procedures
       </Button>
-      {open && <BottomSheet open onOpenChange={setOpen} title={topic ? procedureTitles[topic] : 'Team handbook'}
-        description={topic ? 'Current procedure from Notion' : 'Choose a job to check the latest approved instructions.'}
+      {open && <BottomSheet open onOpenChange={setOpen} title={topic ? procedureTitles[topic] : 'Field Procedures'}
+        description={topic ? 'Current procedure from Notion' : 'Choose a task to check the current instructions.'}
         testId="sheet-handbook" footer={<>
           {topic && <Button variant="outline" onClick={() => setTopic(null)}>All procedures</Button>}
           <Button variant="outline" onClick={() => setOpen(false)}>Close</Button>
@@ -61,7 +61,7 @@ function HandbookProcedure({ topic, manage }: { topic: ProcedureTopic; manage: b
   const refresh = () => { setConfirm(null); decide.reset(); void query.refetch(); };
   if (query.isFetching || query.isPending) return <Loading />;
   if (query.isError || !query.data) return (
-    <div role="alert"><p>We couldn’t check the handbook. Ask the owner before proceeding.</p>
+    <div role="alert"><p>We couldn’t check this procedure. Ask the owner before proceeding.</p>
       <Button variant="outline" className="mt-2" onClick={refresh}>Try again</Button></div>
   );
   const { procedure: p, review } = query.data;

@@ -38,7 +38,7 @@ export function LibraryPage() {
   const topics = [...new Set((data ?? []).map((i) => i.topic ?? 'Other'))];
   return (
     <OnbPage>
-      <PageHeader title="Library" description="Use the handbook for current procedures. Find training lessons and quizzes below." actions={<HandbookButton />} />
+      <PageHeader title="Library" description="Open Field Procedures for job steps. Find lessons and quizzes below." actions={<HandbookButton />} />
       <PageTools
         search={<SearchField inToolbar className="flex-1" label="Search the library" value={q}
           onChange={(e) => setQ(e.target.value)} placeholder="Search lessons" data-testid="input-library-search" />}

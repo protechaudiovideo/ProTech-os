@@ -10,11 +10,11 @@ Phone screens: `../design-system/screens/onboarding-*.png`.
 
 ## Training review and live procedures
 
-Open **Onboarding → Library → Handbook** to check a procedure. Choose **Start a job**, **Prepare equipment** or **Finish the day**. A fresh read checks the exact Notion section against the owner’s approval. A missing connection, incomplete read, changed page or unverified approval withholds the instructions. Ask the owner to resolve it. Training material cannot substitute for a missing procedure.
+Open **Onboarding → Library → Field Procedures** to check a procedure. Choose **Start a job**, **Prepare equipment** or **Finish the day**. A fresh read checks the exact Notion section against the owner’s approval. A missing connection, incomplete read, changed page or unverified approval withholds the instructions. Ask the owner to resolve it. Training material cannot substitute for a missing procedure.
 
 **Managers** can publish training, review a version in **Content**, and see who reviewed and signed each version. Publishing opens a new review. Earlier completions, reviews and signatures remain tied to their original version. The old approval flag was also set by manager actions. It is retained unchanged and displayed as unverified unless the owner has signed that version.
 
-**The signed-in company owner** can approve reviewed training. That approval applies only to the lesson. For handbook instructions, use **Content → Handbook**, check the exact Notion wording and confirm approval. Staff and authorized assistants can then read those steps. Changing the source or losing its approval blocks further reads. The owner can withdraw approval even if the page is inaccessible. A later restoration needs a fresh read and sign-off. No action here edits Notion, changes app permissions, authorizes a purchase or sends a message.
+**The signed-in company owner** can approve reviewed training. That approval applies only to the lesson. For field procedures, use **Content → Field Procedures**, check the exact Notion wording and confirm approval. Staff and authorized assistants can then read those steps. Changing the source or losing its approval blocks further reads. The owner can withdraw approval even if the page is inaccessible. A later restoration needs a fresh read and sign-off. No action here edits Notion, changes app permissions, authorizes a purchase or sends a message.
 
 ### Source and access checks
 

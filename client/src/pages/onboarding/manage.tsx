@@ -106,7 +106,7 @@ export function ContentItemPage({ id }: { id: string }) {
           <Button variant="outline" disabled={decision.isPending} onClick={() => setApproving(null)}>Cancel</Button>
           <Button onClick={() => decision.mutate({ action: 'approve', versionId: approving.id })} disabled={decision.isPending} data-testid="confirm-owner-approval">Approve this version</Button>
         </>}>
-        <p className="text-body">This records your approval of the training. The team handbook in Notion has a separate review.</p>
+        <p className="text-body">This records your approval of the training. Field Procedures in Notion require a separate review.</p>
       </BottomSheet>}
       {v.summary && <p className="mb-2 text-body">{v.summary}</p>}
       {v.whyItMatters && <p className="mb-4 text-small text-ink-muted"><span className="font-semibold text-ink">Why it matters: </span>{v.whyItMatters}</p>}

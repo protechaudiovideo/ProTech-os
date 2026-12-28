@@ -66,16 +66,18 @@ test('a manager reviews one training version and only the owner can approve it',
   await expect(page.getByText(/Approved by Ada Admin/)).toBeVisible();
 });
 
-test('a trainee can check the handbook independently of training without exposing an unverified procedure', async ({ page }, info) => {
+test('a trainee can check Field Procedures independently of training without exposing an unverified procedure', async ({ page }, info) => {
   await login(page, 'tech@e2e.test');
   await page.route('**/api/onboarding/procedures/*', route => route.fulfill({ json: {
     topic: 'daily_report', title: 'Finish the day', source: 'Notion', status: 'missing',
-    reason: 'The handbook page could not be verified.', checkedAt: '2026-12-18T10:00:00.000Z',
+    reason: 'The field procedure page could not be verified.', checkedAt: '2026-12-18T10:00:00.000Z',
   } }));
   for (const width of info.project.name === 'phone' ? [320, 393] : [820, 1440]) {
     await page.setViewportSize({ width, height: width === 320 ? 568 : 852 });
     await page.goto('/onboarding/library');
+    await expect(page.getByTestId('open-handbook')).toHaveAccessibleName('Field Procedures');
     await page.getByTestId('open-handbook').click();
+    await expect(page.getByTestId('sheet-handbook')).toContainText('Field Procedures');
     await page.getByTestId('procedure-daily_report').click();
     const sheet = page.getByTestId('sheet-handbook');
     await expect(sheet.getByTestId('procedure-stop')).toContainText('Ask the owner');
@@ -87,7 +89,7 @@ test('a trainee can check the handbook independently of training without exposin
   }
 });
 
-test('the owner previews, confirms and can withdraw one handbook revision', async ({ page }, info) => {
+test('the owner previews, confirms and can withdraw one field procedure revision', async ({ page }, info) => {
   const phone = info.project.name === 'phone';
   await page.setViewportSize(phone ? { width: 393, height: 852 } : { width: 1440, height: 900 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
@@ -104,7 +106,7 @@ test('the owner previews, confirms and can withdraw one handbook revision', asyn
     return route.fulfill({ json: {
       procedure: { topic: 'kickoff', title: 'Start a job', source: 'Notion', checkedAt,
         ...(approved ? { ...candidate, status: 'approved', approvedAt: checkedAt }
-          : { status: 'unapproved', reason: 'The company owner has not approved this handbook section.' }) },
+          : { status: 'unapproved', reason: 'The company owner has not approved this field procedure.' }) },
       review: { decisionId: approved ? id : null, canWithdraw: approved, ...(!approved ? { candidate } : {}) },
     } });
   });
@@ -115,7 +117,9 @@ test('the owner previews, confirms and can withdraw one handbook revision', asyn
     return route.fulfill({ json: { approved, decisionId: id, revision } });
   });
   await page.goto('/onboarding/content');
+  await expect(page.getByTestId('open-handbook')).toHaveAccessibleName('Field Procedures');
   await page.getByTestId('open-handbook').click();
+  await expect(page.getByTestId('sheet-handbook')).toContainText('Field Procedures');
   await page.getByTestId('procedure-kickoff').click();
   const sheet = page.getByTestId('sheet-handbook');
   await expect(sheet).toContainText('Owner preview');
