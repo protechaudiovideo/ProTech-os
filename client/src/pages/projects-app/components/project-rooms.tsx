@@ -2,6 +2,7 @@ import { Folder, Layers3 } from 'lucide-react';
 import { Segmented } from '@/components/ds/segmented';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Button } from '@/components/ui/button';
+import { peerLabel } from '@/components/ui/peer-row';
 import type { Item } from '@shared/schema/projects';
 
 export const roomName = (item: Item) => item.location || 'General';
@@ -30,7 +31,13 @@ export function ProjectRooms({ rooms, selected, onChange }: {
   if (rooms.length < 2) return null;
   if (phone) return (
     <Segmented aria-label="Rooms" testId="project-rooms" allPlacement="inline" size="compact"
-      options={choices.map(({ name, label }) => ({ value: name === null ? 'all' : 'room:' + name, label }))}
+      options={choices.map(({ name, label }) => ({
+        value: name === null ? 'all' : 'room:' + name,
+        // Joined choices already have insets. Separate room buttons need space before text wraps.
+        label: choices.length < 4 ? label : (
+          <span className={`${peerLabel} min-w-0 px-2 py-1 max-[360px]:px-1.5`}>{label}</span>
+        ),
+      }))}
       value={selected === null ? 'all' : 'room:' + selected}
       onChange={key => onChange(key === 'all' ? null : key.slice(5))} />
   );
@@ -40,10 +47,10 @@ export function ProjectRooms({ rooms, selected, onChange }: {
       {choices.map(({ name, label, count }) => {
         const Icon = name == null ? Layers3 : Folder;
         return <Button key={name ?? ''} type="button" variant={name === selected ? "secondary" : "ghost"} inset="compact" size="sm" aria-pressed={name === selected}
-          className="w-full justify-start gap-2"
+          className="w-full shrink-0 justify-start gap-2"
           title={label} onClick={() => onChange(name)}>
-          <Icon className="size-icon shrink-0" /><span className="min-w-0 truncate">{label}</span>
-          <span className="ml-auto text-label tabular-nums">{count}</span>
+          <Icon className="size-icon shrink-0" /><span className={`${peerLabel} min-w-0 py-1 pr-1 text-start leading-4`}>{label}</span>
+          <span className="ml-auto shrink-0 text-label tabular-nums">{count}</span>
         </Button>;
       })}
     </nav>

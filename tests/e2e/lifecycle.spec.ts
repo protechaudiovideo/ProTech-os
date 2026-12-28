@@ -179,6 +179,7 @@ siteTest('My Day on a phone: today’s job, directions, checklist, equipment and
   await expect(job.getByTestId('text-day-job-name')).toHaveText('Theater installation');
   await expect(job.getByTestId('link-directions')).toHaveText(confirmedAddress);
   await expect(job.getByTestId('link-directions')).toHaveAttribute('href', confirmedMap);
+  await expect(job.getByTestId('link-directions')).toHaveAttribute('title', 'Directions in Google Maps');
   await expect(pending.getByTestId('link-site-review')).toHaveAttribute('href', `/projects/${sites.pending}?tab=readiness`);
   await expect(pending.getByTestId('link-directions')).toHaveCount(0);
   await expect(pending).not.toContainText(/Birch Lane|Oak Road|Former Place/);

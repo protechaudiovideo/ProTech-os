@@ -4,7 +4,7 @@ import { E2E_DB } from '../../playwright.config';
 
 interface Sites { confirmed: string; pending: string }
 export const confirmedAddress = '24 Birch Lane, Unit 2, Wayne, PA 19087';
-export const confirmedMap = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(confirmedAddress);
+export const confirmedMap = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(confirmedAddress) + '&travelmode=driving&dir_action=navigate';
 
 // Keep the imported Theater fixture ambiguous for other workflows. These two
 // stops share a customer, an old equipment-list address and a billing address.
