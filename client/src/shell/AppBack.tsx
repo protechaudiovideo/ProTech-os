@@ -9,14 +9,6 @@ const Back = createContext<(() => void) | null>(null);
 export const useAppBack = () => useContext(Back);
 const current = () => window.location.pathname + window.location.search;
 
-// A route can appear several times in a single trip. Prefer the browser's entry
-// identity when available, without adding anything to a router's history.state.
-function entry() {
-  const key = (window as Window & { navigation?: { currentEntry?: { key: string } | null } })
-    .navigation?.currentEntry?.key;
-  return { key, route: current() };
-}
-
 // Only traverse entries observed within this shell. A bookmark, refresh or external
 // link must never send the user out of ProTech OS. Leave router-owned history.state intact.
 export function AppBackProvider({ children }: { children: ReactNode }) {
@@ -24,27 +16,13 @@ export function AppBackProvider({ children }: { children: ReactNode }) {
   useSearch(); // Subscribe to query-only changes, retaining the exact URL encoding.
   const route = current();
   const fallback = backTarget(route);
-  const entries = useRef([entry()]);
-  const cursor = useRef(0);
+  const entries = useRef([current()]);
   useLayoutEffect(() => {
-    const push = () => {
-      entries.current.splice(cursor.current + 1, Infinity, entry());
-      cursor.current++;
-    };
-    const replace = () => { entries.current[cursor.current] = entry(); };
+    const push = () => { entries.current.push(current()); };
+    const replace = () => { entries.current[entries.current.length - 1] = current(); };
     const pop = () => {
-      const next = entry();
-      const trail = entries.current;
-      // Nested routers sometimes signal a completed push with a synthetic pop.
-      if (!next.key && trail[cursor.current].route === next.route) return;
-      const i = next.key ? trail.findIndex(item => item.key === next.key)
-        : trail.slice(0, cursor.current).findLastIndex(item => item.route === next.route);
-      if (i >= 0) cursor.current = i;
-      else if (!next.key && trail[cursor.current + 1]?.route === next.route) cursor.current++;
-      else {
-        entries.current = [next];
-        cursor.current = 0;
-      }
+      const i = entries.current.slice(0, -1).lastIndexOf(current());
+      entries.current = i < 0 ? [current()] : entries.current.slice(0, i + 1);
     };
     window.addEventListener('pushState', push);
     window.addEventListener('replaceState', replace);
@@ -59,14 +37,11 @@ export function AppBackProvider({ children }: { children: ReactNode }) {
   const go = useCallback(() => {
     if (!fallback || current() !== route) return;
     const trail = entries.current;
-    // Follow the actual link, even when it crossed modules. Keep the drawer
-    // at roots and the existing parent action on a fresh deep link.
-    for (let i = cursor.current - 1; i >= 0; i--) {
-      const previous = trail[i].route;
+    for (let i = trail.length - 2; i >= 0; i--) {
+      const previous = trail[i];
+      if (appRoot(previous) !== appRoot(route)) break;
       if (previous !== route && (previous.split('?')[0] !== window.location.pathname || backTarget(previous) !== fallback)) {
-        if (appRoot(previous) !== appRoot(route) &&
-          !window.dispatchEvent(new Event('protech:before-cross-app-back', { cancelable: true }))) break;
-        window.history.go(i - cursor.current);
+        window.history.go(i + 1 - trail.length);
         return;
       }
     }

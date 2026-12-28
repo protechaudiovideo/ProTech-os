@@ -1,7 +1,6 @@
-import { directionsUrl } from '@/lib/directions';
 // JobHeader (docs/design-system/component-JobHeader.md), modelled on Jobber's job screen: what stage, what job, whose,
 // where, and the one thing to do now. Stage badge and job number; the job's name; the customer and contract total;
-// the address with Directions (Google Maps); one full-width primary action
+// the address with Directions (Apple Maps on Apple devices, Google Maps elsewhere); one full-width primary action
 // with a square "…" menu beside it for everything else; and a strip showing progress through the seven D-Tools
 // stages (shared/project-stages.ts). Everything else lives in SectionBands below.
 import type { ComponentType, ReactNode } from 'react';
@@ -40,7 +39,11 @@ export interface JobHeaderProps {
   testId?: string;
 }
 
-export { directionsUrl };
+/** A directions link for an address: Apple Maps on iPhone, iPad and Mac, Google Maps elsewhere. */
+export function directionsUrl(address: string, userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent) {
+  const q = encodeURIComponent(address);
+  return /iPhone|iPad|iPod|Macintosh/.test(userAgent) ? `https://maps.apple.com/?daddr=${q}` : `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+}
 
 /** Badge tone of a stage: Completed is done (ok), a known stage is in progress (info), none is neutral. */
 export function stageTone(stage: string | null | undefined): StatusTone {
@@ -86,10 +89,12 @@ export function JobHeader({ stage, jobNumber, title, customer, total, address, p
         </p>
       )}
       {address && (
-        <a href={directionsUrl(address)} target="_blank" rel="noreferrer" className="mt-3 flex items-start justify-between gap-3 text-brand hover:underline" title="Directions in Google Maps" data-testid="link-directions">
-          <span className="min-w-0 text-body [overflow-wrap:anywhere]" data-testid="text-job-address">{address}</span>
-          <span className="inline-flex shrink-0 items-center gap-1 text-small font-medium"><Navigation className="size-icon" aria-hidden />Directions</span>
-        </a>
+        <div className="mt-3 flex items-start justify-between gap-3">
+          <p className="min-w-0 text-body text-ink" data-testid="text-job-address">{address}</p>
+          <Button variant="secondary" size="sm" asChild className="shrink-0">
+            <a href={directionsUrl(address)} target="_blank" rel="noreferrer" data-testid="link-directions"><Navigation />Directions</a>
+          </Button>
+        </div>
       )}
       {(P || (menu && menu.length > 0)) && (
         <div className="mt-4 grid grid-cols-[minmax(0,1fr)_var(--spacing-control-row)] gap-2">

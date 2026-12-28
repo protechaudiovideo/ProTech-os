@@ -1,4 +1,3 @@
-import { directionsUrl } from '@/lib/directions';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { JobLink } from '@/components/job-link';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
@@ -6,7 +5,7 @@ import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronUp, Mail, MapPin, Phone, UserRound } from "lucide-react";
+import { Mail, MapPin, Phone, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,7 +43,6 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   const call = justCallHref(phone);
   const email = project.clientEmail?.trim();
   const address = project.siteAddress?.trim().replace(/\s*\n\s*/g, ", ");
-  const directions = address ? directionsUrl(address) : undefined;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => contactDraft(project));
@@ -83,7 +81,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
 
   return (
     <section className="@container min-w-0 md:min-w-xs" aria-label="Contact details" data-testid="project-contact-details">
-      <div className="space-y-1 text-small text-brand">
+      <div className="space-y-1 text-small text-ink-muted">
         <LayoutRow wrap={false}>
           <Button
             type="button"
@@ -93,14 +91,11 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
             onClick={() => setOpen((current) => !current)}
             aria-expanded={open}
             aria-controls={`contact-details-${project.id}`}
-            aria-label={name ? `${name} contact details` : "Contact details"}
             title="Contact details"
             data-testid="button-toggle-contact-details"
           >
             <UserRound className="size-icon shrink-0" aria-hidden="true" />
             <span className="min-w-0 [overflow-wrap:anywhere]">{name || "Contact details"}</span>
-            {name && <span className="hidden font-medium @lg:inline">· Contact</span>}
-            {open ? <ChevronUp className="size-icon shrink-0" aria-hidden /> : <ChevronDown className="size-icon shrink-0" aria-hidden />}
           </Button>
           <JobLink module="projects" recordId={project.id} projectDetails className="gap-1 text-small text-brand" />
           {(call || email) && (
@@ -120,13 +115,12 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
         </LayoutRow>
         {address && (
           <a
-            href={directions}
+            href={`https://maps.google.com/?q=${encodeURIComponent(address)}`}
             target="_blank"
             rel="noopener noreferrer"
             data-tap="inline"
-            className="inline-flex min-w-0 max-w-full items-start gap-1 text-brand hover:underline"
-            title="Directions in Google Maps"
-            aria-label={`Directions to ${address} in Google Maps`}
+            className="inline-flex min-w-0 max-w-full items-start gap-1 hover:text-brand hover:underline"
+            title="Open in Maps"
             data-testid="text-client-address"
           >
             <MapPin className="size-icon shrink-0" aria-hidden="true" />
@@ -230,10 +224,8 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
                   <dd className={`break-words text-[15px] leading-[22px]${type === "textarea" ? " whitespace-pre-line" : ""}`} data-testid={`text-${testId}`}>
                     {!hasValue ? (
                       <span className="text-muted-foreground">Not provided</span>
-                    ) : key === "siteAddress" && directions ? (
-                      <a className="text-brand hover:underline" href={directions} target="_blank" rel="noopener noreferrer" title="Directions in Google Maps">{value}</a>
                     ) : key === "clientPhone" || key === "clientEmail" ? (
-                      <a className="[&[href]]:text-brand [&[href]]:hover:underline" href={key === "clientPhone" ? justCallHref(value) : "mailto:" + value}>
+                      <a className="text-primary underline-offset-4 hover:underline" href={key === "clientPhone" ? justCallHref(value) : "mailto:" + value}>
                         {key === "clientPhone" ? formatPhone(value) : value}
                       </a>
                     ) : value}

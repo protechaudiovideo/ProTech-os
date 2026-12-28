@@ -139,15 +139,8 @@ function Editor({ quoteId }: { quoteId: string }) {
       e.preventDefault();
       e.returnValue = '';
     };
-    // The previous module may be outside React Router. Let the existing
-    // parent action invoke the unsaved-draft blocker before leaving.
-    const stayInRouter = (event: Event) => event.preventDefault();
-    window.addEventListener('protech:before-cross-app-back', stayInRouter);
     window.addEventListener('beforeunload', onUnload);
-    return () => {
-      window.removeEventListener('protech:before-cross-app-back', stayInRouter);
-      window.removeEventListener('beforeunload', onUnload);
-    };
+    return () => window.removeEventListener('beforeunload', onUnload);
   }, [dirty]);
 
   const doSave = async () => {

@@ -101,16 +101,3 @@
   [data-design-search] { outline: 1px solid CanvasText; }
   [data-design-search]:focus-within, .pilot-sections [aria-current] { outline: 2px solid Highlight; }
 }
-
-/* Use link blue for staff text links, including labelled calls and emails.
-   Composite rows, button surfaces, app navigation and proposals own their colors. */
-[data-shell-main] a[href]:where(
-  :not(:has(> *)), .underline, [class~="hover:underline"],
-  [href^="mailto:"], [href^="justcall:"], [href^="tel:"]
-):not(:where(
-  nav *, [role="tablist"] *, .fl-root *, [role], [aria-current], [aria-disabled],
-  [data-clear-control], [data-action-surface], [data-glass-host], .btn-primary,
-  :has(> :not(svg)), :has(> svg:only-child):is([aria-label], [title])
-)) {
-  color: hsl(var(--brand));
-}

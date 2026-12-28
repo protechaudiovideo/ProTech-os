@@ -17,8 +17,7 @@ test('the job hub shows a linked materials list, and the list links back to its 
   const created = await page.request.post('/api/projects/projects', { data: { name } });
   expect(created.status()).toBe(201);
   const list = await created.json();
-  expect((await page.request.post(`/api/projects/projects/${list.id}/items`, { data: { itemName: `Sonos Amp ${info.project.name}`, qtyRequired: 2, location: 'Basement Rack', lastUpdatedStatus1: 'NextFab' } })).status()).toBe(201);
-  expect((await page.request.post(`/api/projects/projects/${list.id}/items`, { data: { itemName: 'Screen', qtyRequired: 1, location: 'Theater' } })).status()).toBe(201);
+  expect((await page.request.post(`/api/projects/projects/${list.id}/items`, { data: { itemName: `Sonos Amp ${info.project.name}`, qtyRequired: 2, lastUpdatedStatus1: 'NextFab' } })).status()).toBe(201);
   expect((await page.request.put(`/api/jobs/links/projects/${list.id}`, { data: { coreProjectId: jobId } })).ok()).toBe(true);
 
   await page.goto(`/projects/${jobId}`);
@@ -56,30 +55,10 @@ test('the job hub shows a linked materials list, and the list links back to its 
   await expect(page.getByTestId('link-project-photos')).toHaveAttribute('href', `/photos/job-${jobId}`);
   await expect(page.getByTestId('link-rack-layout')).toHaveAttribute('href', '/rack-builder/jobs/' + jobId);
   await expect(page.getByRole('button', { name: 'Network Planner' })).toHaveCount(0);
-  const materials = page.url();
-  const back = page.getByRole('button', { name: 'Go back', exact: true });
-  const room = page.getByTestId('project-rooms').getByRole('button', { name: /Basement Rack/ });
-  await room.click();
-  await expect(room).toHaveAttribute('aria-pressed', 'true');
-  await page.getByTestId('link-project-photos').click();
-  await expect(page.getByTestId('photo-project-page')).toBeVisible();
-  await back.click();
-  await expect(page).toHaveURL(materials);
-  await expect(room).toHaveAttribute('aria-pressed', 'true');
-  await page.goForward();
-  await expect(page.getByTestId('photo-project-page')).toBeVisible();
-  await back.click();
-  await expect(page).toHaveURL(materials);
-  // This link signals a push with a synthetic popstate. It should also lead back here.
   await page.getByTestId('link-job').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${jobId}$`));
   await expect(page.getByTestId('text-page-title')).toHaveText('Theater');
 
-  await back.click();
-  await expect(page).toHaveURL(materials);
-  await expect(room).toHaveAttribute('aria-pressed', 'true');
-  await back.click();
-  await expect(page).toHaveURL(new RegExp(`/projects/${jobId}(?:[?].*)?$`));
   // No horizontal scroll on the hub (phone-first).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);

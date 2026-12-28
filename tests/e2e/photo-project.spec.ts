@@ -35,7 +35,6 @@ test('new consultation uses the device address, opens a client folder and offers
   await create(page).click();
   await expect(page.getByTestId('text-project-name')).toHaveText(name);
   await expect(page.getByTestId('link-project-address')).toContainText(address1);
-  await expect(page.getByTestId('link-project-address')).toHaveAttribute('href', /^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=.+&travelmode=driving&dir_action=navigate$/);
   await expect(page.getByTestId('button-add-from-library')).toBeVisible();
   const folder = new URL(page.url()).pathname;
   expect(folder).toMatch(/^\/photos\/customer-/);

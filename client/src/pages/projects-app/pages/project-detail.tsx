@@ -135,11 +135,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [plannedLabor, setPlannedLabor] = useState(true);
-  // Remember the room only on this history entry. A new visit starts at All rooms.
-  const [selectedRoom, setSelectedRoom] = useState<string | null>(() => {
-    const saved = window.history.state?.projectRoom;
-    return saved?.id === id && typeof saved.name === "string" ? saved.name : null;
-  });
+  const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
   const [readOnlyItem, setReadOnlyItem] = useState(true);
   const materials = useRef<HTMLDivElement>(null);
   const rowAnchor = useRef<{ testId: string; center: number } | null>(null);
@@ -959,7 +955,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           isEditMode && itemView === "system" && bulkMenuOpen ? "md:pb-32" : "md:pb-20"
         }`} data-testid="project-detail-content">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-        <header className="min-w-0 max-md:w-full md:grow" data-testid="project-header">
+        <header className="min-w-0 max-md:w-full" data-testid="project-header">
           <div className="flex items-start gap-1.5">
             {editingName ? (
               <LayoutRow wrap={false}>
@@ -1074,10 +1070,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <div ref={materials} className="flex min-w-0 flex-col gap-2 md:flex-row md:gap-4">
           <ProjectRooms rooms={rooms} selected={room} onChange={value => {
             setSelectedRoom(value);
-            const state = window.history.state;
-            if (state == null || (typeof state === "object" && !Array.isArray(state))) {
-              window.history.replaceState({ ...state, projectRoom: value === null ? null : { id, name: value } }, "");
-            }
             setSelectedItems(new Set());
             expandAll();
             if (materials.current && materials.current.getBoundingClientRect().top < 0)
