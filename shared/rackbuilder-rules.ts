@@ -1,6 +1,6 @@
 // Shared by the builder, version checks, printed plans and automated jobs.
 import {
-  arrangeRack, compactShelfDevice, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate,
+  arrangeRack, compactShelfDevice, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate, requiredSpareU,
 } from './rack-placement';
 export {
   BUILTIN_ACCESSORIES, PROTECH_SETTINGS, RACK_GROUPS, isAmp, isFiller, isRearPower, isShelf, placeableRu, placementSettings,
@@ -102,6 +102,8 @@ export interface Totals {
   heightU: number;
   ruUsed: number;
   ruFree: number;
+  /** Space usable for expansion excludes open cooling gaps. Unknown device heights need review. */
+  expansion: { requiredU: number; availableU: number | null; ok: boolean };
   watts: number;
   btu: number;
   weightLb: number;
@@ -113,19 +115,33 @@ export interface Totals {
   deviceCount: number;
 }
 
+export function rackExpansion(heightU: number, occupiedU: number | null, settings: RackSettings): Totals['expansion'] {
+  const requiredU = requiredSpareU(heightU, settings);
+  const availableU = occupiedU == null ? null : Math.max(0, heightU - occupiedU);
+  return { requiredU, availableU, ok: availableU !== null && availableU >= requiredU };
+}
+
 /** Rack totals: RU used/free, watts, BTU/h (watts × 3.412 unless the device has its own BTU), weight, PoE, outlets. */
-export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?: import('./rack-wiring').WiringPlan): Totals {
-  const t: Totals = {
+export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?: import('./rack-wiring').WiringPlan,
+  settings: RackSettings = DEFAULT_SETTINGS): Totals {
+  const t: Omit<Totals, 'expansion'> = {
     heightU: doc.rack.heightU, ruUsed: 0, ruFree: 0, watts: 0, btu: 0, weightLb: 0, poeUsedW: 0, poeBudgetW: 0, outlets: 0,
     unknown: { ru: 0, watts: 0, weight: 0 }, deviceCount: doc.devices.length,
   };
   // Two half-width devices side by side share their U: count the occupied U, not the devices.
   const used = new Set<number>();
+  const cooling = new Set<number>();
   for (const p of doc.devices) {
     const d = placementSpec(specs, p.modelId);
     const ru = d ? placeableRu(d) : null;
     if (ru == null) t.unknown.ru++;
     else for (let u = p.uBottom; u < p.uBottom + ru; u++) if (u >= 1 && u <= doc.rack.heightU) used.add(u);
+    if (d && ru && (isAmp(d) || receiver(d))) {
+      for (let gap = 0; gap < settings.ventGapU; gap++) {
+        const u = p.uBottom + ru + gap;
+        if (u >= 1 && u <= doc.rack.heightU) cooling.add(u);
+      }
+    }
     if (d?.watts == null) t.unknown.watts++; else t.watts += d.watts;
     if (d?.btuOverride != null) t.btu += d.btuOverride; else if (d?.watts != null) t.btu += d.watts * BTU_PER_WATT;
     if (d?.weightLb == null) t.unknown.weight++; else t.weightLb += d.weightLb;
@@ -141,13 +157,21 @@ export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?
   }
   t.ruUsed = used.size;
   t.ruFree = Math.max(0, doc.rack.heightU - used.size);
+  for (const u of cooling) used.add(u);
   t.btu = Math.round(t.btu);
   t.watts = Math.round(t.watts * 10) / 10;
   t.weightLb = Math.round(t.weightLb * 10) / 10;
-  return t;
+  return { ...t, expansion: rackExpansion(t.heightU, t.unknown.ru ? null : used.size, settings) };
 }
 
 export interface Problem { placementIds: string[]; message: string }
+
+export function expansionIssue({ availableU, requiredU, ok }: Totals['expansion']) {
+  if (ok) return null;
+  if (availableU === null) return 'Check device heights to verify expansion space.';
+  return `Keep at least ${requiredU}U free for expansion. Only ${availableU}U available after cooling.`;
+}
+
 export interface Check { key: 'fits' | 'vent' | 'heavy'; label: string; ok: boolean; problems: Problem[] }
 
 const label = (p: Placement, d?: DeviceSpec) => (d ? `${d.manufacturer ?? ''} ${d.model}`.trim() : p.name);
@@ -251,7 +275,7 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
       heavy.push({ placementIds: [p.id], message: `${label(p, d)} (${d.weightLb} lb) should go in the lower half` });
   }
   return [
-    { key: 'fits', label: 'Everything fits', ok: !fits.length, problems: fits },
+    { key: 'fits', label: 'Physical fit', ok: !fits.length, problems: fits },
     { key: 'vent', label: 'Cooling and panels', ok: !vent.length, problems: vent },
     { key: 'heavy', label: 'Heavy gear low', ok: !heavy.length, problems: heavy },
   ];
@@ -299,8 +323,7 @@ export function recommendRackSize(doc: RackDoc, specs: Map<string, DeviceSpec>, 
     const result = autoArrange({ ...doc, rack }, specs, rules);
     if (result.unplaced.length) continue;
     const placed = { ...doc, rack, devices: result.devices };
-    const reserve = Math.max(rules.reserveMinU, Math.ceil(size.heightU * rules.reservePercent / 100));
-    if (rackTotals(placed, specs).ruFree < reserve) continue;
+    if (!rackTotals(placed, specs, undefined, rules).expansion.ok) continue;
     if (rackChecks(placed, specs, rules).every(c => c.ok)) return size;
   }
   return null;

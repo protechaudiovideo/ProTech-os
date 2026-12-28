@@ -13,8 +13,9 @@ import { users } from '@shared/schema';
 import type { Request } from 'express';
 import { audit } from '../../core/audit';
 import {
-  autoArrange, isFiller, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
+  autoArrange, expansionIssue, DEFAULT_SETTINGS, RACK_GROUPS, BUILTIN_ACCESSORIES, recommendRackSize, RACK_SIZES, rackChecks, rackTotals, type Check, type DeviceSpec, type RackDoc, type RackSettings, type Totals,
 } from '@shared/rackbuilder-rules';
+import { MIN_RESERVE_PERCENT, MIN_RESERVE_U, placementSettings } from '@shared/rack-placement';
 import { db, devices, projects, projectRacks, rackStandards, rackVersions } from '../db';
 import { WIRING_LABEL_MAX, editWiringLabel, planWiring, swapWiring, type WiringLabelEdit, type WiringPlan, type WiringSwap } from '@shared/rack-wiring';
 import { reconcileInventory } from '@shared/rack-inventory';
@@ -94,13 +95,15 @@ export const rackDocSchema = z.object({
 export const STANDARDS_ID = '00000000-0000-4000-8000-000000000002';
 export async function getSettings(): Promise<RackSettings> {
   const [s] = await db.select().from(rackStandards).where(eq(rackStandards.id, STANDARDS_ID));
-  return s ? { ...s.placementRules, ventGapU: s.ventilationGapU, heavyThresholdLb: s.heavyThresholdLb } : DEFAULT_SETTINGS;
+  const configured = s ? { ...s.placementRules, ventGapU: s.ventilationGapU, heavyThresholdLb: s.heavyThresholdLb } : DEFAULT_SETTINGS;
+  const { reservePercent, reserveMinU } = placementSettings(configured);
+  return { ...configured, reservePercent, reserveMinU };
 }
 export const settingsSchema = z.object({
   ventGapU: z.number().int().min(0).max(4),
   heavyThresholdLb: z.number().min(1).max(500),
-  reservePercent: z.number().int().min(0).max(30).optional(),
-  reserveMinU: z.number().int().min(0).max(12).optional(),
+  reservePercent: z.number().int().min(MIN_RESERVE_PERCENT).max(30).optional(),
+  reserveMinU: z.number().int().min(MIN_RESERVE_U).max(12).optional(),
   spacingU: z.number().int().min(0).max(2).optional(),
   receiverShelfU: z.number().int().min(1).max(2).optional(),
   brandPanel: z.boolean().optional(),
@@ -249,7 +252,7 @@ export async function getRack(id: string, version?: number): Promise<RackView> {
   const wiring = frozen ? shown.wiring ?? planWiring(doc, map, []) : wiringFor(doc, map, equipment, shown.wiring);
   return {
     id: rack.id, version: rack.currentVersion, viewingVersion: shown.version, doc, specs, wiring, equipment,
-    totals: rackTotals(doc, map, wiring), checks: rackChecks(doc, map, settings), settings,
+    totals: rackTotals(doc, map, wiring, settings), checks: rackChecks(doc, map, settings), settings,
     locked: lockOf(rack, current, names),
     ...(shown === current && { lockRevision: lockRevision(rack, project, current, specs, wiring, settings) }),
     job: project.coreProjectId ? await getJob(project.coreProjectId) : null,
@@ -300,10 +303,14 @@ export const newRackSchema = z.object({
 
 function persistable(doc: RackDoc, specs: Snapshot[], settings: RackSettings) {
   const map = specMap(specs);
-  const totals = rackTotals(doc, map);
+  const totals = rackTotals(doc, map, undefined, settings);
   const checks = rackChecks(doc, map, settings);
   const findings = checks.flatMap((c) => c.problems.map((p) => ({ severity: c.key === 'fits' ? 'error' : 'warning', code: c.key, message: p.message, placementIds: p.placementIds })));
-  return { totals, findings, unverifiedDraft: !checks[0]!.ok };
+  const shortage = expansionIssue(totals.expansion);
+  return {
+    totals, unverifiedDraft: !checks[0]!.ok || !totals.expansion.ok,
+    findings: shortage ? [...findings, { code: 'expansion', severity: 'error', message: shortage, placementIds: [] }] : findings,
+  };
 }
 
 function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipment, previous?: WiringPlan | null) {
@@ -478,6 +485,8 @@ async function changeLock(id: string, expectedVersion: number | undefined, actor
       }
       if (actor) {
         if (!view.checks[0]!.ok) throw new InputError('Fix what does not fit before locking this rack for install.', 409);
+        const shortage = expansionIssue(view.totals.expansion);
+        if (shortage) throw new InputError(shortage, 409);
         // Freeze the reviewed facts. Even a same-millisecond reapproval has its own revision.
         const approvedAt = new Date(Math.max(Date.now(), (v.approvedAt?.getTime() ?? 0) + 1));
         await tx.update(rackVersions).set({ approvedAt, approvedById: actor.id, deviceSnapshots: view.specs, wiring: view.wiring })
@@ -557,19 +566,15 @@ async function planEquipment(equipment: JobEquipment, input?: z.infer<typeof new
   })));
   const doc: RackDoc = { version: 1, rack: { id: 'new', name: input?.name ?? 'Main rack', heightU: 42, depthIn: 18.25, type: 'floor' }, devices: items };
   const specified = equipment.enclosures[0];
-  const recommended = recommendRackSize({ ...doc, devices: items.filter(it => specs.get(it.modelId)?.ru) }, specs, settings);
   const requested = specified && { type: specified.type, heightU: specified.heightU, depthIn: specified.type === 'wall' ? 14 : 18.25 };
-  // Spare filler panels do not justify replacing a specified enclosure.
-  const fitsRequested = requested && autoArrange({ ...doc, rack: { ...doc.rack, ...requested } }, specs, settings)
-    .unplaced.every(({ placement }) => {
-      const spec = specs.get(placement.modelId);
-      return spec && isFiller(spec);
-    });
-  const size = input ?? (fitsRequested
-    ? requested : recommended ?? requested ?? RACK_SIZES[RACK_SIZES.length - 1]!);
+  // Keep a specified enclosure as a reviewable draft, even when it needs a scope change.
+  // The final layout is checked again on save and before every new install lock.
+  const size = input ?? requested ?? recommendRackSize(doc, specs, settings) ?? RACK_SIZES[RACK_SIZES.length - 1]!;
   const rack = { heightU: size.heightU, type: size.type, depthIn: size.depthIn, name: input?.name ?? 'Main rack' };
-  const result = autoArrange({ ...doc, rack: { ...doc.rack, ...rack } }, specs, settings);
-  return { rack, devices: result.devices, equipment, notPlaced: result.unplaced.map(u => ({ name: u.placement.name, reason: u.reason })) };
+  const layout = { ...doc, rack: { ...doc.rack, ...rack } };
+  const result = autoArrange(layout, specs, settings);
+  const { expansion } = rackTotals({ ...layout, devices: result.devices }, specs, undefined, settings);
+  return { rack, devices: result.devices, equipment, expansion, notPlaced: result.unplaced.map(u => ({ name: u.placement.name, reason: u.reason })) };
 }
 
 export async function createRackFromJob(coreProjectId: string, input: z.infer<typeof newRackSchema>, actor: Actor) {

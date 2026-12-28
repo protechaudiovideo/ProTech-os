@@ -22,6 +22,32 @@ const power = item('WB-800-IPVM-12', 2, { manufacturer: 'WattBox', outletCount: 
 const receiver = item('AVR-X2800H', 4, { manufacturer: 'Denon', weightLb: 23 });
 
 describe('ProTech placement', () => {
+  it('rounds up reserve after accessories, never lets old settings lower it, and honors larger limits', () => {
+    const { doc, specs } = job(21, ...Array.from({ length: 9 }, (_, i) => item('Studio source ' + i)));
+    const legacy = { ...PROTECH_SETTINGS, reservePercent: 10, reserveMinU: 0 };
+    const placed = { ...doc, devices: autoArrange(doc, specs, legacy).devices };
+    expect(rackChecks(placed, specs, legacy)[0].ok).toBe(true);
+    expect(rackTotals(placed, specs, undefined, legacy)).toMatchObject({
+      ruUsed: 17, ruFree: 4, expansion: { requiredU: 5, availableU: 4, ok: false },
+    });
+    expect(recommendRackSize(doc, specs, legacy)?.heightU).toBe(24);
+    expect(recommendRackSize(doc, specs, { ...legacy, reservePercent: 30 })?.heightU).toBe(27);
+    expect(recommendRackSize(doc, specs, { ...legacy, reserveMinU: 11 })?.heightU).toBe(35);
+    expect(rackTotals({ ...doc, rack: { ...doc.rack, heightU: 6 }, devices: [] }, specs, undefined, legacy)
+      .expansion.requiredU).toBe(2);
+    expect(doc.devices).toHaveLength(9);
+  });
+
+  it('counts required cooling once whether open or occupied by a vent, and rejects unknown heights', () => {
+    const { doc, specs } = job(10, item('Amp', 8, { category: 'amplification' }));
+    expect(rackTotals(doc, specs)).toMatchObject({ ruFree: 2, expansion: { requiredU: 2, availableU: 1, ok: false } });
+    specs.set('vent', item('Vent 1U'));
+    doc.devices.push({ ...placement('vent'), uBottom: 9 });
+    expect(rackTotals(doc, specs)).toMatchObject({ ruFree: 1, expansion: { requiredU: 2, availableU: 1, ok: false } });
+    doc.devices.push(placement('unknown'));
+    expect(rackTotals(doc, specs).expansion).toMatchObject({ availableU: null, ok: false });
+  });
+
   it('uses the branded panel as one spacer and leaves the extra U free', () => {
     const { doc, specs } = job(4, item('Router'), item('Switch'));
     const result = autoArrange(doc, specs);
@@ -143,7 +169,8 @@ describe('ProTech placement', () => {
     expect(rackChecks(placed, specs).every(check => check.ok)).toBe(true);
     expect(autoArrange(placed, specs)).toEqual(out);
     expect(autoArrange({ ...doc, devices: [...doc.devices].reverse() }, specs)).toEqual(out);
-    expect(recommendRackSize(doc, specs)?.heightU).toBe(27);
+    expect(rackTotals(placed, specs).expansion).toMatchObject({ requiredU: 6, ok: false });
+    expect(recommendRackSize(doc, specs)?.heightU).toBe(35);
   });
 
   it('reports unconfirmed heights and shelf overload, and never truncates a receiver to the shelf height', () => {

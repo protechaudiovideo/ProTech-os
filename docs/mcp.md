@@ -643,6 +643,12 @@ The optional `planning` fields from `proposals_handoff` respect separate Project
 Rack Builder and Purchasing permissions. Check work release and deposit clearance
 again at execution. Draft plans and shortages do not authorize an order.
 
+### Rack expansion
+
+With Rack Builder read access, use `rackbuilder_settings` to check effective reserve limits. The optional input `{"preview":{"heightU":21,"occupiedU":17}}` checks a proposed unit count without creating a rack. Count each occupied unit once across both faces, shelves, faceplates and cooling clearances. Reserve the greater of two units and 20% of total height rounded up, or more when company settings require it. A 21U rack must keep at least 5U spare.
+
+For a saved layout read `rackbuilder_rack_get` and check `totals.expansion`, physical fit, wiring and unplaced job equipment separately. Unknown heights require review. Leave the specified enclosure in the draft when there's a shortage. Confirm any replacement against the signed scope and current approval. A new lock requires sufficient expansion space, a passing fit check, the reviewed revision and explicit human instructions. Prior locks and version history remain intact.
+
 ### Room visits and quality checks
 
 The configured extra parts allowance stays on the original financial record. Exclude it from physical counts, room pulls, visits and installation evidence. A specific bracket or box of ties still needs its own entry.

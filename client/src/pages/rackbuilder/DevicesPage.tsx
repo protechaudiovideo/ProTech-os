@@ -26,6 +26,7 @@ import { ApiError, del, get, patch, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PageHeader } from '@/pages/main';
 import { PROTECH_SETTINGS, placementSettings, type RackSettings } from '@shared/rackbuilder-rules';
+import { MIN_RESERVE_PERCENT, MIN_RESERVE_U } from '@shared/rack-placement';
 import { EquipmentGallery } from './EquipmentArt';
 import { API, CATEGORIES, categoryLabel, categoryTone, deviceName, useRackAccess, type Device } from './api';
 import { RackNav } from './common';
@@ -344,9 +345,9 @@ export function RulesDialog({ open, onOpenChange }: { open: boolean; onOpenChang
             <details>
               <summary className="cursor-pointer py-3.5 font-medium">Rack size and weight</summary>
               {numberField('heavyThresholdLb', 'Keep low from (lb)', 1, 500, 'input-heavy')}
-              {numberField('reservePercent', 'Spare space (%)', 0, 30, 'input-reserve-percent')}
-              {numberField('reserveMinU', 'Minimum spare space (U)', 0, 12, 'input-reserve-min')}
-              <p className="mb-2 text-xs text-muted-foreground">Size recommendations use whichever allowance is larger.</p>
+              {numberField('reservePercent', 'Spare space (%)', MIN_RESERVE_PERCENT, 30, 'input-reserve-percent')}
+              {numberField('reserveMinU', 'Minimum spare space (U)', MIN_RESERVE_U, 12, 'input-reserve-min')}
+              <p className="mb-2 text-xs text-muted-foreground">Round up and keep the larger amount free.</p>
             </details>
           </fieldset>
         </form>

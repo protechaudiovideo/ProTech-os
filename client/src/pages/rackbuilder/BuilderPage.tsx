@@ -26,7 +26,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  autoArrange, BUILTIN_ACCESSORIES, isFiller, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
+  autoArrange, BUILTIN_ACCESSORIES, expansionIssue, isFiller, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
@@ -151,7 +151,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
     return m;
   }, [devices, server]);
   const settings = server?.settings ?? { ventGapU: 1, heavyThresholdLb: 30 };
-  const totals = useMemo(() => (doc ? rackTotals(doc, specs, server?.wiring) : null), [doc, specs, server?.wiring]);
+  const totals = useMemo(() => (doc ? rackTotals(doc, specs, server?.wiring, settings) : null), [doc, specs, server?.wiring, settings]);
   const checks = useMemo(() => (doc ? rackChecks(doc, specs, settings) : []), [doc, specs, settings]);
   const problemIds = useMemo(() => new Set(checks.flatMap((c) => c.problems.flatMap((p) => p.placementIds))), [checks]);
 
@@ -311,7 +311,9 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
   const selectedPlacement = doc.devices.find((p) => p.id === selected) ?? null;
   const selectedSpec = selectedPlacement ? specs.get(selectedPlacement.modelId) : undefined;
   const armedDevice = armed?.kind === 'new' ? specs.get(armed.deviceId) : armed?.kind === 'move' ? specs.get(doc.devices.find((p) => p.id === armed.id)?.modelId ?? '') : undefined;
-  const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length;
+  const shortage = expansionIssue(totals.expansion);
+  const lockIssue = !checks[0]!.ok ? 'Fix what does not fit first' : shortage;
+  const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length + Number(!!shortage);
   const showWiring = (id = '') => { setWiringId(id); void flush(); };
   const choose = (id: string) => {
     if (armed) { if (armed.kind === 'move' && armed.id === id) setArmed(null); return; }
@@ -355,7 +357,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             </>
           )}
           {canEdit && !server.locked && (
-            <Button variant="outline" onClick={() => lock.mutate()} disabled={lock.isPending || !checks[0]!.ok} title={!checks[0]!.ok ? 'Fix what does not fit first' : undefined} data-testid="button-lock">
+            <Button variant="outline" onClick={() => lock.mutate()} disabled={lock.isPending || !!lockIssue} title={lockIssue ?? undefined} data-testid="button-lock">
               <Lock /> <span className="hidden sm:inline">Lock for install</span><span className="sm:hidden">Lock</span>
             </Button>
           )}
@@ -620,6 +622,7 @@ function DeviceButton({ label, sub, category, favorite, done, disabled, needsHei
 }
 
 function TotalsGrid({ totals }: { totals: NonNullable<ReturnType<typeof rackTotals>> }) {
+  const { availableU, requiredU, ok } = totals.expansion;
   const cell = (label: string, value: ReactNode, testId: string) => (
     <div className="rounded-md border px-2.5 py-2"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold tabular-nums" data-testid={testId}>{value}</p></div>
   );
@@ -628,7 +631,9 @@ function TotalsGrid({ totals }: { totals: NonNullable<ReturnType<typeof rackTota
       <h2 className="mb-2 text-sm font-semibold">Totals</h2>
       <div className="grid grid-cols-2 gap-2">
         {cell('Space used', `${totals.ruUsed}U of ${totals.heightU}U`, 'total-ru')}
-        {cell('Free', `${totals.ruFree}U`, 'total-free')}
+        {cell(`Spare · ${requiredU}U min`, <span className={cn(!ok && 'text-warn')} title={expansionIssue(totals.expansion) ?? undefined}>
+          {availableU === null ? 'Check height' : ok ? `${availableU}U free` : `${requiredU - availableU}U short`}
+        </span>, 'total-free')}
         {cell('Power', `${totals.watts.toLocaleString()} W`, 'total-watts')}
         {cell('Heat', `${totals.btu.toLocaleString()} BTU/h`, 'total-btu')}
         {cell('Weight', `${totals.weightLb.toLocaleString()} lb`, 'total-weight')}
@@ -698,7 +703,7 @@ function ArrangeDialog({ open, onOpenChange, blank, onArrange, ventGapU, display
         )}
         <label className="flex items-start gap-2 text-sm">
           <Checkbox checked={fill} disabled={!blank} onCheckedChange={(v) => setFill(v === true)} data-testid="checkbox-fill-blanks" />
-          <span>Fill empty spaces with blank panels{blank ? ` (${deviceName(blank)})` : ''}
+          <span>Add blank panels outside the expansion space{blank ? ` (${deviceName(blank)})` : ''}
             {!blank && <span className="block text-xs text-muted-foreground">Add a 1U blank or vent panel to the device list to use this.</span>}</span>
         </label>
         <DialogFooter>

@@ -108,11 +108,11 @@ describe('auto-arrange (RCK-116)', () => {
     const again = autoArrange({ ...input, devices: [...input.devices].reverse() }, specs);
     expect(again.devices).toEqual(out.devices);
   });
-  it('fills empty U with a blank panel when asked, and reports what does not fit', () => {
+  it('fills only unreserved U with blank panels when asked, and reports what does not fit', () => {
     const roomy = rack(24, input.devices);
     const out = autoArrange(roomy, specs, DEFAULT_SETTINGS, { blank: specs.get('blank') });
     expect(out.devices.some(p => p.modelId === 'blank')).toBe(true);
-    expect(rackTotals({ ...roomy, devices: out.devices }, specs).ruFree).toBe(0);
+    expect(rackTotals({ ...roomy, devices: out.devices }, specs).expansion).toEqual({ requiredU: 5, availableU: 5, ok: true });
     const tiny = autoArrange(rack(3, [put('a', 'ups', 1), put('b', 'amp', 1)]), specs, { ...DEFAULT_SETTINGS, brandPanel: false });
     expect(tiny.unplaced.map((u) => u.reason)).toEqual(['No room left in the rack']);
     expect(firstFree(rack(3, tiny.devices), specs, specs.get('rx')!)).toEqual({ uBottom: 3 });
@@ -236,8 +236,12 @@ describe('Rack Builder API', () => {
       expect((await pm.get(`${API}/racks/${r.id}/print.pdf?copy=office`)).status).toBe(403);
       expect((await admin.get(`${API}/racks/${r.id}/print.pdf?copy=office`)).status).toBe(200);
       expect((await pm.put(`${API}/settings`).send({ ventGapU: 2, heavyThresholdLb: 40 })).status).toBe(403);
-      expect((await admin.put(`${API}/settings`).send({ ventGapU: 2, heavyThresholdLb: 40 })).body).toEqual({ ventGapU: 2, heavyThresholdLb: 40 });
-      expect((await tech.get(`${API}/settings`)).body).toEqual({ ventGapU: 2, heavyThresholdLb: 40 });
+      const settings = { ventGapU: 2, heavyThresholdLb: 40 };
+      const expected = { ...settings, reservePercent: 20, reserveMinU: 2 };
+      expect((await admin.put(`${API}/settings`).send(settings)).body).toEqual(expected);
+      await admin.put(`${API}/settings`).send({ ...settings, reservePercent: 19 }).expect(400);
+      await admin.put(`${API}/settings`).send({ ...settings, reserveMinU: 1 }).expect(400);
+      expect((await tech.get(`${API}/settings`)).body).toEqual(expected);
     });
     it('removed features answer 410 Gone and keep their data (D-42)', async () => {
       for (const [method, url] of [
@@ -318,7 +322,13 @@ describe('Rack Builder API', () => {
       await call(link, args, writer).expect(409);
       await call(link, { ...args, jobId: other.id, expectedRevision: args.expectedRevision + 1 }, writer).expect(409);
       expect((await listed()).racks).toMatchObject([{ id: rackId, projectId: old.project.id }]);
-      expect((await call('rackbuilder_settings', {}).expect(200)).body.result.settings).toMatchObject(DEFAULT_SETTINGS);
+      expect((await call('rackbuilder_settings', {}).expect(200)).body.result.settings)
+        .toMatchObject({ ...DEFAULT_SETTINGS, reservePercent: 20, reserveMinU: 2 });
+      const preview = (occupiedU: number) => call('rackbuilder_settings', { preview: { heightU: 21, occupiedU } });
+      expect((await preview(17).expect(200)).body.result.expansion).toEqual({ requiredU: 5, availableU: 4, ok: false });
+      expect((await preview(16).expect(200)).body.result.expansion).toEqual({ requiredU: 5, availableU: 5, ok: true });
+      await preview(-1).expect(400);
+      await call('rackbuilder_settings', { preview: { heightU: 21, occupiedU: 17, reservePercent: 0 } }).expect(400);
       const deviceId = sw.id;
       await call('rackbuilder_add_favorite', { deviceId }).expect(403);
       await call('rackbuilder_add_favorite', { deviceId, userId: adminId }, writer).expect(400);
@@ -468,6 +478,28 @@ describe('Rack Builder API', () => {
       expect(await read()).not.toHaveProperty('autoLabel');
       expect((await read('?version=1')).label).toBe('Future TV');
       expect((await pm.put(url).send(body)).status).toBe(409);
+    });
+    it('keeps an under-reserve draft editable and preserves approval after a later settings change', async () => {
+      const j = await job();
+      const source = await device({ manufacturer: 'Studio', model: 'Rack unit' });
+      const r = (await pm.post(`${API}/jobs/${j.id}/racks`).send({ heightU: 21, depthIn: 18, type: 'floor' })).body;
+      const url = `${API}/racks/${r.id}`;
+      const devices = Array.from({ length: 17 }, (_, i) => put(String(i), source.id, 5 + i));
+      const save = () => pm.put(url).send({ expectedVersion: 1, doc: { ...r.doc, devices } }).expect(200);
+      const saved = (await save()).body;
+      expect(saved.checks[0].ok).toBe(true);
+      expect(saved.totals.expansion).toEqual({ requiredU: 5, availableU: 4, ok: false });
+      await pm.post(url + '/lock').send({ expectedVersion: 1 }).expect(409);
+      devices.pop();
+      expect((await save()).body.totals.expansion.ok).toBe(true);
+      const locked = (await pm.post(url + '/lock').send({ expectedVersion: 1 }).expect(200)).body;
+      await admin.put(API + '/settings').send({ ...DEFAULT_SETTINGS, reservePercent: 30 }).expect(200);
+      const current = (await tech.get(url)).body;
+      expect(current.totals.expansion.ok).toBe(false);
+      expect(current.doc).toEqual(locked.doc);
+      expect(current.locked).toEqual(locked.locked);
+      expect(current.version).toBe(locked.version);
+      await admin.post(url + '/unlock').send({}).expect(200);
     });
     it('lock for install records who and when, blocks changes, and only managers unlock', async () => {
       const j = await job();
@@ -644,6 +676,10 @@ describe('New job rack drafts', () => {
     const doc: RackDoc = draft.doc;
     expect(doc.rack).toMatchObject({ heightU: 18, depthIn: 14, type: 'wall' });
     expect(draft.checks.every((c: any) => c.ok)).toBe(true);
+    // Keep the specified rack and job lines intact, even though this draft needs more expansion room.
+    expect(draft.totals.expansion).toMatchObject({ requiredU: 4, ok: false });
+    expect(draft.locked).toBeNull();
+    await pm.post(API + '/racks/' + draft.id + '/lock').send({ expectedVersion: draft.version }).expect(409);
     expect(doc.devices.map(d => d.name)).toEqual(expect.arrayContaining([
       'QSC Core Nano', 'Origin Acoustics PROA250.1', 'AVPro Edge AC-MX-42', 'Global Caché IP2IR',
       'Barco ClickShare C-10', 'Xfinity X1 TV Box', 'Generic Mini PC',

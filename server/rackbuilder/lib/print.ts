@@ -147,7 +147,9 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     // Totals and the three checks under the rack.
     let ty = base - 26;
     const facts = [
-      `Space: ${t.ruUsed}U used, ${t.ruFree}U free`, `Power: ${num(t.watts, ' W')}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
+      `Space: ${t.ruUsed}U used, ${t.ruFree}U free`,
+      `Expansion: ${t.expansion.availableU == null ? 'check heights' : t.expansion.availableU + 'U'} (${t.expansion.requiredU}U min)`,
+      `Power: ${num(t.watts, ' W')}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
       `Weight: ${num(t.weightLb, ' lb')}`, `PoE: ${num(t.poeUsedW, ' W')} of ${num(t.poeBudgetW, ' W')}`, `Outlets: ${t.outlets}`,
     ].join('   ');
     p1.drawText(fit(regular, facts, 8.5, W - 2 * M), { x: M, y: ty, size: 8.5, font: regular, color: ink });
