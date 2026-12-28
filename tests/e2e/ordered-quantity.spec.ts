@@ -21,11 +21,8 @@ siteTest('PRJ-054 saves partial orders, zero and untouched defaults from Item De
       expect(result.status()).toBe(201);
       const { id } = await result.json();
       await page.goto('/jobs/projects/' + project.id);
-      if (isMobile) await page.getByTestId('button-view-' + id).filter({ visible: true }).click();
-      else {
-        await page.getByTestId('button-item-menu-' + id).click();
-        await page.getByRole('menuitem', { name: 'View Details' }).click();
-      }
+      await page.getByTestId('button-item-menu-' + id).filter({ visible: true }).click();
+      await page.getByTestId('menu-edit-' + id).click();
       const drawer = page.getByRole('dialog');
       const qty = drawer.getByTestId('input-qty-ordered');
       await expect(drawer.getByTestId('input-qty-required')).toHaveValue('5');

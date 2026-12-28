@@ -60,16 +60,18 @@ for (const width of [320, 393, 412]) {
     const shortRow = page.getByTestId('row-item-ups').filter({ visible: true });
     const rowHeights = () => Promise.all([row, shortRow].map(card => card.evaluate(el => el.clientHeight)));
     const title = row.getByTestId('text-item-name-ap');
-    const requiredValue = row.getByText('12', { exact: true });
+    const requiredValue = row.getByTestId('text-qty-required-ap').filter({ visible: true });
     await expect(title).toHaveText(name);
     await expect(shortRow).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(await title.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeGreaterThanOrEqual(1.9);
     const heights = await rowHeights();
-    expect(heights[0]).toBeLessThanOrEqual(137);
-    expect(heights[0]).toBe(heights[1]);
-    const viewFields = [title, requiredValue, row.getByText('1', { exact: true }), row.getByText('—', { exact: true })];
-    const before = await Promise.all(viewFields.map(measure));
+    expect(heights[0]).toBeLessThanOrEqual(90);
+    expect(heights[1]).toBeLessThanOrEqual(heights[0]);
+    await expect(requiredValue).toHaveText('12');
+    await expect(row.getByTestId('text-qty-ordered-ap').filter({ visible: true })).toHaveText('1');
+    await expect(row.getByTestId('text-pickup-ap').filter({ visible: true })).toHaveText('—');
+    await expect(row.locator('input,textarea,select')).toHaveCount(0);
 
     await page.getByTestId('button-toggle-edit-mode').click();
     const editTitle = row.getByTestId('input-item-name-ap');
@@ -80,11 +82,8 @@ for (const width of [320, 393, 412]) {
     await expect(location).toHaveValue('');
     await expect(required).toHaveValue('12');
     await expect(required).toBeEditable();
-    expect(await rowHeights()).toEqual(heights);
-    const after = await Promise.all([editTitle, required, ordered, location].map(measure));
-    expect(after.map(box => box.font)).toEqual(before.map(box => box.font));
-
-    const centers = before.slice(1).map(box => (box.left + box.right) / 2);
+    const fieldsInEdit = await Promise.all([required, ordered, location].map(measure));
+    const centers = fieldsInEdit.map(box => (box.left + box.right) / 2);
     expect(Math.abs(centers[0] + centers[2] - 2 * centers[1])).toBeLessThan(1);
     for (const fields of [
       ['Required', 'Ordered', 'Pickup'].map(label => row.getByText(label, { exact: true })),
@@ -251,7 +250,8 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
     Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: h });
     window.visualViewport!.dispatchEvent(new Event('resize'));
   }, height);
-  await page.getByTestId('button-view-ap').filter({ visible: true }).tap();
+  await page.getByTestId('button-item-menu-ap').tap();
+  await page.getByTestId('menu-edit-ap').tap();
   for (const [id, value] of [
     ['input-location', 'Kitchen'],
     ['select-pickup-location-1', pickup],
@@ -291,7 +291,7 @@ test('Item Details accepts and saves room, pickup and delivery menu taps', async
   });
 });
 
-test('labor estimates switch from installed to required units at every level', async ({ page }) => {
+test('planned labor is the default, with a single interactive total at every level', async ({ page, isMobile }) => {
   // The app replaces the ID path with the project slug. Bind this fixture to
   // the items request so it is stable whichever side of navigation it reaches.
   const item = projectItem();
@@ -305,17 +305,79 @@ test('labor estimates switch from installed to required units at every level', a
   const room = page.locator('[data-material-room="Third Floor"]');
   const system = room.getByTestId('header-system-network');
   const row = room.getByTestId('row-item-ap').filter({ visible: true });
-  await expect(project).toContainText('7.5 h');
-  await expect(room.getByTestId('labor-line').first()).toContainText('5.5 h total');
-  await expect(system).toContainText('3.5 h total');
-  await expect(row).toContainText('Install 3 h');
-  await expect(row).toContainText('Programming 0.5 h');
-  await project.getByRole('button', { name: 'All required' }).click();
-  await expect(row).toContainText('21 h total');
-  await expect(system).toContainText('21 h total');
-  await expect(room.getByTestId('labor-line').first()).toContainText('23 h total');
-  await expect(project).toContainText('25 h');
-  await project.getByRole('button', { name: 'Installed' }).click();
-  await expect(project).toContainText('7.5 h');
+  await expect(project).toContainText('Planned labor');
+  await expect(project).toContainText('25h');
+  await expect(room.getByTestId('labor-line').first()).toHaveText('23h');
+  await expect(system.getByTestId('labor-line')).toHaveText('21h');
+  const trigger = row.getByTestId('labor-line');
+  await expect(trigger).toHaveText('21h');
+  await expect(row).not.toContainText('Programming');
+  const split = page.getByTestId('labor-breakdown').filter({ visible: true }).first();
+  if (!isMobile) {
+    await trigger.hover();
+    await expect(split).toContainText('Install 18h');
+    await page.mouse.move(0, 0, { steps: 12 });
+    await expect(split).toBeHidden();
+  }
+  if (isMobile) await trigger.tap();
+  else await trigger.click();
+  await expect(split).toContainText('Programming 3h');
+  await expect(split).toContainText('12 required');
+  await page.keyboard.press('Escape');
+  await expect(split).toBeHidden();
+  await system.getByTestId('labor-line').click();
+  await expect(split).toContainText('Install 18h');
+  await expect(row).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(split).toBeHidden();
+  await project.click();
+  await page.getByRole('menuitemradio', { name: 'Installed' }).click();
+  await expect(project).toContainText('7h 30m');
+  await expect(room.getByTestId('labor-line').first()).toHaveText('5h 30m');
+  await expect(system.getByTestId('labor-line')).toHaveText('3h 30m');
+  await expect(trigger).toHaveText('3h 30m');
+  await trigger.click();
+  await expect(split).toContainText('Install 3h');
+  await expect(split).toContainText('Programming 30m');
+  await page.keyboard.press('Escape');
+  await expect(split).toBeHidden();
+  await project.click();
+  await page.getByRole('menuitemradio', { name: 'All required' }).click();
+  await expect(project).toContainText('25h');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('phone room and project strips scroll independently without changing selection', async ({ page }) => {
+  const rooms = ['Backyard','Bedroom','Den','Gym','Kitchen','Lobby','Patio','Rack'];
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json: rooms.map((location,i) =>
+    ({ ...projectItem(), id: String(i), location, itemName: location + ' speaker', modelPartSku: 'XYZ00' + i })) }));
+  await page.setViewportSize({ width:393,height:852 });
+  await page.goto('/jobs/projects/qa');
+  const rows = page.locator('[data-testid^=row-item-]:visible');
+  await expect(rows).toHaveCount(rooms.length);
+  for (const width of [320,393,767,768]) {
+    await page.setViewportSize({ width, height:852 });
+    const shortcuts = page.getByTestId('section-job-details');
+    const roomNav = page.getByTestId('project-rooms');
+    for (const group of [shortcuts, roomNav]) {
+      if(width < 768) {
+        const strip = group.locator('[data-choice-scroll]');
+        await expect(strip).toHaveCount(1);
+        expect(await strip.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+        await strip.evaluate(el=>el.scrollLeft=el.scrollWidth);
+        await expect(group.getByRole('button').last()).toBeInViewport();
+        await expect(rows).toHaveCount(rooms.length);
+      } else await expect(group.locator('[data-choice-scroll]')).toHaveCount(0);
+    }
+    const sizes = await shortcuts.locator('a,button').evaluateAll(elements=>elements.map(el=>el.getBoundingClientRect().width));
+    expect(sizes.length).toBe(5);
+    expect(Math.max(...sizes)-Math.min(...sizes)).toBeLessThanOrEqual(1);
+    await expect(page.getByTestId('button-toggle-wifi-details')).toHaveAccessibleName('Passwords');
+    await roomNav.getByRole('button',{name:/^Rack/}).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('Rack speaker');
+    await roomNav.getByRole('button',{name:/^All rooms/}).click();
+    await expect(rows).toHaveCount(rooms.length);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  }
 });

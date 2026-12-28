@@ -315,10 +315,6 @@
     ["ProjectCard Card appearance #cd8ad1a8caae","active:bg-muted/70","h-full","hover:bg-muted/50"],
     ["ProjectCard StatusBadge appearance","max-[360px]:px-1.5","max-[360px]:text-[11px]"]
   ],
-  "pages/projects-app/pages/project-detail.tsx": [
-    ["ProjectDetailContent Button appearance #c0023bcac76c","bg-primary/10","first:rounded-l-xl","hover:bg-muted/50","last:rounded-r-xl","md:px-3","md:py-2"],
-    ["ProjectDetailContent Card appearance","border-0"]
-  ],
   "pages/projects-app/projects-app.css": [
     ["css .project-item-field","background=transparent","border-radius=0","border=0","font-size=16px","height=calc(100% / var(--item-scale))","line-height=20px","outline=none","padding-block=0","width=calc(100% / var(--item-scale))"],
     ["css @supports (field-sizing: content) textarea.project-item-field","height=auto","max-height=40px","min-height=20px"]

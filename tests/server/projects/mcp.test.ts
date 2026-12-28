@@ -218,6 +218,9 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     const detail = await callTool(read, "get_item", { id });
     assert.equal(detail.json.programmingHoursPerUnit, 0.25);
     assert.equal(detail.json.labor.installed.totalHours, 1.75);
+    assert.equal(detail.json.labor.planned.installHours, 3);
+    assert.equal(detail.json.labor.planned.programmingHours, 0.5);
+    assert.equal(detail.json.labor.planned.totalHours, 3.5);
     const page = await callTool(read, "list_project_items", { projectId, limit: 1 });
     assert.equal(page.json.data.length, 1);
     assert.equal(page.json.data[0].labor.planned.installHours, 3);

@@ -1,8 +1,9 @@
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Copy, Eye, EyeOff, Wifi } from "lucide-react";
+import { Copy, Eye, EyeOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -39,8 +40,7 @@ function PasswordValue({ value, testId }: { value: string | null | undefined; te
       await navigator.clipboard.writeText(value);
       toast({ title: "Password copied" });
     } catch {
-      setShown(true);
-      toast({ title: "Could not copy", description: "The password is shown so you can copy it by hand." });
+      toast({ title: "Could not copy", description: "Choose Show to copy the password by hand." });
     }
   };
   return (
@@ -83,9 +83,7 @@ function PasswordInput({ id, value, disabled, onChange, testId }: {
   );
 }
 
-export function ProjectWifiDetails({ project, compact }: { project: ProjectWithStats; compact: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const open = !compact || expanded;
+export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithStats; onClose: () => void }) {
   const { toast } = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => wifiDraft(project));
@@ -131,36 +129,20 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
   const showNew = shouldShowNewNetwork(editing ? draft : project);
 
   return (
-    // D-51: a block in the job's grouped summary (no card of its own).
-    <div data-testid="project-wifi-details">
-      <div className="flex min-h-10 items-center justify-between pr-3 md:min-h-11 md:gap-2 md:py-1 md:pl-4 md:pr-2">
-        {compact ? (
-          <Button surface="detail-row"
-            type="button"
-            className="flex-1"
-            aria-expanded={open}
-            onClick={() => setExpanded(!expanded)}
-            data-testid="button-toggle-wifi-details"
-          >
-            <Wifi className="size-4 shrink-0 text-muted-foreground" />
-            <span className="text-small font-medium">WiFi Details</span>
-            {!open && project.wifiChangeRequested && <span className="ml-auto text-xs text-brand-ink">Change requested</span>}
-            {open ? <ChevronDown className="size-4 text-muted-foreground" /> : <ChevronRight className="ml-auto size-4 shrink-0 text-muted-foreground" />}
-          </Button>
-        ) : (
-          <h3 className="flex items-center gap-3 text-[15px] font-medium leading-[22px]">
-            <Wifi className="h-4 w-4 text-muted-foreground" />
-            <span className="text-small font-medium">WiFi Details</span>
-          </h3>
-        )}
-        {open && !editing && (
-          <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" onClick={beginEditing} data-testid="button-edit-wifi-details">
-            <EditIcon />
-            Edit
-          </Button>
-        )}
-      </div>
-      {open && <div className="space-y-2 px-4 pb-3">
+    <Dialog open onOpenChange={next => { if (!next && !saveWifi.isPending) onClose(); }}>
+      <DialogContent viewport="dynamic" className="min-w-0 max-w-2xl gap-3" data-testid="project-wifi-details">
+        <DialogHeader>
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <DialogTitle>Passwords</DialogTitle>
+            {!editing && (
+              <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" onClick={beginEditing}
+                disabled={saveWifi.isPending} data-testid="button-edit-wifi-details">
+                <EditIcon /> Edit
+              </Button>
+            )}
+          </div>
+          <DialogDescription className="break-words">Wi-Fi for {project.name}</DialogDescription>
+        </DialogHeader>
         <div className="flex min-h-9 items-center justify-between gap-3">
           <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change{!editing && <span className="mt-0.5 block text-xs text-muted-foreground">Saves immediately</span>}</Label>
           <Switch
@@ -234,7 +216,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
             </div>
           </form>
         ) : (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className={showNew ? "grid grid-cols-1 gap-3 md:grid-cols-2" : "min-w-0"}>
             {networks.filter((n) => n.prefix === "current" || showNew).map((network) => (
               <div key={network.prefix} className="min-w-0 space-y-0.5" data-testid={`wifi-section-${network.prefix}`}>
                 <h4 className="text-xs font-semibold text-muted-foreground">{network.title}</h4>
@@ -254,7 +236,7 @@ export function ProjectWifiDetails({ project, compact }: { project: ProjectWithS
             ))}
           </div>
         )}
-      </div>}
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

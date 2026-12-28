@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 import { ChoiceField } from '@/components/ui/choice-field';
 import { LaborLine } from "./project-labor";
-import { equipmentStatusLabel } from "@shared/projects/equipment-status";
+import { equipmentStatusLabel, isClientSupplied } from "@shared/projects/equipment-status";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { DropdownOption } from "@shared/schema/projects";
@@ -27,14 +27,13 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MoreHorizontal, ChevronDown, Info, CheckCircle2, XCircle, MessageSquare, Truck, Copy, AlertCircle } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Info, CheckCircle2, XCircle, Clock3, Package, Pencil, Truck, Copy, AlertCircle } from "lucide-react";
 import type { Item } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
 import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
-import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 
 // Give display values and native editors the same space. The wrapper clips
 // only the unscaled layout box. Its inset focus ring stays visible.
@@ -60,7 +59,7 @@ interface PackageMatch {
 interface MaterialsTableProps {
   planned?: boolean;
   items: Item[];
-  onItemClick: (itemId: string) => void;
+  onItemClick: (itemId: string, readOnly?: boolean) => void;
   projectId: string;
   isEditMode?: boolean;
   selectedItems?: Set<string>;
@@ -69,13 +68,34 @@ interface MaterialsTableProps {
   packageMatches?: Map<string, PackageMatch>;
 }
 
+// Keep the underlying delivery, staging and installation fields independent.
+// An exception stays visible even when the item was previously installed.
+function lineStatus(item: Item) {
+  const status = equipmentStatusLabel(item.lastUpdatedStatus1);
+  const label = status && status !== "-" && status !== "- -" ? status : "";
+  if (/back\s?order|delay|issue|returned|cancel/i.test(label)) {
+    return { label, Icon: AlertCircle, color: "text-danger" };
+  }
+  if (item.installed === "Yes") return { label: "Installed", Icon: CheckCircle2, color: "text-ok" };
+  if (item.inBinReady === "Yes") return { label: "Staged", Icon: Package, color: "text-brand" };
+  if (item.inBinReady === "Taken") return { label: "Taken", Icon: Truck, color: "text-brand" };
+  if (isClientSupplied(status, item.whoSuppliesItem)) {
+    return { label: "Client supplied", Icon: Package, color: "text-ink-muted" };
+  }
+  if (!label || label.toLowerCase() === "not ordered") {
+    if ((item.qtyOrdered ?? 0) + (item.qtyFromLocker ?? 0) < (item.qtyRequired ?? 0)) {
+      return { label: "To order", Icon: Clock3, color: "text-warn" };
+    }
+    if (!label) return { label: "Unstaged", Icon: Package, color: "text-ink-muted" };
+  }
+  return { label, Icon: Truck, color: "text-brand" };
+}
+
 export function MaterialsTable({ items: allItems, planned = false, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
   // PRO-303 option F: never render dropped rows (qty 0, never ordered),
   // on desktop or mobile, even if a caller passes them in.
   const items = allItems.filter((item) => !isDroppedItem(item));
-  const [scrollingItemId, setScrollingItemId] = useState<string | null>(null);
   const { toast } = useToast();
-  const isMobile = useIsMobile();
 
   const [mobilePicker, setMobilePicker] = useState<{
     type: "status";
@@ -83,21 +103,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     currentValue: string | null;
   } | null>(null);
 
-  const handleNameClick = (itemId: string, e: React.MouseEvent<HTMLParagraphElement>) => {
-    e.stopPropagation();
-    const el = e.currentTarget;
-    // Names wrap to two lines; tapping a longer one shows it in full.
-    if (el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth || scrollingItemId === itemId) {
-      setScrollingItemId(scrollingItemId === itemId ? null : itemId);
-    }
-  };
-
   const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
     queryKey: ["/api/dropdown-options"],
-  });
-
-  const { data: commentCounts = {} } = useQuery<Record<string, number>>({
-    queryKey: ["/api/projects", projectId, "comment-counts"],
   });
 
   const statusOptions = sortStatusOptionsForDisplay(
@@ -113,14 +120,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     .filter(opt => opt.type === "pickup_location" && opt.isActive)
     .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 
-  // The desktop table (md and wider) is always editable inline; the mobile
-  // cards still require the page's Edit mode.
-  const desktopEditable = true;
-
   const renderPickupLocation = (item: Item, layout: "mobile" | "desktop") => {
     const mobile = layout === "mobile";
-    const editable = mobile ? isEditMode : desktopEditable;
-    if (!editable) return <span className={`${itemValue} max-w-full`} title={item.pickupLocation1 || undefined}>{item.pickupLocation1 || "—"}</span>;
     const values = Array.from(new Set([
       ...locationOptions.map(option => option.value),
       "On-Site",
@@ -246,9 +247,9 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     return (
       <Tooltip>
         <TooltipTrigger asChild>
-          <div className="inline-flex items-center shrink-0 text-green-600 dark:text-green-400" data-testid={`tracking-icon-${itemId}`}>
+          <span className="inline-flex items-center shrink-0 text-ok" data-testid={`tracking-icon-${itemId}`}>
             <Truck className="h-3.5 w-3.5" />
-          </div>
+          </span>
         </TooltipTrigger>
         <TooltipContent side="top" className="max-w-[250px]">
           <div className="text-xs space-y-1">
@@ -307,6 +308,102 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
     updateItemMutation.mutate({ itemId, updates: { itemName: itemName.trim() } });
   };
 
+  const renderItemMenu = (item: Item) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="sm" iconOnly="always" tone="muted"
+          aria-label={`Actions for ${item.itemName || "item"}`} data-testid={`button-item-menu-${item.id}`}>
+          <MoreHorizontal />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onItemClick(item.id, true)}>
+          <Info /> View Details
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onItemClick(item.id)} data-testid={`menu-edit-${item.id}`}>
+          <Pencil /> Edit item
+        </DropdownMenuItem>
+        {isEditMode && (
+          <DropdownMenuItem onSelect={() => duplicateItemMutation.mutate(item.id)} data-testid={`button-duplicate-${item.id}`}>
+            <Copy /> Duplicate
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  if (!isEditMode) {
+    // One set of actions at all sizes. Narrow containers put model below the
+    // name, and ordered / required and pickup below status.
+    return (
+      <div className="@container">
+        <Table layout="embedded" density="compact" className="block table-fixed @2xl:table">
+          <TableHeader className="hidden @2xl:table-header-group">
+            <TableRow>
+              <TableHead className="pl-3">Item</TableHead>
+              <TableHead className="w-1/6">Model</TableHead>
+              <TableHead className="w-14 text-center" title="Required">Req.</TableHead>
+              <TableHead className="w-16 px-1 text-center">Ordered</TableHead>
+              <TableHead className="w-24">Pickup</TableHead>
+              <TableHead className="w-28 text-center">Status</TableHead>
+              <TableHead className="w-20 text-right">Labor</TableHead>
+              <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody className="block @2xl:table-row-group">
+            {items.map(item => {
+              const status = lineStatus(item);
+              const name = item.itemName || "Unnamed item";
+              const brand = item.brand?.trim();
+              const fullName = brand && !name.toLowerCase().startsWith(brand.toLowerCase()) ? `${brand} ${name}` : name;
+              const model = item.modelPartSku || "—";
+              const ordered = item.qtyOrdered ?? 0;
+              const required = item.qtyRequired ?? 0;
+              const pickup = item.pickupLocation1 || "—";
+              const tracking = getTrackingIndicator(item.id, item.lastUpdatedStatus1);
+              return (
+                <TableRow key={item.id} data-testid={`row-item-${item.id}`}
+                  className={cn("grid grid-cols-[minmax(0,1fr)_minmax(0,32%)_auto_auto] items-center gap-1 py-2 pl-3 pr-1 @2xl:table-row @2xl:[&>td]:py-0.5",
+                    item.lastUpdatedStatus1?.trim().toLowerCase() === "returned" && "opacity-60")}>
+                  <TableCell className="min-w-0 p-0 @2xl:pl-3 @2xl:pr-2">
+                    <Button surface="line" type="button" data-testid={`button-view-${item.id}`}
+                      aria-label={`View details for ${fullName}`} title={fullName} onClick={() => onItemClick(item.id, true)}>
+                      <span className="line-clamp-2 text-small font-medium [overflow-wrap:anywhere]" data-testid={`text-item-name-${item.id}`}>
+                        {fullName !== name && <span className="hidden @2xl:inline">{brand} </span>}{name}
+                      </span>
+                      <span className="block truncate text-label text-ink-muted @2xl:hidden"
+                        data-testid={`text-model-${item.id}`}>{model}</span>
+                    </Button>
+                  </TableCell>
+                  <TableCell className="hidden truncate text-ink-muted @2xl:table-cell" title={model}
+                    data-testid={`text-model-${item.id}`}>{model}</TableCell>
+                  <TableCell className="hidden text-center tabular-nums @2xl:table-cell" data-testid={`text-qty-required-${item.id}`}>{required}</TableCell>
+                  <TableCell className="hidden text-center tabular-nums @2xl:table-cell" data-testid={`text-qty-ordered-${item.id}`}>{ordered}</TableCell>
+                  <TableCell className="hidden truncate @2xl:table-cell" title={pickup} data-testid={`text-pickup-${item.id}`}>{pickup}</TableCell>
+                  <TableCell className="min-w-0 p-0 text-center text-label">
+                    <span className={cn("flex items-center justify-center gap-1", status.color)}
+                      data-testid={`text-status-${item.id}`} title={`Delivery: ${equipmentStatusLabel(item.lastUpdatedStatus1) || "—"} · Staged: ${item.inBinReady || "—"} · Installed: ${item.installed || "—"}`}>
+                      {tracking ?? <status.Icon className="size-3 shrink-0" aria-hidden />}
+                      <span className="line-clamp-2 [overflow-wrap:anywhere]">{status.label}</span>
+                    </span>
+                    <span className={cn("block truncate tabular-nums @2xl:hidden", status.color === "text-warn" ? "text-warn" : "text-ink-muted")} title={`${ordered} of ${required} ordered · ${pickup}`}>
+                      <span className="sr-only">Ordered </span><span data-testid={`text-qty-ordered-${item.id}`}>{ordered}</span>/<span className="sr-only">Required </span><span data-testid={`text-qty-required-${item.id}`}>{required}</span>
+                      {" · "}<span className="sr-only">Pickup </span><span data-testid={`text-pickup-${item.id}`}>{pickup}</span>
+                    </span>
+                  </TableCell>
+                  <TableCell className="min-w-12 p-0 text-right @2xl:px-2"><LaborLine items={[item]} product planned={planned} /></TableCell>
+                  <TableCell className="p-0">
+                    {renderItemMenu(item)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+    );
+  }
+
   return (
     <div>
       {/* Mobile card layout */}
@@ -326,16 +423,16 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
             <div
               key={item.id}
               className={`transition-colors last:rounded-b-xl ${isReturned ? "opacity-60" : ""} ${
-                isEditMode && isSelected
+                isSelected
                   ? 'bg-primary/5'
                   : ''
               }`}
               data-testid={`row-item-${item.id}`}
             >
-              {/* Item name header with view button */}
+              {/* Item name and duplicate action */}
               <div className="flex min-h-10 items-center justify-between gap-2 px-3 pt-1">
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className={isEditMode ? "flex" : "hidden"}>
+                  <div className="flex">
                     <Checkbox
                       checked={isSelected}
                       onCheckedChange={() => onToggleSelect?.(item.id)}
@@ -345,80 +442,53 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                       data-testid={`checkbox-item-${item.id}`}
                     />
                   </div>
-                  {isEditMode ? (
-                    <label className={`${editor} flex-1`}>
-                      <Textarea variant="inline-editor"
-                        data-native-editor="material-name"
-                        rows={2}
-                        enterKeyHint="done"
-                        defaultValue={item.itemName || ""}
-                        className="project-item-field resize-none"
-                        onClick={(e) => e.stopPropagation()}
-                        onBlur={(e) => {
-                          const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
-                          e.currentTarget.value = newValue;
-                          if (newValue !== (item.itemName || "")) {
-                            updateItemName(item.id, newValue);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.nativeEvent.isComposing) return;
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            e.currentTarget.blur();
-                          }
-                          if (e.key === "Escape") {
-                            e.currentTarget.value = item.itemName || "";
-                            e.currentTarget.blur();
-                          }
-                        }}
-                        aria-label={`Item name for ${item.itemName || "unnamed item"}`}
-                        data-testid={`input-item-name-${item.id}`}
-                      />
-                    </label>
-                  ) : (
-                    <p
-                      className={`text-sm font-medium leading-[18px] break-words cursor-pointer ${
-                        scrollingItemId === item.id ? "" : "line-clamp-2"
-                      }`}
-                      onClick={(e) => handleNameClick(item.id, e)}
-                      data-testid={`text-item-name-${item.id}`}
-                    >
-                      {item.itemName || <span className="text-muted-foreground italic">No name</span>}
-                    </p>
-                  )}
+                  <label className={`${editor} flex-1`}>
+                    <Textarea variant="inline-editor"
+                      data-native-editor="material-name"
+                      rows={2}
+                      enterKeyHint="done"
+                      defaultValue={item.itemName || ""}
+                      className="project-item-field resize-none"
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => {
+                        const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
+                        e.currentTarget.value = newValue;
+                        if (newValue !== (item.itemName || "")) {
+                          updateItemName(item.id, newValue);
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.nativeEvent.isComposing) return;
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.currentTarget.blur();
+                        }
+                        if (e.key === "Escape") {
+                          e.currentTarget.value = item.itemName || "";
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+                      data-testid={`input-item-name-${item.id}`}
+                    />
+                  </label>
                 </div>
                 <div className={`flex items-center gap-1 shrink-0`}>
-                  {isEditMode ? (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      tone="muted"
-                      aria-label={`Duplicate ${item.itemName || "item"}`}
-                      onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
-                      data-testid={`button-duplicate-mobile-${item.id}`}
-                    >
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        tone="muted"
-                        onClick={() => onItemClick(item.id)}
-                        aria-label={`View details for ${item.itemName || "item"}`}
-                        data-testid={`button-view-${item.id}`}
-                      >
-                        <Info className="h-4 w-4" />
-                      </Button>
-                    </>
-                  )}
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    tone="muted"
+                    aria-label={`Duplicate ${item.itemName || "item"}`}
+                    onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
+                    data-testid={`button-duplicate-mobile-${item.id}`}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
 
               {/* Details section */}
-              <div className="px-3 pt-1 pb-0.5" onClick={!isEditMode ? (e) => e.stopPropagation() : undefined}>
+              <div className="px-3 pt-1 pb-0.5">
                 {/* Quantities row */}
                 <div className="grid grid-cols-3 gap-1 text-center text-label">
                   {(["Required", "Ordered"] as const).map(label => {
@@ -427,37 +497,35 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     return (
                       <div key={field} className="flex min-w-0 flex-col items-center">
                         <span className="text-muted-foreground">{label}</span>
-                        {isEditMode ? (
-                          <span className={`${compactField} w-12 max-w-full`}>
-                            <Input variant="inline-editor"
-                              data-native-editor="material-quantity"
-                              key={quantity}
-                              type="number"
-                              inputMode="numeric"
-                              min="0"
-                              max="2147483647"
-                              defaultValue={quantity}
-                              aria-label={label}
-                              className="project-item-field tabular-nums text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                              onClick={e => e.stopPropagation()}
-                              onFocus={e => e.currentTarget.select()}
-                              onBlur={({ currentTarget: input }) => {
-                                const value = input.valueAsNumber;
-                                if (!input.validity.valid || !Number.isInteger(value)) {
-                                  input.value = String(quantity);
-                                  return;
-                                }
-                                input.value = String(value);
-                                if (value !== quantity) updateItemMutation.mutate({ itemId: item.id, updates: { [field]: value } });
-                              }}
-                              onKeyDown={e => {
-                                if (e.key === "Escape") e.currentTarget.value = String(quantity);
-                                if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                              }}
-                              data-testid={`input-qty-${label.toLowerCase()}-${item.id}`}
-                            />
-                          </span>
-                        ) : <span className={itemValue}>{quantity}</span>}
+                        <span className={`${compactField} w-12 max-w-full`}>
+                          <Input variant="inline-editor"
+                            data-native-editor="material-quantity"
+                            key={quantity}
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            max="2147483647"
+                            defaultValue={quantity}
+                            aria-label={label}
+                            className="project-item-field tabular-nums text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            onClick={e => e.stopPropagation()}
+                            onFocus={e => e.currentTarget.select()}
+                            onBlur={({ currentTarget: input }) => {
+                              const value = input.valueAsNumber;
+                              if (!input.validity.valid || !Number.isInteger(value)) {
+                                input.value = String(quantity);
+                                return;
+                              }
+                              input.value = String(value);
+                              if (value !== quantity) updateItemMutation.mutate({ itemId: item.id, updates: { [field]: value } });
+                            }}
+                            onKeyDown={e => {
+                              if (e.key === "Escape") e.currentTarget.value = String(quantity);
+                              if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+                            }}
+                            data-testid={`input-qty-${label.toLowerCase()}-${item.id}`}
+                          />
+                        </span>
                       </div>
                     );
                   })}
@@ -470,7 +538,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 {/* Status & Actions row - grid for consistent column alignment */}
                 <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
                   {/* Only editable statuses should be in the tab order. */}
-                  {isEditMode && canStage ? (
+                  {canStage ? (
                     <Button surface="cell" type="button" data-testid={`button-ready-toggle-${item.id}`}
                       onClick={() => {
                         const current = item.inBinReady || "No";
@@ -481,27 +549,18 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     </Button>
                   ) : <div data-testid={`button-ready-toggle-${item.id}`}>{readyBadge}</div>}
                   <div className="flex items-center justify-center min-w-0">
-                    {isEditMode ? (
-                      <Button surface="status" type="button" className="flex gap-1"
-                        aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
-                        data-testid={`button-status-${item.id}`}
-                        onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
-                        {orderBadge}
-                      </Button>
-                    ) : <div className="flex min-w-0" data-testid={`button-status-${item.id}`}>{orderBadge}</div>}
-                  </div>
-                  {isEditMode ? (
-                    <Button surface="status" type="button" className={installedClass} aria-pressed={item.installed === "Yes"}
-                      data-testid={`button-toggle-installed-${item.id}`}
-                      onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
-                      {installedBadge}
+                    <Button surface="status" type="button" className="flex gap-1"
+                      aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
+                      data-testid={`button-status-${item.id}`}
+                      onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
+                      {orderBadge}
                     </Button>
-                  ) : (
-                    <div className={installedClass} data-testid={`button-toggle-installed-${item.id}`}>
-                      {installedBadge}
-                      <span className="sr-only">{item.installed || "Unknown"}</span>
-                    </div>
-                  )}
+                  </div>
+                  <Button surface="status" type="button" className={installedClass} aria-pressed={item.installed === "Yes"}
+                    data-testid={`button-toggle-installed-${item.id}`}
+                    onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
+                    {installedBadge}
+                  </Button>
                 </div>
                 <LaborLine items={[item]} product planned={planned} />
               </div>
@@ -515,7 +574,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead className={`w-10 ${isEditMode ? "visible" : "hidden"}`}>
+              <TableHead className="w-10">
                 <Checkbox
                   checked={items.every(item => selectedItems.has(item.id)) && items.length > 0}
                   onCheckedChange={() => {
@@ -532,7 +591,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
               </TableHead>
               <TableHead className="min-w-[220px]">Item Name</TableHead>
               <TableHead className="min-w-[108px]">Model / Part #</TableHead>
-              <TableHead className="min-w-[158px]">Est. labor</TableHead>
+              <TableHead className="w-20 text-right">Labor</TableHead>
               <TableHead className="w-20 text-right">Required</TableHead>
               <TableHead className="w-20 text-right">Ordered</TableHead>
               <TableHead className="w-28">Pickup Status</TableHead>
@@ -551,7 +610,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 className={`hover-elevate ${isReturned ? "opacity-60" : ""}`}
                 data-testid={`row-item-${item.id}`}
               >
-                <TableCell className={isEditMode ? "visible" : "hidden"} onClick={(e) => e.stopPropagation()}>
+                <TableCell onClick={(e) => e.stopPropagation()}>
                   <Checkbox
                     checked={selectedItems.has(item.id)}
                     onCheckedChange={() => onToggleSelect?.(item.id)}
@@ -559,34 +618,26 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   />
                 </TableCell>
                 <TableCell className="font-medium">
-                  {desktopEditable ? (
-                    <Input
-                      key={`name-${item.itemName || ""}`}
-                      defaultValue={item.itemName || ""}
-                      density="compact" className="min-w-[220px]"
-                      onBlur={(e) => {
-                        const newValue = e.target.value.trim();
-                        if (newValue !== (item.itemName || "")) {
-                          updateItemName(item.id, newValue);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.currentTarget.blur();
-                        if (e.key === "Escape") {
-                          e.currentTarget.value = item.itemName || "";
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
-                      data-testid={`input-item-name-${item.id}`}
-                    />
-                  ) : (
-                    <div className="flex items-center gap-1.5 max-w-[300px]">
-                      <span className="truncate" title={item.itemName || ""}>
-                        {item.itemName || <span className="text-muted-foreground italic">No name</span>}
-                      </span>
-                    </div>
-                  )}
+                  <Input
+                    key={`name-${item.itemName || ""}`}
+                    defaultValue={item.itemName || ""}
+                    density="compact" className="min-w-[220px]"
+                    onBlur={(e) => {
+                      const newValue = e.target.value.trim();
+                      if (newValue !== (item.itemName || "")) {
+                        updateItemName(item.id, newValue);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") {
+                        e.currentTarget.value = item.itemName || "";
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+                    data-testid={`input-item-name-${item.id}`}
+                  />
                 </TableCell>
                 <TableCell>
                   <span className="block max-w-[12rem] truncate text-muted-foreground text-xs" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>
@@ -596,33 +647,29 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 <TableCell><LaborLine items={[item]} product planned={planned} /></TableCell>
                 <TableCell className="text-right tabular-nums">{item.qtyRequired || 0}</TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {desktopEditable ? (
-                    <Input
-                      type="number"
-                      min="0"
-                      key={`qty-${item.qtyOrdered || 0}`}
-                      defaultValue={item.qtyOrdered || 0}
-                      density="compact" className="w-16 ml-auto text-right tabular-nums"
-                      onBlur={(e) => {
-                        const newValue = Math.max(0, parseInt(e.target.value, 10) || 0);
-                        e.target.value = String(newValue);
-                        if (newValue !== (item.qtyOrdered || 0)) {
-                          updateQtyOrdered(item.id, newValue);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") e.currentTarget.blur();
-                        if (e.key === "Escape") {
-                          e.currentTarget.value = String(item.qtyOrdered || 0);
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      aria-label={`Quantity ordered for ${item.itemName || "unnamed item"}`}
-                      data-testid={`input-qty-ordered-${item.id}`}
-                    />
-                  ) : (
-                    item.qtyOrdered || 0
-                  )}
+                  <Input
+                    type="number"
+                    min="0"
+                    key={`qty-${item.qtyOrdered || 0}`}
+                    defaultValue={item.qtyOrdered || 0}
+                    density="compact" className="w-16 ml-auto text-right tabular-nums"
+                    onBlur={(e) => {
+                      const newValue = Math.max(0, parseInt(e.target.value, 10) || 0);
+                      e.target.value = String(newValue);
+                      if (newValue !== (item.qtyOrdered || 0)) {
+                        updateQtyOrdered(item.id, newValue);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                      if (e.key === "Escape") {
+                        e.currentTarget.value = String(item.qtyOrdered || 0);
+                        e.currentTarget.blur();
+                      }
+                    }}
+                    aria-label={`Quantity ordered for ${item.itemName || "unnamed item"}`}
+                    data-testid={`input-qty-ordered-${item.id}`}
+                  />
                 </TableCell>
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   {NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? (
@@ -631,10 +678,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                     </span>
                   ) : (
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                    <DropdownMenuTrigger asChild>
                       <Button surface="cell" type="button"
-                        className={desktopEditable ? "cursor-pointer" : "cursor-default"}
-                        onClick={(e) => !desktopEditable && e.preventDefault()}
                         data-testid={`button-toggle-ready-${item.id}`}
                       >
                         {getReadyStatusBadge(item.inBinReady)}
@@ -670,10 +715,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center gap-1.5">
                     <DropdownMenu>
-                      <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                      <DropdownMenuTrigger asChild>
                         <Button surface="cell" type="button"
-                          className={desktopEditable ? "cursor-pointer" : "cursor-default"}
-                          onClick={(e) => !desktopEditable && e.preventDefault()}
                           data-testid={`button-status-${item.id}`}
                         >
                           {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
@@ -725,10 +768,8 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                 </TableCell>
                 <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
                   <DropdownMenu>
-                    <DropdownMenuTrigger asChild disabled={!desktopEditable}>
+                    <DropdownMenuTrigger asChild>
                       <Button surface="cell" type="button"
-                        className={desktopEditable ? "cursor-pointer" : "cursor-default"}
-                        onClick={(e) => !desktopEditable && e.preventDefault()}
                         aria-label={`Installation status, ${item.installed || "unknown"}`}
                         data-testid={`button-toggle-installed-${item.id}`}
                       >
@@ -754,28 +795,7 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
                   </DropdownMenu>
                 </TableCell>
                 <TableCell className="px-1" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="ghost" size="sm" iconOnly="always" aria-label={`Actions for ${item.itemName || "item"}`} data-testid={`button-item-menu-${item.id}`}>
-                        <MoreHorizontal className="h-4 w-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onItemClick(item.id)}>
-                        <Info className="h-4 w-4 mr-2" />
-                        View Details
-                      </DropdownMenuItem>
-                      {isEditMode && (
-                        <DropdownMenuItem
-                          onClick={() => duplicateItemMutation.mutate(item.id)}
-                          data-testid={`button-duplicate-${item.id}`}
-                        >
-                          <Copy className="h-4 w-4 mr-2" />
-                          Duplicate
-                        </DropdownMenuItem>
-                      )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  {renderItemMenu(item)}
                 </TableCell>
               </TableRow>
               );
