@@ -1,6 +1,7 @@
 import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { pushConfigured } from '../../server/platform/notifications';
 import '../../server/platform/notification-tools';
 import { agentRestRoutes } from '../../server/platform/mcp';
 import type { Db } from '../../server/db';
@@ -29,4 +30,8 @@ it('limits notification metadata to the caller and explicitly scoped modules', a
   const prefs = await call('core_notification_preferences', {});
   assert.deepEqual(queries, [['me', 'inventory'], ['me']]);
   assert.deepEqual(prefs.map(p => p.category), ['low_stock','other']);
+  assert.deepEqual(await call('core_notification_preferences', { includeDeliveryInfo: true }), {
+    categories: prefs, channels: { inApp: true, webPushConfigured: pushConfigured(), nativeIOSPushSupported: false }, deviceEnrollment: 'unknown',
+  });
+  await assert.rejects(call('core_notification_preferences', { includeDeliveryInfo: true, userId: 'other' }));
 });
