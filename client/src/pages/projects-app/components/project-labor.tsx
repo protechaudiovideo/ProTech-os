@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 type Scope = { items: Item[]; planned: boolean };
 
 // Keep full precision in the shared calculator and round only the displayed totals.
-function hours(value: number | null) {
+export function hours(value: number | null) {
   if (value == null) return '—';
   const minutes = Math.round(value * 60);
   if (value > 0 && minutes === 0) return '<1m';
@@ -20,37 +20,41 @@ function hours(value: number | null) {
   return Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + (minutes % 60) + 'm' : '');
 }
 
-export function ProjectLabor({ items, planned, onChange }: Scope & { onChange: (planned: boolean) => void }) {
-  const summary = (planned ? plannedLaborSummary : laborSummary)(items);
+export function ProjectLabor({ items, planned, allowance, onChange }: Scope & { allowance?: import("@shared/projects/labor").AllowanceLabor; onChange: (planned: boolean) => void }) {
+  const summary = planned ? plannedLaborSummary(items, allowance) : laborSummary(items);
   return (
     <section aria-label="Estimated labor" className="min-w-0 tabular-nums">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" surface="cell" className="flex w-full items-center gap-1 text-left md:w-auto md:gap-2" data-testid="project-labor">
-            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-1 gap-y-1 py-1 md:gap-x-4">
-              <span className="flex flex-wrap items-center gap-x-1 text-small font-medium md:gap-x-2 md:text-control">
-                <Clock3 aria-hidden className="size-icon text-brand max-[375px]:hidden" />
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 md:gap-x-4">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" surface="cell" className="flex items-center" data-testid="project-labor">
+              <span className="flex items-center gap-1 py-1 text-small font-medium md:gap-2 md:text-control">
+                <Clock3 aria-hidden className="size-icon text-brand max-[390px]:hidden" />
                 {planned ? 'Planned labor' : 'Installed labor'}{' '}
-                <strong className="text-body-strong md:text-pane-title">{hours(summary.totalHours)}</strong>
+                <strong className="whitespace-nowrap text-body-strong md:text-pane-title">{hours(summary.totalHours)}</strong>
+                <ChevronDown aria-hidden className="size-icon text-ink-muted" />
               </span>
-              <span className="flex flex-wrap gap-x-2 text-label text-ink-muted md:gap-x-4 md:text-small">
-                {([['Install', summary.installHours], ['Programming', summary.programmingHours]] as const).map(([label, value]) => (
-                  <span key={label} className="flex flex-col md:flex-row md:items-center md:gap-1">
-                    <span>{label}</span>{' '}<span className="font-medium text-ink">{hours(value)}</span>
-                  </span>
-                ))}
-              </span>
-            </span>
-            <ChevronDown aria-hidden className="size-icon shrink-0 text-ink-muted" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" aria-label="Labor estimate basis">
-          <DropdownMenuRadioGroup value={planned ? 'required' : 'installed'} onValueChange={value => onChange(value === 'required')}>
-            <DropdownMenuRadioItem value="required">All required</DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="installed">Installed</DropdownMenuRadioItem>
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" aria-label="Labor estimate basis" className="min-w-48">
+            <DropdownMenuRadioGroup value={planned ? 'required' : 'installed'} onValueChange={value => onChange(value === 'required')}>
+              <DropdownMenuRadioItem value="required">All required</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="installed">Installed</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <dl className="flex items-start gap-3 text-label text-ink-muted md:gap-4 md:text-small">
+          {([['Install', summary.installHours], ['Programming', summary.programmingHours]] as const).map(([label, value]) => (
+            <div key={label} className="flex flex-col md:flex-row md:items-center md:gap-1">
+              <dt>{label}</dt>
+              <dd className="whitespace-nowrap font-medium text-ink">{hours(value)}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+      {planned && allowance && <p className="text-label text-ink-muted" data-testid="allowance-labor">
+        Includes {hours(allowance.installHours + allowance.programmingHours)} for extra parts and materials
+      </p>}
       {summary.missingItems > 0 && <p className="text-label text-ink-muted">
         {summary.missingItems} {summary.missingItems === 1 ? 'item has' : 'items have'} missing hours. Totals include known hours only.
       </p>}

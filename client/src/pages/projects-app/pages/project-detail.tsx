@@ -1,12 +1,13 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { PageTools } from '@/shell/PageTools';
+import { queryClient as osClient } from "@/lib/queryClient";
+import type { AuthState } from "@/lib/types";
 import { ProjectLabor, LaborLine } from "../components/project-labor";
-import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { LoadError } from '@/components/load-error';
 import { equipmentStatusLabel } from "@shared/projects/equipment-status";
-import { JobLink, useJobLink } from "@/components/job-link";
+import { useJobLink } from "@/components/job-link";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { z } from "zod";
 import { useIsPhone } from "@/components/ds/use-phone";
@@ -59,6 +60,7 @@ import {
   RefreshCw,
   MapPin,
   FileText,
+  Server,
   CalendarSearch,
   Filter,
   Loader2,
@@ -309,6 +311,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     },
   });
 
+  const { data: auth } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, osClient);
+  const showPrices = auth?.user?.isAdmin === true;
   const exportToCSV = () => {
     if (!exportsEnabled) {
       toast({
@@ -325,7 +329,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       });
       return;
     }
-    const headers = ["Item Name", "System", "Qty Required", "Qty Ordered", "Cost", "Extended Cost", "Item Status", "Pickup Status", "Installed", "Vendor", "Pickup Location"];
+    const headers = ["Item Name", "System", "Qty Required", "Qty Ordered", ...(showPrices ? ["Cost", "Extended Cost"] : []), "Item Status", "Pickup Status", "Installed", "Vendor", "Pickup Location"];
     const csvContent = [
       headers.join(","),
       ...items.map(item => [
@@ -333,8 +337,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         `"${item.system || ""}"`,
         item.qtyRequired || 0,
         item.qtyOrdered || 0,
-        item.costPerUnit || 0,
-        item.extendedCost || 0,
+        ...(showPrices ? [item.costPerUnit || 0, item.extendedCost || 0] : []),
         `"${item.lastUpdatedStatus1 || ""}"`,
         item.inBinReady || "No",
         item.installed || "No",
@@ -1051,12 +1054,17 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-1">
           {!itemsLoading && !itemError && projectItems.length > 0 && (
             <div className="min-w-0 max-md:w-full">
-              <ProjectLabor items={projectItems} planned={plannedLabor} onChange={setPlannedLabor} />
+              <ProjectLabor items={projectItems} allowance={project.allowanceLabor} planned={plannedLabor} onChange={setPlannedLabor} />
             </div>
           )}
-          <JobLink module="projects" recordId={project.id} />
           {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
-          {photoJob && <NetworkPlanner projectId={photoJob} variant="link" />}
+          {photoJob && auth?.user?.access.rackbuilder && auth.user.access.rackbuilder !== "none" && (
+            <Button asChild variant="link" size="sm" inset="compact">
+              <Link href={`~/rack-builder/jobs/${photoJob}`} data-testid="link-rack-layout">
+                <Server aria-hidden /> Rack Layout
+              </Link>
+            </Button>
+          )}
           {materialTools}
         </div>
         <div ref={materials} className="flex min-w-0 flex-col gap-2 md:flex-row md:gap-4">

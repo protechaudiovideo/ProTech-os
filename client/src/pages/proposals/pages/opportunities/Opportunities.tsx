@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { Table } from '@/components/ui/table';
@@ -463,7 +464,7 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
                   {matches.map((c, i) => (
                     <li key={c.id} role="presentation">
                       <ClientResult role="option" aria-selected={c.id === form.clientId}
-                        displayName={c.name} detail={c.email || c.phone || c.contact} highlighted={i === highlight}
+                        displayName={c.name} detail={c.email || formatPhone(c.phone) || c.contact} highlighted={i === highlight}
                         id={'opp-client-' + i} tabIndex={-1} onMouseDown={e => e.preventDefault()} onClick={() => choose(c.id)} />
                     </li>
                   ))}

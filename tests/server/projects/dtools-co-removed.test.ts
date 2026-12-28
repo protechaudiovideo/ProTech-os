@@ -1,10 +1,11 @@
 /**
- * Pure unit tests for selectImportableDToolsItems (no database, no network).
+ * Unit tests for selecting and importing equipment (no database, no network).
  * Fixtures mirror real D-Tools GetProject / GetChangeOrder shapes.
  */
 import { test, describe, it, beforeAll as before, afterAll as after, beforeEach, afterEach } from "vitest";
 import assert from "node:assert/strict";
-import { selectImportableDToolsItems } from "../../../server/projects/dtools-import";
+import { insertDToolsItems, selectImportableDToolsItems } from "../../../server/projects/dtools-import";
+import { verifiedEquipmentLabor } from "../../../server/dtools/labor-records";
 import type { DToolsChangeOrder, DToolsChangeOrderLine, DToolsItem } from "../../../server/projects/dtools";
 
 function item(id: number, quantity: number, overrides: Partial<DToolsItem> = {}): DToolsItem {
@@ -45,6 +46,55 @@ function co(state: string, items: DToolsChangeOrderLine[], number = 1): DToolsCh
 }
 
 const ids = (list: DToolsItem[]) => list.map((i) => i.id);
+
+test("imports verified per-unit minutes after a partial removal without mixing identical products", async () => {
+  const first = { ...item(1, 3), unitLaborTime: 45,
+    laborItems: [{ laborTypeId: 1, time: 30 }, { laborTypeId: 2, time: 15 }] };
+  const second = { ...first, id: 2, quantity: 1, unitLaborTime: 60, laborItems: [{ laborTypeId: 1, time: 60 }] };
+  const detail = {
+    locations: [], systems: [],
+    items: [first, second, { ...item(3, 1, { type: "Labor" }), laborTypeId: 1, unitLaborTime: 10 }, item(4, 1)],
+    laborTypes: [
+      { id: 1, name: "Installation (2 Technicians)", totalTimeInSeconds: 160 * 60 },
+      { id: 2, name: "Programming", totalTimeInSeconds: 45 * 60 },
+    ],
+  };
+  const selected = selectImportableDToolsItems(detail.items, [co("Accepted", [line(1, -1, "Removed")])]);
+  const rows: Record<string, unknown>[] = [];
+  const tx = {
+    select: () => ({ from: () => ({ where: async () => [] }) }),
+    insert: () => ({ values: (row: Record<string, unknown>) => ({ returning: async () => {
+      rows.push(row);
+      return [row];
+    } }) }),
+  };
+  await insertDToolsItems(tx, "project", detail, selected);
+  assert.deepEqual(rows.map(r => [r.dtoolsItemId, r.qtyRequired, r.installHoursPerUnit, r.programmingHoursPerUnit]), [
+    ["1", 2, 0.5, 0.25], ["2", 1, 1, 0], ["4", 1, undefined, undefined],
+  ]);
+  // Merges insert only the missing subset but need the full header for verification.
+  await insertDToolsItems(tx, "project", detail, [second]);
+  assert.equal(rows[3].installHoursPerUnit, 1);
+});
+
+test("transfers verified seconds by source object only and withholds ambiguous or non-equipment work", () => {
+  const device = { ...item(1, 2), laborItems: [{ laborTypeId: 1, time: 900 }] };
+  const laborTypes = [
+    { id: 1, name: "Programming", totalTimeInSeconds: 2700 },
+    { id: 2, name: "Prewire", totalTimeInSeconds: 1200 },
+  ];
+  const items = [device, { ...device, id: 2, quantity: 1, type: "Labor" },
+    { ...item(3, 1), laborItems: [{ laborTypeId: 2, time: 1200 }] },
+    { ...device, id: 4, isOptional: true }, item(5, 1)];
+  const verified = verifiedEquipmentLabor({ items, laborTypes });
+  assert.equal(verified.size, 1);
+  assert.deepEqual(verified.get(device), { installHoursPerUnit: 0, programmingHoursPerUnit: 0.25 });
+  assert.equal(verified.has({ ...device }), false);
+  for (const raw of [null, { items }, { items, laborTypes, isIgnoreItemLaborItems: true },
+    { items: [...items, device], laborTypes }, { items: [device], laborTypes }]) {
+    assert.equal(verifiedEquipmentLabor(raw).size, 0);
+  }
+});
 
 test("quantity 0 is dropped", () => {
   assert.deepEqual(ids(selectImportableDToolsItems([item(1, 0), item(2, 1)], [])), [2]);

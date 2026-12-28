@@ -3,6 +3,7 @@
 // switch and options, the item and account mapping, the review list for customers with several possible matches,
 // the sync log (what, when, QuickBooks link, status, the error in plain words, Retry) and the backfill. Admins change
 // things; Account Balances users look. Works on a phone: cards stack and matching customers use the shared result rows.
+import { formatPhone } from '@shared/phone';
 import { ClientResult, ClientResults } from '@/components/ds/client-result';
 import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
@@ -240,7 +241,7 @@ function ReviewList({ change }: { change: boolean }) {
               <ClientResults aria-label="Matching QuickBooks customers">
                 {r.candidates.map((c) => (
                   <li key={c.qboId}>
-                    <ClientResult displayName={c.name} detail={[c.email, c.phone, c.why].filter(Boolean).join(' · ')}
+                    <ClientResult displayName={c.name} detail={[c.email, formatPhone(c.phone), c.why].filter(Boolean).join(' · ')}
                       disabled={!change} data-testid={`button-pick-${c.qboId}`}
                       onClick={() => act(() => post(`/api/accounting/records/${r.id}/pick`, { qboCustomerId: c.qboId }), `Linked to ${c.name}`)} />
                   </li>

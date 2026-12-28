@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -321,7 +322,7 @@ function TicketPage({ id }: { id: string }) {
           <Section title="Client">
             <Pad className="space-y-2">
               {t.customerId ? <Link href={`/customers/${t.customerId}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.customerName}</Link> : <div className="text-muted-foreground">Not matched to a customer</div>}
-              {(t.contactName || t.contactPhone || t.contactEmail) && <div className="text-muted-foreground">{[t.contactName, t.contactPhone, t.contactEmail].filter(Boolean).join(' · ')}</div>}
+              {(t.contactName || t.contactPhone || t.contactEmail) && <div className="text-muted-foreground">{[t.contactName, formatPhone(t.contactPhone), t.contactEmail].filter(Boolean).join(' · ')}</div>}
               <div data-testid="text-ticket-plan">{t.agreement?<Link className="text-brand" href={`/service/contracts/${t.agreement.id}`}>{planTier(t.agreement.tier)?.name??t.agreement.tier} · Check inclusions</Link>:t.plan ? <Chip tone="good">{planTier(t.plan.tier)?.name ?? t.plan.tier} plan</Chip> : <Chip tone="warn">Verify coverage</Chip>}</div>
               {t.siteId && <Link href={`/service/sites/${t.siteId}`} className="flex items-center gap-1 text-primary hover:underline"><MapPin className="size-3.5" /> {t.siteName} (equipment)</Link>}
               {t.ovrcUrl && <a href={t.ovrcUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-primary hover:underline">Open in OvrC <ExternalLink className="size-3" /></a>}

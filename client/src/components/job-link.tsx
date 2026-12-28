@@ -37,7 +37,12 @@ export function useJobLink(module: JobLinkModule, id: string) {
   });
 }
 
-export function JobLink({ module, recordId, className }: { module: JobLinkModule; recordId: string | number | null | undefined; className?: string }) {
+export function JobLink({ module, recordId, className, projectDetails = false }: {
+  module: JobLinkModule;
+  recordId: string | number | null | undefined;
+  className?: string;
+  projectDetails?: boolean;
+}) {
   const id = recordId === null || recordId === undefined ? '' : String(recordId);
   const key = ['job-link', module, id];
   const qc = useQueryClient();
@@ -49,25 +54,32 @@ export function JobLink({ module, recordId, className }: { module: JobLinkModule
   const job = data.job;
   return (
     <div className={cn('flex min-w-0 items-center gap-2 text-sm', className)} data-testid={`job-link-${module}`}>
-      <Briefcase className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      {!projectDetails && <Briefcase className="size-4 shrink-0 text-muted-foreground" aria-hidden />}
       {job ? (
         <a
           href={`/projects/${job.id}`}
           onClick={(e) => { e.preventDefault(); goTo(`/projects/${job.id}`); }}
-          className="min-w-0 truncate font-medium text-primary hover:underline"
+          className={cn("min-w-0 font-medium text-primary hover:underline", !projectDetails && "truncate")}
+          data-tap={projectDetails ? "inline" : undefined}
           title={jobLabel(job)}
           data-testid="link-job"
         >
-          Job: {jobLabel(job)}
+          {projectDetails ? "Project Details" : `Job: ${jobLabel(job)}`}
         </a>
-      ) : (
+      ) : !(projectDetails && data.canEdit) && (
         <span className="text-muted-foreground" data-testid="text-no-job">Not linked to a job</span>
       )}
-      {data.canEdit && (
+      {data.canEdit && (projectDetails ? (
+        <Button surface="cell" type="button" className="inline-flex shrink-0 items-center gap-1"
+          data-tap="inline" aria-label={job ? "Change linked job" : "Link to job"} title={job ? "Change linked job" : undefined}
+          onClick={() => setEditing(data)} data-testid="button-change-job">
+          <Link2 className="size-icon" aria-hidden />{!job && "Link to job"}
+        </Button>
+      ) : (
         <Button variant="ghost" size="sm" inset="compact" className="shrink-0" onClick={() => setEditing(data)} data-testid="button-change-job">
           <Link2 className="size-3.5" /> {job ? 'Change' : 'Link to job'}
         </Button>
-      )}
+      ))}
       {editing?.module === module && editing.recordId === id && (
         <JobPicker
           current={editing.job}

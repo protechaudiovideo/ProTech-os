@@ -50,9 +50,11 @@ test('the job hub shows a linked materials list, and the list links back to its 
   await revealCrmControl(page, 'tab-job-equipment');
   await page.getByTestId('tab-job-equipment').click();
   await page.getByTestId(`link-open-materials-${list.id}`).click();
-  await expect(page.getByTestId('link-job')).toHaveText('Job: Theater · Smith Residence');
+  await expect(page.getByTestId('link-job')).toHaveText('Project Details');
   await expect(page.getByTestId('button-change-job')).toBeVisible();
   await expect(page.getByTestId('link-project-photos')).toHaveAttribute('href', `/photos/job-${jobId}`);
+  await expect(page.getByTestId('link-rack-layout')).toHaveAttribute('href', '/rack-builder/jobs/' + jobId);
+  await expect(page.getByRole('button', { name: 'Network Planner' })).toHaveCount(0);
   await page.getByTestId('link-job').click();
   await expect(page).toHaveURL(new RegExp(`/projects/${jobId}$`));
   await expect(page.getByTestId('text-page-title')).toHaveText('Theater');

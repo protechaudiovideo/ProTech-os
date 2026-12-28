@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { Button } from '@/components/ui/button';
 import { Table } from '@/components/ui/table';
 import { ChoiceField } from '@/components/ui/choice-field';
@@ -211,7 +212,7 @@ function ContactLines({ email, phone, website, address }: { email?: string; phon
   return (
     <>
       {address && <div className="prewrap">{address}</div>}
-      {phone && <div>{phone}</div>}
+      {phone && <div>{formatPhone(phone)}</div>}
       {email && <div>{email}</div>}
       {website && <div>{website.replace(/^https:\/\//, '').replace(/\/$/, '')}</div>}
     </>

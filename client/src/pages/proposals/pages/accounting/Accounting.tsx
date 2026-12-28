@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { SearchField } from '@/components/ui/search-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
@@ -204,7 +205,7 @@ function PreviewTable({ entity, rows }: { entity: Entity; rows: PreviewPage['row
                 {r.company && r.company !== r.name && <div className="xs muted">{r.company}</div>}
               </td>
               <td className="small">
-                {[r.contact, r.email, r.phone].filter(Boolean).join(' · ') || <span className="muted">—</span>}
+                {[r.contact, r.email, formatPhone(r.phone)].filter(Boolean).join(' · ') || <span className="muted">—</span>}
               </td>
               <td data-phone="end2">
                 <Badge tone={r.status === 'Active' ? 'success' : 'neutral'}>{r.status}</Badge>

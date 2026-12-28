@@ -1,4 +1,6 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
+import { JobLink } from '@/components/job-link';
+import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
@@ -27,7 +29,7 @@ type ContactUpdates = Partial<Record<ContactKey, string | null>>;
 function contactDraft(project: ProjectWithStats): ContactDraft {
   return {
     clientName: project.clientName ?? "",
-    clientPhone: project.clientPhone ?? "",
+    clientPhone: formatPhone(project.clientPhone),
     clientEmail: project.clientEmail ?? "",
     siteAddress: project.siteAddress ?? "",
   };
@@ -78,51 +80,51 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   };
 
   return (
-    <section className="@container min-w-0" aria-label="Contact details" data-testid="project-contact-details">
-      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted">
-        <Button
-          type="button"
-          surface="cell"
-          data-tap="inline"
-          className="inline-flex max-w-full items-center gap-1 text-left hover:underline"
-          onClick={() => setOpen((current) => !current)}
-          aria-expanded={open}
-          aria-controls={`contact-details-${project.id}`}
-          title="Contact details"
-          data-testid="button-toggle-contact-details"
-        >
-          <UserRound className="size-icon shrink-0" aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{name || "Contact details"}</span>
-        </Button>
+    <section className="@container min-w-0 md:min-w-xs" aria-label="Contact details" data-testid="project-contact-details">
+      <div className="space-y-1 text-small text-ink-muted">
+        <LayoutRow wrap={false}>
+          <Button
+            type="button"
+            surface="cell"
+            data-tap="inline"
+            className="inline-flex max-w-full items-center gap-1 text-left hover:underline"
+            onClick={() => setOpen((current) => !current)}
+            aria-expanded={open}
+            aria-controls={`contact-details-${project.id}`}
+            title="Contact details"
+            data-testid="button-toggle-contact-details"
+          >
+            <UserRound className="size-icon shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{name || "Contact details"}</span>
+          </Button>
+          <JobLink module="projects" recordId={project.id} projectDetails className="gap-1 text-small text-brand" />
+          {(call || email) && (
+            <div className="ml-auto flex shrink-0 items-center gap-3 text-brand">
+              {call && (
+                <a href={call} data-tap="inline" aria-label={`Call ${formatPhone(phone)}`} data-testid="link-client-phone">
+                  <Phone className="size-icon-tool" aria-hidden />
+                </a>
+              )}
+              {email && (
+                <a href={`mailto:${email}`} data-tap="inline" aria-label={`Email ${email}`} data-testid="link-client-email">
+                  <Mail className="size-icon-tool" aria-hidden />
+                </a>
+              )}
+            </div>
+          )}
+        </LayoutRow>
         {address && (
           <a
             href={`https://maps.google.com/?q=${encodeURIComponent(address)}`}
             target="_blank"
             rel="noopener noreferrer"
             data-tap="inline"
-            className="inline-flex min-w-0 max-w-full items-start gap-1 hover:text-brand hover:underline @max-lg:order-last @max-lg:basis-full"
+            className="inline-flex min-w-0 max-w-full items-start gap-1 hover:text-brand hover:underline"
             title="Open in Maps"
             data-testid="text-client-address"
           >
             <MapPin className="size-icon shrink-0" aria-hidden="true" />
             <span className="min-w-0 [overflow-wrap:anywhere]">{address}</span>
-          </a>
-        )}
-        {phone && (
-          <a
-            href={call}
-            data-tap="inline"
-            className="inline-flex min-w-0 max-w-full items-center gap-1 tabular-nums @max-lg:ml-auto [&[href]]:text-brand [&[href]]:hover:underline"
-            aria-label={call ? `Call ${phone}` : undefined}
-            data-testid="link-client-phone"
-          >
-            <Phone className="size-icon shrink-0" aria-hidden="true" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{phone}</span>
-          </a>
-        )}
-        {email && (
-          <a href={`mailto:${email}`} data-tap="inline" aria-label={`Email ${email}`} className="text-brand">
-            <Mail className="size-icon" aria-hidden="true" />
           </a>
         )}
       </div>
@@ -176,7 +178,8 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
                   value={draft[key]}
                   disabled={saveContact.isPending}
                   onChange={(event) => {
-                    setDraft((current) => ({ ...current, [key]: event.target.value }));
+                    const value = key === "clientPhone" ? formatPhoneInput(event.target.value) : event.target.value;
+                    setDraft((current) => ({ ...current, [key]: value }));
                   }}
                   data-testid={`input-${testId}`}
                 />
@@ -223,7 +226,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
                       <span className="text-muted-foreground">Not provided</span>
                     ) : key === "clientPhone" || key === "clientEmail" ? (
                       <a className="text-primary underline-offset-4 hover:underline" href={key === "clientPhone" ? justCallHref(value) : "mailto:" + value}>
-                        {value}
+                        {key === "clientPhone" ? formatPhone(value) : value}
                       </a>
                     ) : value}
                   </dd>

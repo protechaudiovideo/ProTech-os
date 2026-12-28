@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { adminItemPrices, canSeeProjectPrices, priceField, visibleItem, visibleProject } from "./item-prices";
 import { HttpError } from "../lib/http";
 import { atLeast } from "@shared/modules";
 import type { Principal } from "../access/permissions";
@@ -470,7 +471,7 @@ export async function registerRoutes(
       const viewer = (req as { principal?: Principal }).principal;
       const withClients = viewer?.via === "session" && atLeast(viewer.access.crm ?? "none", "view");
       const projects = await storage.getProjects(withClients);
-      res.json(projects);
+      res.json(projects.map(project => visibleProject(req, project)));
     } catch (error) {
       console.error("Error fetching projects:", error);
       res.status(500).json({ message: "Failed to fetch projects" });
@@ -483,7 +484,7 @@ export async function registerRoutes(
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
       }
-      res.json(project);
+      res.json(visibleProject(req, project));
     } catch (error) {
       console.error("Error fetching project:", error);
       res.status(500).json({ message: "Failed to fetch project" });
@@ -1015,7 +1016,7 @@ export async function registerRoutes(
   app.get("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
     try {
       const items = await storage.getItemsByProject(req.params.projectId);
-      res.json(items);
+      res.json(items.map(item => visibleItem(req, item)));
     } catch (error) {
       console.error("Error fetching items:", error);
       res.status(500).json({ message: "Failed to fetch items" });
@@ -1036,6 +1037,9 @@ export async function registerRoutes(
   // @mcp projects_create_item
   app.post("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
     try {
+      if (!canSeeProjectPrices(req) && Object.keys(req.body).some(priceField)) {
+        return res.status(403).json({ message: "Only administrators can edit project pricing." });
+      }
       if ("inventoryReservedNote" in req.body || "inventory_reserved_note" in req.body) {
         return res.status(400).json({ message: "Inventory status is read-only" });
       }
@@ -1055,8 +1059,10 @@ export async function registerRoutes(
         qtyStaged: z.coerce.number().int().min(0).nullable().optional(),
         qtyInstalled: z.coerce.number().int().min(0).nullable().optional(),
         costPerUnit: moneyField,
+        discount: moneyField,
         vendor: z.string().optional(),
         brand: z.string().optional(),
+        modelPartSku: z.string().max(255).optional(),
         inBinReady: z.string().optional(),
         installed: z.string().optional(),
         pickupLocation1: z.string().optional(),
@@ -1081,6 +1087,7 @@ export async function registerRoutes(
         projectId: req.params.projectId,
         updatedByUserId: user?.claims?.sub || null,
         costPerUnit: parsed.data.costPerUnit !== undefined ? String(parsed.data.costPerUnit) : undefined,
+        discount: parsed.data.discount !== undefined ? String(parsed.data.discount) : undefined,
       };
 
       // Pickup fields are locked to the active pickup_location dropdown.
@@ -1090,7 +1097,7 @@ export async function registerRoutes(
       }
       
       const item = await storage.createItem(itemData as any);
-      res.status(201).json(item);
+      res.status(201).json(visibleItem(req, item));
     } catch (error) {
       console.error("Error creating item:", error);
       res.status(500).json({ message: "Failed to create item" });
@@ -1108,7 +1115,10 @@ export async function registerRoutes(
       if (!item) {
         return res.status(404).json({ message: "Item not found" });
       }
-      res.json(item);
+      res.setHeader("Cache-Control", "private, no-store");
+      res.json(canSeeProjectPrices(req)
+        ? { ...item, ...await adminItemPrices(db, item) }
+        : visibleItem(req, item));
     } catch (error) {
       console.error("Error fetching item:", error);
       res.status(500).json({ message: "Failed to fetch item" });
@@ -1118,6 +1128,9 @@ export async function registerRoutes(
   // @mcp projects_update_item
   app.patch("/api/items/:id", isAuthenticated, async (req, res) => {
     try {
+      if (!canSeeProjectPrices(req) && Object.keys(req.body).some(priceField)) {
+        return res.status(403).json({ message: "Only administrators can edit project pricing." });
+      }
       if ("inventoryReservedNote" in req.body || "inventory_reserved_note" in req.body) {
         return res.status(400).json({ message: "Inventory status is read-only" });
       }
@@ -1251,7 +1264,7 @@ export async function registerRoutes(
         }
       }
 
-      res.json(item);
+      res.json(visibleItem(req, item));
     } catch (error) {
       if (error instanceof HttpError && error.code === "product_check") {
         return res.status(error.status).json({ code: error.code, message: error.message });
@@ -1273,7 +1286,7 @@ export async function registerRoutes(
         ...rest,
         updatedByUserId: user?.claims?.sub || null,
       });
-      res.status(201).json(newItem);
+      res.status(201).json(visibleItem(req, newItem));
     } catch (error) {
       console.error("Error duplicating item:", error);
       res.status(500).json({ message: "Failed to duplicate item" });
@@ -1328,7 +1341,7 @@ export async function registerRoutes(
   app.get("/api/items/:id/activity", isAuthenticated, async (req, res) => {
     try {
       const logs = await storage.getActivityLogByItem(req.params.id);
-      res.json(logs);
+      res.json(canSeeProjectPrices(req) ? logs : logs.filter(log => !priceField(log.fieldName)));
     } catch (error) {
       console.error("Error fetching activity log:", error);
       res.status(500).json({ message: "Failed to fetch activity log" });
@@ -1513,13 +1526,14 @@ export async function registerRoutes(
       if ((req as any).mcpFileLimit && items.length > 2000) return res.status(413).json({ message: "Maximum 2000 items per MCP export" });
 
       // Create worksheet data with canonical column order
+      const prices = canSeeProjectPrices(req);
       const headers = [
         "Group", "System", "Item Type", "Item Name / Description",
-        "Qty Required", "Qty Ordered", "Qty From Locker",
+        "Qty Required", "Qty Ordered", "Qty From Inventory",
         "Pick Up Location 1", "Pick Up Location 2",
         "Last Updated Status 1", "Last Updated Status 2",
         "In a Bin/Ready for pickup", "Install Location", "Installed?",
-        "Serial / MAC / IP", "Cost (per unit)", "Extended Cost",
+        "Serial / MAC / IP", ...(prices ? ["Cost (per unit)", "Extended Cost"] : []),
         "Warranty / Return Window", "Invoice / PO #", "Comments / Notes",
         "Backend", "Brand", "Category", "Who Supplies Item", "Vendor",
         "Order Date", "Estimated Arrival Date", "Actual Arrival Date",
@@ -1542,8 +1556,7 @@ export async function registerRoutes(
         item.installLocation || "",
         item.installed || "",
         item.serialMacIp || "",
-        parseFloat(item.costPerUnit || "0"),
-        parseFloat(item.extendedCost || "0"),
+        ...(prices ? [parseFloat(item.costPerUnit || "0"), parseFloat(item.extendedCost || "0")] : []),
         item.warrantyReturnWindow || "",
         item.invoicePoNumber || "",
         item.comments || "",
@@ -1585,13 +1598,14 @@ export async function registerRoutes(
       const items = await storage.getItemsByProject(req.params.id);
       if ((req as any).mcpFileLimit && items.length > 2000) return res.status(413).json({ message: "Maximum 2000 items per MCP export" });
 
+      const prices = canSeeProjectPrices(req);
       const headers = [
         "Group", "System", "Item Type", "Item Name",
-        "Qty Required", "Qty Ordered", "Qty From Locker",
+        "Qty Required", "Qty Ordered", "Qty From Inventory",
         "Pickup Location 1", "Pickup Location 2",
         "Status 1", "Status 2", "Ready for Pickup",
         "Install Location", "Installed", "Serial/MAC/IP",
-        "Cost Per Unit", "Extended Cost", "Warranty",
+        ...(prices ? ["Cost Per Unit", "Extended Cost"] : []), "Warranty",
         "Invoice/PO", "Comments", "Backend", "Brand",
         "Category", "Who Supplies", "Vendor", "Order Date",
         "Est. Arrival", "Actual Arrival", "Model/SKU", "Tested"
@@ -1613,8 +1627,7 @@ export async function registerRoutes(
         item.installLocation || "",
         item.installed || "",
         item.serialMacIp || "",
-        item.costPerUnit || 0,
-        item.extendedCost || 0,
+        ...(prices ? [item.costPerUnit || 0, item.extendedCost || 0] : []),
         item.warrantyReturnWindow || "",
         item.invoicePoNumber || "",
         item.comments || "",

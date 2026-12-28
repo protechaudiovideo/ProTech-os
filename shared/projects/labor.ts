@@ -38,4 +38,9 @@ function summarize(items: readonly LaborItem[], planned: boolean) {
 }
 
 export const laborSummary = (items: readonly LaborItem[]) => summarize(items, false);
-export const plannedLaborSummary = (items: readonly LaborItem[]) => summarize(items, true);
+export type AllowanceLabor = { installHours: number; programmingHours: number };
+export function plannedLaborSummary(items: readonly LaborItem[], allowance?: AllowanceLabor) {
+  if (!allowance || !(allowance.installHours || allowance.programmingHours)) return summarize(items, true);
+  return summarize([...items, { qtyRequired: 1, installHoursPerUnit: allowance.installHours,
+    programmingHoursPerUnit: allowance.programmingHours }], true);
+}

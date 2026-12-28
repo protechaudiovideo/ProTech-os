@@ -1,3 +1,4 @@
+import { transferLabor } from "./transfer-labor";
 import { createHash, randomUUID } from 'node:crypto';
 import { eq, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -98,7 +99,9 @@ export async function importInitialEquipment(db: Db, userId: string, projectId: 
         needsReview: 1, reconciledAt: null,
       });
     }
-    return { ...result, alreadyImported: !!replay };
+    const labor = !replay && dtoolsProjectId
+      ? await transferLabor(tx, projectId, dtoolsProjectId, { mode: 'import', userId }) : undefined;
+    return { ...result, alreadyImported: !!replay, labor };
   }).catch((error: unknown) => {
     if (error instanceof HttpError) throw error;
     // Database errors can contain the entire submitted list. Never return them to the caller.

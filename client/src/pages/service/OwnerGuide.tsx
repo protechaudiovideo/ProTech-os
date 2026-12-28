@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { LayoutStack, LayoutRow } from '@/components/ui/layout-stack';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -113,7 +114,7 @@ export function OwnerGuide({ jobId }: { jobId: string }) {
             <p>{data.declined ? 'Plan declined' : data.enrolled ? 'Enrollment recorded' : 'No confirmed enrollment'}</p>
             <p>
               {guide.contact
-                ? `ProVision · ${guide.contact.phone} · verified through ${longDay(guide.contact.validThrough)}`
+                ? `ProVision · ${formatPhone(guide.contact.phone)} · verified through ${longDay(guide.contact.validThrough)}`
                 : 'ProVision contact unverified'}
             </p>
             {data.verification && (

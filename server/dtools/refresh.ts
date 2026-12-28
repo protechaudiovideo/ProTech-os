@@ -1,5 +1,6 @@
 // A single resumable reader serves the button, agent and scheduled job. Never run the
 // retired transfer, replay historical approvals or call a D-Tools write endpoint.
+import { resolvePendingLabor } from '../projects/transfer-labor';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { DToolsCount, DToolsRun, DToolsSyncStatus } from '@shared/dtools-sync';
@@ -361,6 +362,7 @@ async function finish(db: Db, r: DToolsRun, lease: string, failed?: string) {
       after: { counts: r.counts, message: r.message },
     });
   });
+  if (!failed) await resolvePendingLabor(db, r.id);
 }
 export async function advance(db: Db, budgetMs = 15000) {
   const lease = randomUUID();

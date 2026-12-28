@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { LayoutRow } from '@/components/ui/layout-stack';
 // Customers → Review: the review list for matches the system won't guess. Until D-51 this page also showed the D-Tools
 // import (connection test, Import now, recent imports); D-Tools is no longer used, so that part is gone.
@@ -107,7 +108,7 @@ function ReviewSection() {
                         <li key={id}>
                           <Link href={`/customers/${id}`} className="hover:underline">{c?.name ?? 'Customer'}</Link>
                           <span className="text-xs text-muted-foreground">
-                            {' '}{[c?.number, c?.email, c?.phone, c ? `${c.projects} ${c.projects === 1 ? 'project' : 'projects'}` : null].filter(Boolean).join(' · ')}
+                            {' '}{[c?.number, c?.email, formatPhone(c?.phone), c ? `${c.projects} ${c.projects === 1 ? 'project' : 'projects'}` : null].filter(Boolean).join(' · ')}
                           </span>
                         </li>
                       );

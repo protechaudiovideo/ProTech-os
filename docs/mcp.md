@@ -55,6 +55,10 @@ Use ProTech OS Projects for all new materials records. For an authorized first i
 
 With Projects edit access and `projects:write`, call `projects_import_initial_equipment` with `projectId`, `confirm` equal to `import_initial_equipment:<projectId>`, and a `body` containing `expectedProjectName`, `dtoolsProjectNumber`, `sourceVersion`, `expectedRows`, `expectedUnits` and `lines`. Include the D-Tools project API UUID only when verified. A browser's numeric identifier is not an API UUID. Each of up to 500 lines needs the original `sourceRow`, `itemName`, positive whole `qtyRequired` and explicit `clientSupplied`. Supply the room in `location`. Omit missing optional fields. Preserve combined labor hours in `laborHours` on the import receipt without inferring per-unit installation or programming estimates.
 
+A verified project UUID lets Projects match installation and programming time against the archived project during import or after a successful refresh. Read `projectLabor` on `projects_list_project_items` to check both trades, missing estimates and any separate extra parts allowance. For an authorized repair of an existing list, an administrator can preview `projects_transfer_labor` with the exact materials `projectId`, linked D-Tools `sourceId`, verified archive `runId` and `mode` set to `preview`. Compare the breakdown with the accepted scope before using `apply` and `confirm` set to `transfer_labor:<projectId>`. Read the list back. Existing estimates are preserved.
+
+Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key.
+
 Submit the whole approved batch once. Read back the lines and compare quantities, room assignments and client-supplied flags with the export. Only an identical retry against matching saved rows returns `alreadyImported`. The write stores a source receipt and keeps reconciliation pending. It cannot convert a proposal, contact clients, release orders, deduct inventory, or enable historical imports.
 
 ## During development

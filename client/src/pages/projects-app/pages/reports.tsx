@@ -4,6 +4,8 @@ import { PageHeader } from '@/components/page-chrome';
 import { LoadError } from '@/components/load-error';
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { queryClient as osClient } from "@/lib/queryClient";
+import type { AuthState } from "@/lib/types";
 import { isDroppedItem } from "@shared/projects/item-visibility";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +54,9 @@ const CHART_COLORS = [
 ];
 
 export default function Reports() {
+  // Projects managers have the module's admin role. Pricing requires OS admin access.
+  const { data: auth } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, osClient);
+  const osAdmin = auth?.user?.isAdmin === true;
   const [projectSearch, setProjectSearch] = useState("");
   const [selectedProjectId, setSelectedProjectId] = useState<string>("");
 
@@ -78,7 +83,8 @@ export default function Reports() {
     item => item.lastUpdatedStatus1?.trim().toLowerCase() !== "returned" && !isDroppedItem(item),
   );
 
-  const costBySystem = includedItems?.reduce((acc, item) => {
+  const pricedItems = osAdmin ? includedItems : undefined;
+  const costBySystem = pricedItems?.reduce((acc, item) => {
     const system = item.system || "Uncategorized";
     const cost = parseFloat(item.extendedCost || "0");
     acc[system] = (acc[system] || 0) + cost;
@@ -89,7 +95,7 @@ export default function Reports() {
     .map(([name, value]) => ({ name, value }))
     .sort((a, b) => b.value - a.value);
 
-  const costByVendor = includedItems?.reduce((acc, item) => {
+  const costByVendor = pricedItems?.reduce((acc, item) => {
     const vendor = item.vendor || "Unknown";
     const cost = parseFloat(item.extendedCost || "0");
     acc[vendor] = (acc[vendor] || 0) + cost;
@@ -122,7 +128,7 @@ export default function Reports() {
   const itemsByReadyData = Object.entries(itemsByReadyStatus)
     .map(([name, value]) => ({ name, value }));
 
-  const totalCost = includedItems?.reduce((sum, item) => sum + parseFloat(item.extendedCost || "0"), 0) || 0;
+  const totalCost = pricedItems?.reduce((sum, item) => sum + parseFloat(item.extendedCost || "0"), 0) || 0;
 
   return (
     <div className="flex-1 overflow-auto overflow-x-hidden">
@@ -131,7 +137,7 @@ export default function Reports() {
           <div>
             <PageHeader title="Reports" />
             <p className="text-muted-foreground">
-              View cost and status analytics for your projects
+              {osAdmin ? "View cost and status analytics for your projects" : "View order and pickup status for your projects"}
             </p>
           </div>
           <div className="w-full md:w-72">
@@ -179,7 +185,7 @@ export default function Reports() {
           </Card>
         ) : itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-            {[1, 2, 3, 4].map((i) => (
+            {(osAdmin ? [1, 2, 3, 4] : [1, 2]).map((i) => (
               <Card key={i}>
                 <CardHeader>
                   <Skeleton className="h-5 w-32" />
@@ -202,7 +208,7 @@ export default function Reports() {
           </Card>
         ) : (
           <div className="space-y-6">
-            <Card>
+            {osAdmin && <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
                 <CardTitle className="text-sm font-medium text-muted-foreground">
                   Total Project Cost
@@ -217,10 +223,10 @@ export default function Reports() {
                   Across {nonDroppedItems?.length} items
                 </p>
               </CardContent>
-            </Card>
+            </Card>}
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <Card>
+              {osAdmin && <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Layers className="h-4 w-4" />
@@ -260,9 +266,9 @@ export default function Reports() {
                     ))}
                   </dl>
                 </CardContent>
-              </Card>
+              </Card>}
 
-              <Card>
+              {osAdmin && <Card>
                 <CardHeader>
                   <CardTitle className="flex items-center gap-2">
                     <Building2 className="h-4 w-4" />
@@ -281,8 +287,8 @@ export default function Reports() {
                           cx="50%"
                           cy="50%"
                           labelLine={false}
-                          outerRadius={80}
-                          innerRadius={40}
+                          outerRadius="52%"
+                          innerRadius="26%"
                           fill="#8884d8"
                           dataKey="value"
                           paddingAngle={2}
@@ -305,7 +311,7 @@ export default function Reports() {
                     </ResponsiveContainer>
                   </div>
                 </CardContent>
-              </Card>
+              </Card>}
 
               <Card>
                 <CardHeader>
@@ -361,8 +367,8 @@ export default function Reports() {
                           cx="50%"
                           cy="50%"
                           labelLine={false}
-                          outerRadius={80}
-                          innerRadius={40}
+                          outerRadius="52%"
+                          innerRadius="26%"
                           fill="#8884d8"
                           dataKey="value"
                           paddingAngle={2}
