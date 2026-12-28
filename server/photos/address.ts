@@ -1,3 +1,7 @@
+import { and, eq } from 'drizzle-orm';
+import { properties } from '@shared/schema';
+import type { Db } from '../db';
+
 type Site = {
   address1: string | null;
   address2?: string | null;
@@ -30,4 +34,28 @@ export function photoAddress(site?: Site | null, imported?: Record<string, strin
     state: imported?.state,
     postalCode: imported?.postal_code,
   });
+}
+
+/** No billing fallback or guess between sites. A linked property must belong to this client. */
+export async function serviceAddress(db: Db, customerId: string | null, propertyId?: string | null) {
+  if (!customerId) return null;
+  const sites = await db.select({
+    address1: properties.address1, address2: properties.address2, city: properties.city,
+    state: properties.state, postalCode: properties.postalCode,
+  }).from(properties).where(and(
+    eq(properties.customerId, customerId), eq(properties.isBilling, false),
+    propertyId ? eq(properties.id, propertyId) : undefined,
+  )).limit(2);
+  return sites.length === 1 ? photoAddress(sites[0])?.replace('\n', ', ') ?? null : null;
+}
+
+export function streetFields(address: Record<string, string>) {
+  const road = address.road || address.street || address.pedestrian;
+  const stateCode = address['ISO3166-2-lvl4'];
+  return {
+    address1: road ? [address.house_number, road].filter(Boolean).join(' ') : '',
+    city: address.city || address.town || address.village || address.municipality || '',
+    state: stateCode?.startsWith('US-') ? stateCode.slice(3) : address.state || '',
+    postalCode: address.postcode || '',
+  };
 }

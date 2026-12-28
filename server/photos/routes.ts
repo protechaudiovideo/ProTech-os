@@ -13,7 +13,8 @@ import { isVideoType, markupChangesPhoto, markupSchema, uploadMetaSchema, PHOTO_
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 import { osmAddress } from '../lib/osm-address';
-import { photoAddress } from './address';
+import { photoAddress, streetFields } from './address';
+import { createProjectClient, projectClient, projectMatches, projectSearch } from './project-client';
 import { checkImports, importCheck, importSite, importTarget } from './import-site';
 import { audit } from '../core/audit';
 import { badRequest, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
@@ -145,6 +146,29 @@ export function photosRoutes(db: Db) {
     const q = z.object({ jobId: z.string().uuid().optional(), customerId: z.string().uuid().optional() }).parse(req.query);
     assertSee(currentPrincipal(req));
     res.json({ count: await countPhotos(db, q) });
+  });
+
+  // @mcp skip Only the signed-in browser may submit a device location. Agents use photos_project_matches with a known address.
+  r.post('/project-address', async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session') throw forbidden();
+    assertTake(p);
+    const { lat, lng } = parseBody(z.strictObject({
+      lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180),
+    }), req);
+    if (!lat && !lng) throw badRequest('Choose a valid site location.');
+    const address = await osmAddress(db, Number(lat.toFixed(4)), Number(lng.toFixed(4)));
+    res.set('Cache-Control', 'private, no-store').json(streetFields(address));
+  });
+
+  // @mcp photos_project_matches
+  r.post('/project-matches', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store').json(await projectMatches(db, currentPrincipal(req), parseBody(projectSearch, req)));
+  });
+
+  // @mcp photos_project_client
+  r.post('/project-client', async (req, res) => {
+    res.status(201).set('Cache-Control', 'private, no-store').json(await createProjectClient(db, req, parseBody(projectClient, req)));
   });
 
   // @mcp photos_import_site
@@ -341,14 +365,7 @@ export function photosRoutes(db: Db) {
     const saved = await photoWithNames(db, p, row);
     if (saved.streetAddress) return res.json({ streetAddress: saved.streetAddress, approximate: false });
     const address = await osmAddress(db, Number(lat.toFixed(4)), Number(lng.toFixed(4)));
-    const road = address.road || address.street || address.pedestrian;
-    const stateCode = address['ISO3166-2-lvl4'];
-    const streetAddress = road ? photoAddress({
-      address1: [address.house_number, road].filter(Boolean).join(' '),
-      city: address.city || address.town || address.village || address.municipality,
-      state: stateCode?.startsWith('US-') ? stateCode.slice(3) : address.state,
-      postalCode: address.postcode,
-    }) : null;
+    const streetAddress = photoAddress(streetFields(address));
     res.json({ streetAddress, approximate: true });
   });
 

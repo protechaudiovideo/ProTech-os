@@ -1,3 +1,4 @@
+import { NewPhotoProject } from './NewPhotoProject';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { fieldLabelClass } from '@/components/ui/kit-styles';
 import { PageTools } from '@/shell/PageTools';
@@ -72,7 +73,7 @@ function AllPhotos() {
   return (
     <>
       <div className="mb-3 space-y-2" data-testid="photo-filters">
-        <PageTools action={access.take && <TakePhotosDialogButton iconOnly />} search={
+        <PageTools action={access.take && <><NewPhotoProject /><TakePhotosDialogButton iconOnly /></>} search={
           <div className="relative">
             <Search className="pointer-events-none absolute z-10 left-3 top-1/2 size-4 -translate-y-1/2 text-ink-muted" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search captions" leadingIconInset aria-label="Search captions" data-testid="input-photo-search" />

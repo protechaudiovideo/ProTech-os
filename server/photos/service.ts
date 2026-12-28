@@ -5,7 +5,8 @@ import { atLeast } from '@shared/modules';
 import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
 import { archivedInvoiceClients } from '../crm/client-profiles';
 import { clientWorkHistory } from '../crm/client-invoices';
-import { photoAddress } from './address';
+import { photoAddress, serviceAddress } from './address';
+import { visibleCustomer } from '../crm/visible';
 import { isVideoType, type PhotoView } from '@shared/photos';
 import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
@@ -440,9 +441,10 @@ export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind,
     return projectRow({ ...r, kind: 'job', job_id: r.id, n: 0, last_at: null, cover_id: null });
   }
   if (kind === 'customer' && id) {
-    const [c] = await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(eq(customers.id, id));
+    const [c] = await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(and(eq(customers.id, id), visibleCustomer()));
     if (!c) throw notFound('That customer was not found.');
-    return projectRow({ kind: 'customer', cust_id: c.id, customer_id: c.id, name: c.name, customer_name: c.name, n: 0, last_at: null, cover_id: null });
+    const address = await serviceAddress(db, c.id);
+    return projectRow({ kind: 'customer', address, cust_id: c.id, customer_id: c.id, name: c.name, customer_name: c.name, n: 0, last_at: null, cover_id: null });
   }
   return projectRow({ kind: 'none', name: 'Unassigned', n: 0, last_at: null, cover_id: null });
 }
