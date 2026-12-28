@@ -10,15 +10,14 @@ import { JobLink, useJobLink } from "@/components/job-link";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { z } from "zod";
 import { useIsPhone } from "@/components/ds/use-phone";
-import { Group } from "@/pages/grouped";
 import { useParams, Link, useLocation } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { useState, useEffect, useRef, useCallback } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react";
+import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
-import { ChoiceItems } from "@/components/ui/choice-items";
-import { statisticRow } from "@/components/ui/collection-styles";
+import { ProjectRooms, projectRooms, roomName } from "../components/project-rooms";
+import { ProjectShortcuts } from "../components/project-shortcuts";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ds";
 import { Input } from "@/components/ui/input";
@@ -28,6 +27,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
@@ -82,11 +83,8 @@ import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
 import { MaterialsPath } from "../components/materials-path";
 import { MaterialsTable } from "@/pages/projects-app/components/materials-table";
 import { DeviceSummaryList } from "@/pages/projects-app/components/device-summary";
-import { ProjectDocuments } from "@/pages/projects-app/components/project-documents";
 import { ProjectContactDetails } from "@/pages/projects-app/components/project-contact-details";
-import { ProjectWifiDetails } from "@/pages/projects-app/components/project-wifi-details";
 import { FormattedScope } from "@/pages/projects-app/components/formatted-scope";
-import { TechnicianChecklist } from "@/pages/projects-app/components/technician-checklist";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { aggregateDeviceSummaries, filterDeviceSummaries } from "@/pages/projects-app/lib/device-summary";
 import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-options";
@@ -95,27 +93,6 @@ import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
-
-// Keep each system recognizable when it repeats under different rooms.
-function systemTitleColor(system: string) {
-  switch (system.trim().toLowerCase()) {
-    case "security": return "text-rose-700 dark:text-rose-300";
-    case "audio & video": return "text-violet-700 dark:text-violet-300";
-    case "network": return "text-blue-700 dark:text-blue-300";
-    case "lighting": return "text-amber-800 dark:text-amber-300";
-    case "sundries": return "text-teal-700 dark:text-teal-300";
-    default: return "text-foreground";
-  }
-}
-
-/** The scope as one short line for the collapsed row: line breaks and list markers become " · ". */
-function scopePreview(scope: string | null | undefined): string {
-  return (scope ?? "")
-    .split(/\n+/)
-    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim())
-    .filter(Boolean)
-    .join(" · ");
-}
 
 export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean }) {
   const { id: routeId } = useParams<{ id: string }>();
@@ -155,7 +132,30 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
-  const [plannedLabor, setPlannedLabor] = useState(false);
+  const [plannedLabor, setPlannedLabor] = useState(true);
+  const [selectedRoom, setSelectedRoom] = useState<string | null>(null);
+  const [readOnlyItem, setReadOnlyItem] = useState(true);
+  const materials = useRef<HTMLDivElement>(null);
+  const rowAnchor = useRef<{ testId: string; center: number } | null>(null);
+  // Compact rows grow into editors. Keep the same material under the user's eye.
+  function changeEditing(edit: boolean) {
+    if (phone && materials.current && materials.current.getBoundingClientRect().top < 0) {
+      const rows = Array.from(materials.current.querySelectorAll<HTMLElement>('[data-testid^="row-item-"]'))
+        .map(el => ({ testId: el.dataset.testid!, rect: el.getBoundingClientRect() }))
+        .filter(({ rect }) => rect.height && rect.top < innerHeight && rect.bottom > 0)
+        .map(({ testId, rect }) => ({ testId, center: (rect.top + rect.bottom) / 2 }));
+      rowAnchor.current = rows.sort((a,b) => Math.abs(a.center - innerHeight / 2) - Math.abs(b.center - innerHeight / 2))[0] ?? null;
+    }
+    setIsEditMode(edit);
+  }
+  useLayoutEffect(() => {
+    const anchor = rowAnchor.current;
+    rowAnchor.current = null;
+    if (!anchor || !materials.current) return;
+    const rect = Array.from(materials.current.querySelectorAll<HTMLElement>('[data-testid^="row-item-"]'))
+      .find(el => el.dataset.testid === anchor.testId && el.offsetHeight)?.getBoundingClientRect();
+    if (rect) window.scrollBy({top: (rect.top + rect.bottom) / 2 - anchor.center, behavior: 'instant'});
+  }, [isEditMode]);
   const [itemView, setItemView] = useState<"system" | "devices">("system");
   const jobLink = useJobLink("projects", id);
   const phone = useIsPhone();
@@ -222,7 +222,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
 
   const exitEditMode = () => {
-    setIsEditMode(false);
+    changeEditing(false);
     setSelectedItems(new Set());
     setBulkMenuOpen(false);
   };
@@ -546,13 +546,19 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     </p>
   ) : null;
 
-  const filteredItems = projectItems.filter((item) => {
+  const rooms = projectRooms(projectItems);
+  const room = rooms.some(r => r.name === selectedRoom) ? selectedRoom : null;
+  const roomItems = room === null ? projectItems : projectItems.filter(item => roomName(item) === room);
+  const filteredItems = roomItems.filter((item) => {
     const searchLower = searchQuery.toLowerCase();
     const statusVal = item.lastUpdatedStatus1?.toLowerCase() || "";
     const statusMatches = statusVal === searchLower || statusVal.startsWith(searchLower + " ") || statusVal.startsWith(searchLower + "/");
     const matchesSearch = (
       item.itemName?.toLowerCase().includes(searchLower) ||
       item.system?.toLowerCase().includes(searchLower) ||
+      item.modelPartSku?.toLowerCase().includes(searchLower) ||
+      item.brand?.toLowerCase().includes(searchLower) ||
+      roomName(item).toLowerCase().includes(searchLower) ||
       item.vendor?.toLowerCase().includes(searchLower) ||
       statusMatches ||
       item.pickupLocation1?.toLowerCase().includes(searchLower)
@@ -599,7 +605,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   );
 
   const deviceSummaries = filterDeviceSummaries(
-    aggregateDeviceSummaries(projectItems),
+    aggregateDeviceSummaries(roomItems),
     searchQuery,
     activeFilter,
     statusFilter,
@@ -627,38 +633,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
 
   const systemOrder = ["Network", "Audio & Video", "Security", "Lighting", "Returns", "Sundries", "Uncategorized"];
 
-  // For backwards compatibility, create flat groupedItems for legacy code
-  const groupedItems = filteredItems.reduce((acc, item) => {
-    const system = item.system || "Uncategorized";
-    if (!acc[system]) acc[system] = [];
-    acc[system].push(item);
-    return acc;
-  }, {} as Record<string, Item[]>);
-
-  const sortedGroups = Object.keys(groupedItems).sort((a, b) => {
-    const aIndex = systemOrder.indexOf(a);
-    const bIndex = systemOrder.indexOf(b);
-    if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
-    if (aIndex === -1) return 1;
-    if (bIndex === -1) return -1;
-    return aIndex - bIndex;
-  });
-
-  // Create flat list of all groups for expand/collapse: "location|system" format
-  const allGroupKeys: string[] = [];
-  sortedLocations.forEach(location => {
-    const systems = Object.keys(groupedByLocationAndSystem[location]).sort((a, b) => {
-      const aIndex = systemOrder.indexOf(a);
-      const bIndex = systemOrder.indexOf(b);
-      if (aIndex === -1 && bIndex === -1) return a.localeCompare(b);
-      if (aIndex === -1) return 1;
-      if (bIndex === -1) return -1;
-      return aIndex - bIndex;
-    });
-    systems.forEach(system => {
-      allGroupKeys.push(`${location}|${system}`);
-    });
-  });
+  // Expansion belongs to the project, so narrowing a room never collapses its siblings.
+  const allGroupKeys = Array.from(new Set(projectItems.map(item => roomName(item) + "|" + (item.system || "Uncategorized"))));
 
   const toggleGroup = (group: string) => {
     const newExpanded = new Set(expandedGroups);
@@ -716,27 +692,18 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   }
 
   const stats = [
-    { label: "Total", value: project.totalItems, icon: Package, color: "text-primary", filter: "total" },
-    { label: "Unstaged", value: project.unaccountedItems, icon: HelpCircle, color: "text-orange-500", filter: "not-ready" },
-    { label: "Staged", value: project.readyItems, icon: CheckCircle2, color: "text-green-500", filter: "ready" },
-    { label: "Installed", value: project.installedItems, icon: Wrench, color: "text-blue-500", filter: "installed" },
+    { label: "Total", value: roomItems.length, filter: "total" },
+    { label: "Unstaged", value: roomItems.filter(item => item.inBinReady !== "Yes" && item.inBinReady !== "N/A" && item.installed !== "Yes").length, filter: "not-ready" },
+    { label: "Staged", value: roomItems.filter(item => item.inBinReady === "Yes").length, filter: "ready" },
+    { label: "Installed", value: roomItems.filter(item => item.installed === "Yes").length, filter: "installed" },
   ];
-
-  const handleFilterClick = (filter: string) => {
-    if (activeFilter === filter) {
-      setActiveFilter(null);
-    } else {
-      setActiveFilter(filter);
-      expandAll();
-    }
-  };
 
   const editScope = () => {
     setScopeText(project.scopeOfWork || "");
     setEditingScope(true);
   };
   const scopeBody = (
-    <div className="md:px-4 pb-3 pt-1">
+    <div className="pb-3 pt-1">
         {editingScope ? (
           <div className="space-y-2">
             <Textarea
@@ -794,16 +761,15 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
         ) : (
           <div
-            className="group min-h-[40px] rounded-md md:cursor-pointer"
-            onClick={phone ? undefined : editScope}
+            className="min-h-10"
             data-testid="text-scope-of-work"
           >
             {project?.scopeOfWork ? (
               <FormattedScope value={project.scopeOfWork} />
             ) : (
-              <p className="text-sm text-muted-foreground italic">{phone ? "No scope of work yet." : "Click to add scope of work..."}</p>
+              <p className="text-sm text-muted-foreground italic">No scope of work yet.</p>
             )}
-            <EditIcon className="hidden md:block text-muted-foreground opacity-0 group-hover:opacity-100 float-right mt-1" />
+
           </div>
         )}
     </div>
@@ -814,14 +780,12 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     && link.recordId === id && project.id === id;
   const photoJob = verified && link.job?.id === link.coreProjectId && z.string().uuid().safeParse(link.coreProjectId).success
     ? link.coreProjectId : null;
-  // A fifth command needs its own full row on small screens.
-  const toolsBesideTotal = phone && packageSyncReady && !packageSyncEnabled;
   const materialTools = (
-    <div data-tool-captions="" className="flex items-center justify-end gap-1 max-md:flex-1 max-md:[&>button]:flex-1 md:flex-wrap">
+    <div className="ml-auto flex shrink-0 items-center justify-end gap-1">
       <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          surface={phone ? "caption" : undefined}
+
           variant="ghost"
           size="sm"
           iconOnly="always" tone="muted" className="relative"
@@ -830,45 +794,47 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           data-testid="button-item-view-filter"
         >
           <Filter className="h-4 w-4" />
-          {statusFilter && (
+          {(statusFilter || activeFilter || itemView === "devices") && (
             <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />
           )}
-          <span className="md:hidden">Filter</span>
+
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <DropdownMenuItem onClick={() => changeItemView("system")} data-testid="menu-item-view-system">
-          <Check className={`h-4 w-4 mr-2 ${itemView === "system" ? "opacity-100" : "opacity-0"}`} />
-          Room / System
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => changeItemView("devices")} data-testid="menu-item-view-devices">
-          <Check className={`h-4 w-4 mr-2 ${itemView === "devices" ? "opacity-100" : "opacity-0"}`} />
-          All Devices
-        </DropdownMenuItem>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel>View</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={itemView} onValueChange={v => changeItemView(v === "devices" ? "devices" : "system")}>
+          <DropdownMenuRadioItem value="system" data-testid="menu-item-view-system">Room / System</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="devices" data-testid="menu-item-view-devices">All Devices</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>Materials</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={activeFilter ?? "total"} onValueChange={v => { setActiveFilter(v === "total" ? null : v); expandAll(); }}>
+          {stats.map(stat => (
+            <DropdownMenuRadioItem key={stat.filter} value={stat.filter} data-testid={`button-filter-${stat.filter}`}>
+              {stat.label === "Total" ? "All items" : stat.label}
+              <span className="ml-auto text-label tabular-nums text-ink-muted" data-testid={`text-stat-${stat.label.toLowerCase()}`}>{stat.value}</span>
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuLabel>Status</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => setStatusFilter(null)} data-testid="menu-status-all">
-          <Check className={`h-4 w-4 mr-2 ${statusFilter === null ? "opacity-100" : "opacity-0"}`} />
-          All statuses
-        </DropdownMenuItem>
-        {statusOptions.map((option) => (
-          <DropdownMenuItem
-            key={option.id}
-            onClick={() => setStatusFilter(option.value)}
-            data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}
-          >
-            <Check className={`h-4 w-4 mr-2 ${statusFilter === option.value ? "opacity-100" : "opacity-0"}`} />
-            {equipmentStatusLabel(option.value)}
-          </DropdownMenuItem>
-        ))}
+        <DropdownMenuRadioGroup value={statusFilter ?? ""} onValueChange={value => { setStatusFilter(value || null); expandAll(); }}>
+          <DropdownMenuRadioItem value="" data-testid="menu-status-all">All statuses</DropdownMenuRadioItem>
+          {statusOptions.map(option => (
+            <DropdownMenuRadioItem key={option.id} value={option.value}
+              data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>
+              {equipmentStatusLabel(option.value)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-    {(!packageSyncReady || packageSyncEnabled) && (
+    {packageSyncEnabled && (
       <Button
-        surface={phone ? "caption" : undefined}
+
         variant="ghost"
         size="sm"
-        tone="muted"
+        tone="muted" iconOnly="always" aria-label="Sync packages"
         onClick={() => syncPackagesMutation.mutate()}
         disabled={!packageSyncReady || !packageSyncEnabled || syncPackagesMutation.isPending}
         title={
@@ -880,21 +846,13 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         }
         data-testid="button-sync-packages"
       >
-        <RefreshCw className={`h-4 w-4 md:mr-1 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
-        {phone ? "Sync" : !packageSyncReady
-          ? featureSettingsLoading
-            ? "Checking..."
-            : "Sync Unavailable"
-          : !packageSyncEnabled
-            ? "Sync Disabled"
-          : syncPackagesMutation.isPending
-            ? "Syncing..."
-            : "Sync"}
+        <RefreshCw className={`h-4 w-4 ${syncPackagesMutation.isPending ? "animate-spin" : ""}`} />
+        <span className="sr-only">{syncPackagesMutation.isPending ? "Syncing" : "Sync"}</span>
       </Button>
     )}
     {itemView === "system" && (
       <Button
-        surface={phone ? "caption" : undefined}
+
         variant="ghost"
         size="sm"
         iconOnly="always" tone="muted"
@@ -902,12 +860,12 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         aria-label={expandedGroups.size >= allGroupKeys.length ? "Collapse all" : "Expand all"} data-testid="button-toggle-expand"
       >
         <ChevronsUpDown className="h-4 w-4" />
-        <span className="md:hidden">{expandedGroups.size >= allGroupKeys.length ? "Collapse" : "Expand"}</span>
+
       </Button>
     )}
     {itemView === "system" && (
       <Button
-        surface={phone ? "caption" : undefined}
+
         variant="ghost"
         size="sm"
         iconOnly="always" tone="brand"
@@ -915,14 +873,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         aria-label="Add item" data-testid="button-add-item"
       >
         <Plus className="text-brand" />
-        <span className="md:hidden text-brand">Add</span>
+
       </Button>
     )}
     <DropdownMenu onOpenChange={setProjectMenuOpen}>
       <DropdownMenuTrigger asChild>
-        <Button surface={phone ? "caption" : undefined} variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label="More actions" data-testid="button-project-menu">
+        <Button  variant="ghost" size="sm" iconOnly="always" tone="muted" aria-label="More actions" data-testid="button-project-menu">
           <MoreHorizontal className="h-4 w-4" />
-          <span className="md:hidden">More</span>
+
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -990,13 +948,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   return (
       <div className="flex-1 overflow-auto overflow-x-hidden">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className={`px-3 pt-2 pb-4 sm:px-6 md:pt-6 max-w-7xl mx-auto space-y-2.5 md:space-y-4 min-w-0 ${
+        <div className={`px-4 pt-2 pb-4 md:px-6 md:pt-4 max-w-screen-2xl mx-auto space-y-2 md:space-y-3 min-w-0 ${
           isEditMode && itemView === "system" && bulkMenuOpen ? "md:pb-32" : "md:pb-20"
         }`} data-testid="project-detail-content">
-        {/* D-51 (Ben: "the scope of work and the contact and all that stuff ... more organized at the top"): a clean
-            header (name, status, address with a map link, the linked job), then the job's summary as grouped rows
-            (iOS Settings style), then the item counts and the equipment list. Nothing else moved. */}
-        <header className="min-w-0 space-y-1" data-testid="project-header">
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+        <header className="min-w-0 max-md:w-full" data-testid="project-header">
           <div className="flex items-start gap-1.5">
             {editingName ? (
               <LayoutRow wrap={false}>
@@ -1063,7 +1019,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   <EditIcon />
                 </Button>
                 <StatusBadge
-                  className="ml-auto mt-1.5 shrink-0"
+                  className="mt-1.5 shrink-0 max-md:ml-auto"
                   tone={project.status === "Complete" ? "ok" : project.status === "On Hold" ? "warn" : project.status === "Archived" ? "neutral" : "info"}
                 >
                   {project.status}
@@ -1071,130 +1027,53 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </>
             )}
           </div>
-          <div className="ml-8 min-w-0 space-y-1">
-            {project.siteAddress && (
-              <a
-                href={`https://maps.google.com/?q=${encodeURIComponent(project.siteAddress.replace(/\s*\n\s*/g, ", "))}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex min-w-0 items-start gap-1 text-sm text-muted-foreground hover:text-foreground"
-                title="Open in Maps"
-                data-testid="text-client-address"
-              >
-                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span className="min-w-0 md:whitespace-pre-line break-words max-md:text-[13px]">{project.siteAddress}</span>
-              </a>
-            )}
-            {/* SPN-005: the job this list belongs to. */}
-            <JobLink module="projects" recordId={project.id} />
-            {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
-          </div>
+          <ProjectContactDetails key={project.id} project={project} />
         </header>
-        <BenchTests materialsId={project.id} />
-
-        <div className="grid min-w-0 grid-cols-1 md:gap-4 lg:grid-cols-2 lg:items-start">
-          <Group
-            as="div"
-            title={!phone && <span id="job-details-heading">Job details</span>}
-            bodyClassName="max-md:rounded-b-none max-md:border-b-0"
-            testId="section-job-details"
-          >
-            <Collapsible open={scopeOpen} onOpenChange={setScopeOpen}>
-              <CollapsibleTrigger asChild>
-                <Button surface="detail-row"
-                  type="button"
-                  className="md:items-start"
-                  data-testid="button-toggle-scope"
-                >
-                  <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-medium md:text-[15px] md:leading-[22px]">Scope of Work</span>
-                    {!phone && !scopeOpen && (
-                      <span className="line-clamp-2 text-[13px] leading-[18px] text-muted-foreground">
-                        {scopePreview(project.scopeOfWork) || "No scope of work yet"}
-                      </span>
-                    )}
-                  </span>
-                  {scopeOpen ? <ChevronDown className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" /> : <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
+        <ProjectShortcuts key={project.id} project={project} canSeePhotos={canSeePhotos} photoJob={photoJob}
+          photoUnavailable={jobLink.isFetching ? "Checking job…" : verified && !link.coreProjectId ? "No CRM job linked" : "Couldn’t verify job"}
+          onScope={() => setScopeOpen(true)} />
+        </div>
+        <Dialog open={scopeOpen} onOpenChange={setScopeOpen}>
+          <DialogContent className="flex flex-col overflow-hidden">
+            <DialogHeader>
+              <DialogTitle>Scope of Work</DialogTitle>
+              <DialogDescription className="break-words">{project.name}</DialogDescription>
+              {!editingScope && (
+                <Button variant="outline" size="sm" className="self-start" onClick={editScope}>
+                  <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
                 </Button>
-              </CollapsibleTrigger>
-              {phone ? (
-                <Dialog open={scopeOpen} onOpenChange={setScopeOpen}>
-                  <DialogContent className="flex flex-col overflow-hidden">
-                    <DialogHeader>
-                      <DialogTitle>Scope of Work</DialogTitle>
-                      <DialogDescription className="break-words">{project.name}</DialogDescription>
-                      {!editingScope && (
-                        <Button variant="outline" size="row" className="self-start" onClick={editScope}>
-                          <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
-                        </Button>
-                      )}
-                    </DialogHeader>
-                    <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">{scopeBody}</div>
-                  </DialogContent>
-                </Dialog>
-              ) : <CollapsibleContent>{scopeBody}</CollapsibleContent>}
-            </Collapsible>
-            <ProjectContactDetails key={`contact-${project.id}`} project={project} />
-            {canSeePhotos && (photoJob ? (
-              <Link href={`~/photos/job-${encodeURIComponent(photoJob)}`}
-                className="flex min-h-10 items-center gap-2 px-3 py-2 md:min-h-11 md:gap-3 md:px-4 hover:bg-muted/40 active:bg-muted/60"
-                data-testid="link-project-photos">
-                <Camera className="h-4 w-4 shrink-0 text-muted-foreground" />
-                <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Photos</span>
-                <ChevronRight className="size-4 text-muted-foreground" />
-              </Link>
-            ) : (
-              <div className="flex min-h-10 items-center gap-2 px-3 py-2 md:min-h-11 md:gap-3 md:px-4" data-testid="project-photos-unavailable">
-                <Camera className="size-4 shrink-0 text-muted-foreground" />
-                <span className="text-[13px] font-medium md:text-[15px]">Photos</span>
-                <span className="ml-auto text-right text-xs md:text-sm text-muted-foreground">
-                  {jobLink.isFetching ? "Checking job…" : verified && !link.coreProjectId ? "No CRM job linked" : "Couldn’t verify job"}
-                </span>
-              </div>
-            ))}
-            {photoJob && <NetworkPlanner projectId={photoJob} row />}
-            <TechnicianChecklist key={`checklist-${id}`} projectName={project.name} projectId={id}
-              photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />
-            <ProjectDocuments projectId={id || ""} />
-          </Group>
-          <Group as="div" bodyClassName="divide-y-0 max-md:rounded-t-none">
-            <ProjectWifiDetails key={`wifi-${project.id}`} project={project} compact={phone} />
-          </Group>
+              )}
+            </DialogHeader>
+            <div className="min-h-0 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">{scopeBody}</div>
+          </DialogContent>
+        </Dialog>
+        <BenchTests materialsId={project.id} />
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-y border-line py-1">
+          {!itemsLoading && !itemError && projectItems.length > 0 && (
+            <div className="min-w-0 max-md:w-full">
+              <ProjectLabor items={projectItems} planned={plannedLabor} onChange={setPlannedLabor} />
+            </div>
+          )}
+          <JobLink module="projects" recordId={project.id} />
+          {features?.inventory_app && !itemsLoading && <JobInventoryLink projectId={project.id} revision={itemsRevision} />}
+          {photoJob && <NetworkPlanner projectId={photoJob} variant="link" />}
+          {materialTools}
         </div>
-
-        {!itemsLoading && !itemError && projectItems.length > 0 && (
-          <ProjectLabor items={projectItems} planned={plannedLabor} onChange={setPlannedLabor} />
-        )}
-        <div role="group" aria-label="Materials status" className={`${statisticRow} w-full min-w-0 bg-card divide-border/60`}>
-          <ChoiceItems allIndex={stats.findIndex(s => s.filter === "total")} detail={toolsBesideTotal && materialTools}>
-            {stats.map((stat) => (
-              <Button surface="statistic"
-                key={stat.label}
-                type="button"
-                aria-pressed={activeFilter === stat.filter}
-                onClick={() => handleFilterClick(stat.filter)}
-                className={`flex flex-col items-center md:items-start md:px-3 md:py-2 text-left first:rounded-l-xl last:rounded-r-xl ${
-                  activeFilter === stat.filter
-                    ? "bg-primary/10"
-                    : "hover:bg-muted/50"
-                }`}
-                data-testid={`button-filter-${stat.filter}`}
-              >
-                <span className="text-base md:text-lg font-semibold leading-tight tabular-nums" data-choice-count="" data-testid={`text-stat-${stat.label.toLowerCase().replace(/\s+/g, '-')}`}>
-                  {stat.value}
-                </span>
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <stat.icon className={`h-3 w-3 shrink-0 max-[385px]:hidden ${stat.color}`} />
-                  {stat.label}
-                </span>
-              </Button>
-            ))}
-          </ChoiceItems>
-        </div>
-        <div className="space-y-4">
-          {!toolsBesideTotal && materialTools}
-
+        <div ref={materials} className="flex min-w-0 flex-col gap-2 md:flex-row md:gap-4">
+          <ProjectRooms rooms={rooms} selected={room} onChange={value => {
+            setSelectedRoom(value);
+            setSelectedItems(new Set());
+            expandAll();
+            if (materials.current && materials.current.getBoundingClientRect().top < 0)
+              materials.current.scrollIntoView({ block: "start", behavior: "instant" });
+          }} />
+          <div className="min-w-0 flex-1 space-y-2">
+          {(activeFilter || statusFilter || itemView === "devices") && (
+            <div className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
+              {[itemView === "devices" && "All Devices", stats.find(s => s.filter === activeFilter)?.label, statusFilter && equipmentStatusLabel(statusFilter)].filter(Boolean).join(" · ")}
+              <Button variant="ghost" size="sm" onClick={() => { setActiveFilter(null); setStatusFilter(null); changeItemView("system"); expandAll(); }}>Clear filters</Button>
+            </div>
+          )}
           {itemError ? <LoadError label="project items" error={itemError} retry={() => void retryItems()} /> : itemsLoading ? (
             <div className="space-y-4">
               {[1, 2, 3].map((i) => (
@@ -1221,7 +1100,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </CardContent>
             </Card>
           ) : (
-            <div className="space-y-5">
+            <div className="space-y-3">
               {itemView === "system" && <MaterialsPath />}
               {!isMobile && selectAllItems}
               {itemView === "devices" ? (
@@ -1240,9 +1119,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                   sum + groupedByLocationAndSystem[location][sys].length, 0);
 
                 return (
-                  <div key={location} data-material-room={location} className="space-y-2">
+                  <div key={location} data-material-room={location} className="space-y-1">
                     {/* Location header */}
-                    <div className="flex items-center gap-2 px-1 max-md:min-h-9 max-md:pr-3">
+                    <div className="flex items-center gap-2 px-1 min-h-8">
                       {isEditMode && (
                         <Checkbox
                           checked={(() => {
@@ -1307,14 +1186,13 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                           )}
                         </>
                       )}
-                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground max-md:ml-auto ${renamingGroup?.field === "location" && renamingGroup.oldValue === location ? "max-md:hidden" : ""}`}>
+                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground ${renamingGroup?.field === "location" && renamingGroup.oldValue === location ? "max-md:hidden" : ""}`}>
                         {locationItemCount} {locationItemCount === 1 ? "item" : "items"}
                       </span>
+                      <div className="ml-auto"><LaborLine items={Object.values(groupedByLocationAndSystem[location]).flat()} planned={plannedLabor} /></div>
                     </div>
-
-                    <LaborLine items={Object.values(groupedByLocationAndSystem[location]).flat()} planned={plannedLabor} />
                     {/* Systems within this location */}
-                    <div className="space-y-2 pl-0 md:pl-4">
+                    <div className="overflow-hidden rounded-surface border border-line bg-surface divide-y divide-line">
                       {systemsInLocation.map((system) => {
                         const groupKey = `${location}|${system}`;
                         const items = groupedByLocationAndSystem[location][system];
@@ -1326,19 +1204,19 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                             open={expandedGroups.has(groupKey)}
                             onOpenChange={() => toggleGroup(groupKey)}
                           >
-                            <Card className="border-0">
-                              <CollapsibleTrigger asChild>
-                                <CardHeader
-                                  className="cursor-pointer px-3 py-2.5 space-y-0 rounded-xl bg-card transition-colors hover:bg-muted/40 max-md:py-1"
-                                  data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}
-                                >
-                                  <div className="flex items-center justify-between max-md:min-h-9">
-                                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <div>
+                                <div className="flex min-w-0 items-center gap-2 bg-muted/40 px-3 py-1" data-testid={`header-system-${system.toLowerCase().replace(/\s+/g, '-')}`}>
+                                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                                    <CollapsibleTrigger asChild>
+                                      <Button surface="cell" aria-label={toTitleCase(system)} className="flex min-w-0 items-center gap-2">
                                       {expandedGroups.has(groupKey) ? (
                                         <ChevronDown className="h-4 w-4 text-muted-foreground" />
                                       ) : (
                                         <ChevronRight className="h-4 w-4 text-muted-foreground" />
                                       )}
+                                      <span className="min-w-0 text-small font-semibold [overflow-wrap:anywhere]">{toTitleCase(system)}</span>
+                                      </Button>
+                                    </CollapsibleTrigger>
                                       {isEditMode && renamingGroup?.field === "system" && renamingGroup.oldValue === system ? (
                                         <div className="flex min-w-0 flex-1 items-center gap-2" onClick={(e) => e.stopPropagation()}>
                                           <Input
@@ -1363,7 +1241,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                         </div>
                                       ) : (
                                         <>
-                                          <CardTitle className={`min-w-0 [overflow-wrap:anywhere] text-sm font-semibold ${systemTitleColor(system)}`}>{toTitleCase(system)}</CardTitle>
+
                                           {isEditMode && (
                                             <Button
                                               size="icon"
@@ -1378,20 +1256,17 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                           )}
                                         </>
                                       )}
-                                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground max-md:ml-auto ${renamingGroup?.field === "system" && renamingGroup.oldValue === system ? "max-md:hidden" : ""}`}>
+                                      <span className={`shrink-0 text-xs tabular-nums text-muted-foreground ${renamingGroup?.field === "system" && renamingGroup.oldValue === system ? "max-md:hidden" : ""}`}>
                                         {items.length} {items.length === 1 ? "item" : "items"}
                                       </span>
-                                    </div>
                                   </div>
                                   <LaborLine items={items} planned={plannedLabor} />
-                                </CardHeader>
-                              </CollapsibleTrigger>
-                              <CollapsibleContent>
-                                <CardContent className="p-0 border-t border-border/60">
+                                </div>
+                              <CollapsibleContent className="border-t border-line">
                                   <MaterialsTable
                                     planned={plannedLabor}
                                     items={items}
-                                    onItemClick={(itemId) => setSelectedItemId(itemId)}
+                                    onItemClick={(itemId, readOnly = false) => { setReadOnlyItem(readOnly); setSelectedItemId(itemId); }}
                                     projectId={id!}
                                     isEditMode={isEditMode}
                                     selectedItems={selectedItems}
@@ -1399,9 +1274,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                     onBatchSelect={batchSelect}
                                     packageMatches={packageMatchMap}
                                   />
-                                </CardContent>
                               </CollapsibleContent>
-                            </Card>
+                            </div>
                           </Collapsible>
                         );
                       })}
@@ -1412,6 +1286,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               {droppedRowsNote}
             </div>
           )}
+          </div>
         </div>
 
       </div>
@@ -1421,7 +1296,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         projectId={id!}
         packageTrackingNumber={selectedItemId ? packageMatchMap.get(selectedItemId)?.trackingNumber : undefined}
         onClose={() => setSelectedItemId(null)}
-        readOnly={false}
+        readOnly={readOnlyItem}
       />
       {isCreatingItem && (
         <ItemDrawer
@@ -1663,7 +1538,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             />
           </div>
         } action={itemView === "system" && (
-          <Button size="sm" onClick={() => setIsEditMode(true)} aria-label="Edit items" data-testid="button-toggle-edit-mode">
+          <Button size="sm" onClick={() => changeEditing(true)} aria-label="Edit items" data-testid="button-toggle-edit-mode">
             <EditIcon /> <span>Edit</span>
           </Button>
         )} />

@@ -3,11 +3,12 @@ import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Contact, Mail, Phone } from "lucide-react";
+import { Mail, MapPin, Phone, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import type { ProjectWithStats } from "@shared/schema/projects";
 
@@ -33,6 +34,13 @@ function contactDraft(project: ProjectWithStats): ContactDraft {
 }
 
 export function ProjectContactDetails({ project }: { project: ProjectWithStats }) {
+  const { user } = useAuth();
+  const canEdit = user?.role === "admin" || user?.role === "manager";
+  const name = project.clientName?.trim() || project.displayClientName?.trim() || project.commercialName?.trim();
+  const phone = project.clientPhone?.trim();
+  const call = justCallHref(phone);
+  const email = project.clientEmail?.trim();
+  const address = project.siteAddress?.trim().replace(/\s*\n\s*/g, ", ");
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(() => contactDraft(project));
@@ -70,58 +78,56 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   };
 
   return (
-    <section
-      aria-label="Contact details"
-      data-testid="project-contact-details"
-    >
-      {/* D-51: one row in the job's grouped summary: name under the label, call and email one tap away. */}
-      <div className="flex min-h-10 items-center gap-1 pr-1.5 md:min-h-11 md:pr-2">
-        <Button surface="detail-row"
+    <section className="@container min-w-0" aria-label="Contact details" data-testid="project-contact-details">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-small text-ink-muted">
+        <Button
           type="button"
-          className="flex-1"
+          surface="cell"
+          data-tap="inline"
+          className="inline-flex max-w-full items-center gap-1 text-left hover:underline"
           onClick={() => setOpen((current) => !current)}
           aria-expanded={open}
           aria-controls={`contact-details-${project.id}`}
+          title="Contact details"
           data-testid="button-toggle-contact-details"
         >
-          <Contact className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="min-w-0 flex-1 max-md:flex max-md:items-baseline max-md:gap-2">
-            <span className="block shrink-0 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Contact Info</span>
-            {!open && (
-              <span className="block truncate text-xs md:text-[13px] leading-[18px] max-[355px]:hidden text-muted-foreground">
-                {project.clientName?.trim() || "No contact yet"}
-              </span>
-            )}
-          </span>
+          <UserRound className="size-icon shrink-0" aria-hidden="true" />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{name || "Contact details"}</span>
         </Button>
-        {!open && project.clientPhone?.trim() && (
+        {address && (
           <a
-            href={justCallHref(project.clientPhone)}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted/60"
-            aria-label={`Call ${project.clientPhone}`}
+            href={`https://maps.google.com/?q=${encodeURIComponent(address)}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            data-tap="inline"
+            className="inline-flex min-w-0 max-w-full items-start gap-1 hover:text-brand hover:underline @max-lg:order-last @max-lg:basis-full"
+            title="Open in Maps"
+            data-testid="text-client-address"
           >
-            <Phone className="h-4 w-4" />
+            <MapPin className="size-icon shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{address}</span>
           </a>
         )}
-        {!open && project.clientEmail?.trim() && (
+        {phone && (
           <a
-            href={`mailto:${project.clientEmail}`}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-primary hover:bg-muted/60"
-            aria-label={`Email ${project.clientEmail}`}
+            href={call}
+            data-tap="inline"
+            className="inline-flex min-w-0 max-w-full items-center gap-1 tabular-nums @max-lg:ml-auto [&[href]]:text-brand [&[href]]:hover:underline"
+            aria-label={call ? `Call ${phone}` : undefined}
+            data-testid="link-client-phone"
           >
-            <Mail className="h-4 w-4" />
+            <Phone className="size-icon shrink-0" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{phone}</span>
           </a>
         )}
-        <span
-          className="flex h-9 w-7 shrink-0 cursor-pointer items-center justify-center text-muted-foreground"
-          onClick={() => setOpen((current) => !current)}
-          aria-hidden="true"
-        >
-          {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-        </span>
+        {email && (
+          <a href={`mailto:${email}`} data-tap="inline" aria-label={`Email ${email}`} className="text-brand">
+            <Mail className="size-icon" aria-hidden="true" />
+          </a>
+        )}
       </div>
-      <div id={`contact-details-${project.id}`} hidden={!open} className="px-4 pb-3 pt-1">
-      {editing ? (
+      <div id={`contact-details-${project.id}`} hidden={!open} className="mt-2 rounded-surface border border-line bg-surface p-3">
+      {editing && canEdit ? (
         <form
           className="space-y-3"
           aria-busy={saveContact.isPending}
@@ -141,9 +147,9 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
             saveContact.mutate(updates);
           }}
         >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-5">
+          <div className="grid grid-cols-1 gap-3 @lg:grid-cols-3 @lg:gap-5">
             {contactFields.map(({ key, label, maxLength, type, testId }, index) => (
-              <div key={key} className={`min-w-0 space-y-2${type === "textarea" ? " md:col-span-3" : ""}`}>
+              <div key={key} className={`min-w-0 space-y-2${type === "textarea" ? " @lg:col-span-3" : ""}`}>
                 <Label htmlFor={`contact-${project.id}-${key}`}>{label}</Label>
                 {type === "textarea" ? (
                 <Textarea
@@ -205,12 +211,12 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
         </form>
       ) : (
         <div className="space-y-2">
-          <dl className="grid grid-cols-1 gap-2.5 text-sm md:grid-cols-3 md:gap-5">
+          <dl className="grid grid-cols-1 gap-2.5 text-sm @lg:grid-cols-3 @lg:gap-5">
             {contactFields.map(({ key, label, type, testId }) => {
               const value = project[key];
               const hasValue = Boolean(value?.trim());
               return (
-                <div key={key} className={`min-w-0 space-y-0.5${type === "textarea" ? " md:col-span-3" : ""}`}>
+                <div key={key} className={`min-w-0 space-y-0.5${type === "textarea" ? " @lg:col-span-3" : ""}`}>
                   <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
                   <dd className={`break-words text-[15px] leading-[22px]${type === "textarea" ? " whitespace-pre-line" : ""}`} data-testid={`text-${testId}`}>
                     {!hasValue ? (
@@ -225,13 +231,13 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
               );
             })}
           </dl>
-          <LayoutRow space="group">
+          {canEdit && <LayoutRow space="group">
             <Button type="button" variant="ghost" size="sm" tone="muted" className="-ml-3 gap-2" onClick={beginEditing} data-testid="button-edit-contact-details">
               <EditIcon />
               Edit contact details
             </Button>
             {saved && <p role="status" className="text-xs text-muted-foreground">Contact details saved.</p>}
-          </LayoutRow>
+          </LayoutRow>}
         </div>
       )}
       </div>

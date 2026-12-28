@@ -5,7 +5,6 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  ClipboardList,
   Copy,
   Plus,
   TriangleAlert,
@@ -92,7 +91,9 @@ export function TechnicianChecklist({
   projectName,
   photoJobId,
   scopeOfWork,
+  onClose,
 }: {
+  onClose: () => void;
   projectId: string;
   projectName: string;
   photoJobId: string | null;
@@ -101,7 +102,6 @@ export function TechnicianChecklist({
   const { toast } = useToast();
   const { user } = useAuth();
   const { features } = useFeatureSettings();
-  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const [filter, setFilter] = useState("");
   const [editing, setEditing] = useState(false);
@@ -117,9 +117,10 @@ export function TechnicianChecklist({
   const plans = useQuery<Plans>({
     queryKey: key,
     staleTime: 15000,
-    refetchOnWindowFocus: !open,
+    refetchOnWindowFocus: false,
+    refetchOnMount: "always",
     refetchInterval:
-      open && !busy && !editor && !editing && !notes ? 30000 : false,
+      !busy && !editor && !editing && !notes ? 30000 : false,
   });
   const source = useQuery<Source>({ queryKey: sourceKey });
   const days = plans.data?.days ?? [];
@@ -281,58 +282,7 @@ export function TechnicianChecklist({
   }
   return (
     <>
-      <Button surface="detail-row"
-        type="button"
-        onClick={() => {
-          setSelected(
-            plans.data
-              ? dates.includes(today)
-                ? today
-                : dates.at(-1) || today
-              : "",
-          );
-          setError("");
-          setFilter("");
-          setHide(false);
-          setCollapsed(new Set());
-          setEditing(false);
-          setOpen(true);
-          void plans.refetch();
-        }}
-        data-testid="button-toggle-technician-checklist"
-      >
-        <ClipboardList className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px]">
-          Technician Checklist
-        </span>
-        <span className="text-xs tabular-nums text-muted-foreground">
-          {day.revision
-            ? dayDate(date).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              }) +
-              " · " +
-              total.label
-            : saved.length
-              ? saved.filter((t) => t.completed).length +
-                "/" +
-                saved.length +
-                " done"
-              : ""}
-        </span>
-        <ChevronRight className="size-4 text-muted-foreground" />
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={(v) => {
-          if (!busy) {
-            setOpen(v);
-            setSelected("");
-            setEditor(null);
-            setNotes(undefined);
-          }
-        }}
-      >
+      <Dialog open onOpenChange={next => { if (!next && !busy) onClose(); }}>
         <DialogContent
           className="block w-[calc(100%-1rem)] max-w-3xl overflow-x-hidden bg-background p-3 sm:p-6 text-sm"
           onOpenAutoFocus={(e) => e.preventDefault()}

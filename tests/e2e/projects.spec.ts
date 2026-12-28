@@ -36,7 +36,7 @@ test('a project manager creates a project and adds equipment', async ({ page }, 
   }, created.body.id);
   expect(item).toBe(201);
   await page.reload();
-  // Desktop shows the item in an editable table row; phones show a card.
+  // Both layouts start in the compact read view.
   await expect(page.getByRole('row', { name: /E2E Sonos Amp/ }).or(page.getByText('E2E Sonos Amp').filter({ visible: true })).first()).toBeVisible();
   await page.screenshot({ path: info.outputPath('projects-detail.png'), fullPage: true });
 
@@ -187,39 +187,41 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect.poll(async () => (await api(page, 'GET', `/api/projects/projects/${project.id}`)).body.name).toBe(`E2E Renamed ${tag}`);
 
   await expect(page.getByTestId('text-client-address')).toContainText('12 Oak Lane');
-  // D-51: the address opens Maps; the job's summary (scope, contact, details) sits above the item counts.
+  // The header shows the contact and communication links before opening any details.
+  await expect(page.getByTestId('button-toggle-contact-details')).toContainText('Jordan Smith');
+  await expect(page.getByTestId('link-client-phone')).toBeVisible();
+  await expect(page.getByTestId('link-client-phone')).toHaveAttribute('href', 'justcall://+16105550101');
   await expect(page.getByTestId('text-client-address')).toHaveAttribute('href', /maps\.google\.com\/\?q=12%20Oak%20Lane/);
   const summaryTop = (await page.getByTestId('section-job-details').boundingBox())!.y;
-  expect(summaryTop).toBeLessThan((await page.getByTestId('button-filter-total').boundingBox())!.y);
+  expect(summaryTop).toBeLessThan((await page.getByTestId('button-item-view-filter').boundingBox())!.y);
   await expect(page.getByTestId('button-refresh-scope-dtools')).toHaveCount(0);
   await expect(page.getByTestId('panel-dtools-diff')).toHaveCount(0);
   await page.getByTestId('button-toggle-contact-details').click();
   await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'justcall://+16105550101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
+  await page.getByTestId('button-toggle-contact-details').click();
 
   await expect(page.getByTestId('project-photos-unavailable')).toContainText('No CRM job linked');
   await expect(page.getByTestId('link-project-photos')).toHaveCount(0);
   await expect(page.locator('a[href*="companycam.com"]')).toHaveCount(0);
 
   const wifi = page.getByTestId('button-toggle-wifi-details');
-  if (info.project.use.isMobile) {
-    await expect(wifi).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.getByTestId('text-wifi-current-name')).toBeHidden();
-    await wifi.click();
-  }
+  await expect(wifi).toHaveText('Passwords');
+  await expect(wifi).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByTestId('text-wifi-current-name')).toBeHidden();
+  await wifi.click();
   await expect(page.getByTestId('text-wifi-current-name')).toHaveText('Smith-Net');
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
   await expect(page.getByTestId('wifi-section-new')).toHaveCount(0); // no change requested, no new values
   await page.getByTestId('button-toggle-wifi-current-password').click();
   await expect(page.getByTestId('text-wifi-current-password')).toHaveText('TEST-PW-123');
-  if (info.project.use.isMobile) {
-    await wifi.click();
-    await wifi.click();
-    await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
-  }
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('text-wifi-current-password')).toBeHidden();
+  await wifi.click();
+  await expect(page.getByTestId('text-wifi-current-password')).toHaveText('••••••••');
 });
 
-test('PRJ-038/039/041/042/043: items grouped by Location then System; stat buttons, search and status filter; Devices view', async ({ page, isMobile }, info) => {
+test('PRJ-038/039/041/042/043: items grouped by Location then System; filter menu, search and status filter; Devices view', async ({ page, isMobile }, info) => {
   const tag = tagFor(info.project.name);
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
@@ -243,21 +245,27 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; stat butto
   const rows = page.locator('[data-testid^="row-item-"]:visible');
   await expect(rows).toHaveCount(4);
 
-  // PRJ-041: each stat count equals the rows its filter shows.
+  // PRJ-041: one menu owns the counts and remembers the chosen filter.
+  const filters = page.getByTestId('button-item-view-filter');
+  await expect(page.getByTestId('button-filter-total')).toBeHidden();
   for (const [stat, filter, ids] of [
     ['total', 'total', [rack, speaker, camera, switchItem]],
     ['unstaged', 'not-ready', [speaker, switchItem]],
     ['staged', 'ready', [rack]],
     ['installed', 'installed', [camera]],
   ] as const) {
+    await filters.click();
     await expect(page.getByTestId(`text-stat-${stat}`)).toHaveText(String(ids.length));
-    const toggle = page.getByTestId(`button-filter-${filter}`);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    const choice = page.getByTestId(`button-filter-${filter}`);
+    await choice.click();
+    await expect(choice).toBeHidden();
     await expect(rows).toHaveCount(ids.length);
     for (const item of ids) await expect(visible(page, `row-item-${item.id}`)).toHaveCount(1);
-    await toggle.click(); // off again
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await filters.click();
+    await expect(choice).toHaveAttribute('data-state', 'checked');
+    await page.getByTestId('button-filter-total').click();
+    await expect(choice).toBeHidden();
+    await expect(rows).toHaveCount(4);
   }
 
   // PRJ-042: search (name, system, vendor, pickup, exact status word) and the one-status filter.
@@ -289,7 +297,7 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; stat butto
   await expect(page.locator('[data-testid="device-summary-row"]:visible', { hasText: 'E2E Dropped' })).toHaveCount(0);
 });
 
-test('PRJ-044/046/056: the desktop table edits inline without Edit mode; status colours; Returned fades the row', async ({ page, isMobile }, info) => {
+test('PRJ-044/046/056: desktop inline controls require Edit mode; status colours; Returned fades the row', async ({ page, isMobile }, info) => {
   test.skip(isMobile, 'desktop table only');
   test.setTimeout(90_000);
   const tag = tagFor(info.project.name);
@@ -304,7 +312,11 @@ test('PRJ-044/046/056: the desktop table edits inline without Edit mode; status 
     const tv = await makeItem(page, project.id, { itemName: 'E2E TV', qtyRequired: 2, inBinReady: 'No', installed: 'No', lastUpdatedStatus1: 'Ordered/Not Shipped' });
     await openProject(page, project);
 
-    const name = page.getByTestId(`input-item-name-${tv.id}`);
+    const name = visible(page, `input-item-name-${tv.id}`);
+    await expect(visible(page, `text-item-name-${tv.id}`)).toHaveText('E2E TV');
+    await expect(name).toHaveCount(0);
+    await expect(visible(page, `input-qty-ordered-${tv.id}`)).toHaveCount(0);
+    await page.getByTestId('button-toggle-edit-mode').click();
     await name.fill('E2E TV 75in');
     await name.press('Enter');
     await expect.poll(async () => (await readItem(page, tv.id)).itemName).toBe('E2E TV 75in');
@@ -352,13 +364,13 @@ test('PRJ-045/062: phone cards change only in Edit mode; bulk edit sets staging 
   await openProject(page, project);
 
   const badges = ['button-ready-toggle', 'button-status', 'button-toggle-installed'].map(id => visible(page, `${id}-${a.id}`));
-  for (const badge of badges) {
-    await expect(badge).toBeVisible();
-    await expect(badge).not.toHaveRole('button');
-    await expect(badge).toHaveJSProperty('tabIndex', -1);
-  }
-  await badges[0].click();
-  expect((await readItem(page, a.id)).inBinReady).toBe('No'); // not in Edit mode: nothing changes
+  const summary = visible(page, `text-status-${a.id}`);
+  await expect(summary).toBeVisible();
+  await expect(summary).not.toHaveRole('button');
+  await expect(summary).toHaveJSProperty('tabIndex', -1);
+  for (const badge of badges) await expect(badge).toHaveCount(0);
+  await summary.click();
+  expect((await readItem(page, a.id)).inBinReady).toBe('No'); // nothing changes in the compact view
 
   await page.getByTestId('button-toggle-edit-mode').click();
   for (const badge of badges) await expect(badge).toHaveRole('button');
@@ -415,20 +427,31 @@ test('PRJ-048/049: the item editor creates items and shows Inventory status and 
   await login(page, 'pm@e2e.test');
   await page.goto('/jobs');
   const project = await makeProject(page, { name: `E2E Drawer ${tag}` });
-  const amp = await makeItem(page, project.id, { itemName: 'E2E Amp', vendor: 'SnapAV' });
+  const amp = await makeItem(page, project.id, { itemName: 'E2E Amp', vendor: 'SnapAV', qtyRequired: 3, qtyOrdered: 2, pickupLocation1: 'Locker' });
   expect((await api(page, 'PATCH', `/api/projects/items/${amp.id}`, { itemName: 'E2E Sonos Amp' })).status).toBe(200);
   await openProject(page, project);
 
+  const row = visible(page, `row-item-${amp.id}`);
+  for (const [field, value] of [['qty-required', '3'], ['qty-ordered', '2'], ['pickup', 'Locker']]) {
+    await expect(row.getByTestId(`text-${field}-${amp.id}`).filter({ visible: true })).toHaveText(value);
+  }
   if (isMobile) {
-    const row = visible(page, `row-item-${amp.id}`);
-    for (const label of ['Required', 'Ordered', 'Pickup']) await expect(row.getByText(label, { exact: true })).toBeVisible();
     await visible(page, `button-view-${amp.id}`).click();
   } else {
-    await page.getByTestId(`button-item-menu-${amp.id}`).click();
+    await visible(page, `button-item-menu-${amp.id}`).click();
     await page.getByRole('menuitem', { name: 'View Details' }).click();
   }
   const drawer = page.getByRole('dialog');
   await expect(drawer.getByText('Item Details')).toBeVisible();
+  await expect(drawer.getByTestId('input-item-name')).toHaveValue('E2E Sonos Amp');
+  await expect(drawer.getByTestId('input-item-name')).toBeDisabled();
+  await expect(drawer.getByTestId('button-save-item')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+
+  await visible(page, `button-item-menu-${amp.id}`).click();
+  await page.getByTestId(`menu-edit-${amp.id}`).click();
+  await expect(drawer.getByTestId('input-item-name')).toBeEditable();
   await expect(drawer.getByTestId('input-item-name')).toHaveValue('E2E Sonos Amp');
   await expect(drawer.getByTestId('inventory-status').getByText('Inventory status', { exact: true })).toBeVisible();
   await expect(drawer.getByTestId('inventory-status').getByText('No update', { exact: true })).toBeVisible();

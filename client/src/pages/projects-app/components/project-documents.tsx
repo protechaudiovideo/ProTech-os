@@ -3,7 +3,7 @@ import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, ChevronRight, Loader2, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { ProjectDocument, ProjectDocumentCategory } from "@shared/schema/projects";
 import { PROJECT_DOCUMENT_CATEGORIES } from "@shared/schema/projects";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -48,7 +48,7 @@ function fileTypeLabel(mimeType: string, fileName: string) {
   return "File";
 }
 
-export function ProjectDocuments({ projectId }: { projectId: string }) {
+export function ProjectDocuments({ projectId, open, onClose }: { projectId: string; open: boolean; onClose: () => void }) {
   const phone = useIsPhone();
   // Phone rows have captions. Only desktop controls are icon-only squares.
   const action = phone ? { surface: "caption" as const } : { variant: "ghost" as const, size: "lg" as const, iconOnly: "always" as const };
@@ -57,7 +57,6 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
   const { features, isLoading: featureSettingsLoading, isError: featureSettingsError } = useFeatureSettings();
   const inputRef = useRef<HTMLInputElement>(null);
   const [category, setCategory] = useState<ProjectDocumentCategory>("Other");
-  const [documentsOpen, setDocumentsOpen] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
   const [preview, setPreview] = useState<ProjectDocument | null>(null);
@@ -159,19 +158,7 @@ export function ProjectDocuments({ projectId }: { projectId: string }) {
 
   return (
     <>
-      {/* D-51: a row in the job's grouped summary; the documents open in their dialog as before. */}
-      <Button surface="detail-row"
-        type="button"
-        onClick={() => setDocumentsOpen(true)}
-        data-testid="button-project-documents"
-      >
-        <FileText className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="min-w-0 flex-1 text-[13px] font-medium md:text-[15px] md:leading-[22px]">Documents</span>
-        <span className="text-[13px] md:text-[15px] tabular-nums text-muted-foreground">{documents.length}</span>
-        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      </Button>
-
-      <Dialog open={documentsOpen} onOpenChange={setDocumentsOpen}>
+      <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
         <DialogContent viewport="dynamic" inset="none" className="w-[calc(100%-1.5rem)] max-w-4xl overflow-y-auto">
           <DialogHeader className="sr-only">
             <DialogTitle>Project documents</DialogTitle>

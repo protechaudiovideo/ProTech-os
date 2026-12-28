@@ -1,30 +1,57 @@
+import { useState } from 'react';
+import { ChevronDown, Clock3 } from 'lucide-react';
 import { laborQuantity, laborSummary, plannedLaborSummary } from '@shared/projects/labor';
 import type { Item } from '@shared/schema/projects';
-import { Segmented } from '@/components/ds/segmented';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
-const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 });
-const hours = (value: number | null) => value == null ? '—' : value > 0 && value < 0.001 ? '<0.001 h' : format.format(value) + ' h';
 type Scope = { items: Item[]; planned: boolean };
+
+// Keep full precision in the shared calculator and round only the displayed totals.
+function hours(value: number | null) {
+  if (value == null) return '—';
+  const minutes = Math.round(value * 60);
+  if (value > 0 && minutes === 0) return '<1m';
+  if (minutes < 60) return minutes + 'm';
+  return Math.floor(minutes / 60) + 'h' + (minutes % 60 ? ' ' + (minutes % 60) + 'm' : '');
+}
 
 export function ProjectLabor({ items, planned, onChange }: Scope & { onChange: (planned: boolean) => void }) {
   const summary = (planned ? plannedLaborSummary : laborSummary)(items);
   return (
-    <section aria-label="Estimated labor" className="rounded-xl border border-line bg-surface px-3 py-2 md:px-4" data-testid="project-labor">
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <h3 className="text-sm font-semibold">Estimated labor</h3>
-        <Segmented aria-label="Labor estimate basis" fill={false} size="compact"
-          options={[{ value: 'installed', label: 'Installed' }, { value: 'required', label: 'All required' }]}
-          value={planned ? 'required' : 'installed'} onChange={value => onChange(value === 'required')} />
-      </div>
-      <dl className="mt-2 grid grid-cols-[1fr_1.3fr_1fr] gap-1 border-t border-line pt-2">
-        {([['Install', summary.installHours], ['Programming', summary.programmingHours], ['Total', summary.totalHours]] as const).map(([label, value]) => (
-          <div key={label} className="min-w-0 [&:nth-child(2)]:text-center last:text-right">
-            <dt className="text-[13px] text-muted-foreground">{label}</dt>
-            <dd className="font-semibold tabular-nums [overflow-wrap:anywhere]">{hours(value)}</dd>
-          </div>
-        ))}
-      </dl>
-      {summary.missingItems > 0 && <p className="mt-1 text-[13px] text-muted-foreground">
+    <section aria-label="Estimated labor" className="min-w-0 tabular-nums">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" surface="cell" className="flex w-full items-center gap-1 text-left md:w-auto md:gap-2" data-testid="project-labor">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-1 gap-y-1 py-1 md:gap-x-4">
+              <span className="flex flex-wrap items-center gap-x-1 text-small font-medium md:gap-x-2 md:text-control">
+                <Clock3 aria-hidden className="size-icon text-brand max-[375px]:hidden" />
+                {planned ? 'Planned labor' : 'Installed labor'}{' '}
+                <strong className="text-body-strong md:text-pane-title">{hours(summary.totalHours)}</strong>
+              </span>
+              <span className="flex flex-wrap gap-x-2 text-label text-ink-muted md:gap-x-4 md:text-small">
+                {([['Install', summary.installHours], ['Programming', summary.programmingHours]] as const).map(([label, value]) => (
+                  <span key={label} className="flex flex-col md:flex-row md:items-center md:gap-1">
+                    <span>{label}</span>{' '}<span className="font-medium text-ink">{hours(value)}</span>
+                  </span>
+                ))}
+              </span>
+            </span>
+            <ChevronDown aria-hidden className="size-icon shrink-0 text-ink-muted" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" aria-label="Labor estimate basis">
+          <DropdownMenuRadioGroup value={planned ? 'required' : 'installed'} onValueChange={value => onChange(value === 'required')}>
+            <DropdownMenuRadioItem value="required">All required</DropdownMenuRadioItem>
+            <DropdownMenuRadioItem value="installed">Installed</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {summary.missingItems > 0 && <p className="text-label text-ink-muted">
         {summary.missingItems} {summary.missingItems === 1 ? 'item has' : 'items have'} missing hours. Totals include known hours only.
       </p>}
     </section>
@@ -32,17 +59,44 @@ export function ProjectLabor({ items, planned, onChange }: Scope & { onChange: (
 }
 
 export function LaborLine({ items, planned, product = false }: Scope & { product?: boolean }) {
-  const summary = (planned ? plannedLaborSummary : laborSummary)(items);
+  const [pinned, setPinned] = useState(false);
   const count = product ? laborQuantity(items[0], planned) : null;
-  if (count === 0) return null;
-  if (summary.totalHours === null) return <div className="text-[13px] text-muted-foreground">{product ? "Hours not set" : "No estimates yet"}</div>;
-  return (
-    <div data-testid="labor-line" className={`flex flex-wrap items-baseline gap-x-3 text-[13px] leading-5 tabular-nums text-muted-foreground ${product ? "max-md:pb-1.5 md:flex-col" : "md:gap-x-4"}`}>
-      <span className="font-medium text-foreground">{hours(summary.totalHours)} total</span>
-      <span>Install {hours(summary.installHours)}</span>
-      <span>Programming {hours(summary.programmingHours)}</span>
-      {count !== null && count > 1 && <span>{count} {planned ? 'required' : 'installed'}</span>}
-      {!product && summary.missingItems > 0 && <span>Incomplete</span>}
+  if (count === 0) return <span className="text-ink-muted" aria-label={planned ? 'None required' : 'None installed'}>—</span>;
+  const summary = (planned ? plannedLaborSummary : laborSummary)(items);
+  const total = hours(summary.totalHours);
+  const partial = summary.missingItems > 0 && summary.totalHours !== null;
+  const basis = planned ? 'Planned labor' : 'Installed labor';
+  const details = (
+    <div className="space-y-1 text-left tabular-nums">
+      <div className="font-semibold">{basis}{count !== null && count > 1 && ` · ${count} ${planned ? 'required' : 'installed'}`}</div>
+      <div className="flex justify-between gap-4">Install <span>{hours(summary.installHours)}</span></div>
+      <div className="flex justify-between gap-4">Programming <span>{hours(summary.programmingHours)}</span></div>
+      {summary.totalHours === null ? <div>Hours not set</div> : partial && <div>* Known hours only</div>}
     </div>
+  );
+  // The tooltip follows hover and keyboard focus. A tap or click pins the same
+  // breakdown until dismissed, including on devices without hover.
+  return (
+    <Popover open={pinned} onOpenChange={setPinned}>
+      <Tooltip delayDuration={150}>
+        <TooltipTrigger asChild>
+          <PopoverTrigger asChild>
+            <Button type="button" surface="cell" data-testid="labor-line"
+              aria-label={`${basis}, ${summary.totalHours === null ? 'hours not set' : total}${partial ? ', incomplete' : ''}. Show breakdown`}
+              onClick={event => event.stopPropagation()}>
+              <span className={`block whitespace-nowrap py-1 text-right tabular-nums hover:underline ${product ? 'text-label font-semibold md:text-small' : 'text-small font-medium text-brand'}`}>
+                {total}{partial && '*'}
+              </span>
+            </Button>
+          </PopoverTrigger>
+        </TooltipTrigger>
+        {!pinned && <TooltipContent data-testid="labor-breakdown" collisionPadding={8}>{details}</TooltipContent>}
+      </Tooltip>
+      <PopoverContent aria-label="Labor breakdown" data-testid="labor-breakdown" inset="form" className="w-fit"
+        collisionPadding={8} onOpenAutoFocus={event => event.preventDefault()}
+        onCloseAutoFocus={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
+        {details}
+      </PopoverContent>
+    </Popover>
   );
 }
