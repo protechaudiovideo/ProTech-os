@@ -33,7 +33,7 @@ const restricted = /(?:https?:\/\/|www\.|\S+@\S+\.\S+|\b(?:credentials?|password
 type Candidate = { steps: string[]; revision: string; editedAt: string };
 export type Source = { candidate: Candidate } | { status: 'missing' | 'unapproved' | 'stale'; reason: string };
 
-const unsafe = { status: 'unapproved', reason: 'The handbook section needs a check for conflicting or unsupported content.' } as const;
+const unsafe = { status: 'unapproved', reason: 'The field procedure needs a check for conflicting or unsupported content.' } as const;
 
 // Only one plain-text section at the page root. Reject ambiguous boundaries,
 // hidden children, links and partial reads instead of returning selected fragments.
@@ -61,7 +61,7 @@ function extract(topic: ProcedureTopic, editedAt: string, blocks: z.infer<typeof
     }
     evidence.push([b.id, b.type, b.last_edited_time, value]);
   }
-  if (!found || !steps.length) return { status: 'missing', reason: 'The handbook section is missing or empty.' };
+  if (!found || !steps.length) return { status: 'missing', reason: 'The field procedure is missing or empty.' };
   const body = steps.join('\n');
   if (steps.length > 50 || body.length > 6000 || !safeText(body) || restricted.test(body)) return unsafe;
   const revision = createHash('sha256').update(JSON.stringify([topic, pages[topic], editedAt, evidence])).digest('hex');
@@ -73,7 +73,7 @@ export async function currentProcedure(db: Db, topic: ProcedureTopic): Promise<S
   const pageId = pages[topic];
   try {
     const reader = token ? notionPageReader(pageId, token) : matchingEngineeringPage(pageId) ?? await matchingRulesPage(db, pageId);
-    if (!reader) return { status: 'missing', reason: 'No read-only connection covers this handbook page.' };
+    if (!reader) return { status: 'missing', reason: 'No read-only connection covers this field procedure page.' };
     const checkPage = async () => {
       const page = metadata.parse(await reader.metadata());
       if (normalized(page.id) !== pageId) throw new Error('Unexpected page');
@@ -96,10 +96,10 @@ export async function currentProcedure(db: Db, topic: ProcedureTopic): Promise<S
       if (!page.has_more || !cursor || cursors.has(cursor) || cursors.size >= 5) return unsafe;
       cursors.add(cursor);
     }
-    if (await checkPage() !== editedAt) return { status: 'stale', reason: 'The handbook changed while it was being read. Check again.' };
+    if (await checkPage() !== editedAt) return { status: 'stale', reason: 'The procedure changed while it was being read. Check again.' };
     return extract(topic, editedAt, blocks);
   } catch {
     // Never echo provider text, credential fragments or partial procedure bodies.
-    return { status: 'missing', reason: 'The handbook page could not be verified. Check the connection and page access.' };
+    return { status: 'missing', reason: 'The field procedure page could not be verified. Check the connection and page access.' };
   }
 }

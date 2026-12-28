@@ -148,6 +148,7 @@ it('reads only each crew guide and excludes references from both owner preview a
   const discovery = await request(app).post('/mcp').set('Authorization', 'Bearer ' + bot)
     .set('Accept', 'application/json, text/event-stream').send({ jsonrpc: '2.0', id: 1, method: 'tools/list' }).expect(200);
   const reader = discovery.body.result.tools.find((t: { name: string }) => t.name === 'onboarding_procedure_get');
+  expect(reader.description).toContain('Field Procedures');
   expect(reader.inputSchema.properties.topic.enum).toEqual(topics);
   for (const topic of topics) expect(reader.inputSchema.properties.topic.description).toContain(procedureTitles[topic]);
 
