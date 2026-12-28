@@ -1,3 +1,4 @@
+import { registerReconciliation } from './datamove/dec28';
 import { healthRoutes } from './platform/health-routes';
 // Builds the Express app. Used by the local server, the Vercel function and the tests.
 import express, { Router } from 'express';
@@ -241,3 +242,5 @@ export function createApp(db: Db) {
   app.use(errorHandler);
   return app;
 }
+
+registerReconciliation();
