@@ -392,3 +392,36 @@ test('phone room and project strips scroll independently without changing select
     expect(await page.evaluate(()=>document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   }
 });
+
+test('room labels wrap before crowding the edges or clipping the item count', async ({page}) => {
+  const names = ['Basement Rack', 'Kitchen', 'Outdoor Terrace', 'West Wing Office'];
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({json:
+    names.map((location, index) => ({ ...projectItem(), id: String(index), location }))}));
+  await page.setViewportSize({width: 430, height: 852});
+  await page.goto('/jobs/projects/qa');
+  const rooms = page.getByTestId('project-rooms');
+  for (const width of [430, 412, 393, 320, 820, 1440]) {
+    await page.setViewportSize({width, height: 852});
+    await expect(rooms).toHaveAttribute('aria-label', 'Rooms');
+    await expect(rooms.locator('[data-choice-scroll]')).toHaveCount(width < 768 ? 1 : 0);
+    await page.evaluate(() => document.fonts.ready);
+    for (const name of names) {
+      const label = rooms.getByText(name, {exact: true});
+      const inset = await label.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const text = range.getBoundingClientRect();
+        const button = el.closest('button')!.getBoundingClientRect();
+        const count = el.nextElementSibling?.getBoundingClientRect();
+        return {
+          horizontal: Math.min(text.left - button.left, (count?.left ?? button.right) - text.right),
+          vertical: Math.min(text.top - button.top, button.bottom - text.bottom),
+          lines: range.getClientRects().length,
+        };
+      });
+      expect(inset.horizontal, name + ' at ' + width).toBeGreaterThanOrEqual(width < 360 ? 5.5 : 7.5);
+      expect(inset.vertical, name + ' at ' + width).toBeGreaterThanOrEqual(3);
+      if (name !== 'West Wing Office') expect(inset.lines).toBeLessThanOrEqual(2);
+    }
+  }
+});

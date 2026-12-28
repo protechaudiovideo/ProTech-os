@@ -1,3 +1,4 @@
+import { directionsUrl } from '@/lib/directions';
 import { NewPhotoProject } from './NewPhotoProject';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Input } from '@/components/ui/input';
@@ -303,8 +304,8 @@ export function ProjectPhotosPage({ projectKey }: { projectKey: string }) {
           <PageHeader title={p.name} testId="text-project-name" />
           {meta && <p className="text-[13px] leading-[18px] text-ink-muted">{meta}</p>}
           {p.address && (
-            <a href={`https://maps.apple.com/?q=${encodeURIComponent(p.address)}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-center gap-1 text-[13px] leading-[18px] text-ink-muted hover:text-brand" data-testid="link-project-address">
-              <MapPin className="size-3.5 shrink-0" /><span className="truncate">{p.address}</span>
+            <a href={directionsUrl(p.address)} title="Directions in Google Maps" target="_blank" rel="noreferrer" className="mt-0.5 inline-flex max-w-full items-start gap-1 text-small text-brand hover:underline" data-testid="link-project-address">
+              <MapPin className="size-icon shrink-0" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{p.address}</span>
             </a>
           )}
         </div>

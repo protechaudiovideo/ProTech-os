@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/page-chrome';
 import { cn } from '@/lib/utils';
+import { directionsUrl } from '@/lib/directions';
 import { CallsToMake } from './crm/calls-to-make';
 import type { TodayCard, TodayCardItem, TodayTone, TodayView } from '@shared/today';
 
@@ -33,12 +34,15 @@ function SmartLink({ href, children, ...rest }: { href: string; className?: stri
 }
 
 function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
+  // Only the verified map row carries the installation address on its own.
+  const directions = cardId === 'jobs-today' && item.id.startsWith('map-') && item.href && item.subtitle
+    ? directionsUrl(item.subtitle) : null;
   const body = (
     <>
       <span aria-hidden className={cn('mt-[7px] size-2 shrink-0 rounded-full', item.tone === 'attention' ? 'bg-warn' : item.tone === 'good' ? 'bg-ok' : 'bg-ink-muted/40')} />
       <span className="min-w-0 flex-1">
-        <span className="block break-words text-[15px] font-medium leading-[22px] text-ink">{item.title}</span>
-        {item.subtitle && <span className="block break-words text-small text-ink-muted">{item.subtitle}</span>}
+        <span className={cn('block break-words text-[15px] font-medium leading-[22px]', directions ? 'text-brand' : 'text-ink')}>{item.title}</span>
+        {item.subtitle && <span className={cn('block break-words text-small', directions ? 'text-brand' : 'text-ink-muted')}>{item.subtitle}</span>}
       </span>
       {item.badge && <StatusBadge tone={item.tone === 'attention' ? 'warn' : item.tone === 'good' ? 'ok' : 'neutral'} dot={false} className="mt-0.5">{item.badge}</StatusBadge>}
       {item.href && (external(item.href) ? <ExternalLink className="mt-1 size-3.5 shrink-0 text-ink-muted" /> : <ChevronRight className="mt-1 size-4 shrink-0 text-ink-muted/70" />)}
@@ -47,7 +51,7 @@ function ItemRow({ item, cardId }: { item: TodayCardItem; cardId: string }) {
   const cls = 'flex min-h-11 items-start gap-3 px-4 py-2.5';
   return (
     <li data-testid={`today-item-${cardId}-${item.id}`}>
-      {item.href ? <SmartLink href={item.href} className={cn(cls, 'hover:bg-surface-sunk/60 active:bg-surface-sunk')}>{body}</SmartLink> : <div className={cls}>{body}</div>}
+      {item.href ? <SmartLink href={directions ?? item.href} title={directions ? 'Directions in Google Maps' : undefined} className={cn(cls, 'hover:bg-surface-sunk/60 active:bg-surface-sunk')}>{body}</SmartLink> : <div className={cls}>{body}</div>}
     </li>
   );
 }

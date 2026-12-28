@@ -48,6 +48,16 @@ git checkout -q --detach "$demo"
 echo held > test-only
 held=$(commit_fixture '[demo-only] hold')
 reject "$demo" "$held" "$live"
+# A later preview cannot publish held work. An exact restore followed
+# by a separate corrected preview must produce the same reviewed tree.
+retry=$(git commit-tree "$(git rev-parse "$demo^{tree}")" -p "$held" -m "try again")
+reject "$before" "$retry" "$live"
+restore=$(git commit-tree "$(git rev-parse "$before^{tree}")" -p "$demo" -m "[demo-only] restore")
+reject "$before" "$restore" "$live"
+corrected=$(git commit-tree "$(git rev-parse "$demo^{tree}")" -p "$restore" -m "corrected")
+[[ $(bash "$script" "$before" "$corrected" "$live") == "$tree" ]]
+later=$(git commit-tree "$(git rev-parse "$held^{tree}")" -p "$corrected" -m "[Demo Only] hold")
+reject "$before" "$later" "$live"
 mkdir migrations
 echo sql > migrations/file.sql
 migration=$(commit_fixture '[ui-only] missed SQL')

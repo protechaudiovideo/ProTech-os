@@ -1,5 +1,6 @@
 import { CrewStops } from './timeclock-app/components/today-stops';
 import { useCrewPlan } from './timeclock-app/hooks/use-crew-plan';
+import { directionsUrl } from '@/lib/directions';
 import { justCallHref } from '@/lib/justcall';
 import { BenchTests } from '@/pages/proposals/pages/engineering/BenchTests';
 import { AskEngineering } from '@/components/engineering/AskEngineering';
@@ -109,8 +110,8 @@ function DayJobCard({ j, date, primary, reporting, setReporting, hasPlan }: {
             {j.assignedToMe && <StatusBadge tone="info" dot={false} className="mt-1">{hasPlan ? 'Project visit' : 'Your job'}</StatusBadge>}
           </div>
           {j.address && j.mapsUrl && (
-            <a href={j.mapsUrl} target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">
-              <MapPin className="mt-0.5 size-4 shrink-0" /><span className="break-words">{j.address}</span>
+            <a href={directionsUrl(j.address)} title="Directions in Google Maps" target="_blank" rel="noreferrer" className="flex min-h-11 items-start gap-2 text-[15px] text-brand hover:underline" data-testid="link-directions">
+              <MapPin className="mt-0.5 size-4 shrink-0" aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{j.address}</span>
             </a>
           )}
           {j.siteReview && (
