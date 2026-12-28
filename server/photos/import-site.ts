@@ -5,7 +5,7 @@ import type { Principal } from '../access/permissions';
 import { visibleCustomer } from '../crm/visible';
 import type { Db } from '../db';
 import { badRequest, notFound, uuidParam } from '../lib/http';
-import { serviceAddress } from './address';
+import { photoSites } from './address';
 import { assertTake, filterConditions } from './service';
 
 export const importTarget = z.strictObject({ jobId: uuidParam.optional(), customerId: uuidParam.optional() });
@@ -31,9 +31,9 @@ async function destination(db: Db, p: Principal, { jobId, customerId }: z.infer<
 
 export async function importSite(db: Db, p: Principal, target: z.infer<typeof importTarget>) {
   const { propertyId, ...folder } = await destination(db, p, target);
-  const address = await serviceAddress(db, folder.customerId, propertyId);
+  const sites = await photoSites(db, folder.customerId, propertyId);
   // CRM properties have no verified coordinates. The phone geocodes the address locally.
-  return { ...folder, address, lat: null, lng: null, userId: p.userId };
+  return { ...folder, ...sites, lat: null, lng: null, userId: p.userId };
 }
 
 export async function checkImports(db: Db, p: Principal, input: z.infer<typeof importCheck>) {

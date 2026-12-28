@@ -29,7 +29,11 @@ describe('Photos consultation project', () => {
     }).returning();
     const id = owner!.id;
     await db.insert(customers).values([{ displayName: 'Evergreen', mergedIntoId: id }, { displayName: 'Evergreen', removedAt: new Date() }]);
-    await db.insert(properties).values([{ customerId: id, address1: '12 Oak St' }, { customerId: id, ...site }]);
+    // Match previews sort by creation time then UUID. Avoid a random tie in this batch.
+    await db.insert(properties).values([
+      { customerId: id, address1: '12 Oak St', createdAt: new Date('2026-01-01') },
+      { customerId: id, ...site, createdAt: new Date('2026-01-02') },
+    ]);
     await db.insert(contacts).values({ customerId: id, name: 'William Jones', mobile: '+1 215-555-0088', email: 'will@example.com' });
     await session.post(search).send({}).expect(200, { matches: [], canCreate: true });
     for (const [field, value, reason] of [

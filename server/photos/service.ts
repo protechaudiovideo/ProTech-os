@@ -5,7 +5,7 @@ import { atLeast } from '@shared/modules';
 import { companycamProjects, customers, photos, projects, properties, type PhotoRow } from '@shared/schema';
 import { archivedInvoiceClients } from '../crm/client-profiles';
 import { clientWorkHistory } from '../crm/client-invoices';
-import { photoAddress, serviceAddress } from './address';
+import { photoAddress, photoSites } from './address';
 import { visibleCustomer } from '../crm/visible';
 import { isVideoType, type PhotoView } from '@shared/photos';
 import type { Db } from '../db';
@@ -130,7 +130,7 @@ export async function photoWithNames(db: Db, p: Principal, row: PhotoRow) {
   }).from(photos)
     .leftJoin(projects, eq(projects.id, photos.jobId))
     .leftJoin(customers, eq(customers.id, photos.customerId))
-    .leftJoin(properties, eq(properties.id, projects.propertyId))
+    .leftJoin(properties, and(eq(properties.id, projects.propertyId), eq(properties.customerId, projects.customerId)))
     .leftJoin(companycamProjects, and(
       eq(companycamProjects.ccId, archiveRef('photos')),
       sql`${companycamProjects.jobId} is not distinct from ${photos.jobId}`,
@@ -381,7 +381,7 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
           else coalesce(pj.name, c.display_name, 'Unassigned') end as name, pj.number, pj.status,
         coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
         case when pj.property_id is not null then
-          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id=pj.property_id)
+          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id=pj.property_id and pr.customer_id=pj.customer_id)
         when g.archive_id is not null and nullif(a.photo_folder->>'site','') is not null then a.photo_folder->>'site'
         when g.archive_id is not null or g.first_site is not null then
           case when a.address::text !~* '(https?:|www[.]|//)' then
@@ -432,18 +432,19 @@ export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind,
   if (found) return found;
   if (kind === 'archive') throw notFound('That project was not found.');
   if (kind === 'job' && id) {
-    const res = await db.execute(sql`select pj.id, pj.name, pj.number, pj.status, pj.customer_id, c.display_name as customer_name,
-        coalesce((select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id = pj.property_id),
-                 (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = pj.customer_id order by pr.is_billing, pr.created_at limit 1)) as address
-      from core.projects pj left join core.customers c on c.id = pj.customer_id where pj.id = ${id}::uuid`);
-    const r = res.rows[0] as Record<string, unknown> | undefined;
-    if (!r) throw notFound('That job was not found.');
-    return projectRow({ ...r, kind: 'job', job_id: r.id, n: 0, last_at: null, cover_id: null });
+    const [job] = await db.select({
+      job_id: projects.id, name: projects.name, number: projects.number, status: projects.status,
+      customer_id: projects.customerId, customer_name: customers.displayName, propertyId: projects.propertyId,
+    }).from(projects).leftJoin(customers, eq(customers.id, projects.customerId))
+      .where(and(eq(projects.id, id), visibleCustomer()));
+    if (!job) throw notFound('That job was not found.');
+    const { address } = await photoSites(db, job.customer_id, job.propertyId);
+    return projectRow({ ...job, address, kind: 'job', n: 0, last_at: null, cover_id: null });
   }
   if (kind === 'customer' && id) {
     const [c] = await db.select({ id: customers.id, name: customers.displayName }).from(customers).where(and(eq(customers.id, id), visibleCustomer()));
     if (!c) throw notFound('That customer was not found.');
-    const address = await serviceAddress(db, c.id);
+    const { address } = await photoSites(db, c.id);
     return projectRow({ kind: 'customer', address, cust_id: c.id, customer_id: c.id, name: c.name, customer_name: c.name, n: 0, last_at: null, cover_id: null });
   }
   return projectRow({ kind: 'none', name: 'Unassigned', n: 0, last_at: null, cover_id: null });
