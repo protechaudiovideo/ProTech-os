@@ -27,9 +27,12 @@ async function addEvent(page: Page, title: string, description: string, start: s
   await page.getByTestId('input-event-title').fill(title);
   await page.getByTestId('input-event-description').fill(description);
   await page.getByTestId('input-event-start').fill(start);
+  const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith('/api/autosms/events'));
   await page.getByTestId('button-create-event').click();
   await toast(page, 'Event created and parsed');
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  const event = await (await created).json();
+  return event.id as string;
 }
 
 const row = (page: Page, title: string) => page.locator('[data-testid^="event-row-"]').filter({ hasText: title });
@@ -40,7 +43,9 @@ async function pick(page: Page, trigger: string, option: string) {
 }
 
 test('add an event, preview its text, send it in Dry Run, and find it in the logs and conversations', async ({ page }, info) => {
-  const phone = info.project.name === 'phone' ? '215-555-0201' : '215-555-0101';
+  // Retries share the database. Keep the phone search and conversation unique to this attempt.
+  const attempt = info.repeatEachIndex * (info.project.retries + 1) + info.retry;
+  const phone = `215-555-${String((info.project.name === 'phone' ? 201 : 101) + attempt).padStart(4, '0')}`;
   const name = info.project.name === 'phone' ? 'Pam Roe' : 'Jane Doe';
   const name2 = info.project.name === 'phone' ? 'Ron Ray' : 'Tim Toe';
   await login(page, 'pm@e2e.test');
@@ -53,8 +58,8 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await expect(page.getByTestId('text-outbound-off')).toBeVisible();
 
   // SMS-025: a manual event is parsed like a calendar event (browser in LA: 2:30 PM there is 5:30 PM Eastern).
-  await addEvent(page, `Consultation - ${name}`, `Consultation\nPhone: ${phone}\nNotes: Side door`, '2030-01-15T14:30');
-  const r = row(page, name);
+  const consultation = await addEvent(page, `Consultation - ${name}`, `Consultation\nPhone: ${phone}\nNotes: Side door`, '2030-01-15T14:30');
+  const r = row(page, name).and(page.getByTestId(`event-row-${consultation}`));
   await expect(r).toHaveCount(1);
   await expect(r).toContainText('Consultation'); // display title without " - Name"
   await expect(r).toContainText(`(${phone.slice(0, 3)}) ${phone.slice(4)}`);
@@ -62,13 +67,14 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
   await expect(r.getByTestId('badge-status-ready')).toBeVisible();
 
   // A second event without a phone shows the warning badge.
-  await addEvent(page, `Meeting - ${name2}`, 'meeting about the rack', '2030-01-16T09:00');
-  await expect(row(page, `${name2}`).getByTestId('badge-status-missing_phone')).toBeVisible();
-  await expect(row(page, `${name2}`)).toContainText('No phone');
+  const meeting = await addEvent(page, `Meeting - ${name2}`, 'meeting about the rack', '2030-01-16T09:00');
+  const r2 = row(page, name2).and(page.getByTestId(`event-row-${meeting}`));
+  await expect(r2.getByTestId('badge-status-missing_phone')).toBeVisible();
+  await expect(r2).toContainText('No phone');
 
   // SMS-021: preview.
   await r.locator('[data-testid^="button-menu-"]').click();
-  await page.locator('[data-testid^="menu-preview-"]').click();
+  await page.getByTestId(`menu-preview-${consultation}`).click();
   await expect(page.getByTestId('text-preview-body')).toHaveText(
     `Hi ${name.split(' ')[0]}, this is Ben from ProTech Audio & Video. Just confirming your consultation on Tue, Jan 15 at 5:30 PM. Please reply YES to confirm or NO if you need to reschedule. Thanks!`,
   );
@@ -77,21 +83,21 @@ test('add an event, preview its text, send it in Dry Run, and find it in the log
 
   // SMS-022: Send Now in Dry Run.
   await r.locator('[data-testid^="button-menu-"]').click();
-  await page.locator('[data-testid^="menu-send-"]').click();
+  await page.getByTestId(`menu-send-${consultation}`).click();
   await toast(page, 'SMS logged (dry run)');
   await expect(r.getByTestId('badge-status-dry_run')).toHaveText('Dry run');
 
   // SMS-023 / SMS-024: skip and delete the second one.
-  const r2 = row(page, `${name2}`);
   await r2.locator('[data-testid^="button-menu-"]').click();
-  await page.locator('[data-testid^="menu-skip-"]').click();
+  await page.getByTestId(`menu-skip-${meeting}`).click();
   await toast(page, 'Event skipped');
   await expect(r2.getByTestId('badge-status-skipped')).toBeVisible();
   // The list refreshes once more after "Event skipped", which can close a menu opened in that moment: retry.
   await expect(async () => {
     if (await r2.count()) {
-      if (!(await page.locator('[data-testid^="menu-delete-"]').isVisible())) await r2.locator('[data-testid^="button-menu-"]').click();
-      await page.locator('[data-testid^="menu-delete-"]').click({ timeout: 2000 });
+      const remove = page.getByTestId(`menu-delete-${meeting}`);
+      if (!(await remove.isVisible())) await r2.locator('[data-testid^="button-menu-"]').click();
+      await remove.click({ timeout: 2000 });
     }
     await expect(r2).toHaveCount(0, { timeout: 3000 });
   }).toPass({ timeout: 20000 });
