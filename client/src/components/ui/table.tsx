@@ -5,7 +5,8 @@ import './table.css';
 // A hosted grid already has its own scroller. Adding another can break sticky
 // headings or prevent a phone card from filling the width of its container.
 type TableProps = React.TableHTMLAttributes<HTMLTableElement> & {
-  phoneCards?: boolean;
+  // Line items keep the title and action above three labeled fields, then optional metadata.
+  phoneCards?: boolean | 'line-items';
 } & (
   | { layout: 'comparison'; density?: 'numbers' | 'details' }
   | { layout?: 'scroll'; density?: never }

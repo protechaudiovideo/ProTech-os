@@ -48,12 +48,26 @@ function fieldSurface(type: InputProps['type'], variant: InputProps['variant'], 
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, variant = 'default', density, leadingIconInset, trailingIconInset, readOnly, ...props }, ref) => (
+  ({ className, type, variant = 'default', density, leadingIconInset, trailingIconInset, readOnly, onInvalid, ...props }, ref) => (
     <input
       ref={ref}
       type={type}
       readOnly={variant === 'readout' || readOnly}
       data-slot="input"
+      onInvalid={event => {
+        onInvalid?.(event);
+        if (event.defaultPrevented) return;
+        // A collapsed disclosure hides native validation feedback. Reveal only
+        // the first failing field, then focus it explicitly for WebKit.
+        const input = event.currentTarget;
+        let closed = input.closest<HTMLDetailsElement>('details:not([open])');
+        if (!closed || !input.form || input.form.querySelector('input:invalid, select:invalid, textarea:invalid') !== input) return;
+        while (closed) {
+          closed.open = true;
+          closed = closed.parentElement?.closest<HTMLDetailsElement>('details:not([open])') ?? null;
+        }
+        input.focus();
+      }}
       data-field-variant={variant === 'default' ? undefined : variant}
       className={cn(fieldSurface(type, variant, props.hidden, density), className, leadingIconInset && 'pl-9', trailingIconInset && 'pr-10')}
       {...props}
