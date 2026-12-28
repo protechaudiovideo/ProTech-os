@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { SearchField } from '@/components/ui/search-field';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useQuery } from '@tanstack/react-query';
@@ -147,7 +148,7 @@ function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: b
         Service: dollars(data.servicePrice), Subscription: dollars(data.subscriptionPrice),
         'Project manager': text(data.projectManager), Salesperson: text(data.salesperson), Owner: text(data.owner),
         'Billing address': address(data.billingAddress), 'Site address': sites.join(' · '),
-        Email: join(data.email, data.secondaryEmail), Phone: join(data.phone, data.mobile),
+        Email: join(data.email, data.secondaryEmail), Phone: join(formatPhone(text(data.phone)), formatPhone(text(data.mobile))),
         Created: date(data.createdDate), Updated: date(data.modifiedDate), Accepted: date(data.acceptedDate),
         'Valid until': date(data.validUntilDate), 'Won on': date(data.opportunityWonDate),
         Start: date(data.startDate || data.estimatedProjectStartDate), End: date(data.endDate || data.estimatedProjectEndDate),
@@ -214,7 +215,7 @@ function RecordDetail({ record, embedded }: { record: HistoryRecord; embedded: b
     </>} />
     <Group title="Contacts and team" entries={contacts} render={c => <Facts fields={{
       Name: text(c.name) || [c.firstName, c.lastName].filter(Boolean).join(' '), Role: text(c.title), Company: text(c.company),
-      Email: join(c.email, c.secondaryEmail), Phone: join(c.phone, c.mobile), Address: address(c),
+      Email: join(c.email, c.secondaryEmail), Phone: join(formatPhone(text(c.phone)), formatPhone(text(c.mobile))), Address: address(c),
     }} />} />
   </div>;
 }

@@ -1,8 +1,13 @@
+import { hours } from './project-labor';
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useEffect, useState, useRef, useId } from "react";
+import { DisclosureSummary } from "@/components/ui/disclosure";
+import { queryClient as osClient } from "@/lib/queryClient";
+import type { AuthState } from "@/lib/types";
+import { formatCents } from "@shared/proposals/money";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -83,6 +88,7 @@ const itemFormSchema = z.object({
 });
 
 type ItemFormValues = z.infer<typeof itemFormSchema>;
+type ItemDetail = Item & { msrpCents?: number | null; ourCostCents?: number | null };
 
 const handleKeyboardDismiss = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -103,6 +109,9 @@ interface ItemDrawerProps {
 
 export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, mode = "edit", defaultSystem, readOnly = false }: ItemDrawerProps) {
   const { toast } = useToast();
+  // Project managers can manage materials without being OS administrators.
+  const { data: auth } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, osClient);
+  const osAdmin = auth?.user?.isAdmin === true;
   const { features, isLoading: featureSettingsLoading } = useFeatureSettings();
   const externalAppLinksEnabled = Boolean(features?.external_app_links && features?.package_tracker_app);
   const manualsEnabled = Boolean(features?.manuals);
@@ -122,7 +131,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   }, [saved]);
   const [newComment, setNewComment] = useState("");
 
-  const { data: item, isLoading: itemLoading } = useQuery<Item>({
+  const { data: item, isLoading: itemLoading } = useQuery<ItemDetail>({
     queryKey: ["/api/items", itemId],
     queryFn: async () => {
       const response = await apiRequest("GET", `/api/items/${itemId}?refreshInventoryNote=1`);
@@ -434,7 +443,17 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
     },
   });
 
-  const onSubmit = (data: ItemFormValues) => {
+  const { dirtyFields } = form.formState;
+  const onSubmit = (values: ItemFormValues) => {
+    // Never submit hidden defaults or overwrite newer estimates from a proposal
+    // when someone only changed a quantity or status.
+    const data = { ...values };
+    if (!osAdmin || !dirtyFields.costPerUnit) delete data.costPerUnit;
+    if (!osAdmin || !dirtyFields.discount) delete data.discount;
+    if (!isCreateMode) {
+      if (!dirtyFields.installHoursPerUnit) delete data.installHoursPerUnit;
+      if (!dirtyFields.programmingHoursPerUnit) delete data.programmingHoursPerUnit;
+    }
     if (isCreateMode) {
       createMutation.mutate(data);
     } else {
@@ -667,7 +686,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                     <Separator />
 
                     <div className="space-y-4">
-                      <h4 className="text-sm font-medium text-muted-foreground">Quantities & Cost</h4>
+                      <h4 className="text-sm font-medium text-muted-foreground">{osAdmin ? "Quantities and unit prices" : "Quantities"}</h4>
 
                       <div className="grid grid-cols-3 items-end gap-2 md:gap-4">
                         <FormField
@@ -702,7 +721,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                           name="qtyFromLocker"
                           render={({ field }) => (
                             <FormItem>
-                              <FormLabel>From Locker</FormLabel>
+                              <FormLabel>From Inventory</FormLabel>
                               <FormControl>
                                 <Input type="number" min="0" {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done" inputMode="numeric" data-testid="input-qty-from-locker" />
                               </FormControl>
@@ -711,47 +730,37 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 items-end gap-2 md:gap-4">
-                        <FormField
-                          control={form.control}
-                          name="costPerUnit"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Cost Per Unit (MSRP)</FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  onKeyDown={handleKeyboardDismiss}
-                                  enterKeyHint="done"
-                                  inputMode="decimal"
-                                  placeholder="0.00"
-                                  data-testid="input-cost-per-unit"
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
-
-                        <FormField
-                          control={form.control}
-                          name="discount"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Discount</FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  onKeyDown={handleKeyboardDismiss}
-                                  enterKeyHint="done"
-                                  inputMode="decimal"
-                                  placeholder="0.00"
-                                  data-testid="input-discount"
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
-                      </div>
+                      {osAdmin && !isCreateMode && (
+                        <dl className="grid grid-cols-2 gap-2 md:gap-4" data-testid="item-unit-prices">
+                          {([["MSRP", item?.msrpCents], ["Our cost", item?.ourCostCents]] as const).map(([label, cents]) => (
+                            <div key={label} className="min-w-0">
+                              <dt className="text-small text-ink-muted">{label}</dt>
+                              <dd className="text-body-strong tabular-nums [overflow-wrap:anywhere]">
+                                {cents == null ? "Unavailable" : formatCents(cents)}
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                      {osAdmin && !readOnly && (
+                        <details>
+                          <DisclosureSummary>Edit project costs</DisclosureSummary>
+                          <div className="grid grid-cols-2 items-end gap-2 md:gap-4">
+                            {([["costPerUnit", "Recorded unit cost", "input-cost-per-unit"], ["discount", "Line discount", "input-discount"]] as const)
+                              .map(([name, label, testId]) => (
+                                <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                                  <FormItem>
+                                    <FormLabel>{label}</FormLabel>
+                                    <FormControl>
+                                      <Input {...field} onKeyDown={handleKeyboardDismiss} enterKeyHint="done"
+                                        inputMode="decimal" placeholder="0.00" data-testid={testId} />
+                                    </FormControl>
+                                  </FormItem>
+                                )} />
+                              ))}
+                          </div>
+                        </details>
+                      )}
                     </div>
 
                     <div className="space-y-3 border-t-2 pt-3">
@@ -762,17 +771,21 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                             <FormItem>
                               <FormLabel>{name === "installHoursPerUnit" ? "Install" : "Programming"}</FormLabel>
                               <FormControl>
+                                {readOnly ? (
+                                  <span className="block text-body font-medium tabular-nums" data-testid={name}>{hours(field.value ?? null)}</span>
+                                ) : (
                                 <Input type="number" inputMode="decimal" step="any" min="0" max="1000000"
-                                  placeholder="—" {...field} value={field.value ?? ""}
+                                  placeholder="—" {...field} value={field.value == null ? "" : Number(field.value.toFixed(6))}
                                   onChange={e => field.onChange(e.target.value === "" ? null : e.target.valueAsNumber)}
                                   onKeyDown={handleKeyboardDismiss} enterKeyHint="done" data-testid={name} />
+                                )}
                               </FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
                         ))}
                       </div>
-                      <p className="text-[13px] text-muted-foreground">Leave blank if unknown. Enter 0 if no time is needed.</p>
+                      {!readOnly && <p className="text-small text-ink-muted">Leave blank if unknown. Enter 0 if no time is needed.</p>}
                     </div>
                     <div className="space-y-3 border-t pt-3">
                       <h4 className="text-sm font-semibold">Status & Location</h4>

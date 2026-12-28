@@ -190,6 +190,9 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   // The header shows the contact and communication links before opening any details.
   await expect(page.getByTestId('button-toggle-contact-details')).toContainText('Jordan Smith');
   await expect(page.getByTestId('link-client-phone')).toBeVisible();
+  await expect(page.getByTestId('link-client-phone')).toHaveText('');
+  await expect(page.getByTestId('link-client-phone')).toHaveAccessibleName('Call (610) 555-0101');
+  await expect(page.getByTestId('link-rack-layout')).toHaveCount(0);
   await expect(page.getByTestId('link-client-phone')).toHaveAttribute('href', 'justcall://+16105550101');
   await expect(page.getByTestId('text-client-address')).toHaveAttribute('href', /maps\.google\.com\/\?q=12%20Oak%20Lane/);
   const summaryTop = (await page.getByTestId('section-job-details').boundingBox())!.y;
@@ -197,6 +200,7 @@ test('PRJ-014/018/019/020: project header — rename inline (Enter saves, Escape
   await expect(page.getByTestId('button-refresh-scope-dtools')).toHaveCount(0);
   await expect(page.getByTestId('panel-dtools-diff')).toHaveCount(0);
   await page.getByTestId('button-toggle-contact-details').click();
+  await expect(page.getByTestId('text-client-phone')).toContainText('(610) 555-0101');
   await expect(page.getByTestId('text-client-phone').locator('a')).toHaveAttribute('href', 'justcall://+16105550101');
   await expect(page.getByTestId('text-client-email').locator('a')).toHaveAttribute('href', 'mailto:jordan@example.invalid');
   await page.getByTestId('button-toggle-contact-details').click();
@@ -485,17 +489,21 @@ test('PRJ-066 removed (cut list A10): Jobs has no Import button; an accepted pro
   await expect(page.getByTestId('button-import')).toHaveCount(0);
 });
 
+async function exportProjectCSV(page: Page) {
+  await page.getByTestId('button-project-menu').click();
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('menu-export-csv').click()]);
+  return (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks as Buffer[]).toString());
+}
+
 test('PRJ-075: the project menu exports the items as an 11-column CSV, dropped rows included', async ({ page }, info) => {
   const tag = tagFor(info.project.name);
-  await login(page, 'pm@e2e.test');
+  await login(page, 'admin@e2e.test');
   await page.goto('/jobs');
   const project = await makeProject(page, { name: `E2E Export ${tag}` });
   await makeItem(page, project.id, { itemName: 'E2E "Quoted" Amp', qtyRequired: 2, costPerUnit: '10', vendor: 'SnapAV' });
   await makeItem(page, project.id, { itemName: 'E2E Dropped Export', qtyRequired: 0, lastUpdatedStatus1: 'Not Ordered' });
   await openProject(page, project);
-  await page.getByTestId('button-project-menu').click();
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('menu-export-csv').click()]);
-  const text = await (await download.createReadStream()).toArray().then((chunks) => Buffer.concat(chunks as Buffer[]).toString());
+  const text = await exportProjectCSV(page);
   const lines = text.split('\n');
   expect(lines[0]).toBe('Item Name,System,Qty Required,Qty Ordered,Cost,Extended Cost,Item Status,Pickup Status,Installed,Vendor,Pickup Location');
   expect(lines).toHaveLength(3);
@@ -506,7 +514,7 @@ test('PRJ-075: the project menu exports the items as an 11-column CSV, dropped r
 
 test('PRJ-109: Reports show the total cost of a project without Returned rows', async ({ page }, info) => {
   const tag = tagFor(info.project.name);
-  await login(page, 'pm@e2e.test');
+  await login(page, 'admin@e2e.test');
   await page.goto('/jobs');
   const project = await makeProject(page, { name: `E2E Report ${tag}` });
   await makeItem(page, project.id, { itemName: 'E2E Kept', qtyRequired: 2, costPerUnit: '10' });
@@ -515,6 +523,27 @@ test('PRJ-109: Reports show the total cost of a project without Returned rows', 
   await page.getByTestId('select-project').click();
   await page.getByRole('option', { name: project.name }).click();
   await expect(page.getByTestId('text-total-project-cost')).toHaveText('$20.00');
+  await expect(page.getByText('Cost by Group', { exact: true })).toBeVisible();
+  await expect(page.getByText('Cost by Vendor', { exact: true })).toBeVisible();
+});
+
+test('PRJ-075/109: project managers can export and report on items without seeing prices', async ({ page }, info) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs');
+  const project = await makeProject(page, { name: `E2E Status ${tagFor(info.project.name)}` });
+  await makeItem(page, project.id, { itemName: 'Status speaker', qtyRequired: 2, vendor: 'Warehouse' });
+  await openProject(page, project);
+  const [headers, row] = (await exportProjectCSV(page)).split('\n');
+  expect(headers).toBe('Item Name,System,Qty Required,Qty Ordered,Item Status,Pickup Status,Installed,Vendor,Pickup Location');
+  expect(row.split(',')).toHaveLength(9);
+  expect(row).toContain('Status speaker');
+  await page.goto('/jobs/reports');
+  await page.getByTestId('select-project').click();
+  await page.getByRole('option', { name: project.name }).click();
+  await expect(page.getByText('Items by Status', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pickup Status', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('text-total-project-cost')).toHaveCount(0);
+  await expect(page.getByText(/cost by group|cost by vendor|total project cost/i)).toHaveCount(0);
 });
 
 test('PRJ-087/113: section tabs replace the app sidebar (no links to the Replit apps); no D-Tools sync (D-51)', async ({ page, isMobile }) => {

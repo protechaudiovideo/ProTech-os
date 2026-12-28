@@ -1,3 +1,7 @@
+import { allowanceLabor, transferLabor } from './transfer-labor';
+import { canSync } from '../dtools/access';
+import { forbidden } from '../lib/http';
+import type { Db } from '../db';
 import { importInitialEquipment, initialEquipment } from "./initial-equipment";
 import type { Express } from "express4";
 import { z } from "zod";
@@ -92,7 +96,7 @@ tool("list_project_documents", "GET", "/api/projects/:id/documents", "read");
 tool("delete_project_document", "DELETE", "/api/project-documents/:id", "delete");
 tool("list_project_items", "GET", "/api/projects/:projectId/items", "read");
 tool("get_item", "GET", "/api/items/:id", "read");
-tool("create_item", "POST", "/api/projects/:projectId/items", "write", itemWrite.omit({ itemDescription: true, discount: true, modelPartSku: true }));
+tool("create_item", "POST", "/api/projects/:projectId/items", "write", itemWrite.omit({ itemDescription: true }));
 tool("update_item", "PATCH", "/api/items/:id", "write", itemWrite.extend({
   qtyOrdered: itemWrite.shape.qtyOrdered.describe("Total units ordered, including a partial count or zero. On a change to Ordered, omission fills the new or current qtyRequired."),
 }));
@@ -163,10 +167,11 @@ tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 const initialImport = { name: "import_initial_equipment", method: "POST", scope: "write", confirm: true } as const;
 export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
-  list_project_items: "List project items by room and system with estimated install and programming hours per unit and per line. The Projects Labor column defaults to labor.planned.totalHours. Its breakdown uses labor.planned.installHours and labor.planned.programmingHours. projectLabor covers the full project before pagination. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
-  get_item: "Read an item including per-unit estimates and the Projects Labor breakdown. Use labor.planned for required quantities (default view) and labor.installed for installed quantities. Requires projects:read.",
-  create_item: "Create a project item. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
-  update_item: "Edit a project item. An open equipment check in Receiving and staging blocks changes to the name, brand or SKU and new stock pulls, packing or installation. Receipts and corrections remain available. Only people may mark staged or installed. When changing lastUpdatedStatus1 to Ordered, include qtyOrdered for a partial count or zero. Omit it to use qtyRequired from this update or the existing item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
+  get_project: "Read the materials project and its coreProjectId for Project Details and Rack Layout. Requires projects:read.",
+  list_project_items: "List project items by room and system with estimated install and programming hours per unit and per line. The Projects Labor column defaults to labor.planned.totalHours. Its breakdown uses labor.planned.installHours and labor.planned.programmingHours. projectLabor covers the full project before pagination. Its planned total includes separately identified projectLabor.allowance hours outside equipment groups. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
+  get_item: "Read an item with admin-only msrpCents and ourCostCents (null if unverified), per-unit estimates and the Projects Labor breakdown. Use labor.planned for required quantities (default view) and labor.installed for installed quantities. Requires projects:read.",
+  create_item: "Create a project item. Only OS admins can submit costPerUnit or discount. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
+  update_item: "Edit a project item. qtyFromLocker is From Inventory. Only OS admins can submit costPerUnit or discount. An open equipment check in Receiving and staging blocks changes to the name, brand or SKU and new stock pulls, packing or installation. Receipts and corrections remain available. Only people may mark staged or installed. When changing lastUpdatedStatus1 to Ordered, include qtyOrdered for a partial count or zero. Omit it to use qtyRequired from this update or the existing item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",
@@ -185,6 +190,7 @@ const safeFields = new Set([
   ...Object.keys(project.shape).filter(k => !["clientEmail", "clientPhone", "siteAddress", "clientName", ...WIFI_PASSWORD_KEYS].includes(k)),
   ...Object.keys(item.shape).filter(k => !["serialMacIp", "backend"].includes(k)),
   ...FEATURE_DEFINITIONS.map(f => f.id),
+  ..."msrpCents ourCostCents allowanceLabor installHours programmingHours".split(" "),
   ..."workRelease role projectsCreated itemsCreated rowsSkipped unmappedColumns migrated errorCount partialFailure".split(" "),
   ..."completed why whyInferred formatted history scheduler schedulerEnabled schedulerProcessLifetimeOnly schedulerReason products total missingItems unaccountedItems readyItems installedItems testedItems percentReady percentComplete matchScore changeType oldName newName systemState stageGroup stage priority completedDate createdDate modifiedDate isArchived".split(" "),
   ..."id projectId itemId manualId name status createdAt updatedAt projectDate extendedCost totalCost itemCount totalItems unstagedCount orderedCount installedCount readyCount dtoolsProjectId dtoolsProjectNumber dtoolsLastSyncAt type value color sortOrder isActive enabled success updatedCount count matched unmatched imported skipped failed settings features requestedFeatures effectiveFeatures definitions label description category parent requires configured connected available checklist needsGeneration stale pendingExpired sections tasks title text checked revision sourceHash generatedAt content fieldName oldValue newValue action fileName fileSize mimeType originalName documents category manual manuals items projects productId manufacturer model sku price quantity results summary runs runId trigger startedAt finishedAt nextCheckAt lastCheckedAt lastSuccessfulAt baselineEstablishedAt running importedCount skippedCount failedCount discoveredCount baselineCount projectNumber number alreadyImported localProjectId scope formattedScope changed warning warnings message oldLength newLength".split(" "),
@@ -226,8 +232,8 @@ function itemWithLabor(row: Item) {
   return { ...safeOutput(row) as Record<string, unknown>, labor: estimates([row]) };
 }
 
-function laborPage(rows: Item[], offset: number, limit: number, by?: "location" | "system" | "locationSystem") {
-  const projectLabor = estimates(rows);
+function laborPage(rows: Item[], offset: number, limit: number, allowance: Awaited<ReturnType<typeof allowanceLabor>>, by?: "location" | "system" | "locationSystem") {
+  const projectLabor = { ...estimates(rows), ...(allowance && { planned: plannedLaborSummary(rows, allowance), allowance }) };
   if (!by) {
     return { projectLabor, total: rows.length, offset, limit, data: rows.slice(offset, offset + limit).map(itemWithLabor) };
   }
@@ -256,11 +262,22 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
   const info = (name: string, description: string, data: unknown) =>
     registerTool({ name: `projects_${name}`, module: "projects", access: "read", description, input: {}, handler: async () => data });
   registerTool({
+    name: "projects_transfer_labor", module: "projects", access: "write", permitted: canSync, strictInput: true,
+    description: "Admin with D-Tools sync access. Preview or fill blank estimates from one exact linked archived project. Reconciles per-unit installation and programming with the source header. No equipment, stock, pricing, contract or purchasing changes. Pin the run and check preview before applying.",
+    input: { projectId: id, sourceId: z.uuid(), runId: z.number().int().positive(), mode: z.enum(["preview","apply"]),
+      confirm: short.optional().describe("Apply requires transfer_labor:<projectId>.") },
+    async handler({ projectId, sourceId, mode, runId, confirm }, { db, principal }) {
+      if (mode === 'apply' && confirm !== `transfer_labor:${projectId}`) throw new Error("Confirm the exact target project.");
+      return db.transaction(tx => transferLabor(tx, projectId, sourceId, { mode, runId, userId: principal.userId }));
+    },
+  });
+  registerTool({
     name: `projects_${initialImport.name}`, module: "projects", access: "write", strictInput: true,
-    description: "With projects:write and approved scope, load a verified, converted D-Tools job's entire equipment list once into an existing empty active materials project. Check client/site first. No merge, orders, inventory, client contact or purchasing release. Replay identical inputs only.",
+    description: "With projects:write and approved scope, load a verified, converted D-Tools job's entire equipment list once into an existing empty active materials project. Check client/site first. Only admins may supply costPerUnit. A verified project UUID enables automatic per-unit labor from the archived project now or after refresh. Combined hours are receipt-only. No merge, orders, inventory, client contact or purchasing release. Replay identical inputs only.",
     input: { projectId: id, body: initialEquipment, confirm: short.describe("Exactly import_initial_equipment:<projectId>.") },
     async handler({ projectId, body, confirm }, { db, principal }) {
       if (confirm !== `import_initial_equipment:${projectId}`) throw new Error("Confirm the exact target project.");
+      if (!principal.isAdmin && body.lines.some(line => line.costPerUnit !== undefined)) throw forbidden('Only administrators can import prices.');
       return importInitialEquipment(db, principal.userId, projectId, body);
     },
   });
@@ -309,7 +326,7 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
       strictInput: !!extraDescriptions[def.name],
       description: extraDescriptions[def.name] ?? `${def.name.replace(/_/g, " ")}. Requires projects:${def.method === "GET" ? "read" : "write"}. Existing role checks and feature gates apply.${def.confirm ? " Explicit confirmation required; may overwrite or delete data." : ""}${def.upload ? " Supply fileName and canonical base64 data in file; maximum 5 MiB." : ""}${def.binary ? " Returns base64 content with MIME type and byteLength, maximum 5 MiB." : ""}${PROJECT_DETAIL_TOOLS.includes(def.name) ? " Result includes contact details and WiFi Details (wifiCurrentName, wifiCurrentPassword, wifiChangeRequested, wifiNewName, wifiNewPassword)." : def.name === "list_projects" ? " WiFi names and passwords are never listed; only wifiChangeRequested." : ""}`,
       input: shape,
-      async handler(raw, { principal }: { principal: Principal }) {
+      async handler(raw, { principal, db }: { principal: Principal; db: Db }) {
         // Strict validation avoids accidental unrecognized arguments.
         const args = z.object(shape).strict().parse(raw) as Record<string, any>;
         const params = Object.fromEntries(paramNames.map(name => [name, String(args[name])]));
@@ -356,7 +373,7 @@ export function registerProjectsTools(getApp: () => Promise<Express>) {
         const offset = Number(args.offset || 0);
         const limit = Number(args.limit || 100);
         const projected = def.name === "list_project_items" && Array.isArray(result)
-          ? laborPage(result, offset, limit, args.laborGroupBy)
+          ? laborPage(result, offset, limit, await allowanceLabor(db, params.projectId!), args.laborGroupBy)
           : def.name === "get_item" ? itemWithLabor(result as Item)
           : ["list_inventory_deduction_outbox", "list_package_item_links", "list_package_sync_log", "sync_project_packages"].includes(def.name) ? result : def.binary ? result : def.name === "list_admin_audit"
           ? { data: safeOutput(result), offset, limit, hasMore: (result as any[]).length === limit }

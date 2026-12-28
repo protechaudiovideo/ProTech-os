@@ -1,3 +1,4 @@
+import { allowanceLabor } from "./transfer-labor";
 import { randomUUID } from "crypto";
 import { withPickupDefault } from "@shared/projects/item-defaults";
 import { classifyManual, type ManualCategory } from "@shared/projects/manual-categories";
@@ -220,7 +221,9 @@ export class DatabaseStorage implements IStorage {
     if (rows.rows.length === 0) return undefined;
     const row = rows.rows[0] as any;
     const project = mapProjectDetailRow(row);
-    return this.buildProjectWithStats(project, row);
+    const result = this.buildProjectWithStats(project, row);
+    if (project.dtoolsProjectId) result.allowanceLabor = await allowanceLabor(db, id);
+    return result;
   }
 
   async createProject(project: InsertProject): Promise<Project> {

@@ -316,6 +316,29 @@ function verifiedPartTimes(raw: Detail, kind: Kind, header: RoleTimes | null, ig
   return { splits, unit: seconds && minutes ? 'zero' : seconds ? 'seconds' : 'minutes' };
 }
 
+// Projects multiplies each rate by its own current quantity. Reconcile the
+// complete source first, before filtering materials or applying removals.
+// Keep the original object as the key: identical products may have different
+// estimates, even in the same room.
+export function verifiedEquipmentLabor(raw: unknown) {
+  const rates = new Map<object, { installHoursPerUnit: number; programmingHoursPerUnit: number }>();
+  if (!object(raw) || !Array.isArray(raw.items)) return rates;
+  const ignored = new Set(raw.items.filter(i => object(i) && i.isIgnorePackageItemLaborItems === true).map(i => i.id));
+  const verified = verifiedPartTimes(raw, 'project', totals(raw.laborTypes)?.groups ?? null, ignored);
+  if (!verified) return rates;
+  const perHour = verified.unit === 'minutes' ? 60 : 3600;
+  for (const [item, time] of verified.splits) {
+    const type = words(item.type);
+    if (type === 'labor' || type.includes('allowance') || time.other ||
+        words(item.changeType) === 'removed' || (words(item.allowanceType) && words(item.allowanceType) !== 'none')) continue;
+    const installHoursPerUnit = time.installation / perHour;
+    const programmingHoursPerUnit = time.programming / perHour;
+    if (installHoursPerUnit > 1_000_000 || programmingHoursPerUnit > 1_000_000) continue;
+    rates.set(item, { installHoursPerUnit, programmingHoursPerUnit });
+  }
+  return rates;
+}
+
 // Only controlled evidence. Neither rates nor free text leave the archive.
 function workEvidence(raw: Detail, kind: Kind, source: ReturnType<typeof totals>) {
   if (!Array.isArray(raw.items)) return null;

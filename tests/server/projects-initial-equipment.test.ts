@@ -20,7 +20,7 @@ const args = (projectId: string) => ({ projectId, body, confirm: `${name}:${proj
 it('imports one complete approved batch with separate row/unit counts, scoped audit and exact retries', async () => {
   await resetDb();
   resetProjectsApp();
-  const { bot, mint } = await botTokens();
+  const { bot, mint } = await botTokens('Import tester', 'admin');
   const writer = await mint(['projects:write']);
   const reader = await mint(['projects:read']);
   expect((await listTools(reader)).map(t => t.name)).not.toContain('projects_' + name);
@@ -60,7 +60,7 @@ it('imports one complete approved batch with separate row/unit counts, scoped au
 it('rolls back metadata and all lines on insert failure and never overwrites an existing item', async () => {
   await resetDb();
   resetProjectsApp();
-  const { mint } = await botTokens();
+  const { mint } = await botTokens('Import tester', 'admin');
   const writer = await mint(['projects:write']);
   const [p] = await db.insert(projects).values({ name: body.expectedProjectName }).returning();
   const request = { ...args(p!.id), body: { ...body, dtoolsProjectId: randomUUID() } };

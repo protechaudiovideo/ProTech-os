@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -216,7 +217,7 @@ export function SiteDetailPage({ id }: { id: string }) {
           <Section title="Service handoff">
             <Pad className="space-y-3 [overflow-wrap:anywhere]">
               <p>{data.contact?<><span className="font-medium">ProVision · 24/7</span><br/>
-                <a className="inline-flex min-h-11 items-center text-brand" href={justCallHref(data.contact.phone)}>{data.contact.phone}</a></>
+                <a className="inline-flex min-h-11 items-center text-brand" href={justCallHref(data.contact.phone)}>{formatPhone(data.contact.phone)}</a></>
                 :<Chip tone="warn">ProVision number unverified</Chip>}</p>
               {!handovers.length && <p className="text-ink-muted">{data.handovers ? 'No project registered here yet.' : 'Handoff details unavailable.'}</p>}
               {handovers.map(job=><div className="space-y-1 border-t border-line pt-2" key={job.jobId}>

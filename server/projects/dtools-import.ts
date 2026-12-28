@@ -11,6 +11,7 @@ import {
   type Project,
 } from "@shared/schema/projects";
 import { db } from "./db";
+import { verifiedEquipmentLabor } from "../dtools/labor-records";
 import { autoMatchImportedProjects } from "./manual-matching";
 import {
   fetchDToolsChangeOrders,
@@ -304,7 +305,7 @@ async function insertDToolsProject(
 export async function insertDToolsItems(
   tx: Transaction,
   projectId: string,
-  detail: Pick<DToolsProjectDetail, "systems" | "locations">,
+  detail: Pick<DToolsProjectDetail, "systems" | "locations"> & Partial<Pick<DToolsProjectDetail, "items">>,
   lines: DToolsItem[],
 ): Promise<void> {
   const SYSTEM_MAP: Record<string, string> = {
@@ -318,6 +319,14 @@ export async function insertDToolsItems(
     locationLookup.set(location.id, location.fullName || location.name);
   }
 
+  const labor = verifiedEquipmentLabor(detail);
+  // Partial removals produce a new object. Use the original, unique source
+  // line in this project, never a product name, quantity or catalog default.
+  const source = new Map<number, DToolsItem | null>();
+  for (const item of detail.items ?? []) {
+    if (Number.isSafeInteger(item.id)) source.set(item.id, source.has(item.id) ? null : item);
+  }
+
   const existingSystems = await tx
     .select()
     .from(dropdownOptions)
@@ -326,7 +335,7 @@ export async function insertDToolsItems(
   let nextSortOrder = existingSystems.length + 1;
 
   for (const dtoolsItem of lines) {
-
+    const original = source.get(dtoolsItem.id);
     let systemName = dtoolsItem.systemId
       ? (systemLookup.get(dtoolsItem.systemId) || null)
       : null;
@@ -361,6 +370,7 @@ export async function insertDToolsItems(
       vendor: dtoolsItem.supplier || null,
       whoSuppliesItem: dtoolsItem.isClientSupplied ? "Client" : null,
       qtyRequired: dtoolsItem.quantity,
+      ...(original && labor.get(original)),
       costPerUnit: String(dtoolsItem.unitCost ?? dtoolsItem.msrp ?? dtoolsItem.unitPrice ?? 0),
       discount: dtoolsItem.discount ? String(dtoolsItem.discount) : null,
       extendedCost: itemCost(dtoolsItem),

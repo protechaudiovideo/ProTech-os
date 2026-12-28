@@ -97,7 +97,7 @@ test('an empty review queue can still have an unlinked list, and an open picker 
   expect(await savedJob(page, list)).toBe(second);
   await expect(picker).toBeHidden();
   await expect(row.getByTestId('link-job')).toHaveAttribute('href', '/projects/' + second);
-  await expect(row.getByTestId('link-job')).toContainText('Patio speakers');
+  await expect(row.getByTestId('link-job')).toHaveAttribute('title', /Patio speakers/);
 });
 
 test('resolve and dismiss send the versions shown in Job links', async ({ page, records }) => {

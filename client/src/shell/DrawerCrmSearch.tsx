@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SearchSurface } from '@/components/ui/design-surface';
@@ -110,7 +111,7 @@ export function DrawerCrmSearch({ onPick }: { onPick: () => void }) {
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium">{client.displayName}</span>
                         <span className="block truncate text-xs text-ink-muted">
-                          {[client.city, client.phone || client.mobile || client.email].filter(Boolean).join(' · ')}
+                          {[client.city, formatPhone(client.phone || client.mobile) || client.email].filter(Boolean).join(' · ')}
                         </span>
                       </span>
                       <ChevronRight aria-hidden className="size-4 text-ink-muted" />

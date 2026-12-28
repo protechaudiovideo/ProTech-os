@@ -14,7 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import * as XLSX from 'xlsx';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
-import { users } from '@shared/schema';
+import { customers, projects as coreProjects, products, users } from '@shared/schema';
 import * as S from '@shared/schema/projects';
 import { folders as invFolders, items as invItems, locations as invLocations } from '@shared/schema/inventory';
 import { resetProjectsApp } from '../../server/projects';
@@ -233,29 +233,29 @@ describe('Admin audit log', () => {
 // ============================================================================================================
 describe('Projects', () => {
   it('PRJ-009: the list is newest-updated first with live counts that skip Returned and dropped rows', async () => {
-    const { pm } = await people();
-    const a = await newProject(pm, { name: 'Counts A' });
-    await newItem(pm, a.id, { itemName: 'Staged Amp', qtyRequired: 2, costPerUnit: '10', inBinReady: 'Yes', installed: 'Yes' });
-    await newItem(pm, a.id, { itemName: 'Unstaged Cable', qtyRequired: 1, costPerUnit: '5', inBinReady: 'No' });
-    await newItem(pm, a.id, { itemName: 'Couriered TV', qtyRequired: 1, costPerUnit: '100', lastUpdatedStatus1: 'Couriered', inBinReady: 'N/A' });
-    await newItem(pm, a.id, { itemName: 'Returned Mount', qtyRequired: 1, costPerUnit: '50', lastUpdatedStatus1: 'Returned', inBinReady: 'No' });
-    await newItem(pm, a.id, { itemName: 'Dropped Line', qtyRequired: 0, costPerUnit: '70', lastUpdatedStatus1: 'Not Ordered' });
+    const { admin } = await people();
+    const a = await newProject(admin, { name: 'Counts A' });
+    await newItem(admin, a.id, { itemName: 'Staged Amp', qtyRequired: 2, costPerUnit: '10', inBinReady: 'Yes', installed: 'Yes' });
+    await newItem(admin, a.id, { itemName: 'Unstaged Cable', qtyRequired: 1, costPerUnit: '5', inBinReady: 'No' });
+    await newItem(admin, a.id, { itemName: 'Couriered TV', qtyRequired: 1, costPerUnit: '100', lastUpdatedStatus1: 'Couriered', inBinReady: 'N/A' });
+    await newItem(admin, a.id, { itemName: 'Returned Mount', qtyRequired: 1, costPerUnit: '50', lastUpdatedStatus1: 'Returned', inBinReady: 'No' });
+    await newItem(admin, a.id, { itemName: 'Dropped Line', qtyRequired: 0, costPerUnit: '70', lastUpdatedStatus1: 'Not Ordered' });
     await db.update(S.items).set({ testedProvisioned: 'Yes' }).where(eq(S.items.itemName, 'Staged Amp'));
     await new Promise((r) => setTimeout(r, 20));
-    const b = await newProject(pm, { name: 'Counts B' });
+    const b = await newProject(admin, { name: 'Counts B' });
 
-    let list = (await pm.get(P('/projects'))).body as S.ProjectWithStats[];
+    let list = (await admin.get(P('/projects'))).body as S.ProjectWithStats[];
     expect(list.map((p) => p.name)).toEqual(['Counts B', 'Counts A']);
     expect(list.find((p) => p.id === a.id)).toMatchObject({
       totalItems: 3, missingItems: 1, unaccountedItems: 1, readyItems: 1, installedItems: 1, testedItems: 1,
       totalCost: 125, percentReady: 33, percentComplete: 33,
     });
     expect(list.find((p) => p.id === b.id)).toMatchObject({ totalItems: 0, totalCost: 0, percentReady: 0, percentComplete: 0 });
-    await pm.patch(P(`/projects/${a.id}`)).send({ notes: 'touched' });
-    list = (await pm.get(P('/projects'))).body;
+    await admin.patch(P(`/projects/${a.id}`)).send({ notes: 'touched' });
+    list = (await admin.get(P('/projects'))).body;
     expect(list.map((p) => p.name)).toEqual(['Counts A', 'Counts B']);
     // The single-project read carries the same counts.
-    expect((await pm.get(P(`/projects/${a.id}`))).body).toMatchObject({ totalItems: 3, totalCost: 125 });
+    expect((await admin.get(P(`/projects/${a.id}`))).body).toMatchObject({ totalItems: 3, totalCost: 125 });
   });
 
   it('PRJ-012: create blank or from the template (five hidden placeholder rows); REST also takes contact, CompanyCam, scope and WiFi', async () => {
@@ -290,33 +290,33 @@ describe('Projects', () => {
   });
 
   it('PRJ-016: duplicate copies name, date, notes, scope, client, address and every item; not phone, email, CompanyCam, WiFi, D-Tools link or Inventory note', async () => {
-    const { pm } = await people();
-    const original = await newProject(pm, {
+    const { admin } = await people();
+    const original = await newProject(admin, {
       name: 'Smith Residence', clientName: 'Jordan Smith', clientPhone: '555-0101', clientEmail: 'j@example.invalid', siteAddress: '12 Oak Lane',
       notes: 'Gate code 1234', scopeOfWork: 'Wire the den', projectDate: '2026-11-01', companyCamUrl: 'https://app.companycam.com/projects/9',
       wifiCurrentName: 'Smith-Net', wifiCurrentPassword: 'TEST-PW-1',
     });
-    await pm.patch(P(`/projects/${original.id}`)).send({ status: 'Complete' });
+    await admin.patch(P(`/projects/${original.id}`)).send({ status: 'Complete' });
     await db.update(S.projects).set({ dtoolsProjectId: 'dt-dup' }).where(eq(S.projects.id, original.id));
-    const amp = await newItem(pm, original.id, { itemName: 'Sonos Amp', qtyRequired: 2, costPerUnit: '500', system: 'Audio & Video', location: 'Den', vendor: 'SnapAV', lastUpdatedStatus1: 'Ordered', comments: 'PO 77' });
+    const amp = await newItem(admin, original.id, { itemName: 'Sonos Amp', qtyRequired: 2, costPerUnit: '500', system: 'Audio & Video', location: 'Den', vendor: 'SnapAV', lastUpdatedStatus1: 'Ordered', comments: 'PO 77' });
     await db.update(S.items).set({ inventoryReservedNote: 'Available' }).where(eq(S.items.id, amp.id));
 
-    const copy = await pm.post(P(`/projects/${original.id}/duplicate`)).send({ newName: 'Smith Residence (Copy)' });
+    const copy = await admin.post(P(`/projects/${original.id}/duplicate`)).send({ newName: 'Smith Residence (Copy)' });
     expect(copy.status).toBe(201);
-    const read = (await pm.get(P(`/projects/${copy.body.id}`))).body;
+    const read = (await admin.get(P(`/projects/${copy.body.id}`))).body;
     expect(read).toMatchObject({
       name: 'Smith Residence (Copy)', clientName: 'Jordan Smith', siteAddress: '12 Oak Lane', notes: 'Gate code 1234', scopeOfWork: 'Wire the den',
       projectDate: '2026-11-01', status: 'Active', clientPhone: null, clientEmail: null, companyCamUrl: null, wifiCurrentName: null,
       wifiCurrentPassword: null, dtoolsProjectId: null,
     });
-    const copied = (await pm.get(P(`/projects/${copy.body.id}/items`))).body as S.Item[];
+    const copied = (await admin.get(P(`/projects/${copy.body.id}/items`))).body as S.Item[];
     expect(copied).toHaveLength(1);
     expect(copied[0]).toMatchObject({ itemName: 'Sonos Amp', qtyRequired: 2, system: 'Audio & Video', location: 'Den', vendor: 'SnapAV', lastUpdatedStatus1: 'Ordered', comments: 'PO 77', inventoryReservedNote: null });
     expect(Number(copied[0]!.extendedCost)).toBe(1000);
     expect(copied[0]!.id).not.toBe(amp.id);
-    const defaultName = await pm.post(P(`/projects/${original.id}/duplicate`)).send({});
+    const defaultName = await admin.post(P(`/projects/${original.id}/duplicate`)).send({});
     expect(defaultName.body.name).toBe('Copy of Project');
-    expect((await pm.post(P('/projects/missing/duplicate')).send({})).status).toBe(404);
+    expect((await admin.post(P('/projects/missing/duplicate')).send({})).status).toBe(404);
   });
 
   it('PRJ-017: delete removes the document files first, then the project with its items and documents; view-only people cannot delete', async () => {
@@ -630,18 +630,97 @@ describe('Equipment items', () => {
     expect((await va.post(P('/dropdown-options')).send({ type: 'pickup_location', value: 'Shed' })).status).toBe(403);
   });
 
+  it('restricts prices and price history to OS administrators across reads, writes, and copies', async () => {
+    const { admin, pm, va, ed } = await people();
+    const job = await newProject(admin);
+    const line = await newItem(admin, job.id, {
+      itemName: 'Test receiver', brand: 'Example', modelPartSku: 'RX-42', qtyRequired: 2, costPerUnit: '310.15', discount: '1',
+    });
+    const itemUrl = P(`/items/${line.id}`);
+    const projectUrl = P(`/projects/${job.id}`);
+    await db.insert(products).values({
+      brand: 'Example', name: 'Test receiver', partNumber: 'RX-42', msrpCents: 49000,
+      unitCostCents: 29399, unitPriceCents: 41900,
+    });
+    await admin.patch(itemUrl).send({ costPerUnit: '311.15' }).expect(200);
+    const detail = await admin.get(itemUrl).expect(200);
+    expect(detail.body).toMatchObject({ msrpCents: 49000, ourCostCents: 29399, costPerUnit: '311.15' });
+    expect((await admin.get(itemUrl + '/activity')).text).toContain('costPerUnit');
+    for (const viewer of [pm, va, ed]) {
+      for (const url of [P('/projects'), projectUrl, projectUrl + '/items', itemUrl, itemUrl + '/activity']) {
+        const read = await viewer.get(url).expect(200);
+        expect(read.text).not.toMatch(/costPerUnit|discount|extendedCost|totalCost|msrpCents|ourCostCents|310\.15|311\.15/);
+      }
+    }
+    for (const key of ['costPerUnit', 'discount', 'ourCostCents', 'msrpCents']) {
+      await pm.patch(itemUrl).send({ [key]: '100' }).expect(403);
+      await ed.post(projectUrl + '/items').send({ itemName: 'Test', [key]: '100' }).expect(403);
+    }
+    const edited = await ed.patch(itemUrl).send({ qtyRequired: 3 }).expect(200);
+    expect(edited.text).not.toMatch(/costPerUnit|discount|extendedCost/);
+    expect(await itemRow(line.id)).toMatchObject({ costPerUnit: '311.15', discount: '1.00', extendedCost: '932.45' });
+    const duplicate = await pm.post(itemUrl + '/duplicate').send({}).expect(201);
+    expect(duplicate.text).not.toMatch(/costPerUnit|discount|extendedCost/);
+    await db.insert(products).values({ brand: 'Example', name: 'Different product', model: 'RX-42', msrpCents: 40000 });
+    expect((await admin.get(itemUrl)).body).toMatchObject({ msrpCents: null, ourCostCents: null });
+  });
+
+  it('prefers the linked signed line over current prices and reads archived dollar amounts as cents', async () => {
+    const { admin } = await people();
+    const [customer] = await db.insert(customers).values({ displayName: 'Test' }).returning();
+    const [job] = await db.insert(coreProjects).values({ customerId: customer!.id, name: 'Test' }).returning();
+    const [materials] = await db.insert(S.projects).values({ name: 'Test', coreProjectId: job!.id }).returning();
+    const source = randomUUID();
+    const [converted] = await db.insert(S.projects).values({ name: 'Other', dtoolsProjectId: source }).returning();
+    const product = { itemName: 'Amp', modelPartSku: 'A1', brand: 'Example', qtyRequired: 1, costPerUnit: '500' };
+    const line = await newItem(admin, materials!.id, product);
+    const other = await newItem(admin, converted!.id, product);
+    await db.insert(products).values({ name: 'Amp', brand: 'Example', partNumber: 'A1', msrpCents: 47000, unitCostCents: 30100 });
+    const signed = JSON.stringify({ lines: [{ id: 'amp', msrpCents: 45000, costCents: 32100, priceCents: 41200 }] });
+    await db.execute(sql`insert into proposals.tenants(id,name,company,created_at,updated_at) values ('t','Test','{}','now','now')`);
+    await db.execute(sql`insert into proposals.clients(id,tenant_id,name,rev,created_at,updated_at) values ('c','t','Test',1,'now','now')`);
+    await db.execute(sql`insert into proposals.opportunities(id,tenant_id,client_id,name,stage,rev,created_at,updated_at)
+      values ('o','t','c','Test','won',1,'now','now')`);
+    await db.execute(sql`insert into proposals.quotes(id,tenant_id,opportunity_id,number,version,status,expires_on,content,rev,created_at,updated_at)
+      values ('q','t','o','Q',1,'accepted','','{}',1,'now','now')`);
+    await db.execute(sql`insert into proposals.projects(id,tenant_id,number,name,client_id,opportunity_id,quote_id,status,accepted,bom,
+      contract_cents,base_contract_cents,payment_schedule,contract_quote,rev,core_project_id,created_at,updated_at)
+      values ('p','t','P','Test','c','o','q','planning','{}','[]',41200,41200,'[]',${signed},1,${job!.id},'now','now')`);
+    await db.execute(sql`insert into proposals.job_handoffs(project_id,tenant_id,quote_id,core_project_id,materials_project_id,created_at)
+      values ('p','t','q',${job!.id},${materials!.id},'now')`);
+    await db.execute(sql`insert into core.engineering_material_links(quote_id,line_id,item_id) values ('q','amp',${line.id})`);
+    expect((await admin.get(P('/items/' + line.id))).body).toMatchObject({ msrpCents: 45000, ourCostCents: 32100 });
+
+    const { resetEnvCache } = await import('../../server/env');
+    const { seal } = await import('../../server/lib/seal');
+    vi.stubEnv('DATA_ENCRYPTION_KEY', Buffer.alloc(32, 17).toString('base64'));
+    resetEnvCache();
+    try {
+      const sealed = seal({ id: source, items: [{
+        type: 'Product', brand: 'Example', partNumber: 'A1', quantity: 1, msrp: 511.95, unitPrice: 481, unitCost: 340.55,
+      }] });
+      await db.execute(sql`insert into core.dt_sync_runs(id,actor,status) values(1,'test','complete')`);
+      await db.execute(sql`insert into core.dt_sync_records(kind,source_id,run_id,sealed,outcome)
+        values ('project',${source},1,${sealed},'unchanged')`);
+      expect((await admin.get(P('/items/' + other.id))).body).toMatchObject({ msrpCents: 51195, ourCostCents: 34055 });
+    } finally {
+      vi.unstubAllEnvs();
+      resetEnvCache();
+    }
+  });
+
   it('PRJ-052: extended cost = qty × cost − discount, recomputed on every save; money inputs drop $ and commas', async () => {
-    const { pm } = await people();
-    const job = await newProject(pm);
-    const made = await newItem(pm, job.id, { itemName: 'Display', qtyRequired: 2, costPerUnit: '$1,250.50' });
+    const { admin } = await people();
+    const job = await newProject(admin);
+    const made = await newItem(admin, job.id, { itemName: 'Display', qtyRequired: 2, costPerUnit: '$1,250.50' });
     expect(Number(made.costPerUnit)).toBe(1250.5);
     expect(Number(made.extendedCost)).toBe(2501);
-    const discounted = (await pm.patch(P(`/items/${made.id}`)).send({ discount: '$1.50' })).body;
+    const discounted = (await admin.patch(P(`/items/${made.id}`)).send({ discount: '$1.50' })).body;
     expect(Number(discounted.discount)).toBe(1.5);
     expect(Number(discounted.extendedCost)).toBe(2499.5);
-    const more = (await pm.patch(P(`/items/${made.id}`)).send({ qtyRequired: 3 })).body;
+    const more = (await admin.patch(P(`/items/${made.id}`)).send({ qtyRequired: 3 })).body;
     expect(Number(more.extendedCost)).toBe(3750);
-    expect((await pm.patch(P(`/items/${made.id}`)).send({ costPerUnit: '-5' })).status).toBe(400);
+    expect((await admin.patch(P(`/items/${made.id}`)).send({ costPerUnit: '-5' })).status).toBe(400);
   });
 
   it('PRJ-053/054/058: status changes set staging, fill Qty Ordered and the empty Pickup 1', async () => {
@@ -708,14 +787,14 @@ describe('Equipment items', () => {
   });
 
   it('PRJ-060: duplicating an item copies every field except the Inventory note into the same project', async () => {
-    const { pm } = await people();
-    const job = await newProject(pm);
-    const line = await newItem(pm, job.id, {
+    const { admin } = await people();
+    const job = await newProject(admin);
+    const line = await newItem(admin, job.id, {
       itemName: 'Sonos Amp', qtyRequired: 2, qtyOrdered: 2, costPerUnit: '499', system: 'Audio & Video', location: 'Den', vendor: 'SnapAV',
       lastUpdatedStatus1: 'Ordered', inBinReady: 'No', installLocation: 'Rack', serialMacIp: 'SN1', comments: 'PO 77',
     });
     await db.update(S.items).set({ inventoryReservedNote: 'Available', modelPartSku: 'AMPG1' }).where(eq(S.items.id, line.id));
-    const dup = await pm.post(P(`/items/${line.id}/duplicate`)).send({});
+    const dup = await admin.post(P(`/items/${line.id}/duplicate`)).send({});
     expect(dup.status).toBe(201);
     const original = await itemRow(line.id);
     const copy = await itemRow(dup.body.id);
@@ -724,7 +803,7 @@ describe('Equipment items', () => {
     expect(fieldsB).toEqual(fieldsA);
     expect(noteA).toBe('Available');
     expect(noteB).toBeNull();
-    expect((await pm.post(P('/items/missing/duplicate')).send({})).status).toBe(404);
+    expect((await admin.post(P('/items/missing/duplicate')).send({})).status).toBe(404);
   });
 
   it('PRJ-063: renaming a Location or System heading renames every matching item, including the General / Uncategorized defaults', async () => {
@@ -777,12 +856,12 @@ describe('Imports and exports', () => {
     expect(await db.select().from(S.projects)).toEqual([]);
   });
 
-  it('PRJ-073/074: Excel and CSV exports have the 30 canonical columns and every item, dropped rows included', async () => {
-    const { pm, va } = await people();
-    const job = await newProject(pm, { name: 'Export job' });
-    await newItem(pm, job.id, { itemName: 'Sonos Amp', qtyRequired: 2, costPerUnit: '500', system: 'Audio & Video' });
-    await newItem(pm, job.id, { itemName: 'Dropped Line', qtyRequired: 0, lastUpdatedStatus1: 'Not Ordered' });
-    const xlsx = await va.get(P(`/projects/${job.id}/export/excel`)).buffer(true).parse((res, cb) => {
+  it('PRJ-073/074: Excel and CSV exports have the 30 administrator columns and every item, dropped rows included', async () => {
+    const { admin, va } = await people();
+    const job = await newProject(admin, { name: 'Export job' });
+    await newItem(admin, job.id, { itemName: 'Sonos Amp', qtyRequired: 2, costPerUnit: '500', system: 'Audio & Video' });
+    await newItem(admin, job.id, { itemName: 'Dropped Line', qtyRequired: 0, lastUpdatedStatus1: 'Not Ordered' });
+    const xlsx = await admin.get(P(`/projects/${job.id}/export/excel`)).buffer(true).parse((res, cb) => {
       const chunks: Buffer[] = [];
       res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => cb(null, Buffer.concat(chunks)));
@@ -797,13 +876,28 @@ describe('Imports and exports', () => {
     expect(sheet.slice(1).map((r) => r[3]).sort()).toEqual(['Dropped Line', 'Sonos Amp']);
     expect(sheet.slice(1).find((r) => r[3] === 'Sonos Amp')![16]).toBe(1000);
 
-    const csv = await va.get(P(`/projects/${job.id}/export/csv`));
+    const csv = await admin.get(P(`/projects/${job.id}/export/csv`));
     expect(csv.status).toBe(200);
     expect(csv.headers['content-type']).toMatch(/^text\/csv/);
     const lines = csv.text.trim().split('\n');
     expect(lines[0]!.split(',')).toHaveLength(30);
     expect(lines[0]).toMatch(/^Group,System,Item Type,Item Name,Qty Required/);
     expect(lines).toHaveLength(3);
+
+    const publicCsv = await va.get(P(`/projects/${job.id}/export/csv`));
+    expect(publicCsv.status).toBe(200);
+    expect(publicCsv.text).toContain('Qty From Inventory');
+    expect(publicCsv.text).toContain('Sonos Amp');
+    expect(publicCsv.text).not.toMatch(/Cost|500|1000/);
+    const publicExcel = await va.get(P(`/projects/${job.id}/export/excel`)).buffer(true).parse((res, cb) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+    const publicBook = XLSX.read(publicExcel.body);
+    const contents = XLSX.utils.sheet_to_csv(publicBook.Sheets['Export job']!);
+    expect(contents).toContain('Sonos Amp');
+    expect(contents).not.toMatch(/Cost|500|1000/);
   });
 });
 

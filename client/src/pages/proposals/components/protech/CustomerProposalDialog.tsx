@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { ClientResult, ClientResults } from '@/components/ds/client-result';
 // "New for a customer" (plan 5.9): pick a CRM customer (no second customer record is made), name the project,
 // choose the crew and payment terms; ProTech OS makes the client link, the opportunity and the proposal with the
@@ -80,7 +81,7 @@ export function CustomerProposalDialog({ onClose }: { onClose: () => void }) {
                 role="option"
                 aria-selected={picked?.id === c.id}
                 displayName={c.name}
-                detail={[c.email, c.phone, c.address].filter(Boolean).join(' · ') || 'No contact details'}
+                detail={[c.email, formatPhone(c.phone), c.address].filter(Boolean).join(' · ') || 'No contact details'}
                 onClick={() => { setPicked(c); if (!name) setName(`${c.name} project`); }}
                 data-testid={`option-customer-${c.id}`}
               />

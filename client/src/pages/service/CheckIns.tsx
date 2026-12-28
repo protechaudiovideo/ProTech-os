@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { LayoutStack } from '@/components/ui/layout-stack';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { justCallHref } from '@/lib/justcall';
@@ -108,7 +109,7 @@ function Call({ call }: { call: ServiceCheckIn }) {
         ) : /^1?[2-9]\d{9}$/.test(phone) ? (
           <Button asChild>
             <a href={justCallHref(phone)}>
-              <Phone /> Call {call.phone}
+              <Phone /> Call {formatPhone(call.phone)}
             </a>
           </Button>
         ) : (

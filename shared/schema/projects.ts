@@ -525,6 +525,7 @@ export type DToolsDiffReport = typeof dtoolsDiffReports.$inferSelect;
 
 // ============= EXTENDED TYPES FOR FRONTEND =============
 export type ProjectWithStats = Project & {
+  allowanceLabor?: import('../projects/labor').AllowanceLabor;
   displayClientName?: string | null;
   commercialName?: string | null;
   totalItems: number;

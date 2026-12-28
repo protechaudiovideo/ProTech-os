@@ -1,6 +1,7 @@
 // "Send to client" for proposals and change orders (client portal, CLP-010..014): pick who gets it (the customer's
 // email and mobile, and each contact's), the message in Ben's words, then Send (email and/or text, held while
 // switched off) or Copy link (always works). The status line shows sent, opened, views and accepted.
+import { formatPhone } from '@shared/phone';
 import { useEffect, useState } from 'react';
 import { deliveryRecipient, type DeliveryReview } from '@shared/client-delivery';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -63,7 +64,7 @@ export function SendStatusLine({ status, testId = 'client-send-status' }: { stat
           {last.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center gap-1.5">
               {s.channel === 'email' ? <Mail className="size-3" /> : <MessageSquare className="size-3" />}
-              <span>{s.reminder ? 'Reminder ' : ''}{s.channel === 'email' ? 'Email' : 'Text'} to {s.recipient}</span>
+              <span>{s.reminder ? 'Reminder ' : ''}{s.channel === 'email' ? 'Email' : 'Text'} to {s.channel === 'sms' ? formatPhone(s.recipient) : s.recipient}</span>
               {s.status === 'held' ? <StatusBadge tone="warn" dot={false} testId="badge-held"><PauseCircle className="size-3" /> Held</StatusBadge> : <Badge variant={s.status === 'sent' ? 'secondary' : 'outline'}>{s.status}</Badge>}
               {s.detail && s.status !== 'sent' && <span className="w-full pl-4">{s.detail}</span>}
             </li>
@@ -163,7 +164,7 @@ export function SendToClientDialog({ kind, id, open, onOpenChange, title }: { ki
                   <p className="font-medium">{r.name}</p>
                   <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
                     {r.email && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={emails.includes(r.email)} onCheckedChange={() => toggle(emails, setEmails, r.email!)} data-testid={`check-email-${n}`} /> <Mail className="size-3.5 shrink-0" /> <span>{r.email}</span></label>}
-                    {r.phone && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={phones.includes(r.phone)} onCheckedChange={() => toggle(phones, setPhones, r.phone!)} data-testid={`check-phone-${n}`} /> <MessageSquare className="size-3.5" /> Text {r.phone}</label>}
+                    {r.phone && <label className="flex min-h-10 items-center gap-2"><Checkbox checked={phones.includes(r.phone)} onCheckedChange={() => toggle(phones, setPhones, r.phone!)} data-testid={`check-phone-${n}`} /> <MessageSquare className="size-3.5" /> Text {formatPhone(r.phone)}</label>}
                   </div>
                 </div>
               ))}
@@ -178,7 +179,7 @@ export function SendToClientDialog({ kind, id, open, onOpenChange, title }: { ki
             </FieldStack>
             {reviews.map(r => (
               <div key={r.id} className="space-y-2 rounded-md border p-3 text-sm [overflow-wrap:anywhere]">
-                <p className="font-medium">{r.channel === 'sms' ? 'Text' : 'Email'} to {r.recipient}</p>
+                <p className="font-medium">{r.channel === 'sms' ? 'Text' : 'Email'} to {r.channel === 'sms' ? formatPhone(r.recipient) : r.recipient}</p>
                 {r.blocked ? (
                   <>
                     <p>{r.status === 'queued' ? 'Waiting for approval in Auto SMS.' : 'The last attempt has no confirmed result.'} Do not send another copy.</p>

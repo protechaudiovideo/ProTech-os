@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { ClientResult, ClientResults } from '@/components/ds/client-result';
 import { PendingProducts } from '../../components/quote/PendingProducts';
@@ -193,7 +194,7 @@ function CustomerCard({ c, busy, onPick }: { c: Detail; busy: string | null; onP
               {hits.data!.customers.map((h) => (
                 <li key={h.id}>
                   <ClientResult displayName={h.name} disabled={busy !== null}
-                    detail={[h.email, h.phone, h.address].filter(Boolean).join(' · ') || 'No contact details'}
+                    detail={[h.email, formatPhone(h.phone), h.address].filter(Boolean).join(' · ') || 'No contact details'}
                     onClick={() => void onPick(h.id).then((ok) => ok && setOpen(false))} data-testid={`option-cns-customer-${h.id}`} />
                 </li>
               ))}

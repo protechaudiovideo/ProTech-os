@@ -79,13 +79,18 @@ describe("real Postgres, real application routes and projects_* tools", () => {
     const projectRes = await pm.post("/api/projects/projects").send({ name: "MCP isolated project", notes: "Route verification" });
     assert.equal(projectRes.status, 201, JSON.stringify(projectRes.body));
     const project = projectRes.body;
-    const itemRes = await pm.post(`/api/projects/projects/${project.id}/items`).send({ itemName: "Fixture equipment", qtyRequired: 2, costPerUnit: "12.50" });
+    await createUser({ email: "mcp-os-admin@example.com", role: "admin" });
+    const admin = await loggedIn("mcp-os-admin@example.com");
+    const itemRes = await admin.post(`/api/projects/projects/${project.id}/items`).send({ itemName: "Fixture equipment", qtyRequired: 2, costPerUnit: "12.50" });
     assert.equal(itemRes.status, 201, JSON.stringify(itemRes.body));
     const item = itemRes.body;
     const sdkRead = await callTool(token, "get_item", { id: item.id });
     assert.ok(!sdkRead.isError, sdkRead.text);
     assert.equal(sdkRead.json.itemName, "Fixture equipment");
-    const edited = await pm.patch(`/api/projects/items/${item.id}`).send({ qtyRequired: 3, costPerUnit: "12.50" });
+    assert.ok(!("costPerUnit" in sdkRead.json || "msrpCents" in sdkRead.json || "ourCostCents" in sdkRead.json));
+    const denied = await callTool(token, "update_item", { id: item.id, body: { costPerUnit: "1.00" } });
+    assert.ok(denied.isError);
+    const edited = await pm.patch(`/api/projects/items/${item.id}`).send({ qtyRequired: 3 });
     assert.equal(edited.body.qtyRequired, 3);
 
     // Pickup fields are locked to the active pickup_location options.

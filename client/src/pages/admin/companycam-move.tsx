@@ -1,3 +1,4 @@
+import { formatPhone } from '@shared/phone';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Segmented } from '@/components/ds/segmented';
 // Admin → Data move → CompanyCam (docs/features/companycam-move.md CCM-050..CCM-056): move every CompanyCam photo into
@@ -433,7 +434,7 @@ function ReviewRow({ p, onPick, onChanged }: { p: ProjectRow; onPick: () => void
           {p.ccPhotoCount !== null && <span className="text-xs text-muted-foreground">{n(p.ccPhotoCount)} photo(s)</span>}
         </LayoutRow>
         {addressLine(p.address) && <div className="text-muted-foreground break-words">{addressLine(p.address)}</div>}
-        {p.contact?.name || p.contact?.email || p.contact?.phone ? <div className="text-xs text-muted-foreground break-words">Contact: {[p.contact?.name, p.contact?.email, p.contact?.phone].filter(Boolean).join(' · ')}</div> : null}
+        {p.contact?.name || p.contact?.email || p.contact?.phone ? <div className="text-xs text-muted-foreground break-words">Contact: {[p.contact?.name, p.contact?.email, formatPhone(p.contact?.phone)].filter(Boolean).join(' · ')}</div> : null}
         {p.note && <div className="text-xs text-amber-700 dark:text-amber-400">{p.note}</div>}
         {p.candidates.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1.5">
