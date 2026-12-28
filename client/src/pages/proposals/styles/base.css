@@ -174,7 +174,8 @@
     flex-flow: row wrap;
     justify-content: space-between;
     align-items: center;
-    padding: var(--fl-space-2) var(--fl-space-3);
+    gap: var(--fl-space-1);
+    padding: var(--fl-space-1) var(--fl-space-2);
   }
   .fl-root .co-totals .stat-value {
     font-size: var(--fl-text-l);

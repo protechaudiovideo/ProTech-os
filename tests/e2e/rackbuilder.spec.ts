@@ -26,7 +26,14 @@ test('the physical fit is separate from usable expansion space and the install l
   const save = () => page.request.put(`${API}/racks/${id}`, { data: { doc: { ...doc, devices }, expectedVersion: version } });
   expect((await save()).ok()).toBe(true);
   await page.goto(`/rack-builder/racks/${id}`);
-  if (phone()) await page.getByTestId('button-summary').click();
+  if (phone()) {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '125%'; });
+    const job = page.locator('p:has(a[href="/rack-builder/jobs/' + jobId + '"])');
+    await expect(job).toBeVisible();
+    expect(await job.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThanOrEqual(4);
+    await page.getByTestId('button-summary').click();
+  }
   await expect(page.getByTestId('check-fits').filter({ visible: true })).toHaveAttribute('data-ok', 'true');
   const spare = page.getByTestId('total-free').filter({ visible: true });
   await expect(spare).toHaveText('1U short');
@@ -49,7 +56,11 @@ test('managers can increase the minimum reserve but cannot reduce it', async ({ 
   await expect(percent).toHaveAttribute('min', '20');
   await expect(units).toHaveAttribute('min', '2');
   await percent.fill('19');
+  await page.getByText('Rack size and weight').click();
+  await expect(percent).toBeHidden();
   await page.getByTestId('button-save-rules').click();
+  await expect(percent).toBeVisible();
+  await expect(percent).toBeFocused();
   await expect(percent).toHaveValue('19');
   await percent.fill('25');
   await units.fill('3');

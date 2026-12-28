@@ -205,7 +205,7 @@ export function ChangeOrderEditor({ co, project, onClose }: { co: ChangeOrder; p
           <Field label="Reason">{(p) => <Input {...p} value={reason} disabled={!editable} onChange={(e) => setReason(e.target.value)} />}</Field>
         </div>
         <div className="table-wrap">
-          <Table layout="directory" className="co-lines">
+          <Table layout="directory" phoneCards="line-items" className="co-lines">
             <thead>
               <tr>
                 <th>Line</th>
@@ -341,7 +341,7 @@ function CoLineRow({ line: l, editable, needsCount, inContract, onChange, onRemo
             {counted && !frozen && (
               <Select
                 sizeVariant="s"
-                className="min-w-44"
+                className="min-w-0 md:min-w-44"
                 aria-label={`Technicians for ${l.name}`}
                 required
                 value={l.changeOrderTechnicians ?? ''}
@@ -363,10 +363,10 @@ function CoLineRow({ line: l, editable, needsCount, inContract, onChange, onRemo
           </div>
         </div>
       </td>
-      <td>
-        <Input sizeVariant="s" aria-label={`Room for ${l.name}`} value={l.location} disabled={!editable} onChange={(e) => onChange({ location: e.target.value })} className="min-w-28" />
+      <td data-label="Room">
+        <Input sizeVariant="s" aria-label={`Room for ${l.name}`} value={l.location} disabled={!editable} onChange={(e) => onChange({ location: e.target.value })} className="min-w-0 md:min-w-28" />
       </td>
-      <td className="r">
+      <td className="r" data-label={l.kind === 'labor' ? 'Hours' : 'Qty'}>
         <Input
           sizeVariant="s"
           aria-label={`${l.kind === 'labor' ? 'Hours' : 'Quantity'} for ${l.name}`}
@@ -376,12 +376,12 @@ function CoLineRow({ line: l, editable, needsCount, inContract, onChange, onRemo
           value={l.quantity}
           disabled={!editable || l.changeOrderStaffingLocked}
           onChange={(e) => onChange({ quantity: Number(e.target.value) })}
-          className="w-20 text-right"
+          className="w-full text-right md:w-20"
         />
       </td>
-      <td className="r">
+      <td className="r" data-label="Unit price" data-phone="value">
         {counted && l.kind === 'labor' ? (
-          <span className="num">{needsCount ? '—' : `${formatCents(l.priceCents, { whole: true })}/hr`}</span>
+          <span className="num max-md:flex max-md:min-h-control-compact max-md:items-center max-md:justify-end">{needsCount ? '—' : `${formatCents(l.priceCents, { whole: true })}/hr`}</span>
         ) : <Input
           sizeVariant="s"
           aria-label={`Unit price for ${l.name}`}
@@ -399,17 +399,17 @@ function CoLineRow({ line: l, editable, needsCount, inContract, onChange, onRemo
               setPriceErr(true);
             }
           }}
-          className="w-28 text-right"
+          className="w-full text-right md:w-28"
         />}
       </td>
-      <td className="r">
+      <td className="r" data-label="Included" data-phone={l.optional ? 'meta' : 'hide'}>
         {l.optional ? (
           <Checkbox aria-label={`Include optional ${l.name}`} checked={l.selected} disabled={!editable} onChange={(e) => onChange({ selected: e.target.checked })} />
         ) : (
           <span className="xs muted">Yes</span>
         )}
       </td>
-      <td className="r">
+      <td className="r" data-phone="end">
         {editable && <Button size="s" variant="ghost" iconOnly aria-label={`Remove ${l.name}`} icon={<Trash2 aria-hidden />} onClick={onRemove} />}
       </td>
     </tr>

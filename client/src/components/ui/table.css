@@ -80,6 +80,38 @@
   }
 }
 @media (width < theme(--breakpoint-md)) {
+  /* Editable line items keep the same cells and keyboard order at both widths.
+     Reserve the last track for the action, sharing it with the value below. */
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 0.8fr) var(--spacing-control-compact);
+    gap: calc(1.5 * var(--spacing));
+    padding: calc(2 * var(--spacing)) 0;
+    align-items: center;
+  }
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr > td {
+    grid-column: auto;
+    background: transparent;
+  }
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr > td:first-child {
+    grid-column: 1 / 4;
+  }
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr > td[data-phone="end"] {
+    grid-column: 4;
+  }
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr > td[data-phone="value"] {
+    grid-column: 3 / -1;
+  }
+  .table[data-table-layout="directory"][data-phone-cards="line-items"] > tbody > tr > td[data-phone="meta"] {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-inline-end: var(--spacing);
+    gap: calc(2 * var(--spacing));
+  }
+  .table[data-phone-cards="line-items"] td[data-label]::before {
+    font-size: var(--text-label);
+  }
   .table[data-table-density="compact"][data-phone-cards] > tbody > tr {
     padding: calc(2 * var(--spacing)) calc(3 * var(--spacing));
     row-gap: calc(.25 * var(--spacing));

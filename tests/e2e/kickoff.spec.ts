@@ -135,6 +135,12 @@ test('a proposal change order requires actual staffing and bills no more than tw
   const staffing = dialog.getByLabel('Technicians for Additional crew labor');
   await dialog.getByRole('button', { name: 'Add labor hours' }).click();
   await expect(staffing).toHaveValue('');
+  const line = dialog.getByLabel('Hours for Additional crew labor').locator('xpath=ancestor::tr');
+  await expect(line).toBeVisible();
+  expect(await line.evaluate(row => {
+    const host = row.closest('.table-wrap')!;
+    return host.scrollWidth - host.clientWidth;
+  })).toBeLessThanOrEqual(1);
   await expect(save).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Mark presented' })).toBeDisabled();
   await expect(dialog.getByLabel('Unit price for Additional crew labor')).toHaveCount(0);

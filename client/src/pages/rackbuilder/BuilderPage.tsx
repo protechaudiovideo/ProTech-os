@@ -345,7 +345,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <RackNav />
       <PageHeader title={doc.rack.name} testId="text-rack-name" actions={<LockBadge locked={server.locked} />} />
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+        <p className="min-w-0 grow basis-24 [overflow-wrap:anywhere] text-sm text-muted-foreground">
           {server.job && <Link href={`/jobs/${server.job.id}`} className="text-brand">{server.job.name} · </Link>}
           {rackSize(doc.rack)}{server.job?.customerName ? ` · ${server.job.customerName}` : ''} · <SaveStatus state={saveState} readOnly={readOnly} locked={!!server.locked} onRetry={() => void flush()} />
         </p>

@@ -45,11 +45,15 @@ test('Automations has white thumbs in both themes and keyboard-operable disclosu
       const track = page.getByTestId('list-automations').getByRole('switch', { checked: enabled }).first();
       const thumb = track.locator('[data-slot="switch-thumb"]');
       await expect(thumb).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-      await expect.poll(() => track.evaluate(el => {
-        const handle = el.querySelector('[data-slot="switch-thumb"]')!.getBoundingClientRect();
-        const rail = el.getBoundingClientRect();
-        return handle.x + handle.width / 2 > rail.x + rail.width / 2;
-      })).toBe(enabled);
+      for (const size of ['87.5%', '125%', '']) {
+        await page.evaluate(value => { document.documentElement.style.fontSize = value; }, size);
+        await expect.poll(() => track.evaluate((el, checked) => {
+          const handle = el.querySelector('[data-slot="switch-thumb"]')!.getBoundingClientRect();
+          const rail = el.getBoundingClientRect();
+          const inset = checked ? rail.right - handle.right : handle.left - rail.left;
+          return Math.abs(inset - (handle.top - rail.top));
+        }, enabled)).toBeLessThan(1);
+      }
     }
     const rule = page.getByTestId('card-automation-proposal_accepted');
     for (const name of ['Trigger and action', 'Recent activity']) {

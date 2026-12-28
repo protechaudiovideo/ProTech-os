@@ -16,7 +16,7 @@ const Switch = React.forwardRef<
       data-kit-choice=""
       className={cn(
         choiceClass,
-        'peer inline-flex h-[22px] w-10 items-center rounded-full border-2 border-transparent bg-input data-[state=checked]:bg-primary',
+        'peer inline-flex h-[22px] w-[40px] items-center rounded-full border-2 border-transparent bg-input data-[state=checked]:bg-primary', // design-exception: two 18px thumb widths plus both 2px borders at every text scale
         className,
       )}
       {...props}
