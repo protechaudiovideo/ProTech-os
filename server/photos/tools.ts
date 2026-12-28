@@ -5,6 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import { customers, photoWorkConfirmations } from '@shared/schema';
 import { visibleCustomer } from '../crm/visible';
 import { checkImports, importCheck, importSite, importTarget } from './import-site';
+import { canCreateClient, canSearchClients, createProjectClient, projectClient, projectMatches, projectSearch } from './project-client';
 import { audit } from '../core/audit';
 import { registerTool } from '../platform/mcp';
 import { listPhotos, loadVisible, photoProjects, canSeePhotos, canTakePhotos, canDeletePhotos, assertSee, countPhotos, facets, pickerJobs, photoWithNames } from './service';
@@ -167,6 +168,20 @@ registerTool({
     const { tags, people } = await facets(db, principal, scope);
     return { tags, people };
   },
+});
+
+registerTool({
+  name: 'photos_project_matches', module: 'photos', access: 'read', strictInput: true, permitted: canSearchClients,
+  description: 'Before starting a Photos consultation, check Clients for an existing client using their name, street, phone or email. Returns up to 12 matches, strongest first. Confirm the client and address with a person before using an ID. Location alone is insufficient. canCreate reports permission only.',
+  input: projectSearch.shape,
+  handler: (args, { db, principal }) => projectMatches(db, principal, args),
+});
+
+registerTool({
+  name: 'photos_project_client', module: 'photos', access: 'write', strictInput: true, permitted: canCreateClient,
+  description: 'Only after confirming a new client, create the client and service address for Photos. Check photos_project_matches first. If any match is blocking, stop. Supply reviewedIds for possible matches only after a person rules each one out. Use a new requestId UUID and reuse on retries. Verify the returned id with photos_import_site as customerId. Creates no job and uploads no photos. The folder appears after the first upload.',
+  input: projectClient.shape,
+  handler: (args, { db, req }) => createProjectClient(db, req, args),
 });
 
 registerTool({

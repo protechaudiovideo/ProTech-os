@@ -2,6 +2,14 @@
 
 Ben, Dec 13: *"a version of CompanyCam ... a light version ... a place for technicians to take photos of a project, mark them up with a little drawing, caption the photos, and organize it by project. They should live within the client's profile ... a camera button or a photos section ... replace our CompanyCam."* The CompanyCam importer (moving every photo over) is a separate build that stores photos through `server/photos/api.ts` (below). ID prefix **PHO**.
 
+## Start a consultation in Photos
+
+Tap **+** beside the camera in **Projects** or **All photos**. New project requests one location fix. Check the suggested street number or enter the address yourself. The iPhone app uses Apple Maps. A browser with location permission uses the existing server address lookup. Editing a location field discards any late suggestion. **Locate me** retries the lookup.
+
+Start typing the client's name. Select a match to open the client's existing photo folder without changing their information. A matching name, phone, email or service address prevents creating another client. Review any possible matches before adding a different client. If the check fails, retry it before saving. The server checks again at creation, including simultaneous submissions.
+
+With Clients edit access, **Create project** adds a client and service address. It opens the client folder immediately. Use Camera, Library or the native **At this site** action there. The folder appears in the directory after the first photo upload. A new consultation with no work history appears under **Consultations** and **All**. No job, proposal or invoice is created.
+
 ## Import from this site on iPhone
 
 In the native iPhone app, choose **Photos → Take photos → job → At this site** or open a project's **Photos** tab and choose **At this site**. The project can be empty. The phone looks up the linked service address in Apple Maps. Without a clear site, choose an address or use your current spot while on site. Changing this search leaves the project address unchanged.

@@ -1,11 +1,11 @@
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
-import { customers, photos, projects, properties } from '@shared/schema';
+import { customers, photos, projects } from '@shared/schema';
 import type { Principal } from '../access/permissions';
 import { visibleCustomer } from '../crm/visible';
 import type { Db } from '../db';
 import { badRequest, notFound, uuidParam } from '../lib/http';
-import { photoAddress } from './address';
+import { serviceAddress } from './address';
 import { assertTake, filterConditions } from './service';
 
 export const importTarget = z.strictObject({ jobId: uuidParam.optional(), customerId: uuidParam.optional() });
@@ -31,15 +31,7 @@ async function destination(db: Db, p: Principal, { jobId, customerId }: z.infer<
 
 export async function importSite(db: Db, p: Principal, target: z.infer<typeof importTarget>) {
   const { propertyId, ...folder } = await destination(db, p, target);
-  // Never substitute another address for a linked property. With no link, require one service site.
-  const sites = folder.customerId ? await db.select({
-    address1: properties.address1, address2: properties.address2, city: properties.city,
-    state: properties.state, postalCode: properties.postalCode,
-  }).from(properties).where(and(
-    eq(properties.customerId, folder.customerId), eq(properties.isBilling, false),
-    propertyId ? eq(properties.id, propertyId) : undefined,
-  )).limit(2) : [];
-  const address = sites.length === 1 ? photoAddress(sites[0])?.replace('\n', ', ') ?? null : null;
+  const address = await serviceAddress(db, folder.customerId, propertyId);
   // CRM properties have no verified coordinates. The phone geocodes the address locally.
   return { ...folder, address, lat: null, lng: null, userId: p.userId };
 }
