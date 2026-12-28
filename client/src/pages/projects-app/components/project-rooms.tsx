@@ -35,7 +35,7 @@ export function ProjectRooms({ rooms, selected, onChange }: {
       onChange={key => onChange(key === 'all' ? null : key.slice(5))} />
   );
   return (
-    <nav aria-label="Rooms" data-testid="project-rooms" className="sticky top-14 flex max-h-[calc(100dvh-10rem)] w-40 shrink-0 flex-col gap-1 overflow-y-auto self-start">
+    <nav aria-label="Rooms" data-testid="project-rooms" className="sticky top-[calc(var(--shell-header-height)+3rem)] flex max-h-[calc(100dvh-var(--shell-header-height)-4rem)] w-40 shrink-0 flex-col gap-1 overflow-y-auto self-start">
       <div className="flex items-center justify-between px-2 text-small font-semibold">Rooms <span className="text-label text-ink-muted">{rooms.length}</span></div>
       {choices.map(({ name, label, count }) => {
         const Icon = name == null ? Layers3 : Folder;
