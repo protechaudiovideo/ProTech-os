@@ -13,9 +13,16 @@ if [[ -n "$(git rev-list --merges -1 "$before..$demo")" ]]; then
   echo "Review merge commits and release only the requested changes" >&2
   exit 1
 fi
-if git log --format=%s "$before..$demo" | grep -Ei '^\[demo[- ]only\]' >/dev/null; then
-  echo "Demo-only release held" >&2
-  exit 1
+# A failed preview followed by a demo-only restore can appear in the
+# workflow's catch-up range. Only discard a fully reverted prefix.
+hold=$(git log --format='%H %s' "$before..$demo" |
+  awk 'tolower($0) ~ /^[0-9a-f]+ \[demo[- ]only\]/ && !found {print $1; found=1}')
+if [[ -n "$hold" ]]; then
+  if [[ "$hold" == "$demo" || "$(git rev-parse "$hold^{tree}")" != "$(git rev-parse "$before^{tree}")" ]]; then
+    echo "Demo-only release held" >&2
+    exit 1
+  fi
+  before=$hold
 fi
 if git log -1 --format=%s "$demo" | grep -q '^\[ui-only\]' && ! git diff --quiet "$before" "$demo" -- migrations; then
   echo "A migration requires a full preview build" >&2
