@@ -16,6 +16,7 @@ import { isAuthenticated, requireRole, requireAdmin, authStorage } from "./repli
 import multer from "multer";
 import * as XLSX from "xlsx";
 import { activePickupLocationOptions } from "./pickup-locations";
+import { checkStageSnapshot, stageAtLocker, stageSnapshot } from "./staging";
 import { companyCamUrlField } from "@shared/projects/company-cam";
 import { wifiTextField, wifiChangeRequestedField } from "@shared/projects/project-wifi";
 import { formatDToolsScope } from "@shared/projects/dtools-scope-format";
@@ -1090,15 +1091,20 @@ export async function registerRoutes(
         discount: parsed.data.discount !== undefined ? String(parsed.data.discount) : undefined,
       };
 
-      // Pickup fields are locked to the active pickup_location dropdown.
+      let pickupOptions: string[] | undefined;
+      const loadPickupOptions = async () => (pickupOptions ??= await activePickupLocationOptions());
+      const stagedNow = await stageAtLocker(itemData, undefined, loadPickupOptions);
       if (PICKUP_FIELDS.some(field => itemData[field] !== undefined)) {
-        const pickupError = applyPickupRules(itemData, await activePickupLocationOptions());
+        const pickupError = applyPickupRules(itemData, await loadPickupOptions(), null, stagedNow);
         if (pickupError) return res.status(400).json(pickupErrorBody(pickupError));
       }
       
       const item = await storage.createItem(itemData as any);
       res.status(201).json(visibleItem(req, item));
     } catch (error) {
+      if (error instanceof HttpError && error.code?.startsWith("stage_")) {
+        return res.status(error.status).json({ code: error.code, message: error.message });
+      }
       console.error("Error creating item:", error);
       res.status(500).json({ message: "Failed to create item" });
     }
@@ -1155,11 +1161,12 @@ export async function registerRoutes(
         vendor: z.string().optional(),
         brand: z.string().optional(),
         modelPartSku: z.string().optional(),
-        inBinReady: z.string().optional(),
+        inBinReady: z.string().nullable().optional(),
+        expectedStage: stageSnapshot.optional(),
         installed: z.string().optional(),
         // Ben (Dec 9): the table sends Tested = No with Returned; the Replit app's schema dropped it.
         testedProvisioned: z.string().optional(),
-        pickupLocation1: z.string().optional(),
+        pickupLocation1: z.string().nullable().optional(),
         pickupLocation2: z.string().optional(),
         lastUpdatedStatus1: z.string().optional(),
         lastUpdatedStatus2: z.string().optional(),
@@ -1178,8 +1185,10 @@ export async function registerRoutes(
       if (blocked) return res.status(403).json(blocked);
       if (parsed.data.lastUpdatedStatus1 !== undefined) parsed.data.lastUpdatedStatus1 = normalizeEquipmentStatus(parsed.data.lastUpdatedStatus1);
       
+      const { expectedStage, ...change } = parsed.data;
+      if (expectedStage && oldItem) checkStageSnapshot(oldItem, expectedStage);
       const updateData: Record<string, any> = {
-        ...parsed.data,
+        ...change,
         updatedByUserId: user?.id || null,
         costPerUnit: parsed.data.costPerUnit !== undefined ? String(parsed.data.costPerUnit) : undefined,
         discount: parsed.data.discount !== undefined ? String(parsed.data.discount) : undefined,
@@ -1190,13 +1199,27 @@ export async function registerRoutes(
       // with older nonstandard values stay editable; only changes are checked.
       let pickupOptions: string[] | undefined;
       const loadPickupOptions = async () => (pickupOptions ??= await activePickupLocationOptions());
+      const stagedNow = await stageAtLocker(updateData, oldItem, loadPickupOptions);
       if (PICKUP_FIELDS.some(field => updateData[field] !== undefined && String(updateData[field]).trim() !== "" &&
           String(updateData[field]).trim().toLowerCase() !== String(oldItem?.[field] ?? "").trim().toLowerCase())) {
         await loadPickupOptions();
       }
       {
-        const pickupError = applyPickupRules(updateData, pickupOptions ?? [], oldItem ?? null);
+        const allowed = pickupOptions ?? [];
+        let pickupError = applyPickupRules(updateData, allowed, oldItem ?? null, stagedNow);
+        // Undo may restore an exact, since-retired pickup value. Only accept
+        // this actor's recorded prior location on the same, unchanged item.
+        if (pickupError?.field === "pickupLocation1" && oldItem && user?.id &&
+            expectedStage?.updatedAt && oldItem.inBinReady === "Yes" && oldItem.updatedByUserId === user.id &&
+            change.inBinReady !== undefined && change.inBinReady !== "Yes") {
+          const lastPickup = (await storage.getActivityLogByItem(oldItem.id)).find(log => log.fieldName === "pickupLocation1");
+          if (lastPickup?.userId === user.id && lastPickup?.oldValue === change.pickupLocation1 &&
+              lastPickup?.newValue === oldItem.pickupLocation1 && lastPickup?.oldValue) {
+            pickupError = applyPickupRules(updateData, allowed, oldItem, lastPickup.oldValue);
+          }
+        }
         if (pickupError) return res.status(400).json(pickupErrorBody(pickupError));
+        if (change.pickupLocation1 === null && !stagedNow) updateData.pickupLocation1 = null;
       }
 
       const statusChanged = parsed.data.lastUpdatedStatus1 && 
@@ -1210,7 +1233,7 @@ export async function registerRoutes(
           updateData.inBinReady = "N/A";
         } else if (statusLower === "van") {
           updateData.inBinReady = "Taken";
-        } else if (statusChanged && oldItem && naStatuses.includes((oldItem.lastUpdatedStatus1 || "").toLowerCase())) {
+        } else if (!stagedNow && statusChanged && oldItem && naStatuses.includes((oldItem.lastUpdatedStatus1 || "").toLowerCase())) {
           updateData.inBinReady = "No";
         }
         // Auto-fill only when Pickup 1 would otherwise be empty (nothing sent
@@ -1236,7 +1259,13 @@ export async function registerRoutes(
         updateData.lastUpdatedStatus1 = "Van";
       }
       
-      const item = await storage.updateItem(req.params.id, updateData);
+      // The confirmation, pickup validation and activity log use the same pre-edit values.
+      const guard = oldItem && (expectedStage || change.inBinReady !== undefined) ? {
+        updatedAt: oldItem.updatedAt?.toISOString() ?? null,
+        inBinReady: oldItem.inBinReady,
+        pickupLocation1: oldItem.pickupLocation1,
+      } : undefined;
+      const item = await storage.updateItem(req.params.id, updateData, guard);
       
       if (!item) {
         return res.status(404).json({ message: "Item not found" });
@@ -1266,7 +1295,7 @@ export async function registerRoutes(
 
       res.json(visibleItem(req, item));
     } catch (error) {
-      if (error instanceof HttpError && error.code === "product_check") {
+      if (error instanceof HttpError && (error.code === "product_check" || error.code?.startsWith("stage_"))) {
         return res.status(error.status).json({ code: error.code, message: error.message });
       }
       console.error("Error updating item:", error);

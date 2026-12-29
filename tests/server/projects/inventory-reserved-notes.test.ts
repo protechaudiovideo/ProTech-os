@@ -1,3 +1,4 @@
+import { canSeeProjectPrices, priceField } from "../../../server/projects/item-prices";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -36,7 +37,7 @@ test("Actual API PATCH and create handlers reject both note spellings before any
       const callback = node.arguments[node.arguments.length - 1];
       const handler = vm.runInNewContext(ts.transpileModule(`(${callback.getText(ast)})`, {
         compilerOptions: { target: ts.ScriptTarget.ES2022 },
-      }).outputText, {});
+      }).outputText, { canSeeProjectPrices, priceField });
       for (const key of ["inventoryReservedNote", "inventory_reserved_note"]) {
         let status = 0;
         const response = { status(code: number) { status = code; return this; }, json() { return this; } };

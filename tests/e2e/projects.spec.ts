@@ -333,9 +333,9 @@ test('PRJ-044/046/056: desktop inline controls require Edit mode; status colours
     await qty.fill('2');
     await qty.press('Enter');
     await expect.poll(async () => (await readItem(page, tv.id)).qtyOrdered).toBe(2);
-    await pick(page, `button-toggle-ready-${tv.id}`, `menu-ready-${tv.id}-ready`);
+    await visible(page, `button-toggle-ready-${tv.id}`).click();
     await expect.poll(async () => (await readItem(page, tv.id)).inBinReady).toBe('Yes');
-    await pick(page, `button-toggle-installed-${tv.id}`, `menu-installed-${tv.id}-yes`);
+    await visible(page, `button-toggle-installed-${tv.id}`).click();
     await expect.poll(async () => (await readItem(page, tv.id)).installed).toBe('Yes');
     await expect(visible(page, `button-toggle-installed-${tv.id}`)).toHaveAccessibleName('Installation status, Yes');
 
@@ -386,11 +386,18 @@ test('PRJ-045/062: phone cards change only in Edit mode; bulk edit sets staging 
   await badges[0].click(); // No → Staged
   await expect.poll(async () => (await readItem(page, a.id)).inBinReady).toBe('Yes');
 
+  expect((await readItem(page, a.id)).pickupLocation1).toBe('Locker');
+  await page.getByTestId('undo-staging').click();
+  await expect.poll(async () => {
+    const item = await readItem(page, a.id);
+    return [item.inBinReady, item.pickupLocation1 || ''];
+  }).toEqual(['No', '']);
   await visible(page, `checkbox-item-${a.id}`).click();
   await visible(page, `checkbox-item-${b.id}`).click();
   await expect(page.getByTestId('text-selected-count')).toHaveText('2');
   await page.getByTestId('button-bulk-actions').click();
-  await pick(page, 'button-bulk-ready-mobile', 'menu-bulk-ready-taken-mobile');
+  await page.getByTestId('button-bulk-ready-mobile').click();
+  await page.getByTestId('menu-bulk-ready-taken-mobile').click();
   for (const item of [a, b]) {
     await expect.poll(async () => { const i = await readItem(page, item.id); return [i.inBinReady, i.lastUpdatedStatus1]; }).toEqual(['Taken', 'Van']);
   }
@@ -653,4 +660,49 @@ test('D-51: product manuals are grouped by type with a one-row filter; a manual 
   const fab = await page.getByTestId('button-toggle-edit-mode').boundingBox();
   if (info.project.use.isMobile) expect(last!.y + last!.height).toBeLessThanOrEqual(fab!.y + 1);
   else expect(fab!.y + fab!.height).toBeLessThanOrEqual(last!.y);
+});
+
+test('Quick edit remembers the employee layout and bulk staging respects existing pickup and Undo', async ({ page }, info) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs');
+  const project = await makeProject(page, { name: 'E2E Quick edit ' + tagFor(info.project.name) });
+  const base = { location: 'Rack room', system: 'Network', inBinReady: 'No', lastUpdatedStatus1: 'Ordered' };
+  const a = await makeItem(page, project.id, { ...base, itemName: 'Rack' });
+  const b = await makeItem(page, project.id, { ...base, itemName: 'Shelf', pickupLocation1: 'SnapAV' });
+  const excluded = await makeItem(page, project.id, { ...base, itemName: 'Client device', lastUpdatedStatus1: 'Client Supplied' });
+  await openProject(page, project);
+  const edit = page.getByTestId('button-toggle-edit-mode');
+  const layout = page.getByTestId('edit-layout');
+  await edit.click();
+  await expect(layout).toHaveText('Quick edit');
+  const expanded = page.locator('[data-testid^="input-qty-required-"]:visible');
+  await expect(expanded).toHaveCount(1);
+  await layout.click();
+  await page.getByRole('menuitemradio', { name: 'All fields' }).click();
+  await expect(expanded).toHaveCount(3);
+  await page.reload();
+  await edit.click();
+  await expect(layout).toHaveText('All fields');
+  await layout.click();
+  await page.getByRole('menuitemradio', { name: 'Quick edit' }).click();
+  await expect(expanded).toHaveCount(1);
+  await page.getByTestId('checkbox-select-all-items').click();
+  const stage = page.getByTestId('button-stage-selected');
+  await expect(stage).toHaveAccessibleName('Stage 2 selected items in Locker');
+  await stage.click();
+  await page.getByRole('alertdialog').getByText('Cancel', { exact: true }).click();
+  expect((await readItem(page, b.id)).pickupLocation1).toBe('SnapAV');
+  expect((await readItem(page, a.id)).inBinReady).toBe('No');
+  await stage.click();
+  await page.getByTestId('confirm-stage-locker').click();
+  const snapshot = async (id: string) => {
+    const item = await readItem(page, id);
+    return [item.inBinReady, item.pickupLocation1 || '', item.lastUpdatedStatus1];
+  };
+  for (const { id } of [a, b]) await expect.poll(() => snapshot(id)).toEqual(['Yes', 'Locker', 'Ordered']);
+  expect((await readItem(page, excluded.id)).inBinReady).not.toBe('Yes');
+  await page.getByTestId('undo-staging').click();
+  await expect.poll(() => snapshot(a.id)).toEqual(['No', '', 'Ordered']);
+  await expect.poll(() => snapshot(b.id)).toEqual(['No', 'SnapAV', 'Ordered']);
 });

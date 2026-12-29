@@ -36,6 +36,26 @@ export const isClientSupplied = (status?: string | null, who?: string | null) =>
   /^(?:(?:client|customer) (?:supplied|provided)|(?:provided|supplied) by (?:client|customer))$/.test(equipmentKey(status)) ||
   /client|\bcustomer\b/i.test(who ?? '');
 
+/** Matches the delivery exclusions in the equipment editor, including imported spellings. */
+export function canStageItem(item: { lastUpdatedStatus1?: string | null; whoSuppliesItem?: string | null }): boolean {
+  return !isClientSupplied(item.lastUpdatedStatus1, item.whoSuppliesItem) &&
+    !['couriered', 'on site', 'onsite', 'returned'].includes(equipmentKey(item.lastUpdatedStatus1));
+}
+
+/** A bulk action must not move equipment already taken, staged or installed back into storage. */
+export function isStageTarget(item: {
+  lastUpdatedStatus1?: string | null; whoSuppliesItem?: string | null;
+  inBinReady?: string | null; installed?: string | null;
+}): boolean {
+  return canStageItem(item) && !['yes', 'taken'].includes(equipmentKey(item.inBinReady)) &&
+    equipmentKey(item.installed) !== 'yes' && !['van', 'installed'].includes(equipmentKey(item.lastUpdatedStatus1));
+}
+
+export function needsLockerConfirmation(item: { pickupLocation1?: string | null }): boolean {
+  const pickup = item.pickupLocation1?.trim().toLowerCase();
+  return !!pickup && pickup !== 'locker';
+}
+
 /** Stored value → display label for the few values whose name changed. */
 export const STATUS_DISPLAY_LABELS: Readonly<Record<string, string>> = { staples: 'NextFab' };
 /** Typed/display label → stored value. */

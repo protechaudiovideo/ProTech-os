@@ -46,19 +46,15 @@ import {
   Archive,
   Trash2,
   Package,
-  HelpCircle,
-  CheckCircle2,
   Wrench,
   ChevronDown,
   ChevronRight,
   Plus,
   Check,
   ChevronsUpDown,
+  List,
   X,
-  XCircle,
-  ClipboardList,
   RefreshCw,
-  MapPin,
   FileText,
   Server,
   CalendarSearch,
@@ -68,7 +64,8 @@ import {
   Camera,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
-import { createPortal } from "react-dom";
+import { MaterialEditBar } from "../components/material-edit-bar";
+import { useProjectStaging } from "../components/use-project-staging";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -130,7 +127,22 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const isMobile = useIsMobile();
-  const { canEditProjects: canEdit } = useAuth();
+  const { canEditProjects: canEdit, user } = useAuth();
+  const [editLayout, setEditLayout] = useState<"quick" | "all">("quick");
+  const [expandedItemId, setExpandedItemId] = useState<string | null>(null);
+  const layoutKey = user && "projects:edit-layout:" + user.id;
+  useEffect(() => {
+    if (!layoutKey) return;
+    try { setEditLayout(localStorage.getItem(layoutKey) === "all" ? "all" : "quick"); }
+    catch { setEditLayout("quick"); }
+  }, [layoutKey]);
+
+  function changeLayout(value: string) {
+    const next = value === "all" ? "all" : "quick";
+    setEditLayout(next);
+    try { if (layoutKey) localStorage.setItem(layoutKey, next); }
+    catch { /* Keep this session's choice when browser storage is blocked. */ }
+  }
   const [editRequested, setIsEditMode] = useState(false);
   const isEditMode = canEdit && editRequested;
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
@@ -155,6 +167,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         .map(({ testId, rect }) => ({ testId, center: (rect.top + rect.bottom) / 2 }));
       rowAnchor.current = rows.sort((a,b) => Math.abs(a.center - innerHeight / 2) - Math.abs(b.center - innerHeight / 2))[0] ?? null;
     }
+    const first = materials.current?.querySelector<HTMLElement>('[data-testid^="row-item-"]');
+    const target = rowAnchor.current?.testId ?? first?.dataset.testid;
+    setExpandedItemId(edit && target ? target.slice("row-item-".length) : null);
     setIsEditMode(edit);
   }
   useLayoutEffect(() => {
@@ -228,12 +243,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     });
   };
 
-  const [bulkMenuOpen, setBulkMenuOpen] = useState(false);
+  const staging = useProjectStaging(id, batchSelect);
 
   const exitEditMode = () => {
     changeEditing(false);
     setSelectedItems(new Set());
-    setBulkMenuOpen(false);
   };
 
   const changeItemView = (view: "system" | "devices") => {
@@ -588,32 +602,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     return true;
   });
 
-  // Keep the phone list stationary when entering Edit. The selection
-  // control shares the floating count slot instead of inserting a new row.
-  const selectedInView = isEditMode ? filteredItems.filter(item => selectedItems.has(item.id)).length : 0;
-  const selectAllItems = isEditMode && itemView === "system" && filteredItems.length > 0 && (
-    <label className="flex cursor-pointer items-center gap-2 px-1 max-md:min-h-9">
-      <Checkbox
-        checked={selectedInView === filteredItems.length}
-        onCheckedChange={checked => {
-          setSelectedItems(prev => {
-            const next = new Set(prev);
-            filteredItems.forEach(item => checked ? next.add(item.id) : next.delete(item.id));
-            return next;
-          });
-        }}
-        density={phone ? "compact" : "standard"} className="relative max-md:after:absolute max-md:after:-inset-3"
-        aria-label="Select all filtered items"
-        data-testid="checkbox-select-all-items"
-      />
-      {isMobile ? (
-        <span className="text-xs font-medium">All</span>
-      ) : (
-        <span className="text-sm text-muted-foreground">Select all ({selectedInView} of {filteredItems.length} selected)</span>
-      )}
-    </label>
-  );
-
+  // Only act on the visible selection, including when an update changes the filter.
+  const selected = filteredItems.filter(item => selectedItems.has(item.id));
   const deviceSummaries = filterDeviceSummaries(
     aggregateDeviceSummaries(roomItems),
     searchQuery,
@@ -966,9 +956,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   return (
       <div className="flex-1 overflow-x-clip">
         {/* Phones: the shell keeps the last section clear of the bar and this page's accessory (index.css, D-51). */}
-        <div className={`px-4 pt-2 pb-4 md:px-6 md:pt-4 max-w-screen-2xl mx-auto space-y-2 md:space-y-3 min-w-0 ${
-          isEditMode && itemView === "system" && bulkMenuOpen ? "md:pb-32" : "md:pb-20"
-        }`} data-testid="project-detail-content">
+        <div className="px-4 pt-2 pb-4 md:px-6 md:pt-4 md:pb-20 max-w-screen-2xl mx-auto space-y-2 md:space-y-3 min-w-0" data-testid="project-detail-content">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <header className="min-w-0 max-md:w-full md:grow" data-testid="project-header">
           <div className="flex items-start gap-1.5">
@@ -1082,6 +1070,21 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               </Link>
             </Button>
           )}
+          {isEditMode && itemView === "system" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" tone="brand" inset="tight" size="sm" className="xl:hidden" data-testid="edit-layout">
+                  <List />{editLayout === "quick" ? "Quick edit" : "All fields"}<ChevronDown />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuRadioGroup value={editLayout} onValueChange={changeLayout}>
+                  <DropdownMenuRadioItem value="quick">Quick edit</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="all">All fields</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {materialTools}
         </div>
         <div ref={materials} className="flex min-w-0 flex-col gap-2 md:flex-row md:gap-4">
@@ -1133,7 +1136,6 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           ) : (
             <div className="space-y-3">
               {itemView === "system" && <MaterialsPath />}
-              {!isMobile && selectAllItems}
               {itemView === "devices" ? (
                 <DeviceSummaryList summaries={deviceSummaries} />
               ) : sortedLocations.map((location) => {
@@ -1301,6 +1303,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                     projectId={id!}
                                     canEdit={canEdit}
                                     isEditMode={isEditMode}
+                                    editLayout={editLayout}
+                                    expandedItemId={expandedItemId}
+                                    onExpandItem={setExpandedItemId}
+                                    onStageItems={staging.stageItems}
+                                    stagingPending={staging.pending}
                                     selectedItems={selectedItems}
                                     onToggleSelect={toggleSelect}
                                     onBatchSelect={batchSelect}
@@ -1339,220 +1346,15 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         />
       )}
 
-      {/* Floating action bar for edit mode */}
-      {isEditMode && itemView === "system" && createPortal(
-        <div data-floating-bar="" className="fixed -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 bottom-[var(--shell-accessory-bottom)] project-toolbar">
-          {/* Keep the closed tray outside the main bar’s hit area. */}
-          <div id="project-bulk-actions" inert={!bulkMenuOpen} className={`project-bulk-actions absolute bottom-full left-1/2 mb-2 flex w-max -translate-x-1/2 items-center gap-1.5 rounded-full bg-card px-1 shadow-lg ring-2 ring-card max-[430px]:[&_svg]:hidden ${bulkMenuOpen ? "opacity-100" : "opacity-0 pointer-events-none"}`}>
-            {/* Bulk Staged dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  inset="compact"
-                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
-                  data-testid="button-bulk-ready-mobile"
-                >
-                  <CheckCircle2 className="h-3.5 w-3.5 mr-1 shrink-0" />
-                  Staged
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { inBinReady: "Yes" }
-                  })}
-                  data-testid="menu-bulk-ready-yes-mobile"
-                >
-                  <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                  Mark Staged
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { inBinReady: "Taken" }
-                  })}
-                  data-testid="menu-bulk-ready-taken-mobile"
-                >
-                  <CheckCircle2 className="h-4 w-4 mr-2 text-purple-500" />
-                  Taken
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { inBinReady: "No" }
-                  })}
-                  data-testid="menu-bulk-ready-no-mobile"
-                >
-                  <XCircle className="h-4 w-4 mr-2 text-red-500" />
-                  Unstaged
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Bulk Status dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  inset="compact"
-                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
-                  data-testid="button-bulk-status-mobile"
-                >
-                  <ClipboardList className="h-3.5 w-3.5 mr-1 shrink-0" />
-                  Status
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
-                {statusOptions.map((opt) => (
-                  <DropdownMenuItem
-                    key={opt.id}
-                    onClick={() => bulkUpdateMutation.mutate({
-                      itemIds: Array.from(selectedItems),
-                      updates: { lastUpdatedStatus1: opt.value }
-                    })}
-                    data-testid={`menu-bulk-status-${opt.value}-mobile`}
-                  >
-                    {equipmentStatusLabel(opt.value)}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { lastUpdatedStatus1: "" }
-                  })}
-                  tone="muted"
-                  data-testid="menu-bulk-status-clear-mobile"
-                >
-                  Clear
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Bulk Pickup Location dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  inset="compact"
-                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
-                  data-testid="button-bulk-pickup-mobile"
-                >
-                  <MapPin className="h-3.5 w-3.5 mr-1 shrink-0" />
-                  Pickup
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
-                {pickupLocationOptions.map((opt) => (
-                  <DropdownMenuItem
-                    key={opt.id}
-                    onClick={() => bulkUpdateMutation.mutate({
-                      itemIds: Array.from(selectedItems),
-                      updates: { pickupLocation1: opt.value }
-                    })}
-                    data-testid={`menu-bulk-pickup-${opt.value}-mobile`}
-                  >
-                    {opt.value}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { pickupLocation1: "" }
-                  })}
-                  tone="muted"
-                  data-testid="menu-bulk-pickup-clear-mobile"
-                >
-                  Clear
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Bulk Installed dropdown */}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  inset="compact"
-                  disabled={selectedItems.size === 0 || bulkUpdateMutation.isPending}
-                  data-testid="button-bulk-installed-mobile"
-                >
-                  <Wrench className="h-3.5 w-3.5 mr-1 shrink-0" />
-                  Installed
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="center" side="top" collisionPadding={16}>
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { installed: "Yes" }
-                  })}
-                  data-testid="menu-bulk-installed-yes-mobile"
-                >
-                  <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                  Installed
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => bulkUpdateMutation.mutate({
-                    itemIds: Array.from(selectedItems),
-                    updates: { installed: "No" }
-                  })}
-                  data-testid="menu-bulk-installed-no-mobile"
-                >
-                  <XCircle className="h-4 w-4 mr-2 text-red-500" />
-                  Not Installed
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-          {/* Main floating bar */}
-          <div
-            className="flex items-center gap-2 px-4 py-2.5 bg-card rounded-full shadow-xl border justify-center max-md:gap-1.5 max-md:px-2 max-md:py-1.5"
-            data-testid="floating-action-bar"
-          >
-            {isMobile && selectAllItems}
-            <span className="min-w-6 text-center text-sm font-medium tabular-nums" data-testid="text-selected-count">
-              {selectedItems.size}
-            </span>
-            <div className="h-4 w-px bg-border" />
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setShowDeleteDialog(true)}
-              disabled={selectedItems.size === 0 || deleteItemsMutation.isPending}
-              aria-label="Delete selected items"
-              iconOnly="always" data-testid="button-delete-selected"
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-            <Button
-              variant={bulkMenuOpen ? "default" : "outline"}
-              size="sm"
-              aria-expanded={bulkMenuOpen}
-              aria-controls="project-bulk-actions"
-              onClick={() => setBulkMenuOpen(!bulkMenuOpen)}
-              disabled={selectedItems.size === 0}
-              data-testid="button-bulk-actions"
-            >
-              <EditIcon />
-              Bulk
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={exitEditMode}
-              data-testid="button-cancel-edit-mode"
-            >
-              Done
-            </Button>
-          </div>
-        </div>,
-        document.body
+      {isEditMode && itemView === "system" && (
+        <MaterialEditBar items={filteredItems} selected={selected}
+          statusOptions={statusOptions} locations={pickupLocationOptions}
+          busy={staging.pending || bulkUpdateMutation.isPending || deleteItemsMutation.isPending}
+          staging={staging.pending} onStage={staging.stageItems}
+          onApply={updates => bulkUpdateMutation.mutate({ itemIds: selected.map(item => item.id), updates })}
+          onSelect={batchSelect} onDelete={() => setShowDeleteDialog(true)} onDone={exitEditMode} />
       )}
+      {canEdit && staging.dialog}
 
       {!projectMenuOpen && !isEditMode && !selectedItemId && !isCreatingItem && (
         <PageTools search={
@@ -1580,7 +1382,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       <AlertDialog open={canEdit && showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete {selectedItems.size} item(s)?</AlertDialogTitle>
+            <AlertDialogTitle>Delete {selected.length} item(s)?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. The selected items will be permanently deleted.
             </AlertDialogDescription>
@@ -1590,7 +1392,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               onClick={() => {
-                deleteItemsMutation.mutate(Array.from(selectedItems));
+                deleteItemsMutation.mutate(selected.map(item => item.id));
                 setShowDeleteDialog(false);
               }}
             >
