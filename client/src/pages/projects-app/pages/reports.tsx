@@ -373,10 +373,9 @@ export default function Reports() {
                           dataKey="value"
                           paddingAngle={2}
                         >
-                          <Cell fill="hsl(142, 76%, 36%)" />
-                          <Cell fill="hsl(0, 84%, 60%)" />
-                          <Cell fill="hsl(0, 0%, 45%)" />
-                          <Cell fill="hsl(48, 96%, 53%)" />
+                          {itemsByReadyData.map(({ name }) => (
+                            <Cell key={name} fill={name === "Staged" ? "hsl(var(--ok))" : name === "Unstaged" ? "hsl(var(--danger))" : "hsl(var(--ink-muted))"} />
+                          ))}
                         </Pie>
                         <Tooltip 
                           contentStyle={{ backgroundColor: 'hsl(var(--card))', border: '1px solid hsl(var(--border))' }}

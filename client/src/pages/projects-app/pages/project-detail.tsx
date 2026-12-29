@@ -811,8 +811,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <DropdownMenuRadioGroup value={activeFilter ?? "total"} onValueChange={v => { setActiveFilter(v === "total" ? null : v); expandAll(); }}>
           {stats.map(stat => (
             <DropdownMenuRadioItem key={stat.filter} value={stat.filter} data-testid={`button-filter-${stat.filter}`}>
-              {stat.label === "Total" ? "All items" : stat.label}
-              <span className="ml-auto text-label tabular-nums text-ink-muted" data-testid={`text-stat-${stat.label.toLowerCase()}`}>{stat.value}</span>
+              <span className={stat.filter === "ready" ? "text-ok" : undefined}>{stat.label === "Total" ? "All items" : stat.label}</span>
+              <span className={`ml-auto text-label tabular-nums ${stat.filter === "ready" ? "text-ok" : "text-ink-muted"}`} data-testid={`text-stat-${stat.label.toLowerCase()}`}>{stat.value}</span>
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -1102,7 +1102,13 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           <div className="min-w-0 flex-1 space-y-2">
           {(activeFilter || statusFilter || itemView === "devices") && (
             <div className="flex flex-wrap items-center gap-2 text-small text-ink-muted">
-              {[itemView === "devices" && "All Devices", stats.find(s => s.filter === activeFilter)?.label, statusFilter && equipmentStatusLabel(statusFilter)].filter(Boolean).join(" · ")}
+              <span>
+                {itemView === "devices" && "All Devices"}
+                {itemView === "devices" && (activeFilter || statusFilter) && " · "}
+                {activeFilter && <span className={activeFilter === "ready" ? "text-ok" : undefined}>{stats.find(s => s.filter === activeFilter)?.label}</span>}
+                {activeFilter && statusFilter && " · "}
+                {statusFilter && equipmentStatusLabel(statusFilter)}
+              </span>
               <Button variant="ghost" size="sm" onClick={() => { setActiveFilter(null); setStatusFilter(null); changeItemView("system"); expandAll(); }}>Clear filters</Button>
             </div>
           )}

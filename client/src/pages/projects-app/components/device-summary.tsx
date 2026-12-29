@@ -18,12 +18,13 @@ function SummaryMetric({
   total,
   className = "",
 }: SummaryMetricProps) {
+  const staged = label === "Staged" && value > 0;
   return (
     <div
-      className={`flex items-baseline gap-1.5 ${className}`}
+      className={`flex items-baseline gap-1.5 ${staged ? "text-ok" : ""} ${className}`}
       data-testid={`device-summary-${label.toLowerCase().replace(/\s+/g, "-")}`}
     >
-      <span className="text-[0.7rem] text-muted-foreground">{label}</span>
+      <span className={`text-[0.7rem] ${staged ? "text-ok" : "text-muted-foreground"}`}>{label}</span>
       <span className="font-semibold tabular-nums">{value}/{total}</span>
     </div>
   );
@@ -36,7 +37,7 @@ export function DeviceSummaryList({ summaries }: DeviceSummaryListProps) {
         <div className="grid grid-cols-[minmax(180px,1.5fr)_70px_repeat(3,minmax(90px,0.8fr))] gap-3 border-b bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground">
           <span>Device</span>
           <span className="text-center">Total</span>
-          <span>Staged</span>
+          <span className="text-ok">Staged</span>
           <span>At locker</span>
           <span>Installed</span>
         </div>

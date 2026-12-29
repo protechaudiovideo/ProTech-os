@@ -254,6 +254,19 @@ test('PRJ-038/039/041/042/043: items grouped by Location then System; filter men
   const rows = page.locator('[data-testid^="row-item-"]:visible');
   await expect(rows).toHaveCount(4);
 
+  const staged = visible(page, `text-status-${rack.id}`);
+  await expect(staged).toHaveText('Staged');
+  const green = await page.evaluate(() => {
+    const sample = document.createElement('span');
+    sample.style.color = 'hsl(var(--ok))';
+    document.body.append(sample);
+    const color = getComputedStyle(sample).color;
+    sample.remove();
+    return color;
+  });
+  await expect(staged).toHaveCSS('color', green);
+  await expect(visible(page, `text-status-${switchItem.id}`)).not.toHaveCSS('color', green);
+
   // PRJ-041: one menu owns the counts and remembers the chosen filter.
   const filters = page.getByTestId('button-item-view-filter');
   await expect(page.getByTestId('button-filter-total')).toBeHidden();

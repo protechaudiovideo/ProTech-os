@@ -84,7 +84,7 @@ function lineStatus(item: Item) {
     return { label, Icon: AlertCircle, color: "text-danger" };
   }
   if (item.installed === "Yes") return { label: "Installed", Icon: CheckCircle2, color: "text-ok" };
-  if (item.inBinReady === "Yes") return { label: "Staged", Icon: Package, color: "text-brand" };
+  if (item.inBinReady === "Yes") return { label: "Staged", Icon: Package, color: "text-ok" };
   if (item.inBinReady === "Taken") return { label: "Taken", Icon: Truck, color: "text-brand" };
   if (isClientSupplied(status, item.whoSuppliesItem)) {
     return { label: "Client supplied", Icon: Package, color: "text-ink-muted" };
@@ -427,8 +427,7 @@ export function MaterialsTable({
         title={name} data-testid={`button-expand-item-${item.id}`}>
         <span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-0.5">
           <span className="line-clamp-2 text-small font-medium [overflow-wrap:anywhere]">{name}</span>
-          <span className={cn("flex min-w-0 max-w-24 items-center justify-end gap-1 text-label",
-            status.label === "Staged" ? "text-ok" : status.color)}>
+          <span className={cn("flex min-w-0 max-w-24 items-center justify-end gap-1 text-label", status.color)}>
             {getTrackingIndicator(item.id, item.lastUpdatedStatus1) ?? <status.Icon className="size-3.5 shrink-0" />}
             <span className="truncate" data-testid={`text-status-${item.id}`}>{status.label}</span>
           </span>
