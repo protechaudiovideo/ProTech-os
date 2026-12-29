@@ -1,5 +1,6 @@
 // A single resumable reader serves the button, agent and scheduled job. Never run the
 // retired transfer, replay historical approvals or call a D-Tools write endpoint.
+import { handoffNewAcceptances } from '../projects/accepted-equipment';
 import { resolvePendingLabor } from '../projects/transfer-labor';
 import { randomUUID } from 'node:crypto';
 import { sql } from 'drizzle-orm';
@@ -55,11 +56,12 @@ async function latest(db: Tx) {
 export async function syncStatus(db: Db): Promise<DToolsSyncStatus> {
   const [run, flags, archive, jobs] = await Promise.all([
     latest(db),
-    db.execute(sql`select automatic from core.dt_sync_control`),
+    db.execute(sql`select automatic,equipment_since from core.dt_sync_control`),
     db.execute(sql`select kind,count(*)::int n from core.dtools_archive group by kind`),
     getJobHealth(db),
   ]);
   return {
+    equipmentSince: flags.rows[0]?.equipment_since ? new Date(String(flags.rows[0].equipment_since)).toISOString() : null,
     configured: configured(),
     automatic: flags.rows[0]?.automatic === true,
     scheduler: jobs.some((j) => j.name === jobName && j.active),
@@ -362,7 +364,10 @@ async function finish(db: Db, r: DToolsRun, lease: string, failed?: string) {
       after: { counts: r.counts, message: r.message },
     });
   });
-  if (!failed) await resolvePendingLabor(db, r.id);
+  if (!failed) {
+    await handoffNewAcceptances(db, r.id);
+    await resolvePendingLabor(db, r.id);
+  }
 }
 export async function advance(db: Db, budgetMs = 15000) {
   const lease = randomUUID();
