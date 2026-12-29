@@ -59,7 +59,7 @@ async function checkTime(tx: Db, workerId: string, answer: LunchAnswer, unpaidSi
   })))) throw invalid;
 }
 
-async function save(tx: Db, req: Request, workerId: string, answer: LunchAnswer, unpaidSince?: Date | null) {
+export async function savePaidLunch(tx: Db, req: Request, workerId: string, answer: LunchAnswer, unpaidSince?: Date | null) {
   const { date, start, minutes, expectedVersion } = answer;
   await checkTime(tx, workerId, answer, unpaidSince);
   const [before] = (await tx.execute<LunchRecord>(sql`select ${columns} from timeclock.paid_lunches
@@ -106,7 +106,7 @@ export async function finishShift(request: LegacyRequest, worker: User) {
     const [entry] = await tx.update(timeEntries).set({
       clockOutTime, notes: closingNotes(active, notes, change), breakMinutes: (active.breakMinutes ?? 0) + unpaid, breakStartTime: null,
     }).where(eq(timeEntries.id, active.id)).returning();
-    if (answer) await save(tx, req, worker.id, answer, active.breakStartTime);
+    if (answer) await savePaidLunch(tx, req, worker.id, answer, active.breakStartTime);
     return entry!;
   });
 }
@@ -137,7 +137,7 @@ export function registerPaidLunch(app: Express, getCurrentUser: (req: LegacyRequ
   app.put("/api/paid-lunch", session(async (req, worker) => {
     const parsed = paidLunch.safeParse(req.body);
     if (!parsed.success) throw badRequest("Check your lunch start and duration.");
-    return db.transaction(tx => save(tx, req, worker.id, parsed.data));
+    return db.transaction(tx => savePaidLunch(tx, req, worker.id, parsed.data));
   }));
 }
 

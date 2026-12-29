@@ -36,7 +36,13 @@ For a read-only estimating review use a separate MCP connection with only `estim
 
 Both performance readers include `first20Presentations` in the overall report. Check `reviewed`, `unchanged`, `material` and `remaining` before drawing conclusions. The sample takes the earliest 20 owner presentations, once per retained native consultation opportunity with a priced baseline. It excludes pending drafts even when they fill the recent list. Deleting or restoring an opportunity can change the sample. An edit may reflect a change in scope. A presentation alone proves neither delivery nor acceptance.
 
-### Timeclock field trial
+### Timeclock on iPhone
+
+- A technician starts **Drive with GPS** on their iPhone. Read the open Drive with `timeclock_my_shift`. It stays one open Drive until the employee checks stops and confirms clock-out. Use the regular time entry tools and `timeclock_list_paid_lunches` to verify results. A GPS suggestion on a phone is provisional. Do not add the same hours again.
+- The server accepts confirmation only from the signed-in worker for the original open punch. The tools cannot start or confirm shifts on someone’s behalf. Device session IDs, home pins and raw GPS readings stay out of tool results. The older field trial reports have no effect on official timesheets.
+- Check the first completed day by comparing the worker, start, end, project IDs, stops, commute and paid lunch. NextFab and Home Depot both use warehouse time. Notes identify which stop the employee confirmed.
+
+### Earlier Timeclock field trial
 
 - A personal clock-in, activity change, break or clock-out stays with the signed-in worker. Check the active entry after a lost response, including the current break. Never reconstruct an attempted punch from a notification or a crew plan.
 - For an authorized correction, read `timeclock_get_time_entry_snapshot` before `timeclock_update_time_entry`. Deletion requires `timeclock_preview_delete_time_entry`. Both recheck the exact entry at the time of the change. If anything changed, inspect the current entry and any pending correction before deciding again. A manual entry, reopening or clock-in approval cannot create a second active shift.

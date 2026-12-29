@@ -55,12 +55,12 @@ function entry({ id, projectId, locationType, clockInTime, clockOutTime, breakMi
 
 const page = { offset: z.number().int().min(0).max(100000).default(0), limit: z.number().int().min(1).max(100).default(50) };
 
-workerRead("my_shift", "Read your active shift and current break, or null when off the clock. No attendance changes.", {}, async (_, worker) => {
+workerRead("my_shift", "Read your active shift and current break, or null when off the clock. A reviewed iPhone shift remains Drive until the employee confirms the stops. No phone session identifier, live GPS or attendance changes.", {}, async (_, worker) => {
   const row = await storage.getActiveShiftForUser(worker.id);
   return { activeShift: row?.userId === worker.id ? entry(row) : null };
 });
 
-workerRead("my_time_entries", "Read your shifts starting in seven Eastern calendar days from weekStart (YYYY-MM-DD). Times are ISO instants.", {
+workerRead("my_time_entries", "Read your shifts starting in seven Eastern calendar days from weekStart (YYYY-MM-DD). Times are ISO instants. Confirmed iPhone stops are already individual official entries. Do not add a second copy of their time.", {
   weekStart: z.iso.date().min(10).refine(date => date >= "2000-01-01" && date <= "2100-12-31"), ...page,
 }, async ({ weekStart, offset, limit }, worker) => {
   const rows = (await storage.getTimeEntriesForUser(worker.id, easternDateTime(weekStart, "00:00")))

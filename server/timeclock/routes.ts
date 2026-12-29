@@ -6,7 +6,8 @@ import { checkProjectDistance } from "./project-distance";
 import type { Express, Request, Response, NextFunction } from "express4";
 import type { Server } from "http";
 import { and, eq, gte, lt } from "drizzle-orm";
-import { HttpError } from "../lib/http";
+import { forbidden, HttpError } from "../lib/http";
+import { activeDriveId, canReviewDrive, confirmDrive, reviewedStart } from "./confirm-drive";
 import { changeBreak, checkReportVersion, reportVersion } from "./punches";
 import { storage, SwitchTimeEntryConflictError } from "./storage";
 import { saveManualProject, DirectoryConflict, projectDirectory, reviewCsv, selectableProject, syncProjectDirectory } from "./project-directory";
@@ -268,27 +269,31 @@ export async function registerRoutes(
   });
 
   // @mcp timeclock_my_shift
-  app.get("/api/time-entries/active", async (req, res) => {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
-    const p = (req as unknown as { principal: Principal }).principal;
-    const { shift, signal } = await storage.activeShiftStatus(user.id, p.via === "session" ? p.userId : undefined);
-    res.set("Cache-Control", "private, no-store");
-    if (signal) res.set("X-Crew-Signal", signal);
-    res.json(shift);
+  app.get("/api/time-entries/active", async (req, res, next) => {
+    try {
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      const p = (req as unknown as { principal: Principal }).principal;
+      const { shift, signal } = await storage.activeShiftStatus(user.id, p.via === "session" ? p.userId : undefined);
+      res.set("Cache-Control", "private, no-store");
+      if (signal) res.set("X-Crew-Signal", signal);
+      if (canReviewDrive(req, user)) {
+        res.set("X-Timeclock-Drive", "1");
+        const gpsSessionId = await activeDriveId(db, user, shift);
+        if (gpsSessionId) return res.json({ ...shift, gpsSessionId });
+      }
+      res.json(shift);
+    } catch (error) { next(error); }
   });
 
   // @mcp skip Only a signed-in worker can clock in. Admin time corrections use separate audited tools.
   app.post("/api/time-entries/clock-in", async (req, res, next) => {
-    const user = await getCurrentUser(req);
-    if (!user) {
-      return res.status(401).json({ message: "Not authenticated" });
-    }
-
     try {
+      if (Object.hasOwn(req.body ?? {}, "gpsSessionId") &&
+          (req as unknown as { principal: Principal }).principal.via !== "session") throw forbidden();
+      const user = await getCurrentUser(req);
+      if (!user) return res.status(401).json({ message: "Not authenticated" });
+      const drive = reviewedStart(req, user);
       const data = clockInSchema.parse(req.body);
       const managerError = managerClockInError(user.role, data.locationType);
       if (managerError) return res.status(403).json({ message: managerError });
@@ -306,7 +311,7 @@ export async function registerRoutes(
         latitude: data.latitude ?? null,
         longitude: data.longitude ?? null,
         address: data.latitude != null && data.address?.trim() ? data.address.trim() : selection.address,
-      });
+      }, drive?.record);
 
       // Send Slack notification (don't await - fire and forget)
       if ((await getCompanySettings()).notifyClockEvents && user.notifyClockEvents !== false) {
@@ -321,7 +326,7 @@ export async function registerRoutes(
         );
       }
 
-      res.status(201).json(entry);
+      res.status(201).json(drive ? { ...entry, gpsSessionId: drive.gpsSessionId } : entry);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
@@ -412,34 +417,38 @@ export async function registerRoutes(
     }
   });
 
+  // @mcp skip Only the signed-in employee may confirm a Drive. Existing time-entry and lunch reads show the result.
+  app.post("/api/time-entries/confirm-drive", async (req, res, next) => {
+    try {
+      if ((req as unknown as { principal: Principal }).principal.via !== "session") throw forbidden();
+      const user = await getCurrentUser(req);
+      if (!user) throw forbidden();
+      const { receipt, replayed } = await confirmDrive(req, user);
+      if (!replayed) {
+        await notifyClockOut(user, new Date(req.body.clockInTime), new Date(receipt.clockOutTime), 0);
+      }
+      res.set("Cache-Control", "private, no-store").json(receipt);
+    } catch (error) { next(error); }
+  });
+
+  async function notifyClockOut(user: User, start: Date, end: Date, breakMinutes: number) {
+    if ((await getCompanySettings()).notifyClockEvents && user.notifyClockEvents !== false) {
+      const worked = Math.floor((+end - +start) / 60_000) - breakMinutes;
+      const hours = Math.floor(worked / 60);
+      const duration = hours > 0 ? `${hours}h ${worked % 60}m` : `${worked % 60}m`;
+      await sendSlackNotification(formatClockOutNotification(
+        user.displayName || user.username, end, duration, breakMinutes,
+      ));
+    }
+  }
+
   // @mcp skip Clocking out and confirming lunch are actions by the worker. Agents can read the answers only.
   app.post("/api/time-entries/clock-out", async (req, res, next) => {
     try {
       const user = await getCurrentUser(req);
       if (!user) return res.status(401).json({ message: "Not authenticated" });
       const updatedEntry = await finishShift(req, user);
-      const clockOutTime = updatedEntry.clockOutTime!;
-      const totalBreakMinutes = updatedEntry.breakMinutes ?? 0;
-
-      // Calculate hours worked for Slack notification
-      const totalMinutes = Math.floor((clockOutTime.getTime() - new Date(updatedEntry.clockInTime).getTime()) / 60000);
-      const workedMinutes = totalMinutes - totalBreakMinutes;
-      const hours = Math.floor(workedMinutes / 60);
-      const mins = workedMinutes % 60;
-      const hoursWorked = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
-
-      // Send Slack notification (don't await - fire and forget)
-      if ((await getCompanySettings()).notifyClockEvents && user.notifyClockEvents !== false) {
-        await sendSlackNotification(
-          formatClockOutNotification(
-            user.displayName || user.username,
-            new Date(clockOutTime),
-            hoursWorked,
-            totalBreakMinutes
-          )
-        );
-      }
-
+      await notifyClockOut(user, updatedEntry.clockInTime, updatedEntry.clockOutTime!, updatedEntry.breakMinutes ?? 0);
       res.json(updatedEntry);
     } catch (error) {
       next(error);
