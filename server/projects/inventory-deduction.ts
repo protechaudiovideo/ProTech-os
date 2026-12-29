@@ -1,3 +1,4 @@
+import { checkStageSnapshot, type StageSnapshot } from "./staging";
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "./db";
@@ -105,12 +106,13 @@ export async function enqueueAfterRestored(
 // All existing-item writes go through this one transaction. Inserts/imports/
 // duplicates have no previous status, so cannot generate movement events.
 export async function updateItemWithDeduction(
-  database: Database, id: string, input: Partial<InsertItem>,
+  database: Database, id: string, input: Partial<InsertItem>, expectedStage?: StageSnapshot,
 ) {
   let enqueued = false;
   const updated = await database.transaction(async tx => {
     const [before] = await tx.select().from(items).where(eq(items.id, id)).for("update");
     if (!before) return undefined;
+    if (expectedStage) checkStageSnapshot(before, expectedStage);
     const updates = withPickupDefault(withoutInventoryNote(input), before.lastUpdatedStatus1, before.pickupLocation1);
     if (updates.inBinReady === "Taken" && !updates.lastUpdatedStatus1) {
       updates.lastUpdatedStatus1 = "Van";

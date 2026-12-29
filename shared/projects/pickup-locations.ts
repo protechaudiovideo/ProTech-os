@@ -58,11 +58,14 @@ export function applyPickupRules(
   data: Record<string, unknown>,
   allowed: readonly string[],
   stored?: Partial<Record<PickupField, string | null | undefined>> | null,
+  // Only server-resolved staging defaults and verified Undo values. Never extends Pickup 2.
+  trustedPickup1?: string,
 ): PickupValidationError | null {
   for (const field of PICKUP_FIELDS) {
     if (!(field in data) || data[field] === undefined) continue;
     const raw = data[field] === null ? "" : String(data[field]);
     if (raw.trim() === "") { data[field] = ""; continue; }
+    if (field === "pickupLocation1" && trustedPickup1 !== undefined && raw === trustedPickup1) continue;
     const current = stored?.[field];
     if (stored && current !== null && current !== undefined && key(current) === key(raw)) {
       data[field] = current;

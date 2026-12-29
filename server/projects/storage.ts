@@ -1,3 +1,4 @@
+import type { StageSnapshot } from "./staging";
 import { allowanceLabor } from "./transfer-labor";
 import { randomUUID } from "crypto";
 import { withPickupDefault } from "@shared/projects/item-defaults";
@@ -63,7 +64,7 @@ export interface IStorage {
   getItemsByProject(projectId: string): Promise<Item[]>;
   getItem(id: string): Promise<Item | undefined>;
   createItem(item: InsertItem): Promise<Item>;
-  updateItem(id: string, updates: Partial<InsertItem>): Promise<Item | undefined>;
+  updateItem(id: string, updates: Partial<InsertItem>, expectedStage?: StageSnapshot): Promise<Item | undefined>;
   deleteItem(id: string): Promise<void>;
   createManyItems(items: InsertItem[]): Promise<Item[]>;
 
@@ -298,8 +299,8 @@ export class DatabaseStorage implements IStorage {
     return newItem;
   }
 
-  async updateItem(id: string, updates: Partial<InsertItem>): Promise<Item | undefined> {
-    return updateItemWithDeduction(db, id, updates);
+  async updateItem(id: string, updates: Partial<InsertItem>, expectedStage?: StageSnapshot): Promise<Item | undefined> {
+    return updateItemWithDeduction(db, id, updates, expectedStage);
   }
 
   async deleteItem(id: string): Promise<void> {

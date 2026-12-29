@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
 import { ChoiceField } from '@/components/ui/choice-field';
-import { LaborLine } from "./project-labor";
-import { equipmentStatusLabel, isClientSupplied } from "@shared/projects/equipment-status";
+import { hours, LaborLine } from "./project-labor";
+import { laborQuantity, laborSummary, plannedLaborSummary } from "@shared/projects/labor";
+import { canStageItem, equipmentStatusLabel, isClientSupplied } from "@shared/projects/equipment-status";
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { DropdownOption } from "@shared/schema/projects";
@@ -27,7 +28,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MoreHorizontal, ChevronDown, Info, CheckCircle2, XCircle, Clock3, Package, Pencil, Truck, Copy, AlertCircle } from "lucide-react";
+import { MoreHorizontal, ChevronDown, Info, CheckCircle2, Circle, Clock3, Package, PackageCheck, PackagePlus, ChevronUp, Pencil, Truck, Copy, AlertCircle } from "lucide-react";
 import type { Item } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -37,12 +38,12 @@ import { MobilePicker } from "@/pages/projects-app/components/mobile-picker";
 
 // Give display values and native editors the same space. The wrapper clips
 // only the unscaled layout box. Its inset focus ring stays visible.
-// Preserve the full touch area, with a compact 25px background around each value.
-const compactField = "relative block h-[35px] min-w-0 overflow-clip before:absolute before:inset-x-0 before:inset-y-[5px] before:rounded-md before:bg-muted/80 focus-within:before:ring-1 focus-within:before:ring-inset focus-within:before:ring-primary";
+// Keep a single field height across quantities and pickup locations.
+const compactField = "relative block h-[35px] min-w-0 overflow-clip rounded-full bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
 // The three mobile material editors are fitted to the read-only 35px row. See projects-app.css.
 const itemField = "project-item-field px-1 font-medium tabular-nums text-center";
 const itemValue = "block h-[35px] truncate text-sm font-medium leading-[35px] tabular-nums";
-const editor = "relative block h-[35px] min-w-0 overflow-clip rounded-lg bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
+const editor = "relative block h-[35px] @3xl:h-auto min-w-0 overflow-clip rounded-lg focus-within:bg-muted/80 focus-within:ring-1 focus-within:ring-inset focus-within:ring-primary";
 
 interface PackageMatch {
   itemId: string;
@@ -63,6 +64,11 @@ interface MaterialsTableProps {
   onItemClick: (itemId: string, readOnly?: boolean) => void;
   projectId: string;
   isEditMode?: boolean;
+  editLayout?: "quick" | "all";
+  expandedItemId?: string | null;
+  onExpandItem?: (itemId: string | null) => void;
+  onStageItems?: (items: Item[]) => void;
+  stagingPending?: boolean;
   selectedItems?: Set<string>;
   onToggleSelect?: (itemId: string) => void;
   onBatchSelect?: (itemIds: string[], selected: boolean) => void;
@@ -92,7 +98,11 @@ function lineStatus(item: Item) {
   return { label, Icon: Truck, color: "text-brand" };
 }
 
-export function MaterialsTable({ canEdit, items: allItems, planned = false, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
+export function MaterialsTable({
+  canEdit, items: allItems, planned = false, onItemClick, projectId,
+  isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches,
+  editLayout = "quick", expandedItemId, onExpandItem, onStageItems, stagingPending = false,
+}: MaterialsTableProps) {
   // PRO-303 option F: never render dropped rows (qty 0, never ordered),
   // on desktop or mobile, even if a caller passes them in.
   const items = allItems.filter((item) => !isDroppedItem(item));
@@ -149,7 +159,7 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     return mobile ? (
       // The invisible system picker is scaled to match the 14px display text.
       // Keep its native metrics, without a second chevron or control face.
-      <span data-kit-off="" className={`${compactField} w-full max-w-24`}>
+      <span data-kit-off="" className={`${compactField} w-full`}>
         <span aria-hidden className={`${itemValue} relative px-3.5`}>{item.pickupLocation1 || "Not set"}</span>
         <ChevronDown aria-hidden className="absolute right-0.5 top-1/2 size-3 -translate-y-1/2 text-muted-foreground" />
         {select}
@@ -201,31 +211,17 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     },
   });
 
-  const getReadyStatusBadge = (status: string | null) => {
-    const [tone, label]: [StatusTone, string] = status === "Yes" ? ["ok", "Staged"]
-      : status === "Taken" ? ["info", "Taken"]
-      : status === "N/A" ? ["neutral", "N/A"]
-      : ["danger", "Unstaged"];
-    return <StatusBadge dot={false} tone={tone} className="w-[72px] justify-center">{label}</StatusBadge>;
-  };
-
-  const getInstalledBadge = (status: string | null) => {
-    switch (status) {
-      case "Yes":
-        return <CheckCircle2 className="h-3.5 w-3.5 text-ok" />;
-      case "No":
-        return <XCircle className="h-3.5 w-3.5 text-muted-foreground" />;
-      default:
-        return <span className="text-xs text-muted-foreground">-</span>;
-    }
-  };
-
-  const getStatusBadge = (status: string | null, trackingIcon?: React.ReactNode) => {
+  const getStatusBadge = (item: Item) => {
+    const status = item.lastUpdatedStatus1;
+    const trackingIcon = getTrackingIndicator(item.id, status);
     // Match exception statuses before "order", so a backorder cannot look like a normal shipment.
-    const label = !status || status === "- -" ? "-" : equipmentStatusLabel(status);
+    const label = !status || status === "- -" || status === "-"
+      ? (item.qtyOrdered ?? 0) + (item.qtyFromLocker ?? 0) < (item.qtyRequired ?? 0) ? "To order" : "Set status"
+      : equipmentStatusLabel(status);
     const value = status?.trim().toLowerCase() ?? "";
     const tone: StatusTone =
-      !value || value === "-" || value === "not ordered" || value === "client supplied" ? "neutral" :
+      label === "To order" || value === "not ordered" ? "warn" :
+      label === "Set status" || value === "client supplied" ? "neutral" :
       /backorder|back order|delay|issue|returned|cancel/.test(value) ? "danger" :
       /out for delivery|transit|ship/.test(value) ? "info" :
       /deliver|receiv|arrived|on-?site|locker|stock/.test(value) ? "ok" :
@@ -233,10 +229,14 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     // Preserve the user's configured status swatch, even for statuses outside the default list.
     const color = statusColorMap.get(value);
     const swatch = color ? COLOR_CSS_MAP[color] : undefined;
+    if (value === "ordered" && !color) {
+      return <span className="inline-flex min-w-0 items-center gap-1 text-label text-brand"><Truck />{label}</span>;
+    }
     return (
       <StatusBadge dot={false} tone={tone} title={label}
-        className={cn("w-[112px] justify-center truncate", swatch?.bg, swatch?.text)}>
-        {trackingIcon}<span className="truncate">{label}</span>
+        className={cn("max-w-full min-w-0 justify-center", swatch?.bg, swatch?.text)}>
+        {trackingIcon ?? <span className="hidden @xs:inline-flex">{tone === "warn" && value !== "ordered" ? <Clock3 /> : <Truck />}</span>}
+        <span className="truncate">{label}</span>
       </StatusBadge>
     );
   };
@@ -302,10 +302,6 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     updateItemMutation.mutate({ itemId, updates });
   };
 
-  const updateQtyOrdered = (itemId: string, qtyOrdered: number) => {
-    updateItemMutation.mutate({ itemId, updates: { qtyOrdered } });
-  };
-
   const updateItemName = (itemId: string, itemName: string) => {
     updateItemMutation.mutate({ itemId, updates: { itemName: itemName.trim() } });
   };
@@ -333,6 +329,12 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
             <Pencil /> Edit item
           </DropdownMenuItem>
         )}
+        {isEditMode && canStageItem(item) && item.inBinReady !== "Taken" && (
+          <DropdownMenuItem disabled={stagingPending} onSelect={() => updateReadyStatus(item.id, "Taken")}
+            data-testid={`menu-ready-${item.id}-taken`}>
+            <Truck /> Mark taken
+          </DropdownMenuItem>
+        )}
         {isEditMode && (
           <DropdownMenuItem onSelect={() => duplicateItemMutation.mutate(item.id)} data-testid={`button-duplicate-${item.id}`}>
             <Copy /> Duplicate
@@ -342,7 +344,7 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     </DropdownMenu>
   );
 
-  if (!isEditMode) {
+  if (!isEditMode || !canEdit) {
     // One set of actions at all sizes. Narrow containers put model below the
     // name, and ordered / required and pickup below status.
     return (
@@ -414,405 +416,324 @@ export function MaterialsTable({ canEdit, items: allItems, planned = false, onIt
     );
   }
 
+  const renderCompactSummary = (item: Item) => {
+    const status = lineStatus(item);
+    const model = item.modelPartSku || "—";
+    const name = item.itemName || "Unnamed item";
+    const labor = planned ? plannedLaborSummary([item]) : laborSummary([item]);
+    const hasHours = laborQuantity(item, planned) > 0 && labor.totalHours !== null;
+    return (
+      <Button type="button" surface="line" aria-expanded={false} onClick={() => onExpandItem?.(item.id)}
+        title={name} data-testid={`button-expand-item-${item.id}`}>
+        <span className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 py-0.5">
+          <span className="line-clamp-2 text-small font-medium [overflow-wrap:anywhere]">{name}</span>
+          <span className={cn("flex min-w-0 max-w-24 items-center justify-end gap-1 text-label",
+            status.label === "Staged" ? "text-ok" : status.color)}>
+            {getTrackingIndicator(item.id, item.lastUpdatedStatus1) ?? <status.Icon className="size-3.5 shrink-0" />}
+            <span className="truncate" data-testid={`text-status-${item.id}`}>{status.label}</span>
+          </span>
+          <span className="flex min-w-0 items-center gap-1 text-label text-ink-muted">
+            <span title={model} className="truncate" data-testid={`text-model-${item.id}`}>{model}</span>
+            {hasHours && <span className="shrink-0 tabular-nums">· {hours(labor.totalHours)}{labor.missingItems > 0 && "*"}</span>}
+          </span>
+          <span className="max-w-24 truncate text-right text-label tabular-nums text-ink-muted"
+            title={`${item.qtyOrdered ?? 0} of ${item.qtyRequired ?? 0} ordered · ${item.pickupLocation1 || "Pickup not set"}`}>
+            {item.qtyOrdered ?? 0}/{item.qtyRequired ?? 0} · {item.pickupLocation1 || "—"}
+          </span>
+        </span>
+      </Button>
+    );
+  };
+
+  const renderName = (item: Item) => (
+    <label className={editor}>
+      {/* The scaled native editor is absolutely positioned. Reserve just the
+          displayed lines in the table and a consistent two-line slot on phones. */}
+      <span aria-hidden className="invisible hidden px-2 text-control font-medium leading-tight [overflow-wrap:anywhere] @3xl:line-clamp-2">
+        {item.itemName || "—"}
+      </span>
+      <Textarea variant="inline-editor" key={item.itemName}
+        data-native-editor="material-name"
+        rows={2}
+        enterKeyHint="done"
+        defaultValue={item.itemName || ""}
+        className="project-item-field resize-none"
+        onClick={(e) => e.stopPropagation()}
+        onBlur={(e) => {
+          const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
+          e.currentTarget.value = newValue;
+          if (newValue !== (item.itemName || "")) {
+            updateItemName(item.id, newValue);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return;
+          if (e.key === "Enter") {
+            e.preventDefault();
+            e.currentTarget.blur();
+          }
+          if (e.key === "Escape") {
+            e.currentTarget.value = item.itemName || "";
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label={`Item name for ${item.itemName || "unnamed item"}`}
+        data-testid={`input-item-name-${item.id}`}
+      />
+    </label>
+  );
+
+  const renderQuantity = (item: Item, label: "Required" | "Ordered") => {
+    const field = label === "Required" ? "qtyRequired" : "qtyOrdered";
+    const quantity = item[field] ?? 0;
+    return (
+      <span className={`${compactField} w-full`}>
+        <Input variant="inline-editor"
+          data-native-editor="material-quantity"
+          key={quantity}
+          type="number"
+          inputMode="numeric"
+          min="0"
+          max="2147483647"
+          defaultValue={quantity}
+          aria-label={label}
+          className="project-item-field tabular-nums text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          onClick={e => e.stopPropagation()}
+          onFocus={e => e.currentTarget.select()}
+          onBlur={({ currentTarget: input }) => {
+            const value = input.valueAsNumber;
+            if (!input.validity.valid || !Number.isInteger(value)) {
+              input.value = String(quantity);
+              return;
+            }
+            input.value = String(value);
+            if (value !== quantity) updateItemMutation.mutate({ itemId: item.id, updates: { [field]: value } });
+          }}
+          onKeyDown={e => {
+            if (e.key === "Escape") e.currentTarget.value = String(quantity);
+            if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+          }}
+          data-testid={`input-qty-${label.toLowerCase()}-${item.id}`}
+        />
+      </span>
+    );
+  };
+
+  const renderCheckbox = (item: Item) => (
+    <Checkbox
+      checked={selectedItems.has(item.id)}
+      onCheckedChange={() => onToggleSelect?.(item.id)}
+      density="compact" className="relative after:absolute after:-inset-2.5"
+      aria-label={`Select ${item.itemName || "item"}`}
+      data-testid={`checkbox-item-${item.id}`}
+    />
+  );
+
+  const renderStage = (item: Item, mobile: boolean) => {
+    const testId = `${mobile ? "button-ready-toggle" : "button-toggle-ready"}-${item.id}`;
+    if (!canStageItem(item)) {
+      return <span data-testid={testId} className="self-center text-center text-label text-ink-muted">N/A</span>;
+    }
+    const staged = item.inBinReady === "Yes";
+    const taken = item.inBinReady === "Taken";
+    const Icon = staged ? PackageCheck : taken ? Truck : PackagePlus;
+    return (
+      <Button type="button" variant={staged || taken ? "outline" : "secondary"} size="sm" inset="flush"
+        className="w-full min-w-0" data-testid={testId} aria-pressed={staged}
+        aria-label={`${staged ? "Unstage" : taken ? "Clear taken status for" : "Stage in Locker:"} ${item.itemName || "item"}`}
+        disabled={stagingPending || updateItemMutation.isPending}
+        onClick={() => staged || taken ? updateReadyStatus(item.id, "No") : onStageItems?.([item])}>
+        <span className={cn("inline-flex min-w-0 items-center gap-1 text-label", staged && "text-ok")}>
+          <Icon aria-hidden /> {staged ? "Staged" : taken ? "Taken" : "Stage"}
+        </span>
+      </Button>
+    );
+  };
+
+  const renderInstalled = (item: Item, mobile: boolean) => {
+    const installed = item.installed === "Yes";
+    const Icon = installed ? CheckCircle2 : Circle;
+    return (
+      <Button type="button" variant={mobile ? "outline" : "ghost"} size="sm" inset="tight"
+        iconOnly={mobile ? undefined : "always"} aria-pressed={installed}
+        aria-label={`Installation status, ${item.installed || "unknown"}`}
+        data-testid={`button-toggle-installed-${item.id}`}
+        onClick={() => updateInstalledStatus(item.id, installed ? "No" : "Yes")}>
+        <span className={cn("inline-flex min-w-0 items-center gap-1 text-label", installed ? "text-ok" : "text-ink-muted")}>
+          <Icon aria-hidden />{mobile && "Installed"}
+        </span>
+      </Button>
+    );
+  };
+
+  const renderDesktopStatus = (item: Item) => (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" size="sm" variant="ghost" inset="flush" className="w-full min-w-0"
+          aria-label={`Order status for ${item.itemName || "item"}: ${equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set"}`}
+          data-testid={`button-status-${item.id}`}>
+          {getStatusBadge(item)}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {statusOptions.map((opt) => (
+          <DropdownMenuItem
+            key={opt.id}
+            onClick={() => updateStatus(item.id, opt.value)}
+            data-testid={`menu-status-${item.id}-${opt.value}`}
+          >
+            {equipmentStatusLabel(opt.value)}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem
+          onClick={() => updateStatus(item.id, "")}
+          tone="muted"
+          data-testid={`menu-status-${item.id}-clear`}
+        >
+          Clear
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <div className="px-2 py-1.5">
+          <Input
+            placeholder="Custom status..."
+            density="compact"
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                const value = e.currentTarget.value.trim();
+                if (value) {
+                  updateStatus(item.id, value);
+                  e.currentTarget.value = '';
+                }
+              }
+            }}
+            aria-label={`Custom status for ${item.itemName || "item"}`}
+            data-testid={`input-custom-status-desktop-${item.id}`}
+          />
+        </div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const rowClass = (item: Item) => cn(
+    "scroll-mt-28 scroll-mb-24",
+    selectedItems.has(item.id) && "bg-brand-soft/60 shadow-[inset_2px_0_0_var(--color-brand)]",
+    item.lastUpdatedStatus1?.trim().toLowerCase() === "returned" && "opacity-60",
+  );
+
+  // Fit the editor to its actual pane. An iPad with both sidebars showing has
+  // much less space for a table than the same screen with the sidebar closed.
   return (
-    <div>
-      {/* Mobile card layout */}
-      <div className="md:hidden divide-y divide-border/60">
-        {items.map((item) => {
-          const isSelected = selectedItems.has(item.id);
-          const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
-          const canStage = !NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase());
-          const readyBadge = getReadyStatusBadge(canStage ? item.inBinReady : "N/A");
-          const orderBadge = getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1));
-          const installedClass = "flex items-center gap-1";
-          const installedBadge = <>
-            {getInstalledBadge(item.installed)}
-            <span className="text-xs text-muted-foreground">Installed</span>
-          </>;
+    <div className="@container">
+      <div className="divide-y divide-line @3xl:hidden">
+        {items.map(item => {
+          const expanded = editLayout === "all" || expandedItemId === item.id;
+          const model = item.modelPartSku || "—";
+          const name = item.itemName || "Unnamed item";
           return (
-            <div
-              key={item.id}
-              className={`transition-colors last:rounded-b-xl ${isReturned ? "opacity-60" : ""} ${
-                isSelected
-                  ? 'bg-primary/5'
-                  : ''
-              }`}
-              data-testid={`row-item-${item.id}`}
-            >
-              {/* Item name and duplicate action */}
-              <div className="flex min-h-10 items-center justify-between gap-2 px-3 pt-1">
-                <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <div className="flex">
-                    <Checkbox
-                      checked={isSelected}
-                      onCheckedChange={() => onToggleSelect?.(item.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      density="compact" className="relative after:absolute after:-inset-3"
-                      aria-label={`Select ${item.itemName || "item"}`}
-                      data-testid={`checkbox-item-${item.id}`}
-                    />
+            <div key={item.id} className={rowClass(item)} data-testid={`row-item-${item.id}`}>
+              <div className="grid grid-cols-[2.25rem_minmax(0,1fr)_2.25rem] items-center py-1">
+                <div className="grid place-items-center">{renderCheckbox(item)}</div>
+                {!expanded ? renderCompactSummary(item) : (
+                  <div className="min-w-0">
+                    {renderName(item)}
+                    <div className="flex min-w-0 items-center gap-1 pl-1.5 text-label text-ink-muted">
+                      <span title={model} className="truncate" data-testid={`text-model-${item.id}`}>{model}</span>
+                      <span aria-hidden>·</span>
+                      <LaborLine items={[item]} product planned={planned} />
+                      {editLayout === "quick" && (
+                        <Button type="button" variant="ghost" tone="brand" size="inline" className="ml-auto shrink-0"
+                          aria-expanded={true} aria-label={`Collapse ${name}`} onClick={() => onExpandItem?.(null)}
+                          data-testid={`button-expand-item-${item.id}`}>
+                          <span className="inline-flex items-center gap-1 text-label"><span className="hidden @xs:inline">Close</span><ChevronUp /></span>
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  <label className={`${editor} flex-1`}>
-                    <Textarea variant="inline-editor"
-                      data-native-editor="material-name"
-                      rows={2}
-                      enterKeyHint="done"
-                      defaultValue={item.itemName || ""}
-                      className="project-item-field resize-none"
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => {
-                        const newValue = e.target.value.replace(/[\r\n]+/g, " ").trim();
-                        e.currentTarget.value = newValue;
-                        if (newValue !== (item.itemName || "")) {
-                          updateItemName(item.id, newValue);
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.nativeEvent.isComposing) return;
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          e.currentTarget.blur();
-                        }
-                        if (e.key === "Escape") {
-                          e.currentTarget.value = item.itemName || "";
-                          e.currentTarget.blur();
-                        }
-                      }}
-                      aria-label={`Item name for ${item.itemName || "unnamed item"}`}
-                      data-testid={`input-item-name-${item.id}`}
-                    />
-                  </label>
-                </div>
-                <div className={`flex items-center gap-1 shrink-0`}>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    tone="muted"
-                    aria-label={`Duplicate ${item.itemName || "item"}`}
-                    onClick={(e) => { e.stopPropagation(); duplicateItemMutation.mutate(item.id); }}
-                    data-testid={`button-duplicate-mobile-${item.id}`}
-                  >
-                    <Copy className="h-4 w-4" />
-                  </Button>
-                </div>
+                )}
+                <div className="grid place-items-center">{renderItemMenu(item)}</div>
               </div>
 
-              {/* Details section */}
-              <div className="px-3 pt-1 pb-0.5">
-                {/* Quantities row */}
-                <div className="grid grid-cols-3 gap-1 text-center text-label">
-                  {(["Required", "Ordered"] as const).map(label => {
-                    const field = label === "Required" ? "qtyRequired" : "qtyOrdered";
-                    const quantity = item[field] ?? 0;
-                    return (
-                      <div key={field} className="flex min-w-0 flex-col items-center">
-                        <span className="text-muted-foreground">{label}</span>
-                        <span className={`${compactField} w-12 max-w-full`}>
-                          <Input variant="inline-editor"
-                            data-native-editor="material-quantity"
-                            key={quantity}
-                            type="number"
-                            inputMode="numeric"
-                            min="0"
-                            max="2147483647"
-                            defaultValue={quantity}
-                            aria-label={label}
-                            className="project-item-field tabular-nums text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                            onClick={e => e.stopPropagation()}
-                            onFocus={e => e.currentTarget.select()}
-                            onBlur={({ currentTarget: input }) => {
-                              const value = input.valueAsNumber;
-                              if (!input.validity.valid || !Number.isInteger(value)) {
-                                input.value = String(quantity);
-                                return;
-                              }
-                              input.value = String(value);
-                              if (value !== quantity) updateItemMutation.mutate({ itemId: item.id, updates: { [field]: value } });
-                            }}
-                            onKeyDown={e => {
-                              if (e.key === "Escape") e.currentTarget.value = String(quantity);
-                              if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
-                            }}
-                            data-testid={`input-qty-${label.toLowerCase()}-${item.id}`}
-                          />
-                        </span>
+              {expanded && (
+                <div className="pt-results-enter px-2 pb-2 @xs:px-3">
+                  <div className="grid grid-cols-3 gap-2 text-center text-label">
+                    {(["Required", "Ordered", "Pickup"] as const).map(label => (
+                      <div key={label} className="min-w-0">
+                        <span className="mb-1 block text-ink-muted">{label}</span>
+                        {label === "Pickup" ? renderPickupLocation(item, "mobile") : renderQuantity(item, label)}
                       </div>
-                    );
-                  })}
-                  <div className="flex min-w-0 flex-col items-center">
-                    <span className="text-muted-foreground">Pickup</span>
-                    {renderPickupLocation(item, "mobile")}
+                    ))}
                   </div>
-                </div>
-
-                {/* Status & Actions row - grid for consistent column alignment */}
-                <div className="grid min-h-[34px] grid-cols-[auto_1fr_auto] items-center gap-2">
-                  {/* Only editable statuses should be in the tab order. */}
-                  {canStage ? (
-                    <Button surface="cell" type="button" data-testid={`button-ready-toggle-${item.id}`}
-                      onClick={() => {
-                        const current = item.inBinReady || "No";
-                        const next = current === "No" ? "Yes" : current === "Yes" ? "Taken" : "No";
-                        updateReadyStatus(item.id, next);
-                      }}>
-                      {readyBadge}
-                    </Button>
-                  ) : <div data-testid={`button-ready-toggle-${item.id}`}>{readyBadge}</div>}
-                  <div className="flex items-center justify-center min-w-0">
-                    <Button surface="status" type="button" className="flex gap-1"
+                  <div className="mt-2 grid grid-cols-3 gap-1 @xs:gap-2">
+                    {renderStage(item, true)}
+                    <Button type="button" size="sm" variant="ghost" inset="flush" className="min-w-0"
                       aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
+                      aria-label={`Order status for ${name}: ${equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set"}`}
                       data-testid={`button-status-${item.id}`}
                       onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
-                      {orderBadge}
+                      {getStatusBadge(item)}
                     </Button>
+                    {renderInstalled(item, true)}
                   </div>
-                  <Button surface="status" type="button" className={installedClass} aria-pressed={item.installed === "Yes"}
-                    data-testid={`button-toggle-installed-${item.id}`}
-                    onClick={() => updateInstalledStatus(item.id, item.installed === "Yes" ? "No" : "Yes")}>
-                    {installedBadge}
-                  </Button>
                 </div>
-                <LaborLine items={[item]} product planned={planned} />
-              </div>
+              )}
             </div>
           );
         })}
       </div>
 
-      {/* Desktop table layout */}
-      <div className="hidden md:block overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-10">
+      <Table layout="embedded" density="compact" className="hidden table-fixed @3xl:table">
+        <TableHeader>
+          <TableRow className="[&>th]:px-1 [&>th]:text-center">
+            <TableHead className="w-9">
+              <div className="grid place-items-center">
                 <Checkbox
-                  checked={items.every(item => selectedItems.has(item.id)) && items.length > 0}
-                  onCheckedChange={() => {
-                    const allSelected = items.every(item => selectedItems.has(item.id));
-                    const itemIds = items.map(item => item.id);
-                    if (onBatchSelect) {
-                      onBatchSelect(itemIds, !allSelected);
-                    } else {
-                      itemIds.forEach(id => onToggleSelect?.(id));
-                    }
+                  density="compact"
+                  aria-label="Select all items in this system"
+                  checked={items.length > 0 && items.every(item => selectedItems.has(item.id))
+                    ? true : items.some(item => selectedItems.has(item.id)) ? "indeterminate" : false}
+                  onCheckedChange={checked => {
+                    if (onBatchSelect) onBatchSelect(items.map(item => item.id), checked);
+                    else items.filter(item => selectedItems.has(item.id) !== checked).forEach(item => onToggleSelect?.(item.id));
                   }}
                   data-testid="checkbox-select-all"
                 />
-              </TableHead>
-              <TableHead className="min-w-[220px]">Item Name</TableHead>
-              <TableHead className="min-w-[108px]">Model / Part #</TableHead>
-              <TableHead className="w-20 text-right">Labor</TableHead>
-              <TableHead className="w-20 text-right">Required</TableHead>
-              <TableHead className="w-20 text-right">Ordered</TableHead>
-              <TableHead className="w-28">Pickup Status</TableHead>
-              <TableHead className="w-32">Item Status</TableHead>
-              <TableHead className="min-w-32">Pickup Location</TableHead>
-              <TableHead className="w-16 text-center">Installed</TableHead>
-              <TableHead className="w-10"></TableHead>
+              </div>
+            </TableHead>
+            <TableHead><span className="block text-left">Item / Model</span></TableHead>
+            <TableHead className="w-16 @4xl:w-18">Required</TableHead>
+            <TableHead className="w-16 @4xl:w-18">Ordered</TableHead>
+            <TableHead className="w-26">Pickup</TableHead>
+            <TableHead className="w-28">Order status</TableHead>
+            <TableHead className="w-22 @4xl:w-24">Staging</TableHead>
+            <TableHead className="w-16">Installed</TableHead>
+            <TableHead className="w-16 @4xl:w-18">Labor</TableHead>
+            <TableHead className="w-10"><span className="sr-only">Actions</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map(item => (
+            <TableRow key={item.id} data-testid={`row-item-${item.id}`}
+              className={cn("[&>td]:px-1 [&>td]:py-0.5 [&>td]:text-center", rowClass(item))}>
+              <TableCell><div className="grid place-items-center">{renderCheckbox(item)}</div></TableCell>
+              <TableCell>
+                {renderName(item)}
+                <span className="block truncate pl-1.5 text-left text-label text-ink-muted"
+                  title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>{item.modelPartSku || "—"}</span>
+              </TableCell>
+              <TableCell>{renderQuantity(item, "Required")}</TableCell>
+              <TableCell>{renderQuantity(item, "Ordered")}</TableCell>
+              <TableCell>{renderPickupLocation(item, "desktop")}</TableCell>
+              <TableCell>{renderDesktopStatus(item)}</TableCell>
+              <TableCell>{renderStage(item, false)}</TableCell>
+              <TableCell>{renderInstalled(item, false)}</TableCell>
+              <TableCell><LaborLine items={[item]} product planned={planned} /></TableCell>
+              <TableCell>{renderItemMenu(item)}</TableCell>
             </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((item) => {
-              const isReturned = item.lastUpdatedStatus1?.trim().toLowerCase() === "returned";
-              return (
-              <TableRow
-                key={item.id}
-                className={`hover-elevate ${isReturned ? "opacity-60" : ""}`}
-                data-testid={`row-item-${item.id}`}
-              >
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <Checkbox
-                    checked={selectedItems.has(item.id)}
-                    onCheckedChange={() => onToggleSelect?.(item.id)}
-                    data-testid={`checkbox-item-${item.id}`}
-                  />
-                </TableCell>
-                <TableCell className="font-medium">
-                  <Input
-                    key={`name-${item.itemName || ""}`}
-                    defaultValue={item.itemName || ""}
-                    density="compact" className="min-w-[220px]"
-                    onBlur={(e) => {
-                      const newValue = e.target.value.trim();
-                      if (newValue !== (item.itemName || "")) {
-                        updateItemName(item.id, newValue);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") {
-                        e.currentTarget.value = item.itemName || "";
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    aria-label={`Item name for ${item.itemName || "unnamed item"}`}
-                    data-testid={`input-item-name-${item.id}`}
-                  />
-                </TableCell>
-                <TableCell>
-                  <span className="block max-w-[12rem] truncate text-muted-foreground text-xs" title={item.modelPartSku || ""} data-testid={`text-model-${item.id}`}>
-                    {item.modelPartSku || ""}
-                  </span>
-                </TableCell>
-                <TableCell><LaborLine items={[item]} product planned={planned} /></TableCell>
-                <TableCell className="text-right tabular-nums">{item.qtyRequired || 0}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  <Input
-                    type="number"
-                    min="0"
-                    key={`qty-${item.qtyOrdered || 0}`}
-                    defaultValue={item.qtyOrdered || 0}
-                    density="compact" className="w-16 ml-auto text-right tabular-nums"
-                    onBlur={(e) => {
-                      const newValue = Math.max(0, parseInt(e.target.value, 10) || 0);
-                      e.target.value = String(newValue);
-                      if (newValue !== (item.qtyOrdered || 0)) {
-                        updateQtyOrdered(item.id, newValue);
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") e.currentTarget.blur();
-                      if (e.key === "Escape") {
-                        e.currentTarget.value = String(item.qtyOrdered || 0);
-                        e.currentTarget.blur();
-                      }
-                    }}
-                    aria-label={`Quantity ordered for ${item.itemName || "unnamed item"}`}
-                    data-testid={`input-qty-ordered-${item.id}`}
-                  />
-                </TableCell>
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  {NA_STATUSES.includes((item.lastUpdatedStatus1 || "").toLowerCase()) ? (
-                    <span data-testid={`button-toggle-ready-${item.id}`}>
-                      {getReadyStatusBadge("N/A")}
-                    </span>
-                  ) : (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button surface="cell" type="button"
-                        data-testid={`button-toggle-ready-${item.id}`}
-                      >
-                        {getReadyStatusBadge(item.inBinReady)}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <DropdownMenuItem
-                        onClick={() => updateReadyStatus(item.id, "No")}
-                        data-testid={`menu-ready-${item.id}-not-ready`}
-                      >
-                        <XCircle className="h-4 w-4 mr-2 text-red-500" />
-                        Unstaged
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => updateReadyStatus(item.id, "Yes")}
-                        data-testid={`menu-ready-${item.id}-ready`}
-                      >
-                        <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                        Staged
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => updateReadyStatus(item.id, "Taken")}
-                        data-testid={`menu-ready-${item.id}-taken`}
-                      >
-                        <CheckCircle2 className="h-4 w-4 mr-2 text-purple-500" />
-                        Taken
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  )}
-                </TableCell>
-
-                <TableCell onClick={(e) => e.stopPropagation()}>
-                  <div className="flex items-center gap-1.5">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button surface="cell" type="button"
-                          data-testid={`button-status-${item.id}`}
-                        >
-                          {getStatusBadge(item.lastUpdatedStatus1, getTrackingIndicator(item.id, item.lastUpdatedStatus1))}
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="start">
-                        {statusOptions.map((opt) => (
-                          <DropdownMenuItem
-                            key={opt.id}
-                            onClick={() => updateStatus(item.id, opt.value)}
-                            data-testid={`menu-status-${item.id}-${opt.value}`}
-                          >
-                            {equipmentStatusLabel(opt.value)}
-                          </DropdownMenuItem>
-                        ))}
-                        <DropdownMenuItem
-                          onClick={() => updateStatus(item.id, "")}
-                          tone="muted"
-                          data-testid={`menu-status-${item.id}-clear`}
-                        >
-                          Clear
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <div className="px-2 py-1.5">
-                          <Input
-                            placeholder="Custom status..."
-                            density="compact"
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => {
-                              e.stopPropagation();
-                              if (e.key === 'Enter') {
-                                const value = e.currentTarget.value.trim();
-                                if (value) {
-                                  updateStatus(item.id, value);
-                                  e.currentTarget.value = '';
-                                }
-                              }
-                            }}
-                            aria-label={`Custom status for ${item.itemName || "item"}`}
-                            data-testid={`input-custom-status-desktop-${item.id}`}
-                          />
-                        </div>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                </TableCell>
-                <TableCell onClick={event => event.stopPropagation()}>
-                  {renderPickupLocation(item, "desktop")}
-                </TableCell>
-                <TableCell className="text-center" onClick={(e) => e.stopPropagation()}>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button surface="cell" type="button"
-                        aria-label={`Installation status, ${item.installed || "unknown"}`}
-                        data-testid={`button-toggle-installed-${item.id}`}
-                      >
-                        {getInstalledBadge(item.installed)}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => updateInstalledStatus(item.id, "No")}
-                        data-testid={`menu-installed-${item.id}-no`}
-                      >
-                        <XCircle className="h-4 w-4 mr-2 text-red-500" />
-                        Not Installed
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={() => updateInstalledStatus(item.id, "Yes")}
-                        data-testid={`menu-installed-${item.id}-yes`}
-                      >
-                        <CheckCircle2 className="h-4 w-4 mr-2 text-green-500" />
-                        Installed
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </TableCell>
-                <TableCell className="px-1" onClick={(e) => e.stopPropagation()}>
-                  {renderItemMenu(item)}
-                </TableCell>
-              </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+      </Table>
 
       {mobilePicker?.type === "status" && (
         <MobilePicker

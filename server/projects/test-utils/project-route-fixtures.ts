@@ -1,3 +1,4 @@
+import { visibleProject } from "../item-prices";
 import fs from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
@@ -54,7 +55,7 @@ export function projectRouteFixtures(options: ProjectRouteFixtureOptions = {}) {
     async createItem() { throw new Error("Unexpected template item creation"); },
   };
   const context = {
-    z, storage, console, companyCamUrlField, wifiTextField, wifiChangeRequestedField, formatDToolsScope, preservesScopeWording, ...dtoolsScopeRules,
+    z, storage, console, visibleProject, companyCamUrlField, wifiTextField, wifiChangeRequestedField, formatDToolsScope, preservesScopeWording, ...dtoolsScopeRules,
     isDToolsConfigured: () => true,
     async fetchDToolsProjectDetail(dtoolsProjectId: string) {
       dtoolsCalls.push(dtoolsProjectId);

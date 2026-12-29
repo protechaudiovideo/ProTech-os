@@ -69,8 +69,10 @@ const itemWrite = z.object({
   costPerUnit: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(),
   discount: z.string().regex(/^\d{1,10}(\.\d{1,2})?$/).optional(),
   vendor: z.string().max(255).optional(), brand: z.string().max(255).optional(),
-  modelPartSku: z.string().max(255).optional(), inBinReady: z.string().max(50).optional(),
-  installed: z.string().max(50).optional(), pickupLocation1: z.string().max(255).optional(),
+  modelPartSku: z.string().max(255).optional(), inBinReady: z.string().max(50).optional()
+    .describe("Only a signed-in person may mark Yes. Staging sets Pickup 1 to Locker. Read back the item to verify."),
+  installed: z.string().max(50).optional(), pickupLocation1: z.string().max(255).optional()
+    .describe("Primary pickup location. Human staging confirms replacement of another location with Locker."),
   pickupLocation2: z.string().max(255).optional(), lastUpdatedStatus1: z.string().max(255).optional(),
   lastUpdatedStatus2: z.string().max(255).optional(), installLocation: z.string().max(2000).optional(),
   serialMacIp: z.string().max(2000).optional(), comments: z.string().max(10000).optional(),
@@ -172,9 +174,9 @@ export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
   get_project: "Read the materials project and its coreProjectId for Project Details and Rack Layout. Requires projects:read.",
   list_project_items: "List project items by room and system with estimated install and programming hours per unit and per line. The Projects Labor column defaults to labor.planned.totalHours. Its breakdown uses labor.planned.installHours and labor.planned.programmingHours. projectLabor covers the full project before pagination. Its planned total includes separately identified projectLabor.allowance hours outside equipment groups. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
-  get_item: "Read an item with admin-only msrpCents and ourCostCents (null if unverified), per-unit estimates and the Projects Labor breakdown. Use labor.planned for required quantities (default view) and labor.installed for installed quantities. Requires projects:read.",
-  create_item: "Create a project item. Only OS admins can submit costPerUnit or discount. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
-  update_item: "Edit a project item. qtyFromLocker is From Inventory. Only OS admins can submit costPerUnit or discount. An open equipment check in Receiving and staging blocks changes to the name, brand or SKU and new stock pulls, packing or installation. Receipts and corrections remain available. Only people may mark staged or installed. When changing lastUpdatedStatus1 to Ordered, include qtyOrdered for a partial count or zero. Omit it to use qtyRequired from this update or the existing item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
+  get_item: "Check staging (inBinReady), pickupLocation1, delivery and installation separately. Read an item with admin-only msrpCents and ourCostCents (null if unverified), per-unit estimates and the Projects Labor breakdown. Use labor.planned for required quantities (default view) and labor.installed for installed quantities. Requires projects:read.",
+  create_item: "Create a project item. Only a person can mark it staged or installed. Only OS admins can submit costPerUnit or discount. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
+  update_item: "Edit a project item. qtyFromLocker is From Inventory. Only OS admins can submit costPerUnit or discount. An open equipment check in Receiving and staging blocks changes to the name, brand or SKU and new stock pulls, packing or installation. Receipts and corrections remain available. Only people may mark staged or installed. Staging sets pickupLocation1 to Locker with in-app confirmation for a different location. A person can undo a fresh change. When changing lastUpdatedStatus1 to Ordered, include qtyOrdered for a partial count or zero. Omit it to use qtyRequired from this update or the existing item. Set installHoursPerUnit and programmingHoursPerUnit in decimal hours, null to clear or zero for none. Requires projects:write.",
   list_comment_counts: "Find which materials have comments, by projectId. Read the thread with projects_list_item_comments.",
   list_item_locations: "List distinct room names already stored on imported equipment. Does not contact D-Tools.",
   add_sop_statuses: "Projects manage only. Append missing standard equipment statuses without replacing existing options. Confirm add_sop_statuses:all.",

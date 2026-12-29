@@ -30,12 +30,21 @@
   .mobile-hide-scrollbar::-webkit-scrollbar { display: none; }
 }
 
-.project-toolbar { left: calc((100% + var(--os-pane-start, 0px)) / 2); }
+.project-toolbar {
+  left: var(--os-pane-start, 0px);
+  bottom: var(--shell-bottom-bar);
+  padding-bottom: var(--shell-bottom-safe);
+}
 
-/* Keep both toolbars at the same safe-area and keyboard offset. Never
-   animate bottom or leave an outgoing edit control above the search bar. */
+/* Keep the shared Undo action clear of the equipment bar. */
+body:has(.project-toolbar) .pt-toast-viewport:has([data-testid="undo-staging"]) {
+  top: auto;
+  bottom: calc(var(--shell-bottom-inset) + var(--spacing-control-row) + 1rem);
+}
+
+/* The bar stays anchored while the keyboard and home indicator move. */
 @media (prefers-reduced-motion: no-preference) {
-  .project-toolbar, .project-bulk-actions {
+  .project-toolbar {
     transition: opacity var(--pt-menu-enter) var(--pt-ease-out);
   }
   @starting-style {

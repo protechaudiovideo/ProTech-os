@@ -1,3 +1,4 @@
+import { canSeeProjectPrices } from "../../../server/projects/item-prices";
 /**
  * WiFi Details: visibility rule, list/detail mapping, MCP schemas and output,
  * log redaction and exports. In-memory fixtures only; no database writes.
@@ -143,7 +144,7 @@ test("CSV and Excel exports contain no WiFi fields", async () => {
   const handlers = new Map<string, any>();
   const project = { ...mapProjectDetailRow(row), name: "WiFi fixture" };
   const context = {
-    XLSX, console,
+    XLSX, console, canSeeProjectPrices,
     storage: {
       async getProject() { return project; },
       async getItemsByProject() { return [{ group: "NETWORK", itemName: "Fixture router", qtyRequired: 1, comments: "fixture" }]; },
