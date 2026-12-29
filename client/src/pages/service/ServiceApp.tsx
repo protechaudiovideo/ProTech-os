@@ -123,7 +123,7 @@ function TicketsPage() {
       ) : (
         <Section>
           <div className="hidden md:block">
-              <Table>
+              <Table density="compact-tablet">
                 <TableHeader><TableRow><TableHead>Ticket</TableHead><TableHead>Client</TableHead><TableHead>Status</TableHead><TableHead>Plan</TableHead><TableHead>Assigned</TableHead><TableHead>Opened</TableHead></TableRow></TableHeader>
                 <TableBody>
                   {data.tickets.map((t) => (
@@ -131,7 +131,7 @@ function TicketsPage() {
                       <TableCell><Link href={`/service/tickets/${t.id}`} className="font-medium hover:underline touch:inline-flex touch:items-center">{t.title}</Link>
                         <div className="mt-0.5 text-xs text-ink-muted"><TicketPriorityText priority={t.priority} /> · {CHANNEL_LABELS[t.channel] ?? t.channel}</div></TableCell>
                       <TableCell className="text-sm">{t.customerName ?? <span className="text-muted-foreground">Unknown caller</span>}<div className="text-xs text-muted-foreground">{t.siteName}</div></TableCell>
-                      <TableCell><Chip tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip>{t.scheduledFor && <div className="mt-0.5 text-xs text-muted-foreground">{shortDay(t.scheduledFor)}</div>}</TableCell>
+                      <TableCell><Chip className={t.status === 'waiting' ? '[overflow-wrap:normal]' : 'whitespace-nowrap'} tone={STATUS_TONE[t.status]}>{TICKET_STATUS_LABELS[t.status]}</Chip>{t.scheduledFor && <div className="mt-0.5 text-xs text-muted-foreground">{shortDay(t.scheduledFor)}</div>}</TableCell>
                       <TableCell className="text-sm">{t.planTier ? planTier(t.planTier)?.name ?? t.planTier : COVERAGE_LABELS[t.coverage]}</TableCell>
                       <TableCell className="text-sm">{t.assignedName ?? '—'}</TableCell>
                       <TableCell className="text-sm text-muted-foreground">{longDay(t.createdAt)}</TableCell>

@@ -30,6 +30,14 @@ import { useToast } from "@/hooks/use-toast";
 import type { SmsTemplate as Template } from "@shared/schema";
 import { useSmsAccess } from "./lib/access";
 
+const eventLabels: Record<string, string> = {
+  consultation: "Consultation",
+  meeting: "Meeting",
+  project: "Project",
+  service_call: "Service Call",
+  unknown: "Any Type",
+};
+
 const TEMPLATE_TAGS = [
   { tag: "{first_name}", desc: "Client first name" },
   { tag: "{last_name}", desc: "Client last name" },
@@ -136,11 +144,9 @@ function TemplateForm({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="consultation">Consultation</SelectItem>
-              <SelectItem value="meeting">Meeting</SelectItem>
-              <SelectItem value="project">Project</SelectItem>
-              <SelectItem value="service_call">Service Call</SelectItem>
-              <SelectItem value="unknown">Any Type</SelectItem>
+              {Object.entries(eventLabels).map(([value, label]) => (
+                <SelectItem key={value} value={value}>{label}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </FieldStack>
@@ -339,7 +345,7 @@ export default function Templates() {
                         ? <Button type="button" variant="link" size="inline" className="text-left" onClick={() => openEdit(template)}>{template.name}</Button>
                         : template.name}
                     </h3>
-                    <Badge variant="outline" className="capitalize">{template.isReplyTemplate ? "Reply: " + template.replyType : template.eventType}</Badge>
+                    <Badge variant="outline" className="capitalize">{template.isReplyTemplate ? "Reply: " + template.replyType : (eventLabels[template.eventType] ?? template.eventType.replaceAll("_", " "))}</Badge>
                     {!template.isActive && <Badge variant="secondary">Inactive</Badge>}
                   </LayoutRow>
                   <p className="line-clamp-2 text-sm text-muted-foreground [overflow-wrap:anywhere]">{template.body}</p>

@@ -71,13 +71,13 @@ export function RolesPage() {
         </LayoutRow>
       )}
       <section className="min-w-0 overflow-hidden rounded-xl bg-surface ring-1 ring-line/70">
-        <div className="px-2 py-1">
-          <Table className="max-md:table-fixed max-md:[&_td]:whitespace-normal max-md:[&_th]:whitespace-normal max-md:[overflow-wrap:anywhere]">
+        <div className="@container px-2 py-1 md:[&>div]:scroll-ps-40">
+          <Table aria-label="App access by role" className="max-md:table-fixed max-md:[&_td]:whitespace-normal max-md:[&_th]:whitespace-normal max-md:[overflow-wrap:anywhere]">
             <TableHeader>
               <TableRow>
-                <TableHead className="md:min-w-40">Module</TableHead>
+                <TableHead className="md:sticky md:start-0 md:z-10 md:min-w-40 md:bg-surface">Module</TableHead>
                 {columns.map((r) => (
-                  <TableHead key={r.id} className="w-[max(46%,8.75rem)] md:w-auto md:min-w-32">
+                  <TableHead key={r.id} className="w-[max(46%,8.75rem)] md:w-auto md:min-w-32 md:@md:@max-xl:min-w-[calc(50cqw-var(--spacing)*20)]">
                     <LayoutRow wrap={false} space="tight" className="justify-between">
                       <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 [overflow-wrap:anywhere]">
                         <span className="font-semibold text-ink">{r.name}</span>
@@ -94,7 +94,7 @@ export function RolesPage() {
             <TableBody>
               {MODULES.map((m) => (
                 <TableRow key={m.key}>
-                  <TableCell className="font-medium">{m.name}</TableCell>
+                  <TableCell className="font-medium md:sticky md:start-0 md:z-10 md:bg-surface">{m.name}</TableCell>
                   {columns.map((r) => (
                     <TableCell key={r.id}>
                       {r.isAdmin ? (
