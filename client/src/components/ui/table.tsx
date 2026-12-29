@@ -9,7 +9,7 @@ type TableProps = React.TableHTMLAttributes<HTMLTableElement> & {
   phoneCards?: boolean | 'line-items';
 } & (
   | { layout: 'comparison'; density?: 'numbers' | 'details' }
-  | { layout?: 'scroll'; density?: never }
+  | { layout?: 'scroll'; density?: 'compact-tablet' }
   | { layout: 'directory'; density?: 'compact' }
   | { layout: 'embedded'; density?: 'normal' | 'compact' | 'dense' | 'responsive' | 'inherit' }
 );
@@ -34,6 +34,7 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(
         className={cn(
           'w-full border-collapse',
           layout === 'scroll' && 'caption-bottom text-sm',
+          layout === 'scroll' && density === 'compact-tablet' && 'md:max-lg:[&_:is(td,th):not(:first-child,:last-child)]:px-1 md:max-lg:[&_td]:text-small',
           tableProps.layout === 'embedded' && embeddedType[tableProps.density ?? 'normal'],
           layout === 'directory' && 'table',
           layout === 'comparison' && 'table-fixed tabular-nums',

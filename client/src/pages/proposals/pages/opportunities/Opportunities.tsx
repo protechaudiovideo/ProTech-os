@@ -1,3 +1,4 @@
+import { normalizePhone } from '@shared/client-delivery';
 import { formatPhone } from '@shared/phone';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
@@ -368,7 +369,11 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
   useEffect(() => { if (!open) { setSearch(''); setChoosing(false); setHighlight(0); } }, [open]);
   const sortedClients = useMemo(() => [...ws.clients].sort((a, b) => a.name.localeCompare(b.name)), [ws.clients]);
   const needle = search.trim().toLowerCase();
-  const matches = sortedClients.filter(c => [c.name, c.email, c.contact, c.phone].some(value => value?.toLowerCase().includes(needle)));
+  const phone = /^[+\d().\s-]+$/.test(needle) ? normalizePhone(needle) : null;
+  const matches = sortedClients.filter(c =>
+    [c.name, c.email, c.contact, c.phone].some(value => value?.toLowerCase().includes(needle)) ||
+    (phone && c.phone && normalizePhone(c.phone) === phone)
+  );
   const selectedClient = sortedClients.find(c => c.id === form.clientId);
   const openClients = () => {
     // Choosing clears the filter. Resolve the current client in the reopened list
@@ -472,7 +477,7 @@ function CreateOpportunityDialog({ open, onOpenChange, onCreated }: { open: bool
               )}
             </div>
             <span role="status" className="small muted">
-              {form.clientId ? sortedClients.find(c => c.id === form.clientId)?.name : `${matches.length} matching clients`}
+              {form.clientId ? sortedClients.find(c => c.id === form.clientId)?.name : matches.length === 1 ? '1 matching client' : `${matches.length} matching clients`}
             </span>
           </>
         )}

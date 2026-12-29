@@ -141,6 +141,8 @@ test('admin: templates, settings tabs, rules, opt-outs; Auto mode holds texts wh
   const suffix = info.project.name === 'phone' ? 'P' : 'D';
   await login(page, 'admin@e2e.test');
   await page.goto('/auto-sms/templates');
+  await expect(page.getByText('Service Call', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('service_call', { exact: true })).toHaveCount(0);
 
   // SMS-038: template editor with tags, counts and sample preview.
   await page.getByTestId('button-new-template').click();
