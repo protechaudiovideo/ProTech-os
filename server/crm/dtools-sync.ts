@@ -198,7 +198,10 @@ export async function upsertProduct(db: Pick<Db, 'select' | 'insert'>, p: DtProd
     dtoolsModifiedAt: modified, dtoolsSyncedAt: new Date(), updatedAt: new Date(),
     ...(laborHours !== null ? { laborHours } : {}),
   };
-  await db.insert(products).values({ ...values, dtoolsId: p.id }).onConflictDoUpdate({ target: products.dtoolsId, set: values });
+  await db.insert(products).values({ ...values, dtoolsId: p.id }).onConflictDoUpdate({ target: products.dtoolsId, set: {
+    ...values,
+    supplier: sql`case when ${products.supplierOverride} then ${products.supplier} else excluded.supplier end`,
+  } });
   if (existing) c.productsUpdated++;
   else c.productsCreated++;
 }

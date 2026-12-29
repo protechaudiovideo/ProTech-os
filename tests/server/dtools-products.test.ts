@@ -39,6 +39,14 @@ it('refreshes newer D-Tools prices without erasing missing values or rack fields
   expect(await db.select().from(products)).toEqual([row]);
 });
 
+it('keeps the selected distributor and product page when D-Tools refreshes prices', async () => {
+  await applyProducts(db, [{ ...base, supplier: 'WAVE Electronics' }]);
+  const source = { supplier: 'SnapAV', supplierOverride: true, productUrl: 'https://example.org/s5' };
+  await db.update(products).set(source);
+  expect(await applyProducts(db, [{ ...base, supplier: 'WAVE Electronics', unitPrice: 415, modifiedDate: later }])).toEqual(['updated']);
+  expect((await db.select().from(products))[0]).toMatchObject({ ...source, unitPriceCents: 41500, editedAt: null });
+});
+
 it('protects locally edited rows and new name, part and UPC collisions', async () => {
   await db.insert(products).values([
     { name: 'House speaker', dtoolsId: base.id, editedAt: new Date(), unitPriceCents: 55700 },

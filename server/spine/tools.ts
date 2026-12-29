@@ -26,7 +26,7 @@ registerTool({
 
 registerTool({
   name: 'crm_search_catalog', module: 'crm', access: 'read',
-  description: 'Search the shared product catalog (from D-Tools) with rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products.',
+  description: 'Search the shared product catalog (from D-Tools) by supplier or product details. Returns supplier, productUrl and rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products.',
   input: { query: z.string().max(100).optional(), rackOnly: z.boolean().optional(), page: z.number().int().min(1).max(100).optional() },
   async handler({ query, rackOnly, page }, { db }) {
     return searchCatalog(db, { q: query, rackOnly, page, pageSize: 25 });
@@ -35,13 +35,13 @@ registerTool({
 
 const productId = z.string().uuid();
 const expectedVersion = z.string().regex(/^[0-9a-f]{64}$/);
-const metadata = productInput.pick({ name: true, brand: true, model: true, partNumber: true, category: true, supplier: true, shortDescription: true });
+const metadata = productInput.pick({ name: true, brand: true, model: true, partNumber: true, category: true, supplier: true, productUrl: true, shortDescription: true });
 const manageCatalog = (p: Principal) => canEditCatalog(p) && (p.isAdmin || p.access.crm === 'manage' || hasScope(p, 'proposals', 'manage'));
 const nonempty = (patch: object) => Object.keys(patch).length > 0;
 
 registerTool({
   name: 'crm_catalog_product', module: 'crm', access: 'read', strictInput: true,
-  description: 'Read an exact product including inactive items, rack specifications, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
+  description: 'Read an exact product including inactive items, supplier, productUrl, rack specifications, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
   input: { productId },
   async handler({ productId }, { db }) {
     const [row] = await db.select().from(products).where(eq(products.id, productId));
@@ -62,7 +62,7 @@ registerTool({
 
 registerTool({
   name: 'crm_update_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
-  description: 'Edit selected product details with the version from crm_catalog_product. This permanently stops D-Tools updates for the product. Use crm_update_catalog_rack for rack specs alone.',
+  description: 'Edit selected product details with the version from crm_catalog_product. Supplier and HTTPS productUrl changes alone preserve other D-Tools updates. Other metadata edits stop D-Tools sync for this product. Use crm_update_catalog_rack for rack specs alone.',
   input: { productId, expectedVersion, changes: metadata.partial().refine(nonempty, 'Provide product changes.') },
   async handler({ productId, expectedVersion, changes }, { db, req }) {
     return versionedProduct(await editProduct(db, req, productId, { kind: 'metadata', body: changes }, expectedVersion));

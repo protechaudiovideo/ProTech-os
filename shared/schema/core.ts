@@ -372,6 +372,8 @@ export const products = core.table(
     description: text('description'),
     category: text('category'),
     supplier: text('supplier'),
+    supplierOverride: boolean('supplier_override').notNull().default(false),
+    productUrl: text('product_url'),
     system: text('system'),
     sellUnit: text('sell_unit'),
     msrpCents: bigint('msrp_cents', { mode: 'number' }),

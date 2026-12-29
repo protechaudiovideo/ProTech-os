@@ -876,6 +876,13 @@
       "when": 1797541500124,
       "tag": "0124_accepted_equipment",
       "breakpoints": true
+    },
+    {
+      "idx": 125,
+      "version": "7",
+      "when": 1797541500125,
+      "tag": "0125_catalog_sources",
+      "breakpoints": true
     }
   ]
 }

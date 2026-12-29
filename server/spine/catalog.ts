@@ -10,6 +10,7 @@
 import { Router, type Request } from 'express';
 import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { httpsUrlSchema } from '@shared/proposals/schemas';
 import { atLeast } from '@shared/modules';
 import { products, type Product } from '@shared/schema';
 import type { Db } from '../db';
@@ -55,6 +56,7 @@ const opt = (max: number) => z.string().trim().max(max).nullable().optional().tr
 export const productInput = z.object({
   name: z.string().trim().min(1, 'Name the product').max(300),
   brand: opt(120), model: opt(120), partNumber: opt(120), category: opt(200), supplier: opt(120), sellUnit: opt(40),
+  productUrl: httpsUrlSchema.nullable().optional(),
   shortDescription: opt(500), description: opt(10_000),
   msrpCents: cents, unitPriceCents: cents, unitCostCents: cents,
   laborHours: z.number().min(0).max(1_000).nullable().optional(),
@@ -71,7 +73,7 @@ export function catalogProductFull(p: Product) {
 export function catalogProduct(p: Product) {
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
-    supplier: p.supplier, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
+    supplier: p.supplier, productUrl: p.productUrl, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
     rack: {
       rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: p.watts, weightLb: p.weightLb,
       poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,
@@ -84,7 +86,7 @@ const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
 export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; page?: number; pageSize?: number }) {
   const conds: SQL[] = [eq(products.isActive, true)];
-  if (opts.q) conds.push(or(ilike(products.name, like(opts.q)), ilike(products.brand, like(opts.q)), ilike(products.model, like(opts.q)), ilike(products.partNumber, like(opts.q)), ilike(products.category, like(opts.q)))!);
+  if (opts.q) conds.push(or(ilike(products.name, like(opts.q)), ilike(products.brand, like(opts.q)), ilike(products.model, like(opts.q)), ilike(products.partNumber, like(opts.q)), ilike(products.category, like(opts.q)), ilike(products.supplier, like(opts.q)))!);
   if (opts.rackOnly) conds.push(or(eq(products.rackMountable, true), sql`${products.rackUnits} > 0`)!);
   const pageSize = opts.pageSize ?? 50;
   const page = opts.page ?? 1;
@@ -151,10 +153,16 @@ export async function editProduct(db: Db, req: Request, id: string, edit: Produc
     const [before] = await tx.select().from(products).where(eq(products.id, id)).for('update');
     if (!before) throw notFound();
     if (expectedVersion && versionedProduct(before).version !== expectedVersion) throw conflict('Product changed. Read it again before editing.');
-    // Editing product metadata makes ProTech OS the master. Rack-only edits preserve D-Tools sync.
+    // Local sourcing choices must not freeze other D-Tools fields.
+    const sourcingOnly = Object.keys(edit.body).every(key => key === 'supplier' || key === 'productUrl');
     const values = edit.kind === 'rack'
       ? { ...edit.body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }
-      : { ...edit.body, editedAt: new Date(), editedById: p.userId, updatedAt: new Date() };
+      : {
+          ...edit.body,
+          ...(edit.body.supplier !== undefined ? { supplierOverride: true } : {}),
+          ...(sourcingOnly ? {} : { editedAt: new Date(), editedById: p.userId }),
+          updatedAt: new Date(),
+        };
     const [row] = await tx.update(products).set(values).where(eq(products.id, id)).returning();
     if (!row) throw notFound();
     if (edit.kind === 'rack') {

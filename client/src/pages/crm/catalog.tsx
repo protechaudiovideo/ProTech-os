@@ -1,3 +1,4 @@
+import { CatalogSupplier, ProductPageLink } from '@/components/catalog-source';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from '@/components/ds/use-phone';
@@ -111,7 +112,7 @@ export { JobHubPage as ProjectDetailPage } from './job';
 
 interface Product {
   id: string; name: string; brand: string | null; model: string | null; partNumber: string | null; category: string | null; shortDescription: string | null;
-  supplier: string | null; description: string | null; laborHours: number | null; dtoolsId: string | null; editedAt: string | null;
+  supplier: string | null; productUrl: string | null; description: string | null; laborHours: number | null; dtoolsId: string | null; editedAt: string | null;
   msrpCents: number | null; unitCostCents: number | null; unitPriceCents: number | null; isDiscontinued: boolean; isActive: boolean; imageUrl: string | null;
   rackUnits: number | null; depthIn: number | null; rackWidth: 'full' | 'half' | null; watts: number | null; weightLb: number | null; poeBudgetW: number | null;
   poeDrawW: number | null; networkPorts: number | null; outletCount: number | null; btuOverride: number | null; rackMountable: boolean | null; rackFieldsSource: string | null;
@@ -143,6 +144,15 @@ export function ProductsPage() {
   const [editing, setEditing] = useState<Product | null>(null);
   const [details, setDetails] = useState<Product | 'new' | null>(null);
   const refresh = () => void qc.invalidateQueries({ predicate: (x) => String(x.queryKey[0]).startsWith('/api/crm/products') });
+  const editButton = (p: Product) => (
+    <Button type="button" variant="outline" size="sm" aria-label={`Edit ${p.name}`} onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}><EditIcon /><span className="hidden sm:inline">Edit</span></Button>
+  );
+  const supplierFor = (product: Product) => (
+    <CatalogSupplier name={product.name} value={product.supplier} save={showCost ? async supplier => {
+      await patch(`/api/catalog/products/${product.id}`, { supplier: supplier || null });
+      await qc.invalidateQueries({ predicate: x => String(x.queryKey[0]).startsWith('/api/crm/products') });
+    } : undefined} />
+  );
   if (error) return <><CrmNav top /><LoadError label="products" error={error} retry={() => void refetch()} /></>;
   return (
     <>
@@ -153,7 +163,7 @@ export function ProductsPage() {
         description="The one product catalog, shared by Proposals, Rack Builder and Inventory. Add and change products here."
       />
       <PageTools
-        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number or category" label="Search products" testId="input-product-search" />}
+        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Brand, model, part number, category or supplier" label="Search products" testId="input-product-search" />}
         action={showCost && <SearchAddButton label="New product" onClick={() => setDetails('new')} data-testid="button-new-product" />}
       />
       <Card density="compact">
@@ -163,26 +173,31 @@ export function ProductsPage() {
               <TableRow>
                 <TableHead>Product</TableHead>
                 <TableHead className="hidden md:table-cell">Category</TableHead>
+                <TableHead className="hidden sm:table-cell">Supplier</TableHead>
                 {showCost && <TableHead className="hidden text-right sm:table-cell">Cost</TableHead>}
                 <TableHead className="text-right">Price</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {items.map((p) => (
-                <TableRow key={p.id} className={showCost ? "cursor-pointer" : undefined} onClick={(e) => { if (showCost && !(e.target as HTMLElement).closest("button,details")) setDetails(p); }} data-testid={`row-product-${p.id}`}>
+                <TableRow key={p.id} className={showCost ? "cursor-pointer" : undefined} onClick={(e) => { if (showCost && e.currentTarget.contains(e.target as Node) && !(e.target as Element).closest("button,details,a,select")) setDetails(p); }} data-testid={`row-product-${p.id}`}>
                   <TableCell>
                     <LayoutRow space="group" wrap={false}>
                       {p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" className="size-10 shrink-0 rounded border bg-white object-contain" /> : null}
-                      <div className="min-w-0">
-                        <div className="font-medium">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 font-medium">
+                          <span className="min-w-0 break-words">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</span>
+                          <ProductPageLink name={p.name} url={p.productUrl} />
+                        </div>
                         <div className="truncate text-xs text-muted-foreground">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
                         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
+                          <div className="min-w-0 flex-1 sm:hidden">{supplierFor(p)}</div>
                           {showCost && (
-                            <div className="flex min-w-0 flex-wrap items-start gap-x-2">
-                              <Button type="button" variant="outline" size="sm" onClick={() => setDetails(p)} data-testid={`button-edit-product-${p.id}`}><EditIcon /> Edit</Button>
+                            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                              <div className="hidden sm:contents">{editButton(p)}</div>
                               <details>
-                                <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack actions</DisclosureSummary>
+                                <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack<span className="hidden sm:contents"> actions</span></DisclosureSummary>
                                 <Button type="button" variant="outline" size="sm" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>
                                   {rackSummary(p) ? <><EditIcon /> Edit rack size</> : <><Plus /> Add rack size</>}
                                 </Button>
@@ -195,11 +210,15 @@ export function ProductsPage() {
                     </LayoutRow>
                   </TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{p.category ?? '—'}</TableCell>
+                  <TableCell className="hidden w-56 sm:table-cell">{supplierFor(p)}</TableCell>
                   {showCost && <TableCell className="hidden text-right text-sm sm:table-cell">{money(p.unitCostCents)}</TableCell>}
-                  <TableCell className="text-right text-sm">{money(p.unitPriceCents ?? p.msrpCents)}</TableCell>
+                  <TableCell className="text-right text-sm">
+                    {money(p.unitPriceCents ?? p.msrpCents)}
+                    {showCost && <div className="sm:hidden">{editButton(p)}</div>}
+                  </TableCell>
                 </TableRow>
               ))}
-              {!isLoading && items.length === 0 && <TableRow><TableCell colSpan={4} className="py-10 text-center text-sm text-muted-foreground">No products{query ? ' match' : ' yet'}.</TableCell></TableRow>}
+              {!isLoading && items.length === 0 && <TableRow><TableCell colSpan={5} className="py-10 text-center text-sm text-muted-foreground">No products{query ? ' match' : ' yet'}.</TableCell></TableRow>}
             </TableBody>
           </Table>
           {data && <Pager page={data.page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
@@ -278,9 +297,10 @@ function RackFieldsDialog({ product, onClose, onSaved }: { product: Product; onC
   );
 }
 
-const TEXT_FIELDS: Array<{ key: 'name' | 'brand' | 'model' | 'partNumber' | 'category' | 'supplier'; label: string }> = [
+const TEXT_FIELDS: Array<{ key: 'name' | 'brand' | 'model' | 'partNumber' | 'category' | 'supplier' | 'productUrl'; label: string }> = [
   { key: 'name', label: 'Name' }, { key: 'brand', label: 'Brand' }, { key: 'model', label: 'Model' },
   { key: 'partNumber', label: 'Part number' }, { key: 'category', label: 'Category' }, { key: 'supplier', label: 'Supplier' },
+  { key: 'productUrl', label: 'Product page (HTTPS)' },
 ];
 const MONEY_FIELDS: Array<{ key: 'msrpCents' | 'unitPriceCents' | 'unitCostCents'; label: string }> = [
   { key: 'msrpCents', label: 'MSRP ($)' }, { key: 'unitPriceCents', label: 'Sell price ($)' }, { key: 'unitCostCents', label: 'Dealer cost ($)' },
@@ -300,7 +320,12 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
     for (const f of MONEY_FIELDS) body[f.key] = prices[f.key] === '' ? null : Math.round(Number(prices[f.key]) * 100);
     setSaving(true);
     try {
-      if (product) await patch(`/api/catalog/products/${product.id}`, body);
+      if (product) {
+        for (const [key, value] of Object.entries(body)) {
+          if ((value ?? '') === (product[key as keyof Product] ?? '')) delete body[key];
+        }
+        if (Object.keys(body).length) await patch(`/api/catalog/products/${product.id}`, body);
+      }
       else await post('/api/catalog/products', body);
       onSaved();
     } catch (err) {
@@ -321,7 +346,7 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <h3 className="text-sm font-medium sm:col-span-2">Product details</h3>
           {TEXT_FIELDS.map((f) => (
-            <label key={f.key} className={fieldLabelClass + (f.key === 'name' ? ' sm:col-span-2' : '')}>
+            <label key={f.key} className={fieldLabelClass + (f.key === 'name' || f.key === 'productUrl' ? ' sm:col-span-2' : '')}>
               <span className="text-xs text-muted-foreground">{f.label}</span>
               <Input required={f.key === "name"} value={text[f.key]} onChange={(e) => setText({ ...text, [f.key]: e.target.value })} data-testid={`input-product-${f.key}`} />
             </label>

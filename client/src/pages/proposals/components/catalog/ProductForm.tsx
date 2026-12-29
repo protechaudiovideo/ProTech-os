@@ -308,6 +308,7 @@ export function ProductForm({
 
         <ImageUpload label="Device photo" value={form.imageUrl} onChange={(v) => set('imageUrl', v)} alt={form.name || 'Product photo'} />
         <Field label="Supplier / distributor">{(p) => <Input {...p} readOnly={supplied} value={supplied ? CLIENT_SUPPLIED : form.supplier} onChange={text('supplier')} maxLength={180} />}</Field>
+        <Field label="Product page (HTTPS)">{(p) => <Input {...p} type="url" value={form.sourceUrl} onChange={text('sourceUrl')} />}</Field>
         {product && <CatalogManuals product={product} />}
         {product && <EquipmentIntelligence key={product.id} productId={product.id} />}
         {product && <Button type="button" variant="ghost" className="danger-text" disabled={pending} onClick={() => setRemoving(true)}>Delete from catalog</Button>}

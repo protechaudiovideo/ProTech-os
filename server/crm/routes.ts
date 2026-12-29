@@ -261,7 +261,7 @@ export function crmRoutes(db: Db) {
     if (q.active === 'active') conds.push(eq(products.isActive, true));
     if (q.q) {
       const like = `%${q.q.replace(/[%_\\]/g, (ch) => `\\${ch}`)}%`;
-      conds.push(or(ilike(products.name, like), ilike(products.brand, like), ilike(products.model, like), ilike(products.partNumber, like), ilike(products.category, like)));
+      conds.push(or(ilike(products.name, like), ilike(products.brand, like), ilike(products.model, like), ilike(products.partNumber, like), ilike(products.category, like), ilike(products.supplier, like)));
     }
     const where = conds.length ? and(...conds) : undefined;
     const p = currentPrincipal(req);
