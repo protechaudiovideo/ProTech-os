@@ -225,5 +225,23 @@ describe('Proposals images and bot tools', () => {
     const reread = await request(app).post('/api/agent/tools/proposals_catalog')
       .set('Authorization', 'Bearer ' + reader).send({ query: 'SnapAV' }).expect(200);
     expect(reread.body.result.products[0]).toMatchObject({ supplier: source.supplier, sourceUrl: source.sourceUrl, priceCents: 4500 });
+    const setActive = (token: string, fields: object) => request(app).post('/api/agent/tools/proposals_set_catalog_active')
+      .set('Authorization', 'Bearer ' + token).send(fields);
+    const retirement = {
+      productId: source.productId, updatedAt: reread.body.result.products[0].updatedAt,
+      requestId: 'catalog-retire-item', isActive: false, revision: saved.body.result.revision,
+    };
+    await setActive(reader, retirement).expect(403);
+    await setActive(writer, { ...retirement, updatedAt: 'stale' }).expect(409);
+    const hidden = await setActive(writer, retirement).expect(200);
+    expect((await setActive(writer, retirement).expect(200)).body.result.replayed).toBe(true);
+    const readTool = (name: string, fields: object) => request(app).post('/api/agent/tools/proposals_' + name)
+      .set('Authorization', 'Bearer ' + reader).send(fields).expect(200);
+    expect((await readTool('catalog', { query: 'SnapAV', includeUnpriced: true })).body.result.products).toEqual([]);
+    const archived = (await readTool('catalog_product', { productId: source.productId })).body.result;
+    expect(archived).toMatchObject({ isActive: false, priceCents: 4500, sourceUrl: source.sourceUrl, supplier: source.supplier });
+    await setActive(writer, { ...retirement, requestId: 'catalog-restore-item', isActive: true,
+      updatedAt: archived.updatedAt, revision: hidden.body.result.revision }).expect(200);
+    expect((await readTool('catalog', { query: 'SnapAV' })).body.result.products[0].id).toBe(source.productId);
   });
 });

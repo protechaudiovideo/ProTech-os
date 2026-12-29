@@ -25,14 +25,17 @@ export const NOT_IN_CATALOG = 'Not in the ProTech OS catalog: kept with its impo
 
 /** The Proposals catalog product for a ProTech OS catalog product (made once, then reused). */
 export async function proposalProductForCore(pctx: AppContext, tenantId: string, p: CoreProduct): Promise<string | null> {
-  const linked = await pctx.db.prepare('SELECT id FROM products WHERE tenant_id = ? AND core_product_id = ?').get(tenantId, p.id) as { id: string } | undefined;
-  if (linked) return linked.id;
+  if (!p.isActive) return null;
+  const linked = await pctx.db.prepare('SELECT id, is_active FROM products WHERE tenant_id = ? AND core_product_id = ?').get(tenantId, p.id) as { id: string; is_active: boolean } | undefined;
+  if (linked) return linked.is_active ? linked.id : null;
   const sku = (p.partNumber || p.model || p.name).trim().slice(0, LIMITS.sku) || p.id.slice(0, 8);
   const manufacturer = (p.brand ?? '').slice(0, LIMITS.name);
   const found = await findExisting(pctx.db, tenantId, { manufacturer, sku });
   let id: string;
-  if (found && found !== 'ambiguous') id = found.id;
-  else {
+  if (found && found !== 'ambiguous') {
+    if (!found.is_active) return null;
+    id = found.id;
+  } else {
     if (found === 'ambiguous' || isExcluded(manufacturer, sku) || catalogIdentity(manufacturer, sku).retired) return null;
     const price = p.unitPriceCents ?? p.msrpCents ?? 0;
     const input = {

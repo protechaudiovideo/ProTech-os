@@ -423,6 +423,7 @@ export async function countRows(db: DB, table: string, tenantId: string): Promis
 // Products (catalog store; separate from the workspace snapshot)
 // ---------------------------------------------------------------------------
 export interface ProductRow {
+  is_active: boolean;
   id: string;
   name: string;
   sku: string;
@@ -464,13 +465,14 @@ export const mapProduct = (r: ProductRow): Product => ({
   createdAt: r.created_at,
   updatedAt: r.updated_at,
 });
-export async function getProduct(db: DB, tenantId: string, id: string): Promise<Product | null> {
+export async function getProduct(db: DB, tenantId: string, id: string) {
   const r = await db.prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ?').get(tenantId, id) as ProductRow | undefined;
-  return r ? mapProduct(r) : null;
+  return r ? { ...mapProduct(r), isActive: r.is_active } : null;
 }
 export async function getProducts(db: DB, tenantId: string, ids: string[]): Promise<Map<string, Product>> {
   const out = new Map<string, Product>();
-  const stmt = db.prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ?');
+  // Only new quote references go through this lookup. Historical lines keep their snapshots.
+  const stmt = db.prepare('SELECT * FROM products WHERE tenant_id = ? AND id = ? AND is_active');
   for (const id of new Set(ids)) {
     const r = (await stmt.get(tenantId, id)) as ProductRow | undefined;
     if (r) out.set(id, mapProduct(r));

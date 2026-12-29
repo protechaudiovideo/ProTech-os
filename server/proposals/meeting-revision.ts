@@ -574,7 +574,7 @@ export async function prepareMeetingRevision(db: Db, input: Input): Promise<Meet
           const { rows } = await client.query<{ external: string; product: string }>(
             `
           select c.dtools_id as external, min(p.id) as product from core.products c
-          join proposals.products p on p.core_product_id=c.id and p.tenant_id=$1
+          join proposals.products p on p.is_active and p.core_product_id=c.id and p.tenant_id=$1
           where c.dtools_id=any($2::text[]) group by c.dtools_id having count(*)=1`,
             [tenantId, ids],
           );

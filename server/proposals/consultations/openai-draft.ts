@@ -139,7 +139,7 @@ export async function catalog(db: Db, terms: string[], selected = false, estimat
            p.labor_hours as labor, p.image_url as image, c.image_url as "coreImage", p.taxable = 1 as taxable, p.pricing_status as "pricingStatus",
            (p.core_product_id is null or c.is_active is true) as active, c.is_discontinued is true as discontinued
     from proposals.products p left join core.products c on c.id = p.core_product_id
-    where p.tenant_id = ${PROTECH_TENANT} and p.pricing_status = 'verified'
+    where p.is_active and p.tenant_id = ${PROTECH_TENANT} and p.pricing_status = 'verified'
       and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true and ${match}
     order by ${rank} limit ${estimating ? (selected ? 160 : 2500) : 120}`);
   return new Map(rows.rows.filter(p => p.active && !p.discontinued && p.pricingStatus === 'verified' && p.unit !== PER_QUOTE &&

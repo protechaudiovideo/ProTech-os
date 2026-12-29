@@ -64,7 +64,7 @@ export async function searchEstimateCatalog(db: Db, queries: string[], rulesText
       regexp_replace(lower(concat_ws(' ',p.manufacturer,p.name,p.model,p.sku)), '[^a-z0-9]','','g') as compact,
       regexp_replace(lower(p.sku),'[^a-z0-9]','','g') as code
     from proposals.products p left join core.products c on c.id=p.core_product_id
-    where p.tenant_id=${PROTECH_TENANT} and p.pricing_status='verified' and p.price_cents>0
+    where p.is_active and p.tenant_id=${PROTECH_TENANT} and p.pricing_status='verified' and p.price_cents>0
      and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true
      and p.supplier is distinct from ${CLIENT_SUPPLIED}
      and p.id::text not in (select jsonb_array_elements_text(${JSON.stringify(Array.from(existing))}::jsonb))

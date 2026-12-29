@@ -285,6 +285,8 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
     }
   };
 
+  const addOneTime = (name: string) => add([baseLine({ name, location: defaultRoom })]);
+
   const onPick = (products: Product[], location: string) => {
     if (replacement) {
       if (!replacing || disabled || products.length !== 1) return;
@@ -493,9 +495,9 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
                     items={[
                       { label: 'Standalone labor (hours)', icon: <Hammer aria-hidden />, onSelect: () => add([laborLine(rates, defaultRoom)]) },
                       {
-                        label: 'Custom equipment item',
+                        label: 'One-time item',
                         icon: <PackagePlus aria-hidden />,
-                        onSelect: () => add([baseLine({ name: 'Custom item', location: defaultRoom })]),
+                        onSelect: () => addOneTime('Custom item'),
                       },
                       {
                         label: 'Allowance',
@@ -527,7 +529,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
             />
           )}
           {!disabled && (
-            <CatalogBar hidden={searchOpen && hasLines} disabled={atLimit} room={defaultRoom} onBrowse={() => setPickerOpen(true)} onAdd={(p) => onPick([p], defaultRoom)} />
+            <CatalogBar onOneTime={addOneTime} hidden={searchOpen && hasLines} disabled={atLimit} room={defaultRoom} onBrowse={() => setPickerOpen(true)} onAdd={(p) => onPick([p], defaultRoom)} />
           )}
           {/* --------------------------------------------------------- selection bar */}
           {!disabled && (visibleIds.length > 0 || summary.selected > 0) && (
@@ -597,7 +599,7 @@ export function LineEditor({ lines, onChange, totals, rates, disabled, showCosts
               className="le-empty rounded-surface border border-line"
               icon={PackagePlus}
               title="No lines yet."
-              description={disabled ? undefined : 'Find a product above or use New item for labor, custom items and allowances.'}
+              description={disabled ? undefined : 'Search above or choose New item.'}
             />
           ) : filtered.length === 0 ? (
             <EmptyState

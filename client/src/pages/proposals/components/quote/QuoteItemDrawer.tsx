@@ -163,7 +163,7 @@ export function QuoteItemDrawer({
               )}
             </LayoutRow>
             <SheetDescription className="line-clamp-2">
-              {l.description || [l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ') || 'Quote item'}
+              {l.description || [l.manufacturer, l.model || l.sku].filter(Boolean).join(' · ') || (!l.productId && l.kind === 'equipment' && !l.ruleKey ? 'One-time item · Only on this proposal' : 'Quote item')}
             </SheetDescription>
           </SheetHeader>
           <div className="fl-root fl-pane-body qi-body">

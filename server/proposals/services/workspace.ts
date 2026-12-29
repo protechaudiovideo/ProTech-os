@@ -127,7 +127,7 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
     case 'product.source': {
       const product = await getProduct(db, env.tenantId, cmd.id);
       if (!product) throw notFound('Product');
-      if (product.supplier === CLIENT_SUPPLIED || cmd.supplier.trim() === CLIENT_SUPPLIED)
+      if ((product.supplier === CLIENT_SUPPLIED) !== (cmd.supplier.trim() === CLIENT_SUPPLIED))
         throw invalid('Use the product form to change client-supplied equipment.');
       const supplier = cmd.supplier.trim();
       const result = await db.prepare(
@@ -135,6 +135,17 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
       ).run(supplier, cmd.sourceUrl ?? product.sourceUrl, searchTextFor({ ...product, supplier }), env.now, env.tenantId, product.id, cmd.updatedAt);
       if (!result.changes) throw conflict('This product changed. Refresh the catalog and try again.', 'product_changed');
       await env.activity('product.updated', `Updated sourcing for ${product.name} (${product.sku})`, 'product', product.id);
+      return product.id;
+    }
+
+    case 'product.active': {
+      const product = await getProduct(db, env.tenantId, cmd.id);
+      if (!product) throw notFound('Product');
+      const result = await db.prepare(
+        'UPDATE products SET is_active = (? = 1), updated_at = ? WHERE tenant_id = ? AND id = ? AND updated_at = ?',
+      ).run(cmd.isActive ? 1 : 0, env.now, env.tenantId, product.id, cmd.updatedAt);
+      if (!result.changes) throw conflict('This product changed. Refresh the catalog and try again.', 'product_changed');
+      await env.activity('product.updated', `${cmd.isActive ? 'Restored' : 'Deactivated'} ${product.name} (${product.sku})`, 'product', product.id);
       return product.id;
     }
 

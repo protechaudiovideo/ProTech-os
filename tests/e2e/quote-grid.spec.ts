@@ -235,7 +235,7 @@ test('quote workspace filters and edits real lines by room without changing proj
   await expect(page.getByLabel('Quantity for Theater Soundbar')).toHaveValue('1');
   await noSidewaysScroll(page);
   await page.getByRole('button', { name: 'New item', exact: true }).click();
-  await page.getByText('Custom equipment item', { exact: true }).click();
+  await page.getByText('One-time item', { exact: true }).click();
   await expect(drawer).toContainText('Custom item');
   await drawer.getByRole('button', { name: 'Replace', exact: true }).click();
   await drawer.getByLabel('Search catalog').fill(sku);
@@ -263,4 +263,43 @@ test('quote workspace filters and edits real lines by room without changing proj
   await expect(page.getByRole('heading', { name: 'Create a project and mark the opportunity Won?' })).toBeVisible();
   await page.keyboard.press('Escape');
   await noSidewaysScroll(page);
+});
+
+test('one-time equipment keeps the search name, saves on the quote and stays out of both catalogs', async ({ page }, info) => {
+  await login(page, 'pm@e2e.test');
+  const name = 'Custom shelf ' + info.project.name;
+  const customer = await call(page, 'POST', '/api/crm/customers', { displayName: 'One-time fixture ' + info.project.name });
+  const { quoteId } = (await call(page, 'POST', '/api/proposals/os/proposals', { customerId: customer.body.id, name })).body;
+  await page.goto('/proposals/quotes/' + quoteId + '?tab=quoting');
+  const box = page.getByRole('combobox', { name: 'Find a product to add' });
+  await box.fill(name);
+  const choice = page.getByRole('option', { name: /Add as a one-time item/ });
+  await expect(choice).toBeVisible();
+  await box.press('Escape');
+  await expect(choice).toHaveCount(0);
+  await box.fill(name);
+  await expect(choice).toBeVisible();
+  if (info.project.name === 'phone') await choice.tap();
+  else await box.press('Enter');
+  const panel = page.getByRole('dialog');
+  await expect(panel).toContainText(name);
+  await expect(panel).toContainText('Only on this proposal');
+  const unit = panel.getByLabel('Unit price for ' + name);
+  await unit.fill('35');
+  await unit.press('Tab');
+  await panel.getByRole('button', { name: 'Copy item' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.le-name').filter({ hasText: name })).toHaveCount(2);
+  await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+  await expect(page.getByText('All changes saved').first()).toBeAttached();
+  await expect.poll(async () => {
+    const workspace = (await call(page, 'GET', '/api/proposals/workspace')).body;
+    const quote = workspace.quotes.find((q: { id: string }) => q.id === quoteId);
+    return quote.lines.filter((l: { name: string; productId: string | null; priceCents: number }) => l.name === name && l.productId === null && l.priceCents === 3500).length;
+  }, { timeout: 10000 }).toBe(2);
+  await page.reload();
+  await expect(page.locator('.le-name').filter({ hasText: name })).toHaveCount(2);
+  await noSidewaysScroll(page);
+  expect((await call(page, 'GET', '/api/proposals/catalog?q=' + encodeURIComponent(name))).body.total).toBe(0);
+  expect((await call(page, 'GET', '/api/catalog/products?q=' + encodeURIComponent(name))).body.items).toEqual([]);
 });

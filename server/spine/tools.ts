@@ -35,7 +35,7 @@ registerTool({
 
 const productId = z.string().uuid();
 const expectedVersion = z.string().regex(/^[0-9a-f]{64}$/);
-const metadata = productInput.pick({ name: true, brand: true, model: true, partNumber: true, category: true, supplier: true, productUrl: true, shortDescription: true });
+const metadata = productInput.pick({ name: true, brand: true, model: true, partNumber: true, category: true, isActive: true, supplier: true, productUrl: true, shortDescription: true });
 const manageCatalog = (p: Principal) => canEditCatalog(p) && (p.isAdmin || p.access.crm === 'manage' || hasScope(p, 'proposals', 'manage'));
 const nonempty = (patch: object) => Object.keys(patch).length > 0;
 
@@ -62,7 +62,7 @@ registerTool({
 
 registerTool({
   name: 'crm_update_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
-  description: 'Edit selected product details with the version from crm_catalog_product. Supplier and HTTPS productUrl changes alone preserve other D-Tools updates. Other metadata edits stop D-Tools sync for this product. Use crm_update_catalog_rack for rack specs alone.',
+  description: 'Edit selected product details with the version from crm_catalog_product. Supplier and HTTPS productUrl changes alone preserve other D-Tools updates. Set isActive false to retire or true to restore a CRM product without deleting it. Status and other metadata edits stop D-Tools sync for this product. Use crm_update_catalog_rack for rack specs alone.',
   input: { productId, expectedVersion, changes: metadata.partial().refine(nonempty, 'Provide product changes.') },
   async handler({ productId, expectedVersion, changes }, { db, req }) {
     return versionedProduct(await editProduct(db, req, productId, { kind: 'metadata', body: changes }, expectedVersion));

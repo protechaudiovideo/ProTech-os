@@ -890,6 +890,13 @@
       "when": 1797541500126,
       "tag": "0126_catalog_photo_origins",
       "breakpoints": true
+    },
+    {
+      "idx": 127,
+      "version": "7",
+      "when": 1797541500127,
+      "tag": "0127_catalog_availability",
+      "breakpoints": true
     }
   ]
 }

@@ -56,7 +56,7 @@ export interface CatalogPage {
 export async function searchCatalog(db: DB, tenantId: string, query: CatalogQuery): Promise<CatalogPage> {
   const limit = Math.min(Math.max(query.limit ?? LIMITS.catalogPageSize, 1), 200);
   const offset = Math.max(query.offset ?? 0, 0);
-  const where: string[] = ['tenant_id = ?'];
+  const where: string[] = ['tenant_id = ?', 'is_active'];
   const params: unknown[] = [tenantId];
   const tokens = normalizeKey(query.q ?? '').replace(/\b(?:ubiquiti(?: networks)?|ubiquity|ubnt)\b/g, 'unifi')
     .split(' ')
@@ -84,13 +84,13 @@ export async function searchCatalog(db: DB, tenantId: string, query: CatalogQuer
 }
 
 export async function catalogCategories(db: DB, tenantId: string): Promise<string[]> {
-  return (await db.prepare("SELECT category FROM products WHERE tenant_id = ? AND category != '' GROUP BY category ORDER BY lower(category)").all(tenantId) as { category: string }[]).map(
+  return (await db.prepare("SELECT category FROM products WHERE tenant_id = ? AND is_active AND category != '' GROUP BY category ORDER BY lower(category)").all(tenantId) as { category: string }[]).map(
     (r) => r.category,
   );
 }
 
 export async function countProducts(db: DB, tenantId: string): Promise<number> {
-  return (await db.prepare('SELECT COUNT(*) AS n FROM products WHERE tenant_id = ?').get(tenantId) as { n: number }).n;
+  return (await db.prepare('SELECT COUNT(*) AS n FROM products WHERE tenant_id = ? AND is_active').get(tenantId) as { n: number }).n;
 }
 
 /** Finds an existing product by explicit owned ID, normalized manufacturer+SKU, or an unambiguous unique SKU. */

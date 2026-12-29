@@ -41,6 +41,14 @@ it('limits catalog edits, preserves costs, enforces versions and scopes link rev
   expect((await call(ro, 'catalog_product', { productId }).expect(200)).body.result).toMatchObject({ brand: 'Example', model: 'A', rack: { rackUnits: 2 } });
   expect((await db.select().from(products).where(eq(products.id, productId)))[0]?.unitCostCents).toBe(100);
 
+  const beforeRetire = (await call(ro, 'catalog_product', { productId }).expect(200)).body.result;
+  const retire = { productId, expectedVersion: beforeRetire.version, changes: { isActive: false } };
+  await call(ro, 'update_catalog_product', retire).expect(403);
+  const retired = (await call(rw, 'update_catalog_product', retire).expect(200)).body.result;
+  expect(retired).toMatchObject({ isActive: false, ...changes });
+  expect((await call(ro, 'search_catalog', { query: 'SnapAV' }).expect(200)).body.result.items).toEqual([]);
+  await call(rw, 'update_catalog_product', { ...retire, expectedVersion: retired.version, changes: { isActive: true } }).expect(200);
+
   const [review] = await db.insert(matchReviews).values({ source: 'job-link:projects', sourceRef: randomUUID(), label: 'Job', reason: 'no_match',
     details: { candidateIds: [randomUUID()], privateNote: 'private' } }).returning();
   const module = 'projects';

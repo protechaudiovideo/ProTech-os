@@ -34,7 +34,7 @@ export async function catalogResearch(db: Db, now: Date, request: typeof fetch) 
   }>(sql`
     select p.id,p.sku,p.model,p.manufacturer,p.category,p.name
     from proposals.products p left join core.products c on c.id=p.core_product_id
-    where p.tenant_id=${PROTECH_TENANT} and p.pricing_status='verified' and p.price_cents>0
+    where p.is_active and p.tenant_id=${PROTECH_TENANT} and p.pricing_status='verified' and p.price_cents>0
       and (p.core_product_id is null or c.is_active is true) and c.is_discontinued is not true
       and p.created_at >= ${from} and p.created_at < ${until}
       and lower(trim(p.manufacturer)) in ('unifi','ubiquiti','araknis','araknis networks')

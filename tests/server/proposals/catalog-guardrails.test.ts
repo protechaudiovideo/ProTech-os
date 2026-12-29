@@ -5,7 +5,7 @@ import { planImportRow } from '../../../server/proposals/services/catalogImport'
 import type { ProductRow } from '../../../server/proposals/services/repo';
 
 const wall: ProductRow = {
-  id: 'pr_wall', manufacturer: 'UniFi', sku: 'U7-PRO-WALL', name: 'UniFi U7 Pro Wall', model: 'U7-Pro-Wall-US',
+  id: 'pr_wall', is_active: true, manufacturer: 'UniFi', sku: 'U7-PRO-WALL', name: 'UniFi U7 Pro Wall', model: 'U7-Pro-Wall-US',
   price_cents: 30660, cost_cents: 21900, pricing_status: 'verified', labor_hours: 0.5, taxable: 1,
   category: 'Networking', description: 'A wall-mounted access point.', image_url: '/api/assets/as_wall',
   source_url: '', supplier: '', supplier_sku: '', unit: 'Each', updated_at: 'v1', created_at: 'v1',

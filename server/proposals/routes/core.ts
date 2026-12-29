@@ -154,7 +154,7 @@ export function registerCoreRoutes(app: Hono<AppEnv>) {
     const p = requireOwner(c);
     const ctx = c.get('ctx');
     const t = await getTenant(ctx.db, p.tenantId);
-    const catalog = (await ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? ORDER BY manufacturer, name, id').all(p.tenantId) as ProductRow[]).map(row => catalogReadout(mapProduct(row)));
+    const catalog = (await ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? ORDER BY manufacturer, name, id').all(p.tenantId) as ProductRow[]).map(row => ({ ...catalogReadout(mapProduct(row)), isActive: row.is_active }));
     const data = {
       clients: await listClients(ctx.db, p.tenantId),
       opportunities: await listOpportunities(ctx.db, p.tenantId),
