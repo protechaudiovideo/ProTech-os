@@ -9,8 +9,8 @@ for (const role of ['admin', 'manager', 'technician']) {
     const modules = MODULES.map(m => ({ ...m, level: role === 'technician' ? 'edit' : 'manage' }));
     const user = { id: 'test', name: 'Tester', email: 'test@example.invalid', isAdmin: admin, role,
       access: Object.fromEntries(modules.map(m => [m.key, m.level])) };
-    // A Project Manager also appears as Admin inside the Projects module.
-    const projectUser = { ...user, role: role === 'technician' ? 'Technician' : 'Admin' };
+    // Match the Projects adapter. OS edit maps to manager and manage maps to admin.
+    const projectUser = { ...user, role: role === 'technician' ? 'manager' : 'admin' };
     const project = { id: 'qa', name: 'Sample', status: 'Active', totalItems: 1, stats: {} };
     const item = { id: 'ap', projectId: 'qa', location: 'Den', system: 'Network', itemName: 'Wireless access point',
       qtyRequired: 2, qtyFromLocker: 1, qtyOrdered: 0, installHoursPerUnit: 1, programmingHoursPerUnit: 0 };

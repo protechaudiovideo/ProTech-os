@@ -482,6 +482,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
   const isSaving = isCreateMode ? createMutation.isPending : updateMutation.isPending;
 
   const formId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const Panel = phone ? Dialog : Sheet;
   const PanelContent = phone ? DialogContent : SheetContent;
   const PanelHeader = phone ? DialogHeader : SheetHeader;
@@ -494,12 +495,16 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
         className={phone
           ? "flex h-[88dvh] flex-col gap-0 overflow-hidden p-0"
           : "flex h-full! w-full flex-col p-0 sm:max-w-lg"}
-        onOpenAutoFocus={(e) => e.preventDefault()}
+        onOpenAutoFocus={event => {
+          // Announce the panel without scrolling the form or opening the phone keyboard.
+          event.preventDefault();
+          titleRef.current?.focus({ preventScroll: true });
+        }}
         data-testid="project-item-editor"
       >
         <PanelHeader className="shrink-0 px-4 py-3 pr-12 md:px-6 md:pt-6 md:pb-4">
           <div className="flex items-center justify-between">
-            <PanelTitle>{isCreateMode ? "Add New Item" : "Item Details"}</PanelTitle>
+            <PanelTitle ref={titleRef} tabIndex={-1}>{isCreateMode ? "Add New Item" : "Item Details"}</PanelTitle>
             {!isCreateMode && packageTrackingNumber && (
               <Button
                 variant="outline"

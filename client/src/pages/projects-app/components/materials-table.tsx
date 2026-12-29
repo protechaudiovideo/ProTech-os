@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 import { ChoiceField } from '@/components/ui/choice-field';
 import { LaborLine } from "./project-labor";
 import { equipmentStatusLabel, isClientSupplied } from "@shared/projects/equipment-status";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import type { DropdownOption } from "@shared/schema/projects";
 import { isDroppedItem } from "@shared/projects/item-visibility";
@@ -57,6 +57,7 @@ interface PackageMatch {
 }
 
 interface MaterialsTableProps {
+  canEdit: boolean;
   planned?: boolean;
   items: Item[];
   onItemClick: (itemId: string, readOnly?: boolean) => void;
@@ -91,11 +92,12 @@ function lineStatus(item: Item) {
   return { label, Icon: Truck, color: "text-brand" };
 }
 
-export function MaterialsTable({ items: allItems, planned = false, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
+export function MaterialsTable({ canEdit, items: allItems, planned = false, onItemClick, projectId, isEditMode = false, selectedItems = new Set(), onToggleSelect, onBatchSelect, packageMatches }: MaterialsTableProps) {
   // PRO-303 option F: never render dropped rows (qty 0, never ordered),
   // on desktop or mobile, even if a caller passes them in.
   const items = allItems.filter((item) => !isDroppedItem(item));
   const { toast } = useToast();
+  const pendingDrawer = useRef<{ id: string; readOnly: boolean } | null>(null);
 
   const [mobilePicker, setMobilePicker] = useState<{
     type: "status";
@@ -316,13 +318,21 @@ export function MaterialsTable({ items: allItems, planned = false, onItemClick, 
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onItemClick(item.id, true)}>
+      <DropdownMenuContent align="end" onCloseAutoFocus={() => {
+        const pending = pendingDrawer.current;
+        if (pending?.id !== item.id) return;
+        pendingDrawer.current = null;
+        // Let Radix return focus to the row action before the drawer remembers its opener.
+        queueMicrotask(() => onItemClick(pending.id, pending.readOnly));
+      }}>
+        <DropdownMenuItem onSelect={() => { pendingDrawer.current = { id: item.id, readOnly: true }; }}>
           <Info /> View Details
         </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onItemClick(item.id)} data-testid={`menu-edit-${item.id}`}>
-          <Pencil /> Edit item
-        </DropdownMenuItem>
+        {canEdit && (
+          <DropdownMenuItem onSelect={() => { pendingDrawer.current = { id: item.id, readOnly: false }; }} data-testid={`menu-edit-${item.id}`}>
+            <Pencil /> Edit item
+          </DropdownMenuItem>
+        )}
         {isEditMode && (
           <DropdownMenuItem onSelect={() => duplicateItemMutation.mutate(item.id)} data-testid={`button-duplicate-${item.id}`}>
             <Copy /> Duplicate

@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { shouldShowNewNetwork, WIFI_TEXT_MAX } from "@shared/projects/project-wifi";
@@ -85,7 +86,9 @@ function PasswordInput({ id, value, disabled, onChange, testId }: {
 
 export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithStats; onClose: () => void }) {
   const { toast } = useToast();
-  const [editing, setEditing] = useState(false);
+  const { canEditProjects: canEdit } = useAuth();
+  const [editRequested, setEditing] = useState(false);
+  const editing = canEdit && editRequested;
   const [draft, setDraft] = useState(() => wifiDraft(project));
   const [baseline, setBaseline] = useState(draft);
 
@@ -134,7 +137,7 @@ export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithS
         <DialogHeader>
           <div className="flex min-w-0 items-center justify-between gap-2">
             <DialogTitle>Passwords</DialogTitle>
-            {!editing && (
+            {canEdit && !editing && (
               <Button type="button" variant="ghost" size="sm" inset="compact" tone="brand" onClick={beginEditing}
                 disabled={saveWifi.isPending} data-testid="button-edit-wifi-details">
                 <EditIcon /> Edit
@@ -143,19 +146,26 @@ export function ProjectWifiDetails({ project, onClose }: { project: ProjectWithS
           </div>
           <DialogDescription className="break-words">Wi-Fi for {project.name}</DialogDescription>
         </DialogHeader>
-        <div className="flex min-h-9 items-center justify-between gap-3">
-          <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change{!editing && <span className="mt-0.5 block text-xs text-muted-foreground">Saves immediately</span>}</Label>
-          <Switch
-            id={`wifi-change-${project.id}`}
-            checked={editing ? draft.wifiChangeRequested : project.wifiChangeRequested === true}
-            disabled={saveWifi.isPending}
-            onCheckedChange={(checked) => {
-              if (editing) setDraft((current) => ({ ...current, wifiChangeRequested: checked }));
-              else saveWifi.mutate({ wifiChangeRequested: checked });
-            }}
-            data-testid="switch-wifi-change-requested"
-          />
-        </div>
+        {canEdit ? (
+          <div className="flex min-h-9 items-center justify-between gap-3">
+            <Label htmlFor={`wifi-change-${project.id}`} className="text-sm font-normal">Client wants network change{!editing && <span className="mt-0.5 block text-xs text-muted-foreground">Saves immediately</span>}</Label>
+            <Switch
+              id={`wifi-change-${project.id}`}
+              checked={editing ? draft.wifiChangeRequested : project.wifiChangeRequested === true}
+              disabled={saveWifi.isPending}
+              onCheckedChange={(checked) => {
+                if (editing) setDraft((current) => ({ ...current, wifiChangeRequested: checked }));
+                else saveWifi.mutate({ wifiChangeRequested: checked });
+              }}
+              data-testid="switch-wifi-change-requested"
+            />
+          </div>
+        ) : (
+          <dl className="flex items-center justify-between gap-3 text-sm">
+            <dt>Client wants network change</dt>
+            <dd>{project.wifiChangeRequested ? "Yes" : "No"}</dd>
+          </dl>
+        )}
 
         {editing ? (
           <form

@@ -333,7 +333,7 @@ function Previews({ enabled }: { enabled: boolean }) {
         />
       </div>
       <div className="qbo-toolbar" role="tabpanel" id={`panel-${entity}`} aria-labelledby={`tab-${entity}`}>
-        <SearchField className="flex-1" density="compact" placeholder="Search this page" label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <SearchField className="flex-1 basis-36" density="compact" placeholder="Search" label={`Search loaded ${ENTITY_LABEL[entity].toLowerCase()}`} value={filter} onChange={(e) => setFilter(e.target.value)} />
         <Button size="s" icon={<RefreshCw aria-hidden />} pending={data.isFetching} onClick={() => void data.refetch()}>
           Refresh
         </Button>

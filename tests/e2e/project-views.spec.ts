@@ -1,10 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 
-async function openProjects(page: Page, projects: unknown[]) {
-  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { projects: 'edit' } };
+async function openProjects(page: Page, projects: unknown[], access: 'view' | 'edit' = 'edit') {
+  const user = { id: 'tester', name: 'Reviewer', email: 'viewer@example.test', access: { projects: access } };
   await page.route('**/api/**', route => {
     const path = new URL(route.request().url()).pathname;
+    if (path === '/api/engineering/tests') return route.fulfill({ json: { tasks: [], editor: false } });
     if (path === '/api/auth/state') return route.fulfill({ json: { user } });
+    if (path === '/api/projects/auth/user') return route.fulfill({ json: {
+      id: user.id, email: user.email, firstName: user.name, lastName: 'Tester', status: 'active',
+      role: access === 'edit' ? 'manager' : 'user',
+    } });
     if (path === '/api/projects/projects') return route.fulfill({ json: projects });
     if (path === '/api/projects/settings/features') return route.fulfill({ json: { features: { exports: true } } });
     return route.fulfill({ json: [] });
@@ -138,4 +143,66 @@ test('Projects distinguishes jobs with the same client in both views', async ({ 
     await expect(rows).toContainText(['Home theater', 'Patio speakers', 'Patio speakers']);
     expect(new Set(await rows.allTextContents()).size).toBe(3);
   }
+});
+
+const sample = {
+  id: 'review', name: 'Media room', status: 'Active', clientName: 'Jordan',
+  totalItems: 1, percentComplete: 0, scopeOfWork: 'Install speakers.', wifiChangeRequested: true,
+};
+
+async function openSample(page: Page) {
+  await page.route('**/api/projects/projects/review', route => route.fulfill({ json: sample }));
+  await page.route('**/api/projects/projects/review/items', route => route.fulfill({ json: [{
+    id: 'speaker', projectId: sample.id, itemName: 'Speaker', system: 'Audio', location: 'Den', qtyRequired: 1,
+  }] }));
+  await page.getByTestId('card-project-review').getByText('Jordan', { exact: true }).click();
+  await expect(page.getByTestId('text-project-name')).toHaveText(sample.name);
+}
+
+test('Projects viewers can open details and export without being offered writes', async ({ page }) => {
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET' && request.url().includes('/api/projects/')) writes.push(request.url());
+  });
+  await openProjects(page, [sample], 'view');
+  await page.getByTestId('button-project-menu-review').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Export']);
+  await expect(page.getByTestId('button-new-project')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await openSample(page);
+  for (const id of ['button-edit-project-name', 'button-add-item', 'button-toggle-edit-mode']) {
+    await expect(page.getByTestId(id)).toHaveCount(0);
+  }
+  await page.getByTestId('button-project-menu').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['Export to CSV']);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('button-item-menu-speaker').click();
+  await expect(page.getByRole('menuitem')).toHaveText(['View Details']);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('button-toggle-scope').click();
+  await expect(page.getByTestId('text-scope-of-work')).toContainText('Install speakers.');
+  await expect(page.getByRole('button', { name: 'Edit scope' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.getByTestId('button-toggle-wifi-details').click();
+  await expect(page.getByTestId('project-wifi-details').getByText('Yes', { exact: true })).toBeVisible();
+  await expect(page.getByTestId('button-edit-wifi-details')).toHaveCount(0);
+  await expect(page.getByTestId('switch-wifi-change-requested')).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
+
+test('Projects editors keep write controls and keyboard focus after cancelling contact changes', async ({ page }) => {
+  await openProjects(page, [sample]);
+  await expect(page.getByTestId('button-new-project').filter({ visible: true })).toBeVisible();
+  await openSample(page);
+  await expect(page.getByTestId('button-edit-project-name')).toBeVisible();
+  await expect(page.getByTestId('button-toggle-edit-mode').filter({ visible: true })).toBeVisible();
+  await page.getByTestId('button-toggle-contact-details').press('Enter');
+  const edit = page.getByTestId('button-edit-contact-details');
+  await edit.press('Enter');
+  await expect(page.getByTestId('input-client-name')).toBeFocused();
+  await page.getByTestId('button-cancel-contact-details').press('Enter');
+  await expect(edit).toBeFocused();
+  await page.getByTestId('button-toggle-wifi-details').click();
+  await expect(page.getByTestId('button-edit-wifi-details')).toBeVisible();
+  await expect(page.getByTestId('switch-wifi-change-requested')).toBeEnabled();
 });

@@ -40,10 +40,17 @@ test('a new customer gets an address and a timeline note', async ({ page }, info
   await page.getByTestId('input-customer-name').fill(name);
   await page.getByTestId('input-customer-email').fill(`lee-${info.project.name}@example.com`);
   await revealCrmControl(page, 'input-customer-address');
-  await page.getByTestId('input-customer-address').fill('9 Elm Rd');
+  const address = '9 SouthWestMeadowwoodCountryEstatesTurnpike Rd';
+  await page.getByTestId('input-customer-address').fill(address);
   await page.getByTestId('button-save-customer').click();
   await expect(page.getByTestId('text-page-title')).toHaveText(name);
-  await expect(page.getByText('9 Elm Rd')).toBeVisible();
+  const directions = page.getByRole('link', { name: address });
+  await expect(directions).toBeVisible();
+  await expect(directions).toHaveAttribute('href', /SouthWestMeadowwoodCountryEstatesTurnpike/);
+  await expect.poll(() => directions.evaluate(el =>
+    el.scrollWidth <= el.clientWidth + 1 &&
+    el.getBoundingClientRect().right <= el.parentElement!.getBoundingClientRect().right + 1
+  )).toBe(true);
   await revealCrmControl(page, 'tab-timeline');
   await page.getByTestId('tab-timeline').click();
   await expect(page.getByText('Customer added by Val Assistant')).toBeVisible();

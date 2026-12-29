@@ -414,7 +414,6 @@
     ["local Textarea"]
   ],
   "pages/proposals/pages/accounting/accounting.css": [
-    ["css .fl-root .qbo-toolbar .input","max-width=280px"],
     ["css @media (min-width: 768px) @container qbo-preview (max-width: 660px) .fl-root .qbo-preview :is(th, td)","padding-inline=6px"]
   ],
   "pages/proposals/pages/catalog/catalog.css": [
