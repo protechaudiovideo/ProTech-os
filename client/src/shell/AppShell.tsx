@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, LogOut, Moon, Sun, UserCog } from 'lucide-react';
+import { Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader,
   SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
@@ -25,6 +25,7 @@ import { DesktopDirectory, SidebarAvatar } from './AppDirectory';
 import { buildNav, currentModule, isOsPage } from './nav-model';
 import { RouteData } from './RouteData';
 import { SectionChange, useRouteReveal } from './useRouteReveal';
+import { FeedbackComposer } from './FeedbackComposer';
 import { AppsPanel } from './AppsPanel';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { FabOutlet, FabProvider } from '@/components/ds/fab';
@@ -56,6 +57,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [phone, location]);
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
+  const appLabel = finance ? 'Finance' : app?.label ?? 'ProTech OS';
   const { main, changeSection } = useRouteReveal(location, search);
   return (
     <PilotUser.Provider value={user}>
@@ -91,11 +93,18 @@ export function AppShell({ children }: { children: ReactNode }) {
               <SidebarTrigger data-testid="button-sidebar-toggle" />
               {pilot ? <PilotSections kind={pilot} /> : <>
                 <span className="pilot-app truncate" data-testid="text-app-title">
-                  {finance ? 'Finance' : app?.label ?? 'ProTech OS'}
+                  {appLabel}
                 </span>
                 <div ref={slots.setSections} className="section-host" />
               </>}
-              <div className="ml-auto flex items-center gap-1">
+              <div className="ml-auto flex shrink-0 items-center gap-1">
+                {user && (
+                  <FeedbackComposer key={user.id} app={appLabel} canReview={user.isAdmin}>
+                    <Button variant="ghost" size="icon" aria-label="Give feedback" title="Give feedback" data-testid="button-feedback">
+                      <MessageSquarePlus aria-hidden />
+                    </Button>
+                  </FeedbackComposer>
+                )}
                 <ThemeMenu />
                 <NotificationBell />
               </div>

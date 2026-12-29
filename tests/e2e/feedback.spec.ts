@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test';
+import { login } from './login';
+
+test('the shared feedback dialog keeps a failed draft and never includes private URL details', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await login(page, 'tech@e2e.test');
+  await page.goto('/jobs?client=private-example#private-note');
+  await expect(page.getByTestId('page-projects')).toBeVisible();
+
+  const trigger = page.getByTestId('button-feedback');
+  await expect(trigger).toHaveAccessibleName(/feedback/i);
+  const controls = [trigger, page.getByTestId('button-theme'), page.getByTestId('button-notifications')];
+  for (const button of controls) await expect(button).toBeInViewport({ ratio: 0.99 });
+  const boxes = (await Promise.all(controls.map(button => button.boundingBox()))).sort((a, b) => a!.x - b!.x);
+  for (let i = 1; i < boxes.length; i++) {
+    expect(boxes[i]!.x).toBeGreaterThanOrEqual(boxes[i - 1]!.x + boxes[i - 1]!.width - 1);
+    expect(Math.abs(boxes[i]!.y - boxes[0]!.y)).toBeLessThanOrEqual(1);
+  }
+
+  const input = page.getByTestId('input-feedback');
+  const submit = page.getByTestId('button-submit-feedback');
+  await trigger.press('Enter');
+  await expect(input).toHaveAccessibleName(/Projects/);
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'View feedback' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await expect(input).toBeInViewport({ ratio: 0.99 });
+  await expect(submit).toBeInViewport({ ratio: 0.99 });
+  await input.fill('   \n  ');
+  await expect(submit).toBeDisabled();
+
+  const message = 'Please add a filter for jobs due this week.';
+  await input.fill(message);
+  await page.route('**/api/feedback', route => route.fulfill({
+    status: 503, json: { error: 'Please try again.' },
+  }));
+  const response = page.waitForResponse('**/api/feedback');
+  await submit.click();
+  expect((await response).request().postDataJSON()).toEqual({ message, app: 'Projects' });
+  await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+  await expect(submit).toBeEnabled();
+  await expect(input).toHaveValue(message);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('staff can submit feedback and only administrators can review it', async ({ page, isMobile }, info) => {
+  await page.setViewportSize(isMobile ? { width: 393, height: 852 } : { width: 1440, height: 900 });
+  await login(page, 'tech@e2e.test');
+  await page.goto('/jobs');
+  await expect(page.getByTestId('page-projects')).toBeVisible();
+  await page.getByTestId('button-feedback').click();
+  const message = `Remember my sort order · ${info.project.name} ${Date.now()}`;
+  const input = page.getByTestId('input-feedback');
+  await input.fill(message);
+  const submitted = page.waitForResponse('**/api/feedback');
+  await page.getByTestId('button-submit-feedback').click();
+  expect((await submitted).ok()).toBe(true);
+  await expect(input).toBeHidden();
+  await page.getByTestId('button-feedback').click();
+  await expect(input).toHaveValue('');
+
+  await page.goto('/admin/feedback');
+  await expect(page.getByTestId('text-not-found')).toBeVisible();
+  expect((await page.request.get('/api/admin/feedback')).status()).toBe(403);
+
+  await page.context().clearCookies();
+  await login(page, 'admin@e2e.test');
+  await page.getByTestId('button-feedback').click();
+  await page.getByRole('dialog').getByRole('link', { name: 'View feedback' }).click();
+  await expect(page).toHaveURL(/\/admin\/feedback$/);
+  const row = page.getByTestId(/^row-feedback-/).filter({ hasText: message });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText('Terry Tech');
+  await expect(row).toContainText('Projects');
+  const toggle = row.getByTestId(/^button-review-feedback-/);
+  await expect(toggle).toBeInViewport({ ratio: 0.99 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+  const saved = page.waitForResponse('**/api/admin/feedback/*');
+  await toggle.click();
+  const result = await saved;
+  expect(result.ok()).toBe(true);
+  expect(result.request().postDataJSON()).toEqual({ reviewed: true });
+  await page.reload();
+  await expect(row).toBeVisible();
+  const reopened = page.waitForResponse('**/api/admin/feedback/*');
+  await toggle.click();
+  const undo = await reopened;
+  expect(undo.ok()).toBe(true);
+  expect(undo.request().postDataJSON()).toEqual({ reviewed: false });
+});

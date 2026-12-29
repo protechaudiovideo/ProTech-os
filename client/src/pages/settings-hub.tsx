@@ -34,6 +34,7 @@ export function settingsGroups(user: Me): Group[] {
       ['Users', 'Invite team members and assign roles', '/admin/users', admin],
       ['Roles', 'Access to apps, files and company tools', '/admin/roles', admin, 'permissions'],
       ['Bot tokens', 'Choose what bots can access and review their activity', '/admin/tokens', admin, 'MCP GrokBot Projects'],
+      ['Feedback', 'Review team suggestions and bug reports', '/admin/feedback', admin, 'feature requests issues'],
     ] },
     { key: 'company', name: 'Company defaults', icon: Building2, rows: [
       ['Business rules', 'Shared policies, routing and timing', '/admin/business-rules', admin, 'vendors purchase orders ship to'],
