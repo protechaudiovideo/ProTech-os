@@ -1,3 +1,6 @@
+import { acceptedEquipment } from './accepted-equipment';
+import { audit } from '../core/audit';
+import { sql } from 'drizzle-orm';
 import { allowanceLabor, transferLabor } from './transfer-labor';
 import { canSync } from '../dtools/access';
 import { forbidden } from '../lib/http';
@@ -261,6 +264,35 @@ function laborPage(rows: Item[], offset: number, limit: number, allowance: Await
 export function registerProjectsTools(getApp: () => Promise<Express>) {
   const info = (name: string, description: string, data: unknown) =>
     registerTool({ name: `projects_${name}`, module: "projects", access: "read", description, input: {}, handler: async () => data });
+  registerTool({
+    name: "projects_accepted_equipment", module: "projects", access: "write", permitted: canSync, strictInput: true,
+    description: "D-Tools sync administrators. Preview or import a missing list for one authorized active converted job from the complete accepted version and project in a pinned refresh. No existing lists, changes, historical sweep, purchases or stock actions. Check prior orders separately. Apply requires accepted_equipment:<jobId>:<quoteId>.",
+    input: { jobId: z.uuid(), sourceId: z.uuid(), quoteId: z.uuid(), propertyId: z.uuid().optional().describe("Verified site for a job without a property. Must belong to this client."), runId: z.number().int().positive(),
+      mode: z.enum(["preview","apply"]), confirm: short.optional() },
+    async handler({ mode, confirm, ...target }, { db, req }) {
+      if (mode === 'apply' && confirm !== `accepted_equipment:${target.jobId}:${target.quoteId}`)
+        throw forbidden("Confirm the exact job and quote.");
+      return acceptedEquipment(db, target, mode, req);
+    },
+  });
+  registerTool({
+    name: "projects_confirm_order_review", module: "projects", access: "write", permitted: canSync, strictInput: true,
+    description: "Only after an authorized reconciliation of existing vendor orders and approved variants, remove the duplicate-order hold on one imported materials list. Supply an evidence reference. Does not approve or place orders.",
+    input: { projectId: z.uuid(), jobId: z.uuid(), quoteId: z.uuid(), evidence: short.min(8),
+      confirm: short.describe("Exactly reviewed_orders:<projectId>:<quoteId>") },
+    async handler({ projectId, jobId, quoteId, evidence, confirm }, { db, req }) {
+      if (confirm !== `reviewed_orders:${projectId}:${quoteId}`) throw forbidden("Confirm the exact order review.");
+      return db.transaction(async tx => {
+        const result = await tx.execute(sql`update projects.accepted_equipment a set review_orders=false
+          from projects.projects p where p.id=a.project_id and p.core_project_id=a.job_id and p.dtools_project_id=a.source_id
+          and a.project_id=${projectId} and a.job_id=${jobId} and a.quote_id=${quoteId} and a.review_orders returning a.project_id`);
+        if (!result.rows.length) throw forbidden("Check the imported list, job, quote and current hold.");
+        await audit(tx, req, { module: "projects", action: "projects.confirm_order_review", entity: "project",
+          entityId: projectId, after: { jobId, quoteId, evidence } });
+        return { projectId, reviewOrders: false };
+      });
+    },
+  });
   registerTool({
     name: "projects_transfer_labor", module: "projects", access: "write", permitted: canSync, strictInput: true,
     description: "Admin with D-Tools sync access. Preview or fill blank estimates from one exact linked archived project. Reconciles per-unit installation and programming with the source header. No equipment, stock, pricing, contract or purchasing changes. Pin the run and check preview before applying.",

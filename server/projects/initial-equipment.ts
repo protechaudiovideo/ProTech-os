@@ -27,7 +27,7 @@ export const initialEquipment = z.strictObject({
   lines: z.array(sourceLine).min(1).max(500),
 });
 
-export async function importInitialEquipment(db: Db, userId: string, projectId: string, body: z.infer<typeof initialEquipment>) {
+export async function importInitialEquipment(db: Db, userId: string | undefined, projectId: string, body: z.infer<typeof initialEquipment>) {
   const { lines, expectedRows, expectedUnits, dtoolsProjectId, dtoolsProjectNumber, sourceVersion } = body;
   if (lines.length !== expectedRows || lines.reduce((sum, l) => sum + l.qtyRequired, 0) !== expectedUnits)
     throw badRequest('Check the equipment row count and total units separately.');

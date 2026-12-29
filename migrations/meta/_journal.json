@@ -869,6 +869,13 @@
       "when": 1797541500123,
       "tag": "0123_staff_feedback",
       "breakpoints": true
+    },
+    {
+      "idx": 124,
+      "version": "7",
+      "when": 1797541500124,
+      "tag": "0124_accepted_equipment",
+      "breakpoints": true
     }
   ]
 }

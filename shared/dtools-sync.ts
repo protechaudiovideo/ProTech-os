@@ -20,6 +20,7 @@ export type DToolsRun = {
   issues: DToolsIssue[];
 };
 export type DToolsSyncStatus = {
+  equipmentSince?: string | null;
   configured: boolean;
   automatic: boolean;
   scheduler: boolean;

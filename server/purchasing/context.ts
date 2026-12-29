@@ -79,7 +79,7 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
   if (ids && !ids.length) return [];
   const where = ids ? sql`p.id in (${sql.join(ids.map((i) => sql`${i}`), sql`, `)})` : sql`coalesce(p.status, 'Active') not in ('Archived', 'Completed', 'Complete')`;
   const rows = (await db.execute(sql`
-    select p.id, p.name, p.status, to_char(${jobInstallDate(sql`p.project_date`)}, 'YYYY-MM-DD') as install_date,
+    select p.id, p.name, p.status, ae.review_orders, to_char(${jobInstallDate(sql`p.project_date`)}, 'YYYY-MM-DD') as install_date,
       jl.install_date_cleared, p.client_name, p.site_address, p.dtools_project_id, p.core_project_id,
       cp.status as core_status, cp.completed_at, cp.dtools_stage, cp.dtools_stage_group,
       ${settledDeposit(sql`cp.id`)} as settled_deposit, jl.stage_confirmations as confirmations, owner.matches,
@@ -88,6 +88,7 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
       cp.name as core_name, cp.dtools_id as core_dtools_id, cp.property_id,
       c.id as customer_id, c.kind, c.display_name, c.company_name, c.first_name
     from projects.projects p
+    left join projects.accepted_equipment ae on ae.project_id = p.id
     left join core.projects cp on cp.id = p.core_project_id
     cross join lateral (select ${depositCustomerMatches(sql`cp.id`)} as matches) owner
     left join core.job_lifecycle jl on jl.job_id = cp.id
@@ -110,7 +111,9 @@ export async function loadJobs(db: Db, ids?: string[], options?: { includeHeld?:
     const open = !r.completed_at && !confirmations.complete?.at &&
       !statuses.some(v => /^(archived|closed|completed?|cancelled|canceled|lost|declined|inactive)$/i.test(v));
     const paused = statuses.findIndex(v => /^on[\s_-]*hold$/i.test(v));
-    const purchaseHold = open && paused !== -1
+    const purchaseHold = open && r.review_orders
+      ? 'Check prior orders against the imported equipment before purchasing.'
+      : open && paused !== -1
       ? (paused === 0 ? 'The materials list in Projects' : 'The linked CRM job') + ' is on hold. Wait until work resumes before ordering.'
       : null;
     const active = open && !purchaseHold;
