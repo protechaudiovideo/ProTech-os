@@ -9,6 +9,7 @@ import {
   users, projects, timeEntries, clockInRequests, clockOutRequests, paychecks, wiseRecipients, appSettings
 } from "@shared/schema/timeclock";
 import { db } from "./db";
+import type { Db } from "../db";
 import { crewSignal } from "./crew-signal";
 import { lockActivePunch } from "./punches";
 import { canChooseWorkType, leadingWorkTag, type WorkTypeChange } from "@shared/timeclock/work-type";
@@ -379,12 +380,16 @@ export class DatabaseStorage implements IStorage {
     return { shift: shift ?? null, signal: row?.signal };
   }
 
-  async startShift(values: Omit<InsertTimeEntry, "clockInTime" | "clockOutTime">): Promise<TimeEntry> {
+  async startShift(
+    values: Omit<InsertTimeEntry, "clockInTime" | "clockOutTime">,
+    recordStart?: (tx: Db, entry: TimeEntry) => Promise<void>,
+  ): Promise<TimeEntry> {
     return db.transaction(async tx => {
       if (await lockActivePunch(tx, values.userId)) throw badRequest("Already clocked in");
       const [entry] = await tx.insert(timeEntries).values({
         ...values, clockInTime: new Date(), clockOutTime: null,
       }).returning();
+      if (recordStart) await recordStart(tx, entry);
       return entry;
     });
   }

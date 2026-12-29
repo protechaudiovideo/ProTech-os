@@ -8,6 +8,15 @@ hard-coded secrets with environment variables (see `diff-timeclock.md`). `server
 Replit reader, so its features come from the GitHub copy. Line numbers below are GitHub line numbers.
 The app calls itself "TimeTrack Pro" on screen. The live MCP endpoint is `protechtimetrack.replit.app/mcp`.
 
+## Reviewed iPhone shifts
+
+Open Timeclock and select **Drive with GPS** before driving. Select today's jobs when dispatch is empty. Starting the drive creates one official Drive punch. Confirmed assignments and manually chosen jobs expire daily. A job can match within a quarter mile. The phone checks NextFab and individual Home Depot stores within 100 metres. The technician can set a private reminder at home. Home never appears in a work entry.
+
+Review the suggested timeline, correct missed stops and answer the paid lunch question. The clock runs until **Confirm and clock out** succeeds. The server validates the employee and active project links, keeps the original start and writes the contiguous entries, paid lunch and receipt together. NextFab and Home Depot are identified in the notes of warehouse entries. Review the first few days for missed short stops and check the commute allowance in Reports.
+
+Confirmation requires the original, unchanged iPhone Drive. Switching activity, clocking out or changing a break in another client ends eligibility. Use normal Timeclock corrections if that happens. A lost receipt can be retried on the original phone. The same submission returns the saved result. After restarting the app, open Timeclock and choose **GPS timeline** to review and resume. GPS stays off until explicitly resumed. Older practice days can never be submitted as work.
+
+
 ## Summary
 
 Time Track is ProTech's field time clock. Technicians clock in and out from their phones with a location type

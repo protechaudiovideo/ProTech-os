@@ -224,7 +224,7 @@ tool("update_user", "write", "Update an employee or tracking-only subcontractor:
 
 tool("list_projects", "read", "List Timeclock project IDs and status. Only selectable=true projects can receive planned visits and clock-ins.", {}, (_input, ctx) => run(ctx, "list_projects", {}, listProjects));
 
-tool("list_time_entries", "read", "List time entries for at most 31 days. Coordinates are redacted.",
+tool("list_time_entries", "read", "List official time entries for at most 31 days. Employee-confirmed iPhone stops are included once. NextFab and Home Depot are warehouse time distinguished in notes. An open Drive may still be awaiting review on the phone. Coordinates are redacted.",
   { start: isoDate, end: isoDate, userId: z.string().optional() },
   async ({ start, end, userId }, ctx) => {
     const from = new Date(start); const to = new Date(end);
