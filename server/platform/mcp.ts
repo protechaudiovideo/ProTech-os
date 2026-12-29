@@ -17,7 +17,7 @@ import { newStreamId, revision, toolEvents } from './mcp-refresh';
 import { audit } from '../core/audit';
 import { toolWriteReceipt } from './tool-audit';
 
-export const BOT_SCOPES: string[] = ['core:read', 'bridge:read', 'operations:read', 'dispatch:write', ESTIMATING_READ_SCOPE, ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
+export const BOT_SCOPES: string[] = ['core:read', 'feedback:read', 'feedback:write', 'bridge:read', 'operations:read', 'dispatch:write', ESTIMATING_READ_SCOPE, ...MODULES.flatMap((m) => [`${m.key}:read`, `${m.key}:write`])];
 
 export interface ToolContext {
   db: Db;
@@ -89,6 +89,12 @@ function allowed(p: Principal, t: ToolDef): boolean {
     return (p.scopes.length === 1 || isGrokBridge(p.scopes)) && p.access.timeclock === 'manage' && dispatchTools.has(t.name);
   }
   if(t.name==='core_connection_check') return false;
+  // Staff feedback is private, with no ordinary sidebar module. A token must opt in explicitly.
+  if (t.module === 'feedback') {
+    if (p.via === 'session') return true;
+    return p.via === 'token' && (p.scopes ?? []).some(scope =>
+      scope === 'feedback:write' || (scope === 'feedback:read' && t.access === 'read'));
+  }
   const need = t.access === 'read' ? 'view' : 'edit';
   if (t.module === 'core') return p.via !== 'token' || (p.scopes ?? []).includes('core:read');
   return atLeast(p.access[t.module] ?? 'none', need) && hasScope(p, t.module, need);

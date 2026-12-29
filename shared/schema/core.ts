@@ -522,6 +522,20 @@ export const auditLog = core.table(
 
 // ---------- Platform services ----------
 
+export const staffFeedback = core.table(
+  'staff_feedback',
+  {
+    id: id(),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    authorName: text('author_name').notNull(),
+    app: text('app').notNull(),
+    message: text('message').notNull(),
+    createdAt: createdAt(),
+    reviewed: boolean('reviewed').notNull().default(false),
+  },
+  (t) => [index('staff_feedback_created_idx').on(t.createdAt, t.id)],
+);
+
 export const files = core.table(
   'files',
   {

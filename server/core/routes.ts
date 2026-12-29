@@ -2,11 +2,13 @@ import { Router } from 'express';
 import { MODULES } from '@shared/modules';
 import { federatedSearch } from './search';
 import './search-tool';
+import { feedbackRoutes } from './feedback';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';
 
 export function coreRoutes(db: Db) {
   const r = Router();
+  r.use(feedbackRoutes(db));
 
   /** The modules this person can open; the shell builds its sidebar from this. */
   r.get('/modules', (req, res) => {
