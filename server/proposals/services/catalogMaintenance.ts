@@ -98,7 +98,7 @@ export async function applyMaintenance(ctx: AppContext, principal: Principal, ba
             results.push({ id, status: 'unchanged' }); continue;
           }
           const url = await privatePhoto(ctx, principal, product.imageUrl, pending);
-          result = await ctx.db.prepare("UPDATE products SET image_url=?, source_url=CASE WHEN source_url='' THEN ? ELSE source_url END, updated_at=? WHERE tenant_id=? AND id=? AND updated_at=? AND image_url=?")
+          result = await ctx.db.prepare("UPDATE products SET image_url=?, image_origin_url=?, updated_at=? WHERE tenant_id=? AND id=? AND updated_at=? AND image_url=?")
             .run(url, product.imageUrl, ctx.clock.now().toISOString(), tenant, id, updatedAt, product.imageUrl);
         }
         results.push({ id, status: result.changes === 1 ? 'saved' : 'conflict' });

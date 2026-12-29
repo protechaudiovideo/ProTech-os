@@ -40,3 +40,39 @@ it('applies reviewed sources to exact products only and preserves client equipme
     for (const part of migration.slice(-2)) expect((await tx.execute(sql.raw(part))).rowCount).toBe(0);
   });
 });
+
+it('moves D-Tools image references out of page links without changing photos or prior links', async () => {
+  await resetDb();
+  setProposalsContext(undefined);
+  await os();
+  await db.execute(sql`insert into core.products(name,brand,model,part_number,product_url)
+    values ('Camera','Maker','Cam','SKU','https://example.org/cam')`);
+  const first = 'https://files.d-tools.com/Visualizations/photo.png';
+  const second = 'https://dtcloudprodstorage.blob.core.windows.net/tenants/example/ItemImages/1';
+  for (const [id, manufacturer, model, sku, url] of [
+    ['match', 'Maker', 'Cam', 'SKU', first],
+    ['different', 'Maker', 'Cam', 'OTHER', second],
+    ['client', 'Provider', 'Box', 'BOX', second],
+    ['manual', 'Maker', 'Hand', 'HAND', 'https://example.org/hand'],
+    ['variant', 'UniFi', 'UP-Siren-PoE', 'UP-Siren-PoE', second],
+  ]) {
+    await db.execute(sql`insert into proposals.products(id, tenant_id, name, manufacturer, model, sku, manufacturer_norm,
+      sku_norm, supplier, source_url, image_url, pricing_status, created_at, updated_at)
+      values (${id}, 'protech', ${model}, ${manufacturer}, ${model}, ${sku}, lower(${manufacturer}), lower(${sku}),
+        'Dealer',${url},'/api/assets/photo','verified','test','test')`);
+  }
+  await db.execute(sql`update proposals.products set supplier='Client supplied' where id='client'`);
+  const update = readFileSync('migrations/0126_catalog_photo_origins.sql', 'utf8').split('--> statement-breakpoint').at(-1)!;
+  expect((await db.execute(sql.raw(update))).rowCount).toBe(4);
+  expect((await db.execute(sql.raw(update))).rowCount).toBe(0);
+  expect((await db.execute(sql`select id from proposals.products where id='client' and supplier='Client supplied'
+    and image_origin_url=${second} and source_url='' and image_url='/api/assets/photo'`)).rowCount).toBe(1);
+  const rows = (await db.execute(sql`select id, image_origin_url as origin, source_url as page from proposals.products
+    where tenant_id='protech' and supplier='Dealer' and image_url='/api/assets/photo' order by id`)).rows;
+  expect(rows).toEqual([
+    { id: 'different', origin: second, page: '' },
+    { id: 'manual', origin: '', page: 'https://example.org/hand' },
+    { id: 'match', origin: first, page: 'https://example.org/cam' },
+    { id: 'variant', origin: second, page: 'https://store.ui.com/us/en/products/up-siren-poe' },
+  ]);
+});
