@@ -6,7 +6,8 @@ import type { Workspace } from '@shared/proposals/schemas';
 import type { AppContext, Principal } from '../context';
 import { conflict, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
-import { countProducts, saveProductForm } from './catalog';
+import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
+import { countProducts, saveProductForm, searchTextFor } from './catalog';
 import { runMutation, type MutationOutcome, type WriteEnv } from './env';
 import { applyChangeOrder, createChangeOrder, createTask, saveChangeOrder, setProjectStatus, toggleTask, transitionChangeOrder, winOpportunity } from './projects';
 import {
@@ -120,6 +121,20 @@ async function dispatch(env: WriteEnv, cmd: WorkspaceCommand): Promise<string | 
     case 'product.save': {
       const { product, added } = await saveProductForm(db, env.tenantId, cmd.product, env.now);
       await env.activity(added ? 'product.created' : 'product.updated', `${added ? 'Added' : 'Updated'} catalog product ${product.name}`, 'product', product.id);
+      return product.id;
+    }
+
+    case 'product.source': {
+      const product = await getProduct(db, env.tenantId, cmd.id);
+      if (!product) throw notFound('Product');
+      if (product.supplier === CLIENT_SUPPLIED || cmd.supplier.trim() === CLIENT_SUPPLIED)
+        throw invalid('Use the product form to change client-supplied equipment.');
+      const supplier = cmd.supplier.trim();
+      const result = await db.prepare(
+        'UPDATE products SET supplier = ?, source_url = ?, search_text = ?, updated_at = ? WHERE tenant_id = ? AND id = ? AND updated_at = ?',
+      ).run(supplier, cmd.sourceUrl ?? product.sourceUrl, searchTextFor({ ...product, supplier }), env.now, env.tenantId, product.id, cmd.updatedAt);
+      if (!result.changes) throw conflict('This product changed. Refresh the catalog and try again.', 'product_changed');
+      await env.activity('product.updated', `Updated sourcing for ${product.name} (${product.sku})`, 'product', product.id);
       return product.id;
     }
 

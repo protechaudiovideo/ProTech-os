@@ -39,7 +39,7 @@ export async function proposalProductForCore(pctx: AppContext, tenantId: string,
       name: p.name.slice(0, LIMITS.name), sku, manufacturer, model: (p.model ?? '').slice(0, LIMITS.sku), category: (p.category ?? '').slice(0, LIMITS.group),
       costCents: Math.max(0, p.unitCostCents ?? 0), priceCents: Math.max(0, price), laborHours: Math.min(LIMITS.hoursMax, Math.max(0, p.laborHours ?? 0)),
       taxable: p.isTaxable !== false, description: (p.shortDescription ?? p.description ?? '').slice(0, LIMITS.description), supplier: (p.supplier ?? '').slice(0, LIMITS.name),
-      imageUrl: productImage(undefined, p.imageUrl),
+      imageUrl: productImage(undefined, p.imageUrl), sourceUrl: p.productUrl ?? '',
       pricingStatus: price > 0 ? ('verified' as const) : ('needs_price' as const),
     };
     const { product } = await upsertProduct(pctx.db, tenantId, input, new Set(Object.keys(input)), pctx.clock.now().toISOString());

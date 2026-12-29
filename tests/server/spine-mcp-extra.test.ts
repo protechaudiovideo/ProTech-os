@@ -27,7 +27,14 @@ it('limits catalog edits, preserves costs, enforces versions and scopes link rev
   await db.update(products).set({ unitCostCents: 100 }).where(eq(products.id, productId));
   const read = (await call(ro, 'catalog_product', { productId }).expect(200)).body.result;
   expect(read).not.toHaveProperty('unitCostCents');
-  const edit = { productId, expectedVersion: read.version, changes: { model: 'A' } };
+  const changes = { supplier: 'SnapAV', productUrl: 'https://example.org/amp' };
+  const source = { productId, expectedVersion: read.version, changes };
+  await call(ro, 'update_catalog_product', source).expect(403);
+  await call(rw, 'update_catalog_product', { ...source, changes: { productUrl: 'javascript:void(0)' } }).expect(400);
+  const sourced = (await call(rw, 'update_catalog_product', source).expect(200)).body.result;
+  expect(sourced).toMatchObject(changes);
+  expect((await call(ro, 'search_catalog', { query: 'SnapAV' }).expect(200)).body.result.items[0]).toMatchObject(changes);
+  const edit = { productId, expectedVersion: sourced.version, changes: { model: 'A' } };
   const changed = (await call(rw, 'update_catalog_product', edit).expect(200)).body.result;
   await call(rw, 'update_catalog_product', edit).expect(409);
   await call(rw, 'update_catalog_rack', { productId, expectedVersion: changed.version, changes: { rackUnits: 2 } }).expect(200);

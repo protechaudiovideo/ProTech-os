@@ -5,6 +5,7 @@ import {
   centsSchema,
   clientInputSchema,
   companySchema,
+  httpsUrlSchema,
   idSchema,
   name,
   optionalDateOnly,
@@ -23,6 +24,10 @@ import {
 export const workspaceCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('client.save'), client: clientInputSchema }),
   z.object({ type: z.literal('product.save'), product: productInputSchema }),
+  z.object({
+    type: z.literal('product.source'), id: idSchema, updatedAt: z.string().min(1).max(64),
+    supplier: text(LIMITS.name), sourceUrl: httpsUrlSchema.optional(),
+  }).strict(),
   z.object({ type: z.literal('product.remove'), id: idSchema, updatedAt: z.string().min(1).max(64) }),
   z.object({
     type: z.literal('opportunity.create'),

@@ -76,15 +76,26 @@ test('the catalog is edited here: managers add and change products; technicians 
   await page.getByTestId('button-new-product').click();
   await page.getByTestId('input-product-name').fill(name);
   await page.getByTestId('input-product-brand').fill('Leviton');
+  await page.getByTestId('input-product-productUrl').fill('https://example.org/products/keystone');
   await page.getByTestId('input-product-unitCostCents').fill('2.50');
   await page.getByTestId('input-product-unitPriceCents').fill('9');
   await page.getByTestId('input-product-laborHours').fill('0.25');
   await page.getByTestId('button-save-product').click();
-  await page.getByTestId('input-product-search').fill(name);
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === name && response.url().includes('/api/crm/products')),
+    page.getByTestId('input-product-search').fill(name),
+  ]);
   const row = page.locator('[data-testid^="row-product-"]', { hasText: name });
   await expect(row).toBeVisible();
   await expect(row).toContainText('$9');
-  await row.getByText('Edit', { exact: true }).click();
+  const supplier = row.getByRole('combobox', { name: 'Supplier for ' + name });
+  await supplier.click();
+  await page.getByRole('listbox').getByRole('option', { name: 'ADI', exact: true }).click();
+  await expect(supplier).toHaveValue('ADI');
+  await expect(supplier).toBeEnabled();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Edit ' + name, exact: true }).click();
+  await expect(page.getByTestId('input-product-supplier')).toHaveValue('ADI');
   await page.getByTestId('input-product-unitPriceCents').fill('12');
   await page.getByTestId('button-save-product').click();
   await expect(row).toContainText('$12');
@@ -93,10 +104,16 @@ test('the catalog is edited here: managers add and change products; technicians 
   await page.context().clearCookies();
   await login(page, 'tech@e2e.test');
   await page.goto('/products');
-  await page.getByTestId('input-product-search').fill(name);
+  await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).searchParams.get('q') === name && response.url().includes('/api/crm/products')),
+    page.getByTestId('input-product-search').fill(name),
+  ]);
   await expect(page.locator('[data-testid^="row-product-"]', { hasText: name })).toBeVisible();
   await expect(page.getByTestId('button-new-product')).toHaveCount(0);
   await expect(page.getByText('$2.50')).toHaveCount(0);
+  await expect(row.getByRole('combobox')).toHaveCount(0);
+  await expect(row.getByText('ADI').first()).toBeAttached();
+  await expect(row.getByRole('link')).toHaveAttribute('href', 'https://example.org/products/keystone');
   const list = await page.evaluate(async (q) => (await fetch(`/api/crm/products?q=${encodeURIComponent(q)}`)).json(), name);
   expect(list.items[0].unitCostCents).toBeNull();
 });

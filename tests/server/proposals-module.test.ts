@@ -211,5 +211,19 @@ describe('Proposals images and bot tools', () => {
       .set('Authorization', `Bearer ${writer}`)
       .send({ revision: ws.body.result.revision, requestId: 'grok-create-client-0001', name: 'Bot Client' });
     expect(created.status).toBe(200);
+
+    const source = {
+      revision: created.body.result.revision, requestId: 'catalog-source-edit', productId: 'pr_bond',
+      supplier: 'SnapAV', updatedAt: 'test', sourceUrl: 'https://example.org/bond',
+    };
+    const setSource = (token: string, fields: object) => request(app).post('/api/agent/tools/proposals_set_catalog_source')
+      .set('Authorization', 'Bearer ' + token).send(fields);
+    await setSource(reader, source).expect(403);
+    await setSource(writer, { ...source, sourceUrl: 'http://example.org' }).expect(400);
+    const saved = await setSource(writer, source).expect(200);
+    await setSource(writer, { ...source, revision: saved.body.result.revision, requestId: 'catalog-stale-edit' }).expect(409);
+    const reread = await request(app).post('/api/agent/tools/proposals_catalog')
+      .set('Authorization', 'Bearer ' + reader).send({ query: 'SnapAV' }).expect(200);
+    expect(reread.body.result.products[0]).toMatchObject({ supplier: source.supplier, sourceUrl: source.sourceUrl, priceCents: 4500 });
   });
 });

@@ -10,6 +10,7 @@ import { scheduleFromTerms, termsForConstruction } from '@shared/proposals/prici
 import { AGENT_TRANSCRIPT_SOURCE_KINDS, CONSTRUCTION_TYPES, LIMITS } from '@shared/proposals/constants';
 import {
   clientInputSchema,
+  isSafeHttpsUrl,
   crewPlanSchema,
   emailSchema,
   milestoneSchema,
@@ -236,7 +237,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches the full server-side product catalog (name, manufacturer, model, SKU, category, supplier, description). Returns products with supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -263,6 +264,7 @@ const catalogTool = defineTool({
         return [{
           id: pr.id,
           name: pr.name,
+          supplier: pr.supplier, sourceUrl: isSafeHttpsUrl(pr.sourceUrl) ? pr.sourceUrl : '', updatedAt: pr.updatedAt,
           manufacturer: pr.manufacturer,
           model: pr.model,
           sku: pr.sku,

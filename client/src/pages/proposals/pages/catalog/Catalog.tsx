@@ -1,3 +1,4 @@
+import { CatalogSupplier, ProductPageLink } from '@/components/catalog-source';
 import { useRouteSection } from '@/shell/useRouteReveal';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Table } from '@/components/ui/table';
@@ -14,7 +15,7 @@ import { LIMITS, PRICING_STATUSES, PRICING_STATUS_LABELS, type PricingStatus } f
 import type { Product } from '@shared/proposals/schemas';
 import { formatInstant } from '@shared/proposals/dates';
 import { apiFetch, downloadFromApi, errorMessage } from '../../lib/api';
-import { useWs } from '../../lib/workspace';
+import { useCommand, useWs } from '../../lib/workspace';
 import { isPricePerQuote, isClientSupplied } from '@shared/proposals/catalogPricing';
 import { PricingBadge } from '../../components/StatusBadges';
 import { productLabor } from '../../components/catalog/productLabor';
@@ -73,6 +74,12 @@ function useDebounced<T>(value: T, ms = 220) {
 
 export default function Catalog() {
   const ws = useWs();
+  const qc = useQueryClient();
+  const { run } = useCommand();
+  async function setSupplier(p: Product, supplier: string) {
+    await run({ type: 'product.source', id: p.id, updatedAt: p.updatedAt, supplier });
+    await Promise.all(['catalog', 'catalog-picker', 'co-catalog'].map(key => qc.invalidateQueries({ queryKey: [key] })));
+  }
   const [params, setParams] = useSearchParams();
   const [tab, setTab] = useState<TabId>((params.get('tab') as TabId) || 'products');
   useRouteSection(tab);
@@ -243,13 +250,20 @@ export default function Catalog() {
                     <li key={p.id} className="cat-row">
                       <ProductThumb src={p.imageUrl} alt={p.name} />
                       <div className="cat-main">
-                        <KitButton surface="record" type="button" className="line-clamp-2" onClick={() => openEdit(p)}>
-                          {p.name}
-                        </KitButton>
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <KitButton surface="record" type="button" className="line-clamp-2 min-w-0" onClick={() => openEdit(p)}>
+                            {p.name}
+                          </KitButton>
+                          <ProductPageLink name={p.name} url={p.sourceUrl} />
+                        </div>
                         <div className="cat-meta">
                           {[p.manufacturer, p.model && p.model !== p.name ? p.model : p.sku !== p.name ? p.sku : ''].filter(Boolean).join(' · ')}
                           {p.category && <span className="cat-chip">{p.category}</span>}
                         </div>
+                      </div>
+                      <div className="cat-supplier">
+                        <span className="xs muted">Supplier</span>
+                        <CatalogSupplier name={p.name} value={p.supplier} save={isClientSupplied(p) ? undefined : supplier => setSupplier(p, supplier)} />
                       </div>
                       <div className="cat-price">
                         <div className="xs muted num cat-labor">{productLabor(p, p.laborHours).label}</div>
