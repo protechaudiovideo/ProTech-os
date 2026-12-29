@@ -351,7 +351,7 @@ export async function replacements(db: Db, ctx: EngineeringContext, input: Quote
     )
     select p.* from proposals.products p
     left join core.products c on c.id=p.core_product_id
-    where p.tenant_id=${ctx.tenantId} and (p.core_product_id is null or (c.is_active and not c.is_discontinued))
+    where p.is_active and p.tenant_id=${ctx.tenantId} and (p.core_product_id is null or (c.is_active and not c.is_discontinued))
       and (p.id in (select id from originals) or (
         p.pricing_status='verified' and exists (
           select 1 from originals o where o.manufacturer=p.manufacturer and o.category=p.category

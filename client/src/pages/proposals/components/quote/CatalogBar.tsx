@@ -2,7 +2,8 @@ import { LayoutRow } from '@/components/ui/layout-stack';
 import { SearchField } from '@/components/ui/search-field';
 import { SuggestionMenu, SuggestionLabel, SuggestionOption, navigateSuggestions } from '@/components/ui/suggestion-menu';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen } from 'lucide-react';
+import { LIMITS } from '@shared/proposals/constants';
+import { BookOpen, PackagePlus } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { isPricePerQuote } from '@shared/proposals/catalogPricing';
 import { formatCents } from '@shared/proposals/money';
@@ -12,7 +13,7 @@ import { canAddProduct, productLinePrice } from '../../lib/quoteView';
 import { Button, ProductThumb } from '../ui';
 
 /** Quick-add uses the same eligibility and price rules as the full picker. */
-export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse }: { hidden: boolean; room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void }) {
+export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse, onOneTime }: { hidden: boolean; room: string; disabled: boolean; onAdd: (p: Product) => void; onBrowse: () => void; onOneTime: (name: string) => void }) {
   const id = useId();
   const [value, setValue] = useState('');
   const [term, setTerm] = useState('');
@@ -41,7 +42,16 @@ export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse }: { hidden
     setValue('');
     setIndex(0);
   };
-  const activeId = open && results[index] ? id + index : undefined;
+  const oneTime = !loading && query.isSuccess && !results.length && !!term && term.length <= LIMITS.name;
+  const choose = (i: number) => {
+    if (results[i]) return add(results[i]);
+    if (!oneTime) return;
+    onOneTime(term);
+    setFocused(false);
+    setValue('');
+    setIndex(0);
+  };
+  const activeId = open && (results[index] || oneTime) ? id + index : undefined;
   // Keep a partially typed product lookup when switching to the line filter.
   if (hidden) return null;
   const field = (
@@ -72,7 +82,7 @@ export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse }: { hidden
             return;
           }
           if (e.key === 'Tab') setFocused(false);
-          if (open) navigateSuggestions(e, index, results.length, setIndex, i => add(results[i]));
+          if (open) navigateSuggestions(e, index, oneTime ? 1 : results.length, setIndex, choose);
         }}
       />
       <Button size="s" inset="compact" icon={<BookOpen aria-hidden />} aria-label="Add from catalog" onClick={() => { setFocused(false); onBrowse(); }} disabled={disabled}>
@@ -87,6 +97,12 @@ export function CatalogBar({ room, disabled, hidden, onAdd, onBrowse }: { hidden
         {loading ? 'Searching…' : query.isError ? 'Catalog unavailable. Try again.'
           : !results.length ? 'No matches in the catalog' : room ? 'Add to ' + room : 'Add to quote'}
       </SuggestionLabel>
+      {oneTime && (
+        <SuggestionOption id={id + 0} active onClick={() => choose(0)}
+          leading={<PackagePlus aria-hidden />} detail="Only on this proposal">
+          Add as a one-time item
+        </SuggestionOption>
+      )}
       {results.map((p, i) => (
         <SuggestionOption key={p.id} id={id + i} active={index === i}
           onMouseMove={() => { if (i !== index) setIndex(i); }} onClick={() => add(p)}

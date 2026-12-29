@@ -45,7 +45,7 @@ export async function retrieveCandidates(db: DB, tenantId: string, segments: Tra
   const tokens = transcriptTokens(extraText ? [...segments, { id: 'X', speaker: '', start: '', end: '', text: extraText }] : segments);
   const scores = new Map<string, number>();
   const stmt = db.prepare(
-    "SELECT id FROM products WHERE tenant_id = ? AND pricing_status != 'needs_price' AND search_text LIKE ? ESCAPE '\\' LIMIT 400",
+    "SELECT id FROM products WHERE tenant_id = ? AND is_active AND pricing_status != 'needs_price' AND search_text LIKE ? ESCAPE '\\' LIMIT 400",
   );
   for (const [i, t] of tokens.entries()) {
     const weight = TOKEN_LIMIT - i + (/\d/.test(t) ? 10 : 0);
@@ -55,7 +55,7 @@ export async function retrieveCandidates(db: DB, tenantId: string, segments: Tra
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .slice(0, CANDIDATE_LIMIT)
     .map(([id]) => id);
-  const get = db.prepare("SELECT * FROM products WHERE tenant_id = ? AND id = ? AND pricing_status != 'needs_price'");
+  const get = db.prepare("SELECT * FROM products WHERE tenant_id = ? AND is_active AND id = ? AND pricing_status != 'needs_price'");
   const rows: ProductRow[] = [];
   for (const id of top) {
     const r = (await get.get(tenantId, id)) as ProductRow | undefined;

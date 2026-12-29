@@ -492,6 +492,9 @@ test('PRJ-048/049: the item editor creates items and shows Inventory status and 
   await page.getByRole('dialog').getByTestId('button-save-item').click();
   await expect.poll(async () => ((await api(page, 'GET', `/api/projects/projects/${project.id}/items`)).body as Array<{ itemName: string; qtyRequired: number }>)
     .filter((i) => i.itemName === `E2E Added ${tag}`).map((i) => i.qtyRequired)).toEqual([1]);
+  const query = encodeURIComponent(`E2E Added ${tag}`);
+  expect((await api(page, 'GET', '/api/catalog/products?q=' + query)).body.items).toEqual([]);
+  expect((await api(page, 'GET', '/api/proposals/catalog?q=' + query)).body.total).toBe(0);
 });
 
 test('PRJ-066 removed (cut list A10): Jobs has no Import button; an accepted proposal creates the job', async ({ page }) => {

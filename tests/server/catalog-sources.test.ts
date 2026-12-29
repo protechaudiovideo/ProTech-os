@@ -76,3 +76,26 @@ it('moves D-Tools image references out of page links without changing photos or 
     { id: 'variant', origin: second, page: 'https://store.ui.com/us/en/products/up-siren-poe' },
   ]);
 });
+
+it('removes the wrong length code from the 3 ft cable and preserves other sizes and prices', async () => {
+  await resetDb();
+  setProposalsContext(undefined);
+  await os();
+  await db.execute(sql`insert into proposals.products
+    (tenant_id, id, manufacturer, manufacturer_norm, name, sku, sku_norm, supplier_sku, model, pricing_status, price_cents, created_at, updated_at, search_text)
+    values ('protech', 'short', 'Binary', 'binary', 'Binary 3-Pin XLR Cable (3 ft)', 'B6-XLR-3FM-10FT',
+      'b6-xlr-3fm-10ft', 'B6-XLR-3FM-10FT', '3P XLR Female to Male Cable (3ft)', 'verified', 2300, 'a', 'b', 'binary b6-xlr-3fm-10ft'),
+    ('protech', 'long', 'Binary', 'binary', 'Binary 3-Pin XLR Cable (25 ft)', 'B6-XLR-3FM-25FT',
+      'b6-xlr-3fm-25ft', '', '3P XLR Female to Male Cable (25ft)', 'verified', 4500, 'a', 'b', 'binary b6-xlr-3fm-25ft')`);
+  await db.execute(sql`insert into core.products (name, brand, model, supplier) values ('Xfinity X1 TV Box','Xfinity','X1 TV Box','Client supplied')`);
+  const migration = readFileSync('migrations/0127_catalog_availability.sql', 'utf8').split('--> statement-breakpoint');
+  for (const statement of migration.slice(1)) {
+    expect((await db.execute(sql.raw(statement))).rowCount).toBe(1);
+    expect((await db.execute(sql.raw(statement))).rowCount).toBe(0);
+  }
+  const result = await db.execute(sql`select sku, supplier_sku, price_cents::integer, search_text from proposals.products where id='short'`);
+  expect(result.rows[0]).toEqual({ sku: '3P XLR Female to Male Cable (3ft)', supplier_sku: '', price_cents: 2300,
+    search_text: 'binary 3p xlr female to male cable (3ft)' });
+  expect((await db.execute(sql`select * from proposals.products where id='long' and updated_at='b'`)).rowCount).toBe(1);
+  expect((await db.execute(sql`select * from core.products where brand='Xfinity' and is_client_supplied`)).rowCount).toBe(1);
+});

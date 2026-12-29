@@ -114,6 +114,7 @@ async function resolveCore(rows: Product[], rules: BusinessRules): Promise<Catal
     const linked = matches.find(r => r.core_product_id === p.id);
     const exact = matches.filter(r => partKey(r.manufacturer, r.sku) === partKey(identity.manufacturer, identity.sku));
     const chosen = linked ?? (exact.length === 1 ? exact[0] : null);
+    if (chosen && !chosen.is_active) continue;
     if (chosen) hits.push({ ...fromPriceList(mapProduct(chosen), rules, linked ? core.imageUrl : undefined), rack: core.rack, discontinued: core.discontinued });
     else if (!exact.length && !identity.retired && !isExcluded(identity.manufacturer, identity.sku)) hits.push(core);
   }
@@ -166,7 +167,7 @@ export async function draftProduct(db: Db, rules: BusinessRules, productId: stri
   const p = await ctx.db.prepare(`
     SELECT p.*, c.image_url AS core_image FROM products p
     LEFT JOIN core.products c ON c.id = p.core_product_id AND c.is_active
-    WHERE p.tenant_id = ? AND p.id = ?
+    WHERE p.tenant_id = ? AND p.id = ? AND p.is_active
   `).get<ProductRow & { core_image: string | null }>(tenantId, productId);
   return p ? fromPriceList(mapProduct(p), rules, p.core_image) : null;
 }

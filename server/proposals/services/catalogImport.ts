@@ -423,7 +423,7 @@ export const EXPORT_HEADERS = [
 
 export async function exportCatalogCsv(ctx: AppContext, tenantId: string): Promise<{ csv: string; count: number }> {
   const rows: CsvCell[][] = [EXPORT_HEADERS];
-  const stmt = ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? ORDER BY lower(manufacturer), lower(name), id LIMIT ? OFFSET ?');
+  const stmt = ctx.db.prepare('SELECT * FROM products WHERE tenant_id = ? AND is_active ORDER BY lower(manufacturer), lower(name), id LIMIT ? OFFSET ?');
   const pageSize = 1000;
   let count = 0;
   for (let offset = 0; ; offset += pageSize) {

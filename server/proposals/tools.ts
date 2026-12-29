@@ -297,7 +297,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_catalog_product',
-  description: 'Inspect one catalog product by ID including unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  description: 'Inspect one catalog product by ID including isActive (also returns retired items), unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
   input: { productId: recordId },
   handler: ({ productId }) => readProposal(async () => {
     const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);
@@ -305,13 +305,13 @@ registerTool({
     const { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt } = p;
     const assetId = /^\/api\/assets\/([A-Za-z0-9_-]{1,100})$/.exec(p.imageUrl)?.[1] ?? null;
     const labor = quoteLabor(p);
-    return { id, name, manufacturer, model, sku, supplier: p.supplier, sourceUrl: isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : '', category, unit, taxable, storedLaborHours: laborHours, laborHours: labor.laborHoursPerUnit, ...labor, pricingStatus, priceCents, updatedAt, assetId };
+    return { id, isActive: p.isActive, name, manufacturer, model, sku, supplier: p.supplier, sourceUrl: isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : '', category, unit, taxable, storedLaborHours: laborHours, laborHours: labor.laborHoursPerUnit, ...labor, pricingStatus, priceCents, updatedAt, assetId };
   }),
 });
 
 registerTool({
   ...read, access: 'write', name: 'proposals_set_catalog_source',
-  description: 'Set a Proposals catalog supplier and optionally its HTTPS product page. An empty string clears a field. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId for retries. Leaves prices, client-supplied items, shared CRM inventory and quotes unchanged.',
+  description: 'Set a Proposals catalog supplier and optionally its HTTPS product page. An empty string clears a field. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId for retries. For a client-supplied product keep the same supplier to edit its URL. Leaves ownership, prices, shared CRM inventory and quotes unchanged.',
   input: {
     productId: recordId, updatedAt: z.string().min(1).max(64), supplier: z.string().trim().max(180),
     sourceUrl: httpsUrlSchema.optional(), revision: z.int().min(0), requestId: requestIdSchema,
@@ -321,6 +321,21 @@ registerTool({
     const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
     const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
     const result = await executeMutation(ctx, principal, { revision, requestId, command: { type: 'product.source', id: productId, ...fields } });
+    return { productId, revision: result.revision, replayed: result.replayed };
+  }),
+});
+
+registerTool({
+  ...read, access: 'write', name: 'proposals_set_catalog_active',
+  description: 'Retire a Proposals product with isActive false or restore it with true. Keeps historical quotes, prices and CRM products unchanged. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId.',
+  input: {
+    productId: recordId, updatedAt: z.string().min(1).max(64), isActive: z.boolean(), revision: z.int().min(0), requestId: requestIdSchema,
+  },
+  handler: ({ productId, revision, requestId, ...fields }, { principal: p }) => readProposal(async () => {
+    const ctx = proposalsContext();
+    const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
+    const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
+    const result = await executeMutation(ctx, principal, { revision, requestId, command: { type: 'product.active', id: productId, ...fields } });
     return { productId, revision: result.revision, replayed: result.replayed };
   }),
 });
