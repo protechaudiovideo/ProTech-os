@@ -109,3 +109,25 @@ test('project managers never see accounting; the server refuses them', async ({ 
   await page.goto('/accounting');
   await expect(page.getByTestId('text-not-found')).toBeVisible();
 });
+
+test('proposal sandbox previews keep the search editable beside Refresh and the timestamp', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.route('**/api/proposals/quickbooks', route => route.fulfill({ json: {
+    state: 'connected', configured: true, environment: 'sandbox', productionEnabled: false,
+    missing: [], problems: [], capabilities: { reads: ['Customer'], writes: [] },
+    connection: { companyName: 'Example', realmId: 'sandbox', connectedAt: new Date().toISOString(), status: 'connected' },
+  } }));
+  await page.route('**/api/proposals/quickbooks/data', route => route.fulfill({ json: {
+    fetchedAt: new Date().toISOString(), rows: [{ id: '1', name: 'Maple Terrace', balanceCents: 0, currency: 'USD' }, { id: '2', name: 'Birch Lane', balanceCents: 0, currency: 'USD' }],
+    page: 1, pageSize: 10, hasMore: false,
+  } }));
+  await page.goto('/proposals/accounting');
+  const preview = page.getByRole('tabpanel', { name: /Customers/ });
+  await expect(page.getByText('Birch Lane')).toBeVisible();
+  const search = preview.getByLabel('Search loaded customers');
+  await search.fill('Maple');
+  await expect(page.getByText('Maple Terrace')).toBeVisible();
+  await expect(page.getByText('Birch Lane')).toHaveCount(0);
+  await expect.poll(() => search.evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await noSideScroll(page);
+});

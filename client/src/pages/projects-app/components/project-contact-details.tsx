@@ -4,7 +4,7 @@ import { JobLink } from '@/components/job-link';
 import { formatPhone, formatPhoneInput } from '@shared/phone';
 import { justCallHref } from '@/lib/justcall';
 import { EditIcon } from "@/components/ds/edit-icon";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDown, ChevronUp, Mail, MapPin, Phone, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,7 @@ function contactDraft(project: ProjectWithStats): ContactDraft {
 }
 
 export function ProjectContactDetails({ project }: { project: ProjectWithStats }) {
-  const { user } = useAuth();
-  const canEdit = user?.role === "admin" || user?.role === "manager";
+  const { canEditProjects: canEdit } = useAuth();
   const name = project.clientName?.trim() || project.displayClientName?.trim() || project.commercialName?.trim();
   const phone = project.clientPhone?.trim();
   const call = justCallHref(phone);
@@ -47,6 +46,14 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
   const directions = address ? directionsUrl(address) : undefined;
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState(false);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    if (wasEditing.current && !editing && open && document.activeElement === document.body) {
+      editButton.current?.focus();
+    }
+    wasEditing.current = editing;
+  }, [editing, open]);
   const [draft, setDraft] = useState(() => contactDraft(project));
   const [baseline, setBaseline] = useState(draft);
   const [saved, setSaved] = useState(false);
@@ -243,7 +250,7 @@ export function ProjectContactDetails({ project }: { project: ProjectWithStats }
             })}
           </dl>
           {canEdit && <LayoutRow space="group">
-            <Button type="button" variant="ghost" size="sm" tone="muted" className="-ml-3 gap-2" onClick={beginEditing} data-testid="button-edit-contact-details">
+            <Button ref={editButton} type="button" variant="ghost" size="sm" tone="muted" className="-ml-3 gap-2" onClick={beginEditing} data-testid="button-edit-contact-details">
               <EditIcon />
               Edit contact details
             </Button>

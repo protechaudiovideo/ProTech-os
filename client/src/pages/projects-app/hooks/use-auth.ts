@@ -59,6 +59,8 @@ export function useAuth() {
 
   return {
     user,
+    // Projects maps OS edit and manage to manager and admin respectively.
+    canEditProjects: user?.role === "manager" || user?.role === "admin",
     isLoading,
     error, refetch,
     isAuthenticated: !!user,

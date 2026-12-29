@@ -54,6 +54,7 @@ import type { ProjectWithStats } from "@shared/schema/projects";
 import { CreateProjectDialog } from "@/pages/projects-app/components/create-project-dialog";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 
 const views = [
@@ -126,6 +127,7 @@ function lastUpdate(project: ProjectWithStats) {
 }
 
 export default function Dashboard() {
+  const { canEditProjects: canEdit } = useAuth();
   const isMobile = useIsPhone();
   const [preference, changeView] = useProjectPreference("projects:view");
   const view = preference === "list" || preference === "tile" ? preference : (isMobile ? "list" : "tile");
@@ -179,7 +181,7 @@ export default function Dashboard() {
               data-testid="input-search-projects"
             />
           </div>
-        } action={
+        } action={canEdit &&
           <SearchAddButton label="New Project" onClick={() => setCreateDialogOpen(true)} data-testid="button-new-project" />
         } />
         <div className="space-y-3">
@@ -252,13 +254,15 @@ export default function Dashboard() {
                 <h3 className="text-sm font-semibold mb-1">
                   {statusFilter === "Active" ? "No active projects" : "No completed projects"}
                 </h3>
-                <p className="text-sm text-muted-foreground mb-3">
-                  {searchQuery 
-                    ? "Try adjusting your search" 
-                    : statusFilter === "Active" 
-                      ? "Get started by creating your first project"
-                      : "Mark projects as complete to see them here"}
-                </p>
+                {(canEdit || searchQuery) && (
+                  <p className="text-sm text-muted-foreground mb-3">
+                    {searchQuery
+                      ? "Try adjusting your search"
+                      : statusFilter === "Active"
+                        ? "Get started by creating your first project"
+                        : "Mark projects as complete to see them here"}
+                  </p>
+                )}
               </CardContent>
             </Card>
           ) : (
@@ -268,6 +272,7 @@ export default function Dashboard() {
                   <ProjectCard
                     key={project.id}
                     project={project}
+                    canEdit={canEdit}
                     label={labels.get(project.id)}
                     index={i}
                     tiled={tiled}
@@ -281,12 +286,12 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <CreateProjectDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />
+      {canEdit && <CreateProjectDialog open={createDialogOpen} onOpenChange={setCreateDialogOpen} />}
     </div>
   );
 }
 
-function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; label?: string; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
+function ProjectCard({ project, canEdit, label, index, href, exportsEnabled, tiled }: { project: ProjectWithStats; canEdit: boolean; label?: string; index: number; href: string; exportsEnabled: boolean; tiled: boolean }) {
   const title = clientTitle(project);
   const business = project.commercialName?.trim();
   const { toast } = useToast();
@@ -479,48 +484,52 @@ function ProjectCard({ project, label, index, href, exportsEnabled, tiled }: { p
               <FileDown className="h-4 w-4 mr-2" />
               {exportsEnabled ? "Export" : "Export · Off in Settings"}
             </DropdownMenuItem>
-            <DropdownMenuItem
-              onSelect={() => duplicateMutation.mutate()}
-              disabled={duplicateMutation.isPending}
-              data-testid={`menu-duplicate-${project.id}`}
-            >
-              <Copy className="h-4 w-4 mr-2" />
-              {duplicateMutation.isPending ? "Duplicating..." : "Duplicate"}
-            </DropdownMenuItem>
-            {project.status !== "Complete" && (
-              <DropdownMenuItem
-                onSelect={() => markCompleteMutation.mutate()}
-                disabled={markCompleteMutation.isPending}
-                data-testid={`menu-mark-complete-${project.id}`}
-              >
-                <Check className="h-4 w-4 mr-2" />
-                {markCompleteMutation.isPending ? "Updating..." : "Mark Complete"}
-              </DropdownMenuItem>
+            {canEdit && (
+              <>
+                <DropdownMenuItem
+                  onSelect={() => duplicateMutation.mutate()}
+                  disabled={duplicateMutation.isPending}
+                  data-testid={`menu-duplicate-${project.id}`}
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  {duplicateMutation.isPending ? "Duplicating..." : "Duplicate"}
+                </DropdownMenuItem>
+                {project.status !== "Complete" && (
+                  <DropdownMenuItem
+                    onSelect={() => markCompleteMutation.mutate()}
+                    disabled={markCompleteMutation.isPending}
+                    data-testid={`menu-mark-complete-${project.id}`}
+                  >
+                    <Check className="h-4 w-4 mr-2" />
+                    {markCompleteMutation.isPending ? "Updating..." : "Mark Complete"}
+                  </DropdownMenuItem>
+                )}
+                {project.status === "Complete" && (
+                  <DropdownMenuItem
+                    onSelect={() => markActiveMutation.mutate()}
+                    disabled={markActiveMutation.isPending}
+                    data-testid={`menu-mark-active-${project.id}`}
+                  >
+                    <RotateCcw className="h-4 w-4 mr-2" />
+                    {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onSelect={() => setDeleteDialogOpen(true)}
+                  tone="destructive"
+                  data-testid={`menu-delete-${project.id}`}
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Delete
+                </DropdownMenuItem>
+              </>
             )}
-            {project.status === "Complete" && (
-              <DropdownMenuItem
-                onSelect={() => markActiveMutation.mutate()}
-                disabled={markActiveMutation.isPending}
-                data-testid={`menu-mark-active-${project.id}`}
-              >
-                <RotateCcw className="h-4 w-4 mr-2" />
-                {markActiveMutation.isPending ? "Updating..." : "Mark Active"}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => setDeleteDialogOpen(true)}
-              tone="destructive"
-              data-testid={`menu-delete-${project.id}`}
-            >
-              <Trash2 className="h-4 w-4 mr-2" />
-              Delete
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+      <AlertDialog open={canEdit && deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Project</AlertDialogTitle>

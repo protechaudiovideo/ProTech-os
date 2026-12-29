@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { X } from 'lucide-react';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
+import { useDialogReturnFocus } from './dialog-focus';
 import { paneCloseClass, paneDescriptionClass, paneFooterClass, paneHeaderClass, paneTitleClass } from '@/components/ui/kit-styles';
 
 const Sheet = SheetPrimitive.Root;
@@ -66,12 +67,18 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = 'right', className, children, showOverlay = true, tone, style, ...props }, ref) => {
+>(({ side = 'right', className, children, showOverlay = true, tone, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const focus = useDialogReturnFocus();
   return (
     <SheetPortal>
       {showOverlay && <SheetOverlay className={tone === 'media' ? 'print:hidden' : undefined} />}
       <SheetPrimitive.Content
         ref={ref}
+        onOpenAutoFocus={event => {
+          focus.remember();
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={onCloseAutoFocus ?? focus.restore}
         data-pt-side={side ?? 'right'}
         style={{ ...motionStyle('panel'), ...style }}
         className={cn(sheetVariants({ side }), useOverlayLayers().dialog,

@@ -72,10 +72,6 @@
   padding: var(--fl-space-3) var(--fl-space-5);
   border-bottom: 1px solid var(--fl-line);
 }
-.fl-root .qbo-toolbar .input {
-  flex: 1 1 148px;
-  max-width: 280px;
-}
 .fl-root .qbo-pager {
   display: flex;
   align-items: center;

@@ -93,6 +93,7 @@ import { sortStatusOptionsForDisplay } from "@/pages/projects-app/lib/dropdown-o
 import { useToast } from "@/hooks/use-toast";
 import { projectPaths } from "@/pages/projects-app/lib/project-urls";
 import { useIsMobile } from "@/pages/projects-app/hooks/use-mobile";
+import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { visibleProjectItems } from "@shared/projects/item-visibility";
 
@@ -129,7 +130,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set());
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const isMobile = useIsMobile();
-  const [isEditMode, setIsEditMode] = useState(false);
+  const { canEditProjects: canEdit } = useAuth();
+  const [editRequested, setIsEditMode] = useState(false);
+  const isEditMode = canEdit && editRequested;
   const [selectedItems, setSelectedItems] = useState<Set<string>>(new Set());
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
@@ -465,11 +468,11 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   }, [id]);
 
   useEffect(() => {
-    if (packageSyncReady && packageSyncEnabled && id && items && items.length > 0 && hasSynced.current !== id && !syncPackagesMutation.isPending) {
+    if (canEdit && packageSyncReady && packageSyncEnabled && id && items && items.length > 0 && hasSynced.current !== id && !syncPackagesMutation.isPending) {
       hasSynced.current = id;
       syncPackagesMutation.mutate();
     }
-  }, [id, items?.length, packageSyncReady, packageSyncEnabled]);
+  }, [canEdit, id, items?.length, packageSyncReady, packageSyncEnabled]);
 
   const statusOptions = sortStatusOptionsForDisplay(
     dropdownOptions.filter(opt => opt.type === "status" && opt.isActive),
@@ -711,7 +714,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   };
   const scopeBody = (
     <div className="pb-3 pt-1">
-        {editingScope ? (
+        {canEdit && editingScope ? (
           <div className="space-y-2">
             <Textarea
               value={scopeText}
@@ -836,7 +839,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
-    {packageSyncEnabled && (
+    {canEdit && packageSyncEnabled && (
       <Button
 
         variant="ghost"
@@ -870,7 +873,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
 
       </Button>
     )}
-    {itemView === "system" && (
+    {canEdit && itemView === "system" && (
       <Button
 
         variant="ghost"
@@ -891,18 +894,22 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {project.status !== "Complete" ? (
-          <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
-            <Check className="h-4 w-4 mr-2" />
-            Mark Complete
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onClick={markActive} data-testid="menu-mark-active">
-            <Check className="h-4 w-4 mr-2" />
-            Mark Active
-          </DropdownMenuItem>
+        {canEdit && (
+          <>
+            {project.status !== "Complete" ? (
+              <DropdownMenuItem onClick={markComplete} data-testid="menu-mark-complete">
+                <Check className="h-4 w-4 mr-2" />
+                Mark Complete
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={markActive} data-testid="menu-mark-active">
+                <Check className="h-4 w-4 mr-2" />
+                Mark Active
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+          </>
         )}
-        <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={exportToCSV}
           disabled={featureSettingsLoading || !exportsEnabled}
@@ -912,41 +919,45 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           <FileDown className="h-4 w-4 mr-2" />
           {exportsEnabled ? "Export to CSV" : "Export · Off in Settings"}
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => syncCalendarMutation.mutate()}
-          disabled={featureSettingsLoading || !calendarSyncEnabled || syncCalendarMutation.isPending}
-          title={calendarSyncEnabled ? "Get client info from Google Calendar" : "Calendar sync is disabled in Settings"}
-          data-testid="menu-sync-calendar"
-        >
-          <CalendarSearch className="h-4 w-4 mr-2" />
-          {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={() => duplicateProjectMutation.mutate()}
-          disabled={duplicateProjectMutation.isPending}
-          data-testid="menu-duplicate"
-        >
-          <Copy className="h-4 w-4 mr-2" />
-          Duplicate Project
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={archiveProject} data-testid="menu-archive">
-          <Archive className="h-4 w-4 mr-2" />
-          Archive Project
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          tone="destructive"
-          data-testid="menu-delete"
-          onClick={() => {
-            if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
-              deleteProjectMutation.mutate();
-            }
-          }}
-        >
-          <Trash2 className="h-4 w-4 mr-2" />
-          Delete Project
-        </DropdownMenuItem>
+        {canEdit && (
+          <>
+            <DropdownMenuItem
+              onClick={() => syncCalendarMutation.mutate()}
+              disabled={featureSettingsLoading || !calendarSyncEnabled || syncCalendarMutation.isPending}
+              title={calendarSyncEnabled ? "Get client info from Google Calendar" : "Calendar sync is disabled in Settings"}
+              data-testid="menu-sync-calendar"
+            >
+              <CalendarSearch className="h-4 w-4 mr-2" />
+              {syncCalendarMutation.isPending ? "Checking Calendar..." : calendarSyncEnabled ? "Get Client Info from Calendar" : "Calendar sync · Off in Settings"}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => duplicateProjectMutation.mutate()}
+              disabled={duplicateProjectMutation.isPending}
+              data-testid="menu-duplicate"
+            >
+              <Copy className="h-4 w-4 mr-2" />
+              Duplicate Project
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={archiveProject} data-testid="menu-archive">
+              <Archive className="h-4 w-4 mr-2" />
+              Archive Project
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              tone="destructive"
+              data-testid="menu-delete"
+              onClick={() => {
+                if (confirm("Are you sure you want to delete this project? This cannot be undone.")) {
+                  deleteProjectMutation.mutate();
+                }
+              }}
+            >
+              <Trash2 className="h-4 w-4 mr-2" />
+              Delete Project
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
       </DropdownMenu>
     </div>
@@ -961,7 +972,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <header className="min-w-0 max-md:w-full md:grow" data-testid="project-header">
           <div className="flex items-start gap-1.5">
-            {editingName ? (
+            {canEdit && editingName ? (
               <LayoutRow wrap={false}>
                 <Input
                   value={nameText}
@@ -1012,19 +1023,21 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                 <h2 className="min-w-0 pt-1 text-[17px] md:pt-0.5 md:text-xl font-semibold leading-snug tracking-tight break-words" data-testid="text-project-name">
                   {project.name}
                 </h2>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  iconOnly="always" tone="muted"
-                  onClick={() => {
-                    setNameText(project.name);
-                    setEditingName(true);
-                  }}
-                  aria-label="Edit project name"
-                  data-testid="button-edit-project-name"
-                >
-                  <EditIcon />
-                </Button>
+                {canEdit && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconOnly="always" tone="muted"
+                    onClick={() => {
+                      setNameText(project.name);
+                      setEditingName(true);
+                    }}
+                    aria-label="Edit project name"
+                    data-testid="button-edit-project-name"
+                  >
+                    <EditIcon />
+                  </Button>
+                )}
                 <StatusBadge
                   className="mt-1.5 shrink-0 max-md:ml-auto"
                   tone={project.status === "Complete" ? "ok" : project.status === "On Hold" ? "warn" : project.status === "Archived" ? "neutral" : "info"}
@@ -1045,7 +1058,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <DialogHeader>
               <DialogTitle>Scope of Work</DialogTitle>
               <DialogDescription className="break-words">{project.name}</DialogDescription>
-              {!editingScope && (
+              {canEdit && !editingScope && (
                 <Button variant="outline" size="sm" className="self-start" onClick={editScope}>
                   <EditIcon /> {project.scopeOfWork ? "Edit scope" : "Add scope"}
                 </Button>
@@ -1101,12 +1114,14 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               <CardContent className="flex flex-col items-center justify-center py-6 text-center">
                 <Package className="h-4 w-4 text-muted-foreground mb-2" />
                 <h3 className="text-sm font-semibold mb-1">No items found</h3>
-                <p className="text-sm text-muted-foreground mb-3">
-                  {searchQuery
-                    ? "Try adjusting your search"
-                    : "Add materials to start tracking this project"}
-                </p>
-                {!searchQuery && itemView === "system" && (
+                {(canEdit || searchQuery) && (
+                  <p className="text-sm text-muted-foreground mb-3">
+                    {searchQuery
+                      ? "Try adjusting your search"
+                      : "Add materials to start tracking this project"}
+                  </p>
+                )}
+                {canEdit && !searchQuery && itemView === "system" && (
                   <Button onClick={() => setIsCreatingItem(true)} data-testid="button-add-first-item">
                     <Plus className="h-4 w-4 mr-2" />
                     Add Item
@@ -1284,6 +1299,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                                     items={items}
                                     onItemClick={(itemId, readOnly = false) => { setReadOnlyItem(readOnly); setSelectedItemId(itemId); }}
                                     projectId={id!}
+                                    canEdit={canEdit}
                                     isEditMode={isEditMode}
                                     selectedItems={selectedItems}
                                     onToggleSelect={toggleSelect}
@@ -1312,9 +1328,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         projectId={id!}
         packageTrackingNumber={selectedItemId ? packageMatchMap.get(selectedItemId)?.trackingNumber : undefined}
         onClose={() => setSelectedItemId(null)}
-        readOnly={readOnlyItem}
+        readOnly={!canEdit || readOnlyItem}
       />
-      {isCreatingItem && (
+      {canEdit && isCreatingItem && (
         <ItemDrawer
           itemId={null}
           projectId={id!}
@@ -1553,7 +1569,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               data-testid={isMobile ? "input-search-items-mobile" : "input-search-items-desktop"}
             />
           </div>
-        } action={itemView === "system" && (
+        } action={canEdit && itemView === "system" && (
           <Button size="sm" onClick={() => changeEditing(true)} aria-label="Edit items" data-testid="button-toggle-edit-mode">
             <EditIcon /> <span>Edit</span>
           </Button>
@@ -1561,7 +1577,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       )}
 
       {/* Delete confirmation dialog */}
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      <AlertDialog open={canEdit && showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {selectedItems.size} item(s)?</AlertDialogTitle>

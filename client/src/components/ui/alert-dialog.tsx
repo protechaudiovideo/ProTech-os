@@ -3,6 +3,7 @@ import { motionStyle } from '@/components/ds/motion';
 import * as AlertDialogPrimitive from '@radix-ui/react-alert-dialog';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { useDialogReturnFocus } from './dialog-focus';
 import { useOverlayLayers } from '@/components/ui/overlay-layers';
 import { paneClass, paneDescriptionClass, paneFooterClass, paneHeaderClass, paneTitleClass } from '@/components/ui/kit-styles';
 
@@ -34,13 +35,19 @@ AlertDialogOverlay.displayName = AlertDialogPrimitive.Overlay.displayName;
 const AlertDialogContent = React.forwardRef<
   React.ElementRef<typeof AlertDialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof AlertDialogPrimitive.Content> & { overlayClassName?: string }
->(({ className, overlayClassName, children, style, ...props }, ref) => {
+>(({ className, overlayClassName, children, style, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const focus = useDialogReturnFocus();
   const layers = useOverlayLayers();
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay className={overlayClassName} />
       <AlertDialogPrimitive.Content
         ref={ref}
+        onOpenAutoFocus={(event) => {
+          focus.remember();
+          onOpenAutoFocus?.(event);
+        }}
+        onCloseAutoFocus={onCloseAutoFocus ?? focus.restore}
         className={cn(
           // Design system: the same pane as a dialog (kit-styles paneClass), narrower: an alert is a question.
           paneClass,
