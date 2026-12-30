@@ -1,8 +1,12 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { FieldReport, FieldReportDestination as Destination, FieldReportPage, FieldReportSections } from '@shared/projects/field-reports';
 import { easternDate } from '@shared/today';
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -36,20 +40,48 @@ function ChooseDestination({onChoose}:{onChoose:(v:Destination)=>void}) {
 export function Editor({existing,initial,close,saved}:{existing?:FieldReport;initial?:Destination;close:()=>void;saved:(r:FieldReport)=>void}) {
   const [requestId]=useState(()=>crypto.randomUUID());
   const [target,setTarget]=useState<Destination|undefined>(()=>existing?.needsReview?undefined:existing||initial);
-  const [date,setDate]=useState(existing?.date||easternDate());
+  const [initialDate]=useState(()=>existing?.date||easternDate());
+  const [date,setDate]=useState(initialDate);
   const [title,setTitle]=useState(existing?.title||'');
   const [fields,setFields]=useState<Record<string,string>>(()=>Object.fromEntries(keys.map(key=>[key,existing?.sections[key]?.join('\n')||''])));
   const [voice,setVoice]=useState(false),[busy,setBusy]=useState(false),[review,setReview]=useState(!!existing);
   const [hasText,setText]=useState(false);
   const [error,setError]=useState('');
-  const [confirmCancel,setConfirmCancel]=useState(false);
-  const dirty=!!title||review||voice||hasText||Object.values(fields).some(Boolean);
+  const [exit,setExit]=useState<'close'|'back'|null>(null);
+  const leaving=useRef(false);
+  const [initialTarget]=useState(target);
+  const dirty=voice||hasText||title!==(existing?.title||'')||date!==initialDate||
+    target!==initialTarget||keys.some(key=>fields[key] !== (existing?.sections[key]?.join('\n')||''));
   useEffect(()=>{
-    if(!dirty) return;
+    if(!dirty&&!busy) return;
+    const url=window.location.href;
+    const state=window.history.state;
     const guard=(event:BeforeUnloadEvent)=>{ event.preventDefault(); event.returnValue=''; };
+    const parent=(event:Event)=>{
+      event.preventDefault();
+      if(!busy) setExit('close');
+    };
+    // React may notify Wouter before a late popstate listener. Restore the
+    // editor before the router observes the traversal, including on older WebKit.
+    const navigation=(window as Window & {navigation?:EventTarget}).navigation;
+    const back=(event:Event)=>{
+      if(leaving.current||window.location.href===url) return;
+      if(event.type==='currententrychange'&&(event as Event & {navigationType:string}).navigationType!=='traverse') return;
+      event.stopImmediatePropagation();
+      window.history.pushState(state,'',url);
+      if(!busy) setExit('back');
+    };
+    navigation?.addEventListener('currententrychange',back);
     window.addEventListener('beforeunload',guard);
-    return ()=>window.removeEventListener('beforeunload',guard);
-  },[dirty]);
+    window.addEventListener('protech:parent',parent);
+    window.addEventListener('popstate',back,true);
+    return ()=>{
+      navigation?.removeEventListener('currententrychange',back);
+      window.removeEventListener('beforeunload',guard);
+      window.removeEventListener('protech:parent',parent);
+      window.removeEventListener('popstate',back,true);
+    };
+  },[dirty,busy]);
   function addDraft(sections:FieldReportSections){
     setFields(prev=>Object.fromEntries(keys.map(key=>[key,[...new Set([...(prev[key]||'').split('\n'),...(sections[key]||[])].filter(Boolean))].join('\n')])));
     setReview(true);
@@ -74,13 +106,24 @@ export function Editor({existing,initial,close,saved}:{existing?:FieldReport;ini
   return <div className="mx-auto max-w-3xl space-y-4">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-body-strong">{existing?'Edit report':'New report'}</h2>
-      <Button type="button" variant="ghost" disabled={busy} onClick={()=>dirty?setConfirmCancel(true):close()}>Cancel</Button>
+      <Button type="button" variant="ghost" disabled={busy} onClick={()=>dirty?setExit('close'):close()}>Cancel</Button>
     </div>
-    {confirmCancel&&<div role="alert" className="flex flex-wrap items-center gap-2 text-small">
-      Discard this draft?
-      <Button variant="outline" onClick={()=>setConfirmCancel(false)}>Keep editing</Button>
-      <Button variant="destructive" onClick={close}>Discard</Button>
-    </div>}
+    <AlertDialog open={exit!==null} onOpenChange={open=>{ if(!open) setExit(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Discard this draft?</AlertDialogTitle>
+          <AlertDialogDescription>Your unsaved report changes will be lost.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <Button variant="destructive" onClick={()=>{
+            if(exit==='close') return close();
+            leaving.current=true;
+            window.history.back();
+          }}>Discard</Button>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
     {target?<div className="flex flex-wrap items-center justify-between gap-1">
       <p className="min-w-0 break-words text-body">{destinationName(target)}{!target.jobId&&!target.projectId?' · Client only':''}</p>
       <Button variant="ghost" tone="brand" disabled={busy||voice} onClick={()=>setTarget(undefined)}>Change</Button>

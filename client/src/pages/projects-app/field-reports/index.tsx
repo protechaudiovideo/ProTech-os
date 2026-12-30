@@ -79,11 +79,11 @@ export default function FieldReports(){
           <Button asChild size="sm" variant="outline"><Link href="/reports"><BarChart3 />Equipment</Link></Button>
         </LayoutRow>
       </div>
-      {open&&<div className="grid grid-cols-2 items-end gap-2 md:grid-cols-4" onChange={()=>setOffset(0)}>
+      {open&&<div className="grid grid-cols-2 items-end gap-2 md:grid-cols-[1fr_1fr_auto_auto] lg:grid-cols-4" onChange={()=>setOffset(0)}>
         <label className={fieldLabelClass}>Section<ChoiceField value={section} onChange={e=>setSection(e.target.value)}>
-          <option value="">All sections</option>{keys.map(key=><option key={key} value={key}>{labels[key]}</option>)}
+          <option value="">All</option>{keys.map(key=><option key={key} value={key}>{labels[key]}</option>)}
         </ChoiceField></label>
-        <label className={fieldLabelClass}>Technician<Input type="text" maxLength={200} value={author} placeholder="Any name" onChange={e=>setAuthor(e.target.value)} /></label>
+        <label className={fieldLabelClass}>Technician<Input type="text" maxLength={200} value={author} placeholder="Any" onChange={e=>setAuthor(e.target.value)} /></label>
         <label className={fieldLabelClass}>From<Input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)} /></label>
         <label className={fieldLabelClass}>Through<Input type="date" value={to} min={from} onChange={e=>setTo(e.target.value)} /></label>
         {admin&&<Button size="sm" variant={needsReview?'secondary':'outline'} aria-pressed={needsReview} onClick={()=>{setNeedsReview(!needsReview);setOffset(0);}}>Needs review</Button>}
