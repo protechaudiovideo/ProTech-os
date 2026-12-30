@@ -1,3 +1,4 @@
+import { ReportHistoryLink } from './report-history-link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Mic, NotebookPen, UsersRound } from 'lucide-react';
@@ -116,6 +117,7 @@ export function DailyReportsTab({ jobId }: { jobId: string; view?: unknown }) {
             if (e.target.value && e.target.value <= easternDate()) { setWriting(false); setDate(e.target.value); }
           }} />
         </label>
+        <ReportHistoryLink jobId={jobId} />
       </div>
       {query.error && !day ? <LoadError label="the selected day" error={query.error} retry={() => void query.refetch()} />
         : !day ? <p className="text-small text-ink-muted">Loading report…</p>

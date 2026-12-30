@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Camera, ClipboardList, Files, FileText, Wifi } from "lucide-react";
+import { Camera, NotebookPen, ClipboardList, Files, FileText, Wifi } from "lucide-react";
 import { Link } from "wouter";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { useIsPhone } from "@/components/ds/use-phone";
@@ -11,6 +11,7 @@ import { ProjectWifiDetails } from "./project-wifi-details";
 import { TechnicianChecklist } from "./technician-checklist";
 
 type Props = {
+  reports: boolean;
   project: ProjectWithStats;
   canSeePhotos: boolean;
   photoJob: string | null;
@@ -18,7 +19,7 @@ type Props = {
   onScope: () => void;
 };
 
-export function ProjectShortcuts({ project, canSeePhotos, photoJob, photoUnavailable, onScope }: Props) {
+export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, photoUnavailable, onScope }: Props) {
   const phone = useIsPhone();
   const [panel, setPanel] = useState<"checklist" | "documents" | "passwords" | null>(null);
   const close = () => setPanel(null);
@@ -29,6 +30,13 @@ export function ProjectShortcuts({ project, canSeePhotos, photoJob, photoUnavail
     <Button key="scope" {...action} type="button" onClick={onScope} aria-haspopup="dialog" data-testid="button-toggle-scope">
       <FileText className="text-brand" aria-hidden />Scope
     </Button>,
+    ...(reports ? [
+      <Button key="reports" {...action} asChild>
+        <Link href={`/field-reports?projectId=${encodeURIComponent(project.id)}`} data-testid="link-project-reports">
+          <NotebookPen className="text-brand" aria-hidden />Reports
+        </Link>
+      </Button>,
+    ] : []),
     ...(canSeePhotos ? [
       photoJob ? (
         <Button key="photos" {...action} asChild>

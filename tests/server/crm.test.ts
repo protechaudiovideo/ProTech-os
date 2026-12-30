@@ -391,11 +391,16 @@ describe('possible duplicates on the review list', () => {
     const admin = await loggedIn('admin@example.com');
     await runDToolsSync(db, { trigger: 'manual' });
     const { 'dt-c1': keep, 'dt-c3': dup } = await ids();
+    const journal = await admin.post('/api/projects/field-reports').send({
+      title: 'Service visit', date: '2026-01-02', customerId: dup!.id, sections: { done: ['Adjusted levels'] },
+    }).expect(201);
     const [item] = (await admin.get('/api/crm/reviews')).body.items;
     expect((await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'same_person', keepCustomerId: 'not-in-group' })).status).toBe(400);
     expect((await admin.post(`/api/crm/reviews/${item.id}/resolve`).send({ outcome: 'same_person', keepCustomerId: keep!.id })).body).toEqual({ ok: true, outcome: 'same_person' });
     const [p3] = await db.select().from(projects).where(eq(projects.dtoolsId, 'dt-j3'));
     expect(p3!.customerId).toBe(keep!.id);
+    const entry = await admin.get('/api/projects/field-reports/' + journal.body.id).expect(200);
+    expect(entry.body).toMatchObject({ customerId: keep!.id, revision: 2, needsReview: false });
     expect((await admin.get('/api/crm/customers?q=Smith')).body.total).toBe(1);
     expect((await matchCustomer(db, { email: 'jane@smith.example' })).status).toBe('matched');
     // D-Tools changes the duplicate and its project again: still folded, project still on the kept record.

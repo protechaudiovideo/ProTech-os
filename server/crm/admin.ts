@@ -111,6 +111,8 @@ async function foldInto(db: Db, keepId: string, otherIds: string[], actorUserId:
       await tx.update(projects).set({ customerId: keepId }).where(eq(projects.customerId, o.id));
       await tx.update(timelineEvents).set({ customerId: keepId }).where(eq(timelineEvents.customerId, o.id));
       await tx.execute(sql`update core.client_archive set customer_id=${keepId}, updated_at=now() where customer_id=${o.id}`);
+      await tx.execute(sql`update projects.field_reports set customer_id=${keepId}, revision=revision+1, updated_at=now(),
+        updated_by_id=${actorUserId} where customer_id=${o.id}`);
       await tx.update(customerLinks).set({ revokedAt: new Date() }).where(and(eq(customerLinks.customerId, o.id), isNull(customerLinks.revokedAt)));
       await tx.update(customers).set({ mergedIntoId: keepId, updatedById: actorUserId, updatedAt: new Date() }).where(eq(customers.id, o.id));
       if (o.notes?.trim()) {

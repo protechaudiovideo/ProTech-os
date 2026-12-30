@@ -6,7 +6,7 @@ const SILENCE = 'No speech detected. Check your microphone and try again.';
 
 // Keep at most one minute of mono PCM in memory. A dropped socket can be
 // recovered using the same audio, without asking the user to dictate again.
-function wav(frames: Int16Array[], start: number) {
+export function wav(frames: Int16Array[], start: number) {
   const pcm = new Blob(frames as BlobPart[]).slice(start * 2);
   const header = new DataView(new ArrayBuffer(44));
   header.setUint32(0, 0x52494646); // RIFF
