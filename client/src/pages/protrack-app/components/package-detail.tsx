@@ -37,7 +37,7 @@ import {
 } from "@/components/ui/select";
 import type { ProcessedLocation, PackageWithLabels } from "@shared/schema/protrack";
 import { Button } from "@/components/ui/button";
-import { CarrierIcon, getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
+import { CarrierIcon, getCarrierLabel, getCarrierTrackingLink } from "@/pages/protrack-app/components/carrier-icon";
 import { packageLocationText } from "../lib/package-location";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
@@ -523,7 +523,7 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
   const displayTracking = savedTracking ?? pkg.trackingNumber;
   const displayName = packageTitle(pkg, savedName ?? pkg.name);
   const actionTarget = packageActionTarget(displayName, displayTracking);
-  const trackingUrl = getCarrierTrackingUrl(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
+  const trackingLink = getCarrierTrackingLink(pkg.carrier, displayTracking, pkg.amazonTrackingUrl);
   const notes = savedNotes ?? pkg.description ?? "";
 
   const lastUpdated = pkg.lastUpdated
@@ -568,10 +568,9 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                 onSave={handleSaveTracking} onCancel={handleCancelTrackingEdit} pending={updateTrackingMutation.isPending} />
             ) : (
               <div className="flex items-center text-muted-foreground">
-                {trackingUrl ? (
+                {trackingLink ? (
                   <a
-                    href={trackingUrl}
-                    target="_blank"
+                    {...trackingLink}
                     rel="noopener noreferrer"
                     onClick={() => navigator.clipboard.writeText(displayTracking).catch(() => {})}
                     className="flex min-w-0 items-center gap-1 break-all font-mono text-[13px] text-primary hover:underline"

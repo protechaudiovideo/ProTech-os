@@ -1,4 +1,5 @@
 import { Package, Truck, Box, Plane } from "lucide-react";
+import { isIPhoneApp } from "@/lib/iphone-app";
 import type { Carrier } from "@shared/schema/protrack";
 
 interface CarrierIconProps {
@@ -58,7 +59,7 @@ export function amazonOrderNumber(value: string) {
   return /^(\d{3}-\d{7}-\d{7})(?: · [a-f0-9]{12})?$/i.exec(value)?.[1];
 }
 
-export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, amazonTrackingUrl?: string | null): string | null {
+export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, amazonTrackingUrl?: string | null, directOrder = false): string | null {
   switch (carrier as Carrier | "dhl") {
     case "fedex":
       return `https://www.fedex.com/fedextrack/?trknbr=${trackingNumber}`;
@@ -67,31 +68,15 @@ export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, 
     case "usps":
       return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${trackingNumber}`;
     case "amazon":
-      // If we have a specific tracking URL from email, use it
+      // Preserve shipment-specific Amazon Business links. Ignore relative or
+      // unrelated email links so they cannot override a valid order number.
       if (amazonTrackingUrl) {
-        // Decode HTML entities
-        let url = amazonTrackingUrl
-          .replace(/&amp;/g, '&')
-          .replace(/&lt;/g, '<')
-          .replace(/&gt;/g, '>')
-          .replace(/&quot;/g, '"');
-        
-        // If it's a shiptrack URL, use it directly (it works!)
-        if (url.includes('/gp/css/shiptrack/')) {
-          return url;
-        }
-        
-        // If it's already a progress-tracker URL, use it
-        if (url.includes('/progress-tracker/')) {
-          return url;
-        }
-        
-        // Use the URL as-is if it looks like a tracking URL
-        if (url.includes('track') || url.includes('ship') || url.includes('order')) {
+        const url = amazonTrackingUrl.trim().replace(/&amp;/gi, "&");
+        if (/^https:\/\/(?:www\.|business\.|track\.)?amazon\.com\//i.test(url) && /track|ship|order/i.test(url)) {
           return url;
         }
       }
-      
+
       // For TBA tracking numbers (Amazon's own delivery)
       if (trackingNumber.startsWith('TBA')) {
         return `https://track.amazon.com/tracking/${trackingNumber}`;
@@ -103,11 +88,21 @@ export function getCarrierTrackingUrl(carrier: Carrier, trackingNumber: string, 
       // Extra boxes can carry an internal shipment suffix. Keep it local.
       const order = amazonOrderNumber(trackingNumber);
       if (order) {
-        return `/api/protrack/amazon-orders/${order}/open`;
+        return directOrder
+          ? `https://www.amazon.com/gp/your-account/order-details?orderID=${order}&nodl=1`
+          : `/api/protrack/amazon-orders/${order}/open`;
       }
       
       return null;
     default:
       return null;
   }
+}
+
+// The native workspace blocks same-origin popups and only hands off a direct
+// external tap. Browsers still use the authenticated redirect above.
+export function getCarrierTrackingLink(carrier: Carrier, trackingNumber: string, amazonTrackingUrl?: string | null) {
+  const nativeAmazon = carrier === "amazon" && isIPhoneApp();
+  const href = getCarrierTrackingUrl(carrier, trackingNumber, amazonTrackingUrl, nativeAmazon);
+  return href ? { href, target: nativeAmazon ? "_self" : "_blank" } : null;
 }
