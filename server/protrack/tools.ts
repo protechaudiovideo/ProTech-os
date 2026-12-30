@@ -27,6 +27,7 @@ import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
 import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
 import { reconcileNames } from "./name-repair";
+import { checkHandoffs, handoff, reconcileHandoffs } from './handoff-repair';
 import { requestScan } from "./scan";
 import { storedGmailTokens } from "./gmail";
 import { sendPackageStatusNotification, sendNewPackageNotification, sendPickupNotification, sendProcessedNotification, sendPickedUpStatusNotification } from "./notify";
@@ -488,5 +489,16 @@ registerTool({
       if (error instanceof HttpError) throw error;
       throw new HttpError(500, "Unable to test delivery notifications.");
     }
+  },
+});
+
+registerTool({
+  name: 'protrack_reconcile_handoffs', module: 'protrack', access: 'write', tokenOnly: true, strictInput: true,
+  permitted: p => p.isAdmin && p.access.protrack === 'manage' && Date.now() < Date.parse('2027-01-03T00:00:00Z'),
+  description: 'Preview the fixed December 2026 handoff repair. Confirm only after reviewing the exact matches. No new processing, alerts or imports.',
+  input: { items: z.array(handoff).length(31), confirm: z.boolean().default(false) },
+  async handler({ items, confirm }, { db }) {
+    checkHandoffs(items);
+    return reconcileHandoffs(db, items, confirm);
   },
 });

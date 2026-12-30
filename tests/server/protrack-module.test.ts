@@ -1172,14 +1172,18 @@ describe('Tools on the one ProTech OS MCP endpoint (TRK-110…114)', () => {
     const { mint } = await botTokens('GrokBot', 'admin');
     const both = await mint(['protrack:read', 'protrack:write']);
     const names = await list(both);
-    expect(names).toHaveLength(34);
+    const recovery = 'protrack_reconcile_handoffs';
+    expect(names.filter(n => n !== recovery)).toHaveLength(34);
+    expect(names.includes(recovery)).toBe(Date.now() < Date.parse('2027-01-03T00:00:00Z'));
     for (const n of ['get_app_overview', 'list_packages', 'process_package', 'archive_package', 'scan_email', 'reconcile_names', 'update_settings', 'list_audit_logs', 'get_connection_status']) expect(names).toContain(`protrack_${n}`);
     for (const n of ['list_users', 'update_user', 'set_user_role', 'delete_user']) expect(names).not.toContain(`protrack_${n}`);
     const read = await mint(['protrack:read']);
     expect((await list(read))).not.toContain('protrack_create_package');
+    expect(await list(read)).not.toContain(recovery);
     // A technician bot (ProTrack edit) cannot use the admin tools.
     const techBot = await botTokens('Remy', 'technician');
     const techToken = await techBot.mint(['protrack:read', 'protrack:write']);
+    expect(await list(techToken)).not.toContain(recovery);
     expect((await call(techToken, 'update_settings', { changes: { photoRequiredForProcessing: false } })).text).toContain('ProTrack manage');
   });
 
