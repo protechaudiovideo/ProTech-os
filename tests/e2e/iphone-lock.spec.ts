@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test';
 import { login } from './login';
 
+test('older iPhone builds explain when the account preference takes effect', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', {
+    value: navigator.userAgent + ' ProTechOS-iPhone/0.3',
+  }));
+  await page.route('**/api/auth/state', route => route.fulfill({ json: {
+    user: { id: 'tech', name: 'Tester', role: 'technician', isAdmin: false, access: {}, iphoneLock: 'off' },
+  } }));
+  await page.goto('/settings/personal');
+  await expect(page.getByRole('switch', { name: 'Face ID' })).not.toBeChecked();
+  await expect(page.getByText(/This iPhone still locks immediately/)).toBeVisible();
+});
+
 test('personal iPhone lock supports cancel, account-wide off and five minutes on re-enable', async ({ page }) => {
   await login(page, 'admin@e2e.test');
   await page.goto('/settings/personal');
