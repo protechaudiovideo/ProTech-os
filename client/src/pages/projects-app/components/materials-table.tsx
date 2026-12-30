@@ -29,7 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MoreHorizontal, ChevronDown, Info, CheckCircle2, Circle, Clock3, Package, PackageCheck, PackagePlus, ChevronUp, Pencil, Truck, Copy, AlertCircle } from "lucide-react";
-import type { Item } from "@shared/schema/projects";
+import type { ProjectItemView as Item } from "@shared/schema/projects";
 import { apiRequest, queryClient } from "@/pages/projects-app/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { COLOR_CSS_MAP } from "@/pages/projects-app/lib/status-colors";
@@ -75,6 +75,18 @@ interface MaterialsTableProps {
   packageMatches?: Map<string, PackageMatch>;
 }
 
+function QuantitySummary({ item }: { item: Item }) {
+  const required = item.qtyRequired ?? 0;
+  const ordered = item.qtyOrdered ?? 0;
+  const pickup = item.pickupLocation1 || "—";
+  return (
+    <span title={`${required} required · ${ordered} ordered · ${pickup}`} data-testid={`quantity-summary-${item.id}`}>
+      <span className="sr-only">Required </span><span data-testid={`text-qty-required-${item.id}`}>{required}</span>/<span className="sr-only">Ordered </span><span data-testid={`text-qty-ordered-${item.id}`}>{ordered}</span>
+      {" · "}<span className="sr-only">Pickup </span><span data-testid={`text-pickup-${item.id}`}>{pickup}</span>
+    </span>
+  );
+}
+
 // Keep the underlying delivery, staging and installation fields independent.
 // An exception stays visible even when the item was previously installed.
 function lineStatus(item: Item) {
@@ -89,6 +101,7 @@ function lineStatus(item: Item) {
   if (isClientSupplied(status, item.whoSuppliesItem)) {
     return { label: "Client supplied", Icon: Package, color: "text-ink-muted" };
   }
+  if (item.fulfilledFromInventory) return { label: "Fulfilled", Icon: CheckCircle2, color: "text-ok" };
   if (!label || label.toLowerCase() === "not ordered") {
     if ((item.qtyOrdered ?? 0) + (item.qtyFromLocker ?? 0) < (item.qtyRequired ?? 0)) {
       return { label: "To order", Icon: Clock3, color: "text-warn" };
@@ -175,7 +188,12 @@ export function MaterialsTable({
       await queryClient.cancelQueries({ queryKey: ["/api/projects", projectId, "items"] });
       const previousItems = queryClient.getQueryData<Item[]>(["/api/projects", projectId, "items"]);
       queryClient.setQueryData<Item[]>(["/api/projects", projectId, "items"], (old) =>
-        old?.map((item) => item.id === itemId ? { ...item, ...updates } : item)
+        old?.map((item) => item.id === itemId ? {
+          ...item, ...updates,
+          // Do not keep a previous stock decision while a new count or status is saving.
+          ...("qtyRequired" in updates || "qtyOrdered" in updates || "lastUpdatedStatus1" in updates
+            ? { fulfilledFromInventory: false } : {}),
+        } : item)
       );
       return { previousItems };
     },
@@ -211,7 +229,17 @@ export function MaterialsTable({
     },
   });
 
+  const orderLabel = (item: Item) => {
+    const status = equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set";
+    return item.fulfilledFromInventory ? `Fulfilled from inventory (${status})` : status;
+  };
+
   const getStatusBadge = (item: Item) => {
+    if (item.fulfilledFromInventory) {
+      return <span title="Fulfilled from inventory" className="inline-flex min-w-0 items-center gap-1 text-label text-ok">
+        <CheckCircle2 className="hidden @xs:block" />Fulfilled
+      </span>;
+    }
     const status = item.lastUpdatedStatus1;
     const trackingIcon = getTrackingIndicator(item.id, status);
     // Match exception statuses before "order", so a backorder cannot look like a normal shipment.
@@ -346,7 +374,7 @@ export function MaterialsTable({
 
   if (!isEditMode || !canEdit) {
     // One set of actions at all sizes. Narrow containers put model below the
-    // name, and ordered / required and pickup below status.
+    // name, and required / ordered and pickup below status.
     return (
       <div className="@container">
         <Table layout="embedded" density="compact" className="block table-fixed @2xl:table">
@@ -398,9 +426,8 @@ export function MaterialsTable({
                       {tracking ?? <status.Icon className="size-3 shrink-0" aria-hidden />}
                       <span className="line-clamp-2 [overflow-wrap:anywhere]">{status.label}</span>
                     </span>
-                    <span className={cn("block truncate tabular-nums @2xl:hidden", status.color === "text-warn" ? "text-warn" : "text-ink-muted")} title={`${ordered} of ${required} ordered · ${pickup}`}>
-                      <span className="sr-only">Ordered </span><span data-testid={`text-qty-ordered-${item.id}`}>{ordered}</span>/<span className="sr-only">Required </span><span data-testid={`text-qty-required-${item.id}`}>{required}</span>
-                      {" · "}<span className="sr-only">Pickup </span><span data-testid={`text-pickup-${item.id}`}>{pickup}</span>
+                    <span className={cn("block truncate tabular-nums @2xl:hidden", status.color === "text-warn" ? "text-warn" : "text-ink-muted")}>
+                      <QuantitySummary item={item} />
                     </span>
                   </TableCell>
                   <TableCell className="min-w-12 p-0 text-right @2xl:px-2"><LaborLine items={[item]} product planned={planned} /></TableCell>
@@ -435,9 +462,8 @@ export function MaterialsTable({
             <span title={model} className="truncate" data-testid={`text-model-${item.id}`}>{model}</span>
             {hasHours && <span className="shrink-0 tabular-nums">· {hours(labor.totalHours)}{labor.missingItems > 0 && "*"}</span>}
           </span>
-          <span className="max-w-24 truncate text-right text-label tabular-nums text-ink-muted"
-            title={`${item.qtyOrdered ?? 0} of ${item.qtyRequired ?? 0} ordered · ${item.pickupLocation1 || "Pickup not set"}`}>
-            {item.qtyOrdered ?? 0}/{item.qtyRequired ?? 0} · {item.pickupLocation1 || "—"}
+          <span className="max-w-24 truncate text-right text-label tabular-nums text-ink-muted">
+            <QuantitySummary item={item} />
           </span>
         </span>
       </Button>
@@ -569,7 +595,7 @@ export function MaterialsTable({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button type="button" size="sm" variant="ghost" inset="flush" className="w-full min-w-0"
-          aria-label={`Order status for ${item.itemName || "item"}: ${equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set"}`}
+          aria-label={`Order status for ${item.itemName || "item"}: ${orderLabel(item)}`}
           data-testid={`button-status-${item.id}`}>
           {getStatusBadge(item)}
         </Button>
@@ -668,7 +694,7 @@ export function MaterialsTable({
                     {renderStage(item, true)}
                     <Button type="button" size="sm" variant="ghost" inset="flush" className="min-w-0"
                       aria-haspopup="dialog" aria-expanded={mobilePicker?.itemId === item.id}
-                      aria-label={`Order status for ${name}: ${equipmentStatusLabel(item.lastUpdatedStatus1) || "Not set"}`}
+                      aria-label={`Order status for ${name}: ${orderLabel(item)}`}
                       data-testid={`button-status-${item.id}`}
                       onClick={() => setMobilePicker({ type: "status", itemId: item.id, currentValue: item.lastUpdatedStatus1 })}>
                       {getStatusBadge(item)}

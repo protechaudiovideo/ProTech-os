@@ -305,6 +305,8 @@ export const insertItemSchema = createInsertSchema(items, projectLaborFields).om
 });
 export type InsertItem = z.infer<typeof insertItemSchema>;
 export type Item = typeof items.$inferSelect;
+// Derived on Projects reads only, never a writable delivery status.
+export type ProjectItemView = Item & { readonly fulfilledFromInventory?: boolean };
 
 // ============= ITEM ACTIVITY LOG =============
 export const itemActivityLog = pgTable(

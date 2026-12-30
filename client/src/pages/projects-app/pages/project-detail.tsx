@@ -76,7 +76,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Project, Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
+import type { Project, ProjectItemView as Item, ProjectWithStats, DropdownOption } from "@shared/schema/projects";
 import { JobInventoryLink } from "@/pages/inventory-app/components/reservations";
 import { ItemDrawer } from "@/pages/projects-app/components/item-drawer";
 import { MaterialsPath } from "../components/materials-path";
@@ -394,6 +394,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const { data: items, isLoading: itemsLoading, error: itemError, refetch: retryItems, dataUpdatedAt: itemsRevision } = useQuery<Item[]>({
     queryKey: ["/api/projects", id, "items"],
     enabled: !!id,
+    // Coverage may change in Inventory or Purchasing while this job is away.
+    staleTime: 0,
+    refetchOnWindowFocus: !isEditMode,
   });
 
   const { data: dropdownOptions = [] } = useQuery<DropdownOption[]>({
@@ -576,7 +579,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
   const filteredItems = roomItems.filter((item) => {
     const searchLower = searchQuery.toLowerCase();
     const statusVal = item.lastUpdatedStatus1?.toLowerCase() || "";
-    const statusMatches = statusVal === searchLower || statusVal.startsWith(searchLower + " ") || statusVal.startsWith(searchLower + "/");
+    const statusMatches = (item.fulfilledFromInventory && "fulfilled".startsWith(searchLower)) ||
+      statusVal === searchLower || statusVal.startsWith(searchLower + " ") || statusVal.startsWith(searchLower + "/");
     const matchesSearch = (
       item.itemName?.toLowerCase().includes(searchLower) ||
       item.system?.toLowerCase().includes(searchLower) ||
@@ -588,7 +592,8 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
       item.pickupLocation1?.toLowerCase().includes(searchLower)
     );
     if (!matchesSearch) return false;
-    if (statusFilter && statusVal !== statusFilter.toLocaleLowerCase()) return false;
+    if (statusFilter && statusVal !== statusFilter.toLocaleLowerCase() &&
+        !(statusFilter.toLowerCase() === "fulfilled" && item.fulfilledFromInventory)) return false;
 
     if (activeFilter === "not-ready") {
       return item.inBinReady !== "Yes" && item.inBinReady !== "N/A" && item.installed !== "Yes";
@@ -820,6 +825,9 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
         <DropdownMenuLabel>Status</DropdownMenuLabel>
         <DropdownMenuRadioGroup value={statusFilter ?? ""} onValueChange={value => { setStatusFilter(value || null); expandAll(); }}>
           <DropdownMenuRadioItem value="" data-testid="menu-status-all">All statuses</DropdownMenuRadioItem>
+          {projectItems.some(i => i.fulfilledFromInventory) && !statusOptions.some(o => o.value.toLowerCase() === "fulfilled") && (
+            <DropdownMenuRadioItem value="Fulfilled" data-testid="menu-status-fulfilled">Fulfilled</DropdownMenuRadioItem>
+          )}
           {statusOptions.map(option => (
             <DropdownMenuRadioItem key={option.id} value={option.value}
               data-testid={`menu-status-${option.value.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`}>

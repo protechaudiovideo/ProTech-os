@@ -722,3 +722,42 @@ test('Quick edit remembers the employee layout and bulk staging respects existin
   await expect.poll(() => snapshot(a.id)).toEqual(['No', '', 'Ordered']);
   await expect.poll(() => snapshot(b.id)).toEqual(['No', 'SnapAV', 'Ordered']);
 });
+
+test('materials show Required / Ordered and only full stock coverage is Fulfilled', async ({ page, isMobile }, info) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs');
+  const project = await makeProject(page, { name: 'E2E Inventory ' + tagFor(info.project.name) });
+  const base = { location: 'Den', system: 'Audio', qtyRequired: 3, pickupLocation1: 'Locker' };
+  const amp = await makeItem(page, project.id, { ...base, itemName: 'Amp', qtyOrdered: 1 });
+  const shelf = await makeItem(page, project.id, { ...base, itemName: 'Shelf', qtyFromLocker: 3, qtyOrdered: 0 });
+  const pair = (id: string) => visible(page, 'quantity-summary-' + id);
+  await openProject(page, project);
+  await expect(visible(page, 'text-status-' + amp.id)).toHaveText('To order');
+  await expect(visible(page, 'text-status-' + shelf.id)).toHaveText('Fulfilled');
+  const req = await visible(page, 'text-qty-required-' + amp.id).boundingBox();
+  const ord = await visible(page, 'text-qty-ordered-' + amp.id).boundingBox();
+  expect(req!.x).toBeLessThan(ord!.x);
+  if (isMobile) await expect(pair(amp.id)).toHaveAttribute('title', '3 required · 1 ordered · Locker');
+  await pick(page, 'button-item-view-filter', 'menu-status-fulfilled');
+  await expect(visible(page, 'row-item-' + amp.id)).toHaveCount(0);
+  await expect(visible(page, 'row-item-' + shelf.id)).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await page.getByTestId('button-toggle-edit-mode').click();
+  if (isMobile) {
+    await expect(pair(shelf.id)).toHaveAttribute('title', '3 required · 0 ordered · Locker');
+    await visible(page, 'button-expand-item-' + shelf.id).click();
+  }
+  const badge = visible(page, 'button-status-' + shelf.id);
+  await expect(badge).toHaveText('Fulfilled');
+  const qty = visible(page, 'input-qty-required-' + shelf.id);
+  await qty.fill('4');
+  await qty.press('Enter');
+  await expect.poll(async () => (await readItem(page, shelf.id)).qtyRequired).toBe(4);
+  await expect(badge).not.toHaveText('Fulfilled');
+  await qty.fill('3');
+  await qty.press('Enter');
+  await expect(badge).toHaveText('Fulfilled');
+  expect(await readItem(page, shelf.id)).toMatchObject({
+    qtyOrdered: 0, lastUpdatedStatus1: 'Not Ordered', inBinReady: 'No', installed: 'No', fulfilledFromInventory: true,
+  });
+});

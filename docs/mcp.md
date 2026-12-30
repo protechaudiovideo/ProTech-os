@@ -71,7 +71,7 @@ A verified project UUID lets Projects match installation and programming time ag
 
 Read `inBinReady` and `pickupLocation1` together with `projects_get_item`. Only a person in Projects can mark equipment staged. The editor assigns Locker and asks before replacing a different pickup. A person can undo that change while the item is unchanged. Check order status, partial counts and installation separately. Keep the physical confirmation and Undo in the app. A bot cannot stage equipment by submitting a pickup location.
 
-Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key.
+Only OS admins can read per-unit `msrpCents` and `ourCostCents` in `projects_get_item`. Null indicates an unverified amount. The From Inventory count keeps its existing `qtyFromLocker` API key. Projects displays Required / Ordered. Read `fulfilledFromInventory` on `projects_get_item` or each line of `projects_list_project_items`. It is recalculated from the line's inventory count or assigned stock, required quantity, purchase activity and holds. Keep the original delivery status. Fulfillment does not confirm staging or installation.
 
 Submit the whole approved batch once. Read back the lines and compare quantities, room assignments and client-supplied flags with the export. Only an identical retry against matching saved rows returns `alreadyImported`. The write stores a source receipt and keeps reconciliation pending. It cannot convert a proposal, contact clients, release orders, deduct inventory, or enable historical imports.
 
