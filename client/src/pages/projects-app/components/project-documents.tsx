@@ -1,7 +1,7 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
-import { useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { ProjectDocument, ProjectDocumentCategory } from "@shared/schema/projects";
@@ -18,6 +18,8 @@ import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
+
+const PdfPages = lazy(() => import("@/pages/sign/components/pdf-pages").then(m => ({ default: m.PdfPages })));
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|png|jpe?g|webp|txt|rtf)$/i;
@@ -256,7 +258,14 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
             </div>
             {preview && <Button variant="ghost" size="sm" iconOnly="always" asChild aria-label="Download document"><a href={`/api/projects/project-documents/${preview.id}/file?download=1`}><Download className="h-4 w-4" /></a></Button>}
           </DialogHeader>
-          {preview && <iframe title={`PDF preview of ${preview.fileName}`} src={`/api/projects/project-documents/${preview.id}/file`} className="min-h-0 flex-1 bg-muted/20" />}
+          {preview && (
+            <div role="region" aria-label={`PDF preview of ${preview.fileName}`} tabIndex={0}
+              className="min-h-0 flex-1 overflow-auto overscroll-contain bg-surface-sunk p-3">
+              <Suspense fallback={<p role="status" className="text-small text-ink-muted">Loading document…</p>}>
+                <PdfPages key={preview.id} url={`/api/projects/project-documents/${preview.id}/file`} />
+              </Suspense>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
           </Card>
