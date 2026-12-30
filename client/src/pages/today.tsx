@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/use-auth';
 import { CrewStops } from './timeclock-app/components/today-stops';
 import { useCrewPlan } from './timeclock-app/hooks/use-crew-plan';
 import { ReviewOperations } from './owner-review';
+import { UpcomingProjects } from '@/components/upcoming-projects';
 import { TodayDecisions } from './today-decisions';
 import { Link } from 'wouter';
 import { useQuery } from '@tanstack/react-query';
@@ -172,7 +173,9 @@ export function TodaySection() {
       ) : (
         <div className={cn("grid grid-cols-1 gap-x-5 gap-y-5 md:grid-cols-2 xl:grid-cols-3", hasPlan && "max-md:gap-y-4")} data-testid="grid-today" data-role={data.role}>
           {!data.cards.some(c => c.id === 'clock' && !c.error) && crew}
-          {data.cards.map((c) => !c.error && c.id === 'calls-to-make'
+          {data.cards.map((c) => !c.error && c.id === 'upcoming-projects' && c.items.length > 0
+            ? <UpcomingProjects key={c.id} card={c} />
+            : !c.error && c.id === 'calls-to-make'
             ? <CallsToMake key={c.id} card={c} date={data.date} />
             : !c.error && (c.id === 'proposal-calls' || c.id === 'quality-examples')
               ? <TodayDecisions key={c.id} card={c} today={data.date} />

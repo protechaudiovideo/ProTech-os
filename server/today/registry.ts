@@ -76,6 +76,7 @@ const agentCards = {
   packages: ['protrack'],
   'low-stock': ['inventory'],
   'jobs-today': ['projects', 'crm'],
+  'upcoming-projects': ['projects', 'crm'],
   'jobs-week': ['projects', 'crm'],
   'kickoff-decisions': ['projects', 'crm'],
   'room-checks': ['projects', 'crm'],
@@ -96,6 +97,7 @@ export async function loadToday(db: Db, principal: Principal, now = new Date(), 
   const ctx: TodayContext = { db, principal, role, today, week: weekOf(today) };
   const mine = todayProviders().filter(p => {
     if (!p.roles.includes(role) || (p.module && !atLeast(principal.access[p.module] ?? 'none', p.level ?? 'view'))) return false;
+    if (p.id === 'upcoming-projects' && (principal.via === 'device' || !atLeast(principal.access.crm ?? 'none', 'view'))) return false;
     if (p.id === 'report-followups' && !atLeast(principal.access.crm ?? 'none', 'view')) return false;
     if (p.id === 'daily-reports' && !principal.isAdmin && principal.access.projects !== 'manage') return false;
     if (!requested && principal.via !== 'token') return true;

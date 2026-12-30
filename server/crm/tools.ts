@@ -6,7 +6,8 @@ import './justcall-trace';
 import { profileHistory, profileRevision, revisionInput, sourceKeyInput } from './client-profile-history';
 import { createCustomer, saveCustomer, customerPatch, customerInput, crmAssignees, crmSummary } from './customer-actions';
 import { products } from '@shared/schema';
-import { notFound } from '../lib/http';
+import { badRequest, conflict, notFound } from '../lib/http';
+import { audit } from '../core/audit';
 
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { addCustomerRecord, editCustomerRecord, propertyInput, contactInput } from './customer-records';
@@ -340,4 +341,36 @@ registerTool({
   description: 'Admin with CRM read scope. Verify the exact sourceKey and revision from crm_profile_history. Returns a digest and signed-in admin path for the saved copy. No private profile text, financial records, reimport or rollback.',
   input: { customerId: z.uuid(), sourceKey: sourceKeyInput, revision: revisionInput },
   async handler(query, { db }) { return (await profileRevision(db, query)).evidence; },
+});
+
+// Link one CRM job to one of its own customer's properties. Never creates or edits
+// customers, properties or Timeclock projects, and never moves a job that already
+// points at a different property.
+registerTool({
+  name: 'crm_set_job_property', module: 'crm', access: 'write', strictInput: true,
+  description: 'Set the property (site) of one CRM job. The property must belong to the job customer. Only fills a job with no property, or confirms the same property again. Refuses to replace a different existing property. Does not create customers, properties or Timeclock projects and does not change billing flags. Check crm_get_customer and crm_get_job_summary first and read the job back after.',
+  input: { jobId: z.string().uuid(), propertyId: z.string().uuid() },
+  async handler({ jobId, propertyId }, { db, req }) {
+    return db.transaction(async tx => {
+      const [job] = await tx.select().from(projects).where(eq(projects.id, jobId)).for('update');
+      if (!job) throw notFound('Job not found.');
+      if (!job.customerId) throw badRequest('The job has no customer.');
+      const [customer] = await tx.select({ id: customers.id }).from(customers)
+        .where(and(eq(customers.id, job.customerId), isNull(customers.removedAt), isNull(customers.mergedIntoId)));
+      if (!customer) throw notFound('Job customer not found.');
+      const [site] = await tx.select().from(properties)
+        .where(and(eq(properties.id, propertyId), eq(properties.customerId, job.customerId)));
+      if (!site) throw badRequest('Choose a property belonging to the job customer.');
+      if (job.propertyId === propertyId) {
+        return { jobId, propertyId, changed: false, isBilling: site.isBilling };
+      }
+      if (job.propertyId) throw conflict('The job already has a different property. Review it before changing the site.');
+      const [after] = await tx.update(projects).set({ propertyId, updatedAt: new Date() })
+        .where(and(eq(projects.id, jobId), isNull(projects.propertyId))).returning();
+      if (!after) throw conflict('The job changed. Read it again.');
+      await audit(tx, req, { module: 'crm', action: 'job.property_set', entity: 'project', entityId: jobId,
+        before: { propertyId: null }, after: { propertyId, customerId: job.customerId, isBilling: site.isBilling } });
+      return { jobId, propertyId, changed: true, isBilling: site.isBilling };
+    });
+  },
 });

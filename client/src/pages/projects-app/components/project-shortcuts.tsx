@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Camera, NotebookPen, ClipboardList, Files, FileText, Wifi } from "lucide-react";
-import { Link } from "wouter";
+import { useEffect, useState } from "react";
+import { Camera, MessageSquareText, NotebookPen, ClipboardList, Files, FileText, Wifi } from "lucide-react";
+import { Link, useLocation, useSearch } from "wouter";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { peerRow } from "@/components/ui/peer-row";
 import { ProjectDocuments } from "./project-documents";
 import { ProjectWifiDetails } from "./project-wifi-details";
 import { TechnicianChecklist } from "./technician-checklist";
+import { ProjectNotes } from "../notes";
 
 type Props = {
   reports: boolean;
@@ -21,8 +22,21 @@ type Props = {
 
 export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, photoUnavailable, onScope }: Props) {
   const phone = useIsPhone();
-  const [panel, setPanel] = useState<"checklist" | "documents" | "passwords" | null>(null);
-  const close = () => setPanel(null);
+  const [panel, setPanel] = useState<"notes" | "checklist" | "documents" | "passwords" | null>(null);
+  const [path, navigate] = useLocation();
+  const query = useSearch();
+  const fromPhoto = new URLSearchParams(query).get("notes") === "1";
+  useEffect(() => {
+    if (fromPhoto) setPanel("notes");
+  }, [fromPhoto]);
+  const close = () => {
+    setPanel(null);
+    if (fromPhoto) {
+      const search = new URLSearchParams(query);
+      search.delete("notes");
+      navigate(path + (search.size ? "?" + search : ""), { replace: true });
+    }
+  };
   const action = phone
     ? { surface: "caption" as const }
     : { variant: "ghost" as const, size: "sm" as const, inset: "compact" as const };
@@ -30,13 +44,10 @@ export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, pho
     <Button key="scope" {...action} type="button" onClick={onScope} aria-haspopup="dialog" data-testid="button-toggle-scope">
       <FileText className="text-brand" aria-hidden />Scope
     </Button>,
-    ...(reports ? [
-      <Button key="reports" {...action} asChild>
-        <Link href={`/field-reports?projectId=${encodeURIComponent(project.id)}`} data-testid="link-project-reports">
-          <NotebookPen className="text-brand" aria-hidden />Reports
-        </Link>
-      </Button>,
-    ] : []),
+    <Button key="notes" {...action} type="button" onClick={() => setPanel("notes")} aria-haspopup="dialog"
+      data-testid="button-project-notes">
+      <MessageSquareText className="text-brand" aria-hidden />Notes
+    </Button>,
     ...(canSeePhotos ? [
       photoJob ? (
         <Button key="photos" {...action} asChild>
@@ -54,6 +65,13 @@ export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, pho
       data-testid="button-toggle-technician-checklist">
       <ClipboardList className="text-brand" aria-hidden />Checklist
     </Button>,
+    ...(reports ? [
+      <Button key="reports" {...action} asChild>
+        <Link href={`/field-reports?projectId=${encodeURIComponent(project.id)}`} data-testid="link-project-reports">
+          <NotebookPen className="text-brand" aria-hidden />Reports
+        </Link>
+      </Button>,
+    ] : []),
     <Button key="documents" {...action} type="button" onClick={() => setPanel("documents")} aria-haspopup="dialog"
       data-testid="button-project-documents">
       <Files className="text-brand" aria-hidden />Documents
@@ -70,6 +88,9 @@ export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, pho
         className={`pt-choices min-w-0 gap-1 md:max-w-full md:overflow-x-auto ${peerRow(phone ? "fill" : "fit")}`}>
         <ChoiceItems allIndex={-1}>{buttons}</ChoiceItems>
       </div>
+      {panel === "notes" && (
+        <ProjectNotes projectId={project.id} projectName={project.name} jobId={photoJob} onClose={close} />
+      )}
       {panel === "checklist" && (
         <TechnicianChecklist projectName={project.name} projectId={project.id} onClose={close}
           photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />

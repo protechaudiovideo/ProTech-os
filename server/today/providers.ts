@@ -10,6 +10,7 @@ import { listCalls } from '../crm/call-queue';
 import { dueVisits } from '../crm/visits';
 import { unsentChangeOrders } from '../lifecycle/change-orders';
 import '../lifecycle/report-reminders';
+import './upcoming-projects';
 import { missingDailyReports } from '../lifecycle/daily-reports';
 import { purchasingToday } from '../purchasing/watch';
 import { balanceSites, clockStatus, jobsBetween, lowStockItems, packagesToday, todayWork, type Staging, unlockedRacks, unmatchedJobLinks } from './sources';

@@ -18,9 +18,10 @@ interface Props {
   onClose: (added: boolean) => void;
   onFallback: () => void;
   onSave: (file: File, capture: CaptureDetails) => void;
+  onPublish?: (file: File, capture: CaptureDetails) => void;
 }
 
-export function InAppCamera({ label, onFallback, onClose, onSave }: Props) {
+export function InAppCamera({ label, onFallback, onClose, onSave, onPublish }: Props) {
   const [shot, setShot] = useState<CameraShot>();
   const [added, setAdded] = useState(false);
   return (
@@ -34,7 +35,8 @@ export function InAppCamera({ label, onFallback, onClose, onSave }: Props) {
           <DialogButtonScope.Provider value>
             <CameraCapture paused={!!shot} label={label} onClose={() => onClose(added)} onFallback={onFallback} onCapture={setShot} />
             {shot && (
-              <Review shot={shot} label={label} onRetake={() => setShot(undefined)} onSave={(details, again) => {
+              <Review shot={shot} label={label} onPublish={onPublish && (details => onPublish(shot.file, details))}
+                onRetake={() => setShot(undefined)} onSave={(details, again) => {
                 onSave(shot.file, details);
                 if (again) { setAdded(true); setShot(undefined); }
                 else onClose(true);
@@ -47,7 +49,8 @@ export function InAppCamera({ label, onFallback, onClose, onSave }: Props) {
   );
 }
 
-function Review({ shot, label, onRetake, onSave }: {
+function Review({ shot, label, onRetake, onSave, onPublish }: {
+  onPublish?: (details: CaptureDetails) => void;
   shot: CameraShot; label: string; onRetake: () => void; onSave: (details: CaptureDetails, again: boolean) => void;
 }) {
   const [url, setUrl] = useState('');
@@ -80,7 +83,10 @@ function Review({ shot, label, onRetake, onSave }: {
 
   if (editing && photo) {
     return <MarkupEditor image={photo} markup={markup} onClose={() => setEditing(false)}
-      onApply={next => { setMarkup(next); setEditing(false); }} />;
+      canPublish={!!onPublish} onApply={(next, publish) => {
+        if (publish && onPublish) onPublish({ caption: caption.trim(), markup: next });
+        else { setMarkup(next); setEditing(false); }
+      }} />;
   }
 
   const save = (again: boolean) => onSave({ caption: caption.trim(), markup, poster: shot.poster, durationMs: shot.durationMs }, again);
@@ -121,10 +127,15 @@ function Review({ shot, label, onRetake, onSave }: {
           <span>{status || (movie ? 'Saved below the video.' : 'Saved below the photo.')}</span>
           <span className="ml-auto text-xs tabular-nums text-white/70">{caption.length}/2000</span>
         </div>
-        <Button type="button" variant="outline" size="action" onClick={() => save(true)} disabled={disabled} data-testid="camera-another"
-          className="w-full">
-          <Camera />Save &amp; take another
-        </Button>
+        <LayoutRow wrap={false}>
+          <Button type="button" variant="outline" size="action" onClick={() => save(true)} disabled={disabled}
+            data-testid="camera-another" className="min-w-0 flex-1">
+            <Camera />Save &amp; take another
+          </Button>
+          {onPublish && !movie && <Button type="button" variant="outline" size="action" disabled={disabled}
+            onClick={() => onPublish({ caption: caption.trim(), markup })} data-testid="camera-publish"
+            aria-label="Save photo and publish to project notes">Publish</Button>}
+        </LayoutRow>
       </div>
     </div>
   );

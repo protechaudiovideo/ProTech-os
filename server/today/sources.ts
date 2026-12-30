@@ -96,18 +96,20 @@ export interface WeekJob {
   bench: boolean;
 }
 
-/** Keep multi-day work on the upcoming list even if it started earlier in the week. */
-export async function jobsBetween(db: Db, from: string, to: string, today = from, crewUserId?: string): Promise<WeekJob[]> {
-  // Confirmed attendance supersedes today's visit, then the install crew.
-  // Apply the same visibility rule before other crews consume the preview.
-  const crew = sql`coalesce(nullif(a.attendee_ids, '{}'), v.crew, l.crew_user_ids, '{}')`;
-  const visible = crewUserId === undefined ? sql`` :
-    sql`where cardinality(${crew}) = 0 or ${crewUserId}::uuid = any(${crew})`;
-  const rows = (await db.execute(sql`
-    with dated as (
+const closedStatuses = sql`('archived','closed','complete','completed','cancelled','canceled','lost','declined','inactive')`;
+export const openList = sql`lower(trim(coalesce(p.status,''))) not in ${closedStatuses}`;
+export const openJob = sql`cp.completed_at is null and jl.stage_confirmations->'complete'->>'at' is null
+  and lower(trim(coalesce(cp.status,''))) not in ${closedStatuses}
+  and lower(trim(coalesce(cp.dtools_stage,''))) not in ${closedStatuses}
+  and lower(trim(coalesce(cp.dtools_stage_group,''))) not in ${closedStatuses}`;
+
+// Keep Today and equipment planning on the same Eastern dates, including a deliberate list-date clear.
+// The planning view excludes standalone service calls, failed calendar bookings and closed lists.
+export function scheduledDates(from: string, to: string, today: string, planning = false) {
+  return sql`
       select p.core_project_id as job_id, p.project_date as d from projects.projects p
         left join core.job_lifecycle jl on jl.job_id = p.core_project_id
-        where ${useListDate} and p.core_project_id is not null and p.project_date between ${from}::date and ${to}::date and coalesce(p.status, 'Active') <> 'Archived'
+        where ${useListDate} and p.core_project_id is not null and p.project_date between ${from}::date and ${to}::date and ${planning ? openList : sql`coalesce(p.status, 'Active') <> 'Archived'`}
       union all
       select v.job_id, v.visit_date from core.field_visits v
         where v.cancelled_at is null and v.visit_date between ${from}::date and ${to}::date
@@ -119,9 +121,24 @@ export async function jobsBetween(db: Db, from: string, to: string, today = from
       select b.project_id, greatest((b.starts_at at time zone 'America/New_York')::date, ${from}::date,
         least(${today}::date, ((b.ends_at - interval '1 microsecond') at time zone 'America/New_York')::date))
         from core.calendar_bookings b
-        where b.project_id is not null and b.event_type in ('project', 'service_call') and b.status <> 'cancelled'
+        where b.project_id is not null and ${planning
+          ? sql`b.event_type = 'project' and b.status in ('held','synced')`
+          : sql`b.event_type in ('project', 'service_call') and b.status <> 'cancelled'`}
           and (b.starts_at at time zone 'America/New_York')::date <= ${to}::date
           and ((b.ends_at - interval '1 microsecond') at time zone 'America/New_York')::date >= ${from}::date
+  `;
+}
+
+/** Keep multi-day work on the upcoming list even if it started earlier in the week. */
+export async function jobsBetween(db: Db, from: string, to: string, today = from, crewUserId?: string): Promise<WeekJob[]> {
+  // Confirmed attendance supersedes today's visit, then the install crew.
+  // Apply the same visibility rule before other crews consume the preview.
+  const crew = sql`coalesce(nullif(a.attendee_ids, '{}'), v.crew, l.crew_user_ids, '{}')`;
+  const visible = crewUserId === undefined ? sql`` :
+    sql`where cardinality(${crew}) = 0 or ${crewUserId}::uuid = any(${crew})`;
+  const rows = (await db.execute(sql`
+    with dated as (
+      ${scheduledDates(from, to, today)}
     ), jobs as (select job_id, coalesce(min(d) filter (where d >= ${today}::date), min(d)) as d from dated group by job_id)
     select cp.id as job_id, cp.name, c.display_name as customer, j.d::text as date, l.sundries,
       ${crew} crew, v.days,

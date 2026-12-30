@@ -120,14 +120,19 @@ function roomHold(m: Material, r: Room, review: Review, visits: Visits) {
 /** Operational facts only. A purchase receipt proves a delivery, never condition,
  * a passed bench test, a bin transfer or a completed installation. */
 export async function fulfillmentEvidence(db: Db, itemIds: string[]): Promise<Map<string, Evidence>> {
+  return (await fulfillmentSnapshot(db, itemIds)).evidence;
+}
+
+// Keep planning windows, source quantities and physical counts on the same read.
+export async function fulfillmentSnapshot(db: Db, itemIds: string[]) {
   const out = new Map<string, Evidence>();
-  if (!itemIds.length) return out;
+  const contexts = new Map<string, Awaited<ReturnType<typeof getContext>>>();
+  if (!itemIds.length) return { evidence: out, rooms: [], orders: [], contexts };
   const [rooms, orders] = await Promise.all([roomRecords(db, itemIds), suppliers(db, itemIds)]);
   // Visit writes share one transaction connection. Read current holds after the counts.
   const checks = await openProductChecks(db, itemIds);
   const tracked = [...new Set([...rooms.map((r) => r.itemId), ...orders.map((o) => o.itemId), ...checks.keys()])];
   const materials = await loadMaterials(db, { itemIds: tracked });
-  const contexts = new Map<string, Awaited<ReturnType<typeof getContext>>>();
   for (const m of materials) {
     const groups = rooms.filter((r) => r.itemId === m.itemId && r.projectId === m.projectId);
     const lines = orders.filter((o) => o.itemId === m.itemId);
@@ -189,7 +194,7 @@ export async function fulfillmentEvidence(db: Db, itemIds: string[]): Promise<Ma
       rooms: details,
     });
   }
-  return out;
+  return { evidence: out, rooms, orders, contexts };
 }
 
 export async function fulfillmentDeposit(db: Db, jobId: string): Promise<boolean | null> {

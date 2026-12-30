@@ -133,7 +133,7 @@ export default function Dashboard({ user }: DashboardProps) {
       )}
 
       <div className="w-full max-w-md space-y-3">
-        {crewHint !== null && <TodayStops workerId={user.id} crewHint={crewHint} />}
+        {crewHint !== null && <TodayStops projects={projects} workerId={user.id} crewHint={crewHint} />}
         {pendingRequests.length > 0 && (
           <div className="flex items-center gap-2.5 rounded-xl bg-warn-soft px-3 py-2" data-testid="banner-pending-request">
             <Clock className="h-4 w-4 shrink-0 text-warn" />

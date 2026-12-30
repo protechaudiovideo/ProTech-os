@@ -11,6 +11,7 @@ import './money-providers';
 import './field-actions';
 import { canOpenOperations, operationsReview } from './operations';
 import './tools';
+import { setEquipmentDeadlines } from './equipment-deadlines';
 
 export function todayRoutes(db: Db) {
   const r = Router();
@@ -41,6 +42,10 @@ export function todayRoutes(db: Db) {
   // @mcp skip A signed-in project manager must personally attest to the example.
   r.post('/quality', async (req, res) => {
     res.json(await addExample(db,currentPrincipal(req),req,req.body));
+  });
+  // @mcp projects_set_equipment_deadlines
+  r.post('/equipment-deadlines', async (req, res) => {
+    res.json(await setEquipmentDeadlines(db, currentPrincipal(req), req, req.body));
   });
   return r;
 }

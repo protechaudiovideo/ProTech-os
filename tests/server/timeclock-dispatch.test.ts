@@ -53,6 +53,13 @@ describe("Timeclock internal dispatch", () => {
     expect(tools.map((t: { name: string }) => t.name)).toEqual(expect.arrayContaining([
       "timeclock_dispatch_options", "timeclock_list_dispatch", "timeclock_update_dispatch",
     ]));
+    expect(tools).toContainEqual(expect.objectContaining({
+      name: "timeclock_list_projects", description: expect.stringContaining("For directions"),
+    }));
+    const directory = (await rpc(token, "tools/call", { name: "timeclock_list_projects", arguments: {} })).result;
+    expect(JSON.parse(directory.content[0].text)).toContainEqual(expect.objectContaining({
+      id: event.projectId, address: "12 Oak St", selectable: true, status: "active",
+    }));
     const options = (await rpc(token, "tools/call", { name: "timeclock_dispatch_options", arguments: {} })).result;
     const data = JSON.parse(options.content[0].text);
     expect(data.workers).toContainEqual({ workerId: event.workerId, workerName: expect.any(String) });

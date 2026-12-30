@@ -441,7 +441,8 @@ test('phone room and project strips scroll independently without changing select
       } else await expect(group.locator('[data-choice-scroll]')).toHaveCount(0);
     }
     const sizes = await shortcuts.locator('a,button').evaluateAll(elements=>elements.map(el=>el.getBoundingClientRect().width));
-    expect(sizes.length).toBe(5);
+    await expect(shortcuts.getByRole('button', { name: 'Notes', exact: true })).toBeVisible();
+    expect(sizes.length).toBe(6);
     expect(Math.max(...sizes)-Math.min(...sizes)).toBeLessThanOrEqual(1);
     await expect(page.getByTestId('button-toggle-wifi-details')).toHaveAccessibleName('Passwords');
     await roomNav.getByRole('button',{name:/^Rack/}).click();

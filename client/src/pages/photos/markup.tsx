@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { darkControlClass } from '@/components/ui/kit-styles';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Dictation } from './Dictation';
 import { toJpeg } from './prepare';
 import { DEVICE_MAP } from '@shared/layout/devices';
@@ -99,9 +100,9 @@ function useFit(el: React.RefObject<HTMLDivElement | null>, w: number, h: number
 
 // ---------- The editor ----------
 
-type EditorProps = { onClose: () => void } & (
-  | { photo: PhotoView; onSaved: (p: PhotoView) => void }
-  | { image: HTMLImageElement; markup?: Markup; onApply: (markup?: Markup) => void }
+type EditorProps = { onClose: () => void; canPublish?: boolean } & (
+  | { photo: PhotoView; onSaved: (p: PhotoView, publish: boolean) => void }
+  | { image: HTMLImageElement; markup?: Markup; onApply: (markup: Markup | undefined, publish: boolean) => void }
 );
 
 export function MarkupEditor(props: EditorProps) {
@@ -341,7 +342,7 @@ export function MarkupEditor(props: EditorProps) {
     return { rotate: ((c.rotate + 270) % 360) as MarkupRotation, crop: { x: k.y, y: 1 - k.x - k.w, w: k.h, h: k.w } };
   });
 
-  const save = async () => {
+  const save = async (publish = false) => {
     if (!img) return;
     const markup: Markup = { v: 2, shapes, rotate: frame.rotate, crop: isFull(frame.crop) ? null : frame.crop };
     if ('onApply' in props) {
@@ -351,7 +352,7 @@ export function MarkupEditor(props: EditorProps) {
         setTooLarge(true);
         return;
       }
-      props.onApply(markupChangesPhoto(markup) ? markup : undefined);
+      props.onApply(markupChangesPhoto(markup) ? markup : undefined, publish);
       return;
     }
     const { photo, onSaved } = props;
@@ -371,7 +372,7 @@ export function MarkupEditor(props: EditorProps) {
       }
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new ApiError(res.status, data.error ?? 'The drawing was not saved.');
-      onSaved(data as PhotoView);
+      onSaved(data as PhotoView, publish);
     } catch (err) {
       toast({ title: 'Not saved', description: err instanceof Error ? err.message : 'Something went wrong.', variant: 'destructive' });
     } finally {
@@ -392,13 +393,20 @@ export function MarkupEditor(props: EditorProps) {
           </>
         ) : (
           <>
-            <Button type="button" variant="media" autoFocus className="shrink-0" onClick={onClose} aria-label="Cancel markup" data-testid="button-markup-cancel">Cancel</Button>
+            <Button type="button" surface="media-tool" autoFocus disabled={saving} onClick={onClose}
+              aria-label="Cancel markup" data-testid="button-markup-cancel"><X /></Button>
             <div className="flex flex-1 items-center justify-center gap-1">
               <Button type="button" surface="media-tool" disabled={!undo.length} onClick={() => step(true)} aria-label="Undo" data-testid="button-markup-undo"><Undo2 /></Button>
               <Button type="button" surface="media-tool" disabled={!redo.length} onClick={() => step(false)} aria-label="Redo" data-testid="button-markup-redo"><Redo2 /></Button>
               <Button type="button" surface="media-tool" disabled={!shapes.length} onClick={() => { if (window.confirm('Remove every drawing on this photo?')) { commit([]); } }} aria-label="Clear all" data-testid="button-markup-clear"><Trash2 /></Button>
             </div>
-            <Button type="button" className="shrink-0" onClick={save} disabled={saving || !img} data-testid="button-markup-save">{saving ? 'Saving…' : photo ? 'Save' : 'Done'}</Button>
+            <LayoutRow wrap={false} space="group" className="shrink-0">
+              {props.canPublish && <Button type="button" surface="media-command" disabled={saving || !img}
+                onClick={() => void save(true)} data-testid="button-markup-publish"
+                aria-label="Save markup and publish to project notes">Publish</Button>}
+              <Button type="button" onClick={() => void save()} disabled={saving || !img}
+                aria-busy={saving} data-testid="button-markup-save">{photo ? 'Save' : 'Done'}</Button>
+            </LayoutRow>
           </>
         )}
       </div>
