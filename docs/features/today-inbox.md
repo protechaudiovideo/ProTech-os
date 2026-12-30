@@ -41,6 +41,7 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Decisions waiting (`inbox`) | yes | – (no Mission Control access) | – | Open inbox items, approvals first; summary by type ("1 purchase approval · 3 decisions") |
 | Change orders not sent (`change-orders`) | yes (with totals) | – | – | Job lifecycle `unsentChangeOrders` |
 | Jobs at risk this week (`readiness`) | yes | yes | – | Job lifecycle `computeReadiness` for jobs from today to Sunday that are not ready (first blocker, lines short) |
+| Upcoming projects (`upcoming-projects`) | yes | yes | – | Next 50 open projects from today onward, ordered by the next project date. Tap one to see the equipment checks and change reminder dates. Requires Projects manage and CRM view. |
 | Jobs this week (`jobs-week`) | yes | yes | – | Same schedule; items still to stage per job |
 | Purchasing (`purchasing`) | yes (also orders waiting for his approval) | yes | – (no Purchasing) | `purchasingToday`: orders that differ, failed, install date moved, items to order this week, technician flags, deliveries to check in, vendor emails; counts and links, no money |
 | Daily reports (`daily-reports`) | yes | yes | – | Job lifecycle `missingDailyReports` for today |
@@ -51,6 +52,21 @@ Wired already: Mission Control questions (TOD-020), Fireflies action items (TOD-
 | Records waiting for a job (`job-links`) | yes, only when there are some | – | – | Spine link review list |
 
 Still to come from other modules (they add their own providers): invoices due or overdue (Money), open punch items.
+
+### Equipment before a project
+
+On **Today**, open an upcoming project. The date comes from active field visits, the installation window, saved project bookings or the dated materials list. Clearing an installation date suppresses the old list date. The checks cover the project's open lists together. Unlinked dated lists appear individually. A job without a list needs review. The weekly and crew views still handle specific visits and dispatch.
+
+Each circle represents a check. Counts refer to equipment lines with every required unit covered. Returned items, placeholders, sundries and extra-parts allowances stay out of these checks.
+
+- **Accounted for** includes client supplies, allocated stock, placed orders and outstanding requests. Check unresolved quantity or equipment holds.
+- **Ordered** requires ordered quantities or secured stock for equipment ProTech supplies. A prepared order alone leaves this check open.
+- **Processed** needs usable quantities and required tests. A delivery scan alone cannot complete this step.
+- **Staged** counts equipment in the bin, loaded or installed. Where older lists have no numeric count, their explicit staging or installation checkmarks still apply.
+
+Amber means work remains. Red starts on the first unfinished deadline in Eastern time. Green covers these equipment checks only. Confirm dispatch and purchase authority separately.
+
+Use **Edit deadlines** to set fixed dates for a project. Use **Reset** next to a custom date and save to return it to automatic timing. Planning and orders use the standard order window including longer room lead times. Processing and staging use the equipment recheck day. These dates change the dashboard only. They do not send reminders or change purchasing, inventory or the installation calendar.
 
 ## Features
 

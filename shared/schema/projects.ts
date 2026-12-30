@@ -5,6 +5,7 @@
 import { sql, relations } from "drizzle-orm";
 import {
   pgSchema,
+  check,
   text,
   varchar,
   integer,
@@ -664,3 +665,20 @@ export const dailyChecklists = pgTable("daily_checklists", {
   crew: jsonb("crew").$type<import("../projects/daily-checklist").Tech[]>().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, table => [primaryKey({ columns: [table.projectId, table.date] })]);
+
+// Dashboard reminders belong to a CRM job, or to one list while it is unlinked.
+// They never change the installation schedule, order windows or custody records.
+export const equipmentDeadlines = pgTable("equipment_deadlines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  jobId: uuid("job_id").unique().references(() => coreProjects.id, { onDelete: "cascade" }),
+  projectId: varchar("project_id").unique().references(() => projects.id, { onDelete: "cascade" }),
+  accounted: date("accounted"),
+  ordered: date("ordered"),
+  processed: date("processed"),
+  staged: date("staged"),
+  revision: integer("revision").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [
+  check("equipment_deadlines_target", sql`num_nonnulls(${table.jobId}, ${table.projectId}) = 1`),
+  check("equipment_deadlines_revision", sql`${table.revision} > 0`),
+]);

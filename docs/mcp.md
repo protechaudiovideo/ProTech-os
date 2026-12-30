@@ -691,6 +691,12 @@ With Rack Builder read access, use `rackbuilder_settings` to check effective res
 
 For a saved layout read `rackbuilder_rack_get` and check `totals.expansion`, physical fit, wiring and unplaced job equipment separately. Unknown heights require review. Leave the specified enclosure in the draft when there's a shortage. Confirm any replacement against the signed scope and current approval. A new lock requires sufficient expansion space, a passing fit check, the reviewed revision and explicit human instructions. Prior locks and version history remain intact.
 
+### Upcoming equipment on Today
+
+Request `core_today` with `cards: ["upcoming-projects"]` for the first 50 open, dated projects. Admins and project managers need Projects manage, CRM view and Core, Projects and CRM read scopes. Use `items[].equipment` for the next date, lists, hold, step counts, up to three sample gaps per step, automatic deadlines and fixed overrides. The [equipment guide](features/today-inbox.md#equipment-before-a-project) explains each check. An unavailable card is not an empty schedule.
+
+With Projects write and CRM read, `projects_set_equipment_deadlines` replaces all four reminder dates. Pass the current revision, exactly one of `jobId` or the unlinked `projectId`, and `accounted`, `ordered`, `processed` and `staged` as Eastern YYYY-MM-DD dates or null for automatic timing. Preserve unchanged overrides. Read the card again after a save or a revision conflict. The write is audited and changes only these dashboard dates. It cannot grant purchase or dispatch approval, change a booking, mark physical progress or send a message.
+
 ### Room visits and quality checks
 
 The configured extra parts allowance stays on the original financial record. Exclude it from physical counts, room pulls, visits and installation evidence. A specific bracket or box of ties still needs its own entry.
