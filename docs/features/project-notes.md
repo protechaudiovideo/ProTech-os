@@ -1,0 +1,10 @@
+# Project notes
+
+Open **Projects → a project → Notes** to post a quick update for the crew. Each post shows its author and the time it was posted. The most recent update appears at the bottom. Select **Earlier notes** for older posts. For the structured visit summary and imported history, use [Reports](field-reports.md).
+
+- **Voice** — Tap the microphone, then **Record**. Stop within 90 seconds. When configured, Deepgram transcribes the clip with AV terms such as Control4, Lutron and Cat6. Check names, locations and model numbers before posting. Editing the text leaves the recording intact. Remove the recording to share just the text. Leave out prices, passwords and access codes.
+- **Photos** — Tap **+** below the comment to choose project photos, take a picture or upload from your device. You can attach up to 12 photos. New pictures save to the linked job in Photos even if you later discard the note. Wait for the uploads to finish before posting. If no job is linked, an administrator can choose **Link to job** here after confirming the site.
+- **Post** — Share the update with staff who can view the project. If the connection drops, retry the same post. A failed transcription can be retried before posting or you can keep just the audio and add your own text.
+- **Publish from Photos** — In camera review, the viewer or the markup editor, choose **Publish**. Check the saved picture, confirm the project and add an optional comment. If multiple projects share that job, pick the correct one. Confirm **Publish** to create the timestamped note. **Save** alone keeps the picture in Photos. **View notes** opens the project feed.
+
+Photos remain linked to their current markup. A removed picture or one moved to another job disappears from the feed. Seeing pictures requires Photos and CRM access. Projects editors can post and viewers can read. Unpublished recordings are private to the author and expire after 24 hours. Posting never sends a message to Slack or the client and never files a daily report.

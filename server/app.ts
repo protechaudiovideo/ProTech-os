@@ -33,6 +33,7 @@ import { proposalsRoutes } from './proposals';
 import { proposalsOsRoutes, publicProposalRoutes } from './proposals/os/routes';
 import { clientPortalRoutes, publicPortalRoutes } from './proposals/portal/routes';
 import { consultationRoutes, plaudAdminRoutes, plaudWebhookRoutes } from './proposals/consultations/routes';
+import { projectNoteRoutes } from './projects/project-notes';
 import { fieldReportRoutes } from './projects/field-report-routes';
 import { projectsRoutes } from './projects';
 import { inventoryRoutes } from './inventory';
@@ -182,6 +183,7 @@ export function createApp(db: Db) {
   api.use('/proposals/os', requireUser, proposalsOsRoutes(db));
   api.use('/client-portal', requireUser, clientPortalRoutes(db));
   api.use('/proposals', requireUser, proposalsRoutes());
+  api.use('/project-notes', requireUser, projectNoteRoutes(db));
   api.use('/projects/field-reports', requireUser, fieldReportRoutes(db));
   api.use('/projects', requireUser, projectsRoutes());
   api.use('/inventory', requireUser, inventoryRoutes());

@@ -26,7 +26,7 @@ const DB = 'protech-photos';
 const STORE = 'uploads';
 let items: QueueItem[] = [];
 const listeners = new Set<() => void>();
-const uploadedListeners = new Set<(p: PhotoView) => void>();
+const uploadedListeners = new Set<(p: PhotoView, clientId: string) => void>();
 let started = false;
 let running = false;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -165,7 +165,7 @@ export async function remove(id: string) {
   }
 }
 
-export function onUploaded(fn: (p: PhotoView) => void) {
+export function onUploaded(fn: (p: PhotoView, clientId: string) => void) {
   uploadedListeners.add(fn);
   return () => { uploadedListeners.delete(fn); };
 }
@@ -297,5 +297,5 @@ async function upload(i: QueueItem) {
   emit();
   await forget(i.id);
   void queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith('/api/photos') });
-  for (const listener of uploadedListeners) listener(photo);
+  for (const listener of uploadedListeners) listener(photo, i.id);
 }

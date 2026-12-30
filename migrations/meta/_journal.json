@@ -925,6 +925,13 @@
       "when": 1797541500131,
       "tag": "0131_equipment_deadlines",
       "breakpoints": true
+    },
+    {
+      "idx": 132,
+      "version": "7",
+      "when": 1797541500132,
+      "tag": "0132_project_notes",
+      "breakpoints": true
     }
   ]
 }

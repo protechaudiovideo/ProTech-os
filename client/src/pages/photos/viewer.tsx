@@ -16,7 +16,7 @@ import { Link } from 'wouter';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ChevronLeft, ChevronRight, Columns2, Download, Info, Layers, MapPin, MessageSquare, PenLine, Plus, RotateCcw, Share, Tag, Trash2, X,
+  ChevronLeft, ChevronRight, Columns2, Download, Info, Layers, MapPin, MessageSquarePlus, MessageSquare, PenLine, Plus, RotateCcw, Share, Tag, Trash2, X,
 } from 'lucide-react';
 import type { Markup, PhotoView } from '@shared/photos';
 import { useToast } from '@/hooks/use-toast';
@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { iosMotion } from '@/components/ds/motion';
 import { MarkupEditor } from './markup';
+import { PhotoPublish, useCanPublishPhoto } from './PhotoPublish';
 import { errText, invalidatePhotos, useFacets, usePhotoAccess, when } from './data';
 
 interface PhotoDetail extends PhotoView { streetAddress: string | null; markup: Markup | null; extra: { comments?: Array<{ author: string | null; text: string; at: string | null } | string> } }
@@ -37,6 +38,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
   const { toast } = useToast();
   const access = usePhotoAccess();
   const [current, setCurrent] = useState<PhotoView>(p);
+  const mayPublish = useCanPublishPhoto() && !!current.jobId && !current.deletedAt && !current.videoType;
+  const [publish, setPublish] = useState<PhotoView>();
   const [showOriginal, setShowOriginal] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [marking, setMarking] = useState(false);
@@ -53,7 +56,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
     setSheet(kind);
   };
   useLayoutEffect(() => {
-    if (marking || sheet) return;
+    if (marking || sheet || publish) return;
     if (!chrome) {
       // Opacity and pointer-events alone still leave invisible actions in the Tab order.
       viewer.current?.focus({ preventScroll: true });
@@ -62,7 +65,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
       restoreAction.current = null;
       (action.isConnected ? action : closeButton.current)?.focus({ preventScroll: true });
     }
-  }, [chrome, marking, sheet]);
+  }, [chrome, marking, sheet, publish]);
   useEffect(() => { setCurrent(p); if (p.videoType) setChrome(true); setShowOriginal(false); setComparing(false); }, [p]);
   const detail = useQuery<PhotoDetail>({ queryKey: [`/api/photos/${p.id}`] });
   const count = Math.max(total ?? 0, photos.length);
@@ -75,8 +78,9 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
     dismissMarkupNotice.current = null;
     setMarking(true);
   };
-  const markupSaved = (photo: PhotoView) => {
-    dismissMarkupNotice.current = toast({ title: photo.hasMarkup ? 'Markup saved' : 'Markup removed' }).dismiss;
+  const markupSaved = (photo: PhotoView, postNote: boolean) => {
+    if (postNote) setPublish(photo);
+    else dismissMarkupNotice.current = toast({ title: photo.hasMarkup ? 'Markup saved' : 'Markup removed' }).dismiss;
     setMarking(false);
     setShowOriginal(false);
     changed(photo);
@@ -92,7 +96,7 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
   }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (marking || (e.target as HTMLElement)?.closest('input, textarea, video')) return;
+      if (marking || publish || (e.target as HTMLElement)?.closest('input, textarea, video')) return;
       if (e.key === 'ArrowRight') go(1);
       if (e.key === 'ArrowLeft') go(-1);
     };
@@ -209,8 +213,15 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
                 {description && <span className="block truncate text-[12px] leading-4 text-white/65">{description}</span>}
               </Button>}
               {current.deletedAt && <div className="mb-1 text-center"><span className="rounded-full bg-red-500/90 px-2 py-0.5 text-[11px] font-semibold">Deleted</span></div>}
-              <div className={cn('mx-auto flex max-w-md items-center justify-around px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
+              <div className={cn('mx-auto flex max-w-md items-center justify-around px-1 sm:px-2', chrome && !sheet && 'pointer-events-auto')} role="toolbar" aria-label="Photo actions" data-testid="viewer-toolbar">
                 {current.canEdit && !current.videoType && <Button surface="media-caption" type="button" tabIndex={0} onClick={openMarkup} data-testid="button-markup">{current.hasMarkup ? <EditIcon /> : <PenLine />}<span>{current.hasMarkup ? 'Edit' : 'Mark up'}</span></Button>}
+                {mayPublish && <Button surface="media-caption" type="button" tabIndex={0} onClick={event => {
+                  dismissMarkupNotice.current?.();
+                  restoreAction.current = event.currentTarget;
+                  setPublish(current);
+                }} aria-label="Publish to project notes" data-testid="button-publish-photo">
+                  <MessageSquarePlus /><span>Publish</span>
+                </Button>}
                 <Button surface="media-caption" type="button" tabIndex={0} onClick={event => openDetails('tag', event.currentTarget)} data-testid="button-photo-tags"><Tag /><span>Tags</span></Button>
                 <Button surface="media-caption" type="button" tabIndex={0} ref={infoButton} onClick={event => openDetails('info', event.currentTarget)} aria-pressed={sheet === 'info'} data-testid="button-photo-info"><Info /><span>Info</span></Button>
                 {current.urls.annotated && (
@@ -227,7 +238,8 @@ export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: 
           </div>
 
           {sheet && <InfoSheet photo={current} loading={detail.isPending} detail={detail.data?.id === current.id ? detail.data : undefined} focusTag={sheet === 'tag'} onChanged={changed} onClose={() => setSheet(null)} onNavigate={onClose} />}
-          {marking && <MarkupEditor photo={current} onClose={() => setMarking(false)} onSaved={markupSaved} />}
+          {publish && <PhotoPublish photo={publish} onClose={() => setPublish(undefined)} />}
+          {marking && <MarkupEditor photo={current} canPublish={mayPublish} onClose={() => setMarking(false)} onSaved={markupSaved} />}
           </DialogButtonScope.Provider>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

@@ -74,6 +74,14 @@ const speech = z.object({
 });
 
 export async function transcribeFieldRecording(db: Db, audio: Audio, options: Options = {}) {
+  const result = await transcribePrivateDraft(db, audio, options);
+  return { ...result, transcript: safeFieldTranscript(result.transcript) };
+}
+
+// Only the recording author can review this. The report sanitizer intentionally
+// discards entire sentences (including four-digit model numbers), so run it on
+// the report path only. Notes use the crew text policy at publication.
+export async function transcribePrivateDraft(db: Db, audio: Audio, options: Options = {}) {
   const type = recordingType(audio);
   const key = await resolveKey(db, 'deepgram');
   if (!key) throw new HttpError(503, 'Voice transcription is off. You can still type your notes.', 'speech_disabled');
@@ -102,7 +110,7 @@ export async function transcribeFieldRecording(db: Db, audio: Audio, options: Op
   const duration = result.metadata.duration;
   if (duration > maxSeconds) throw badRequest('Keep the recording to ten minutes.');
   const text = result.results.channels[0]?.alternatives[0]?.transcript ?? '';
-  return { transcript: safeFieldTranscript(formatPhotoSpeech(text)), durationSeconds: Math.round(duration) };
+  return { transcript: formatPhotoSpeech(text), durationSeconds: Math.round(duration) };
 }
 
 // Same meter and advisory lock as lifecycle/report-dictation. No implicit use

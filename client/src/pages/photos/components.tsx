@@ -4,6 +4,7 @@ import { SearchField } from '@/components/ui/search-field';
 // its job picker, and the upload queue dock. The full-screen viewer is in viewer.tsx, the data hooks in data.ts.
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { InAppCamera } from './Camera';
+import { PhotoPublish, useCanPublishPhoto } from './PhotoPublish';
 import type { CaptureDetails } from './prepare';
 import { SavePhotos } from './SavePhotos';
 import type * as React from 'react';
@@ -29,7 +30,7 @@ import { post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { type PhotoProject, type ProjectPage, usePhotoProjects, dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
 import { PhotoViewer } from './viewer';
-import { addPhotos, remove, retry, retryAll, startQueue, useUploadQueue, type QueueItem } from './queue';
+import { addPhotos, onUploaded, queuePhotos, remove, retry, retryAll, startQueue, useUploadQueue, type QueueItem } from './queue';
 
 // ---------- Access and data (data.ts) ----------
 
@@ -353,6 +354,9 @@ interface Target { jobId: string | null; customerId: string | null; label: strin
 function useFileInputs(target: Target | null, onAdded?: () => void) {
   const [open, setOpen] = useState(false);
   const { toast } = useToast();
+  const mayPublish = useCanPublishPhoto();
+  const [publish, setPublish] = useState<string | PhotoView>();
+  useEffect(() => onUploaded((p, id) => setPublish(current => current === id ? p : current)), []);
   const close = (added: boolean) => {
     setOpen(false);
     if (added) onAdded?.();
@@ -368,7 +372,12 @@ function useFileInputs(target: Target | null, onAdded?: () => void) {
   const take = (e: React.ChangeEvent<HTMLInputElement>) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { queue(fs); close(true); } };
   const inputs = (
     <>
+      {publish && <PhotoPublish photo={publish} fromCamera onClose={() => { setPublish(undefined); close(true); }} />}
       {open && target && <InAppCamera label={target.label} onClose={close}
+        onPublish={mayPublish && target.jobId ? (file, details) => {
+          setPublish(queuePhotos([file], target, details)[0]);
+          setOpen(false);
+        } : undefined}
         onFallback={() => camera.current?.click()} onSave={(file, details) => queue([file], details)} />}
       <Input ref={camera} type="file" accept="image/*" capture="environment" multiple hidden onChange={take} data-testid="input-photo-camera" />
       <Input ref={library} type="file" accept="image/*" multiple hidden onChange={take} data-testid="input-photo-library" />

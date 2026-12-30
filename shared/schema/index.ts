@@ -35,3 +35,4 @@ export * from './engineering-inquiries';
 export * from './engineering-observations';
 export * from './inquiries';
 export * from './job-handover';
+export * from './project-notes';

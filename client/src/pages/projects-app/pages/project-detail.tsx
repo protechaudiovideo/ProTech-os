@@ -110,7 +110,7 @@ export default function ProjectDetail({ canSeePhotos }: { canSeePhotos: boolean 
   const canonicalPath = project ? paths.get(project.id) : undefined;
   useEffect(() => {
     if (canonicalPath && canonicalPath !== `/projects/${routeId}`) {
-      navigate(canonicalPath, { replace: true });
+      navigate(canonicalPath + window.location.search, { replace: true });
     }
   }, [canonicalPath, routeId, navigate]);
   if (isLoading) return <div className="p-6">Loading project…</div>;
