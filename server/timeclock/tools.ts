@@ -14,6 +14,7 @@ import "./dispatch-api";
 import "./field-days";
 import "./payroll-comparison";
 import "./pilot-status";
+import { getJobHealth, setSchedule } from "../platform/jobs";
 import { entrySnapshot } from "./punches";
 import crypto from "node:crypto";
 import { z, type ZodRawShape } from "zod";
@@ -307,3 +308,16 @@ tool("get_approval_setting", "read", "Read whether technician time changes requi
 
 tool("update_approval_setting", "write", "Change whether technician time changes require approval.", { ...mutationFields, requireApproval: z.boolean() },
   (input, ctx) => mutate(ctx, "update_approval_setting", input, () => setApprovalSetting(input.requireApproval)));
+
+
+registerTool({
+  name:'timeclock_digest_schedule', module:'timeclock', access:'write', strictInput:true, tokenOnly:true,
+  permitted: p => p.isAdmin && p.access.timeclock === 'manage' && !!p.scopes?.includes('timeclock:write'),
+  description:'Admin with Timeclock manage only. Inspect with no arguments, or set enabled for the weekday 7 AM Eastern in-app manager calendar digest. Does not post to Slack, trigger a run, change the company preference or modify payroll. Check the legacy schedule before enabling.',
+  input:{enabled:z.boolean().optional()},
+  async handler({enabled},{db,req}) {
+    const name='timeclock-calendar-digest';
+    if (enabled !== undefined) await setSchedule(db,req,name,enabled);
+    return (await getJobHealth(db)).find(job=>job.name===name);
+  },
+});

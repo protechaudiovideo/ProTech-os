@@ -2,7 +2,7 @@
 // A database lease per job means two runs never overlap, even across instances. This replaces
 // the old apps' in-process timers, which stop when an autoscale app sleeps (audit A-PRJ-11,
 // A-TCK-10, A-SGN-02, A-BAL-03).
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { and, eq, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { integrationSettings, jobs } from '@shared/schema';
@@ -96,19 +96,9 @@ export async function getJobHealth(db: Db) {
   });
 }
 
-export function jobControlRoutes(db: Db) {
-  const r = Router();
-  r.use(requireAdmin);
-  r.get('/:name/preflight', async (req, res) => {
-    const job = (await getJobHealth(db)).find(j => j.name === req.params.name);
-    if (!job) throw notFound('Unknown job.');
-    const reason = job.blockedReason ?? (!job.enabled ? 'Schedule is paused.' : job.running ? 'A run is in progress.' : null);
-    res.json({ ...job, wouldRun: !reason, reason: reason ?? 'Schedule gates passed. No worker was started.' });
-  });
-  r.post('/:name', async (req, res) => {
-    const name = String(req.params.name);
+export async function setSchedule(db: Db, req: Request, name: string, enabled: boolean) {
+    if (!currentPrincipal(req).isAdmin) throw forbidden();
     if (!registry.has(name)) throw notFound('Unknown job.');
-    const { enabled } = parseBody(z.object({ enabled: z.boolean() }).strict(), req);
     const reason = masterHold(name);
     if (enabled && reason) throw conflict(reason);
     const key = keyFor(name);
@@ -123,6 +113,22 @@ export function jobControlRoutes(db: Db) {
         before: { enabled: before!.enabled }, after: { enabled },
       });
     });
+}
+
+export function jobControlRoutes(db: Db) {
+  const r = Router();
+  r.use(requireAdmin);
+  r.get('/:name/preflight', async (req, res) => {
+    const job = (await getJobHealth(db)).find(j => j.name === req.params.name);
+    if (!job) throw notFound('Unknown job.');
+    const reason = job.blockedReason ?? (!job.enabled ? 'Schedule is paused.' : job.running ? 'A run is in progress.' : null);
+    res.json({ ...job, wouldRun: !reason, reason: reason ?? 'Schedule gates passed. No worker was started.' });
+  });
+  r.post('/:name', async (req, res) => {
+    const name = String(req.params.name);
+    if (!registry.has(name)) throw notFound('Unknown job.');
+    const { enabled } = parseBody(z.object({ enabled: z.boolean() }).strict(), req);
+    await setSchedule(db,req,name,enabled);
     res.json((await getJobHealth(db)).find(j => j.name === name));
   });
   return r;

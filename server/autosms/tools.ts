@@ -1,16 +1,19 @@
-// Appointment diagnostics only. The normal router seeds defaults on entry, so reads here call the
-// side-effect-free queries directly. No provider requests, recipient lookups by phone or sends.
+// Appointment diagnostics. The normal router seeds defaults on entry, so reads here call the
+// side-effect-free queries directly. Explicit admin checks below can refresh Calendar or verify ClickSend. No sends.
 import { and, asc, desc, eq, gte, ilike, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { appointmentStatus, recordedOutcome, submitted, uncertainReasons, type SmsOutcome } from '@shared/autosms/delivery';
 import { SMS_TIMEZONES } from '@shared/autosms/format';
-import { EVENT_STATUSES, EVENT_TYPES, MESSAGE_STATUSES, smsEvents, smsMessages, smsRules, type SmsEvent } from '@shared/schema';
+import { EVENT_STATUSES, EVENT_TYPES, MESSAGE_STATUSES, smsEvents, smsMessages, smsOptOuts, smsRules, type SmsEvent } from '@shared/schema';
 import type { Db } from '../db';
 import { env, outboundEnabled } from '../env';
 import { badRequest, notFound } from '../lib/http';
+import { setSchedule } from '../platform/jobs';
 import { registerTool } from '../platform/mcp';
-import { isCalendarConnected } from './calendar';
-import { clicksendConfigured } from './clicksend';
+import { appointmentRelease, approvedAppointment } from './appointments';
+import { isCalendarConnected, syncCalendarEvents } from './calendar';
+import { mayDeliver } from '../platform/delivery-controls';
+import { clicksendConfigured, validateCredentials } from './clicksend';
 import { eventById, getSettings, listTemplates, renderFor } from './core';
 import { excludedAppointment } from './exclusions';
 import { eventStats, eventTimeframe, isOptedOut, previewTemplate, appointmentBlocker, reminderState, withReminderStatus } from './reads';
@@ -107,14 +110,17 @@ registerTool({
 
 registerTool({
   name: 'autosms_status', module: 'autosms', access: 'read', strictInput: true,
-  description: 'Inspect saved Auto SMS settings, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. Sent totals count reminders accepted for the current start. Confirmed requires a matching processed YES on the accepted reminder. NotSent counts past non-skipped appointments without proven submission. No recipient list, template text, credentials, live validation or sync.',
+  description: 'Inspect saved Auto SMS settings, the isolated calendar appointment release, scheduler, quiet hours, calendar sync health, delivery switches, event counts, scheduling rules and template metadata. Sent totals count reminders accepted for the current start. Confirmed requires a matching processed YES on the accepted reminder. NotSent counts past non-skipped appointments without proven submission. No recipient list, template text, credentials, live validation or sync.',
   input: {},
   async handler(_, { db }) {
     const [s, stats, connected, templates, rules] = await Promise.all([
       getSettings(db), eventStats(db, now()), isCalendarConnected(db), listTemplates(db),
       db.select().from(smsRules).orderBy(asc(smsRules.eventType), desc(sql`${smsRules.offsetHours} * 60 + ${smsRules.offsetMinutes}`), sql`${smsRules.id} collate "C"`),
     ]);
+    const release = await appointmentRelease(db, now());
     return {
+      appointmentDelivery: { active:release.active, blockers:release.blockers, schedule:release.job,
+        from:Number.isFinite(release.cutoff) ? new Date(release.cutoff).toISOString() : null },
       settings: s ? {
         globalSendEnabled: s.globalSendEnabled, sendMode: s.sendMode, defaultTimezone: SMS_TIMEZONES.find(t => t === s.defaultTimezone) ?? null,
         quietHoursStart: s.quietHoursStart, quietHoursEnd: s.quietHoursEnd,
@@ -168,7 +174,48 @@ registerTool({
     const s = await getSettings(db);
     if (!waiting && !await previewTemplate(db, e)) blockers.push('missing_template');
     const dryRun = !s?.globalSendEnabled || s.sendMode === 'dry_run';
-    if (!dryRun && (!clicksendConfigured() || !outboundEnabled())) blockers.push('delivery_disabled');
+    if (!dryRun && !(await approvedAppointment(db,e,now())) &&
+        (!clicksendConfigured() || !outboundEnabled() || !e.phoneNormalized || !await mayDeliver(db,'sms',e.phoneNormalized)))
+      blockers.push('delivery_disabled');
     return { eventId, blockers, dryRun, deliveryStatus, waitingStatus: waiting?.status ?? null, needsCalendarCheck: !!e.calendarEventId };
+  },
+});
+
+const operator = {module:'autosms', access:'write', tokenOnly:true, strictInput:true,
+  permitted: (p: import('../access/permissions').Principal) =>
+    p.isAdmin && p.access.autosms === 'manage' && !!p.scopes?.includes('autosms:write')} as const;
+
+registerTool({
+  ...operator, name:'autosms_calendar_refresh',
+  description:'Administrator only. Sync the already selected calendars into Auto SMS, including cancellations. Does not run the scheduler, reserve a reminder, validate credentials or send anything. Returns counts only.',
+  input:{},
+  async handler(_, {db}) {
+    if (!(await getSettings(db))?.calendarIds?.length) throw badRequest('Select a calendar first.');
+    return syncCalendarEvents(db,true).catch(() => { throw new Error('Calendar refresh unavailable.'); });
+  },
+});
+
+registerTool({
+  ...operator, name:'autosms_check_setup',
+  description:'Administrator only. Check the isolated appointment configuration, schedule, opt-out count and optional live ClickSend account validation without sending. The configuration fingerprint identifies reviewed settings, not approval. Always verify inbound routing and reconcile previous submissions before activation.',
+  input:{validateProvider:z.boolean().default(false)},
+  async handler({validateProvider}, {db}) {
+    const { active, blockers, fingerprint, job } = await appointmentRelease(db,now());
+    return {active, blockers, fingerprint, schedule:job, optOutCount:await db.$count(smsOptOuts),
+      accountValid:validateProvider ? (await validateCredentials()).valid : null};
+  },
+});
+
+registerTool({
+  ...operator, name:'autosms_calendar_schedule',
+  description:'Administrator only. Enable or pause calendar-only ten-minute updates on production while both SMS releases are unconfigured. Cannot run a job or arm sending. Returns the resulting scheduler state.',
+  input:{enabled:z.boolean()},
+  async handler({enabled},{db,req}) {
+    if (env().VERCEL_ENV !== 'production' || outboundEnabled() || env().AUTOSMS_APPOINTMENTS_FROM || env().AUTOSMS_APPROVED_CONFIG)
+      throw badRequest('Calendar-only setup requires both delivery paths to be off.');
+    if (enabled && (!(await getSettings(db))?.calendarIds?.length || !await isCalendarConnected(db)))
+      throw badRequest('Connect and select the calendar first.');
+    await setSchedule(db,req,'autosms-scheduler',enabled);
+    return (await appointmentRelease(db,now())).job;
   },
 });

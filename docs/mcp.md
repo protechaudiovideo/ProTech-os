@@ -1137,3 +1137,13 @@ Only an administrator with the applicable scopes can inspect the encrypted origi
 ### December 2026 Package Track handoff repair
 
 `protrack_reconcile_handoffs` is a temporary administrator action requiring Package Track manage and a write token. It accepts only the exact 31 reviewed records from the December 28 standalone tracker evidence matched to processing receipts. The reviewed list stays private. Preview with `confirm: false`, check the counts and then submit the same list with confirmation. Read back package status, original technician, storage location and event time. The tool closes January 3, 2027 UTC. A changed handoff blocks the batch. The original staff activity is dated to the handoff and the tool audit identifies the caller. No notification is sent. Regular email sync checks carrier updates and cannot reconstruct staff actions.
+
+## Crew switch checks
+
+These maintenance tools need an administrator with manage access and an explicit write scope for the named module. They never authorize a customer message or payroll.
+
+- `autosms_check_setup` returns local blockers, the reviewed configuration fingerprint, schedule and opt-out count. With `validateProvider: true` it also checks the ClickSend account without texting. That result alone cannot prove sender access or callback routing.
+- `autosms_calendar_refresh` updates selected calendars without claiming or retrying reminders. `autosms_calendar_schedule` changes only the production calendar worker while both delivery paths are off. Review `autosms_status.appointmentDelivery` independently of shared outbound delivery.
+- `timeclock_digest_schedule` with no arguments checks the 7 AM Eastern weekday manager digest. The optional enabled flag controls only this schedule. Verify the company preference, the old schedule and the first in-app notification. It does not change payroll, send to Slack or start a run.
+- `protrack_verify_gallery` checks existing references against the fixed original gallery in batches. Follow nextOffset. Only use repair after checking the preview and confirming the handoff. Require a clean second pass before retirement.
+- `projects_restore_project_document` repairs only the five reviewed original attachments with matching saved ID, project, object name, type, size and byte digest. Supply the original basename as sourceName, canonical base64 as data, and confirm with restore_project_document followed by a colon and the document ID. Do not log payloads. Read each file back through `projects_download_project_document`. No attachment creation, overwrites or historical imports.

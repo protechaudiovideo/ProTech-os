@@ -1,11 +1,12 @@
+import { env, outboundEnabled } from '../env';
 import { mayDeliver } from '../platform/delivery-controls';
 // Sending one text. A-SMS-11: the message row is claimed first (its unique dedupe key, status "sending"), the
 // text goes out only if this call won the claim, and the row is then updated. Two overlapping runs or a double
 // tap therefore send once. The result is "sent", "failed" or "held" (ProTech OS texting off / no ClickSend keys).
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { smsEvents, smsMessages, smsRules, smsSettings, smsTemplates, type SmsEvent, type SmsMessage, type SmsRule, type SmsSettings } from '@shared/schema';
 import type { Db } from '../db';
-import { sendSMS, type SendResult } from './clicksend';
+import { sendSMS, sendAppointment, type SendResult } from './clicksend';
 import { SMS_UNCERTAIN } from '@shared/autosms/delivery';
 import { appointmentBlocker, isOptedOut, reminderKey, reminderState } from './reads';
 import { dedupeKeyFor, eventById, recordOnTimeline, renderFor, updateEvent } from './core';
@@ -26,8 +27,10 @@ async function blocked(db: Db, event: SmsEvent | null) {
   return !current || excludedAppointment(current);
 }
 
-async function finish(db: Db, claimed: SmsMessage, to: string, event: SmsEvent | null): Promise<Outcome> {
-  const response: SendResult = await mayDeliver(db, 'sms', to)
+async function finish(db: Db, claimed: SmsMessage, to: string, event: SmsEvent | null, scheduled = false): Promise<Outcome> {
+  const response: SendResult = scheduled && event && !outboundEnabled() && env().VERCEL_ENV === 'production'
+    ? await sendAppointment(db,event,to,claimed.body)
+    : await mayDeliver(db, 'sms', to)
     ? await sendSMS(to, claimed.body)
     : { status: 'held', reason: 'Text delivery is paused or outside the approved pilot.' };
   // Provider errors can include the recipient, an account ID or a reference.
@@ -55,7 +58,7 @@ export async function claimAndSend(db: Db, values: NewMessage, event: SmsEvent |
   if (await blocked(db, event)) return null;
   const [claimed] = await db.insert(smsMessages).values({ ...values, direction: 'outbound', status: 'sending' }).onConflictDoNothing().returning();
   if (!claimed) return null;
-  return finish(db, claimed, values.phone, event);
+  return finish(db, claimed, values.phone, event, !!event && !!values.templateId && !values.dedupeKey);
 }
 
 type ReminderText = Pick<NewMessage, 'templateId'|'body'|'sendOffset'|'scheduledAt'>;
@@ -89,6 +92,17 @@ export async function submitReminder(db: Db, event: SmsEvent, text: ReminderText
       if (!active?.isActive || active.offsetHours !== trigger.rule.offsetHours || active.offsetMinutes !== trigger.rule.offsetMinutes ||
           active.eventType !== trigger.rule.eventType || active.templateId !== trigger.rule.templateId) return null;
     }
+    // Different calendar IDs may represent the same visit. Serialize by
+    // recipient and time, so concurrent jobs cannot submit both copies.
+    const slot = current.phoneNormalized + '/' + current.eventStart.toISOString();
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${slot}, 0))`);
+    const peers = await tx.select().from(smsEvents).where(and(ne(smsEvents.id,current.id),
+      eq(smsEvents.phoneNormalized,current.phoneNormalized),eq(smsEvents.eventStart,current.eventStart)));
+    for (const peer of peers) {
+      const previous = await reminderState(tx,peer);
+      if ((previous.deliveryStatus && previous.deliveryStatus !== 'missed') ||
+          ['sent','confirmed','reschedule_requested'].includes(peer.status)) return null;
+    }
     const { blocker, waiting } = await reminderState(tx,current);
     if (blocker || waiting?.id !== (trigger.manual ? trigger.waiting?.id : undefined)) return null;
     if (!text.templateId) return null;
@@ -108,7 +122,7 @@ export async function submitReminder(db: Db, event: SmsEvent, text: ReminderText
   });
   if (!claimed) return null;
   if (claimed.status === 'dry_run' || claimed.status === 'queued') return {status:claimed.status};
-  const {result} = await finish(db,claimed,claimed.phone,event);
+  const {result} = await finish(db,claimed,claimed.phone,event,!trigger.manual);
   // A receipt for the old time must not mark a newly booked visit as sent
   // or reopen a skipped, confirmed or opted-out event.
   await db.update(smsEvents).set({

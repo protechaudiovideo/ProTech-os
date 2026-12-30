@@ -1,6 +1,6 @@
 // ClickSend REST API v3 (protech-auto-sms `server/clicksend.ts`). In ProTech OS:
 //  - the username, API key and from number are Vercel settings (A-SMS-04), never database rows
-//  - nothing is sent unless OUTBOUND_ENABLED=true as well (plan §1); a text that would have gone out comes back
+//  - only the dedicated appointment route can send with general delivery disabled. Otherwise a blocked text comes back
 //    "held" and is saved that way, so it shows in the module
 //  - tests replace the network call with setClickSendFetch (plan §7: no real sends)
 import { SMS_MISSING_REFERENCE } from '@shared/autosms/delivery';
@@ -47,7 +47,22 @@ export function holdReason(): string | null {
 }
 
 export async function sendSMS(to: string, body: string): Promise<SendResult> {
-  const held = holdReason();
+  return dispatch(to, body, false);
+}
+
+import type { Db } from '../db';
+import type { SmsEvent } from '@shared/schema';
+import { approvedAppointment } from './appointments';
+import { isOptedOut } from './reads';
+
+export async function sendAppointment(db: Db, event: SmsEvent, to:string, body:string): Promise<SendResult> {
+  if (event.phoneNormalized !== to || !await approvedAppointment(db,event,new Date()) || await isOptedOut(db,to))
+    return {status:'held',reason:'Calendar appointment delivery is paused or outside the approved release.'};
+  return dispatch(to,body,true);
+}
+
+async function dispatch(to: string, body:string, approved:boolean):Promise<SendResult> {
+  const held = approved ? null : holdReason();
   if (held) return { status: 'held', reason: held };
   const { username, apiKey, from } = clicksendConfig();
   const auth = Buffer.from(`${username}:${apiKey}`).toString('base64');

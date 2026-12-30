@@ -127,7 +127,7 @@ export async function calendarEventCurrent(db: Db, event: SmsEvent, settings?: S
       for await (const items of eventPages(api, id, new Date(time - 1000), new Date(time + 1000))) {
         for (const item of items) {
           if (item.id !== event.calendarEventId) continue;
-          if (excludedInvite(item, id, summary)) return false;
+          if (!item.start?.dateTime || excludedInvite(item, id, summary)) return false;
           if (event.calendarId !== id) continue;
           if (item.summary !== event.rawTitle || (item.description || null) !== event.rawDescription ||
               (item.location || null) !== event.rawLocation ||
@@ -232,7 +232,7 @@ export async function refreshCalendar(db: Db, force = false) {
           }
 
           if (existing) {
-            if (!excluded) eligibleIds.add(existing.id);
+            if (!excluded && gcalEvent.start?.dateTime) eligibleIds.add(existing.id);
             const existingEndTime = existing.eventEnd ? new Date(existing.eventEnd).getTime() : null;
             const newEndTime = eventEnd ? eventEnd.getTime() : null;
             const timeChanged = new Date(existing.eventStart).getTime() !== eventStart.getTime();
@@ -262,7 +262,7 @@ export async function refreshCalendar(db: Db, force = false) {
               ...parsedFields(parsed), eventStart, eventEnd, status: excluded ? 'skipped' : statusFromParse(parsed),
             }).returning();
             byCalendarId.set(gcalEvent.id, row!);
-            if (!excluded) eligibleIds.add(row!.id);
+            if (!excluded && gcalEvent.start?.dateTime) eligibleIds.add(row!.id);
             result.created++;
           }
         }
