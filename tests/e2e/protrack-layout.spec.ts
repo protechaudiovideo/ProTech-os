@@ -381,7 +381,7 @@ test('Package Track separates reviews, cleans item names and filters incoming de
 
 test('package detail fits a phone, keeps trash separate and offers three distinct actions', async ({ page, isMobile }) => {
   const user = { id: 'manager', name: 'Manager', email: 'manager@example.test', access: { protrack: 'manage' } };
-  const pkg = { id: 'backpack', name: 'Laptop Backpack', trackingNumber: '123-1234567-1234567',
+  const pkg = { id: 'backpack', name: 'Laptop Backpack', trackingNumber: '123-1234567-1234567 · 4abcefff1234',
     carrier: 'amazon', status: 'delivered', deliveryLocation: null, poNumber: 'Business Expenses',
     lastUpdated: '2026-12-17T14:00:00Z', labels: [{ id: 'a', name: 'Amazon', color: '#d97706' }], photos: [] };
   const fixtures: Record<string, unknown> = {
@@ -431,6 +431,15 @@ test('package detail fits a phone, keeps trash separate and offers three distinc
   const scroll = page.getByTestId('detail-scroll');
   expect(await scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   expect(await scroll.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  // A second box in the same order can have a longer local tracking identifier.
+  if (isMobile) await page.setViewportSize({ width: 320, height: 852 });
+  const tracking = summary.getByTestId('link-detail-tracking');
+  await expect(tracking).toHaveText(pkg.trackingNumber);
+  await expect(tracking).toHaveAttribute('href', '/api/protrack/amazon-orders/123-1234567-1234567/open');
+  await expect(summary.getByTestId('button-copy-tracking')).toBeInViewport({ ratio: 0.99 });
+  await expect(summary.getByTestId('button-edit-tracking')).toBeInViewport({ ratio: 0.99 });
+  expect(await scroll.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  if (isMobile) await page.setViewportSize({ width: 393, height: 852 });
   const process = page.getByTestId(isMobile ? 'button-detail-process' : 'button-desktop-process');
   const [left, right] = await Promise.all([process.boundingBox(), trash.boundingBox()]);
   expect(right!.x - left!.x - left!.width).toBeGreaterThan(36);

@@ -58,6 +58,8 @@ export function AppBackProvider({ children }: { children: ReactNode }) {
 
   const go = useCallback(() => {
     if (!fallback || current() !== route) return;
+    // A draft can veto both the chevron and edge swipe before either travels in history.
+    if (!window.dispatchEvent(new Event('protech:before-app-back', { cancelable: true }))) return;
     const trail = entries.current;
     // Follow the actual link, even when it crossed modules. Keep the drawer
     // at roots and the existing parent action on a fresh deep link.

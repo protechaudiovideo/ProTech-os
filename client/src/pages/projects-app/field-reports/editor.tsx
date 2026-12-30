@@ -73,12 +73,12 @@ export function Editor({existing,initial,close,saved}:{existing?:FieldReport;ini
     };
     navigation?.addEventListener('currententrychange',back);
     window.addEventListener('beforeunload',guard);
-    window.addEventListener('protech:parent',parent);
+    window.addEventListener('protech:before-app-back',parent);
     window.addEventListener('popstate',back,true);
     return ()=>{
       navigation?.removeEventListener('currententrychange',back);
       window.removeEventListener('beforeunload',guard);
-      window.removeEventListener('protech:parent',parent);
+      window.removeEventListener('protech:before-app-back',parent);
       window.removeEventListener('popstate',back,true);
     };
   },[dirty,busy]);

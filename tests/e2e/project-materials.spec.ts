@@ -238,7 +238,6 @@ test('mobile materials search follows the keyboard through filtering, panning an
   expect(await appearance()).toEqual(idle);
   await expect(page.getByTestId('row-item-ap')).toHaveCount(0);
   await expect(search).toBeFocused();
-  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   const result = page.getByTestId('row-item-ups').filter({ visible: true });
   await expect.poll(() => result.evaluate(el => el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(450);
   await viewport(502, 60, 'scroll');
@@ -252,6 +251,37 @@ test('mobile materials search follows the keyboard through filtering, panning an
   await expect.poll(visibleBottom).toBe(resting);
   await viewport(852, 0, 'resize');
   await expect.poll(visibleBottom).toBe(resting);
+});
+
+test('short phone material search reveals the match and empty message above the floating input', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/jobs/projects/qa');
+  const search = page.getByTestId('input-search-items-mobile');
+  const match = page.getByTestId('row-item-ups').filter({ visible: true });
+  const aboveSearch = async (target: Locator) => {
+    await expect.poll(async () => {
+      const row = await target.boundingBox();
+      const dock = await search.boundingBox();
+      return !!row && !!dock && row.y > 0 && row.y + row.height <= dock.y;
+    }).toBe(true);
+    await expect(search).toBeFocused();
+  };
+  await match.waitFor();
+  await search.fill('UniFi');
+  await aboveSearch(match);
+  await page.evaluate(() => {
+    Object.defineProperty(window.visualViewport, 'height', { configurable: true, value: 278 });
+    window.visualViewport!.dispatchEvent(new Event('resize'));
+  });
+  await aboveSearch(match);
+  await search.fill('Unused name');
+  await aboveSearch(page.getByText('Try adjusting your search'));
+  await search.fill('UniFi');
+  await aboveSearch(match);
+  // Let the user scroll back to the project details without pulling the row back up.
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test('Item Details accepts and saves room, pickup and delivery menu taps', async ({ page, isMobile }) => {
@@ -356,6 +386,36 @@ test('planned labor is the default, with a single interactive total at every lev
   await page.getByRole('menuitemradio', { name: 'All required' }).click();
   await expect(project).toContainText('25h');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+});
+
+test('All Devices leaves the installed quantity visible beside the rooms column', async ({ page }) => {
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json: [
+    { ...projectItem(), qtyRequired: 123, installed: 'Yes' },
+    { ...projectItem(), id: 'ups', itemName: 'UPS', location: 'Kitchen' },
+  ] }));
+  await page.setViewportSize({ width: 768, height: 900 });
+  await page.goto('/jobs/projects/qa');
+  await page.getByTestId('button-item-view-filter').click();
+  await page.getByTestId('menu-item-view-devices').click();
+  const list = page.getByTestId('all-devices-list');
+  const row = list.getByTestId('device-summary-row').filter({ visible: true, hasText: name });
+  const installed = row.getByTestId('device-summary-installed');
+  for (const [width, scale] of [[768, 100], [820, 125], [1440, 100]]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(size => { document.documentElement.style.fontSize = size + '%'; }, scale);
+    await expect(installed).toContainText('123/123');
+    // A narrow desktop window can also keep the full sidebar open. In that
+    // case allow the table's own horizontal scroll, never a clipped value.
+    const overflow = await installed.evaluate(cell => {
+      const list = cell.closest('[data-testid="all-devices-list"]')!;
+      for (let el = cell.parentElement; el && el !== list; el = el.parentElement) {
+        if (getComputedStyle(el).overflowX === 'auto') el.scrollLeft = el.scrollWidth;
+      }
+      return cell.getBoundingClientRect().right - list.getBoundingClientRect().right;
+    });
+    expect(overflow, `Installed at ${width}px, ${scale}%`).toBeLessThanOrEqual(1);
+    expect(await installed.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('phone room and project strips scroll independently without changing selection', async ({ page }) => {

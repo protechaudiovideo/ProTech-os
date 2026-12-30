@@ -58,7 +58,6 @@ export default function FieldReports(){
   return <div className="mx-auto min-w-0 max-w-5xl space-y-3 p-4 pb-24 md:p-6">
     <PageHeader title="Reports" />
     {!listing?<>
-      {!writing&&<Button size="sm" variant="ghost" tone="brand" onClick={()=>go()}>{scope?'Back to reports':'All reports'}</Button>}
       {id&&selected.error?<LoadError label="this report" error={selected.error} retry={()=>void selected.refetch()} />:
         id&&!selected.data||writing&&scope&&context.isPending?<p>Opening report…</p>:
           writing&&(!id?canWrite:selected.data?.canEdit)?
