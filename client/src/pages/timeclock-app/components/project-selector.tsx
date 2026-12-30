@@ -5,18 +5,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/pages/timeclock-app/lib/utils";
+import { canSelect, selectedJob } from "../lib/selectable-project";
+import { SiteDirections } from "./site-directions";
 
-// The API can retain historical or unresolved jobs for reporting without
-// offering them on new shifts. The server checks eligibility again on save.
-export type TimeclockJob = Project & { selectable?: boolean; selectionIssue?: string | null };
-
-export function canSelect(project: TimeclockJob) {
-  return project.status === "active" && project.selectable !== false;
-}
-
-export function selectedJob(projects: Project[], id?: string | null) {
-  return projects.find(project => project.id === id && canSelect(project));
-}
+export { canSelect, selectedJob, type TimeclockJob } from "../lib/selectable-project";
 
 interface ProjectSelectorProps {
   projects: Project[];
@@ -38,12 +30,14 @@ interface ProjectSelectorProps {
   className?: string;
 }
 
-function ProjectDetails({ project }: { project: Project }) {
+function ProjectDetails({ project, directions = false }: { project: Project; directions?: boolean }) {
   return (
     // D-51: names and addresses wrap (up to two lines) instead of ending in "…", so the job can be told apart.
     <div className="min-w-0 whitespace-normal">
       <div className="line-clamp-2 break-words text-[14px] font-medium leading-5 text-ink [overflow-wrap:anywhere]">{project.clientName || project.name}</div>
-      {project.address && (
+      {directions && canSelect(project) && project.address?.trim() ? (
+        <SiteDirections address={project.address} showAddress />
+      ) : project.address && (
         <div className="flex items-start gap-1 text-[12px] leading-4 text-ink-muted">
           <MapPin className="mt-0.5 h-3 w-3 shrink-0" />
           <span className="line-clamp-2 min-w-0 break-words [overflow-wrap:anywhere]">{project.address}</span>
@@ -194,7 +188,7 @@ export function ProjectSelector({
     <div className={cn("space-y-2", className)}>
       {selected && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-soft px-3 py-2" data-testid={`${testIdPrefix}-selected`}>
-          <div className="min-w-0 flex-1 basis-32 sm:basis-48"><ProjectDetails project={selected} /></div>
+          <div className="min-w-0 flex-1 basis-32 sm:basis-48"><ProjectDetails project={selected} directions={collapseOnSelect} /></div>
           {collapseOnSelect ? (
             <Button
               type="button"
