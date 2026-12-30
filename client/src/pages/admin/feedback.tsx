@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { Link } from 'wouter';
+import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, MessageSquarePlus } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, MessageSquarePlus, Reply } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { GroupSection } from '@/components/ds/list';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -10,13 +11,17 @@ import { Button } from '@/components/ui/button';
 import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { rowPad } from '@/components/ui/collection-styles';
 import { useToast } from '@/hooks/use-toast';
-import { get, patch } from '@/lib/api';
+import { FieldStack } from '@/components/ui/field-stack';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { get, patch, post, ApiError } from '@/lib/api';
 import { AdminNav } from './nav';
 
-type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean };
+type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number };
 type Inbox = { items: Note[]; total: number; unreviewed: number };
 const size = 30;
-const endpoint = '/api/admin/feedback';
+const adminInbox = '/api/admin/feedback';
+const mineInbox = '/api/feedback';
 const monthDay = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
 const hourMinute = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit' });
 
@@ -28,14 +33,17 @@ function SentTime({ iso }: { iso: string }) {
   return <time dateTime={iso} title={date.toLocaleString()}>{day}{year} · <span className="whitespace-nowrap">{hourMinute.format(date)}</span></time>;
 }
 
-export function FeedbackPage() {
+export function FeedbackPage({ mine = false }: { mine?: boolean }) {
+  const endpoint = mine ? mineInbox : adminInbox;
   const [offset, setOffset] = useState(0);
   const cache = useQueryClient();
   const { toast } = useToast();
   const { data, error, refetch } = useQuery({
     queryKey: [endpoint, offset],
     queryFn: () => get<Inbox>(endpoint + '?offset=' + offset + '&limit=' + size),
+    gcTime: 0,
     staleTime: 0,
+    refetchInterval: 60_000,
   });
   const review = useMutation({
     networkMode: 'always',
@@ -46,33 +54,39 @@ export function FeedbackPage() {
 
   return (
     <LayoutStack className="mx-auto max-w-4xl">
-      <AdminNav />
-      <PageHeader title="Feedback" actions={data && data.total > 0 &&
+      {!mine && <AdminNav />}
+      <PageHeader title={mine ? "My feedback" : "Feedback"} actions={!mine && data && data.total > 0 &&
         <StatusBadge tone={data.unreviewed ? 'info' : 'ok'}>
           {data.unreviewed ? data.unreviewed + ' to review' : 'All reviewed'}
         </StatusBadge>} />
       {error ? <LoadError label="feedback" error={error} retry={refetch} />
         : !data ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
         : !data.total ? <EmptyState icon={MessageSquarePlus} title="No feedback yet"
-            description="Team suggestions and bug reports sent from the top bar will appear here." />
+            description={mine ? "Use Give feedback in the top bar to send a suggestion or report a problem." : "Team suggestions and bug reports sent from the top bar will appear here."} />
         : <>
           <GroupSection bodyAs="ul" divided>
             {data.items.map(note => (
               <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
                 <LayoutStack space="related">
-                  <LayoutRow wrap={false} className="justify-between">
-                    <LayoutStack space="tight" className="[overflow-wrap:anywhere]">
-                      <span className="text-row font-semibold">{note.authorName}</span>
-                      <span className="text-small text-ink-muted">{note.app} · <SentTime iso={note.createdAt} /></span>
-                    </LayoutStack>
-                    <Button size="sm" variant={note.reviewed ? 'ghost' : 'secondary'} className="shrink-0"
-                      data-testid={'button-review-feedback-' + note.id}
-                      aria-label={(note.reviewed ? 'Reopen feedback from ' : 'Mark reviewed for ') + note.authorName}
-                      title={note.reviewed ? 'Reopen feedback' : 'Mark reviewed'}
-                      disabled={review.isPending} onClick={() => review.mutate(note)}>
-                      {note.reviewed ? <><Check aria-hidden /> Reviewed</> : 'Mark reviewed'}
-                    </Button>
-                  </LayoutRow>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere]">
+                    <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
+                    <LayoutRow space="tight" wrap={false} className="row-span-2 self-center">
+                      <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
+                        <Link href={'/feedback/' + note.id} data-testid="feedback-open">
+                          <Reply aria-hidden className="max-sm:hidden" />
+                          {note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : mine ? 'View' : 'Reply'}
+                        </Link>
+                      </Button>
+                      {!mine && <Button size="sm" variant={note.reviewed ? 'ghost' : 'secondary'} inset="compact"
+                        data-testid={'button-review-feedback-' + note.id}
+                        aria-label={(note.reviewed ? 'Reopen feedback from ' : 'Mark reviewed for ') + note.authorName}
+                        title={note.reviewed ? 'Reopen feedback' : 'Mark reviewed'}
+                        disabled={review.isPending} onClick={() => review.mutate(note)}>
+                        {note.reviewed ? <><Check aria-hidden /> Reviewed</> : 'Mark reviewed'}
+                      </Button>}
+                    </LayoutRow>
+                    <span className="text-small text-ink-muted">{!mine && note.app + ' · '}<SentTime iso={note.createdAt} /></span>
+                  </div>
                   <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{note.message}</p>
                 </LayoutStack>
               </li>
@@ -85,6 +99,103 @@ export function FeedbackPage() {
             <Button variant="outline" size="sm" iconOnly="always" aria-label="Older feedback" disabled={offset + size >= data.total}
               onClick={() => setOffset(offset + size)}><ChevronRight /></Button>
           </LayoutRow>}
+        </>}
+    </LayoutStack>
+  );
+}
+
+type Answer = Pick<Note, 'id' | 'authorName' | 'message' | 'createdAt'>;
+type Thread = Omit<Note, 'replyCount'> & { canReply: boolean; replies: Answer[] };
+
+export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
+  const valid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
+  const endpoint = mineInbox + '/' + encodeURIComponent(id);
+  const cache = useQueryClient();
+  const [draft, setDraft] = useState('');
+  const attempt = useRef<{ clientId: string; message: string } | null>(null);
+  const lastReply = useRef<HTMLLIElement>(null);
+  const { data, error, refetch } = useQuery({
+    queryKey: [endpoint],
+    queryFn: () => get<Thread>(endpoint),
+    gcTime: 0,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    enabled: valid,
+  });
+  const send = useMutation({
+    networkMode: 'always',
+    retry: false,
+    mutationFn: (body: { message: string; clientId: string }) => post<Answer>(endpoint + '/replies', body),
+    onSuccess: async answer => {
+      attempt.current = null;
+      setDraft('');
+      await cache.cancelQueries({ queryKey: [endpoint] });
+      cache.setQueryData<Thread>([endpoint], current => !current || current.replies.some(r => r.id === answer.id)
+        ? current : { ...current, replies: [...current.replies, answer] });
+      void cache.invalidateQueries({ queryKey: [endpoint] });
+      void cache.invalidateQueries({ queryKey: [adminInbox] });
+      void cache.invalidateQueries({ queryKey: [mineInbox] });
+      lastReply.current?.scrollIntoView({ block: 'nearest' });
+    },
+  });
+  const unavailable = !valid || (error instanceof ApiError && [401, 403, 404].includes(error.status));
+  const ready = !!data && !unavailable;
+  useEffect(() => {
+    if (ready) lastReply.current?.scrollIntoView({ block: 'nearest' });
+  }, [ready]);
+  return (
+    <LayoutStack className="mx-auto max-w-3xl">
+      <PageHeader title="Feedback" actions={
+        <Button asChild size="sm" variant="ghost" tone="brand">
+          <Link href={admin ? '/admin/feedback' : '/feedback'}>{admin ? 'All feedback' : 'My feedback'}</Link>
+        </Button>
+      } />
+      {unavailable ? <EmptyState icon={MessageSquarePlus} title="Feedback unavailable"
+        description="You can only open feedback you submitted or have permission to review." />
+        : !data ? error ? <LoadError label="feedback" error={error} retry={refetch} />
+          : <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
+        : <>
+          <GroupSection bodyAs="ul" divided>
+            {[data, ...data.replies].map((item, index) => (
+              <li key={item.id} ref={index && index === data.replies.length ? lastReply : null} className={rowPad}>
+                <LayoutStack space="tight" className="[overflow-wrap:anywhere]">
+                  <LayoutRow>
+                    <span className="text-row font-semibold">{item.authorName}</span>
+                    <span className="text-small text-ink-muted">{index === 0 && data.app + ' · '}<SentTime iso={item.createdAt} /></span>
+                  </LayoutRow>
+                  <p className="whitespace-pre-wrap text-body">{item.message}</p>
+                </LayoutStack>
+              </li>
+            ))}
+          </GroupSection>
+          {!data.canReply && <p className="text-small text-ink-muted">
+            {admin ? 'The sender’s account is no longer available.' : 'You can respond here when an admin replies.'}
+          </p>}
+          {data.canReply && <form onSubmit={event => {
+            event.preventDefault();
+            const message = draft.trim();
+            if (!message || send.isPending) return;
+            // Retrying a lost response must not send a second notification.
+            if (attempt.current?.message !== message) attempt.current = { message, clientId: crypto.randomUUID() };
+            send.mutate(attempt.current);
+          }}>
+            <LayoutStack space="related">
+              <FieldStack>
+                <Label className="text-ink" htmlFor="feedback-reply">Reply</Label>
+                <Textarea id="feedback-reply" data-testid="input-reply" rows={3} maxLength={2000}
+                  placeholder="Write a reply…" value={draft} readOnly={send.isPending}
+                  onChange={event => { setDraft(event.target.value); if (send.isError) send.reset(); }} />
+                {draft.length >= 1800 && <span role="status" className="text-small text-ink-muted">{2000 - draft.length} characters left</span>}
+                {send.isError && <p role="alert" className="text-small text-danger">Couldn’t confirm delivery. Please try again.</p>}
+              </FieldStack>
+              <LayoutRow wrap={false} className="justify-between">
+                <span className="text-small text-ink-muted">{admin ? 'Visible to the sender and admins.' : 'Visible to you and admins.'}</span>
+                <Button type="submit" className="shrink-0" data-testid="send-reply" disabled={!draft.trim() || send.isPending}>
+                  {send.isPending ? 'Sending…' : 'Send reply'}
+                </Button>
+              </LayoutRow>
+            </LayoutStack>
+          </form>}
         </>}
     </LayoutStack>
   );
