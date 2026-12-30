@@ -7,7 +7,7 @@ import { packageActionTarget, packageTitle } from "../lib/package-title";
 import { destination } from "./delivery-location";
 import { useState, useRef, useCallback, useEffect } from "react";
 import { Card } from "@/components/ui/card";
-import { amazonOrderNumber, getCarrierLabel, getCarrierTrackingUrl } from "@/pages/protrack-app/components/carrier-icon";
+import { amazonOrderNumber, getCarrierLabel, getCarrierTrackingLink } from "@/pages/protrack-app/components/carrier-icon";
 import { StatusSelector } from "@/pages/protrack-app/components/status-selector";
 import { ProgressTracker } from "@/pages/protrack-app/components/progress-tracker";
 import { LabelBadge, LabelColors } from "@/pages/protrack-app/components/label-badge";
@@ -401,12 +401,11 @@ export function PackageCard({ layout, showCamera, pkg, onClick, onLongPress, isS
       {!orderOnly && <span className="text-small text-ink-muted">{carrierName}</span>}
       <div className="flex min-w-0 flex-1 items-center gap-0.5">
         {(() => {
-          const trackingUrl = getCarrierTrackingUrl(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
-          return trackingUrl ? (
+          const trackingLink = getCarrierTrackingLink(pkg.carrier, pkg.trackingNumber, pkg.amazonTrackingUrl);
+          return trackingLink ? (
             <a
               title={orderOnly ? "View Amazon order" : pkg.trackingNumber}
-              href={trackingUrl}
-              target="_blank"
+              {...trackingLink}
               rel="noopener noreferrer"
               onClick={(e) => {
                 e.stopPropagation();

@@ -8,7 +8,7 @@ import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { detectCarrierFromTrackingNumber, fetchTrackingData, resetCarrierTokens, trackingTestHelpers, validateTrackingNumber } from '../../../server/protrack/tracking';
 import { amazonNameRank, gmailTestHelpers, isDirtyPoNumber } from '../../../server/protrack/gmail';
 import { formatEastern, toEastern } from '@shared/protrack/eastern';
-import { getCarrierTrackingUrl } from '@/pages/protrack-app/components/carrier-icon';
+import { getCarrierTrackingLink, getCarrierTrackingUrl } from '@/pages/protrack-app/components/carrier-icon';
 import { formatDateEST } from '@/pages/protrack-app/lib/date-utils';
 
 const { extractTrackingNumbers } = gmailTestHelpers;
@@ -195,6 +195,28 @@ describe('Links and Eastern time (TRK-019, TRK-116)', () => {
     assert.match(getCarrierTrackingUrl('usps', '9400111899223197428490')!, /usps\.com.*9400111899223197428490/);
     assert.equal(getCarrierTrackingUrl('amazon', '112-1234567-7654321'), '/api/protrack/amazon-orders/112-1234567-7654321/open');
     assert.equal(getCarrierTrackingUrl('other', 'X'), null);
+  });
+
+  test('TRK-020: the iPhone shell hands off a direct order tap without opening an internal popup', () => {
+    const order = '112-1234567-7654321';
+    const split = order + ' · abcdef012345';
+    const direct = { href: `https://www.amazon.com/gp/your-account/order-details?orderID=${order}&nodl=1`, target: '_self' };
+    try {
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone) ProTechOS-iPhone/0.3 ProTechLock/12' });
+      assert.deepEqual(getCarrierTrackingLink('amazon', order), direct);
+      assert.deepEqual(getCarrierTrackingLink('amazon', split), direct);
+      assert.deepEqual(getCarrierTrackingLink('amazon', order, '/orders'), direct);
+      assert.deepEqual(getCarrierTrackingLink('amazon', order, 'https://amazon.com.example.org/track'), direct);
+      assert.equal(getCarrierTrackingLink('amazon', order + '?extra=1'), null);
+      const shipment = 'https://business.amazon.com/abredir/progress-tracker/package?orderId=' + order + '&shipmentId=box';
+      assert.deepEqual(getCarrierTrackingLink('amazon', split, shipment.replace('&', '&amp;')), { href: shipment, target: '_self' });
+      assert.deepEqual(getCarrierTrackingLink('amazon', 'TBA123'), { href: 'https://track.amazon.com/tracking/TBA123', target: '_self' });
+      assert.equal(getCarrierTrackingLink('fedex', '123456789012')?.target, '_blank');
+      vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone) Version/18.0 Mobile Safari/604.1' });
+      assert.deepEqual(getCarrierTrackingLink('amazon', split), { href: `/api/protrack/amazon-orders/${order}/open`, target: '_blank' });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   test('TRK-116: dates show in Eastern time whatever the server zone', () => {

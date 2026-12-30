@@ -184,11 +184,10 @@ Per the Notion SOPs, ProTrack is for **shipped carrier packages only** (FedEx, U
 - **Where:** `client/src/components/carrier-icon.tsx:55-110`.
 - **Proof:** unit test of URL building per carrier.
 
-#### TRK-020 Amazon order link stays in the browser
-- **What:** Amazon order links go through `/api/amazon-orders/:orderId/open`, which checks the `123-1234567-1234567` format and redirects to Amazon's order page with `nodl=1`.
-- **Why:** Code comment: opening Amazon directly "can trigger the native Amazon app through a universal link"; Replit agent memory `.agents/memory/amazon-business-deep-links.md` (Amazon Business has no per-order deep link).
-- **Where:** `server/routes.ts:339-353`, `client/src/components/carrier-icon.tsx:98`.
-- **Proof:** server test: valid id → 302 to Amazon; bad id → 400.
+#### TRK-020 Open an Amazon order from a package
+- In a browser, a validated order number goes through the signed-in `/api/protrack/amazon-orders/:orderId/open` redirect to keep the link in the browser.
+- In the ProTech iPhone app, the card and details use a direct Amazon HTTPS link with `nodl=1`. The existing external-site prompt can then open the order without an internal popup. Internal split-box suffixes stay local.
+- Shipment-specific Amazon links and TBA tracking still open their tracking pages. See `client/src/pages/protrack-app/components/carrier-icon.tsx` and the routing tests in `tests/server/protrack/parsing.test.ts` and `tests/server/protrack-module.test.ts`.
 
 #### TRK-021 Empty and loading states
 - **What:** Skeleton cards while loading; empty-state illustration when there are no packages.
