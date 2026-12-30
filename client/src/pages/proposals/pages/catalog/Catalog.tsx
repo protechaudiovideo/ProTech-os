@@ -251,8 +251,8 @@ export default function Catalog() {
                       <ProductThumb src={p.imageUrl} alt={p.name} />
                       <div className="cat-main">
                         <div className="flex min-w-0 items-center gap-1.5">
-                          <KitButton surface="record" type="button" className="line-clamp-2 min-w-0" onClick={() => openEdit(p)}>
-                            {p.name}
+                          <KitButton surface="record" type="button" className="min-w-0" title={p.name} onClick={() => openEdit(p)}>
+                            <span className="line-clamp-2 [overflow-wrap:anywhere]">{p.name}</span>
                           </KitButton>
                           <ProductPageLink name={p.name} url={p.sourceUrl} />
                         </div>

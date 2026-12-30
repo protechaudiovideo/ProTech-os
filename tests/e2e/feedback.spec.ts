@@ -165,3 +165,24 @@ test('a private reply opens from the bell and a staff answer brings it back for 
   await expect(row.getByTestId('feedback-open')).toHaveText('2 replies');
   await expect(review).toHaveAccessibleName(/Mark reviewed/);
 });
+
+test('admin feedback keeps the author and timestamp readable on narrow phones', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await login(page, 'admin@e2e.test');
+  const authorName = 'Alexandra Richardson';
+  await page.route('**/api/admin/feedback?*', route => route.fulfill({ json: {
+    total: 1, unreviewed: 1, items: [{
+      id: 'sample', authorName, app: 'Projects', message: 'Filter by room?',
+      reviewed: false, replyCount: 15, createdAt: '2026-12-28T16:22:00Z',
+    }],
+  } }));
+  await page.goto('/admin/feedback');
+  const row = page.getByTestId('row-feedback-sample');
+  const name = row.getByText(authorName);
+  await expect(name).toBeVisible();
+  expect(await name.evaluate(el => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight))).toBeLessThanOrEqual(1);
+  const time = await row.locator('time').boundingBox();
+  const reply = await row.getByTestId('feedback-open').boundingBox();
+  expect(reply!.y).toBeGreaterThanOrEqual(time!.y + time!.height);
+  await expect(row.getByRole('button', { name: /Mark reviewed/ })).toBeInViewport({ ratio: 0.99 });
+});

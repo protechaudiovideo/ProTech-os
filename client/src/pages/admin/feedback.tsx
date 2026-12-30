@@ -68,9 +68,9 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
             {data.items.map(note => (
               <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
                 <LayoutStack space="related">
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere]">
+                  <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere] ${mine ? '' : 'max-[360px]:grid-cols-1'}`}>
                     <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
-                    <LayoutRow space="tight" wrap={false} className="row-span-2 self-center">
+                    <LayoutRow space="tight" wrap={false} className={`row-span-2 self-center ${mine ? '' : 'max-[360px]:order-last max-[360px]:row-span-1 max-[360px]:justify-between'}`}>
                       <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
                         <Link href={'/feedback/' + note.id} data-testid="feedback-open">
                           <Reply aria-hidden className="max-sm:hidden" />
