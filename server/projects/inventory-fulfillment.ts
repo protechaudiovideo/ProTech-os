@@ -2,25 +2,35 @@ import { sql } from 'drizzle-orm';
 import { isClientSupplied } from '@shared/projects/equipment-status';
 import type { Item } from '@shared/schema/projects';
 import type { Db } from '../db';
-import { credited, matchedStock, matchesStock, norm } from '../purchasing/fulfillment-data';
 
 // This is purchasing coverage only. Replacing the delivery status would release
 // Inventory's promise and interfere with the later physical stock deduction.
 export async function inventoryFulfillment(db: Db, items: Item[]) {
   const fulfilled = new Set<string>();
-  const candidates = items.filter(i =>
-    (i.qtyRequired ?? 0) > 0 && (i.qtyOrdered ?? 0) === 0 &&
-    !isClientSupplied(i.lastUpdatedStatus1, i.whoSuppliesItem) &&
-    ['', '-', '- -', 'not ordered', 'inventory', 'from inventory', 'in stock', 'locker', 'from locker'].includes(norm(i.lastUpdatedStatus1)));
+  const candidates: Item[] = [];
+  for (const item of items) {
+    if ((item.qtyRequired ?? 0) <= 0 || (item.qtyOrdered ?? 0) !== 0) continue;
+    const status = (item.lastUpdatedStatus1 ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+    // Choosing Inventory confirms the source for the required units. The crew
+    // does not need to enter From Inventory again or link a warehouse row.
+    if (status === 'inventory') {
+      fulfilled.add(item.id);
+      continue;
+    }
+    if (!isClientSupplied(status, item.whoSuppliesItem) &&
+        ['', '-', '- -', 'not ordered', 'from inventory', 'in stock', 'locker', 'from locker'].includes(status)) {
+      candidates.push(item);
+    }
+  }
   if (!candidates.length) return fulfilled;
 
   // Read all lines together. A request or a PO can precede the Projects
   // quantity update. Never expose purchasing, cost or other job details.
-  const { rows } = await db.execute<{ id: string; room: number; folder: number; connected: boolean }>(sql`
+  const { rows } = await db.execute<{ id: string; room: number; folder: number }>(sql`
     with connection as (select exists (
       select 1 from projects.feature_settings where id='inventory_app' and enabled
     ) as connected)
-    select i.id, connected,
+    select i.id,
       coalesce((select sum(c.quantity) from purchasing.room_requirements r
         join purchasing.custody c on c.requirement_id=r.id
         where r.item_id=i.id and r.project_id=i.project_id and r.archived_at is null
@@ -43,26 +53,12 @@ export async function inventoryFulfillment(db: Db, items: Item[]) {
       and not exists (select 1 from inventory.project_deduction_flags d where d.project_item_id=i.id and d.resolved_at is null)
   `);
   const coverage = new Map(rows.map(r => [r.id, r]));
-  const promises: Item[] = [];
   for (const item of candidates) {
     const row = coverage.get(item.id);
     if (!row) continue;
     // The manual From Inventory count and allocations can refer to the same units.
     if (Math.max(item.qtyFromLocker ?? 0, row.room, row.folder) >= item.qtyRequired!) {
       fulfilled.add(item.id);
-    } else if (row.connected && norm(item.lastUpdatedStatus1) === 'inventory') {
-      promises.push(item);
-    }
-  }
-
-  // Inventory without a count is a promise. Only credit matched shelf units
-  // held for this exact line after room reservations and competing job holds.
-  if (promises.length) {
-    const stock = await matchedStock(db, promises.flatMap(i => [i.itemName ?? '', i.modelPartSku ?? '']));
-    for (const item of promises) {
-      const need = { item: item.itemName ?? '', model: item.modelPartSku };
-      const held = stock.reduce((sum, s) => sum + (matchesStock(need, s) ? credited(s, item.id) : 0), 0);
-      if (coverage.get(item.id)!.room + held >= item.qtyRequired!) fulfilled.add(item.id);
     }
   }
   return fulfilled;

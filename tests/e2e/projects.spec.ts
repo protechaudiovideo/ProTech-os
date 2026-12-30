@@ -761,3 +761,39 @@ test('materials show Required / Ordered and only full stock coverage is Fulfille
     qtyOrdered: 0, lastUpdatedStatus1: 'Not Ordered', inBinReady: 'No', installed: 'No', fulfilledFromInventory: true,
   });
 });
+
+test('selecting Inventory with Required set and zero Ordered shows Fulfilled without a second count', async ({ page, isMobile }, info) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/jobs');
+  const options = await api(page, 'GET', '/api/projects/dropdown-options');
+  const added = options.body.some((o: { type: string; value: string }) => o.type === 'status' && o.value === 'Inventory')
+    ? null : await api(page, 'POST', '/api/projects/dropdown-options', { type: 'status', value: 'Inventory', sortOrder: 51 });
+  if (added) expect(added.status).toBe(201);
+  try {
+    const project = await makeProject(page, { name: 'E2E Inventory source ' + tagFor(info.project.name) });
+    const { id } = await makeItem(page, project.id, { itemName: 'Stock shelf', qtyRequired: 2, qtyOrdered: 0 });
+    await openProject(page, project);
+    const status = visible(page, 'text-status-' + id);
+    await expect(status).toHaveText('To order');
+    await page.getByTestId('button-toggle-edit-mode').click();
+    const order = visible(page, 'button-status-' + id);
+    if (isMobile) {
+      await order.click();
+      await page.getByTestId('picker-option-Inventory').click();
+    } else {
+      await pick(page, 'button-status-' + id, 'menu-status-' + id + '-Inventory');
+    }
+    await expect(order).toHaveText('Fulfilled');
+    await expect(order).toHaveAccessibleName(/Fulfilled from inventory \(Inventory\)/);
+    await page.getByTestId('button-cancel-edit-mode').click();
+    await expect(status).toHaveText('Fulfilled');
+    await page.reload();
+    await expect(status).toHaveText('Fulfilled');
+    expect(await readItem(page, id)).toMatchObject({
+      qtyRequired: 2, qtyOrdered: 0, qtyFromLocker: 0, lastUpdatedStatus1: 'Inventory',
+      inBinReady: 'No', installed: 'No', fulfilledFromInventory: true,
+    });
+  } finally {
+    if (added) await api(page, 'DELETE', `/api/projects/dropdown-options/${added.body.id}`);
+  }
+});

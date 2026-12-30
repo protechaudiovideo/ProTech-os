@@ -74,26 +74,27 @@ it('rechecks fulfillment when the required or ordered count changes or Purchasin
   expect((await get(id)).fulfilledFromInventory).toBe(true);
 });
 
-it('requires matching stock for an Inventory promise and never promises one shelf quantity twice', async () => {
-  const { line, get, list } = await fixture();
-  const promised = { ...line, lastUpdatedStatus1: 'Inventory' };
-  const [row] = await db.insert(items).values(promised).returning();
+it('uses Inventory as confirmation without a second count, shelf link or reservation', async () => {
+  const { pm, projectId, line, get, list } = await fixture();
+  const [row] = await db.insert(items).values({ ...line, lastUpdatedStatus1: 'Inventory' }).returning();
   const id = row!.id;
-  expect((await get(id)).fulfilledFromInventory).toBe(false);
-  const shelf = await stock(1);
-  expect((await get(id)).fulfilledFromInventory).toBe(false);
-  await db.update(inventory).set({ quantity: 2, barcode: 'SP-3' }).where(eq(inventory.id, shelf.id));
-  expect((await get(id)).fulfilledFromInventory).toBe(false);
-  await db.update(inventory).set({ barcode: 'SP-2' }).where(eq(inventory.id, shelf.id));
-  expect((await get(id)).fulfilledFromInventory).toBe(true);
-  const [other] = await db.insert(items).values(promised).returning();
-  const [first, second] = [id, other!.id].sort();
-  expect(await list()).toEqual(expect.arrayContaining([
-    expect.objectContaining({ id: first, fulfilledFromInventory: true }),
-    expect.objectContaining({ id: second, fulfilledFromInventory: false }),
-  ]));
-  expect((await get(second!)).fulfilledFromInventory).toBe(false);
-  expect((await db.select().from(inventory).where(eq(inventory.id, shelf.id)))[0]!.quantity).toBe(2);
+  const expected = { id, lastUpdatedStatus1: 'Inventory', qtyRequired: 2, qtyOrdered: 0, qtyFromLocker: 0,
+    fulfilledFromInventory: true };
+  expect(await get(id)).toMatchObject(expected);
+  expect(await list()).toEqual([expect.objectContaining(expected)]);
+  const reader = await (await botTokens()).mint(['projects:read']);
+  expect((await callTool(reader, 'get_item', { id })).json).toMatchObject(expected);
+  expect((await callTool(reader, 'list_project_items', { projectId })).json.data).toMatchObject([expected]);
+  for (const [change, fulfilledFromInventory] of [
+    [{ qtyRequired: 4 }, true], [{ qtyOrdered: 1 }, false], [{ qtyOrdered: 0 }, true],
+    [{ lastUpdatedStatus1: 'Not Ordered' }, false], [{ lastUpdatedStatus1: 'Inventory' }, true],
+    [{ qtyRequired: 0 }, false],
+  ] as const) {
+    await pm.patch('/api/projects/items/' + id).send(change).expect(200);
+    expect(await get(id)).toMatchObject({ ...change, qtyFromLocker: 0, fulfilledFromInventory });
+  }
+  expect(await db.select().from(inventory)).toHaveLength(0);
+  expect(await db.select().from(inventoryDeductionOutbox)).toHaveLength(0);
 });
 
 it('counts only current room reservations on the line, never unrelated shelf stock or released units', async () => {
@@ -131,7 +132,7 @@ it('honors From Locker and checks the linked order even if Projects still shows 
 
 it('checks the stock origin and part number before using a linked project folder quantity', async () => {
   const { line, get } = await fixture();
-  const [item] = await db.insert(items).values({ ...line, lastUpdatedStatus1: 'Inventory' }).returning();
+  const [item] = await db.insert(items).values({ ...line, lastUpdatedStatus1: 'Not Ordered' }).returning();
   const id = item!.id;
   const shelf = await stock(2);
   const [location] = await db.insert(locations).values({ name: 'Projects' }).returning();
