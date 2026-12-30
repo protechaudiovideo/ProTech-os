@@ -26,7 +26,7 @@ export function ProjectRooms({ rooms, selected, onChange }: {
   // Keep the reset distinct even when the project has a room named "All".
   const choices = [
     { name: null, label: 'All rooms', count: rooms.reduce((n, r) => n + r.count, 0) },
-    ...rooms.map(room => ({ ...room, label: room.name })),
+    ...rooms.map(room => ({ ...room, label: room.name.split(/[>›]/).at(-1)?.trim() || room.name })),
   ];
   if (rooms.length < 2) return null;
   if (phone) return (
@@ -34,8 +34,11 @@ export function ProjectRooms({ rooms, selected, onChange }: {
       options={choices.map(({ name, label }) => ({
         value: name === null ? 'all' : 'room:' + name,
         // Joined choices already have insets. Separate room buttons need space before text wraps.
-        label: choices.length < 4 ? label : (
-          <span className={`${peerLabel} min-w-0 px-2 py-1 max-[360px]:px-1.5`}>{label}</span>
+        ariaLabel: name ?? label,
+        label: (
+          <span title={name ?? label} className={choices.length < 4 ? 'min-w-0' : 'min-w-0 px-2 py-1 max-[360px]:px-1.5'}>
+            <span className={`${peerLabel} line-clamp-2`}>{label}</span>
+          </span>
         ),
       }))}
       value={selected === null ? 'all' : 'room:' + selected}
@@ -48,8 +51,8 @@ export function ProjectRooms({ rooms, selected, onChange }: {
         const Icon = name == null ? Layers3 : Folder;
         return <Button key={name ?? ''} type="button" variant={name === selected ? "secondary" : "ghost"} inset="compact" size="sm" aria-pressed={name === selected}
           className="w-full shrink-0 justify-start gap-2"
-          title={label} onClick={() => onChange(name)}>
-          <Icon className="size-icon shrink-0" /><span className={`${peerLabel} min-w-0 py-1 pr-1 text-start leading-4`}>{label}</span>
+          title={name ?? label} aria-label={name ? `${name} ${count}` : undefined} onClick={() => onChange(name)}>
+          <Icon className="size-icon shrink-0" /><span className={`${peerLabel} min-w-0 py-1 pr-1 text-start leading-4`}><span className="line-clamp-2">{label}</span></span>
           <span className="ml-auto shrink-0 text-label tabular-nums">{count}</span>
         </Button>;
       })}
