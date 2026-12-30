@@ -27,6 +27,8 @@ import { carrierUpdate, fetchTrackingData } from "./tracking";
 import { protrackUserFor } from "./protech-auth";
 import { assertPackageTransition, storageLocationLabel, TransitionError } from "./transitions";
 import { reconcileNames } from "./name-repair";
+import { audit as auditCore } from '../core/audit';
+import { verifyGallery } from './gallery-check';
 import { checkHandoffs, handoff, reconcileHandoffs } from './handoff-repair';
 import { requestScan } from "./scan";
 import { storedGmailTokens } from "./gmail";
@@ -500,5 +502,22 @@ registerTool({
   async handler({ items, confirm }, { db }) {
     checkHandoffs(items);
     return reconcileHandoffs(db, items, confirm);
+  },
+});
+
+registerTool({
+  name: 'protrack_verify_gallery', module: 'protrack', access: 'write', tokenOnly: true, strictInput: true,
+  permitted: p => p.isAdmin && p.access.protrack === 'manage' && !!p.scopes?.includes('protrack:write'),
+  description: 'Admin with ProTrack manage and explicit protrack:write. Verify one batch of December 2026 gallery originals against private storage. Follow nextOffset until null. Preview by default. Only on explicit request use repair=true to recover missing, still-referenced originals. No overwrites, new records, images, keys or alerts. Verified includes recovered.',
+  input: {
+    offset: z.number().int().min(0).max(117).default(0),
+    limit: z.number().int().min(1).max(8).default(8),
+    repair: z.boolean().default(false),
+  },
+  async handler(batch, { db, req }) {
+    if (batch.repair) await auditCore(db, req, { module: 'protrack', action: 'gallery.recovery_requested', after: batch });
+    const result = await verifyGallery(db, batch);
+    await auditCore(db, req, { module: 'protrack', action: 'gallery.verified', after: { ...result, repair: batch.repair } });
+    return result;
   },
 });

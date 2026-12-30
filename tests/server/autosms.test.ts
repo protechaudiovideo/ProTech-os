@@ -775,9 +775,40 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
     expect(await db.select().from(notifications)).toHaveLength(0);
   });
 
+  it('requires an exact original_message_id when provided and never treats the inbound id as the receipt', async () => {
+    const { e } = await textedEvent();
+    const from = '+12155550101';
+    const [reminder] = await msgs();
+    const invalid = ['old-replit-receipt', 'CS-1', 'cs-1 ', '', null, ['cs-1']];
+    for (const [i, original_message_id] of invalid.entries()) {
+      await inbound({ from, body: i % 2 ? 'NO' : 'YES', original_message_id, message_id: i ? `reply-${i}` : 'cs-1' }).expect(200);
+    }
+    const rows = await db.select().from(smsInboundMessages);
+    expect(rows).toHaveLength(invalid.length);
+    expect(rows.every(r => r.matchedEventId === null && r.matchedMessageId === null)).toBe(true);
+    expect((await eventRow(e.id)).status).toBe('sent');
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect((await msgs()).filter(m => m.direction === 'outbound')).toHaveLength(1);
+
+    await inbound({ from, body: 'NO', original_message_id: 'cs-1', message_id: 'reply-current' }).expect(200);
+    expect((await eventRow(e.id)).status).toBe('reschedule_requested');
+    expect(await db.select().from(smsInboundMessages).where(eq(smsInboundMessages.messageId, 'reply-current')))
+      .toMatchObject([{ matchedEventId: e.id, matchedMessageId: reminder.id }]);
+  });
+
+  it('honors STOP with a mismatched original_message_id without changing an unrelated appointment', async () => {
+    const { e } = await textedEvent();
+    await inbound({ from: '2155550101', body: 'STOP', original_message_id: 'legacy-text' }).expect(200);
+    expect(await db.select().from(smsOptOuts)).toMatchObject([{ phone: '+12155550101', reason: 'STOP reply' }]);
+    expect(await db.select().from(smsInboundMessages)).toMatchObject([{ replyType: 'stop', matchedEventId: null, matchedMessageId: null }]);
+    expect((await eventRow(e.id)).status).toBe('sent');
+    expect(await db.select().from(notifications)).toHaveLength(0);
+  });
+
   it('A-SMS-06: a ClickSend retry with the same message id is handled once; form-encoded posts work', async () => {
     await textedEvent();
-    const form = () => request(app).post(`/api/webhooks/autosms/clicksend/${SECRET}`).type('form').send({ from: '+12155550101', body: 'YES', message_id: 'abc-1' });
+    const form = () => request(app).post(`/api/webhooks/autosms/clicksend/${SECRET}`).type('form')
+      .send({ from: '+12155550101', body: 'YES', message_id: 'abc-1', original_message_id: 'cs-1' });
     expect((await Promise.all([form(), form()])).map(r => r.status)).toEqual([200, 200]);
     expect((await form()).status).toBe(200);
     expect(await db.select().from(smsInboundMessages)).toHaveLength(1);
@@ -840,6 +871,7 @@ describe('inbound replies (SMS-043..048, A-SMS-02, A-SMS-06, A-SMS-20)', () => {
     await setMode(a, { globalSendEnabled: true, sendMode: 'auto' });
     await a.post(`/api/autosms/events/${other.id}/send-now`).expect(200);
     await inbound({ from: '2155550101', body: 'YES' }).expect(200);
+    await inbound({ from: '2155550101', body: 'YES', original_message_id: 'cs-1' }).expect(200);
     await db.update(smsMessages).set({ status: 'sending', sentAt: null, providerMessageId: null })
       .where(eq(smsMessages.eventId, other.id));
     await inbound({ from: '2155550101', body: 'NO' }).expect(200);
@@ -1023,6 +1055,68 @@ describe('Google Calendar (SMS-001..011, A-SMS-08..10)', () => {
   }
   const ev = (id: string, desc: string, hours: number, extra: Partial<GCalEvent> = {}): GCalEvent => ({
     id, summary: `Appointment - ${id === 'a' ? 'Jane Doe' : 'Bob Ray'}`, description: desc, start: { dateTime: at(hours * HOUR).toISOString() }, end: { dateTime: at((hours + 1) * HOUR).toISOString() }, ...extra,
+  });
+
+  it('isolates approved timed visits, skips old windows and freezes on changed wording', async () => {
+    const {appointmentRelease} = await import('../../server/autosms/appointments');
+    const {integrationSettings} = await import('@shared/schema');
+    const owner = await admin();
+    const one = ev('a','project 215-555-0101',24);
+    fakeCalendar({primary:[one,{...one,id:'copy'},ev('old','project 215-555-0103',23.5),
+      ev('day','project 215-555-0102',24,{start:{date:'2026-12-11'}})]});
+    await setMode(owner,{calendarSyncEnabled:true,calendarIds:['primary'],calendarFilters:['project'],calendarFilterMode:'include',globalSendEnabled:true,sendMode:'auto'});
+    const {vi} = await import('vitest');
+    try {
+      texting(true);
+      for(const [key,value] of Object.entries({VERCEL_ENV:'production',LIVE_DATABASE_URL:process.env.DATABASE_URL,
+        PRODUCTION_JOBS_ENABLED:'true',OUTBOUND_ENABLED:'false',AUTOSMS_APPOINTMENTS_FROM:'2026-12-10T14:45:00Z'})) vi.stubEnv(key,value);
+      resetEnvCache();
+      await db.insert(integrationSettings).values({key:'job:production:autosms-scheduler',enabled:true});
+      expect((await runJob(db,'autosms-scheduler')).detail).toContain('Calendar only');
+      expect(await msgs()).toHaveLength(0);
+      const initial = await appointmentRelease(db,T0);
+      expect(initial.blockers).toEqual(['configuration_unapproved']);
+      vi.stubEnv('AUTOSMS_APPROVED_CONFIG',initial.fingerprint);
+      resetEnvCache();
+      expect((await appointmentRelease(db,T0)).active).toBe(true);
+      await runJob(db,'autosms-scheduler');
+      expect(sent).toHaveLength(1);
+      expect(sent[0].body.messages[0].to).toBe('+12155550101');
+      expect(await msgs()).toHaveLength(1);
+      await runJob(db,'autosms-scheduler');
+      await owner.post('/api/autosms/test-sms').send({phone:'+12155550199'}).expect(200);
+      expect(sent).toHaveLength(1);
+      await db.update(smsTemplates).set({body:'Different'});
+      expect((await appointmentRelease(db,T0)).blockers).toContain('configuration_unapproved');
+    } finally { vi.unstubAllEnvs(); resetEnvCache(); }
+  });
+
+  it('permits only an administrator with an explicit write scope to check setup and sync without sending',async()=>{
+    const owner=await admin();
+    const user=await createUser({email:'setup-admin@example.com',role:'admin'});
+    const key=async(scope:string)=>(await owner.post('/api/admin/tokens').send({userId:user.id,name:'Agent',scopes:[scope]}).expect(201)).body.token;
+    const token=await key('autosms:write'), read=await key('autosms:read');
+    const call=(tool:string,bearer=token)=>request(app).post('/api/agent/tools/autosms_'+tool).set('Authorization','Bearer '+bearer).send({});
+    fakeCalendar({primary:[ev('one','project 215-555-0101',24)]});
+    await setMode(owner,{calendarIds:['primary'],calendarFilters:['project']});
+    for(const tool of ['calendar_refresh','check_setup','calendar_schedule']) await call(tool,read).expect(403);
+    const {vi}=await import('vitest');
+    try {
+      for(const [key,value] of Object.entries({VERCEL_ENV:'production',LIVE_DATABASE_URL:process.env.DATABASE_URL,
+        PRODUCTION_JOBS_ENABLED:'true',OUTBOUND_ENABLED:'false'})) vi.stubEnv(key,value);
+      resetEnvCache();
+      const enable=()=>request(app).post('/api/agent/tools/autosms_calendar_schedule')
+        .set('Authorization','Bearer '+token).send({enabled:true});
+      expect((await enable().expect(200)).body.result).toMatchObject({enabled:true,runCount:0});
+      vi.stubEnv('OUTBOUND_ENABLED','true'); resetEnvCache();
+      await enable().expect(400);
+    } finally { vi.unstubAllEnvs(); resetEnvCache(); }
+    expect((await call('calendar_refresh').expect(200)).body.result.created).toBe(1);
+    const result=(await call('check_setup').expect(200)).body.result;
+    expect(result).toMatchObject({accountValid:null,optOutCount:0,active:false});
+    expect(JSON.stringify(result)).not.toMatch(/21555501|test-webhook-secret|fake-key/);
+    expect(await msgs()).toHaveLength(0);
+    expect(sent).toHaveLength(0);
   });
 
   it('not connected: the status says so, Sync Now and the calendar list answer 409, nothing crashes', async () => {

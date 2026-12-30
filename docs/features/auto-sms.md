@@ -635,3 +635,11 @@ Server tests: `tests/server/autosms.test.ts` ("server"). Browser tests: `tests/e
 | SMS-066 No login | replaced; server: needs a login; technicians have no Auto SMS…; browser: role access… |
 | SMS-067 Demo events | not created; server: a new database gets… (no events) |
 | Q10 customer timeline | server: texts to and from a phone that clearly matches one customer go on that customer’s timeline |
+
+### Production appointment handoff
+
+With shared delivery off, the production schedule can refresh selected calendars without creating messages. Keep the prior sender until its last submissions, pending replies and opt-outs are reconciled. Never carry over the exposed legacy key. Provision a fresh ClickSend login, international sender number and a private callback secret in production. Validate the account and verify the inbound rule and opt-outs before launch. A supplied original_message_id must match the only eligible outbound reference. A mismatched reply remains unlinked. STOP still blocks the phone.
+
+For the owner-approved appointment release only, keep OUTBOUND_ENABLED off. Verify selected calendars, inclusion filters, templates, sender and rules. Pause the old sender, let any in-flight send finish and check the last receipts. Set AUTOSMS_APPOINTMENTS_FROM to that verified handoff instant in UTC (YYYY-MM-DDTHH:mm:ssZ) and AUTOSMS_APPROVED_CONFIG to the current autosms_check_setup fingerprint. Redeploy and check the active schedule and first result. Edits to reviewed settings, templates, rules or sender require a new review. The fingerprint is a change detector. It does not prove client consent or inbound readiness.
+
+Only timed calendar visits whose earliest reminder window opens after handoff and their matched replies qualify. Manual entries, Send Now, test numbers, lifecycle notices and portal messages cannot use this release. All-day markers stay visible. Review any held visit before retrying. Pause the schedule first to roll back, wait for outstanding work, compare receipts and STOPs, remove the two release settings, then restore a single sender and its matching callback.

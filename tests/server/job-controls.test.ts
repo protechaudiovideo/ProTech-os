@@ -169,3 +169,18 @@ describe('independent deployment controls', () => {
     expect(await db.select().from(integrationSettings)).toHaveLength(0);
   });
 });
+
+it('restricts in-app digest scheduling to an admin with explicit Timeclock write and cannot target another job',async()=>{
+  await resetDb();
+  const manager = await createUser({ email:'calendar-admin@example.com', role:'admin' });
+  const owner = await loggedIn('calendar-admin@example.com');
+  const key = async(scope:string)=>(await owner.post('/api/admin/tokens').send({userId:manager.id,name:'Schedule',scopes:[scope]}).expect(201)).body.token;
+  const token=await key('timeclock:write'), reader=await key('timeclock:read');
+  const call=(body:object,bearer=token)=>request(app).post('/api/agent/tools/timeclock_digest_schedule')
+    .set('Authorization','Bearer '+bearer).send(body);
+  await call({enabled:false},reader).expect(403);
+  await call({enabled:true,name:'timeclock-paychecks'}).expect(400);
+  expect((await call({enabled:false}).expect(200)).body.result.enabled).toBe(false);
+  expect((await call({}).expect(200)).body.result.enabled).toBe(false);
+  expect((await call({enabled:true}).expect(200)).body.result).toMatchObject({name:'timeclock-calendar-digest',enabled:true,runCount:0});
+});

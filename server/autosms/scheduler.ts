@@ -10,6 +10,8 @@ import type { Db } from '../db';
 import { ensureSeeded, getSettings, listTemplates, log, pickTemplate, renderFor, updateEvent } from './core';
 import { recordMissedReminder, submitReminder } from './outbound';
 import { withReminderStatus } from './reads';
+import { env, outboundEnabled } from '../env';
+import { approvedAppointment } from './appointments';
 import { excludedAppointment } from './exclusions';
 
 export interface SchedulerResult {
@@ -97,6 +99,11 @@ export async function runScheduler(db: Db, refreshedIds?: ReadonlySet<string>): 
       continue;
     }
 
+    if (env().VERCEL_ENV === 'production' && !outboundEnabled() && settings.globalSendEnabled && settings.sendMode === 'auto'
+      && !await approvedAppointment(db,event,at)) {
+      result.held++;
+      continue;
+    }
     for (const rule of applicableRules) {
       const offsetMs = (rule.offsetHours * 60 + rule.offsetMinutes) * 60 * 1000;
       const sendTime = new Date(new Date(event.eventStart).getTime() - offsetMs);

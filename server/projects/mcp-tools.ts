@@ -1,3 +1,4 @@
+import { registerDocumentRestore } from "./document-restore";
 import { acceptedEquipment } from './accepted-equipment';
 import { audit } from '../core/audit';
 import { sql } from 'drizzle-orm';
@@ -264,6 +265,7 @@ function laborPage(rows: Item[], offset: number, limit: number, allowance: Await
  * credentials, audit table and user-admin tools are replaced by ProTech OS bot tokens and its audit log.
  */
 export function registerProjectsTools(getApp: () => Promise<Express>) {
+  registerDocumentRestore();
   const info = (name: string, description: string, data: unknown) =>
     registerTool({ name: `projects_${name}`, module: "projects", access: "read", description, input: {}, handler: async () => data });
   registerTool({

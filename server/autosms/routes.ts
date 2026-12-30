@@ -317,6 +317,7 @@ export function autosmsRoutes(db: Db) {
   });
 
   // SMS-054 (API only)
+  // @mcp autosms_check_setup
   r.post('/clicksend/validate', manage, async (_req, res) => {
     res.json(await validateCredentials());
   });
@@ -373,6 +374,7 @@ export function autosmsRoutes(db: Db) {
     res.json(await listCalendars(db));
   });
 
+  // @mcp autosms_calendar_refresh
   r.post('/calendar/sync', edit, async (_req, res) => {
     res.json(await syncCalendarEvents(db, true));
   });
@@ -392,9 +394,9 @@ export function classifyReply(smsBody: string): 'yes' | 'no' | 'stop' | 'unknown
   return 'unknown';
 }
 
-// The webhook identifies a sender, not the reminder being answered. Do not
-// guess between future appointments or fall back past an unresolved attempt.
-async function replyCandidate(db: Db, phone: string, lock = false) {
+// Legacy callbacks identify only the sender. A supplied outbound ID must agree
+// with the single eligible reminder, never override an ambiguous history.
+async function replyCandidate(db: Db, phone: string, originalId: unknown, lock = false) {
   const query = db
     .select({ event: smsEvents, messageId: smsMessages.id, key: smsMessages.dedupeKey,
       status: smsMessages.status, acceptedAt: smsMessages.sentAt, reference: smsMessages.providerMessageId })
@@ -408,6 +410,7 @@ async function replyCandidate(db: Db, phone: string, lock = false) {
     .limit(2);
   const [row, other] = await (lock ? query.for('update') : query);
   if (!row || other || !['sent', 'delivered'].includes(row.status) || !row.acceptedAt || !row.reference?.trim()) return null;
+  if (originalId !== undefined && originalId !== row.reference) return null;
   const { event } = row;
   if (event.phoneNormalized !== phone || excludedAppointment(event) ||
       !['sent', 'confirmed', 'reschedule_requested'].includes(event.status)) return null;
@@ -421,12 +424,15 @@ const inboundBody = z.object({
   from: z.string().trim().min(1).max(40),
   body: z.string().min(1).max(2000),
   message_id: z.union([z.string(), z.number()]).optional(),
+  // Malformed references prevent linking, but must never discard a STOP.
+  original_message_id: z.unknown().optional(),
 });
 
 export function autosmsWebhookRoutes(db: Db) {
   const r = Router();
   r.use(express.json({ limit: '100kb' }), express.urlencoded({ extended: false, limit: '100kb' }));
 
+  // @mcp skip Only authenticated inbound ClickSend callbacks can record client replies.
   r.post('/clicksend/:secret', async (req, res) => {
     const secret = env().AUTOSMS_WEBHOOK_SECRET;
     if (!secret) throw notFound();
@@ -435,7 +441,7 @@ export function autosmsWebhookRoutes(db: Db) {
 
     const parsed = inboundBody.safeParse(req.body ?? {});
     if (!parsed.success) throw badRequest('Missing from or body');
-    const { from, body: smsBody } = parsed.data;
+    const { from, body: smsBody, original_message_id: originalId } = parsed.data;
     const providerId = parsed.data.message_id !== undefined ? String(parsed.data.message_id) : null;
     const normalized = normalizePhone(from);
     const phone = normalized ?? from;
@@ -450,11 +456,11 @@ export function autosmsWebhookRoutes(db: Db) {
     // Calendar can change between syncs. Never hold a database lock during
     // that lookup, and never make an opt-out depend on Calendar availability.
     const candidate = normalized && (replyType === 'yes' || replyType === 'no') && !await isOptedOut(db, phone)
-      ? await replyCandidate(db, phone) : null;
+      ? await replyCandidate(db, phone, originalId) : null;
     const settings = candidate ? await getSettings(db) : undefined;
     const verified = candidate && await calendarEventCurrent(db, candidate.event, settings);
     const saved = await db.transaction(async tx => {
-      const current = normalized && (verified || replyType === 'stop') ? await replyCandidate(tx, phone, true) : null;
+      const current = normalized && (verified || replyType === 'stop') ? await replyCandidate(tx, phone, originalId, true) : null;
       const match = replyType === 'stop' || (current && isDeepStrictEqual(current, candidate) &&
         !await isOptedOut(tx, phone) && isDeepStrictEqual(settings, await getSettings(tx))) ? current : null;
       const eventId = match?.event.id ?? null;

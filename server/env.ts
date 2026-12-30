@@ -34,7 +34,9 @@ const schema = z.object({
   SIGN_NOTIFY_EMAIL: z.string().email().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
   // Auto SMS texts go through ClickSend (audit A-SMS-04: keys are settings, not database rows). Nothing is sent
-  // unless OUTBOUND_ENABLED=true as well.
+  // unless general delivery or the isolated calendar appointment release permits it.
+  AUTOSMS_APPOINTMENTS_FROM: z.string().optional(),
+  AUTOSMS_APPROVED_CONFIG: z.string().optional(),
   CLICKSEND_USERNAME: z.string().optional(),
   CLICKSEND_API_KEY: z.string().optional(),
   CLICKSEND_FROM: z.string().optional(),
