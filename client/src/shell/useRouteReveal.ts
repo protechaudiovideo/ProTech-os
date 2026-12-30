@@ -24,6 +24,7 @@ const detailKeys: Record<string, string[]> = {
   '/inventory/staging': ['projectId', 'itemId'],
   '/inventory/reservations': ['projectId'],
   '/jobs/settings': ['section'],
+  '/jobs/field-reports': ['projectId', 'customerId', 'jobId', 'report', 'edit'],
 };
 function pageKey(path: string, search: string) {
   const keys = path.startsWith('/admin/') ? ['section']

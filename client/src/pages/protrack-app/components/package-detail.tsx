@@ -573,10 +573,11 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
                     {...trackingLink}
                     rel="noopener noreferrer"
                     onClick={() => navigator.clipboard.writeText(displayTracking).catch(() => {})}
-                    className="flex min-w-0 items-center gap-1 break-all font-mono text-[13px] text-primary hover:underline"
+                    className="flex min-w-0 items-center gap-1 font-mono text-[13px] text-primary hover:underline"
                     data-testid="link-detail-tracking"
                   >
-                    {displayTracking}
+                    {/* Give the text its own element so the touch rules do not treat this as an icon-only link. */}
+                    <span className="min-w-0">{displayTracking}</span>
                     <ExternalLink className="size-3 shrink-0" />
                   </a>
                 ) : (

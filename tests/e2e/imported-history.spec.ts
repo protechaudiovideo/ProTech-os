@@ -117,3 +117,38 @@ test('the catalog is edited here: managers add and change products; technicians 
   const list = await page.evaluate(async (q) => (await fetch(`/api/crm/products?q=${encodeURIComponent(q)}`)).json(), name);
   expect(list.items[0].unitCostCents).toBeNull();
 });
+
+test('rack metadata leaves supplier actions and keyboard-focused product fields clear', async ({ page, isMobile }) => {
+  await login(page, 'admin@e2e.test');
+  const product = {
+    id: 'rack-item', name: 'Receiver', brand: 'Denon', model: 'AVR-X6800H', partNumber: 'AVR-X6800H',
+    category: 'Audio', rackUnits: 4, depthIn: 18, watts: 690, weightLb: 38, isActive: true,
+    imageUrl: '/rack-art/avr-s970h.webp', unitPriceCents: 639900, supplier: 'ADI',
+  };
+  await page.route('**/api/crm/products?*', route => route.fulfill({
+    json: { items: [product], page: 1, pageSize: 30, total: 1, canEdit: true },
+  }));
+  await page.goto('/products');
+  const row = page.getByTestId('row-product-rack-item');
+  const supplier = row.getByRole('combobox', { name: 'Supplier for Receiver' });
+  for (const width of isMobile ? [320, 393] : [820, 1440]) {
+    await page.setViewportSize({ width, height: isMobile ? 568 : 720 });
+    await expect(supplier).toBeVisible();
+    await expect.poll(() => supplier.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const parent = el.parentElement!.getBoundingClientRect();
+      return bounds.width > 0 && bounds.right <= parent.right + 1 && bounds.left >= parent.left - 1;
+    })).toBe(true);
+  }
+  await row.getByRole('button', { name: 'Edit Receiver' }).click();
+  await expect(page.getByTestId('input-product-name')).toBeFocused();
+  for (const field of ['brand', 'model', 'partNumber', 'category', 'supplier', 'productUrl', 'msrpCents', 'unitPriceCents']) {
+    await page.keyboard.press('Tab');
+    const input = page.getByTestId('input-product-' + field);
+    await expect(input).toBeFocused();
+    await expect.poll(() => input.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2) === el;
+    })).toBe(true);
+  }
+});

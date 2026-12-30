@@ -189,22 +189,27 @@ export function ProductsPage() {
                           <span className="min-w-0 break-words">{p.brand && p.model ? `${p.brand} ${p.model}` : p.name}</span>
                           <ProductPageLink name={p.name} url={p.productUrl} />
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                          {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
-                          <div className="min-w-0 flex-1 sm:hidden">{supplierFor(p)}</div>
-                          {showCost && (
-                            <div className="flex min-w-0 flex-wrap items-center gap-x-2">
-                              <div className="hidden sm:contents">{editButton(p)}</div>
-                              <details>
-                                <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack<span className="hidden sm:contents"> actions</span></DisclosureSummary>
-                                <Button type="button" variant="outline" size="sm" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>
-                                  {rackSummary(p) ? <><EditIcon /> Edit rack size</> : <><Plus /> Add rack size</>}
-                                </Button>
-                              </details>
+                        <div className="text-xs text-muted-foreground max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2">
+                          <div className="truncate">{[p.partNumber, p.shortDescription].filter(Boolean).join(' · ')}{p.isDiscontinued ? ' · Discontinued' : ''}</div>
+                          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+                            {rackSummary(p) && <span data-testid={`text-rack-${p.id}`}>Rack: {rackSummary(p)}</span>}
+                            {/* Keep the phone actions together and leave room for the supplier label. */}
+                            <div className="flex min-w-0 basis-full flex-wrap items-center gap-x-2 sm:contents">
+                              <div className="min-w-0 grow basis-20 sm:hidden">{supplierFor(p)}</div>
+                              {showCost && (
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+                                  <div className="hidden sm:contents">{editButton(p)}</div>
+                                  <details>
+                                    <DisclosureSummary className="text-brand" aria-label={'Rack actions for ' + p.name}>Rack<span className="hidden sm:contents"> actions</span></DisclosureSummary>
+                                    <Button type="button" variant="outline" size="sm" onClick={() => setEditing(p)} data-testid={`button-edit-rack-${p.id}`}>
+                                      {rackSummary(p) ? <><EditIcon /> Edit rack size</> : <><Plus /> Add rack size</>}
+                                    </Button>
+                                  </details>
+                                </div>
+                              )}
                             </div>
-                          )}
-                          {!p.isActive && <span>Switched off</span>}
+                            {!p.isActive && <span>Switched off</span>}
+                          </div>
                         </div>
                       </div>
                     </LayoutRow>
@@ -336,14 +341,14 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
   }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent viewport="dynamic" className="max-w-lg overflow-y-auto">
+      <DialogContent viewport="dynamic" className="max-w-lg grid-rows-[auto_minmax(0,1fr)_auto] gap-3">
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'New product'}</DialogTitle>
           <DialogDescription>
             {product ? 'Changes are saved to the ProTech OS catalog.' : 'Added in ProTech OS.'}
           </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid min-h-control-row grid-cols-1 gap-3 overflow-y-auto overscroll-contain -m-1 p-1 sm:grid-cols-2">
           <h3 className="text-sm font-medium sm:col-span-2">Product details</h3>
           {TEXT_FIELDS.map((f) => (
             <label key={f.key} className={fieldLabelClass + (f.key === 'name' || f.key === 'productUrl' ? ' sm:col-span-2' : '')}>
@@ -371,8 +376,8 @@ function ProductDialog({ product, onClose, onSaved }: { product: Product | null;
             Offered (shows in searches and proposals)
           </label>
         </div>
-        {error && <p className="text-sm text-destructive" data-testid="text-product-error">{error}</p>}
-        <DialogFooter className="sticky bottom-0 bg-surface py-2">
+        <DialogFooter layout="compact">
+          {error && <p role="alert" className="basis-full break-words text-sm text-destructive" data-testid="text-product-error">{error}</p>}
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button onClick={save} disabled={saving || !text.name.trim()} data-testid="button-save-product">Save</Button>
         </DialogFooter>

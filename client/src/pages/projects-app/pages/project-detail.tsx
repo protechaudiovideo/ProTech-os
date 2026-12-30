@@ -619,6 +619,42 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
     ? deviceSummaries.length > 0
     : filteredItems.length > 0;
 
+  // The phone dock rises with the keyboard. Reveal a covered result on typing
+  // or keyboard resize, without moving focus or following the user's scrolling.
+  const searchField = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (!phone || !searchQuery || itemsLoading) return;
+    const reveal = () => {
+      const field = searchField.current;
+      const list = materials.current;
+      if (!list || !field || field !== document.activeElement) return;
+      const candidates = list.querySelectorAll<HTMLElement>(
+        '[data-testid^="row-item-"], [data-testid="device-summary-row"], [data-material-empty], [data-material-system][data-state="closed"]'
+      );
+      const result = Array.from(candidates).find(el => el.offsetHeight);
+      if (!result) return;
+      const bottom = result.getBoundingClientRect().bottom;
+      const top = field.getBoundingClientRect().top;
+      if (bottom <= top) return;
+      const edge = field.closest(".pilot-dock")?.getBoundingClientRect().top ?? top;
+      window.scrollBy({ top: bottom - edge, behavior: "instant" });
+    };
+    reveal();
+    const viewport = window.visualViewport;
+    // The dock moves before the shell's bottom padding has finished growing.
+    // On a short list the first scroll can hit the old end of the document.
+    const main = materials.current?.closest<HTMLElement>("[data-shell-main]");
+    const onClearance = (event: TransitionEvent) => {
+      if (event.target === main && event.propertyName === "padding-bottom") reveal();
+    };
+    viewport?.addEventListener("resize", reveal);
+    main?.addEventListener("transitionend", onClearance);
+    return () => {
+      viewport?.removeEventListener("resize", reveal);
+      main?.removeEventListener("transitionend", onClearance);
+    };
+  }, [phone, searchQuery, itemsLoading]);
+
   // Group items first by location, then by system within each location
   const groupedByLocationAndSystem = filteredItems.reduce((acc, item) => {
     const location = item.location || "General";
@@ -1127,7 +1163,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
               ))}
             </div>
           ) : !hasVisibleItems ? (
-            <Card>
+            <Card data-material-empty="">
               <CardContent className="flex flex-col items-center justify-center py-6 text-center">
                 <Package className="h-4 w-4 text-muted-foreground mb-2" />
                 <h3 className="text-sm font-semibold mb-1">No items found</h3>
@@ -1375,6 +1411,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
+              ref={searchField}
               placeholder="Search"
               aria-label="Search project items"
               enterKeyHint="search"

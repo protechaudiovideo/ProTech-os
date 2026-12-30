@@ -1,4 +1,4 @@
-import React from "react";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { DeviceSummary } from "@/pages/projects-app/lib/device-summary";
 
 interface DeviceSummaryListProps {
@@ -33,31 +33,33 @@ function SummaryMetric({
 export function DeviceSummaryList({ summaries }: DeviceSummaryListProps) {
   return (
     <div data-testid="all-devices-list">
-      <div className="hidden overflow-hidden rounded-md border md:block">
-        <div className="grid grid-cols-[minmax(180px,1.5fr)_70px_repeat(3,minmax(90px,0.8fr))] gap-3 border-b bg-muted/30 px-4 py-2.5 text-xs font-medium text-muted-foreground">
-          <span>Device</span>
-          <span className="text-center">Total</span>
-          <span className="text-ok">Staged</span>
-          <span>At locker</span>
-          <span>Installed</span>
-        </div>
-        <div className="divide-y">
-          {summaries.map((summary) => (
-            <div
-              key={summary.key}
-              className="grid grid-cols-[minmax(180px,1.5fr)_70px_repeat(3,minmax(90px,0.8fr))] items-center gap-3 px-4 py-3 text-sm"
-              data-testid="device-summary-row"
-            >
-              <p className="truncate font-medium" title={summary.name}>
-                {summary.name}
-              </p>
-              <span className="text-center font-semibold tabular-nums">{summary.total}</span>
-              <SummaryMetric label="Staged" value={summary.staged} total={summary.total} />
-              <SummaryMetric label="At locker" value={summary.atLocker} total={summary.total} />
-              <SummaryMetric label="Installed" value={summary.installed} total={summary.total} />
-            </div>
-          ))}
-        </div>
+      <div className="hidden rounded-md border md:block">
+        <Table density="compact-tablet" aria-label="Device quantities" className="whitespace-nowrap tabular-nums">
+          <TableHeader className="bg-muted/30">
+            <TableRow>
+              <TableHead scope="col" className="lg:pl-4">Device</TableHead>
+              <TableHead scope="col" className="text-right">Total</TableHead>
+              <TableHead scope="col" className="text-right text-ok">Staged</TableHead>
+              <TableHead scope="col" className="text-right">At locker</TableHead>
+              <TableHead scope="col" className="text-right lg:pr-4">Installed</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {summaries.map(summary => (
+              <TableRow key={summary.key} data-testid="device-summary-row" className="text-right font-semibold">
+                <TableCell className="w-full min-w-28 max-w-0 truncate text-left font-medium lg:pl-4" title={summary.name}>
+                  {summary.name}
+                </TableCell>
+                <TableCell>{summary.total}</TableCell>
+                <TableCell data-testid="device-summary-staged" className={summary.staged > 0 ? "text-ok" : undefined}>
+                  {summary.staged}/{summary.total}
+                </TableCell>
+                <TableCell data-testid="device-summary-at-locker">{summary.atLocker}/{summary.total}</TableCell>
+                <TableCell data-testid="device-summary-installed" className="lg:pr-4">{summary.installed}/{summary.total}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
       </div>
 
       <div className="space-y-3 p-3 md:hidden">

@@ -40,7 +40,9 @@ test('record, review and correct a field entry and search for it in the same pro
   await page.getByLabel('Additional notes').fill('Patch leads are in the utility closet.');
   await page.getByTestId('save-field-report').click();
   await expect(detail).toContainText('utility closet');
-  await page.getByRole('button',{name:/Back to reports|All reports/}).click();
+  await expect(page.getByRole('button',{name:'Back to reports'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Go back',exact:true}).click();
+  await expect(page).toHaveURL('/jobs/field-reports?projectId='+id);
   await page.getByRole('searchbox',{name:'Search reports'}).fill('utility closet');
   await expect(page.getByTestId('field-report-row')).toHaveCount(1);
   await page.getByRole('searchbox',{name:'Search reports'}).fill('unrelated report');
@@ -48,6 +50,38 @@ test('record, review and correct a field entry and search for it in the same pro
   await page.goto('/jobs/field-reports');
   await page.getByRole('link',{name:'Equipment',exact:true}).click();
   await expect(page.getByTestId('select-project')).toBeVisible();
+});
+
+test('the shared back action protects report drafts and cancels without a navigation loop', async ({page, isMobile, browserName}) => {
+  await login(page,'pm@e2e.test');
+  await page.goto('/jobs/field-reports');
+  const back=page.getByRole('button',{name:'Go back',exact:true});
+  const add=page.getByTestId('new-field-report');
+  await add.click();
+  const title=page.getByLabel('Visit title');
+  await title.fill('Dining room speakers');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  const dialog=page.getByRole('alertdialog',{name:'Discard this draft?'});
+  await dialog.getByRole('button',{name:'Keep editing'}).click();
+  await expect(title).toHaveValue('Dining room speakers');
+  await back.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(title).toHaveValue('Dining room speakers');
+  if (isMobile && browserName==='chromium') {
+    const touch=await page.context().newCDPSession(page);
+    await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:4,y:370}]});
+    for (let x=24;x<=204;x+=20) {
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:370}]});
+    }
+    await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await touch.detach();
+  } else await back.click();
+  await dialog.getByRole('button',{name:'Discard',exact:true}).click();
+  await expect(add).toBeVisible();
+  await back.click();
+  await expect(page).toHaveURL('/jobs');
 });
 
 test('report filters keep both native date pickers visible beside the tablet sidebar', async ({page})=>{

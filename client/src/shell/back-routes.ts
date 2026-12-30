@@ -52,6 +52,16 @@ export function backTarget(path: string): string | null {
   }
   if (page === '/photos' && ['jobId', 'customerId', 'tag'].some(key => query.has(key))) return page;
   if (page === '/payments' && query.get('payment')) return page;
+  if (page === '/jobs/field-reports') {
+    // Editing, reading and listing are distinct screens on the same pathname.
+    if (query.has('edit') || query.has('report')) {
+      query.delete(query.has('edit') ? 'edit' : 'report');
+      return page + (query.size ? '?' + query : '');
+    }
+    const project = query.get('projectId');
+    if (project) return '/jobs/projects/' + encodeURIComponent(project);
+    if (query.has('jobId') || query.has('customerId')) return page;
+  }
   if (page === '/inventory/staging') {
     const project = query.get('projectId');
     if (project && query.get('itemId')) return page + '?projectId=' + encodeURIComponent(project);
