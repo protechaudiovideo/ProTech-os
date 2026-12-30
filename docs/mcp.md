@@ -83,6 +83,10 @@ Administrators can use `feedback_list` with optional `offset` and `limit` (defau
 
 Agent tokens need an explicit `feedback:write` scope to submit or update. Administrators can list with `feedback:read` or `feedback:write`. Existing general scopes do not grant access. The browser uses the same handlers through signed-in `POST /api/feedback` and admin-only `GET /api/admin/feedback` and `PATCH /api/admin/feedback/:id`.
 
+## iPhone app lock
+
+The iPhone app uses the signed-in person’s lock preference when returning to ProTech OS. A person can change only their own setting. Personal sessions read it through `GET /api/auth/me` and `GET /api/auth/state` and update it through `PATCH /api/auth/iphone-lock`. A missing preference keeps immediate locking. Agent tokens and display devices cannot read or change this setting. Device verification stays on the iPhone.
+
 ## During development
 
 1. Use `registerTool` in the feature module, imported by the server. The shared registry powers MCP and the REST mirror. Use the same business function, validation and access checks as the app. Scope reads to the caller, require write access for side effects and audit writes. Use strict inputs for sensitive actions. Keep secrets and arbitrary request forwarding out of tools.

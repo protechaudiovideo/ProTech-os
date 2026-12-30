@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { roles, sessions, users } from '@shared/schema';
+import { iphoneLockChoices, iphoneLockPreferences, roles, sessions, users } from '@shared/schema';
 import type { Db } from '../db';
 import { env } from '../env';
 import { badRequest, clientIp, forbidden, HttpError, parseBody, unauthorized } from '../lib/http';
@@ -30,13 +30,33 @@ export function authRoutes(db: Db) {
     res.json(await finishChallenge(db, req, res));
   });
 
+  // @mcp skip The lock preference belongs only to the current signed-in person.
   r.get('/state', async (req, res) => {
     const needsSetup = (await userCount(db)) === 0;
-    res.json({ challenge: await challengeState(db, req), needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), googleEnabled: googleConfigured(), user: req.principal ? meJson(req.principal) : null });
+    res.json({ challenge: await challengeState(db, req), needsSetup, setupEnabled: needsSetup && Boolean(env().SETUP_TOKEN), googleEnabled: googleConfigured(), user: req.principal ? await currentUserJson(db, req.principal) : null });
   });
 
-  r.get('/me', requireUser, (req, res) => {
-    res.json(meJson(currentPrincipal(req)));
+  // @mcp skip Only a browser session receives the person's iPhone lock preference.
+  r.get('/me', requireUser, async (req, res) => {
+    res.json(await currentUserJson(db, currentPrincipal(req)));
+  });
+
+  // @mcp skip An agent cannot change a person's device protection.
+  r.patch('/iphone-lock', requireUser, async (req, res) => {
+    const p = currentPrincipal(req);
+    if (p.via !== 'session' || !req.sessionId) throw forbidden();
+    const body = parseBody(z.strictObject({ iphoneLock: z.enum(iphoneLockChoices) }), req);
+    const saved = await db.transaction(async tx => {
+      const [row] = await tx.insert(iphoneLockPreferences)
+        .values({ userId: p.userId, ...body })
+        .onConflictDoUpdate({ target: iphoneLockPreferences.userId, set: body })
+        .returning({ iphoneLock: iphoneLockPreferences.iphoneLock });
+      await audit(tx, req, {
+        module: 'core', action: 'account.iphone_lock_changed', entity: 'user', entityId: p.userId, after: row,
+      });
+      return row;
+    });
+    res.json(saved);
   });
 
   r.post('/login', async (req, res) => {
@@ -139,6 +159,14 @@ export function authRoutes(db: Db) {
   });
 
   return r;
+}
+
+async function currentUserJson(db: Db, p: import('../access/permissions').Principal) {
+  const user = meJson(p);
+  if (p.via !== 'session') return user;
+  const [preference] = await db.select({ iphoneLock: iphoneLockPreferences.iphoneLock })
+    .from(iphoneLockPreferences).where(eq(iphoneLockPreferences.userId, p.userId));
+  return { ...user, iphoneLock: preference?.iphoneLock ?? 'immediate' };
 }
 
 export function meJson(p: import('../access/permissions').Principal) {

@@ -3,7 +3,7 @@
   "server/admin/routes.ts": ["r DELETE /roles/:id","r GET /audit","r GET /roles","r GET /tokens","r GET /users","r PATCH /roles/:id","r PATCH /users/:id","r POST /roles","r POST /tokens","r POST /tokens/:id/revoke","r POST /users","r POST /users/:id/google-unlink","r POST /users/:id/link","r POST /users/:id/revoke-invite","r PUT /roles/:id/permissions","r PUT /users/:id/overrides"],
   "server/app.ts": ["api GET /assets/:id","app GET /api/health"],
   "server/auth/google.ts": ["r POST /invite"],
-  "server/auth/routes.ts": ["r GET /link/:token","r GET /me","r GET /state","r POST /link/:token","r POST /login","r POST /logout","r POST /mfa","r POST /password","r POST /setup"],
+  "server/auth/routes.ts": ["r GET /link/:token","r POST /link/:token","r POST /login","r POST /logout","r POST /mfa","r POST /password","r POST /setup"],
   "server/automations/routes.ts": ["r GET /","r PUT /:key"],
   "server/autosms/routes.ts": ["r DELETE /events/:id","r DELETE /opt-outs/:id","r DELETE /rules/:id","r DELETE /templates/:id","r GET /calendar/list","r GET /health","r PATCH /rules/:id","r PATCH /settings","r PATCH /templates/:id","r POST /calendar/sync","r POST /clicksend/:secret","r POST /clicksend/validate","r POST /events","r POST /events/:id/skip","r POST /events/reparse-all","r POST /opt-outs","r POST /parse-test","r POST /rules","r POST /scheduler/run","r POST /templates","r POST /test-sms"],
   "server/balances/routes.ts": ["r DELETE /credentials/:site","r GET /","r GET /credentials","r GET /runs/:id/screenshot","r GET /sites/:site/runs","r POST /credentials/:site/test","r POST /partner-store/reconcile","r POST /partner-store/sync","r POST /refresh","r POST /sites/:site/pay","r POST /sites/:site/run","r PUT /credentials/:site"],
