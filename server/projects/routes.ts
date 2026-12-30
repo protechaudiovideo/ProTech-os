@@ -7,6 +7,7 @@ import path from "path";
 import fs from "fs";
 import { randomUUID } from "crypto";
 import { storage } from "./storage";
+import { inventoryFulfillment } from "./inventory-fulfillment";
 import { adminItemPrices, canSeeProjectPrices, priceField, visibleItem, visibleProject } from "./item-prices";
 import { HttpError } from "../lib/http";
 import { atLeast } from "@shared/modules";
@@ -1017,7 +1018,8 @@ export async function registerRoutes(
   app.get("/api/projects/:projectId/items", isAuthenticated, async (req, res) => {
     try {
       const items = await storage.getItemsByProject(req.params.projectId);
-      res.json(items.map(item => visibleItem(req, item)));
+      const fulfilled = await inventoryFulfillment(db, items);
+      res.json(items.map(item => ({ ...visibleItem(req, item), fulfilledFromInventory: fulfilled.has(item.id) })));
     } catch (error) {
       console.error("Error fetching items:", error);
       res.status(500).json({ message: "Failed to fetch items" });
@@ -1122,9 +1124,11 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Item not found" });
       }
       res.setHeader("Cache-Control", "private, no-store");
-      res.json(canSeeProjectPrices(req)
+      const visible = canSeeProjectPrices(req)
         ? { ...item, ...await adminItemPrices(db, item) }
-        : visibleItem(req, item));
+        : visibleItem(req, item);
+      const fulfilled = await inventoryFulfillment(db, [item]);
+      res.json({ ...visible, fulfilledFromInventory: fulfilled.has(item.id) });
     } catch (error) {
       console.error("Error fetching item:", error);
       res.status(500).json({ message: "Failed to fetch item" });
