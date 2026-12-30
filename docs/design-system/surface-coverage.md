@@ -14,7 +14,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 | Class | Entries | Surface |
 | --- | ---: | --- |
-| Staff | 176 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
+| Staff | 177 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
 | Editor | 1 | Staff shell with a tablet immersive mode. Drawing tools and canvas remain unobstructed. |
 | Portal | 2 | Private portal navigation. Keep transaction controls and customer data solid. |
 | Standalone | 20 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
@@ -23,7 +23,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 450 of 459 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 455 of 464 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`
@@ -278,6 +278,7 @@ Following local static and literal dynamic imports and re-exports from `main.tsx
 | `/jobs/projects/:id` | `ProjectDetail` | Staff |
 | `/jobs/settings` | `AdminSettings` | Staff |
 | `/jobs/admin/audit` | `AdminAudit` | Staff |
+| `/jobs/field-reports` | `FieldReports` | Staff |
 | `/jobs/reports` | `Reports` | Staff |
 | `/jobs/manuals` | `Manuals` | Staff |
 | `/jobs/*` | `NotFound` | Staff |

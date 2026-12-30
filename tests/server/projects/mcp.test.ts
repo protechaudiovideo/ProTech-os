@@ -64,15 +64,18 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
   afterAll(removeEmptyUploadDirs);
 
   it("lists exactly the tools each token may call, once each", async () => {
-    // The route manifest excludes the three reference tools and a manager's
-    // installation examples. Readiness is reserved for operations:read.
-    const reference = ["projects_get_app_overview", "projects_list_features", "projects_get_data_model"];
+    // Reference and journal tools register outside the route manifest.
+    const reference = [
+      "projects_get_app_overview", "projects_list_features", "projects_get_data_model",
+      "projects_list_field_reports", "projects_get_field_report", "projects_field_report_destinations",
+    ];
+    const edits = ["projects_create_field_report", "projects_update_field_report"];
     const tools = async (token: string) =>
       (await listTools(token)).map(t => t.name).filter(name => name.startsWith("projects_")).sort();
     const manifest = (readOnly: boolean) => MCP_TOOL_MANIFEST
       .filter(t => !readOnly || t.method === "GET").map(t => `projects_${t.name}`);
     const all = await tools(full);
-    assert.deepEqual(all, [...manifest(false), ...reference, "projects_quality_examples"].sort());
+    assert.deepEqual(all, [...manifest(false), ...reference, ...edits, "projects_quality_examples"].sort());
     assert.equal(new Set(all).size, all.length);
     assert.deepEqual(await tools(read), [...manifest(true), ...reference, "projects_quality_examples"].sort());
     const examples = await callTool(read, "quality_examples");

@@ -35,6 +35,7 @@ import {
   type Contact, type Customer, type CustomerRow, type Lead, type Paged, type Project, type Property, type Stage, type TimelineItem,
 } from './common';
 import { LeadDialog, NewLeadDialog } from './pipeline';
+import { ReportHistoryLink } from './report-history-link';
 import { ClientProfile } from './client-profile';
 import { ClientInvoices, InvoicePreview } from './client-invoices';
 import { ClientArchive } from './client-archive';
@@ -334,7 +335,7 @@ export function CustomerDetailPage({ id }: { id: string }) {
               </Group>
               <Group
                 title="Jobs"
-                aside={data.projects.length > 0 && <Button variant="ghost" size="sm" tone="brand" className="-mr-2" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}
+                aside={<div className="flex flex-wrap items-center justify-end"><ReportHistoryLink customerId={id} />{data.projects.length > 0 && <Button variant="ghost" size="sm" tone="brand" className="-mr-2" onClick={() => setTab('jobs')} data-testid="button-see-jobs">Stages and counts</Button>}</div>}
               >
                 {data.projects.length === 0 && <GroupNote>No jobs.</GroupNote>}
                 {data.projects.map((p) => (

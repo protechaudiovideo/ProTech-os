@@ -14,7 +14,7 @@ import { lazySection, usePreloadSections } from "@/lib/lazy-section";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Route, Router, Switch, useLocation } from "wouter";
 import { ModuleTabs } from "@/components/page-chrome";
-import { BarChart3, BookOpen, FolderKanban, History, Settings } from "lucide-react";
+import { NotebookPen, BookOpen, FolderKanban, History, Settings } from "lucide-react";
 import { queryClient } from "@/pages/projects-app/lib/queryClient";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { FeatureRoute } from "@/pages/projects-app/components/feature-gate";
@@ -27,6 +27,7 @@ import "./projects-app.css";
 const ProjectDetail = lazySection(() => import("@/pages/projects-app/pages/project-detail"));
 const AdminSettings = lazySection(() => import("@/pages/projects-app/pages/admin-settings"));
 const AdminAudit = lazySection(() => import("@/pages/projects-app/pages/admin-audit"));
+const FieldReports = lazySection(() => import("./field-reports/index"));
 const Reports = lazySection(() => import("@/pages/projects-app/pages/reports"));
 const Manuals = lazySection(() => import("@/pages/projects-app/pages/manuals"));
 /** Fetched in the background once the app is open, so moving between its sections never waits (lib/lazy-section.ts). */
@@ -52,7 +53,7 @@ function Sections({ children }: { children: ReactNode }) {
         label="Projects sections"
         tabs={[
           { href: "/", label: "Overview", icon: FolderKanban, testId: "nav-projects", active: onProjects },
-          { href: "/reports", label: "Reports", icon: BarChart3, testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
+          { href: "/field-reports", label: "Reports", icon: NotebookPen, active: location === "/reports" || location === "/field-reports", testId: "nav-reports", hidden: !(isReady && isEnabled("reports")) },
           { href: "/manuals", label: "Product manuals", phoneLabel: "Manuals", icon: BookOpen, testId: "nav-product-manuals", hidden: !(isReady && isEnabled("manuals")) },
         ]}
         moreLabel="Settings"
@@ -79,6 +80,7 @@ function Routes({ canSeePhotos }: { canSeePhotos: boolean }) {
         <Route path="/projects/:id"><ProjectDetail canSeePhotos={canSeePhotos} /></Route>
         <Route path="/settings"><AdminSettings /></Route>
         <Route path="/admin/audit"><AdminAudit /></Route>
+        <Route path="/field-reports"><FeatureRoute feature="reports" featureLabel="Reports"><FieldReports /></FeatureRoute></Route>
         <Route path="/reports"><FeatureRoute feature="reports" featureLabel="Reports"><Reports /></FeatureRoute></Route>
         <Route path="/manuals"><FeatureRoute feature="manuals" featureLabel="Product Manuals"><Manuals /></FeatureRoute></Route>
         <Route><NotFound /></Route>

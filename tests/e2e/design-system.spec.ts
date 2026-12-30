@@ -278,7 +278,7 @@ test('Projects keeps primary and secondary sections reachable at every phone wid
   expect(await page.evaluate(() => scrollY)).toBe(650);
   for (const target of ['nav-reports', 'nav-product-manuals', 'nav-projects']) {
     await openSection(page, target);
-    if (target === 'nav-reports') await expect(page.getByTestId('select-project')).toBeVisible();
+    if (target === 'nav-reports') await expect(page.getByTestId('field-report-results')).toBeVisible();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
     await currentSection(page, target);
   }
