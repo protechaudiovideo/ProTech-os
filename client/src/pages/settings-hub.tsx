@@ -5,6 +5,11 @@ import { Segmented } from '@/components/ds/segmented';
 import { PageTools } from '@/shell/PageTools';
 import { ModuleTabs, PageHeader } from '@/components/page-chrome';
 import { useRef, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { patch } from '@/lib/api';
+import { isIPhoneApp } from '@/lib/iphone-app';
+import { Switch } from '@/components/ui/switch';
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Link, useRoute } from 'wouter';
 import {
   Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
@@ -12,7 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
-import type { Me } from '@/lib/types';
+import type { AuthState, Me } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
 // The directory is local. Never mount an editor, start a scan or request a provider status to populate it.
@@ -27,6 +32,7 @@ export function settingsGroups(user: Me): Group[] {
   const groups: Group[] = [
     { key: 'personal', name: 'My preferences', icon: SlidersHorizontal, rows: [
       ['Appearance', 'Light, dark or match this device', '/settings/personal', true, 'theme display'],
+      ['Face ID', 'Lock the iPhone app when you leave', '/settings/personal#iphone-lock', user.kind !== 'device', 'faceid touch id unlock security passcode five minutes'],
       ['My account', 'Sign-in and password guidance', '/account', true, 'Google login'],
       ['Notifications', 'Personal alerts and push on this device', '/notifications', true, 'phone categories'],
     ] },
@@ -107,6 +113,58 @@ function sections(group: Group, filtering: boolean): [string, Row[]][] {
   return Array.from(groups);
 }
 
+type LockChoice = NonNullable<Me['iphoneLock']>;
+function IPhoneLock({ user }: { user: Me }) {
+  const client = useQueryClient();
+  const [confirm, setConfirm] = useState(false);
+  const mode = user.iphoneLock ?? 'immediate';
+  const enabled = mode !== 'off';
+  // The old shell always locks immediately, even after saving this preference.
+  // This hint only controls explanatory text. iOS enforces the lock.
+  const needsUpdate = isIPhoneApp() && !/\bProTechLock\/\d+/.test(navigator.userAgent);
+  const save = useMutation({
+    mutationFn: (iphoneLock: LockChoice) => patch<{ iphoneLock: LockChoice }>('/api/auth/iphone-lock', { iphoneLock }),
+    retry: false,
+    onSuccess: async ({ iphoneLock }) => {
+      const queryKey = ['/api/auth/state'];
+      await client.cancelQueries({ queryKey });
+      client.setQueryData<AuthState>(queryKey, old => old?.user?.id === user.id
+        ? { ...old, user: { ...old.user, iphoneLock } } : old);
+    },
+  });
+  return <LayoutStack space="related" id="iphone-lock" className="px-3.5 py-3" aria-busy={save.isPending}>
+    <label className="flex cursor-pointer items-center justify-between gap-3" htmlFor="iphone-lock-switch">
+      <span className="text-sm font-medium">Face ID <span className="text-xs font-normal text-ink-muted">· iPhone app</span>
+        <span className="mt-0.5 block text-xs font-normal leading-4 text-ink-muted">
+          {enabled ? 'Lock ProTech OS when you leave the app.' : 'Skip the unlock prompt when you return.'}
+        </span>
+      </span>
+      <Switch id="iphone-lock-switch" data-testid="iphone-lock" aria-label="Face ID" className="shrink-0"
+        disabled={save.isPending} checked={enabled}
+        onCheckedChange={on => on ? save.mutate('fiveMinutes') : setConfirm(true)} />
+    </label>
+    {enabled && <Segmented<'immediate' | 'fiveMinutes'> aria-label="Lock after leaving" size="compact"
+      value={mode} onChange={next => { if (!save.isPending && next !== mode) save.mutate(next); }}
+      options={[{ value: 'immediate', label: 'Immediately' }, { value: 'fiveMinutes', label: 'After 5 min' }]} />}
+    <p className="text-xs text-ink-muted">{needsUpdate
+      ? 'This iPhone still locks immediately. Your preference applies once you install ProTech OS build 12 or later.'
+      : 'Applies to your iPhones with ProTech OS build 12 or later. Your phone can also use Touch ID or its passcode.'}</p>
+    {save.isError && <p role="alert" className="text-small text-destructive">Couldn’t save your app lock setting. Try again.</p>}
+    <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Turn off app lock?</AlertDialogTitle>
+          <AlertDialogDescription>Anyone using one of your unlocked iPhones could open your signed-in workspace. This applies to all your iPhones.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogAction onClick={() => save.mutate('off')}>Turn off</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </LayoutStack>;
+}
+
 function Appearance() {
   const { choice, setChoice } = useTheme();
   return <LayoutStack space="related" className="px-3.5 py-3">
@@ -173,6 +231,7 @@ export function SettingsHub() {
             {heading && <h3 className="mb-1.5 mt-3 px-1 text-xs font-medium text-ink-muted">{heading}</h3>}
             <div className={panel}>
               {rows.map(([title, detail, href]) => href === '/settings/personal' && !filtering ? <Appearance key={href}/> :
+                href === '/settings/personal#iphone-lock' ? <IPhoneLock key={user.id} user={user} /> :
                 <Link className={rowStyle} href={href} key={href} onClick={() => setSearch('')}>
                   <span className="min-w-0 flex-1 text-sm font-medium">{title}
                     <span className="mt-0.5 block text-xs font-normal leading-4 text-ink-muted">{detail}</span>

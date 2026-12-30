@@ -408,20 +408,42 @@ test('room labels wrap before crowding the edges or clipping the item count', as
     for (const name of names) {
       const label = rooms.getByText(name, {exact: true});
       const inset = await label.evaluate(el => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const text = range.getBoundingClientRect();
+        // A DOM Range includes hidden lines beyond the two-line ellipsis.
+        const text = el.getBoundingClientRect();
         const button = el.closest('button')!.getBoundingClientRect();
-        const count = el.nextElementSibling?.getBoundingClientRect();
+        const count = el.parentElement?.nextElementSibling?.getBoundingClientRect();
         return {
           horizontal: Math.min(text.left - button.left, (count?.left ?? button.right) - text.right),
           vertical: Math.min(text.top - button.top, button.bottom - text.bottom),
-          lines: range.getClientRects().length,
+          lines: text.height / parseFloat(getComputedStyle(el).lineHeight),
         };
       });
       expect(inset.horizontal, name + ' at ' + width).toBeGreaterThanOrEqual(width < 360 ? 5.5 : 7.5);
       expect(inset.vertical, name + ' at ' + width).toBeGreaterThanOrEqual(3);
-      if (name !== 'West Wing Office') expect(inset.lines).toBeLessThanOrEqual(2);
+      expect(inset.lines).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
+test('room buttons show at most two lines and filter by the full subroom path', async ({ page }) => {
+  const long = 'Home Theater Equipment Storage';
+  const paths = ['Basement > Rack Room', 'Office > Rack Room', 'Main > Hall > ' + long, 'Kitchen'];
+  await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json:
+    paths.map((location, i) => ({ ...projectItem(), location, id: String(i), itemName: 'Speaker ' + i })) }));
+  await page.goto('/jobs/projects/qa');
+  const rooms = page.getByTestId('project-rooms');
+  for (const width of [320, 393, 1440]) {
+    await page.setViewportSize({ width, height: 852 });
+    await expect(rooms.locator('[data-choice-scroll]')).toHaveCount(width < 768 ? 1 : 0);
+    await expect(rooms.getByText('Rack Room', { exact: true })).toHaveCount(2);
+    const lines = await rooms.getByText(long, { exact: true }).evaluate(el =>
+      el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
+    expect(lines).toBeLessThanOrEqual(2);
+    for (const i of [0, 1]) {
+      await rooms.getByRole('button', { name: new RegExp('^' + paths[i]) }).click();
+      const rows = page.locator('[data-testid^=row-item-]:visible');
+      await expect(rows).toHaveCount(1);
+      await expect(rows).toContainText(['Speaker ' + i]);
     }
   }
 });

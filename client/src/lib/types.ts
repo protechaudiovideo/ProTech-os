@@ -3,6 +3,7 @@ import type { AccessLevel, ModuleDef } from '@shared/modules';
 export type AuthMethod = 'google' | 'password';
 
 export interface Me {
+  iphoneLock?: 'off' | 'immediate' | 'fiveMinutes';
   id: string;
   name: string;
   email: string;

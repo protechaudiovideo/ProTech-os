@@ -7,6 +7,7 @@ import {
   uuid,
   text,
   boolean,
+  check,
   timestamp,
   integer,
   bigint,
@@ -70,6 +71,13 @@ export const users = core.table(
   },
   (t) => [uniqueIndex('users_email_lower_idx').on(sql`lower(${t.email})`)],
 );
+
+// Separate from the staff directory. The iPhone handles authentication locally.
+export const iphoneLockChoices = ['off', 'immediate', 'fiveMinutes'] as const;
+export const iphoneLockPreferences = core.table('iphone_lock_preferences', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  iphoneLock: text('iphone_lock', { enum: iphoneLockChoices }).notNull().default('immediate'),
+}, t => [check('iphone_lock_choice', sql`${t.iphoneLock} in ('off', 'immediate', 'fiveMinutes')`)]);
 
 /** Per-user override of the role's level for one module (plan §2: "per role and per user"). */
 export const userPermissionOverrides = core.table(
