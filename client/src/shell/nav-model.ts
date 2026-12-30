@@ -93,7 +93,7 @@ export const DESIGN_SYSTEM_ITEM: NavItem = {
  * OS pages (D-50): the phone bar keeps the OS tabs here (Apps is /more), and a page's own section tabs (Inbox's Waiting | Answered)
  * stay in the page. Everywhere else, an app's section tabs take over the bar.
  */
-export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/account', '/settings', '/design'];
+export const OS_PATHS = ['/', '/inbox', '/more', '/my-day', '/notifications', '/feedback', '/account', '/settings', '/design'];
 
 export function isOsPage(location: string) {
   return OS_PATHS.some((p) => (p === '/' ? location === '/' || location === '' : location === p || location.startsWith(`${p}/`)));

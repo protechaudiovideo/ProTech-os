@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { PrivateJobAccess } from '@/pages/crm/job-access';
-import { FeedbackPage } from '@/pages/admin/feedback';
+import { FeedbackPage, FeedbackThread } from '@/pages/admin/feedback';
 import { IntegrationHealthPage } from '@/pages/admin/health';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -243,13 +243,15 @@ function SignedInRoutes({ location }: { location: string }) {
         {(user.access.crm ?? 'none') === 'manage' && <Route path="/crm/job-links" component={JobLinksPage} />}
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox"><InboxPage /></Route>}
         {(user.access.missioncontrol ?? 'none') !== 'none' && <Route path="/inbox/answered"><InboxPage settled /></Route>}
+        <Route path="/feedback"><FeedbackPage mine /></Route>
+        <Route path="/feedback/:id">{p => <FeedbackThread key={p.id} id={p.id} admin={user.isAdmin} />}</Route>
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
         <Route path="/settings/:group?" component={SettingsHub} />
         {/* Phones: the tab bar's More (everything this person can open), and the design-system showcase. */}
         <Route path="/more" component={MorePage} />
         <Route path="/design"><Suspense fallback={<AppOpening />}><DesignPage /></Suspense></Route>
-        {user.isAdmin && <Route path="/admin/feedback" component={FeedbackPage} />}
+        {user.isAdmin && <Route path="/admin/feedback"><FeedbackPage /></Route>}
         {user.isAdmin && <Route path="/admin/users" component={UsersPage} />}
         {user.isAdmin && <Route path="/admin/roles" component={RolesPage} />}
         {user.isAdmin && <Route path="/admin/tokens" component={TokensPage} />}

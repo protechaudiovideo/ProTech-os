@@ -60,6 +60,7 @@ export function backTarget(path: string): string | null {
   }
   if (page === '/inventory/reservations' && query.get('projectId')) return page;
 
+  if (page === '/feedback') return '/';
   if (root === page || landingAliases.has(page) || page.startsWith('/m/')) return null;
   if (page.startsWith('/projects/')) return '/projects';
   if (page.startsWith('/files/customer/')) return '/files/customers';

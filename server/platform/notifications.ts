@@ -68,11 +68,16 @@ export async function notify(db: Db, input: NotifyInput): Promise<number> {
   return dispatch(db, input);
 }
 
+/** Private in-app correspondence must stay local even when phone delivery is enabled. */
+export async function notifyInApp(db: Db, input: Omit<NotifyInput, 'push'>): Promise<number> {
+  return dispatch(db, input, undefined, true);
+}
+
 // For a signed-in person's test, report what the push service actually accepted.
 // This is not a receipt from a device. Never return endpoints or provider errors.
 type PushReport = { accepted: number; expired: number; failed: number; reason?: string };
 
-async function dispatch(db: Db, input: NotifyInput, report?: PushReport): Promise<number> {
+async function dispatch(db: Db, input: NotifyInput, report?: PushReport, inAppOnly = false): Promise<number> {
   if (!input.userIds.length) return 0;
   const category = notificationCategory(input.category);
   const candidates = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
@@ -97,6 +102,7 @@ async function dispatch(db: Db, input: NotifyInput, report?: PushReport): Promis
     .values(wanted.map((u) => ({ userId: u.id, module: input.module, kind: input.kind, title: input.title, body: input.body, url: input.url, data: input.data, dedupeKey: input.dedupeKey })))
     .onConflictDoNothing()
     .returning();
+  if (inAppOnly) return inserted.length;
   if (pushConfigured()) {
     for (const n of inserted) {
       const push = prefs.get(n.userId)?.push ?? input.push ?? category.push;

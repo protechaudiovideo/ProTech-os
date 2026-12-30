@@ -30,6 +30,7 @@ export function FeedbackComposer({ app, canReview, children }: { app: string; ca
       setOpen(false);
       setMessage('');
       void cache.invalidateQueries({ queryKey: ['/api/admin/feedback'] });
+      void cache.invalidateQueries({ queryKey: ['/api/feedback'] });
       toast({ title: 'Feedback sent', description: 'Thanks for helping improve ProTech OS.' });
     },
   });
@@ -52,8 +53,8 @@ export function FeedbackComposer({ app, canReview, children }: { app: string; ca
           <DialogHeader>
             <DialogTitle ref={title} tabIndex={-1}>Give feedback</DialogTitle>
             <DialogDescription>
-              Your name is shared with ProTech admins.
-              {canReview && !send.isPending && <> <Link href="/admin/feedback" className="text-brand hover:underline" onClick={() => changeOpen(false)}>View feedback</Link></>}
+              Admins see your name.
+              {!send.isPending && <> <Link href={canReview ? '/admin/feedback' : '/feedback'} className="whitespace-nowrap text-brand hover:underline" onClick={() => changeOpen(false)}>{canReview ? 'View feedback' : 'My feedback'}</Link></>}
             </DialogDescription>
           </DialogHeader>
           <form className="contents" onSubmit={event => {

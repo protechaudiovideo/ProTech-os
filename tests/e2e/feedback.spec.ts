@@ -91,3 +91,77 @@ test('staff can submit feedback and only administrators can review it', async ({
   expect(undo.ok()).toBe(true);
   expect(undo.request().postDataJSON()).toEqual({ reviewed: false });
 });
+
+test('a private reply opens from the bell and a staff answer brings it back for review', async ({ page, isMobile }) => {
+  await page.setViewportSize(isMobile ? { width: 320, height: 568 } : { width: 1440, height: 900 });
+  const signIn = async (role: string) => {
+    await page.context().clearCookies();
+    await login(page, role + '@e2e.test');
+  };
+  await signIn('tech');
+  const sent = await page.request.post('/api/feedback', { data: { app: 'Projects', message: 'Keep my room selected.' } });
+  expect(sent.ok()).toBe(true);
+  const { id } = await sent.json();
+  const row = page.getByTestId('row-feedback-' + id);
+  const input = page.getByTestId('input-reply');
+  const submit = page.getByTestId('send-reply');
+  const openNotice = async () => {
+    await page.getByTestId('button-notifications').click();
+    const link = page.locator('a[href="/feedback/' + id + '"]');
+    await expect(link).toHaveCount(1);
+    await link.click();
+    await expect(input).toBeVisible();
+  };
+  await page.getByTestId('button-feedback').click();
+  await page.getByRole('link', { name: 'My feedback' }).click();
+  await row.getByTestId('feedback-open').click();
+  await expect(page.getByText('Keep my room selected.', {exact: true})).toBeVisible();
+  await expect(input).toHaveCount(0);
+  const back = page.getByRole('button', { name: 'Go back', exact: true });
+  await back.click();
+  await expect(row).toBeVisible();
+  await back.click();
+  await expect(page.getByTestId('grid-modules')).toBeVisible();
+
+  await signIn('admin');
+  await page.goto('/admin/feedback');
+  const review = row.getByTestId('button-review-feedback-' + id);
+  await review.click();
+  await expect(review).toHaveAccessibleName(/Reopen/);
+  await row.getByTestId('feedback-open').click();
+  await expect(submit).toBeDisabled();
+  const question = 'Which room did you select?';
+  await input.fill(question);
+  // Deliver the reply but simulate a lost response. A retry must reuse its ID.
+  await page.route('**/api/feedback/' + id + '/replies', async route => {
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.fulfill({ status: 503, json: {error: 'Connection interrupted'} });
+  }, { times: 1 });
+  await submit.click();
+  await expect(page.getByRole('alert').filter({hasText:/confirm delivery/})).toBeVisible();
+  await expect(input).toHaveValue(question);
+  await submit.click();
+  await expect(input).toHaveValue('');
+  await expect(page.getByText(question, {exact: true})).toHaveCount(1);
+  await page.getByRole('link', { name: 'All feedback' }).click();
+  await expect(review).toHaveAccessibleName(/Reopen/);
+
+  await signIn('tech');
+  await openNotice();
+  await expect(page.getByText(question, {exact: true})).toHaveCount(1);
+  await back.click();
+  await expect(page).toHaveURL(/\/notifications$/);
+  await openNotice();
+  await input.fill('Basement Rack');
+  await submit.click();
+  await expect(input).toHaveValue('');
+  await expect(page.getByText('Basement Rack', {exact: true})).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+
+  await signIn('admin');
+  await openNotice();
+  await expect(page.getByText('Basement Rack', {exact: true})).toBeVisible();
+  await page.getByRole('link', { name: 'All feedback' }).click();
+  await expect(row.getByTestId('feedback-open')).toHaveText('2 replies');
+  await expect(review).toHaveAccessibleName(/Mark reviewed/);
+});

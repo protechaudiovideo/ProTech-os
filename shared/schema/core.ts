@@ -543,7 +543,25 @@ export const staffFeedback = core.table(
     createdAt: createdAt(),
     reviewed: boolean('reviewed').notNull().default(false),
   },
-  (t) => [index('staff_feedback_created_idx').on(t.createdAt, t.id)],
+  (t) => [index('staff_feedback_created_idx').on(t.createdAt, t.id), index('staff_feedback_author_idx').on(t.authorId)],
+);
+
+export const staffFeedbackReplies = core.table(
+  'staff_feedback_replies',
+  {
+    id: id(),
+    feedbackId: uuid('feedback_id').notNull().references(() => staffFeedback.id, { onDelete: 'cascade' }),
+    authorId: uuid('author_id').references(() => users.id, { onDelete: 'set null' }),
+    authorName: text('author_name').notNull(),
+    message: text('message').notNull(),
+    clientId: uuid('client_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  },
+  (t) => [
+    uniqueIndex('staff_feedback_replies_retry_idx').on(t.feedbackId, t.authorId, t.clientId),
+    index('staff_feedback_replies_thread_idx').on(t.feedbackId, t.createdAt, t.id),
+    check('staff_feedback_replies_message_check', sql`char_length(btrim(${t.message})) between 1 and 2000`),
+  ],
 );
 
 export const files = core.table(
