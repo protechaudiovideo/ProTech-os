@@ -282,10 +282,12 @@ Run `node scripts/ui-surface-coverage.mjs` from the app root. Use `--list-contro
 | [pages/service/CheckIns.tsx](../../client/src/pages/service/CheckIns.tsx) | kit-field 2, native 1 |
 | [pages/service/Contracts.tsx](../../client/src/pages/service/Contracts.tsx) | kit-field 16, local-Field 1 |
 | [pages/service/OwnerGuide.tsx](../../client/src/pages/service/OwnerGuide.tsx) | kit-field 5, native 2 |
+| [pages/service/PriorityInvitations.tsx](../../client/src/pages/service/PriorityInvitations.tsx) | kit-field 12, native 3 |
 | [pages/service/ServiceApp.tsx](../../client/src/pages/service/ServiceApp.tsx) | kit-field 18, native 1 |
-| [pages/service/ServicePortal.tsx](../../client/src/pages/service/ServicePortal.tsx) | kit-field 4, summary 1 |
+| [pages/service/ServicePortal.tsx](../../client/src/pages/service/ServicePortal.tsx) | kit-field 4 |
 | [pages/service/Transition.tsx](../../client/src/pages/service/Transition.tsx) | kit-field 7, native 1 |
 | [pages/service/common.tsx](../../client/src/pages/service/common.tsx) | kit-field 1 |
+| [pages/service/membership/Review.tsx](../../client/src/pages/service/membership/Review.tsx) | kit-field 2 |
 | [pages/service/plans.tsx](../../client/src/pages/service/plans.tsx) | kit-field 4, native 1 |
 | [pages/service/sites.tsx](../../client/src/pages/service/sites.tsx) | kit-field 9, native 1 |
 | [pages/sign/components/field-editor.tsx](../../client/src/pages/sign/components/field-editor.tsx) | kit-field 10 |

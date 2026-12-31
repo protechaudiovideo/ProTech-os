@@ -953,6 +953,13 @@
       "when": 1797541500135,
       "tag": "0135_project_filing",
       "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1797541500136,
+      "tag": "0136_membership_invitations",
+      "breakpoints": true
     }
   ]
 }

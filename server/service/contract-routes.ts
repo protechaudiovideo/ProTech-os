@@ -1,3 +1,4 @@
+import { invitationRoutes } from './invitations';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
@@ -309,6 +310,7 @@ async function draft(db: Db, id: string, kind: (typeof kinds)[number], actor: st
 }
 export function contractRoutes(db: Db) {
   const r = Router();
+  r.use('/invitations',invitationRoutes(db));
   // @mcp service_contract_list service_commitments
   r.get('/', async (req, res) => {
     res.json(await workspace(db, currentPrincipal(req), search.parse(req.query)));

@@ -2,7 +2,10 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
+import { Membership } from './membership/Membership';
+import type { MembershipPlan } from '@shared/service-membership';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
@@ -19,6 +22,7 @@ const detailLabels={
   updates:'Updates',reviewsPerYear:'Reviews per year',
 };
 type Page={
+  membership?:MembershipPlan|null;
   coverageDetails:Partial<Record<keyof typeof detailLabels,string|number>>;
   name:string;address:string;number:number;version:number;terms?:string;benefits?:string[];amount:number;cadence:string;
   coverage:string;starts:string|null;ends:string|null;paidThrough:string|null;nextBill:string|null;method:string|null;
@@ -27,7 +31,7 @@ type Page={
   receipts:Array<{period_start:string;period_end:string;status:string;paid_cents:number;refund_cents:number}>;
   tickets:Array<{number:number;status:string;scheduled_for:string|null;updates:Array<{body:string;at:string}>}>;
 };
-type Setup={secret:string;publishableKey:string};
+type Setup={secret:string;publishableKey:string;membership?:boolean};
 const money=(n:number)=>(n/100).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const day=(v:string|null)=>v?new Date(v.slice(0,10)+'T12:00:00').toLocaleDateString('en-US',{dateStyle:'medium'}):'Pending';
 function SecureForm({finish}:{finish:(id:string)=>Promise<void>}){
@@ -36,7 +40,7 @@ function SecureForm({finish}:{finish:(id:string)=>Promise<void>}){
   const [busy,setBusy]=useState(false);
   return <form className="space-y-3" onSubmit={async e=>{
     e.preventDefault();
-    if(!stripe||!elements)return;
+    if(busy||!stripe||!elements)return;
     setBusy(true);
     try{
       const result=await stripe.confirmSetup({elements,confirmParams:{return_url:window.location.origin+window.location.pathname},redirect:'if_required'});
@@ -45,15 +49,16 @@ function SecureForm({finish}:{finish:(id:string)=>Promise<void>}){
     } catch {setError('Verification is pending. Check this page before trying again.');}
     finally{setBusy(false);}
   }}>
-    <PaymentElement/>
+    <PaymentElement onLoadError={() => setError('Payment fields could not load. Check your connection or contact ProTech.')} />
     {error&&<p role="alert">{error}</p>}
     <Button disabled={busy||!stripe} type="submit">Confirm payment method</Button>
   </form>;
 }
 export function ServicePortal({token}:{token:string}){
   const api='/api/service-access/'+token;
-  const {data:c,error,refetch}=useQuery<Page>({queryKey:[api],retry:false,refetchOnWindowFocus:false});
+  const {data:c,error,refetch}=useQuery<Page>({queryKey:[api],retry:false,refetchOnWindowFocus:false,staleTime:0,gcTime:0});
   const [busy,setBusy]=useState(false),[message,setMessage]=useState('');
+  const [confirmation,setConfirmation]=useState('');
   const [setup,setSetup]=useState<Setup|null>(null);
   const [kind,setKind]=useState('support'),[body,setBody]=useState('');
   const [replyTo,setReplyTo]=useState<number>();
@@ -61,42 +66,62 @@ export function ServicePortal({token}:{token:string}){
   const stripe=useMemo(()=>setup?loadStripe(setup.publishableKey):null,[setup]);
   async function finish(id:string) {
     await post(api+'/refresh',{id});
+    const current=await refetch();
     setSetup(null);
-    await refetch();
-    setMessage('Check the authorization status below. Bank verification may take several days.');
+    const status=!current.error && current.data?.authorization==='valid'
+      ? 'Payment method verified. ProTech bills separately when service is due.'
+      : 'Confirmation is pending. Bank verification may take several days. Check your status before trying again.';
+    setConfirmation(status);
+    setMessage(status);
   }
   useEffect(()=>{
     const id=new URLSearchParams(location.search).get('setup_intent');
     if(id){
       history.replaceState(null,'',location.pathname);
-      void finish(id).catch(()=>setMessage('Confirmation is pending. Check the status before retrying.'));
+      void finish(id).catch(()=>{
+        const pending='Confirmation is pending. Check the status before retrying.';
+        setConfirmation(pending);
+        setMessage(pending);
+      });
     }
   },[api]);
   if(!c)return <main className="mx-auto max-w-xl px-4 py-12">{error?'This private link may have expired or been replaced. Please request a new link from ProTech.':'Loading your agreement…'}</main>;
-  return <main className="mx-auto max-w-xl space-y-4 break-words px-4 py-8 text-sm">
-    <BrandLogo className="h-9"/>
-    <h1 className="text-2xl font-semibold">{c.name}</h1>
+  const signed=c.membership?.signed;
+  const verified=c.authorization==='valid';
+  const securePayment=setup && <Elements stripe={stripe} options={{clientSecret:setup.secret}}>
+    <SecureForm finish={finish}/>
+  </Elements>;
+  const account=<section className="mx-auto max-w-xl space-y-4 break-words px-4 py-8 text-sm">
+    {!c.membership && <><BrandLogo className="h-9"/><h1 className="text-2xl font-semibold">{c.name}</h1></>}
     <p>{c.address} · Agreement #{c.number} v{c.version}</p>
     {message&&<p className="rounded-lg bg-muted p-3" role="status">{message}</p>}
     <Card><CardContent className="space-y-3 py-5">
       <h2 className="text-lg font-medium">Coverage · {c.coverage}</h2>
       <p>Agreement {c.acceptance}{c.starts&&' · Starts '+day(c.starts)}{c.ends&&' · Ends '+day(c.ends)}</p>
-      {c.benefits?.map((b,i)=><p key={i}>{b}</p>)}
-      {Object.entries(c.coverageDetails).map(([key,value])=><div key={key}>
+      {signed&&<div className="space-y-2">
+        <p>Electronically signed by <strong>{signed.name}</strong> on {new Date(signed.at).toLocaleString('en-US', {dateStyle:'medium',timeStyle:'long'})}.</p>
+        <p>Service plan terms · April 23, 2026 · Version 4.0</p>
+        <p>{signed.consent}</p>
+        <Button asChild variant="link" size="inline" tone="brand" className="print:hidden">
+          <a href="/membership/terms-v4.pdf" download="ProTech - Service plan terms.pdf">Download full service terms</a>
+        </Button>
+      </div>}
+      {!c.membership&&c.benefits?.map((b,i)=><p key={i}>{b}</p>)}
+      {!c.membership&&Object.entries(c.coverageDetails).map(([key,value])=><div key={key}>
         <p className="font-medium">{detailLabels[key as keyof typeof detailLabels]}</p>
         <p>{value}</p>
       </div>)}
       <p className="whitespace-pre-line">{c.terms}</p>
       <p className="font-semibold">{money(c.amount)} · {c.cadence}</p>
       <p>{c.paidThrough&&'Paid through '+day(c.paidThrough)+' · '}{c.nextBill?'Next bill '+day(c.nextBill):'No billing date scheduled yet.'}</p>
-      <p>Renewal · {c.renewal}. {c.cancellation&&!c.terms?.includes(c.cancellation)&&c.cancellation} {c.noticeDays!=null&&<>{c.noticeDays} days’ notice.</>}</p>
+      <p>Renewal · {c.renewal}. {c.cancellation&&!c.terms?.includes(c.cancellation)&&c.cancellation} {!c.membership&&c.noticeDays!=null&&<>{c.noticeDays} days’ notice.</>}</p>
       {c.cancelOn&&<p>Cancellation effective {day(c.cancelOn)}</p>}
       <p>Authorization · {c.authorization} {c.method&&' · '+c.method}</p>
-      {c.proof&&<details><summary className="min-h-11 cursor-pointer py-3">Payment permission verified {day(c.proof.verified_at)}</summary>{c.proof.terms}</details>}
+      {c.proof&&<details><DisclosureSummary density="row">Payment permission verified {day(c.proof.verified_at)}</DisclosureSummary>{c.proof.terms}</details>}
       {c.receipts.map((r,i)=><p key={i} className="border-t pt-3">{day(r.period_start)} – {day(r.period_end)} · {r.status} · {money(r.paid_cents)} received{r.refund_cents>0?' · '+money(r.refund_cents)+' refunded':''}</p>)}
       <Button className="print:hidden" variant="outline" onClick={()=>window.print()}>Print agreement and receipts</Button>
     </CardContent></Card>
-    {c.offer&&<Card className="print:hidden"><CardContent className="space-y-3 py-5">
+    {c.offer&&(!c.membership||verified)&&!setup?.membership&&<Card className="print:hidden"><CardContent className="space-y-3 py-5">
       <h2 className="text-lg font-medium">{c.method?'Update payment method':'Set up automatic payments'}</h2>
       <p>Setup saves your payment details through Stripe. ProTech bills separately when service is due.</p>
       {!setup?<form className="space-y-3" onSubmit={async e=>{
@@ -118,9 +143,9 @@ export function ServicePortal({token}:{token:string}){
         {c.acceptance==='pending'&&<label className="flex min-h-11 gap-3"><Checkbox name="accept" required/>I accept this service agreement and sign electronically with the name above.</label>}
         <label className="flex gap-3"><Checkbox name="consent" required/>{c.offer.terms}</label>
         <Button type="submit" disabled={busy}>Continue to secure setup</Button>
-      </form>:<><p>{c.offer.terms}</p><Elements stripe={stripe} options={{clientSecret:setup.secret}}><SecureForm finish={finish}/></Elements></>}
+      </form>:<><p>{c.offer.terms}</p>{securePayment}</>}
     </CardContent></Card>}
-    <Card><CardContent className="space-y-3 py-5">
+    <Card className="print:hidden"><CardContent className="space-y-3 py-5">
       <h2 className="text-lg font-medium">Support and changes</h2>
       <p>This inbox does not dispatch emergency services. Call emergency services for immediate help.</p>
       {c.tickets.map(t=><section className="border-t pt-3" key={t.number}>
@@ -152,5 +177,27 @@ export function ServicePortal({token}:{token:string}){
         <Button disabled={busy}>Submit request</Button>
       </form>
     </CardContent></Card>
+  </section>;
+  if (!c.membership) return <main>{account}</main>;
+  return <main>
+    <Membership plan={c.membership} live={{
+      accepted:c.acceptance==='accepted',
+      verified,
+      consent:c.offer?.terms ?? null,
+      result:confirmation,
+      payment:setup?.membership ? securePayment : null,
+      begin:async (payer,email,accept)=>{
+        if (!c.offer || setup) throw new Error('Please reload and check the agreement before continuing.');
+        setConfirmation('');
+        setMessage('');
+        const response=await post<Setup>(api+'/setup',{key:c.offer.key,payer,email,accept,consent:true});
+        setSetup({...response,membership:true});
+        // A signature and a verified payment method are separate events. Read
+        // back the signed record even if the payer closes before verifying.
+        await refetch();
+      },
+    }}>
+      {c.acceptance==='accepted' ? account : null}
+    </Membership>
   </main>;
 }

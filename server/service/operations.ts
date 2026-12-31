@@ -31,6 +31,9 @@ export function responseDue(
 ) {
   if (!terms.responseMinutes || !terms.staffed?.length) return null;
   let left = terms.responseMinutes * 60000;
+  // A 24/7 commitment is measured in elapsed minutes, even across midnight or a clock change.
+  if (Array.from({length:7},(_,day)=>day).every(day=>terms.staffed!.some(w=>w.day===day && w.open===0 && w.close===24)))
+    return new Date(now.getTime()+left);
   for (let i = 0; i < 90; i++) {
     const day = addDays(localDate(now), i),
       weekday = new Date(day + 'T12:00Z').getUTCDay();
