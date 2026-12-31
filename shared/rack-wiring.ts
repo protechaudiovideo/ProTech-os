@@ -328,9 +328,10 @@ interface Request {
 }
 function networkRequest(unit: Unit): Request | null {
   const { text, spec, endpoint, connection } = unit;
+  const poeInput = spec?.power?.basis === 'poe' ? spec.power.watts : null;
   if (connection) {
     if (connection.skipLan) return null;
-    const watts = endpoint?.poeDrawW || spec?.poeDrawW || connection.poeW;
+    const watts = endpoint?.poeDrawW || spec?.poeDrawW || connection.poeW || poeInput || undefined;
     // Conference cameras connect to the AV network, never to a security recorder.
     return { unit, poe: connection.poe || !!watts, watts };
   }
@@ -340,7 +341,7 @@ function networkRequest(unit: Unit): Request | null {
   const ap = accessPoint.test(text);
   const cam = !recorder.test(text) && camera.test(text);
   const rated = hardwareFor(endpoint?.model ?? '') ?? hardwareFor(spec?.model ?? '');
-  const configured = endpoint?.poeDrawW ?? spec?.poeDrawW;
+  const configured = endpoint?.poeDrawW ?? spec?.poeDrawW ?? poeInput;
   const draw = rated?.kind === 'device' && rated.watts != null
     ? Math.max(configured ?? 0, rated.watts) : configured;
   const wired = /\b(?:wired|ethernet|poe|hardwired|lan|ipvm|ip camera)\b/i.test(text);
@@ -458,7 +459,9 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
     const r = networkRequest(unit);
     if (r && !unit.endpoint?.assignedNetwork && (!sources.has(unit.sourceKey) || isPdu(unit.text))) data.push(r);
     if (unit.deviceId && unit.spec && !isPdu(unit.text) && !power.some(p => p.deviceId === unit.deviceId)
-        && !r?.poe && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
+        && !r?.poe && unit.spec.power?.basis !== 'poe' && unit.spec.watts !== 0 && !unit.spec.poeDrawW) {
+      if (unit.spec.power?.basis === 'base' || unit.spec.power?.basis === 'typical')
+        warnings.add(unit.label + ' — ' + unit.spec.power.note + ' Verify full load.');
       loads.push({ unit, watts: unit.spec.watts ?? unit.connection?.acW });
     }
   }

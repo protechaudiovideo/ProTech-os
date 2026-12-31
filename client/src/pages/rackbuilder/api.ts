@@ -47,6 +47,15 @@ export function useRackAccess() {
 
 export const rackSize = (r: { heightU: number; type: string; depthIn: number }) =>
   `${r.heightU}U ${r.type === 'swing' ? 'swing' : r.type} · ${r.depthIn}" deep`;
+export function powerLabel(d: Pick<DeviceSpec, 'power' | 'watts'>) {
+  const watts = d.watts ?? d.power?.watts;
+  if (watts == null) return 'Check power';
+  const suffix: Partial<Record<NonNullable<DeviceSpec['power']>['basis'], string>> = {
+    maximum: ' max', rated: ' rated', typical: ' typical', base: ' base', supply: ' DC', standby: ' idle', poe: ' PoE',
+  };
+  return watts + ' W' + (d.power ? suffix[d.power.basis] ?? '' : '');
+}
+
 export const deviceName = (d: { manufacturer: string | null; model: string }) => `${d.manufacturer ?? ''} ${d.model}`.trim();
 export const shortDate = (iso: string) => new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
 export const dateTime = (iso: string) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });

@@ -91,7 +91,7 @@ it('checks new imports independently of verified pricing and incorporates unpric
   expect(last).toMatchObject({ total: 2, nextOffset: null, products: [{ sku: 'SW-124', pricingStatus: 'needs_price', rackArtwork: pending }] });
   await call(reader, 'proposals_catalog_library_add', { ids: ['sonos-amp'] }).expect(403);
   const library = (await call(await mint('proposals:write'), 'proposals_catalog_library_add', { ids: ['sonos-amp'] }).expect(200)).body.result;
-  expect(library.added[0]).toMatchObject({ pricingStatus: 'needs_price', rackArtwork: { status: 'ready' } });
+  expect(library.added[0]).toMatchObject({ power: { basis: 'standby', watts: 7.3 }, pricingStatus: 'needs_price', rackArtwork: { status: 'ready' } });
 });
 
 it('checks inventory artwork on creation, renaming and lookup without accepting a stock photo as an illustration', async () => {
@@ -104,6 +104,7 @@ it('checks inventory artwork on creation, renaming and lookup without accepting 
   await call(reader, 'inventory_create_item', { data }).expect(403);
   const amp = (await call(writer, 'inventory_create_item', { data }).expect(200)).body.result;
   expect(amp.rackArtwork.status).toBe('ready');
+  expect(amp.power).toMatchObject({ basis: 'standby', watts: 7.3, needsReview: true });
   const other = (await call(writer, 'inventory_create_item', { data: { ...data, name: unknown } }).expect(200)).body.result;
   expect(other.rackArtwork).toMatchObject(pending);
   const query = { artworkPendingOnly: true, limit: 1, offset: 0 };
@@ -134,4 +135,29 @@ it('keeps an unknown device pending through an edit and exposes the queue only w
   expect(await queue()).toEqual([]);
   await session.patch(url + '/' + result.id).send({ model: 'Unannounced' }).expect(200);
   expect(await queue()).toMatchObject([{ rackArtwork: pending }]);
+});
+
+it('shares power defaults across catalog and rack reads without saving an inferred rating as a manual entry', async () => {
+  const { session, mint } = await setup();
+  const writer = await mint('crm:write');
+  const reader = await mint('rackbuilder:read');
+  const product = { name: 'Router', brand: 'Araknis', model: 'AN-220-RT' };
+  const created = (await call(writer, 'crm_create_catalog_product', { product, requestId: randomUUID() }).expect(200)).body.result;
+  expect(created).toMatchObject({ rack: { watts: 10.82 }, power: { basis: 'maximum', derived: true } });
+  const id = created.id;
+  const patch = (watts: number | null) => session.patch('/api/catalog/products/' + id + '/rack').send({ watts, rackUnits: 1 }).expect(200);
+  expect((await patch(10.82)).body.power.derived).toBe(true);
+  expect((await patch(12)).body.power).toMatchObject({ basis: 'stored', watts: 12, derived: false });
+  expect((await patch(null)).body.rack.watts).toBe(10.82);
+
+  const api = '/api/rackbuilder/devices';
+  const unit = (await session.post(api).send({ manufacturer: 'Control4', model: 'C4-CORE3', category: 'control', ru: 1 }).expect(201)).body;
+  expect(unit).toMatchObject({ watts: 18, power: { basis: 'maximum', derived: true } });
+  expect(unit.btu).toBeCloseTo(61.42, 1);
+  const list = (args: object) => call(reader, 'rackbuilder_list_devices', { deviceId: unit.id, ...args }).expect(200);
+  expect((await list({})).body.result[0]).toMatchObject({ watts: 18, power: { needsReview: false } });
+  expect((await list({ powerPendingOnly: true })).body.result).toHaveLength(0);
+  await session.patch(api + '/' + unit.id).send({ model: 'Unknown' }).expect(200);
+  expect((await list({ powerPendingOnly: true })).body.result[0]).toMatchObject({ watts: null, power: { needsReview: true } });
+  await call(await mint('inventory:read'), 'rackbuilder_list_devices', { powerPendingOnly: true }).expect(403);
 });

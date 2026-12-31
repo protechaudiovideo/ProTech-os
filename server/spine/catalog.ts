@@ -1,3 +1,4 @@
+import { itemPower, powerFields } from '@shared/rack-power';
 // One product catalog (plan 5.1, SPN-020..023): the D-Tools product list (core.products) carries the rack
 // fields Rack Builder needs (rack units, depth, width, watts, weight, PoE, ports, outlets, heat), so Rack
 // Builder, Inventory and Proposals share one list. The D-Tools sync never writes these fields.
@@ -83,12 +84,15 @@ function productArtwork(p: Pick<Product, keyof typeof artColumns>) {
 
 /** A catalog product for any role: no dealer cost (field users see MSRP only). */
 export function catalogProduct(p: Product) {
+  const rackArtwork = productArtwork(p);
+  const input = { ...p, sku: p.partNumber };
+  const power = itemPower(input, rackArtwork.status);
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
     supplier: p.supplier, productUrl: p.productUrl, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
-    rackArtwork: productArtwork(p),
+    rackArtwork, power,
     rack: {
-      rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: p.watts, weightLb: p.weightLb,
+      rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: power ? powerFields(input).watts : p.watts, weightLb: p.weightLb,
       poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,
       rackMountable: p.rackMountable, source: p.rackFieldsSource, updatedAt: p.rackFieldsUpdatedAt,
     },
@@ -141,8 +145,10 @@ export async function prefillRackFieldsFromRackBuilder(db: Db): Promise<{ filled
 
 export function versionedProduct(row: Product) {
   // An illustration release is not an edit to the product record.
-  const { rackArtwork, ...product } = catalogProduct(row);
-  return { ...product, rackArtwork, version: sha256(JSON.stringify([product, row.updatedAt, row.editedAt])) };
+  const { rackArtwork, power, ...product } = catalogProduct(row);
+  // Derived evidence never masks a concurrent change to the saved power field.
+  const saved = { ...product, rack: { ...product.rack, watts: row.watts } };
+  return { ...product, rackArtwork, power, version: sha256(JSON.stringify([saved, row.updatedAt, row.editedAt])) };
 }
 
 export async function createProduct(db: Db, req: Request, body: Partial<z.infer<typeof productInput>> & { name: string }, requestId?: string) {
@@ -178,8 +184,12 @@ export async function editProduct(db: Db, req: Request, id: string, edit: Produc
     if (expectedVersion && versionedProduct(before).version !== expectedVersion) throw conflict('Product changed. Read it again before editing.');
     // Local sourcing choices must not freeze other D-Tools fields.
     const sourcingOnly = Object.keys(edit.body).every(key => key === 'supplier' || key === 'productUrl');
+    // The rack size form sends every field. Don't turn an unchanged model
+    // default into a permanent wattage override when another field changes.
+    const keepDefault = edit.kind === 'rack' && before.watts == null && edit.body.watts != null
+      && edit.body.watts === catalogProduct(before).rack.watts;
     const values = edit.kind === 'rack'
-      ? { ...edit.body, rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }
+      ? { ...edit.body, ...(keepDefault ? { watts: null } : {}), rackFieldsSource: 'manual', rackFieldsUpdatedAt: new Date() }
       : {
           ...edit.body,
           ...(edit.body.supplier !== undefined ? { supplierOverride: true } : {}),

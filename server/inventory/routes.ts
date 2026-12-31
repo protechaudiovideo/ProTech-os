@@ -1,3 +1,4 @@
+import { itemPower } from '@shared/rack-power';
 import { availabilityFor } from "./availability";
 import express, { type Express, type Request, type Response, type NextFunction } from "express4";
 import { createServer, type Server } from "http";
@@ -46,7 +47,9 @@ const SALT_ROUNDS = 12;
 // Stock entries have free-form names and variants rather than a catalog SKU. Only the
 // rack registry can approve the illustration, never a stock photo or a barcode.
 function withArtwork<T extends Item>(item: T) {
-  return { ...item, rackArtwork: rackArtwork({ name: item.name, model: item.variantLabel, category: item.category }) };
+  const input = { name: item.name, model: item.variantLabel, category: item.category };
+  const art = rackArtwork(input);
+  return { ...item, rackArtwork: art, power: itemPower(input, art.status) };
 }
 
 // Helper function to check if a string is a UUID

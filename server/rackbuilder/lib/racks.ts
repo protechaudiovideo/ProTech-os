@@ -1,3 +1,4 @@
+import { powerFields } from '@shared/rack-power';
 // Racks (D-42, plan 5.10): create from a job, autosave with automatic version history, restore, lock for install.
 // Used by the HTTP routes and the bot tools, so both follow the same rules.
 //
@@ -32,11 +33,11 @@ type Project = typeof projects.$inferSelect;
 
 /** What a version keeps of each device (no prices). Same shape as the snapshots saved by the old app. */
 export type Snapshot = Omit<Device, 'createdAt' | 'updatedAt' | 'msrp' | 'dealerCost' | 'aliases' | 'manufacturer' | 'category'> &
-  { manufacturer: string | null; category: string | null; missing: boolean };
+  { manufacturer: string | null; category: string | null; power?: DeviceSpec['power']; missing: boolean };
 
 export const toSnapshot = (d: Device): Snapshot => {
   const { createdAt: _c, updatedAt: _u, msrp: _m, dealerCost: _d, aliases: _a, ...fields } = d;
-  return { ...fields, missing: false };
+  return { ...fields, ...powerFields(d), missing: false };
 };
 const missingSnapshot = (id: string, name: string): Snapshot => ({
   id, manufacturer: null, model: name, category: null, missing: true, ru: null, width: null, depthIn: null, weightLb: null, watts: null,
@@ -126,7 +127,7 @@ async function liveSnapshots(ids: string[]): Promise<Map<string, Snapshot>> {
   const rows = valid.length ? await db.select().from(devices).where(inArray(devices.id, valid)) : [];
   const result = new Map(rows.map((d) => [d.id, toSnapshot(d)]));
   for (const d of BUILTIN_ACCESSORIES) if (valid.includes(d.id)) {
-    result.set(d.id, { ...missingSnapshot(d.id, d.model), ...d, missing: false, archived: false });
+    result.set(d.id, { ...missingSnapshot(d.id, d.model), ...d, ...powerFields(d), missing: false, archived: false });
   }
   const products = await catalogProducts(valid.filter(id => !result.has(id)));
   for (const d of products) result.set(d.id, { ...missingSnapshot(d.id, d.model), ...d, missing: false });

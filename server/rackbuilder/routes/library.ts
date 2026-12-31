@@ -1,3 +1,4 @@
+import { powerFields } from '@shared/rack-power';
 // Device library (D-42): the short device list with favorites, an 8-field add/edit form (brand, model, category, RU,
 // depth, watts, weight + optional ports, PoE, outlets, half-width, image), and the two rack settings.
 // Prices (msrp, dealer cost) are only shown to and set by Rack Builder managers.
@@ -17,10 +18,11 @@ const user = (req: unknown) => (req as AuthedRequest).localUser;
 const publicUser = (u: LocalUser) => ({ id: u.id, email: u.email, role: u.role });
 export const deviceOut = (d: typeof devices.$inferSelect, favorite: boolean, admin: boolean) => {
   const { createdAt: _c, updatedAt: _u, msrp, dealerCost, ...fields } = d;
+  const load = powerFields(d);
   return {
-    ...fields, favorite, rackArtwork: rackArtwork({ ...d, isRackItem: true }),
+    ...fields, ...load, favorite, rackArtwork: rackArtwork({ ...d, isRackItem: true }),
     ...(admin ? { msrp, dealerCost } : {}),
-    btu: d.btuOverride ?? (d.watts === null ? null : d.watts * 3.412141633),
+    btu: d.btuOverride ?? (load.watts === null ? null : load.watts * 3.412141633),
   };
 };
 // ProTech OS (D-41): manufacturer + model is unique in the library (devices_manufacturer_model_unique). A repeat is a

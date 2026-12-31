@@ -31,7 +31,7 @@ import {
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
-  API, categoryLabel, categoryTone, dateTime, deviceName, newId, rackSize, useRackAccess, type Device, type RackView, type VersionRow,
+  API, categoryLabel, categoryTone, dateTime, deviceName, powerLabel, newId, rackSize, useRackAccess, type Device, type RackView, type VersionRow,
 } from './api';
 import { DeviceHeightDialog, type HeightDevice, LockBadge, RackNav, RackSizeFields } from './common';
 import { RulesDialog } from './DevicesPage';
@@ -398,8 +398,8 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       {/* Phone/tablet: totals and checks in one tap-to-open strip. */}
       <Card className="mb-3 lg:hidden">
         <Button surface="row" type="button" className="px-3 py-2.5 text-sm" onClick={() => setSummaryOpen((o) => !o)} data-testid="button-summary" aria-expanded={summaryOpen}>
-          <span className="min-w-0 flex-1 truncate">
-            <b>{totals.ruUsed}U</b> of {totals.heightU}U used · {totals.watts.toLocaleString()} W · {totals.btu.toLocaleString()} BTU/h
+          <span className="min-w-0 flex-1 truncate max-[370px]:text-xs">
+            <b>{totals.ruUsed}</b>/{totals.heightU}U · {planningPower(totals)}{totals.unknown.watts > 0 && totals.watts > 0 && ' known'} · {totals.btu.toLocaleString()} BTU/h
           </span>
           {failed ? <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400"><AlertTriangle className="size-4" /> {failed}</span>
             : <span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="size-4" /> OK</span>}
@@ -535,7 +535,7 @@ function SelectedActions({ name, spec, uBottom, half, assembly, readOnly, onMove
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium" data-testid="text-selected-name">{name}</p>
           <p className="text-xs text-muted-foreground">
-            {ru > 1 ? `U${uBottom}–${uBottom + ru - 1}` : `U${uBottom}`} · {spec ? `${categoryLabel(spec.category)}${spec.watts != null ? ` · ${spec.watts} W` : ''}${spec.weightLb != null ? ` · ${spec.weightLb} lb` : ''}` : 'Not in the device list'}
+            {ru > 1 ? `U${uBottom}–${uBottom + ru - 1}` : `U${uBottom}`} · {spec ? `${categoryLabel(spec.category)} · ${powerLabel(spec)}${spec.weightLb != null ? ` · ${spec.weightLb} lb` : ''}` : 'Not in the device list'}
           </p>
         </div>
         <Button size="icon" variant="ghost" onClick={onClose} aria-label="Close"><X /></Button>
@@ -629,6 +629,11 @@ function DeviceButton({ label, sub, category, favorite, done, disabled, needsHei
   );
 }
 
+function planningPower(totals: ReturnType<typeof rackTotals>) {
+  if (totals.unknown.watts && !totals.watts) return 'Check power';
+  return (totals.estimatedWattsCount ? '≈' : '') + totals.watts.toLocaleString() + ' W';
+}
+
 function TotalsGrid({ totals }: { totals: NonNullable<ReturnType<typeof rackTotals>> }) {
   const { availableU, requiredU, ok } = totals.expansion;
   const cell = (label: string, value: ReactNode, testId: string) => (
@@ -642,15 +647,19 @@ function TotalsGrid({ totals }: { totals: NonNullable<ReturnType<typeof rackTota
         {cell(`Spare · ${requiredU}U min`, <span className={cn(!ok && 'text-warn')} title={expansionIssue(totals.expansion) ?? undefined}>
           {availableU === null ? 'Check height' : ok ? `${availableU}U free` : `${requiredU - availableU}U short`}
         </span>, 'total-free')}
-        {cell('Power', `${totals.watts.toLocaleString()} W`, 'total-watts')}
+        {cell(totals.unknown.watts ? 'Known power' : 'Power', planningPower(totals), 'total-watts')}
         {cell('Heat', `${totals.btu.toLocaleString()} BTU/h`, 'total-btu')}
         {cell('Weight', `${totals.weightLb.toLocaleString()} lb`, 'total-weight')}
         {cell('PoE', `${totals.poeUsedW} / ${totals.poeBudgetW} W`, 'total-poe')}
         {cell('Outlets', totals.outlets, 'total-outlets')}
         {cell('Devices', totals.deviceCount, 'total-devices')}
       </div>
-      {(totals.unknown.watts > 0 || totals.unknown.weight > 0) && (
-        <p className="mt-2 text-xs text-muted-foreground">Not counted: power for {totals.unknown.watts} and weight for {totals.unknown.weight} {totals.unknown.weight === 1 ? 'device' : 'devices'} (not set in the device list).</p>
+      {(totals.unknown.watts > 0 || totals.unknown.weight > 0 || !!totals.estimatedWattsCount) && (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {!!totals.estimatedWattsCount && 'Includes base or typical loads. '}
+          {totals.unknown.watts > 0 && `Power missing for ${totals.unknown.watts}. `}
+          {totals.unknown.weight > 0 && `Weight missing for ${totals.unknown.weight}.`}
+        </p>
       )}
     </section>
   );

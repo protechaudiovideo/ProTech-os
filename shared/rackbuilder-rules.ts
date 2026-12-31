@@ -49,6 +49,7 @@ export interface DeviceSpec {
   depthIn: number | null;
   weightLb: number | null;
   watts: number | null;
+  power?: import('./power-data/types').PowerInfo;
   btuOverride: number | null;
   poeDrawW: number | null;
   poeBudgetW: number | null;
@@ -104,6 +105,8 @@ export interface Totals {
   /** Space usable for expansion excludes open cooling gaps. Unknown device heights need review. */
   expansion: { requiredU: number; availableU: number | null; ok: boolean };
   watts: number;
+  /** Number of base-only or test-load figures in this planning total. */
+  estimatedWattsCount?: number;
   btu: number;
   weightLb: number;
   poeUsedW: number;
@@ -141,10 +144,16 @@ export function rackTotals(doc: RackDoc, specs: Map<string, DeviceSpec>, wiring?
         if (u >= 1 && u <= doc.rack.heightU) cooling.add(u);
       }
     }
-    if (d?.watts == null) t.unknown.watts++; else t.watts += d.watts;
+    if (d?.watts == null) {
+      if (d?.power?.basis !== 'poe') t.unknown.watts++;
+    } else {
+      t.watts += d.watts;
+      if (d.power?.basis === 'base' || d.power?.basis === 'typical')
+        t.estimatedWattsCount = (t.estimatedWattsCount ?? 0) + 1;
+    }
     if (d?.btuOverride != null) t.btu += d.btuOverride; else if (d?.watts != null) t.btu += d.watts * BTU_PER_WATT;
     if (d?.weightLb == null) t.unknown.weight++; else t.weightLb += d.weightLb;
-    t.poeUsedW += d?.poeDrawW ?? 0;
+    t.poeUsedW += d?.poeDrawW ?? (d?.power?.basis === 'poe' ? d.power.watts ?? 0 : 0);
     t.poeBudgetW += d?.poeBudgetW ?? 0;
     t.outlets += d?.outletCount ?? 0;
   }
