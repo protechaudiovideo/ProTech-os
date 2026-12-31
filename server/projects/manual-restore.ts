@@ -20,6 +20,7 @@ import { getStorage, MAX_UPLOAD_BYTES, storageHas, storedSize } from "../platfor
 import { isAuthenticated, requireRole } from "./replit_integrations/auth";
 import { requireFeature, isFeatureEnabled } from "./feature-settings";
 import { storage } from "./storage";
+import { isProjectProposal } from "./proposal-documents";
 import { forgetStoredManualFiles } from "./manual-files";
 import { MANUAL_RESTORE_MAX_BYTES, storedManualFileName } from "@shared/projects/manual-restore";
 
@@ -143,7 +144,7 @@ export function registerManualRestoreRoutes(app: Express) {
             throw new RestoreError(403, "Manuals and project documents must be enabled.", "disabled");
           }
           const doc = await storage.getProjectDocument(source.documentId);
-          if (!doc || doc.projectId !== source.projectId || doc.category !== "Other" || doc.mimeType !== "application/pdf" ||
+          if (!doc || doc.projectId !== source.projectId || doc.category !== "Other" || isProjectProposal(doc.category, doc.fileName) || doc.mimeType !== "application/pdf" ||
               !doc.storageKey.startsWith(`project-documents/${doc.projectId}/`) || doc.storageKey.includes("..") ||
               doc.fileName !== source.expectedFileName || !/\.pdf$/i.test(doc.fileName) ||
               doc.fileSize <= 0 || doc.fileSize > MAX_UPLOAD_BYTES) {

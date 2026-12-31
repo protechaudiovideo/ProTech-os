@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import { Camera, MessageSquareText, NotebookPen, ClipboardList, Files, FileText, Wifi } from "lucide-react";
+import { Camera, MessageSquareText, NotebookPen, ClipboardList, Files, FileText, FileSignature, Wifi } from "lucide-react";
 import { Link, useLocation, useSearch } from "wouter";
 import type { ProjectWithStats } from "@shared/schema/projects";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Button } from "@/components/ui/button";
 import { ChoiceItems } from "@/components/ui/choice-items";
 import { peerRow } from "@/components/ui/peer-row";
+import { ProjectPdfPreview } from "./project-pdf-preview";
 import { ProjectDocuments } from "./project-documents";
 import { ProjectWifiDetails } from "./project-wifi-details";
 import { TechnicianChecklist } from "./technician-checklist";
 import { ProjectNotes } from "../notes";
 
 type Props = {
+  isAdmin: boolean;
   reports: boolean;
   project: ProjectWithStats;
   canSeePhotos: boolean;
@@ -20,9 +22,9 @@ type Props = {
   onScope: () => void;
 };
 
-export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, photoUnavailable, onScope }: Props) {
+export function ProjectShortcuts({ isAdmin, reports, project, canSeePhotos, photoJob, photoUnavailable, onScope }: Props) {
   const phone = useIsPhone();
-  const [panel, setPanel] = useState<"notes" | "checklist" | "documents" | "passwords" | null>(null);
+  const [panel, setPanel] = useState<"notes" | "checklist" | "documents" | "proposal" | "passwords" | null>(null);
   const [path, navigate] = useLocation();
   const query = useSearch();
   const fromPhoto = new URLSearchParams(query).get("notes") === "1";
@@ -76,6 +78,25 @@ export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, pho
       data-testid="button-project-documents">
       <Files className="text-brand" aria-hidden />Documents
     </Button>,
+    ...(isAdmin ? [
+      <Button key="proposal" {...action} asChild>
+        {project.originalProposalDocumentId ? (
+          <a href={`/api/projects/project-documents/${encodeURIComponent(project.originalProposalDocumentId)}/file`}
+            data-testid="link-project-proposal" title="Open original proposal" aria-haspopup="dialog"
+            onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              setPanel("proposal");
+            }}>
+            <FileSignature className="text-brand" aria-hidden />Proposal
+          </a>
+        ) : (
+          <Link href="~/proposals/quotes" data-testid="link-project-proposal">
+            <FileSignature className="text-brand" aria-hidden />Proposals
+          </Link>
+        )}
+      </Button>,
+    ] : []),
     <Button key="passwords" {...action} type="button" onClick={() => setPanel("passwords")} aria-haspopup="dialog"
       aria-expanded={panel === "passwords"} data-testid="button-toggle-wifi-details">
       <Wifi className="text-brand" aria-hidden />Passwords
@@ -94,6 +115,10 @@ export function ProjectShortcuts({ reports, project, canSeePhotos, photoJob, pho
       {panel === "checklist" && (
         <TechnicianChecklist projectName={project.name} projectId={project.id} onClose={close}
           photoJobId={canSeePhotos ? photoJob : null} scopeOfWork={project.scopeOfWork} />
+      )}
+      {isAdmin && project.originalProposalDocumentId && (
+        <ProjectPdfPreview document={panel === "proposal"
+          ? { id: project.originalProposalDocumentId, fileName: "Original proposal" } : null} onClose={close} />
       )}
       <ProjectDocuments projectId={project.id} open={panel === "documents"} onClose={close} />
       {panel === "passwords" && <ProjectWifiDetails project={project} onClose={close} />}

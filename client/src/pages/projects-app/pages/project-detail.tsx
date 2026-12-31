@@ -1081,7 +1081,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
           </div>
           <ProjectContactDetails key={project.id} project={project} />
         </header>
-        <ProjectShortcuts reports={!!features?.reports} key={project.id} project={project} canSeePhotos={canSeePhotos} photoJob={photoJob}
+        <ProjectShortcuts isAdmin={auth?.user?.isAdmin === true} reports={!!features?.reports} key={project.id} project={project} canSeePhotos={canSeePhotos} photoJob={photoJob}
           photoUnavailable={jobLink.isFetching ? "Checking job…" : verified && !link.coreProjectId ? "No CRM job linked" : "Couldn’t verify job"}
           onScope={() => setScopeOpen(true)} />
         </div>

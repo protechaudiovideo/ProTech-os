@@ -173,7 +173,11 @@ tool("list_admin_audit", "GET", "/api/admin/audit", "settings");
 const initialImport = { name: "import_initial_equipment", method: "POST", scope: "write", confirm: true } as const;
 export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
-  get_project: "Read the materials project and its coreProjectId for Project Details and Rack Layout. Requires projects:read.",
+  get_project: "Read the materials project and its coreProjectId for Project Details and Rack Layout. OS admins also receive originalProposalDocumentId when a proposal PDF can be identified. Requires projects:read.",
+  list_project_documents: "List project documents for the crew, excluding proposals. Requires projects:read. Admins can check get_project for the original proposal.",
+  upload_project_document: "Upload a project file with fileName and canonical base64 data in file, up to 5 MiB. Requires projects:write and edit access. Only OS admins can upload proposals.",
+  download_project_document: "Download a project document by ID. Requires projects:read. Proposals are restricted to OS admins. Returns base64 content with MIME type and byteLength, maximum 5 MiB.",
+  delete_project_document: "Delete a project document by ID. Requires projects:write, edit access and explicit confirmation. Proposals are restricted to OS admins.",
   list_project_items: "List project items by room and system with estimated install and programming hours per unit and per line. Quantities read Required / Ordered. Inventory status with positive qtyRequired and zero qtyOrdered sets read-only fulfilledFromInventory without a separate count. This does not verify shelf stock. Staging and installation are separate. The Projects Labor column defaults to labor.planned.totalHours. Its breakdown uses labor.planned.installHours and labor.planned.programmingHours. projectLabor covers the full project before pagination. Its planned total includes separately identified projectLabor.allowance hours outside equipment groups. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
   get_item: "Read qtyRequired / qtyOrdered. Inventory status with positive qtyRequired and zero qtyOrdered sets read-only fulfilledFromInventory without a separate count. This does not verify shelf stock. Check staging (inBinReady), pickupLocation1, delivery and installation separately. Read an item with admin-only msrpCents and ourCostCents (null if unverified), per-unit estimates and the Projects Labor breakdown. Use labor.planned for required quantities (default view) and labor.installed for installed quantities. Requires projects:read.",
   create_item: "Create a project item. Only a person can mark it staged or installed. Only OS admins can submit costPerUnit or discount. Optional installHoursPerUnit and programmingHoursPerUnit are estimates in decimal hours per unit, not actual time. Requires projects:write.",
@@ -213,6 +217,9 @@ export function withProjectDetailFields(toolName: string, result: unknown, outpu
   if (!PROJECT_DETAIL_TOOLS.includes(toolName) || !result || typeof result !== "object" || Array.isArray(result) || !output || typeof output !== "object") return output;
   const source = result as Record<string, unknown>;
   const next = { ...(output as Record<string, unknown>) };
+  if (toolName === "get_project" && typeof source.originalProposalDocumentId === "string") {
+    next.originalProposalDocumentId = source.originalProposalDocumentId;
+  }
   for (const key of PROJECT_DETAIL_FIELDS) {
     next[key] = key === "wifiChangeRequested" ? source[key] === true : source[key] ?? null;
   }

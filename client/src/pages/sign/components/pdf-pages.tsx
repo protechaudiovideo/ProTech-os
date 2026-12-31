@@ -9,10 +9,26 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 type PdfDoc = Awaited<ReturnType<typeof pdfjs.getDocument>["promise"]>;
 
-function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber: number; width: number; overlay?: (page: number) => ReactNode }) {
+function PdfPage({ pdf, pageNumber, width, overlay, windowed }: { windowed: boolean; pdf: PdfDoc; pageNumber: number; width: number; overlay?: (page: number) => ReactNode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [nearby, setNearby] = useState(!windowed);
+  useEffect(() => {
+    if (!windowed) return;
+    const canvas = canvasRef.current!;
+    const observer = new IntersectionObserver(([entry]) => setNearby(entry.isIntersecting), {
+      root: canvas.closest("[data-pdf-scroll]"), rootMargin: "100% 0px",
+    });
+    observer.observe(canvas);
+    return () => observer.disconnect();
+  }, [windowed]);
   const [ratio, setRatio] = useState(1.294);
   useEffect(() => {
+    const target = canvasRef.current;
+    if (!nearby && target) {
+      // Release offscreen bitmaps in long, zoomed reports. Keep each page's layout.
+      target.width = target.height = 0;
+      return;
+    }
     let cancelled = false;
     let task: { cancel: () => void; promise: Promise<unknown> } | null = null;
     pdf.getPage(pageNumber).then((page) => {
@@ -20,7 +36,9 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
       const base = page.getViewport({ scale: 1 });
       setRatio(base.height / base.width);
       const scale = width / base.width;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Limit a zoomed bitmap to four megapixels, including wide drawings.
+      const limit = windowed ? Math.sqrt(4_000_000 / (base.width * base.height)) / scale : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2, limit);
       const viewport = page.getViewport({ scale: scale * dpr });
       const canvas = canvasRef.current;
       canvas.width = Math.floor(viewport.width);
@@ -30,9 +48,9 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
       task.promise.catch(() => undefined);
     });
     return () => { cancelled = true; task?.cancel(); };
-  }, [pdf, pageNumber, width]);
+  }, [pdf, pageNumber, width, nearby, windowed]);
   return (
-    <div className="relative mx-auto bg-white shadow-[0_1px_2px_hsl(222_38%_14%/0.08),0_8px_24px_-12px_hsl(222_38%_14%/0.2)] ring-1 ring-border" style={{ width, height: width * ratio }} data-page={pageNumber}>
+    <div className="relative mx-auto bg-white shadow-[0_1px_2px_hsl(222_38%_14%/0.08),0_8px_24px_-12px_hsl(222_38%_14%/0.2)] ring-1 ring-border" style={{ width, height: width * ratio, transitionProperty: windowed ? "none" : undefined }} data-page={pageNumber}>
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
       <div className="absolute inset-0">{overlay?.(pageNumber)}</div>
       <div className="absolute -left-0 -bottom-6 text-xs text-muted-foreground">Page {pageNumber}</div>
@@ -43,7 +61,7 @@ function PdfPage({ pdf, pageNumber, width, overlay }: { pdf: PdfDoc; pageNumber:
 export const DEFAULT_PDF_MAX_WIDTH = 860;
 
 /** `withCredentials: false` for addresses that may redirect to a signed storage URL on another host (Files). */
-export function PdfPages({ url, overlay, maxWidth = DEFAULT_PDF_MAX_WIDTH, withCredentials = true }: { url: string; overlay?: (page: number) => ReactNode; maxWidth?: number; withCredentials?: boolean }) {
+export function PdfPages({ url, overlay, maxWidth = DEFAULT_PDF_MAX_WIDTH, withCredentials = true, previewZoom }: { previewZoom?: number; url: string; overlay?: (page: number) => ReactNode; maxWidth?: number; withCredentials?: boolean }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [pdf, setPdf] = useState<PdfDoc | null>(null);
@@ -80,7 +98,7 @@ export function PdfPages({ url, overlay, maxWidth = DEFAULT_PDF_MAX_WIDTH, withC
       ) : (
         <div className="flex flex-col gap-12 pb-8">
           {Array.from({ length: pdf.numPages }, (_, i) => (
-            <PdfPage key={i} pdf={pdf} pageNumber={i + 1} width={width} overlay={overlay} />
+            <PdfPage key={i} pdf={pdf} pageNumber={i + 1} windowed={previewZoom != null} width={width * (previewZoom ?? 100) / 100} overlay={overlay} />
           ))}
         </div>
       )}

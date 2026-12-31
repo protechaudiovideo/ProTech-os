@@ -1,7 +1,7 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
-import { lazy, Suspense, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import type { ProjectDocument, ProjectDocumentCategory } from "@shared/schema/projects";
@@ -18,8 +18,9 @@ import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
+import { ProjectPdfPreview } from "./project-pdf-preview";
 
-const PdfPages = lazy(() => import("@/pages/sign/components/pdf-pages").then(m => ({ default: m.PdfPages })));
+const crewCategories = PROJECT_DOCUMENT_CATEGORIES.filter(category => category !== "Proposal");
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|png|jpe?g|webp|txt|rtf)$/i;
@@ -69,10 +70,12 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
     && !featureSettingsError
     && projectDocumentsEnabled;
 
-  const { data: documents = [], isLoading, isError, refetch } = useQuery<ProjectDocument[]>({
+  const { data: allDocuments = [], isLoading, isError, refetch } = useQuery<ProjectDocument[]>({
     queryKey: ["/api/projects", projectId, "documents"],
     enabled: Boolean(projectId),
   });
+
+  const documents = useMemo(() => allDocuments.filter(doc => doc.category !== "Proposal"), [allDocuments]);
 
   const uploadMutation = useMutation({
     mutationFn: async (files: File[]) => {
@@ -148,7 +151,7 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
     onError: () => toast({ title: "Could not delete document", description: "Try again in a moment.", variant: "destructive" }),
   });
 
-  const grouped = useMemo(() => PROJECT_DOCUMENT_CATEGORIES.map((name) => ({
+  const grouped = useMemo(() => crewCategories.map((name) => ({
     name,
     documents: documents.filter((document) => document.category === name),
   })), [documents]);
@@ -185,7 +188,7 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
             <LayoutRow>
               <Select value={category} onValueChange={(value) => setCategory(value as ProjectDocumentCategory)}>
                 <SelectTrigger className="w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
-                <SelectContent>{PROJECT_DOCUMENT_CATEGORIES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
+                <SelectContent>{crewCategories.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
               </Select>
               <Input ref={inputRef} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.rtf" onChange={chooseFiles} />
               <Button size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
@@ -226,7 +229,7 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
         )}
         {isLoading ? <div className="space-y-2">{[1, 2, 3].map((item) => <Skeleton key={item} className="h-14 w-full" />)}</div> :
           isError ? <div className="flex flex-col items-center gap-2 py-8 text-center"><AlertCircle className="h-8 w-8 text-destructive" /><p className="text-sm font-medium">Documents could not be loaded</p><Button variant="outline" size="sm" onClick={() => refetch()}>Try again</Button></div> :
-          documents.length === 0 ? <div className="rounded-md border border-dashed py-10 text-center"><FileText className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" /><p className="text-sm font-medium">No project documents yet</p><p className="mt-1 text-xs text-muted-foreground">{canManage ? "Add floor plans, proposals, and other files for the install team." : "Documents added for this project will appear here."}</p></div> :
+          documents.length === 0 ? <div className="rounded-md border border-dashed py-10 text-center"><FileText className="mx-auto mb-3 h-8 w-8 text-muted-foreground/50" /><p className="text-sm font-medium">No project documents yet</p><p className="mt-1 text-xs text-muted-foreground">{canManage ? "Add floor plans and other files for the install team." : "Documents added for this project will appear here."}</p></div> :
           <div className="space-y-5">{grouped.filter((group) => group.documents.length > 0).map((group) => <section key={group.name} aria-labelledby={`documents-${group.name}`}>
             <div className="mb-2 flex items-center gap-2"><h3 id={`documents-${group.name}`} className="text-xs font-semibold text-muted-foreground">{group.name}</h3><div className="h-px flex-1 bg-border" /></div>
             <div className="divide-y rounded-md border">{group.documents.map((document) => {
@@ -247,27 +250,7 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this document?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.fileName} will be permanently removed from this project.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)} disabled={deleteMutation.isPending}>{deleteMutation.isPending ? "Deleting…" : "Delete document"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>
-      <Dialog open={Boolean(preview)} onOpenChange={(open) => !open && setPreview(null)}>
-        <DialogContent inset="none" className="flex h-[92dvh] w-[calc(100%-1.5rem)] max-w-6xl flex-col gap-0 overflow-hidden">
-          <DialogHeader className="flex shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-3 pr-12">
-            <div className="min-w-0">
-              <DialogTitle className="truncate text-sm font-medium">{preview?.fileName}</DialogTitle>
-              <DialogDescription className="sr-only">
-                Preview this PDF document. Use the download button to save a copy.
-              </DialogDescription>
-            </div>
-            {preview && <Button variant="ghost" size="sm" iconOnly="always" asChild aria-label="Download document"><a href={`/api/projects/project-documents/${preview.id}/file?download=1`}><Download className="h-4 w-4" /></a></Button>}
-          </DialogHeader>
-          {preview && (
-            <div role="region" aria-label={`PDF preview of ${preview.fileName}`} tabIndex={0}
-              className="min-h-0 flex-1 overflow-auto overscroll-contain bg-surface-sunk p-3">
-              <Suspense fallback={<p role="status" className="text-small text-ink-muted">Loading document…</p>}>
-                <PdfPages key={preview.id} url={`/api/projects/project-documents/${preview.id}/file`} />
-              </Suspense>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
+      <ProjectPdfPreview document={preview} onClose={() => setPreview(null)} />
           </Card>
         </DialogContent>
       </Dialog>

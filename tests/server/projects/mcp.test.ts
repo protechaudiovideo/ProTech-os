@@ -67,13 +67,16 @@ describe("projects_* tools on the ProTech OS MCP endpoint", () => {
     // Reference and journal tools register outside the route manifest.
     const reference = [
       "projects_get_app_overview", "projects_list_features", "projects_get_data_model",
+      "projects_list_project_notes", "projects_note_voice_status",
       "projects_list_field_reports", "projects_get_field_report", "projects_field_report_destinations",
     ];
-    const edits = ["projects_create_field_report", "projects_update_field_report"];
+    const edits = ["projects_create_project_note", "projects_create_field_report", "projects_update_field_report"];
     const tools = async (token: string) =>
       (await listTools(token)).map(t => t.name).filter(name => name.startsWith("projects_")).sort();
     const manifest = (readOnly: boolean) => MCP_TOOL_MANIFEST
       .filter(t => !readOnly || t.method === "GET").map(t => `projects_${t.name}`);
+    const documentTool = (await listTools(read)).find(t => t.name === "projects_download_project_document");
+    assert.match(documentTool?.description ?? "", /Proposals are restricted to OS admins/);
     const all = await tools(full);
     assert.deepEqual(all, [...manifest(false), ...reference, ...edits, "projects_quality_examples"].sort());
     assert.equal(new Set(all).size, all.length);
