@@ -9,7 +9,8 @@ Service switches default off. Deployment does not enroll a customer, authorize a
 | `SERVICE_RECONCILE_ENABLED` | Permits the service-reconcile schedule in production without releasing other jobs. Also requires `CRON_SECRET` and the individual schedule switch in Integration Health. Verify the active schedule in `service_provider_status`. |
 | `SERVICE_ENROLLMENT_ENABLED` | Allows new signed choices, setup links and payment authorizations. |
 | `SERVICE_COLLECTION_ENABLED` | Allows the service worker to write to Stripe when all other controls pass. This also controls changes to existing subscriptions such as payment-method replacement, pausing collection and scheduling a cancellation. |
-| `SERVICE_MESSAGING_ENABLED` | Reserved for outbound service messages. The current service workflow produces private drafts only. Existing project communications and Stripe's account-level receipt and reminder settings are separate. |
+| `SERVICE_MEMBERSHIP_CONFIRMATIONS_ENABLED` | Production only. Allows one transactional confirmation and paid PDF for a newly signed Priority membership after its first payment clears. Requires the live pinned account, Resend sender domain, canonical HTTPS site and the service reconciliation job. Leaves general email and all drafts locked. |
+| `SERVICE_MESSAGING_ENABLED` | Reserved for general service messages. Manual service drafts remain private. Project communications and Stripe receipt settings are separate. |
 
 Use the Money module's existing Stripe account, a dedicated test environment and separate webhook signing secret per mode. The pinned SDK uses `2026-10-28.endive`. Set `STRIPE_SERVICE_ACCOUNT_ID` to the verified account ID. Set `STRIPE_SERVICE_PRODUCT_SUPPORT` and `STRIPE_SERVICE_PRODUCT_MONITORING` to the independently verified product IDs in that same mode. Never put credentials in a site, agreement, source file, ticket or log. For production, use `STRIPE_PAYMENTS_ENABLED=true` with a webhook signing secret, matching live keys and the signed-in admin Live payments switch. Leave general outbound delivery and unrelated schedules unchanged.
 
@@ -21,7 +22,7 @@ Register the signed HTTPS endpoint `/api/webhooks/stripe` on the direct account.
 
 ## Priority invitations
 
-1. Open Service → Contracts → Enroll → Priority invitation. Select an active service property with a verified primary contact and email. Review the email and membership page. The saved draft has no access token, no billing record and no delivery task. Reopen it from Private drafts. Only use the sports bar wording when the example and delay apply.
+1. Open Service → Contracts → Enroll → Priority invitation. Select an active service property with a verified primary contact and email. Review the email and membership page. The saved draft has no access token, no billing record and no delivery task. Reopen it from Private drafts. Both emails greet the client, name the property and link to the benefits, terms and signup. Pricing and billing details stay on the plan. The sports bar option adds a bar photo and a game-night example on the plan. The exported draft already includes Ben’s Gmail signature. Send only after explicit approval and keep one signature.
 2. Check the existing plan, signed paperwork, billing owner, invoices, credits and provider cutoff. For a switch, mark the existing billing and enter the last confirmed billed date when known. Verify the last day of prior billing separately. An existing plan remains with its operator until an authorized transition. Do not overlap service periods or convert an unpaid invoice into a credit.
 3. Confirm the start date and service tax treatment. The current integration supports an approved exemption or verified inclusive Stripe tax. A price requiring additional tax needs separate review before issuance. Confirm that the final gross price, renewal, name, recipient, property, support contacts and service terms match the approved offer. Preview again after any change.
 4. Only a signed-in administrator can approve a pending agreement and issue a private link. Save the unsent email or copy the link before leaving. Handle the file as a private link. A replacement link revokes its predecessor. The link expires after seven days and cannot start an overdue term. An email export is local and does not send a message. Send only with explicit permission.
@@ -32,6 +33,14 @@ After the payment method is verified, members can save the 24/7 support number a
 For an owner-only practice run use [the private sample workflow](../mcp.md). Stripe test checkout can return to a sample of the contact card. This preview has no signature submission, subscription, live payment or effect on coverage.
 
 Keep the v4.0 PDF, its reading view and the signed document fingerprint together. Publish a new version for changed terms and preserve existing versions. For verification run the service invitation tests, email rendering tests and Priority invitation browser specification with disposable fixtures only.
+
+### First paid membership
+
+A new signature on an issued Priority invitation records the signed recipient. No historical agreements are added. The scheduled reconciliation checks the live first payment against the current signed version, subscription, property, payer and verified contact. It uses the actual settled amount and coverage dates, including any recorded tax. A card setup, pending bank payment, free period, renewal, revoked method, refund or dispute cannot trigger another message. The contact card still opens on the membership page.
+
+Eligible members receive **ProTech 24/7 Support Confirmation** from Ben, with the support number, email, downloadable contact, signed benefits and one PDF receipt. The payment link for the owner’s sandbox test has no live agreement and never sends customer email. Stripe can independently send its own payment notifications.
+
+Use `service_billing_status` for the isolated channel and counts, and `service_contract_get` for a specific agreement. A waiting row has no provider request. A held, uncertain or interrupted attempt needs human review. Check provider history before considering another message. A sent row records provider acceptance only. Disabling the isolated switch never starts or stops payment collection.
 
 ## How a term is collected
 

@@ -10,6 +10,7 @@ import {
   type MembershipDraft,
   type MembershipPlan,
 } from '@shared/service-membership';
+import { membershipConfirmation } from '@shared/membership-confirmation';
 import { invitationEmail } from '@shared/membership-email';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
@@ -83,6 +84,19 @@ async function read(db: Db, p: Principal, f: z.infer<typeof find>) {
     ${f.siteId ? sql`and site_id=${f.siteId}` : sql``}
     order by created_at desc`)
   ).rows;
+  const draft = rows[0];
+  if (f.id && draft && !draft.contractId) {
+    const origin = 'https://os.protechaudiovideo.com';
+    const { subject, text } = invitationEmail(draft.plan, origin);
+    const preview = membershipConfirmation(draft.plan, origin, true);
+    return [
+      {
+        ...draft,
+        emailPreview: { subject, text },
+        confirmationPreview: { subject: preview.subject, text: preview.text },
+      },
+    ];
+  }
   return rows;
 }
 async function prepare(db: Db, req: Request, input: z.infer<typeof draftInput>) {
@@ -284,7 +298,7 @@ registerTool({
   permitted: canReview,
   input: draftInput.shape,
   description:
-    'Prepare an unsent, private Priority invitation for a verified service site. Reuse requestId on retries. Annual by default. Record monthlyRequest only with explicit client evidence. Mark existing billing and the latest billed-through date if known. The sports theme mentions a delayed reply and stuck TVs. No agreement, link, payment or message.',
+    'Prepare an unsent, private Priority invitation for a verified service site. Reuse requestId on retries. Annual by default. Record monthlyRequest only with explicit client evidence. Mark existing billing and the latest billed-through date if known. Both themes use a short invitation with Ben’s signature. Pricing and coverage details stay on the plan. The sports theme adds a bar photo and a game-night example on the plan. No agreement, link, payment or message.',
   handler: (input, { db, req }) => prepare(db, req, input),
 });
 registerTool({
@@ -295,7 +309,7 @@ registerTool({
   permitted: canReview,
   input: find.shape,
   description:
-    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Contains no billing link. Delivery is always separate.',
+    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. No live token, PDF or send. Pricing stays on the plan. Contains no billing link. Delivery is always separate.',
   handler: (input, { db, principal }) => read(db, principal, input),
 });
 export function invitationRoutes(db: Db) {

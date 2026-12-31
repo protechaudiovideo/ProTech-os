@@ -1,3 +1,4 @@
+import { confirmationState, confirmationStatus } from './membership-delivery';
 import { invitationRoutes } from './invitations';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -47,6 +48,8 @@ async function list(db: Db, p: Principal, f: z.infer<typeof search>) {
      ? sql`,c.updated_at::text stamp,c.version,c.cadence,c.terms,c.amount_cents,c.credit_cents,c.collection,c.authorization,c.paid_through::text,c.next_bill::text,c.proposal_ref,c.source_ref,
  c.migration,c.billing_owner,c.tax_status,c.disposition,c.method_summary,c.cleared,c.handoff,c.amendment,c.clearance_evidence,c.manual_clearance,
  w.state,w.reason,w.first_due::text,w.first_paid::text,
+ (select jsonb_build_object('state',${confirmationState},'detail',d.detail,'attemptedAt',d.attempted_at,'finishedAt',d.finished_at)
+  from core.service_membership_confirmations d where d.contract_id=c.id) as confirmation,
  (select coalesce(sum(paid_cents-refund_cents),0)::bigint from core.service_ledger l where l.contract_id=c.id and status not in ('disputed','review')) cash,
  (select coalesce(sum(greatest(0,due_cents-paid_cents)),0)::bigint from core.service_ledger l where l.contract_id=c.id and status in ('failed','open','action')) unpaid`
      : sql``
@@ -139,6 +142,7 @@ async function readiness(db: Db) {
   return { items: (await db.execute(sql`select * from core.service_readiness order by item`)).rows };
 }
 async function controls(db: Db) {
+  const confirmations = await confirmationStatus(db);
   const { mode, ready, fake, webhookConfigured, livePayments, stripePaymentsEnabled, outboundEnabled } = await stripeState(db);
   return {
     mode,
@@ -152,7 +156,8 @@ async function controls(db: Db) {
     enrollment: process.env.SERVICE_ENROLLMENT_ENABLED === 'true',
     collection: process.env.SERVICE_COLLECTION_ENABLED === 'true',
     messaging: process.env.SERVICE_MESSAGING_ENABLED === 'true',
-    delivery: 'drafts only',
+    confirmations,
+    delivery: confirmations.configured ? 'Paid Priority signups only. All other service messages are drafts.' : 'drafts only',
     exceptions: await billingExceptions(db),
   };
 }
@@ -164,7 +169,7 @@ registerTool({
   strictInput: true,
   input: search.shape,
   description:
-    'Find service and alarm agreements by client, site, job or reference. Includes independent coverage dates, fire scope and service instructions. Collection, activation and transition details require service management and finance access.',
+    'Find service and alarm agreements by client, site, job or reference. Includes independent coverage dates, fire scope and service instructions. Collection, activation, signup confirmation status and transition details require service management and finance access.',
   handler: (f, { db, principal }) => list(db, principal, f),
 });
 registerTool({
@@ -174,7 +179,7 @@ registerTool({
   strictInput: true,
   input: { id: z.uuid() },
   description:
-    'Read one property agreement, reviews, equipment and tickets. Finance managers also see versions, billing history and consent evidence.',
+    'Read one property agreement, reviews, equipment and tickets. Finance managers also see versions, billing history, first-payment confirmation status and consent evidence. Sent means accepted by the provider.',
   handler: ({ id }, { db, principal }) => detail(db, principal, id),
 });
 registerTool({
@@ -185,7 +190,7 @@ registerTool({
   input: {},
   permitted: finance,
   description:
-    'Read payment mode, separate production Stripe and general outbound permissions, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
+    'Read payment mode, separate production Stripe and general outbound permissions, paid Priority confirmation settings and counts, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
   handler: (_, { db }) => controls(db),
 });
 registerTool({

@@ -166,7 +166,7 @@ function Directory({ drafts, open }: { drafts: MembershipDraft[]; open: Open }) 
           </label>
           {sports && (
             <p className="text-small text-muted-foreground">
-              Mentions a delayed reply and TVs stuck on one cable box during a game.
+              Adds a bar photo to the email and a game-night example to the plan.
             </p>
           )}
           <label className={fieldLabelClass}>

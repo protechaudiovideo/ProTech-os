@@ -1,3 +1,4 @@
+import { sendMembershipConfirmation } from './membership-delivery';
 // Stripe Billing owns the first invoice, renewals and retries. There is no independent debit path.
 // A committed reservation precedes any create request, including across worker crashes.
 import { sql } from 'drizzle-orm';
@@ -214,6 +215,12 @@ export async function runServiceBilling(db: Db) {
   for (const {id} of rows) {
     const status = await processOne(db,id,p);
     results[status] = (results[status] ?? 0) + 1;
+    // Reconcile first, including refunds, ACH returns and any collection holds.
+    // A mail failure must never roll back payment or cause a second debit.
+    if (status === 'managed') {
+      try { await sendMembershipConfirmation(db,id); }
+      catch { results.confirmationReview = (results.confirmationReview ?? 0) + 1; }
+    }
     if (Date.now()-start > 120_000) break;
   }
   return results;
