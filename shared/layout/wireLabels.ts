@@ -5,12 +5,12 @@ import { roomOf } from './geometry';
 import type { Device, PlanDoc } from './types';
 
 const suffixes: Record<string, string> = {
-  ceiling_speaker: 'SP', wall_speaker: 'SP', outdoor_speaker: 'SP', landscape_speaker: 'SP', wall_sub: 'SUB',
-  tv: 'TV', soundbar: 'BAR', projector: 'PJ', screen: 'SCR',
+  ceiling_speaker: 'SP', wall_speaker: 'SP', outdoor_speaker: 'SP', landscape_speaker: 'SP', wall_sub: 'SUB', wireless_sub: 'WSUB',
+  tv: 'TV', soundbar: 'BAR', wireless_soundbar: 'WBAR', projector: 'PJ', screen: 'SCR',
   ap: 'AP', outdoor_ap: 'AP', data_jack: 'DATA', rack: 'RK',
   touchscreen: 'TS', tabletop_ts: 'TTS', keypad: 'KP', voice_mic: 'MIC',
   camera: 'C', doorbell: 'ECAM', smart_lock: 'LK', alarm_panel: 'ALM', alarm_repeater: 'RPT',
-  smoke_co: 'SMCO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
+  smoke_co: 'SMCO', smoke_co_monitored: 'MSMCO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
   shade: 'SH', lighting_keypad: 'LKP', dimmer: 'DIM', lighting_processor: 'LP',
 };
 
@@ -18,6 +18,7 @@ const suffixes: Record<string, string> = {
 const displayNames: Record<string, string> = {
   ceiling_speaker: 'Ceiling Speaker', wall_sub: 'Subwoofer', ap: 'AP', outdoor_ap: 'AP',
   rack: 'Equipment Rack', camera: 'Camera', smoke_co: 'Smoke and Carbon Monoxide Detector',
+  smoke_co_monitored: 'Alarm-Monitored Smoke and Carbon Monoxide Detector',
   glass_break: 'Glass Break', flood: 'Flood Sensor', dimmer: 'Dimmer',
 };
 

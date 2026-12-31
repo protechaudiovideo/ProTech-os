@@ -20,11 +20,13 @@ export const DEVICES: DeviceDef[] = [
   { type: 'ceiling_speaker', name: 'In-Ceiling Speaker', code: 'S', shape: 'circle', color: '#3f5fac', category: 'Audio' },
   { type: 'wall_speaker', name: 'In-Wall Speaker', code: 'S', shape: 'portrait', color: '#f2d820', category: 'Audio' },
   { type: 'wall_sub', name: 'In-Wall Subwoofer', code: 'SW', shape: 'box', color: '#ee2525', category: 'Audio' },
+  { type: 'wireless_sub', name: 'Wireless Subwoofer', code: 'WS', shape: 'box', color: '#ee2525', category: 'Audio' },
   { type: 'outdoor_speaker', name: 'Outdoor Speaker', code: 'OS', shape: 'box', color: '#bc478c', category: 'Audio' },
   { type: 'landscape_speaker', name: 'Landscape Speaker', code: 'LS', shape: 'half', color: '#bc478c', category: 'Audio' },
   // Video
   { type: 'tv', name: 'TV', code: 'TV', shape: 'wide', color: '#f36d21', category: 'Video' },
   { type: 'soundbar', name: 'Soundbar', code: 'SB', shape: 'soundbar', color: '#378955', category: 'Video' },
+  { type: 'wireless_soundbar', name: 'Wireless Soundbar', code: 'WSB', shape: 'soundbar', color: '#378955', category: 'Video' },
   { type: 'projector', name: 'Projector', code: 'PJ', shape: 'box', color: '#f36d21', category: 'Video' },
   { type: 'screen', name: 'Projection Screen', code: '', shape: 'bar', color: '#f36d21', category: 'Video' },
   // Network
@@ -43,7 +45,8 @@ export const DEVICES: DeviceDef[] = [
   { type: 'smart_lock', name: 'Smart Lock', code: 'L', shape: 'hex', color: '#526179', category: 'Security' },
   { type: 'alarm_panel', name: 'Alarm Panel', code: 'AL', shape: 'box', color: '#c44049', category: 'Security' },
   { type: 'alarm_repeater', name: 'Alarm Repeater', code: 'AR', shape: 'box', color: '#c44049', category: 'Security' },
-  { type: 'smoke_co', name: 'Smoke / CO Detector', code: 'SD', shape: 'circle', color: '#c44049', category: 'Security' },
+  { type: 'smoke_co', name: 'Standard Smoke/CO Detector', code: 'SD', shape: 'circle', color: '#c44049', category: 'Security' },
+  { type: 'smoke_co_monitored', name: 'Alarm-Monitored Smoke/CO Detector', code: 'MD', shape: 'circle', color: '#c44049', category: 'Security' },
   { type: 'glass_break', name: 'Glass Break Sensor', code: 'GB', shape: 'diamond', color: '#c44049', category: 'Security' },
   { type: 'flood', name: 'Flood Detector', code: 'FD', shape: 'diamond', color: '#287eac', category: 'Security' },
   { type: 'door_sensor', name: 'Door / Window Sensor', code: 'DS', shape: 'diamond', color: '#7e51a1', category: 'Security' },

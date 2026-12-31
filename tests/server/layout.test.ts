@@ -99,6 +99,16 @@ describe('Layout drawing logic', () => {
     expect(key.icons.slice(0, 9).map(i => i.def.type)).toEqual([
       'ap', 'tv', 'ceiling_speaker', 'wall_speaker', 'wall_sub', 'touchscreen', 'doorbell', 'camera', 'data_jack',
     ]);
+    for (const [type, name] of [
+      ['wireless_sub', 'WIRELESS SUBWOOFER'],
+      ['wireless_soundbar', 'WIRELESS SOUNDBAR'],
+      ['smoke_co', 'STANDARD SMOKE/CO DETECTOR'],
+      ['smoke_co_monitored', 'ALARM-MONITORED SMOKE/CO DETECTOR'],
+    ]) {
+      expect(key.prims).toContainEqual(expect.objectContaining({
+        text: '(1) ' + name, legendRow: expect.objectContaining({ type }),
+      }));
+    }
     expect(key.box.h).toBeCloseTo((DEVICES.length + 1) * key.box.w * 35 / 260);
     for (const label of key.prims) {
       if (label.k !== 'text' || label.anchor !== 'start') continue;
