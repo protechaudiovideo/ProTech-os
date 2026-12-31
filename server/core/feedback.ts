@@ -7,6 +7,7 @@ import type { Db } from '../db';
 import { badRequest, conflict, forbidden, notFound, parseBody, uuidParam } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { notifyInApp } from '../platform/notifications';
+import { developmentRoutes } from './feedback-development';
 import { audit } from './audit';
 
 const submission = z.strictObject({
@@ -157,6 +158,7 @@ async function setReviewed(db: Db, req: Request, id: string, reviewed: boolean) 
 
 export function feedbackRoutes(db: Db) {
   const r = Router();
+  r.use('/admin/feedback-development', developmentRoutes(db));
 
   // @mcp feedback_submit
   r.post('/feedback', async (req, res) => {

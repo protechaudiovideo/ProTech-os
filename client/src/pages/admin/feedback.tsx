@@ -1,7 +1,7 @@
 import { Link } from 'wouter';
 import { useState, useRef, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronLeft, ChevronRight, MessageSquarePlus, Reply } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Inbox as InboxIcon, MessageSquarePlus, Reply } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
 import { GroupSection } from '@/components/ds/list';
 import { EmptyState } from '@/components/ds/empty-state';
@@ -16,6 +16,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { get, patch, post, ApiError } from '@/lib/api';
 import { AdminNav } from './nav';
+import { CreateFeature, DevelopmentPanel, DevelopmentStatus, developmentEndpoint, useDevelopment } from './feedback-development';
 
 type Note = { id: string; authorName: string; app: string; message: string; createdAt: string; reviewed: boolean; replyCount: number };
 type Inbox = { items: Note[]; total: number; unreviewed: number };
@@ -45,6 +46,8 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
     staleTime: 0,
     refetchInterval: 60_000,
   });
+  const development = useDevelopment(!mine && data ? data.items.map(note => note.id) : undefined);
+  const owner = !mine && !development.error && development.data?.owner;
   const review = useMutation({
     networkMode: 'always',
     mutationFn: ({ id, reviewed }: Note) => patch(endpoint + '/' + id, { reviewed: !reviewed }),
@@ -55,26 +58,36 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
   return (
     <LayoutStack className="mx-auto max-w-4xl">
       {!mine && <AdminNav />}
-      <PageHeader title={mine ? "My feedback" : "Feedback"} actions={!mine && data && data.total > 0 &&
-        <StatusBadge tone={data.unreviewed ? 'info' : 'ok'}>
-          {data.unreviewed ? data.unreviewed + ' to review' : 'All reviewed'}
-        </StatusBadge>} />
+      <PageHeader title={mine ? "My feedback" : "Feedback"} actions={!mine && data && <>
+        {data.total > 0 && <StatusBadge tone={data.unreviewed ? 'info' : 'ok'} dot={!owner}
+          density={owner ? 'compact' : undefined} className={owner ? 'max-[350px]:sr-only' : undefined}
+          title={data.unreviewed ? data.unreviewed + ' to review' : 'All reviewed'}>
+          {owner && (data.unreviewed ? <InboxIcon aria-hidden className="min-[430px]:hidden" /> : <Check aria-hidden className="min-[430px]:hidden" />)}
+          {data.unreviewed || null}<span className={owner ? 'max-[430px]:sr-only' : undefined}>{data.unreviewed ? ' to review' : 'All reviewed'}</span>
+        </StatusBadge>}
+        {owner && <CreateFeature />}
+      </>} />
+      {!mine && development.error && <LoadError label="development status" error={development.error} retry={development.refetch} />}
       {error ? <LoadError label="feedback" error={error} retry={refetch} />
         : !data ? <p role="status" className="text-small text-ink-muted">Loading feedback…</p>
         : !data.total ? <EmptyState icon={MessageSquarePlus} title="No feedback yet"
             description={mine ? "Use Give feedback in the top bar to send a suggestion or report a problem." : "Team suggestions and bug reports sent from the top bar will appear here."} />
         : <>
           <GroupSection bodyAs="ul" divided>
-            {data.items.map(note => (
-              <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
+            {data.items.map(note => {
+              const job = owner && development.data?.items[note.id]?.latest;
+              return <li key={note.id} data-testid={'row-feedback-' + note.id} className={rowPad}>
                 <LayoutStack space="related">
                   <div className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-1 [overflow-wrap:anywhere] ${mine ? '' : 'max-[360px]:grid-cols-1'}`}>
-                    <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
+                    <LayoutRow space="tight">
+                      <span className="text-row font-semibold">{mine ? note.app : note.authorName}</span>
+                      {job && <DevelopmentStatus job={job} />}
+                    </LayoutRow>
                     <LayoutRow space="tight" wrap={false} className={`row-span-2 self-center ${mine ? '' : 'max-[360px]:order-last max-[360px]:row-span-1 max-[360px]:justify-between'}`}>
                       <Button asChild size="sm" inset="tight" variant="ghost" tone="brand">
                         <Link href={'/feedback/' + note.id} data-testid="feedback-open">
                           <Reply aria-hidden className="max-sm:hidden" />
-                          {note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : mine ? 'View' : 'Reply'}
+                          {note.replyCount ? note.replyCount + (note.replyCount === 1 ? ' reply' : ' replies') : owner ? 'Open' : mine ? 'View' : 'Reply'}
                         </Link>
                       </Button>
                       {!mine && <Button size="sm" variant={note.reviewed ? 'ghost' : 'secondary'} inset="compact"
@@ -89,8 +102,8 @@ export function FeedbackPage({ mine = false }: { mine?: boolean }) {
                   </div>
                   <p className="whitespace-pre-wrap text-body [overflow-wrap:anywhere]">{note.message}</p>
                 </LayoutStack>
-              </li>
-            ))}
+              </li>;
+            })}
           </GroupSection>
           {data.total > size && <LayoutRow className="justify-center">
             <Button variant="outline" size="sm" iconOnly="always" aria-label="Newer feedback" disabled={!offset}
@@ -135,6 +148,7 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
       void cache.invalidateQueries({ queryKey: [endpoint] });
       void cache.invalidateQueries({ queryKey: [adminInbox] });
       void cache.invalidateQueries({ queryKey: [mineInbox] });
+      void cache.invalidateQueries({ queryKey: [developmentEndpoint] });
       lastReply.current?.scrollIntoView({ block: 'nearest' });
     },
   });
@@ -168,6 +182,7 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
               </li>
             ))}
           </GroupSection>
+          {admin && <DevelopmentPanel id={id} replyCount={data.replies.length} refreshThread={refetch} />}
           {!data.canReply && <p className="text-small text-ink-muted">
             {admin ? 'The sender’s account is no longer available.' : 'You can respond here when an admin replies.'}
           </p>}
@@ -190,7 +205,7 @@ export function FeedbackThread({ id, admin }: { id: string; admin: boolean }) {
               </FieldStack>
               <LayoutRow wrap={false} className="justify-between">
                 <span className="text-small text-ink-muted">{admin ? 'Visible to the sender and admins.' : 'Visible to you and admins.'}</span>
-                <Button type="submit" className="shrink-0" data-testid="send-reply" disabled={!draft.trim() || send.isPending}>
+                <Button type="submit" variant={admin ? 'secondary' : 'default'} className="shrink-0" data-testid="send-reply" disabled={!draft.trim() || send.isPending}>
                   {send.isPending ? 'Sending…' : 'Send reply'}
                 </Button>
               </LayoutRow>

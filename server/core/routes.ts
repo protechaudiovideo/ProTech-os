@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { MODULES } from '@shared/modules';
 import { federatedSearch } from './search';
 import './search-tool';
+import './feedback-tools';
 import { feedbackRoutes } from './feedback';
 import type { Db } from '../db';
 import { currentPrincipal } from '../access/middleware';

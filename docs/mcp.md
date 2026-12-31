@@ -107,6 +107,18 @@ Administrators can use `feedback_set_reviewed` with the exact `id` and `reviewed
 
 Agent tokens need an explicit `feedback:write` scope for writes and `feedback:read` or `feedback:write` for reads. General scopes grant no feedback access. The browser uses the same handlers through signed-in `GET` and `POST /api/feedback`, `GET /api/feedback/:id`, `POST /api/feedback/:id/replies` and admin-only `GET /api/admin/feedback` and `PATCH /api/admin/feedback/:id`.
 
+### Owner-approved development
+
+Staff feedback, replies and review status never start development. Only Ben’s signed-in owner session can save a feature or request a plan, approve a build or decline through the Feedback screen. A plan requires a separate build approval. See [Development from Feedback](features/feedback-development.md).
+
+The owner’s named Codex connection has a separate worker protocol. This capability grants no general feedback access. Discover the four tools with `tools/list` on that connection. The Mac uses the same registered handlers through `POST /api/agent/tools/<name>`.
+
+- `development_pending` takes an empty object and reports whether work or an expired lease needs attention.
+- `development_status` takes the exact `feedbackId` and returns the latest authorized status, private summary and release references for that connector.
+- Only the installed worker should use `development_claim` and `development_report`. A claim takes a fresh worker UUID and binds one approved snapshot to that connection. Reports require the job ID and the private lease. Never claim a job from a chat or log a claim response.
+
+Additional administrators, staff tokens and Grok cannot approve, claim or release work. The owner’s ordinary feedback tools keep their existing scopes. A client with stale discovery should reconnect and list tools again.
+
 ## iPhone app lock
 
 The iPhone app uses the signed-in person’s lock preference when returning to ProTech OS. A person can change only their own setting. Personal sessions read it through `GET /api/auth/me` and `GET /api/auth/state` and update it through `PATCH /api/auth/iphone-lock`. A missing preference keeps immediate locking. Agent tokens and display devices cannot read or change this setting. Device verification stays on the iPhone.
