@@ -38,3 +38,11 @@ Follow [Estimating and engineering · Product links and manuals](https://app.not
 - Check mixers, video matrices, encoders, network hubs, modems and disc players by model even if their category never mentions a rack. Look for the hardware SKU. A driver sold for the same model is a separate software item.
 - The [Just Add Power MC-TX1-RACK spec sheet](https://www.justaddpower.com/wp-content/uploads/2025/08/MC-TX1_Rack_Spec.pdf#page=2) shows three PoE feeds. Track A, B and C separately. Count only the control LAN port on the [OREI UHD48 matrix](https://www.orei.com/products/ultrahd-4k-60hz-over-single-cat6-7-cable-with-hdr-switcher). Its four CAT outputs connect directly to receivers.
 - A generic stock label can describe more than one chassis. Check the model number before matching a Roku Ultra, Xfinity X1 box, recorder, patch panel or shelf. A rack illustration alone does not place a desktop device in every project.
+
+### Power at product intake
+
+For every powered model, check the exact manufacturer's page and linked electrical specifications. Record input watts, the operating condition, and a direct source under `shared/power-data`. Keep zero for passive hardware. When the manufacturer omits consumption, record what is missing and the page checked. A generic description stays pending until the model is identified. Product identification and power research use product documentation.
+
+* Use rated or maximum input when published. Mark test-load figures as typical and figures excluding PoE or drives as base. Both are planning values.
+* Keep standby consumption, DC supply limits, PoE input and output capacity separate. Amplifier channel power, a UPS VA rating and a PDU outlet limit cannot establish AC draw.
+* Run `tests/server/rack-power.test.ts` and `tests/server/catalog-rack-art.test.ts`. Check the saved product and the active [power review list](../../../../docs/mcp.md#rack-power) after release.

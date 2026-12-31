@@ -25,7 +25,7 @@ import type { AppContext, Principal } from '../context';
 import { parseJson } from '../db';
 import { AppError, conflict, forbidden, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
-import { proposalArtwork, quoteLabor, searchCatalog } from './catalog';
+import { equipmentInfo, quoteLabor, searchCatalog } from './catalog';
 import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
 import { withOriginals } from '../os/originals';
@@ -238,7 +238,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. rackArtwork is checked independently of pricing. artworkPendingOnly lists models awaiting Rack Builder illustrations and includes unpriced products unless includeUnpriced is false. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with model power evidence, supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. rackArtwork is checked independently of pricing. artworkPendingOnly lists models awaiting Rack Builder illustrations and includes unpriced products unless includeUnpriced is false. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -276,7 +276,7 @@ const catalogTool = defineTool({
           description: pr.description.slice(0, 500),
           priceCents: priceCents ?? pr.priceCents,
           ...quoteLabor(pr),
-          rackArtwork: proposalArtwork(pr),
+          ...equipmentInfo(pr),
           taxable: pr.taxable,
           unit: pr.unit,
           imageUrl: pr.imageUrl,

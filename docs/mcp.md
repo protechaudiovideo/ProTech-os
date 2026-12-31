@@ -727,7 +727,11 @@ The optional `planning` fields from `proposals_handoff` respect separate Project
 Rack Builder and Purchasing permissions. Check work release and deposit clearance
 again at execution. Draft plans and shortages do not authorize an order.
 
-### Rack expansion
+### Rack power
+
+Use `rackbuilder_list_devices({powerPendingOnly:true})` to find active devices without operating input. Read `power.basis`, `power.note` and `power.url` before using a number. The same evidence is available in catalog, proposal and inventory readouts for recognized equipment. Unrelated items can return null. Check every new model against its [product documentation](../client/src/pages/rackbuilder/rack-art.md#power-at-product-intake).
+
+`watts` is the AC planning value. `power.watts` describes the stated condition and may represent only standby, DC supply or PoE. A saved input overrides the model reference. Clearing that override restores the model default. `rackbuilder_rack_get` uses current evidence for unlocked designs. Saved versions retain their captured specs. `totals.unknown.watts` counts omitted AC loads and `totals.estimatedWattsCount` counts base or typical values when present. Check PoE separately.
 
 ### Rack illustrations and mounting checks
 
@@ -743,6 +747,8 @@ Use the existing read permissions for each collection. The queues include older 
 | Inventory | `inventory_search_items({query:{artworkPendingOnly:true,limit:100,offset:0}})` | Advance the offset by the number returned |
 
 `rackbuilder_rack_get` returns `rackArtwork` and `supportPlacementId` per device. Match the support to a placement in the same rack. It occupies the same U as the supported component. Check `proposals_design_review` or `proposals_recheck_equipment` for missing standard Amp support before changing a quote. A recommendation creates no order or billable line.
+
+### Rack expansion
 
 With Rack Builder read access, use `rackbuilder_settings` to check effective reserve limits. The optional input `{"preview":{"heightU":21,"occupiedU":17}}` checks a proposed unit count without creating a rack. Count each occupied unit once across both faces, shelves, faceplates and cooling clearances. Reserve the greater of two units and 20% of total height rounded up, or more when company settings require it. A 21U rack must keep at least 5U spare.
 

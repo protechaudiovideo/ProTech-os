@@ -28,8 +28,17 @@ import { PageHeader } from '@/pages/main';
 import { PROTECH_SETTINGS, placementSettings, type RackSettings } from '@shared/rackbuilder-rules';
 import { MIN_RESERVE_PERCENT, MIN_RESERVE_U } from '@shared/rack-placement';
 import { EquipmentGallery } from './EquipmentArt';
-import { API, CATEGORIES, categoryLabel, categoryTone, deviceName, useRackAccess, type Device } from './api';
+import { API, CATEGORIES, categoryLabel, categoryTone, deviceName, powerLabel, useRackAccess, type Device } from './api';
 import { RackNav } from './common';
+
+function DevicePower({ device }: { device: Device }) {
+  const { power } = device;
+  const label = powerLabel(device);
+  return power?.url ? (
+    <a className="underline decoration-dotted underline-offset-2" href={power.url} target="_blank" rel="noopener noreferrer"
+      aria-label={label + '. ' + power.note + ' Open product reference.'} title={power.note}>{label}</a>
+  ) : <span title={power?.note}>{label}</span>;
+}
 
 export default function DevicesPage() {
   const { canEdit, canManage } = useRackAccess();
@@ -74,7 +83,7 @@ export default function DevicesPage() {
                 <TableHead className="hidden md:table-cell">Power</TableHead>
                 <TableHead className="hidden md:table-cell">Weight</TableHead>
                 {canManage && <TableHead className="hidden lg:table-cell">Price</TableHead>}
-                <TableHead className="w-20"><span className="sr-only">Actions</span></TableHead>
+                <TableHead className="w-20 max-[370px]:w-10"><span className="sr-only">Actions</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -90,12 +99,12 @@ export default function DevicesPage() {
                       <span className={cn('h-7 w-1 shrink-0 rounded-full border', categoryTone(d.category))} aria-hidden />
                       <div className="min-w-0">
                         <p className="font-medium">{deviceName(d)}</p>
-                        <p className="text-xs text-muted-foreground">{categoryLabel(d.category)}<span className="sm:hidden"> · {d.ru ? `${d.ru}U` : 'RU not set'}</span></p>
+                        <p className="text-xs text-muted-foreground"><span className="max-[370px]:sr-only">{categoryLabel(d.category)}<span className="sm:hidden"> · </span></span><span className="sm:hidden">{d.ru ? `${d.ru}U` : 'RU not set'}</span><span className="md:hidden"> · <DevicePower device={d} /></span></p>
                       </div>
                     </LayoutRow>
                   </TableCell>
                   <TableCell className="hidden text-sm sm:table-cell">{d.ru ? `${d.ru}U${d.width === 'half' ? ' half' : ''}` : <span className="text-amber-700 dark:text-amber-400">RU not set</span>}{d.depthIn != null ? ` · ${d.depthIn}"` : ''}</TableCell>
-                  <TableCell className="hidden text-sm md:table-cell">{d.watts != null ? `${d.watts} W` : '—'}</TableCell>
+                  <TableCell className="hidden text-sm md:table-cell"><DevicePower device={d} /></TableCell>
                   <TableCell className="hidden text-sm md:table-cell">{d.weightLb != null ? `${d.weightLb} lb` : '—'}</TableCell>
                   {canManage && <TableCell className="hidden text-sm lg:table-cell">{d.msrp != null ? d.msrp.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—'}</TableCell>}
                   <TableCell>
@@ -170,7 +179,7 @@ function DeviceDialog({ device, canManage, onClose }: { device: Device | null; c
   const save = useMutation({
     mutationFn: async () => {
       const body: Record<string, unknown> = {
-        manufacturer: f.manufacturer.trim(), model: f.model.trim(), category: f.category, ru: num(f.ru), depthIn: num(f.depthIn), watts: num(f.watts), weightLb: num(f.weightLb),
+        manufacturer: f.manufacturer.trim(), model: f.model.trim(), category: f.category, ru: num(f.ru), depthIn: num(f.depthIn), watts: device?.power?.derived && f.watts === String(device.watts) ? null : num(f.watts), weightLb: num(f.weightLb),
         networkPorts: num(f.networkPorts), poeBudgetW: num(f.poeBudgetW), poeDrawW: num(f.poeDrawW), outletCount: num(f.outletCount), powerCapacityW: num(f.powerCapacityW), width: f.half ? 'half' : 'full',
         ...(canManage ? { msrp: num(f.msrp) } : {}),
       };

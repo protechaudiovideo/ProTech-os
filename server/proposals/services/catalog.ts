@@ -1,3 +1,4 @@
+import { itemPower } from '@shared/rack-power';
 import { catalogAliases, catalogBrand, catalogIdentity, normalizePart } from '@shared/proposals/catalogIdentity';
 import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
 import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
@@ -32,8 +33,13 @@ export function proposalArtwork(p: Partial<ArtIdentity> & { sourceUrl?: string }
     category: p.category, productUrl: p.sourceUrl && isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : null });
 }
 
+export function equipmentInfo(p: Partial<ArtIdentity> & { sourceUrl?: string }) {
+  const rackArtwork = proposalArtwork(p);
+  return { rackArtwork, power: itemPower(p, rackArtwork.status) };
+}
+
 export function catalogReadout(p: Product) {
-  return { ...p, ...quoteLabor(p), rackArtwork: proposalArtwork(p) };
+  return { ...p, ...quoteLabor(p), ...equipmentInfo(p) };
 }
 
 export function searchTextFor(p: Pick<Product, 'name' | 'sku' | 'manufacturer' | 'model' | 'category' | 'supplier' | 'supplierSku' | 'description'>): string {

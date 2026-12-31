@@ -7,7 +7,7 @@ import type { AppContext, Principal } from '../context';
 import { conflict, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
 import { CLIENT_SUPPLIED } from '@shared/proposals/catalogPricing';
-import { countProducts, proposalArtwork, saveProductForm, searchTextFor } from './catalog';
+import { countProducts, equipmentInfo, saveProductForm, searchTextFor } from './catalog';
 import { runMutation, type MutationOutcome, type WriteEnv } from './env';
 import { applyChangeOrder, createChangeOrder, createTask, saveChangeOrder, setProjectStatus, toggleTask, transitionChangeOrder, winOpportunity } from './projects';
 import {
@@ -65,14 +65,14 @@ export async function loadWorkspace(ctx: AppContext, tenantId: string, canReadHi
 }
 
 /** Parses and executes a workspace mutation ({command, revision, requestId?}). */
-export async function executeMutation(ctx: AppContext, principal: Principal, body: unknown): Promise<MutationOutcome & { rackArtwork?: ReturnType<typeof proposalArtwork> }> {
+export async function executeMutation(ctx: AppContext, principal: Principal, body: unknown): Promise<MutationOutcome & Partial<ReturnType<typeof equipmentInfo>>> {
   const parsed = workspaceMutationSchema.safeParse(body);
   if (!parsed.success) throw fromZod(parsed.error, 'The command is invalid.');
   const outcome = await executeCommand(ctx, principal, parsed.data);
   if (outcome.selectedId && ['product.save', 'product.source', 'product.active'].includes(parsed.data.command.type)) {
     // Use the saved identity even on an idempotent retry. Ignore any caller-supplied art metadata.
     const product = await getProduct(ctx.db, principal.tenantId, outcome.selectedId);
-    if (product) return { ...outcome, rackArtwork: proposalArtwork(product) };
+    if (product) return { ...outcome, ...equipmentInfo(product) };
   }
   return outcome;
 }

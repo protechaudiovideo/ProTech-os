@@ -112,6 +112,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
 
   // ---------- Page 1: front elevation ----------
   const t = input.totals;
+  const load = (t.estimatedWattsCount ? '~' : '') + num(t.watts, ' W') + (t.unknown.watts ? ' known' : '');
   let y = 0;
   for (const face of ['front', 'rear']) {
     if (face === 'rear' && !doc.devices.some(p => p.face === 'rear')) continue;
@@ -149,7 +150,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     const facts = [
       `Space: ${t.ruUsed}U used, ${t.ruFree}U free`,
       `Expansion: ${t.expansion.availableU == null ? 'check heights' : t.expansion.availableU + 'U'} (${t.expansion.requiredU}U min)`,
-      `Power: ${num(t.watts, ' W')}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
+      `Power: ${load}`, `Heat: ${t.btu.toLocaleString('en-US')} BTU/h`,
       `Weight: ${num(t.weightLb, ' lb')}`, `PoE: ${num(t.poeUsedW, ' W')} of ${num(t.poeBudgetW, ' W')}`, `Outlets: ${t.outlets}`,
     ].join('   ');
     p1.drawText(fit(regular, facts, 8.5, W - 2 * M), { x: M, y: ty, size: 8.5, font: regular, color: ink });
@@ -161,7 +162,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
       ty -= 12;
     }
     if (t.unknown.watts || t.unknown.weight) {
-      p1.drawText(`Not counted (not set in the device list): power for ${t.unknown.watts}, weight for ${t.unknown.weight} device(s).`, { x: M, y: ty, size: 7.5, font: regular, color: muted });
+      p1.drawText(`Missing operating power for ${t.unknown.watts}, weight for ${t.unknown.weight} device(s).`, { x: M, y: ty, size: 7.5, font: regular, color: muted });
     }
     footer(p1);
   }
@@ -199,7 +200,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
     if (each != null) grand += each * g.positions.length;
     const cells = [
       String(g.positions.length), s ? `${s.manufacturer ?? ''} ${s.model}`.trim() : `${g.name} (not in the device list)`, s?.category ?? '-',
-      ru == null ? '-' : String(ru), where, num(s?.watts), num(s?.weightLb),
+      ru == null ? '-' : String(ru), where, (s?.power?.basis === 'base' || s?.power?.basis === 'typical' ? '~' : '') + num(s?.watts), num(s?.weightLb),
       ...(office ? [each == null ? '-' : money(each), each == null ? '-' : money(each * g.positions.length)] : []),
     ];
     let x = M;
@@ -212,7 +213,7 @@ export async function renderRackPdf(input: PrintInput): Promise<Uint8Array> {
   }
   y -= 6;
   page.drawLine({ start: { x: M, y: y + 10 }, end: { x: W - M, y: y + 10 }, thickness: 0.5, color: line });
-  const sum = `${doc.devices.length} device(s)  |  ${t.ruUsed}U of ${t.heightU}U  |  ${num(t.watts, ' W')}  |  ${t.btu.toLocaleString('en-US')} BTU/h  |  ${num(t.weightLb, ' lb')}` +
+  const sum = `${doc.devices.length} device(s)  |  ${t.ruUsed}U of ${t.heightU}U  |  ${load}  |  ${t.btu.toLocaleString('en-US')} BTU/h  |  ${num(t.weightLb, ' lb')}` +
     (office ? `  |  Equipment ${money(grand)}` : '');
   page.drawText(fit(bold, sum, 8.5, W - 2 * M), { x: M, y: y - 4, size: 8.5, font: bold, color: ink });
   footer(page);
