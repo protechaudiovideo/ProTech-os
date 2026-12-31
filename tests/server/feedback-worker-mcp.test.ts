@@ -1,7 +1,8 @@
 import {randomUUID} from 'node:crypto';
-import {expect, it, beforeEach} from 'vitest';
+import {expect, it, beforeEach, vi} from 'vitest';
 import request from 'supertest';
 import {app,createUser,loggedIn,resetDb} from './helpers';
+import * as proof from '../../server/core/feedback-proof';
 import {listTools} from './projects/bot-tools';
 
 beforeEach(resetDb);
@@ -52,8 +53,37 @@ it('uses the signed snapshot and exposes neither the lease nor conversation via 
   const threadId=randomUUID();
   await run(token,'report',{id:job.id,lease:job.lease,threadId,status:'planned',summary:'Plan ready'}).expect(200);
   const result=await run(token,'status',{feedbackId}).expect(200);
-  expect(result.body.result.job).toMatchObject({id:job.id,threadId,status:'planned',summary:'Plan ready'});
+  expect(result.body.result.job).toMatchObject({id:job.id,threadId,status:'planned',summary:'Plan ready',verifiedAt:null});
   expect(result.text).not.toContain(job.lease);
   expect(result.text).not.toContain('Private instructions');
   expect(result.text).not.toContain('wireless speaker');
+});
+
+it('reports verification time only after a confirmed release and preserves the earlier Codex note', async () => {
+  const { a, mint } = await setup('admin@e2e.test');
+  const token = await mint(name);
+  const end = '/api/admin/feedback-development';
+  const { feedbackId } = (await a.post(end).send({
+    action: 'create', clientId: randomUUID(), app: 'Floor plans', message: 'Add a wireless speaker',
+  }).expect(200)).body;
+  const { revision } = (await a.get(end + '?ids=' + feedbackId).expect(200)).body.items[feedbackId];
+  await a.post(end).send({ clientId: randomUUID(), feedbackId, action: 'build', revision }).expect(200);
+  const { job } = (await run(token, 'claim', { workerId: randomUUID() }).expect(200)).body.result;
+  const claim = { id: job.id, lease: job.lease, threadId: randomUUID() };
+  const demoSha = 'a'.repeat(40), productionSha = 'b'.repeat(40);
+  const status = async () => (await run(token, 'status', { feedbackId }).expect(200)).body.result.job;
+  await run(token, 'report', { ...claim, status: 'testing' }).expect(200);
+  await run(token, 'report', { ...claim, status: 'releasing', demoSha }).expect(200);
+  expect(await status()).toMatchObject({ status: 'releasing', verifiedAt: null });
+  const summary = 'Updated symbols. Awaiting release tests.';
+  const verify = vi.spyOn(proof, 'verifyDevelopmentRelease').mockResolvedValue(undefined);
+  try {
+    await run(token, 'report', { ...claim, status: 'live', demoSha, productionSha, summary }).expect(200);
+    expect(verify).toHaveBeenCalledWith(demoSha, productionSha);
+    const live = await status();
+    expect(live).toMatchObject({ status: 'live', summary, verifiedAt: expect.any(String), demoSha, productionSha });
+    expect(live.verifiedAt).toBe(live.updatedAt);
+  } finally {
+    verify.mockRestore();
+  }
 });

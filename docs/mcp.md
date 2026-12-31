@@ -120,7 +120,7 @@ Staff feedback, replies and review status never start development. Only Ben’s 
 The owner’s named Codex connection has a separate worker protocol. This capability grants no general feedback access. Discover the four tools with `tools/list` on that connection. The Mac uses the same registered handlers through `POST /api/agent/tools/<name>`.
 
 - `development_pending` takes an empty object and reports whether work or an expired lease needs attention.
-- `development_status` takes the exact `feedbackId` and returns the latest authorized status, private summary and release references for that connector.
+- `development_status` takes the exact `feedbackId` and returns the latest authorized status, private summary and release references for that connector. A live build includes `verifiedAt`, the time the server recorded production verification. It is null for all other states. Treat the original Codex summary as a note written before testing. Use the status and verified release references for the result.
 - Only the installed worker should use `development_claim` and `development_report`. A claim takes a fresh worker UUID and binds one approved snapshot to that connection. Reports require the job ID and the private lease. Never claim a job from a chat or log a claim response.
 
 Additional administrators, staff tokens and Grok cannot approve, claim or release work. The owner’s ordinary feedback tools keep their existing scopes. A client with stale discovery should reconnect and list tools again.

@@ -182,3 +182,31 @@ test('only the owner sees decisions and a new reply stops an outdated approval',
     await worker.revoke();
   }
 });
+
+test('a verified release takes precedence over earlier Codex notes', async ({ page }) => {
+  await login(page, admin);
+  const sent = await page.request.post('/api/feedback', { data: { app: 'Floor plans', message: 'Add wireless speakers.' } });
+  expect(sent.status()).toBe(201);
+  const { id } = await sent.json();
+  // Only the read side of the isolated dashboard gets a sample receipt. No real deployment.
+  const job = {
+    id: randomUUID(), kind: 'build', status: 'live', threadId: randomUUID(), updatedAt: new Date().toISOString(),
+    demoSha: 'a'.repeat(40), productionSha: 'b'.repeat(40), instructions: '', snapshotReplyCount: 0,
+    summary: 'Added speakers. Test execution is pending.',
+  };
+  await page.route('**' + endpoint + '?*', route => route.fulfill({ json: {
+    owner: true, connected: true, items: { [id]: { revision: 'v1', replyCount: 0, latest: job, history: [job] } },
+  } }));
+  await page.goto('/feedback/' + id);
+  const panel = page.getByTestId('development-panel');
+  await expect(panel.getByText('Release checks passed. Verified in production.')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Production commit' })).toHaveAttribute('href',
+    'https://github.com/protechaudiovideo/ProTech-os/commit/' + job.productionSha);
+  await expect(panel.getByTestId('development-build')).toHaveCount(0);
+  await expect(panel.getByText(job.summary)).toBeHidden();
+  const notes = panel.getByText('Codex notes before testing');
+  await notes.click();
+  await expect(panel.getByText(job.summary)).toBeVisible();
+  await notes.click();
+  await expect(panel.getByText(job.summary)).toBeHidden();
+});

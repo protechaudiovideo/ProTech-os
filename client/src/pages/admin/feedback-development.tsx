@@ -214,7 +214,13 @@ function JobDetails({ job }: { job: Job }) {
     {job.status === 'queued' && <p className="text-small text-ink-muted">
       {job.kind === 'plan' ? 'Plan' : 'Build'} queued. Codex will pick it up when the Mac is available.
     </p>}
-    {job.summary && <p className="whitespace-pre-wrap text-body">{job.summary}</p>}
+    {job.status === 'live' && job.demoSha && job.productionSha ? <>
+      <p className="text-body">Release checks passed. Verified in production.</p>
+      {job.summary && <details>
+        <DisclosureSummary>Codex notes before testing</DisclosureSummary>
+        <p className="whitespace-pre-wrap text-small">{job.summary}</p>
+      </details>}
+    </> : job.summary && <p className="whitespace-pre-wrap text-body">{job.summary}</p>}
     {job.instructions && <details>
       <DisclosureSummary>{job.kind === 'decline' ? 'Private reason' : 'Your instructions'}</DisclosureSummary>
       <p className="whitespace-pre-wrap text-small">{job.instructions}</p>
