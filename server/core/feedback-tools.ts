@@ -30,7 +30,7 @@ registerTool({
 
 registerTool({
   ...worker, name:'development_status', access:'read', input:{feedbackId:z.string().uuid()},
-  description:'Read only the latest authorized Codex job for this exact feedback ID. Use to check progress and release evidence. No private submission, instructions or claim secret.',
+  description:'Read only the latest authorized Codex job for this exact feedback ID. For live builds, verifiedAt records production verification. The original summary was written before testing. Use status and release references for the result. No private submission, instructions or claim secret.',
   async handler({feedbackId},{db,req}) {
     const {ownerId,tokenId}=await requireWorker(db,req);
     const [job] = await db.select({
@@ -38,7 +38,10 @@ registerTool({
       demoSha:jobs.demoSha, productionSha:jobs.productionSha, updatedAt:jobs.updatedAt,
     }).from(jobs).where(and(eq(jobs.ownerId,ownerId),eq(jobs.workerTokenId,tokenId),eq(jobs.feedbackId,feedbackId)))
       .orderBy(desc(jobs.createdAt),desc(jobs.id)).limit(1);
-    return {job:job ?? null};
+    if (!job) return { job: null };
+    // A live job is terminal. Its final update follows verification of both revisions.
+    const verifiedAt = job.status === 'live' && job.demoSha && job.productionSha ? job.updatedAt : null;
+    return { job: { ...job, verifiedAt } };
   },
 });
 
