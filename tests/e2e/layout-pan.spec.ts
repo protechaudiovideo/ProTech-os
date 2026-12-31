@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, baseURL, crowded }) => {
     doc.devices.push(
       { id: 'left', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Left Speaker', x: 400, y: 251, rot: 90, size: 0.7 },
       { id: 'right', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Right Speaker', x: 400, y: 349, rot: 90, size: 0.7 },
-      { id: 'wifi', floorId: 'floor', type: 'ap', label: 'Gym Access Point', wireLabel: 'GYM-AP1', x: 290, y: 208, rot: 0, size: 1 },
+      { id: 'wifi', floorId: 'floor', type: 'ap', label: 'AP - Gym', wireLabel: 'GYM-AP1', x: 290, y: 208, rot: 0, size: 1 },
       { id: 'sensor', floorId: 'floor', type: 'glass_break', label: 'Living Room Glass Break Sensor', x: 504, y: 300, rot: 0, size: 1 },
     );
   }
@@ -249,8 +249,10 @@ test.describe('Device labels', () => {
     };
     await expect(labels).toHaveCount(0);
     await choose('layer-wire');
-    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'AP - Gym', 'LR-GB1']);
+    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'GYM-AP1', 'LR-GB1']);
+    await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
     await choose('layer-labels');
+    await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
     for (const factor of [1, 2]) {
       if (factor > 1) await page.evaluate(() => window.dispatchEvent(new CustomEvent('layout-zoom', { detail: 2 })));
       await expect(labels).toHaveCount(5);

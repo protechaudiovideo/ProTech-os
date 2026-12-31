@@ -70,9 +70,11 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 
 Use the [shared standard](../../shared/layout/wireLabels.ts) for accepted Auto-generate suggestions and proposal devices placed through MCP. Keep the full name in `label` and store a distinct `wireLabel` per device across the plan. Supply the proposal room in `area` for each placement. Use the Icon key to look up a device’s wire suffix. The icon letters can differ from the wire code.
 
-Indoor and outdoor access points use `AP - Room Name` in both Full names and Wire codes. For example, use `AP - Gym` and `AP - Patio`. A second access point in the same room gets `AP - Gym 2`. Editing the access point name updates both labels. Older AP codes are previewed with the room name without writing to the plan.
+In Full names, show the device and room with any position in parentheses, such as \`Flood Sensor - Basement (Rear Left)\`. Spell out the device except for \`TV\` and \`AP\`. Number repeated names in parentheses. Use \`Camera 1\` for a camera without a specific location.
 
-A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Other saved codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
+In Wire codes, keep the room first and count the devices in that room. Basement corners share \`BSMT\`, so flood sensors use \`BSMT-FLD1\`, \`BSMT-FLD2\`, and so on. An access point named \`AP - Gym\` uses \`GYM-AP1\`. A smoke and carbon monoxide detector uses \`BSMT-S/CO1\` in the basement. Reserve architectural room numbers before assigning numbers to named bedrooms and hallways. Supply the same room name for each placement in a given room.
+
+A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Legacy AP names in the wire field show a room-first preview. Saved wire codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
 
 ## Roadmap (plan section 4a)
 

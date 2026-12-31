@@ -143,7 +143,7 @@ export function DeviceLabels({ devices, doc, pageWidth, view, legend, selected, 
         const box = positions.get(d.id);
         return (
           <span key={d.id} data-marker={d.id} data-plan-label={box ? d.id : undefined}
-            className="absolute left-0 top-0 w-max max-w-32 md:max-w-40 rounded-sm border border-slate-300 bg-white px-1.5 py-0.5 text-center text-small font-semibold leading-4 text-balance text-slate-900 shadow-xs wrap-anywhere"
+            className="absolute left-0 top-0 w-max max-w-32 md:max-w-44 rounded-sm border border-slate-300 bg-white px-1 py-0.5 text-center text-small font-mono font-medium tracking-tight leading-4 text-balance text-slate-900 shadow-xs wrap-anywhere"
             style={box ? { transform: `translate(${box.x}px, ${box.y}px)` } : { visibility: 'hidden' }}>
             {d.label}
           </span>
