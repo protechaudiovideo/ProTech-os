@@ -8,6 +8,16 @@ import { support } from './support-contact';
 const origin = 'https://example.test';
 const plan = { ...samplePlan, name: 'Avery Test', property: 'Garden Hall', benefits: priorityBenefits };
 const contact = origin + '/api/service-access/support.vcf';
+const summary = [
+  ['headset', '24/7 remote support', 'Nights, weekends and holidays'],
+  ['timer', '30-minute first response', 'For every support request'],
+  ['monitor-cog', 'Remote specialists', 'By appointment, billed hourly'],
+  ['calendar-clock', 'Urgent on-site help', 'Visit offered within five days'],
+  ['calendar-check-2', 'Priority scheduling', 'Ahead of standard requests'],
+  ['tags', 'Preferred labor rates', 'One tech, business hours'],
+  ['clipboard-check', 'Annual system review', 'A yearly technology check-in'],
+  ['route', 'Standard trip fee waived', 'Travel time may still apply'],
+];
 
 describe('ProTech 24/7 support confirmation', () => {
   it.each(['sports', 'standard'] as const)('makes support easy to find in both %s email formats', (theme) => {
@@ -18,28 +28,33 @@ describe('ProTech 24/7 support confirmation', () => {
     for (const href of ['tel:' + support.number, 'sms:' + support.number, 'mailto:' + support.email, contact]) {
       expect(html).toContain('href="' + href + '"');
     }
-    expect(html).toContain(membershipSignature(true).html);
-    expect(text.endsWith(membershipSignature(true).text)).toBe(true);
+    expect(html).toMatch(/#0a233b/i);
+    expect(html).toMatch(/#2ba5f7/i);
+    for (const action of ['Call', 'Text', 'Email', 'Add to contacts']) {
+      expect(html.replace(/<[^>]*>/g, ' ')).toContain(action);
+    }
+    expect(html).toContain(membershipSignature().html);
+    expect(text).toContain('Thanks,\nBen');
     for (const body of [html, text]) {
-      expect(body).toContain('Hey Avery,');
-      expect(body).toContain('Thanks for signing up for Priority Support at Garden Hall.');
-      expect(body).toContain('payment receipt as a PDF');
+      const copy = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+      expect(copy).toContain('Congratulations, Avery!');
+      expect(copy).toContain('Priority Support is active at Garden Hall.');
+      expect(copy).toContain('Your PDF receipt is attached.');
       expect(body).toContain(support.email);
       expect(body).toContain(support.phone);
       expect(body).toContain(contact);
       expect(body.indexOf(support.phone)).toBeLessThan(body.indexOf('What’s included'));
-      expect(body.split('Ben Longjohn')).toHaveLength(2);
-      expect(body).not.toContain('Preview only');
+      expect(body.match(/\bBen\b/g)).toHaveLength(1);
+      expect(body).not.toMatch(/Longjohn|Owner \| System Designer|398-3756|Preview only/);
       expect(body).not.toContain(plan.address);
       expect(body).not.toMatch(/\$|#membership|Review my support plan|\/service-access\/(?!support\.vcf)/);
-      for (const { title } of priorityBenefits) expect(body).toContain(title);
-      expect(body).toContain('first response within 30 minutes');
-      expect(body).toContain('Hourly rates apply');
-      expect(body).toContain('within five days');
-      expect(body).toContain('one technician during business hours');
-      expect(body).toContain('After-hours rates are separate');
-      expect(body).toContain('Separate travel time may still be billable');
+      for (const [, title, caption] of summary) {
+        expect(copy).toContain(title);
+        expect(copy).toContain(caption);
+      }
+      for (const benefit of priorityBenefits) expect(copy).not.toContain(benefit.body);
     }
+    for (const [icon] of summary) expect(html).toContain('src="' + origin + '/membership/icons/' + icon + '.png"');
   });
 
   it('uses the signed benefits and excludes the consent, private details and signatory from the email', () => {
@@ -48,7 +63,7 @@ describe('ProTech 24/7 support confirmation', () => {
     const { html, text } = membershipConfirmation({ ...plan, signed, benefits }, origin);
     for (const body of [html, text]) {
       expect(body).toContain(benefits[0].body);
-      expect(body).not.toMatch(/Private signer|Private authorization|30-minute response|Separate travel time/);
+      expect(body).not.toMatch(/Private signer|Private authorization|30-minute first response|Travel time may still apply/);
     }
   });
 
@@ -57,8 +72,8 @@ describe('ProTech 24/7 support confirmation', () => {
     for (const body of [html, text]) {
       expect(body).toContain('Preview only. No charge or membership.');
       expect(body).toContain('sample PDF receipt');
-      expect(body).not.toContain('Thanks for signing up');
-      for (const { title } of priorityBenefits) expect(body).toContain(title);
+      expect(body).not.toMatch(/Congratulations|Priority Support is active|Longjohn/);
+      for (const [, title] of summary) expect(body).toContain(title);
     }
   });
 

@@ -174,7 +174,10 @@ it('keeps annual drafts out of contracts and delivery. Only authorized financial
   const [single] = await api(read, list, { id: input.requestId });
   expect(single.emailPreview.subject).toContain('Priority Support');
   expect(single.emailPreview.text).toContain('Review my support plan');
-  expect(single.emailPreview.text).toContain('Owner | System Designer');
+  for (const preview of [single.emailPreview, single.confirmationPreview]) {
+    expect(preview.text).toContain('Thanks,\nBen');
+    expect(preview.text).not.toMatch(/Longjohn|System Designer|398-3756/);
+  }
   expect(single.emailPreview.text).not.toMatch(/\$|delay|Private biller history|service-access/);
   expect(single.confirmationPreview.subject).toBe('ProTech 24/7 Support Confirmation');
   expect(single.confirmationPreview.text).toContain('Preview only');
@@ -561,7 +564,9 @@ it('delivers one welcome and PDF receipt for the first payment across races, lin
     expect(body).toContain('Example Bar');
     expect(body).toContain('(267) 214-6664');
     expect(body).toContain('https://example.test/api/service-access/support.vcf');
-    expect(body).toContain('payment receipt');
+    expect(body).toContain('PDF receipt');
+    expect(body).toContain('Thanks,');
+    expect(body).not.toMatch(/Longjohn|System Designer|398-3756/);
     expect(body).not.toMatch(/Private biller history|Preview only|sub_fixture|cus_fixture|seti_test1/);
   }
   expect(message.attachments).toHaveLength(1);
