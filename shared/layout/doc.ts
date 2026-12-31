@@ -2,6 +2,7 @@
 // Limits are generous for a house plan set but keep a bad save from storing something enormous.
 import { z } from 'zod';
 import { DEVICE_MAP } from './devices';
+import { isAccessPoint } from './wireLabels';
 import type { PlanDoc } from './types';
 
 const id = z.string().min(1).max(64).regex(/^[\w-]+$/);
@@ -23,7 +24,9 @@ export const floorSchema = z.object({
   legend: z.object({ x: num, y: num, scale: num.refine((v) => v > 0 && v <= 10), visible: z.boolean() }),
 });
 
-export const wireLabelSchema = z.string().regex(/^[A-Z0-9]{1,16}-[A-Z][A-Z0-9]{0,15}$/, 'Use a wire code like HT-TV1');
+export const wireLabelSchema = z.string().max(80).regex(
+  /^(?:[A-Z0-9]{1,16}-[A-Z][A-Z0-9]{0,15}|AP - \S+(?: \S+)*)$/, 'Use a wire code like HT-TV1 or an access point name like AP - Gym',
+);
 
 export const deviceSchema = z.object({
   id,
@@ -64,8 +67,12 @@ export const planDocSchema = z.object({
   const codes = new Set<string>();
   for (const [index, device] of doc.devices.entries()) {
     if (!device.wireLabel) continue;
-    if (codes.has(device.wireLabel)) ctx.addIssue({ code: 'custom', message: 'Wire codes must be unique', path: ['devices', index, 'wireLabel'] });
-    codes.add(device.wireLabel);
+    if (device.wireLabel.startsWith('AP - ') && (!isAccessPoint(device.type) || device.label !== device.wireLabel)) {
+      ctx.addIssue({ code: 'custom', message: 'AP names must match in both views and belong to an access point', path: ['devices', index, 'wireLabel'] });
+    }
+    const code = device.wireLabel.toUpperCase();
+    if (codes.has(code)) ctx.addIssue({ code: 'custom', message: 'Wire codes must be unique', path: ['devices', index, 'wireLabel'] });
+    codes.add(code);
   }
   for (const key of ['devices', 'rooms', 'cables'] as const) {
     const seen = new Set<string>();

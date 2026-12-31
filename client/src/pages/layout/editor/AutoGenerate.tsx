@@ -6,7 +6,7 @@ import { Loader2, Undo2, ZoomIn, Scan } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DEVICE_MAP, shapeSize } from '@shared/layout/devices';
-import { assignWireLabels } from '@shared/layout/wireLabels';
+import { assignWireLabels, isAccessPoint } from '@shared/layout/wireLabels';
 import { LAYOUT_LIMITS } from '@shared/layout/doc';
 import { deviceUnit, iconPrims } from '@shared/layout/geometry';
 import type { Device, Floor, Pt } from '@shared/layout/types';
@@ -145,6 +145,7 @@ export default function AutoGenerate({ floor, close }: { floor: Floor; close: ()
       const areas = new Map(devices.map((device, i) => [device.id, selected[i]!.group.name]));
       assignWireLabels(d, areas);
       for (const device of devices) {
+        if (isAccessPoint(device.type)) continue;
         const room = areas.get(device.id)!.trim();
         const name = device.type === 'tv' ? 'Television' : device.type === 'camera' ? 'Camera' : DEVICE_MAP[device.type]!.name;
         const number = device.wireLabel?.match(/\d+$/)?.[0];

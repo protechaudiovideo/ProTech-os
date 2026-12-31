@@ -15,6 +15,7 @@ import { patch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CATEGORIES, DEVICES, DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableFeet, formatFeet, roomOf } from '@shared/layout/geometry';
+import { assignWireLabels, isAccessPoint } from '@shared/layout/wireLabels';
 import type { Device } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { API, plural } from '../api';
@@ -182,7 +183,15 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
         <>
           <div className={field}>
             <Label className={fieldLabel} htmlFor="device-label">Label</Label>
-            <Input id="device-label" placeholder="e.g. SPK-1" value={first.label || ''} onChange={(e) => upd((d) => { d.label = e.target.value; }, false)} data-testid="input-device-label" />
+            <Input id="device-label" placeholder={isAccessPoint(first.type) ? 'AP - Gym' : 'e.g. SPK-1'} value={first.label || ''}
+              maxLength={80} data-testid="input-device-label"
+              onChange={(e) => upd((d) => {
+                d.label = e.target.value;
+                if (isAccessPoint(d.type)) delete d.wireLabel;
+              }, false)}
+              onBlur={() => {
+                if (isAccessPoint(first.type) && !first.wireLabel) ed.mutate(p => assignWireLabels(p, new Map([[first.id, '']])));
+              }} />
           </div>
           <div className={field}>
             <Label className={fieldLabel} htmlFor="device-note">Note</Label>
@@ -193,7 +202,13 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
 
       <div className={field}>
         <Label className={fieldLabel}>Device type</Label>
-        <Select value={sameType ? first.type : undefined} onValueChange={(v) => upd((d) => { d.type = v; })}>
+        <Select value={sameType ? first.type : undefined} onValueChange={(v) => upd((d) => {
+          if (isAccessPoint(d.type) !== isAccessPoint(v)) {
+            if (d.label === d.wireLabel && d.wireLabel?.startsWith('AP - ')) delete d.label;
+            delete d.wireLabel;
+          }
+          d.type = v;
+        })}>
           <SelectTrigger aria-label="Device type" data-testid="select-device-type"><SelectValue placeholder="Mixed" /></SelectTrigger>
           <SelectContent>
             {DEVICES.map((d) => <SelectItem key={d.type} value={d.type}>{d.name}</SelectItem>)}

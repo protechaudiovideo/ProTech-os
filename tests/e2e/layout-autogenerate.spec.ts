@@ -403,7 +403,12 @@ test('recognizes a floor title, changes AP counts and reviews each second-floor 
   const devices = writes[0]!.devices;
   expect(writes[0].homeSqft).toBe(8001);
   expect(devices.filter(d => d.type === 'camera')).toHaveLength(6);
-  expect(devices.filter(d => d.type === 'ap')).toHaveLength(3);
+  const aps = devices.filter(d => d.type === 'ap');
+  expect(aps).toHaveLength(3);
+  for (const ap of aps) {
+    expect(ap.label).toMatch(/^AP - (Bedroom|Landing)/);
+    expect(ap.wireLabel).toBe(ap.label);
+  }
   expect(devices.every(d => d.flagged)).toBe(true);
   await page.getByTestId('button-undo').click();
   await expect(page.getByTestId('plan-device')).toHaveCount(0);

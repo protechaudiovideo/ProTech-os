@@ -13,7 +13,8 @@ it('has a usable wire suffix for every symbol, independent of the printed legend
   const codes = wireLabels({ ...emptyDoc(), devices }, new Map(devices.map(d => [d.id, 'Kitchen'])));
   expect(new Set(codes.values()).size).toBe(devices.length);
   for (const d of devices) {
-    expect(wireExample(d.type)).toMatch(/^[A-Z]+1?$/);
+    if (d.type === 'ap' || d.type === 'outdoor_ap') expect(wireExample(d.type)).toBe('AP - Room Name');
+    else expect(wireExample(d.type)).toMatch(/^[A-Z]+1?$/);
     expect(wireLabelSchema.safeParse(codes.get(d.id)).success).toBe(true);
   }
   expect(wireExample('camera')).toBe('C1');
@@ -49,5 +50,22 @@ it('previews existing drawings without saving, honoring channel names and explic
   for (const [name, code] of Object.entries(WIRE_STANDARD.audioChannels)) {
     doc.devices = [device('x', 'wall_speaker', 'Home Theater ' + name + ' speaker')];
     expect(wireLabels(doc).get('x')).toBe('HT-' + code);
+  }
+});
+
+it('uses the same location in both AP fields and only numbers repeats, preserving legacy plans', () => {
+  const doc = emptyDoc();
+  const old = { ...device('old', 'ap', 'Master Bedroom Hallway Access Point'), wireLabel: 'MBH-AP1' };
+  doc.devices = [old, device('a', 'ap', 'Wireless Access Point'), device('b', 'outdoor_ap', 'Outdoor Access Point'),
+    device('c', 'ap', 'Gym Wireless Access Point 2'), device('d', 'ap', 'AP - Bedroom 2'), device('e', 'ap')];
+  assignWireLabels(doc, new Map([['a', 'GYM'], ['b', 'Patio'], ['c', ''], ['d', ''], ['e', 'Long Room '.repeat(11)]]));
+  expect([...wireLabels(doc).values()].slice(0, 5)).toEqual([
+    'AP - Master Bedroom Hallway', 'AP - Gym', 'AP - Patio', 'AP - Gym 2', 'AP - Bedroom 2',
+  ]);
+  expect(old.wireLabel).toBe('MBH-AP1');
+  expect(old.label).toBe('Master Bedroom Hallway Access Point');
+  for (const d of doc.devices.slice(1)) {
+    expect(d.label).toBe(d.wireLabel);
+    expect(wireLabelSchema.safeParse(d.wireLabel).success).toBe(true);
   }
 });

@@ -21,6 +21,7 @@ test.beforeEach(async ({ page, baseURL, crowded }) => {
     doc.devices.push(
       { id: 'left', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Left Speaker', x: 400, y: 251, rot: 90, size: 0.7 },
       { id: 'right', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Right Speaker', x: 400, y: 349, rot: 90, size: 0.7 },
+      { id: 'wifi', floorId: 'floor', type: 'ap', label: 'Gym Access Point', wireLabel: 'GYM-AP1', x: 290, y: 208, rot: 0, size: 1 },
       { id: 'sensor', floorId: 'floor', type: 'glass_break', label: 'Living Room Glass Break Sensor', x: 504, y: 300, rot: 0, size: 1 },
     );
   }
@@ -248,11 +249,12 @@ test.describe('Device labels', () => {
     };
     await expect(labels).toHaveCount(0);
     await choose('layer-wire');
-    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'LR-GB1']);
+    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'AP - Gym', 'LR-GB1']);
     await choose('layer-labels');
     for (const factor of [1, 2]) {
       if (factor > 1) await page.evaluate(() => window.dispatchEvent(new CustomEvent('layout-zoom', { detail: 2 })));
-      await expect(labels).toHaveCount(4);
+      await expect(labels).toHaveCount(5);
+      await expect(labels.nth(3)).toHaveText('AP - Gym');
       await expect(labels.last()).toHaveText('Living Room Glass Break Sensor');
       const boxes = await labels.evaluateAll(elements => elements.map(el => {
         const style = getComputedStyle(el);

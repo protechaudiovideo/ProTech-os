@@ -24,13 +24,15 @@ For an authorized correction on the same date, supply the currently observed `ex
 
 With Layout edit access and `layout:write`, use `layout_get_plan` to verify the job, floor IDs, displayed sheet dimensions and existing markers. Check the drawing before choosing locations. Call `layout_add_devices` with `planId`, the current `job.id` as `expectedCoreProjectId`, `expectedVersion` and 1–25 entries in `devices`. Each needs a `floorId`, a supported `type`, a full device name in `label` and center coordinates `x` and `y` in PDF points measured right and down from the displayed sheet’s top left. Optional `rot` is clockwise in degrees, `size` is a multiplier and `note` can record site checks.
 
-For a proposal, include the room or area name in each device’s `area` field. The app uses it to generate a unique `wireLabel` for each new marker. Keep the readable device name in `label`. The room name is a naming input only.
+For a proposal, include the room or area name in each device’s `area` field. The app uses it to generate a unique `wireLabel` for each new marker. Keep the readable device name in `label`. For indoor and outdoor access points, the app uses the full room name to set both fields to the same text, such as `AP - Gym`. The room name is a naming input only.
 
 The whole batch saves together as planned devices. Match `createdIds` in submission order against `layout_get_plan` with `section=devices`. On conflict or uncertain delivery, read the drawing again and check for existing placements before resubmitting.
 
 ### Naming wires on an existing floor plan
 
 Read `layout_wire_standard` for the current abbreviations. Check `layout_get_plan` with `section=devices` for the saved `label` and optional `wireLabel`. Follow `nextOffset` to check the whole plan for conflicting codes.
+
+Indoor and outdoor access points share one name in both views. Enter `AP - Room Name`, such as `AP - Gym` or `AP - Patio`, in either `layout_set_wire_labels` or a `layout_edit_item` device label edit. Both tools update `label` and `wireLabel` together for access points. Other devices keep separate names and wire codes.
 
 With Layout edit access and `layout:write`, call `layout_set_wire_labels` with `planId`, the current `job.id` as `expectedCoreProjectId`, `expectedVersion` and 1–200 `assignments`. Each assignment takes a device ID in `itemId` and a `wireLabel` such as `HT-TV1`. The entire batch saves in one revision when values change. Device IDs must be unique in the batch and wire labels must be unique across the resulting plan. A swap belongs in one batch. Read back the devices after saving and before retrying an uncertain response. Use `layout_edit_item` with `deviceLabel` for a full name or `cableLabel` for a drawn cable.
 
