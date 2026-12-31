@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import * as XLSX from 'xlsx';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
+import { botTokens, callTool } from './projects/bot-tools';
 import { customers, projects as coreProjects, products, users } from '@shared/schema';
 import * as S from '@shared/schema/projects';
 import { folders as invFolders, items as invItems, locations as invLocations } from '@shared/schema/inventory';
@@ -511,12 +512,15 @@ describe('Technician checklist (fake Claude)', () => {
 
 // ============================================================================================================
 describe('Project documents', () => {
-  it('PRJ-035: managers upload PDF, Office, image and text files under Floor Plan, Proposal or Other, with the uploader’s name', async () => {
-    const { pm, va, ed } = await people();
+  it('PRJ-035: project uploads record the uploader and restrict proposal uploads to OS administrators', async () => {
+    const { admin, pm, va, ed } = await people();
     const job = await newProject(pm);
-    const up = await ed.post(P(`/projects/${job.id}/documents`)).field('category', 'Proposal').attach('file', PDF, 'Proposal v2.pdf');
+    const url = P(`/projects/${job.id}/documents`);
+    expect((await pm.post(url).field('category', 'Proposal').attach('file', PDF, 'Priced.pdf')).status).toBe(403);
+    expect((await ed.post(url).field('category', 'Other').attach('file', PDF, 'Signed_PROPOSAL_v2.pdf')).status).toBe(403);
+    const up = await admin.post(url).field('category', 'Proposal').attach('file', PDF, 'Proposal v2.pdf');
     expect(up.status, JSON.stringify(up.body)).toBe(201);
-    expect(up.body).toMatchObject({ fileName: 'Proposal v2.pdf', category: 'Proposal', mimeType: 'application/pdf', fileSize: PDF.length, uploadedByName: 'Eddie Editor' });
+    expect(up.body).toMatchObject({ fileName: 'Proposal v2.pdf', category: 'Proposal', mimeType: 'application/pdf', fileSize: PDF.length, uploadedByName: 'Ada Admin' });
     expect(up.body.storageKey).toMatch(new RegExp(`^project-documents/${job.id}/.+-Proposal_v2\\.pdf$`));
     expect(await stored(up.body.storageKey)).toBe(true);
     for (const [name, mime] of [['plan.png', 'image/png'], ['notes.txt', 'text/plain'], ['sheet.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]) {
@@ -558,6 +562,47 @@ describe('Project documents', () => {
     expect(text.headers['content-disposition']).toMatch(/^attachment; filename="notes.txt"/);
     expect(text.text).toBe('Gate code');
     expect((await va.get(P('/project-documents/missing/file'))).status).toBe(404);
+  });
+
+  it('keeps original proposals private across project details, listings, known links, mutations and MCP', async () => {
+    const { admin, ed, pm, va } = await people();
+    const { id } = await newProject(pm);
+    const job = P(`/projects/${id}`);
+    const add = async (name: string, category: string) => {
+      const up = await admin.post(job + '/documents').field('category', category).attach('file', PDF, name);
+      expect(up.status).toBe(201);
+      return up.body.id as string;
+    };
+    const original = await add('Sample-P100-Q210-v5-signed-COPY.pdf', 'Other');
+    const other = await add('Project v4.pdf', 'Proposal');
+    const plan = await add('P-100 Q-210 Equipment by room.pdf', 'Other');
+    const file = P(`/project-documents/${original}`);
+    for (const user of [admin, ed, pm, va]) {
+      expect((await user.get(job + '/documents')).body.map((d: S.ProjectDocument) => d.id)).toEqual([plan]);
+      if (user === admin) continue;
+      expect((await user.get(job)).body).not.toHaveProperty('originalProposalDocumentId');
+      expect((await user.get(file + '/file')).status).toBe(404);
+      expect((await user.get(file + '/file?download=1')).status).toBe(404);
+      expect((await user.get(P(`/project-documents/${other}/file`))).status).toBe(404);
+      expect([403, 404]).toContain((await user.delete(file)).status);
+    }
+    expect((await admin.get(job)).body.originalProposalDocumentId).toBe(original);
+    const originalFile = await admin.get(file + '/file');
+    expect(originalFile.headers['cache-control']).toContain('no-store');
+    expect(originalFile.body).toEqual(PDF);
+
+    const token = await (await botTokens()).mint(['projects:read', 'projects:write']);
+    expect((await callTool(token, 'get_project', { id })).json).not.toHaveProperty('originalProposalDocumentId');
+    expect((await callTool(token, 'list_project_documents', { id })).json).toMatchObject({ total: 1, data: [{ id: plan }] });
+    expect((await callTool(token, 'download_project_document', { id: original })).isError).toBe(true);
+    expect((await callTool(token, 'upload_project_document', {
+      id, body: { category: 'Other' }, file: { fileName: 'Customer-quote.pdf', data: PDF.toString('base64') },
+    })).isError).toBe(true);
+    const adminToken = await (await botTokens('Owner', 'admin')).mint(['projects:read']);
+    expect((await callTool(adminToken, 'get_project', { id })).json.originalProposalDocumentId).toBe(original);
+    expect((await callTool(adminToken, 'download_project_document', { id: original })).json.data).toBe(PDF.toString('base64'));
+    await add('Another signed version.pdf', 'Proposal');
+    expect((await admin.get(job)).body).not.toHaveProperty('originalProposalDocumentId');
   });
 
   it('PRJ-037: deleting a document removes the stored file and the row; view-only people cannot', async () => {

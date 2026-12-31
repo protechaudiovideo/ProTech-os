@@ -73,6 +73,7 @@ function useVisualViewportFit(enabled: boolean) {
 // Constrain scrolling forms to a stable viewport, and editors to the current visible
 // window. The keyboard-aware inline fit still takes precedence when supplied.
 const dialogViewport = {
+  preview: 'h-[92dvh]', // design-exception: Keep document previews at a stable height during loading and zoom.
   small: 'max-h-[90svh]', // design-exception: Existing forms retain headroom with mobile browser controls expanded.
   dynamic: 'max-h-[90dvh]', // design-exception: Resizable forms follow the available viewport.
   compact: 'max-h-[88dvh]', // design-exception: Retain the larger outside inset for compact review dialogs.

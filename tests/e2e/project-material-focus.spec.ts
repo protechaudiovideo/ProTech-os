@@ -8,7 +8,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   const modules = MODULES.map(m => ({ ...m, level: 'manage' }));
   const user = { id: 'qa', name: 'Tester', email: 'tester@example.invalid', role: 'admin', isAdmin: true,
     access: Object.fromEntries(modules.map(m => [m.key, m.level])) };
-  const project = { id: 'qa', name: 'Sample', createdAt: '2026-01-01', status: 'Active', totalItems: 2, stats: {} };
+  const project = { id: 'qa', originalProposalDocumentId: 'signed', name: 'Sample', createdAt: '2026-01-01', status: 'Active', totalItems: 2, stats: {} };
   const item = { id: 'ap', projectId: 'qa', location: 'Office', system: 'Network', itemName: 'Access point', qtyRequired: 1 };
   const data: Record<string, unknown> = {
     '/api/engineering/tests': { tasks: [] },
@@ -20,6 +20,9 @@ test.beforeEach(async ({ page, baseURL }) => {
     '/api/projects/projects/qa/documents': [{
       id: 'doc-0', fileName: 'Floor plan.pdf', category: 'Other', fileSize: 8192, createdAt: '2026-12-15',
       uploadedByName: 'Tester', mimeType: 'application/pdf',
+    }, {
+      id: 'signed', fileName: 'Signed proposal.pdf', category: 'Proposal', fileSize: 8000,
+      createdAt: '2026-12-15', mimeType: 'application/pdf',
     }],
     '/api/projects/projects/qa/comment-counts': {}, '/api/projects/projects/qa/technician-checklist': { items: [] },
     '/api/projects/items/ap': item,
@@ -75,7 +78,39 @@ test('Escape returns from delete confirmation to the document action, then to th
   await expect(documents).toBeFocused();
 });
 
+test('only OS admins see the proposal shortcut and Documents stays crew-only', async ({ page }) => {
+  const link = page.getByTestId('link-project-proposal');
+  await expect(link).toHaveAttribute('href', '/api/projects/project-documents/signed/file');
+  const original = await PDFDocument.create();
+  original.addPage();
+  const bytes = Buffer.from(await original.save());
+  await page.route('**/api/projects/project-documents/signed/file', route =>
+    route.fulfill({ contentType: 'application/pdf', body: bytes }));
+  await link.click();
+  await expect(page.getByRole('region', { name: 'PDF preview of Original proposal' }).locator('canvas')).toBeVisible();
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByTestId('button-project-documents').filter({ visible: true }).click();
+  await expect(page.getByRole('button', { name: 'Preview Floor plan.pdf' })).toBeVisible();
+  await expect(page.getByText('Signed proposal.pdf')).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Document category' }).click();
+  await expect(page.getByRole('option', { name: 'Floor Plan' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Proposal' })).toHaveCount(0);
+  await page.route('**/api/projects/projects/qa', route => route.fulfill({
+    json: { id: 'qa', name: 'Sample', status: 'Active', totalItems: 2, stats: {} },
+  }));
+  await page.reload();
+  await expect(link).toHaveAttribute('href', '/proposals/quotes');
+  // Projects managers can have app-level 'admin' without being OS administrators.
+  await page.route('**/api/auth/state', route => route.fulfill({
+    json: { user: { id: 'qa', name: 'Tester', email: 'tester@example.invalid', role: 'manager', isAdmin: false, access: { projects: 'manage' } } },
+  }));
+  await page.reload();
+  await expect(page.getByTestId('button-project-documents').filter({ visible: true })).toBeVisible();
+  await expect(link).toHaveCount(0);
+});
+
 test('project PDF preview paints every page, supports retry and keeps the original download', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const pdf = await PDFDocument.create();
   for (const color of [rgb(1, 0, 0), rgb(0, 0, 1)]) {
     pdf.addPage([300, 500]).drawRectangle({ width: 300, height: 500, color });
@@ -105,6 +140,38 @@ test('project PDF preview paints every page, supports retry and keeps the origin
       Array.from(c.getContext('2d')!.getImageData(10, 10, 1, 1).data.slice(0, 3)))).toEqual(expected);
   }
   expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const initial = await canvases.last().boundingBox();
+  const fit = page.getByRole('button', { name: 'Fit to width' });
+  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(fit).toHaveText('125%');
+  await expect(canvases.last()).toBeInViewport();
+  expect((await canvases.last().boundingBox())!.width).toBeCloseTo(initial!.width * 1.25, 0);
+  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(fit).toHaveText('100%');
+  await region.evaluate(el => {
+    const simulate = (name: string, span: number) => {
+      const event = new Event(name, { bubbles: true, cancelable: true });
+      const { x, y } = el.getBoundingClientRect();
+      const touches = span ? [0, 1].map(i => ({ clientX: x + 40 + i * span, clientY: y + 100 })) : [];
+      Object.defineProperty(event, 'touches', { value: touches });
+      el.dispatchEvent(event);
+    };
+    simulate('touchstart', 50);
+    simulate('touchmove', 100);
+    simulate('touchend', 0);
+  });
+  await expect(fit).toHaveText('200%');
+  expect(await region.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  await fit.click();
+  await expect(fit).toHaveText('100%');
+  await expect.poll(() => region.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  // Global reduced-motion styles must not defer the page resize past scroll restoration.
+  await canvases.last().evaluate(el => el.scrollIntoView({ block: 'center' }));
+  for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(fit).toHaveText('300%');
+  await expect(canvases.last()).toBeInViewport();
+  await fit.click();
+  await expect(canvases.last()).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(preview).toBeFocused();
 });

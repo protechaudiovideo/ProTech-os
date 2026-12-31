@@ -10,6 +10,7 @@ import { storage } from "./storage";
 import { inventoryFulfillment } from "./inventory-fulfillment";
 import { adminItemPrices, canSeeProjectPrices, priceField, visibleItem, visibleProject } from "./item-prices";
 import { HttpError } from "../lib/http";
+import { isProjectProposal, originalProposalDocumentId } from "./proposal-documents";
 import { atLeast } from "@shared/modules";
 import type { Principal } from "../access/permissions";
 import { preservesScopeWording } from "./scope-formatting";
@@ -323,7 +324,7 @@ export async function registerRoutes(
 ): Promise<Server> {
   app.get("/os-manuals/:objectPath(*)", isAuthenticated, requireFeature("manuals"), async (req, res) => {
     const objectName = req.params.objectPath;
-    if (!objectName || !objectName.startsWith("manuals/")) {
+    if (!objectName || !objectName.startsWith("manuals/") || objectName.split(/[\\/]/).includes("..")) {
       console.log(`[os-manuals] Access denied - invalid path: ${objectName}`);
       return res.status(403).json({ message: "Access denied" });
     }
@@ -486,7 +487,11 @@ export async function registerRoutes(
       if (!project) {
         return res.status(404).json({ message: "Project not found" });
       }
-      res.json(visibleProject(req, project));
+      const original = canSeeProjectPrices(req)
+        ? originalProposalDocumentId(await storage.getProjectDocuments(project.id))
+        : undefined;
+      const visible = visibleProject(req, project);
+      res.json(original ? { ...visible, originalProposalDocumentId: original } : visible);
     } catch (error) {
       console.error("Error fetching project:", error);
       res.status(500).json({ message: "Failed to fetch project" });
@@ -834,7 +839,7 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Project not found" });
       }
       const documents = await storage.getProjectDocuments(req.params.id);
-      res.json(documents);
+      res.json(documents.filter(d => !isProjectProposal(d.category, d.fileName)));
     } catch (error) {
       console.error("Error fetching project documents:", error);
       res.status(500).json({ message: "Failed to fetch project documents" });
@@ -881,6 +886,10 @@ export async function registerRoutes(
         }
 
         const safeFileName = path.basename(req.file.originalname).slice(0, 500);
+        if (isProjectProposal(categoryResult.data, safeFileName) && !canSeeProjectPrices(req)) {
+          removeTemporaryUpload(req.file.path);
+          return res.status(403).json({ message: "Only administrators can upload proposals." });
+        }
         const storedFileName = safeFileName.replace(/[^a-zA-Z0-9._-]/g, "_");
         const mimeType = getProjectDocumentMimeType(safeFileName);
         storageKey = `project-documents/${project.id}/${randomUUID()}-${storedFileName}`;
@@ -924,7 +933,7 @@ export async function registerRoutes(
   app.get("/api/project-documents/:id/file", isAuthenticated, async (req, res) => {
     try {
       const document = await storage.getProjectDocument(req.params.id);
-      if (!document) {
+      if (!document || (isProjectProposal(document.category, document.fileName) && !canSeeProjectPrices(req))) {
         return res.status(404).json({ message: "Document not found" });
       }
 
@@ -947,7 +956,7 @@ export async function registerRoutes(
       res.setHeader("Content-Type", document.mimeType);
       res.setHeader("Content-Length", String(document.fileSize));
       res.setHeader("Content-Disposition", `${disposition}; filename="${asciiFileName}"; filename*=UTF-8''${encodedFileName}`);
-      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.setHeader("Cache-Control", isProjectProposal(document.category, document.fileName) ? "private, no-store" : "private, max-age=3600");
       res.setHeader("X-Content-Type-Options", "nosniff");
 
       const stream = file.createReadStream();
@@ -976,7 +985,7 @@ export async function registerRoutes(
     async (req, res) => {
       try {
         const document = await storage.getProjectDocument(req.params.id);
-        if (!document) {
+        if (!document || (isProjectProposal(document.category, document.fileName) && !canSeeProjectPrices(req))) {
           return res.status(404).json({ message: "Document not found" });
         }
 

@@ -380,6 +380,17 @@ describe('Files: documents other modules keep', () => {
     expect((await tech.get(signed.url)).status).toBe(404);
     expect((await tech.get(`/api/drive/linked/sign/${d1!.id}`)).status).toBe(404);
     expect((await tech.get('/api/drive/linked/nope/x')).status).toBe(404);
+
+    // Existing links in Files must apply the same OS admin check as Projects itself.
+    const originalKey = `project-documents/${run}/original.pdf`;
+    await storage.put(`projects/${originalKey}`, pdf('priced proposal'), 'application/pdf');
+    const [original] = (await db.execute(sql`insert into projects.project_documents (project_id, file_name, storage_key, category, mime_type, file_size)
+      values (${pp!.id}, 'Original.pdf', ${originalKey}, 'Proposal', 'application/pdf', 20) returning id`)).rows as Row[];
+    const url = `/api/drive/linked/projects/${original!.id}`;
+    expect((await list(tech, `job:${jobId}`)).body.linked).not.toContainEqual(expect.objectContaining({ url }));
+    expect((await tech.get(url)).status).toBe(404);
+    expect((await tech.get(url + '?download=1')).status).toBe(404);
+    expect((await admin.get(url)).status).toBe(200);
   });
 });
 

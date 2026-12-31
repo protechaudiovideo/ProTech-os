@@ -16,8 +16,11 @@ import type { Db } from '../db';
 import { hasScope } from '../access/middleware';
 import { JOB_SIGN } from '../spine/job-sign';
 import type { Principal } from '../access/permissions';
+import { isProjectProposal } from '../projects/proposal-documents';
 
 type Row = Record<string, unknown>;
+const canReadProjectDocument = (p: Principal, row: Row) =>
+  !isProjectProposal(String(row.category), String(row.file_name)) || (p.isAdmin && p.via !== 'device');
 export const LINKED_SOURCES = ['sign', 'projects', 'files', 'consultations'] as const;
 export type LinkedSource = (typeof LINKED_SOURCES)[number];
 
@@ -85,7 +88,7 @@ export async function linkedForJob(db: Db, p: Principal, jobId: string): Promise
     const rows = (await db.execute(sql`select d.id, d.file_name, d.mime_type, d.file_size, d.category, d.created_at, pp.id as project_id
       from projects.project_documents d join projects.projects pp on pp.id = d.project_id
       where pp.core_project_id = ${jobId} order by d.created_at desc limit 200`)).rows as Row[];
-    out.push(...rows.map((r) => ({
+    out.push(...rows.filter(r => canReadProjectDocument(p, r)).map((r) => ({
       id: `projects:${r.id}`, name: String(r.file_name), contentType: String(r.mime_type), size: num(r.file_size), updatedAt: iso(r.created_at),
       source: 'Projects', sourceHref: `/jobs/projects/${r.project_id}`, note: String(r.category), url: url('projects', String(r.id)),
     })));
@@ -115,9 +118,9 @@ export async function loadLinked(db: Db, p: Principal, source: LinkedSource, id:
   }
   if (source === 'projects') {
     if (!reads(p, 'projects')) return null;
-    const [r] = (await db.execute(sql`select d.file_name, d.mime_type, d.file_size, d.storage_key, pp.core_project_id from projects.project_documents d
+    const [r] = (await db.execute(sql`select d.file_name, d.category, d.mime_type, d.file_size, d.storage_key, pp.core_project_id from projects.project_documents d
       join projects.projects pp on pp.id = d.project_id where d.id = ${id}`)).rows as Row[];
-    if (!r || !r.core_project_id) return null;
+    if (!r || !r.core_project_id || !canReadProjectDocument(p, r)) return null;
     return { storageKey: `projects/${String(r.storage_key).replace(/^\/+/, '')}`, name: String(r.file_name), contentType: String(r.mime_type), size: num(r.file_size), module: 'projects', customerId: null, jobIds: [String(r.core_project_id)] };
   }
   if (source === 'files') {

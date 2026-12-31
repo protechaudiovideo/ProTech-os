@@ -40,7 +40,7 @@ export async function callTool(token: string, name: string, args: Record<string,
 }
 
 /** tools/list over the ProTech OS MCP endpoint. */
-export async function listTools(token: string): Promise<Array<{ name: string; inputSchema: unknown }>> {
+export async function listTools(token: string): Promise<Array<{ name: string; description: string; inputSchema: unknown }>> {
   const res = await request(app).post("/mcp")
     .set("Authorization", `Bearer ${token}`)
     .set("Accept", "application/json, text/event-stream")

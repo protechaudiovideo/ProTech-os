@@ -300,22 +300,17 @@ Shared layout: `App.tsx` (sidebar + header with theme toggle), `components/app-s
 ### Project documents
 
 #### PRJ-035 Upload project documents
-- **What:** Admin/Manager add files (PDF, Word, Excel, CSV, PowerPoint, PNG/JPEG/WebP, TXT, RTF; ≤50 MB) under Floor Plan, Proposal or Other; multiple files with progress; uploader name recorded.
-- **Why:** replit.md "Project Documents"; Notion SOP Setup §3 ("Add project documents under Documents").
-- **Where:** `routes.ts:894` (`POST /api/projects/:id/documents`), `components/project-documents.tsx`.
-- **Proof:** Server test; browser test.
+- Managers and administrators can add floor plans and other crew documents. The supported formats are PDF, Word, Excel, CSV, PowerPoint, PNG, JPEG, WebP, TXT and RTF up to 50 MB per file.
+- Keep priced proposals in Proposals. Only OS administrators can import a proposal via the existing document API. Checks use the category and filename, so a misleading filename alone cannot establish that a file is suitable for the crew.
+- See `server/projects/proposal-documents.ts` and `tests/server/projects-features.test.ts`.
 
 #### PRJ-036 View, preview and download documents
-- **What:** Everyone signed in lists documents grouped by category, previews PDFs inline, downloads any file.
-- **Why:** replit.md ("available to the crew on site").
-- **Where:** `routes.ts:866`, `:960` (`GET /api/project-documents/:id/file`, `?download=1`).
-- **Proof:** Server test of headers.
+- Documents lists crew files for everyone with Projects access. Open a PDF and pinch or use the minus and plus buttons. Tap the percentage to fit the width again.
+- Only OS administrators see the Proposal shortcut. It opens the single identified PDF or the only signed copy. If the original is ambiguous or missing, the shortcut opens the Proposals directory. Proposal checks apply to direct downloads, linked Files and MCP requests.
+- See `tests/e2e/project-material-focus.spec.ts` and `tests/server/drive.test.ts`.
 
 #### PRJ-037 Delete document
-- **What:** Admin/Manager delete with confirmation; removes the stored file and the row.
-- **Why:** replit.md.
-- **Where:** `routes.ts:1007`.
-- **Proof:** Server test.
+- Managers and administrators can delete crew documents with confirmation. Only OS administrators can delete a proposal. Deletion removes both the stored file and the row.
 
 ### Equipment items
 
