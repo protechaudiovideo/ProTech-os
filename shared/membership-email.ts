@@ -25,7 +25,7 @@ export function membershipSignature() {
 // visible text, colors and links independent of media queries and external images.
 export function membershipLetter(base: string, subject: string, css: string, rows: string, pane = false) {
   // In the office the preview lives inside a narrow shadow root on a wide screen.
-  const compact = `.pt-letter{padding:23px 22px!important}\n${css}`;
+  const compact = `.pt-frame{padding:16px 0!important}.pt-letter{padding:23px 22px!important}\n${css}`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeHtml(subject)}</title>
@@ -34,7 +34,7 @@ export function membershipLetter(base: string, subject: string, css: string, row
 @media(max-width:619px){${compact}}
 ${pane ? `:host{container-type:inline-size}@container (max-width:619px){${compact}}` : ''}
 </style></head><body style="margin:0;padding:0;background-color:#f1f4f7">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="pt-frame" align="center" bgcolor="#f1f4f7" style="padding:32px 0">
 <!--[if mso]><table role="presentation" width="620" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:620px;table-layout:fixed;background-color:#fff;border-radius:14px;overflow:hidden;color:#0a243b;font:16px/24px ${mailFont};overflow-wrap:anywhere;word-break:break-word">
 ${rows}
