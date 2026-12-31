@@ -81,3 +81,26 @@ test('the private sample never submits a signature or starts live billing', asyn
   await expect(card).not.toContainText('payment received');
   expect(writes).toEqual(['/api/service-access/sample/preview']);
 });
+
+test('returned support sample keeps its price and contact action on the same line at narrow widths', async ({ page }) => {
+  await page.goto('/service-access/sample#support');
+  const card = page.getByRole('dialog', { name: 'ProTech 24/7 Support' });
+  await expect(card).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  const amount = page.locator('.review-total .amount');
+  const action = page.locator('#review');
+  await expect(action).toHaveAccessibleName('Save support contact');
+  await expect(amount).toContainText('Annual membership');
+  // The arrow inside the contact button returns above 380px.
+  for (const width of [320, 384, 393]) {
+    await page.setViewportSize({ width, height: 700 });
+    const price = await amount.boundingBox();
+    const save = await action.boundingBox();
+    expect(price!.x + price!.width).toBeLessThan(save!.x);
+    expect(Math.abs(price!.y + price!.height / 2 - save!.y - save!.height / 2)).toBeLessThanOrEqual(1);
+  }
+  await action.click();
+  await expect(card).toBeVisible();
+});

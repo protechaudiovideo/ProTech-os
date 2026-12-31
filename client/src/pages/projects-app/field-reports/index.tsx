@@ -1,5 +1,5 @@
 import { LayoutRow } from '@/components/ui/layout-stack';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BarChart3, ChevronRight, Search, SlidersHorizontal } from 'lucide-react';
 import { Link, useLocation, useSearch } from 'wouter';
@@ -30,6 +30,7 @@ export default function FieldReports(){
   const scope=params({projectId,customerId,jobId});
   const [q,setQ]=useState(''),[author,setAuthor]=useState(''),[section,setSection]=useState('');
   const [from,setFrom]=useState(''),[to,setTo]=useState(''),[needsReview,setNeedsReview]=useState(false);
+  const searchToggle=useRef<HTMLButtonElement>(null);
   const [searching,setSearching]=useState(false),[generation,setGeneration]=useState(0);
   const [open,setOpen]=useState(false),[offset,setOffset]=useState(0);
   const filtered=!!(from||to||section||author||needsReview);
@@ -69,7 +70,7 @@ export default function FieldReports(){
         {inline?<h3 className="text-body-strong">Previous reports</h3>:
           <span className="text-small text-ink-muted" role="status">{!data?'Field history':data.total+' '+(data.total===1?'report':'reports')}</span>}
         <LayoutRow space="tight">
-          {inline&&<Button variant="ghost" size="icon" aria-expanded={searching} aria-label="Search previous reports"
+          {inline&&<Button ref={searchToggle} variant="ghost" size="icon" aria-expanded={searching} aria-label="Search previous reports"
             onClick={()=>{if(searching){setQ('');setOffset(0);}setSearching(!searching);}}><Search /></Button>}
           <Button size="sm" variant="ghost" aria-expanded={open} aria-label={filtered?'Filtered':'Filters'} title="Filters"
             iconOnly={inline?'always':undefined} onClick={()=>setOpen(!open)}><SlidersHorizontal />{!inline&&(filtered?'Filtered':'Filters')}</Button>
@@ -77,7 +78,12 @@ export default function FieldReports(){
         </LayoutRow>
       </LayoutRow>
       {inline&&searching&&<SearchField autoFocus label="Search reports" maxLength={200} value={q}
-        onKeyDown={e=>{if(e.key==='Escape'){setQ('');setOffset(0);setSearching(false);}}}
+        onKeyDown={e=>{
+          if(e.key!=='Escape'||e.nativeEvent.isComposing)return;
+          e.preventDefault();
+          setQ('');setOffset(0);setSearching(false);
+          searchToggle.current?.focus();
+        }}
         onChange={e=>{setQ(e.target.value);setOffset(0);}} />}
       {inline&&open&&<LayoutRow>
         <Button asChild variant="ghost" tone="brand" size="sm"><Link href="/field-reports" onClick={()=>setOffset(0)}>All reports</Link></Button>

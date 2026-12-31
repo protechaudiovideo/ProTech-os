@@ -68,11 +68,19 @@ function Notes({ projectId, projectName, jobId, onClose }: Props) {
   const notes = Array.from(new Map(entries.map(note => [note.id, note])).values()).reverse();
   const latest = notes.at(-1)?.id;
   const timeline = useRef<HTMLDivElement>(null);
+  const postButton = useRef<HTMLButtonElement>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
     const target = timeline.current;
     if (target && follow.current) target.scrollTop = target.scrollHeight;
   }, [latest, version]);
+
+  useLayoutEffect(() => {
+    if (!error || saving) return;
+    // The disabled button can lose focus, and the error can push it below a short dialog.
+    if (document.activeElement === document.body) postButton.current?.focus({ preventScroll: true });
+    postButton.current?.scrollIntoView({ block: 'nearest' });
+  }, [error, saving]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -186,9 +194,12 @@ function Notes({ projectId, projectName, jobId, onClose }: Props) {
         <Textarea aria-label="Project update" data-testid="notes-body" placeholder="Add a note for the crew…"
           rows={2} maxLength={PROJECT_NOTE_MAX_BODY} disabled={saving} value={body}
           onChange={e => { setError(''); setBody(e.target.value); }} />
-        {!!photos.length && <LayoutRow wrap={false} className="overflow-x-auto">
-          {photos.map((photo, i) => <PhotoTile key={photo.id} photo={photo} remove disabled={saving}
-            label={'Remove photo ' + (i + 1)} onClick={() => setPhotos(items => items.filter(p => p.id !== photo.id))} />)}
+        {(!!photos.length || error) && <LayoutRow>
+          {!!photos.length && <LayoutRow wrap={false} className="max-w-full overflow-x-auto">
+            {photos.map((photo, i) => <PhotoTile key={photo.id} photo={photo} remove disabled={saving}
+              label={'Remove photo ' + (i + 1)} onClick={() => setPhotos(items => items.filter(p => p.id !== photo.id))} />)}
+          </LayoutRow>}
+          {error && !overLimit && <p role="alert" className="min-w-0 grow basis-1/2 break-words text-small text-danger">{error}</p>}
         </LayoutRow>}
         {!!pending.length && <PendingPhotos ids={pending}
           detach={id => setPending(ids => ids.filter(x => x !== id))}
@@ -197,14 +208,12 @@ function Notes({ projectId, projectName, jobId, onClose }: Props) {
             setPhotos(items => items.some(p => p.id === photo.id) ? items : [...items, photo]);
           }} />}
         {wrongJob && <p role="alert" className="text-small text-danger">Check the job link or remove photos from the previous job.</p>}
-        {(error || overLimit) && <p role="alert" className="text-small text-danger">
-          {overLimit ? 'Shorten the transcript to 16,000 characters before posting.' : error}
-        </p>}
+        {overLimit && <p role="alert" className="text-small text-danger">Shorten the transcript to 16,000 characters before posting.</p>}
         <LayoutRow>
           {!busy && access.see && <AddPhotos projectId={projectId} jobId={jobId} projectName={projectName} take={access.take} locked={saving || busy}
             photos={photos} change={setPhotos} pending={pending} setPending={setPending} />}
           <NoteVoice key={version} projectId={projectId} voiceId={voice} onVoice={onVoice} onBusy={setBusy} disabled={saving} />
-          {!busy && <Button className="ml-auto" disabled={!canSend} data-testid="notes-post" onClick={() => void submit()}>
+          {!busy && <Button ref={postButton} className="ml-auto scroll-mb-4" disabled={!canSend} data-testid="notes-post" onClick={() => void submit()}>
             <Send />{saving ? 'Posting…' : 'Post'}
           </Button>}
         </LayoutRow>

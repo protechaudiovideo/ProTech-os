@@ -30,6 +30,7 @@ import { post } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { type PhotoProject, type ProjectPage, usePhotoProjects, dayKey, dayLabel, errText, invalidatePhotos, usePhotoAccess, usePhotoList, when } from './data';
 import { PhotoViewer } from './viewer';
+import { announceUpload } from './upload-notice';
 import { addPhotos, onUploaded, queuePhotos, remove, retry, retryAll, startQueue, useUploadQueue, type QueueItem } from './queue';
 
 // ---------- Access and data (data.ts) ----------
@@ -353,7 +354,6 @@ interface Target { jobId: string | null; customerId: string | null; label: strin
 /** Keep the native photo picker as a fallback if live capture is unavailable or denied. */
 function useFileInputs(target: Target | null, onAdded?: () => void) {
   const [open, setOpen] = useState(false);
-  const { toast } = useToast();
   const mayPublish = useCanPublishPhoto();
   const [publish, setPublish] = useState<string | PhotoView>();
   useEffect(() => onUploaded((p, id) => setPublish(current => current === id ? p : current)), []);
@@ -365,7 +365,7 @@ function useFileInputs(target: Target | null, onAdded?: () => void) {
     if (!target) return;
     const n = addPhotos(files, target, capture);
     const title = capture?.poster ? 'Video uploading' : n + (n === 1 ? ' photo uploading' : ' photos uploading');
-    toast({ title, description: 'To ' + target.label + '. Kept on this device until uploaded.' });
+    announceUpload(title, target.label);
   };
   const camera = useRef<HTMLInputElement>(null);
   const library = useRef<HTMLInputElement>(null);

@@ -6,7 +6,7 @@ export interface InputProps extends React.ComponentPropsWithoutRef<'input'> {
   /** Use embedded inside a search surface, filter for a compact labelled field,
    * and picker-overlay for native pickers inside a positioned action. File
    * triggers remain keyboard accessible via their associated visible label. */
-  variant?: 'default' | 'inline-editor' | 'readout' | 'code' | 'embedded' | 'filter' | 'picker-overlay' | 'file-trigger';
+  variant?: 'default' | 'inline-editor' | 'readout' | 'code' | 'decimal' | 'embedded' | 'filter' | 'picker-overlay' | 'file-trigger';
   density?: keyof typeof inputDensity;
   /** Reserve the leading gutter for an icon already positioned by the parent. */
   leadingIconInset?: boolean;
@@ -44,7 +44,11 @@ function fieldSurface(type: InputProps['type'], variant: InputProps['variant'], 
   return cn('flex min-w-0 w-full', fieldClass,
     'px-3 py-1 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground',
     inputDensity[density ?? 'standard'],
-    variant === 'code' && 'font-mono');
+    variant === 'code' && 'font-mono',
+    // Preserve room for fractional digits in narrow grids. Native validation
+    // and arrow keys remain available. Wider forms retain the stepper.
+    variant === 'decimal' && type === 'number' &&
+      '@max-sm:px-0.5 @max-sm:text-center @max-sm:[appearance:textfield] @max-sm:[&::-webkit-outer-spin-button]:appearance-none @max-sm:[&::-webkit-inner-spin-button]:appearance-none');
 }
 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(

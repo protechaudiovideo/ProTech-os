@@ -518,6 +518,26 @@ test('room buttons show at most two lines and filter by the full subroom path', 
   }
 });
 
+test('All three per-unit labor values fit the narrow project item editor', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto('/jobs/projects/qa');
+  await page.getByTestId('button-add-item').filter({ visible: true }).click();
+  const fields = ['prewireHoursPerUnit', 'installHoursPerUnit', 'programmingHoursPerUnit'].map(name => page.getByTestId(name));
+  for (const field of fields) await field.fill('0.333333');
+  for (const fontSize of ['100%', '125%']) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+    await fields[1].scrollIntoViewIfNeeded();
+    for (const field of fields) {
+      await expect(field).toHaveValue('0.333333');
+      await expect.poll(() => field.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
+    const boxes = await Promise.all(fields.map(measure));
+    const offset = (key: 'middle' | 'left') => Math.max(...boxes.map(box => box[key])) - Math.min(...boxes.map(box => box[key]));
+    if (fontSize === '100%') expect(offset('middle')).toBeLessThanOrEqual(1);
+    else expect(Math.min(offset('left'), offset('middle'))).toBeLessThanOrEqual(1);
+  }
+});
+
 test('prewire appears separately in the project, room and product estimates', async ({ page }) => {
   const cable = { ...projectItem(), qtyRequired: 3, prewireHoursPerUnit: 5, installHoursPerUnit: 0, programmingHoursPerUnit: 0 };
   await page.route('**/api/projects/projects/qa/items', route => route.fulfill({ json: [cable] }));

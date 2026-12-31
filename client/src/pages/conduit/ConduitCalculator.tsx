@@ -266,7 +266,8 @@ export default function ConduitCalculator() {
                 <LayoutRow wrap={false} space="tight">
                   {(!plan || plan.canEdit) && <Button variant="outline" size="sm" iconOnly="always" disabled={!editable || c.qty <= 1}
                     aria-label={'Decrease ' + label} onClick={() => quantity(i, c.qty - 1)}><Minus /></Button>}
-                  <Input className="w-16 text-center tabular-nums" density="compact" type="number" inputMode="numeric" min={1} max={10000}
+                  <Input className={`text-center tabular-nums ${c.qty >= 1000 ? 'w-24' : c.qty >= 100 ? 'w-20' : 'w-16'}`}
+                    density="compact" type="number" inputMode="numeric" min={1} max={10000}
                     aria-label={label + ' quantity'} disabled={!editable} onFocus={e => e.target.select()} value={c.qty || ''}
                     onChange={e => quantity(i, Number(e.target.value))} />
                   {(!plan || plan.canEdit) && <>

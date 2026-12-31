@@ -42,6 +42,26 @@ test('Engineering opens the optional calculator. Mixed bundles, future space and
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
 });
 
+test('capacity and the largest cable count fit inside their controls', async ({ page }) => {
+  await login(page, 'admin@e2e.test');
+  await page.goto('/conduit');
+  const name = 'NetworkDistributionNorthWestAnnexGuestHouseTheaterConduitPathThroughUtilityClosetB';
+  await page.getByTestId('conduit-add').click();
+  await page.getByRole('button', { name: /^Custom/ }).click();
+  await page.locator('#custom-od').fill('4.5');
+  await page.locator('#custom-name').fill(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Add cable' }).click();
+  const capacity = page.getByTestId('conduit-capacity');
+  await expect(capacity).toContainText(name);
+  expect(await capacity.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  const quantity = page.getByLabel(name + ' quantity');
+  await quantity.fill('10000');
+  await quantity.blur();
+  await expect(quantity).toHaveValue('10000');
+  expect(await quantity.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole('button', { name: 'Increase ' + name })).toBeDisabled();
+});
+
 test('saved run totals, explicit review, cancellation and project menu', async ({ page }, info) => {
   await login(page, 'admin@e2e.test');
   const name = 'Material lengths ' + info.project.name;

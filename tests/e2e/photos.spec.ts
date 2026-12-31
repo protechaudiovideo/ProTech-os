@@ -81,6 +81,8 @@ test('a technician takes photos on a job, captions and tags one, and marks it up
   await page.getByTestId(`photo-tile-${newest.id}`).click();
   const viewer = page.getByTestId('photo-viewer');
   await expect(viewer).toBeVisible();
+  // The transient acknowledgement must not cover the viewer or markup picker.
+  await expect(page.getByText('2 photos uploading', { exact: true })).toBeHidden({ timeout: 1500 });
   const vbox = (await viewer.boundingBox())!;
   expect(vbox.height).toBeGreaterThanOrEqual(page.viewportSize()!.height - 1);
   expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe('hidden');
