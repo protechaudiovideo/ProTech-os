@@ -16,10 +16,12 @@ export interface ExportOptions {
   cables: boolean;
   labels: boolean;
   legend: boolean;
+  /** Omit these marker types from this download only. The key still counts the entire floor. */
+  hiddenTypes?: readonly string[];
 }
 
 /** Client: icons, legend and title block. Tech: adds rooms, room names, cables and labels. */
-export const EXPORT_PRESETS: Record<'client' | 'tech', Omit<ExportOptions, 'floorIds'>> = {
+export const EXPORT_PRESETS: Record<'client' | 'tech', Omit<ExportOptions, 'floorIds' | 'hiddenTypes'>> = {
   client: { rooms: false, roomNames: false, cables: false, labels: false, legend: true },
   tech: { rooms: true, roomNames: true, cables: true, labels: true, legend: true },
 };
@@ -48,7 +50,7 @@ function printable(font: PDFFont, text: string) {
 }
 
 /** Draw y-down primitives under matrix m. */
-function drawPrims(page: PDFPage, defaultFont: PDFFont, prims: Prim[], m: M, monoFont?: PDFFont) {
+function drawPrims(page: PDFPage, defaultFont: PDFFont, prims: Prim[], m: M, monoFont?: PDFFont, boldMono?: PDFFont) {
   page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...m));
   for (const p of prims) {
     const strokeC = 'stroke' in p ? hex(p.stroke) : null;
@@ -81,7 +83,7 @@ function drawPrims(page: PDFPage, defaultFont: PDFFont, prims: Prim[], m: M, mon
         break;
       }
       case 'text': {
-        const font = p.mono && monoFont ? monoFont : defaultFont;
+        const font = p.mono && p.bold && boldMono ? boldMono : p.mono && monoFont ? monoFont : defaultFont;
         const text = printable(font, p.text);
         const w = font.widthOfTextAtSize(text, p.size);
         // local flip so text reads upright in the y-down space
@@ -107,6 +109,21 @@ function mul(a: M, b: M): M {
   ];
 }
 
+// Preserve every row's original geometry, symbol and count, including for a floor
+// with no visible markers. The second line also distinguishes hidden rows in grayscale.
+function filteredKey(prims: Prim[], hidden: Set<string>): Prim[] {
+  return prims.flatMap<Prim>(p => {
+    if (p.k !== 'text' || !p.legendRow || !hidden.has(p.legendRow.type)) return [p];
+    const { x, y, w, h } = p.legendRow;
+    const label = { ...p, color: '#ba1616', bold: true };
+    return [
+      { k: 'rect', x, y, w, h, fill: '#fee2e2' },
+      { ...label, y: p.y - p.size * 0.635 },
+      { ...label, y: p.y + p.size * 0.615, text: 'Hidden' },
+    ];
+  });
+}
+
 export async function exportPlanPdf(
   doc: PlanDoc,
   planName: string,
@@ -119,6 +136,8 @@ export async function exportPlanPdf(
   out.setAuthor(doc.designer || 'ProTech Audio & Video');
   out.setCreator('ProTech OS Layout');
   const font = await out.embedFont(StandardFonts.Helvetica);
+  const hidden = new Set(opts.hiddenTypes);
+  const boldMono = hidden.size ? out.embedStandardFont(StandardFonts.CourierBold) : undefined;
   let monoFont: PDFFont | undefined;
   let logo: PDFImage | undefined;
   const srcCache = new Map<string, PDFDocument>();
@@ -153,6 +172,7 @@ export async function exportPlanPdf(
     }
     if (opts.roomNames) {
       for (const r of rooms) {
+        if (r.printedName === r.name) continue;
         const c = centroid(r.points);
         drawPrims(page, font, [{ k: 'text', x: c[0], y: c[1], text: r.name, size: unitPt * 0.45, color: '#2563c9', anchor: 'middle' }], flip);
       }
@@ -170,7 +190,12 @@ export async function exportPlanPdf(
         }
       }
     }
+    let omitted = 0;
     for (const d of doc.devices.filter((x) => x.floorId === floor.id)) {
+      if (hidden.has(d.type)) {
+        omitted++;
+        continue;
+      }
       const def = DEVICE_MAP[d.type];
       if (!def) continue;
       const u = deviceUnit(doc, W, d);
@@ -181,6 +206,7 @@ export async function exportPlanPdf(
         drawPrims(page, font, [{ k: 'text', x: d.x, y: d.y + deviceExtent(doc, W, d) + u * 0.35, text: d.label, size: u * 0.4, color: '#334155', anchor: 'middle' }], flip);
       }
     }
+    let completeKey = false;
     if (opts.legend && floor.legend.visible) {
       const lg = legendLayout(doc, planName, floor);
       monoFont ??= out.embedStandardFont(StandardFonts.Courier);
@@ -191,17 +217,28 @@ export async function exportPlanPdf(
           throw new Error('Could not load the ProTech logo. Retry or export without the legend.', { cause });
         }
       }
-      drawPrims(page, font, lg.prims, flip, monoFont);
+      const { box } = lg;
+      completeKey = box.x >= 0 && box.y >= 0 && box.x + box.w <= W && box.y + box.h <= H;
+      drawPrims(page, font, omitted ? filteredKey(lg.prims, hidden) : lg.prims, flip, monoFont, boldMono);
       const { x, y, w, h } = lg.logo;
       page.drawImage(logo, { x, y: H - y - h, width: w, height: h });
       for (const ic of lg.icons) drawPrims(page, font, iconPrims(ic.def), mul(flip, [ic.unit, 0, 0, ic.unit, ic.cx, ic.cy]));
+    }
+    // A clipped or disabled key cannot reliably signal a partial installation drawing.
+    if (omitted && !completeKey && boldMono) {
+      const text = `FILTERED - ${omitted} DEVICE${omitted === 1 ? '' : 'S'} HIDDEN`;
+      const size = Math.min(unitPt * 0.75, H / 12);
+      const width = boldMono.widthOfTextAtSize(text, size);
+      const x = (W - width) / 2;
+      page.drawRectangle({ x: x - size, y: size / 2, width: width + 2 * size, height: size * 1.8, color: rgb(1, 0.89, 0.89) });
+      page.drawText(text, { x, y: size * 1.1, size, font: boldMono, color: rgb(0.73, 0.08, 0.08) });
     }
   }
   return out.save();
 }
 
 /** "12 Oak Street - Design Plan.pdf" / "... - Tech Plan.pdf" */
-export function exportFileName(doc: Pick<PlanDoc, 'address'>, planName: string, preset: 'client' | 'tech') {
+export function exportFileName(doc: Pick<PlanDoc, 'address'>, planName: string, preset: 'client' | 'tech', filtered = false) {
   const base = (doc.address || planName).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Plan';
-  return `${base} - ${preset === 'client' ? 'Design Plan' : 'Tech Plan'}.pdf`;
+  return `${base} - ${preset === 'client' ? 'Design Plan' : 'Tech Plan'}${filtered ? ' - Filtered' : ''}.pdf`;
 }

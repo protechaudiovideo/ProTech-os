@@ -48,7 +48,7 @@ export const deviceSchema = z.object({
   flagged: z.boolean().optional(),
 });
 
-export const roomSchema = z.object({ id, floorId: id, name: text(120), points: z.array(pt).max(LAYOUT_LIMITS.points) });
+export const roomSchema = z.object({ id, floorId: id, name: text(120), printedName: text(120).optional(), points: z.array(pt).max(LAYOUT_LIMITS.points) });
 export const cableSchema = z.object({
   id, floorId: id, points: z.array(pt).max(LAYOUT_LIMITS.points), color: z.string().regex(/^#[0-9a-fA-F]{3,8}$/), label: text(120).optional(),
 });

@@ -378,3 +378,18 @@ it('duplicates once per request and restricts confirmed soft deletion to manager
   const log = await db.select().from(auditLog).where(eq(auditLog.entityId, copy.id));
   expect(log.map(e => e.action).sort()).toEqual(['layout.plan_deleted', 'layout.plan_duplicated']);
 });
+
+it('returns only the current page of device room assignments and ignores names without outlines', async () => {
+  const { planId, ro, doc } = await fixture();
+  doc.rooms.push(
+    { id: 'known', floorId: 'f1', name: 'Office', printedName: 'Office', points: [[0, 0], [40, 0], [40, 40], [0, 40]] },
+    { id: 'pending', floorId: 'f1', name: 'Kitchen', printedName: 'Kitchen', points: [] },
+  );
+  doc.devices[1]!.x = 55;
+  await db.update(layoutPlans).set({ doc }).where(eq(layoutPlans.id, planId));
+  const read = async (offset: number) => (await call(ro, 'layout_get_plan', {
+    planId, section: 'devices', offset, limit: 1,
+  }).expect(200)).body.result.roomAssignments;
+  expect(await read(0)).toEqual([{ deviceId: 'a', roomId: 'known', roomName: 'Office' }]);
+  expect(await read(1)).toEqual([{ deviceId: 'b', roomId: null, roomName: null }]);
+});
