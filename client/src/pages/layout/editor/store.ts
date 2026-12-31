@@ -40,6 +40,8 @@ export interface EditorState {
   tool: Tool;
   sel: Selection;
   layers: Layers;
+  /** View only. Never saved, included in undo history, or sent to the exporter. */
+  hiddenTypes: string[];
   lastRot: Record<string, number>;
   saveState: SaveState;
   conflict: Conflict | null;
@@ -51,7 +53,7 @@ const initial: EditorState = {
   session: Symbol(),
   planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
   tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: 'off', legend: true }, lastRot: {},
-  saveState: 'saved', conflict: null,
+  saveState: 'saved', conflict: null, hiddenTypes: [],
 };
 
 let state: EditorState = initial;
@@ -80,8 +82,15 @@ function changeDoc(fn: (d: PlanDoc) => void, snapshot: boolean) {
   if (!d || state.readOnly) return;
   const next = clone(d);
   fn(next);
+  // Reveal a type when a placement, batch or type change would otherwise be invisible.
+  let hiddenTypes = state.hiddenTypes;
+  if (snapshot && hiddenTypes.length) {
+    const before = new Map(d.devices.map(device => [device.id, device.type]));
+    const reveal = new Set(next.devices.filter(device => before.get(device.id) !== device.type).map(device => device.type));
+    if (reveal.size) hiddenTypes = hiddenTypes.filter(type => !reveal.has(type));
+  }
   setState((s) => ({
-    doc: next, rev: s.rev + 1, saveState: s.saveState === 'conflict' ? 'conflict' : 'dirty',
+    hiddenTypes, doc: next, rev: s.rev + 1, saveState: s.saveState === 'conflict' ? 'conflict' : 'dirty',
     ...(snapshot ? { past: [...s.past.slice(-99), d], future: [] } : {}),
   }));
 }
@@ -101,7 +110,18 @@ export const ed = {
   addFile(f: PlanFileInfo) { setState((s) => ({ files: [...s.files.filter((x) => x.id !== f.id), f] })); },
   setFloor(id: string) { setState({ floorId: id, sel: EMPTY_SEL }); },
   setTool(t: Tool) { setState({ tool: state.readOnly && t.kind !== 'pan' && t.kind !== 'select' ? state.tool : t }); },
-  setSel(s: Partial<Selection>) { setState({ sel: { ...EMPTY_SEL, ...s } }); },
+  setHiddenTypes(hiddenTypes: string[]) {
+    setState({ hiddenTypes, sel: EMPTY_SEL });
+  },
+  setSel(s: Partial<Selection>) {
+    const sel = { ...EMPTY_SEL, ...s };
+    // Select all, room selection and the sidebar also go through this path.
+    if (sel.devices.length && state.hiddenTypes.length) {
+      const visible = new Set(state.doc?.devices.filter(d => !state.hiddenTypes.includes(d.type)).map(d => d.id));
+      sel.devices = sel.devices.filter(id => visible.has(id));
+    }
+    setState({ sel });
+  },
   clearSel() { setState({ sel: EMPTY_SEL }); },
   setLayers(l: Partial<Layers>) { setState((s) => ({ layers: { ...s.layers, ...l } })); },
   setSave(saveState: SaveState, conflict: Conflict | null = null) { setState({ saveState, conflict }); },
@@ -198,7 +218,7 @@ export const ed = {
   },
   updateDevices(ids: string[], fn: (d: Device) => void, snapshot = true) {
     const set = new Set(ids);
-    (snapshot ? ed.change : ed.mutate)((doc) => { for (const d of doc.devices) if (set.has(d.id)) fn(d); });
+    (snapshot ? ed.change : ed.mutate)((doc) => { for (const d of doc.devices) if (set.has(d.id) && !state.hiddenTypes.includes(d.type)) fn(d); });
   },
   removeFloor(floorId: string) {
     ed.change((d) => {

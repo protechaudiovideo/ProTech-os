@@ -54,7 +54,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-33 | Cable runs drawn as dashed lines with label and color | Ben asked for optional cable runs | `tests/server/layout.test.ts` "cable runs show their length"; `tests/e2e/layout.spec.ts` desktop (label, 30') | Built in ProTech OS |
 | LAY-34 | Per-floor legend in Illustrator template order with the ProTech logo, address or plan name, designer and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | `tests/server/layout.test.ts` "the legend counts"; `tests/e2e/layout.spec.ts` (legend text) | Built in ProTech OS |
 | LAY-35 | Legend drag to move, size slider, hide/show per floor | | Editor (legend drag, size, hide/show); not yet in a spec | Built in ProTech OS |
-| LAY-36 | Tap Labels in the top toolbar to show full names, tap Names for wire codes, then tap Wires to hide labels. The same control stays available in tablet full screen. Layers controls rooms, room names, cables and the legend. Both views use the same white callouts. | When nearby names would overlap, zoom in or select a device to prioritize its label. This only affects the canvas. | `tests/e2e/layout-pan.spec.ts` (device labels) | Built in ProTech OS |
+| LAY-36 | Open Labels in the top toolbar and choose Off, Full names or Wire codes. The same control stays available in tablet full screen. Layers controls rooms, room names, cables and the legend. Both views use the same white callouts. | When nearby names would overlap, zoom in or select a device to prioritize its label. This only affects the canvas. | `tests/e2e/layout-pan.spec.ts` (device labels) | Built in ProTech OS |
 
 ## Export, editing, storage
 
@@ -66,15 +66,23 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-43 | Autosave about 1 s after each change, save status shown, warning on leaving with unsaved changes | | `tests/server/layout.test.ts` "saves with the version it started from"; `tests/e2e/layout.spec.ts` (reload; conflict bar) | Built in ProTech OS |
 | LAY-44 | Drag the background or a room interior to pan in Select mode. H, Space and middle/right drag also pan. Wheel and pinch zoom, Fit | Mouse and touch | `tests/e2e/layout-pan.spec.ts` | Built in ProTech OS |
 
+In the plan list, open the three-dot menu for a plan. **Duplicate** creates an independent drawing in the same project. **Delete** requires management access and confirmation.
+
+## Filter devices
+
+Open **Filter devices** beside Labels. Choose **Only** to isolate one type or check several types. The filter applies across floors. The warning counts hidden devices across the whole plan, even with the legend off. The key retains its original counts and marks hidden types in red. **Show all** clears the filter. Opening the plan again starts with every type visible. Placing a hidden type reveals that type. Exports and saved drawings always include all devices.
+
 ## Wire naming
+
+Select one device and open **Details** on a phone or the side panel on a larger screen. Edit **Full name** and **Wire code** independently. Press Enter or leave the wire field to save a valid, unique code. The editor keeps the previous code if the new value is invalid or already in use.
 
 Use the [shared standard](../../shared/layout/wireLabels.ts) for accepted Auto-generate suggestions and proposal devices placed through MCP. Keep the full name in `label` and store a distinct `wireLabel` per device across the plan. Supply the proposal room in `area` for each placement. Use the Icon key to look up a device’s wire suffix. The icon letters can differ from the wire code.
 
-In Full names, show the device and room with any position in parentheses, such as \`Flood Sensor - Basement (Rear Left)\`. Spell out the device except for \`TV\` and \`AP\`. Number repeated names in parentheses. Use \`Camera 1\` for a camera without a specific location.
+In Full names, show the device and room with any position in parentheses, such as `Flood Sensor - Basement (Rear Left)`. Spell out the device except for `TV` and `AP`. Number repeated names in parentheses. Use `Camera 1` for a camera without a specific location.
 
-In Wire codes, keep the room first and count the devices in that room. Basement corners share \`BSMT\`, so flood sensors use \`BSMT-FLD1\`, \`BSMT-FLD2\`, and so on. An access point named \`AP - Gym\` uses \`GYM-AP1\`. A smoke and carbon monoxide detector uses \`BSMT-S/CO1\` in the basement. Reserve architectural room numbers before assigning numbers to named bedrooms and hallways. Supply the same room name for each placement in a given room.
+In Wire codes, keep the room first and count the devices in that room. Basement corners share `BSMT`, so flood sensors use `BSMT-FLD1`, `BSMT-FLD2`, and so on. An access point named `AP - Gym` uses `GYM-AP`. A smoke and carbon monoxide detector uses `BSMT-SMCO` in the basement. Reserve architectural room numbers before assigning numbers to named bedrooms and hallways. Supply the same room name for each placement in a given room.
 
-A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Legacy AP names in the wire field show a room-first preview. Saved wire codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
+A single television uses `HT-TV`. When generating two together, use `HT-TV1` and `HT-TV2`. If `HT-TV` is already saved, keep it and add `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Legacy AP names in the wire field show a room-first preview. Saved wire codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
 
 ## Roadmap (plan section 4a)
 

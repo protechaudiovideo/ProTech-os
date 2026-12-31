@@ -7,6 +7,7 @@
 //   GET    /plans/:id                       the plan: document, version, PDFs, job
 //   PUT    /plans/:id {expectedVersion, doc}  save; 409 {code: 'stale', current} when someone saved since
 //   PATCH  /plans/:id {name}                rename;  DELETE /plans/:id  (manage)
+//   POST   /plans/:id/duplicate             copy the saved drawing and its floor PDFs to a new plan on this job
 //   POST   /plans/:id/files {name, size, contentType, pageCount}  how to send a PDF (through the server, or to Blob)
 //   PUT    /plans/:id/files/:fileId/content  small PDFs;  POST /plans/:id/files/:fileId/complete  big PDFs
 //   DELETE /plans/:id/files/:fileId         give up an upload or remove an unused PDF
@@ -21,7 +22,7 @@ import { audit } from '../core/audit';
 import { getStorage } from '../platform/files';
 import { searchJobs } from '../rackbuilder/lib/job-link';
 import {
-  completeUpload, createPlan, deleteFile, deletePlan, home, openPlan, planUpload, plansForJob, receiveUpload, renamePlan, savePlan, sendFile,
+  completeUpload, createPlan, deleteFile, deletePlan, duplicatePlan, home, inspectPlan, openPlan, planUpload, plansForJob, receiveUpload, renamePlan, savePlan, sendFile,
   StaleSaveError,
 } from './service';
 
@@ -86,9 +87,15 @@ export function layoutRoutes(db: Db) {
     const body = parseBody(z.object({ name: z.string().trim().min(1, 'The plan needs a name.').max(120) }).strict(), req);
     res.json(await renamePlan(db, currentPrincipal(req), param(req, 'id'), body.name));
   });
+  // @mcp layout_duplicate_plan
+  r.post('/plans/:id/duplicate', edit, async (req, res) => {
+    parseBody(z.strictObject({}), req);
+    const copy = await duplicatePlan(db, req, currentPrincipal(req), param(req, 'id'));
+    res.status(201).json(await inspectPlan(db, copy.id));
+  });
+  // @mcp layout_delete_plan
   r.delete('/plans/:id', manage, async (req, res) => {
-    const out = await deletePlan(db, param(req, 'id'));
-    await audit(db, req, { module: MODULE, action: 'layout.plan_deleted', entity: 'layout_plan', entityId: out.id, before: out });
+    await deletePlan(db, req, param(req, 'id'));
     res.status(204).end();
   });
 

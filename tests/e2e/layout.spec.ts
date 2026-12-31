@@ -173,18 +173,31 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   await expect(page.getByTestId('plan-legend')).toContainText('(2) IN-CEILING SPEAKER');
   await expect(page.getByTestId('plan-legend')).toContainText('(1) TV');
 
+  const editNames = async () => {
+    const wire = page.getByTestId('input-device-wire');
+    const name = page.getByTestId('input-device-label');
+    const initial = await wire.inputValue();
+    await name.fill('TV-1');
+    await expect(wire).toHaveValue(initial);
+    await wire.fill('bad/code');
+    await expect(wire).toHaveAttribute('aria-invalid', 'true');
+    await wire.fill('den-tv');
+    await wire.press('Enter');
+    await expect(wire).toHaveValue('DEN-TV');
+    await expect(name).toHaveValue('TV-1');
+  };
   if (phone()) {
     // The selection card: rotate, then details for the label (LAY-13, LAY-18).
     await expect(page.getByTestId('card-selection')).toContainText('TV');
     await page.getByTestId('button-card-rotate').click();
     await page.getByTestId('button-card-details').click();
-    await page.getByTestId('sheet-details').getByTestId('input-device-label').fill('TV-1');
+    await editNames();
     await page.keyboard.press('Escape');
   } else {
     // Select the TV, label it, rotate it, then box-select everything and make it bigger (LAY-13, LAY-14, LAY-16, LAY-18).
     await tapPlan(page, 0.5, 0.65);
     await expect(page.getByTestId('text-selected-device')).toHaveText('TV');
-    await page.getByTestId('input-device-label').fill('TV-1');
+    await editNames();
     await page.getByTestId('button-rotate-right').click();
     const a = await at(page, 0.3, 0.35);
     const b = await at(page, 0.7, 0.75);
@@ -243,7 +256,7 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   await expect(page.getByTestId('plan-device')).toHaveCount(3);
   const after = await (await page.request.get(`${API}/plans/${planId}`)).json();
   const tv = after.doc.devices.find((d: { type: string }) => d.type === 'tv');
-  expect(tv).toMatchObject({ label: 'TV-1', rot: 90 });
+  expect(tv).toMatchObject({ label: 'TV-1', wireLabel: 'DEN-TV', rot: 90 });
   if (!phone()) {
     expect(tv.size).toBe(1.5);
     expect(after.doc.rooms.map((r: { name: string }) => r.name)).toEqual(['Living room']);
@@ -351,11 +364,14 @@ test('iPad keeps the canvas full width, with optional panels and swipe back', as
   await expect.poll(() => canvas.boundingBox()).toEqual({ x: 0, y: 0, ...page.viewportSize() });
   await expect(byId('tablet-toolbar')).toBeHidden();
   await byId('button-labels').tap();
-  await expect(byId('button-labels')).toHaveText('Names');
+  await byId('labels-full').tap();
+  await expect(byId('labels-full')).toHaveCount(0);
   await byId('button-labels').tap();
-  await expect(byId('button-labels')).toHaveText('Wires');
+  await byId('labels-wire').tap();
+  await expect(byId('labels-wire')).toHaveCount(0);
   await byId('button-labels').tap();
-  await expect(byId('button-labels')).toHaveText('Labels');
+  await byId('labels-off').tap();
+  await expect(byId('labels-off')).toHaveCount(0);
   if (browserName === 'chromium') {
     const session = await page.context().newCDPSession(page);
     const planId = page.url().split('/').pop()!;
@@ -413,10 +429,16 @@ test('technicians open plans read-only; virtual assistants have no Layout', asyn
   await expect(page.getByTestId('palette-tv')).toHaveCount(0);
   const labels = page.getByTestId('button-labels');
   await labels.click();
+  await page.getByTestId('labels-full').click();
+  await expect(page.getByTestId('labels-full')).toHaveCount(0);
   await expect(page.locator('[data-plan-label]')).toHaveText('AP - Gym');
   await labels.click();
+  await page.getByTestId('labels-wire').click();
+  await expect(page.getByTestId('labels-wire')).toHaveCount(0);
   await expect(page.locator('[data-plan-label]')).toHaveText('GYM-AP1');
   await labels.click();
+  await page.getByTestId('labels-off').click();
+  await expect(page.getByTestId('labels-off')).toHaveCount(0);
   await expect(page.locator('[data-plan-label]')).toHaveCount(0);
   if (phone()) {
     await expect(page.getByTestId('button-phone-add')).toHaveCount(0);

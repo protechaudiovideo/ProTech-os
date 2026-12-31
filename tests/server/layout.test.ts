@@ -251,6 +251,44 @@ describe('Layout API', () => {
     expect((await pm.patch(`${API}/plans/${plan.id}`).send({ name: '  ' })).status).toBe(400);
   });
 
+  it('duplicates a saved drawing with independent floor PDFs, label edits and cleanup', async () => {
+    const j = await job();
+    const plan = await newPlan(pm, j.id, 'House');
+    const original = `${API}/plans/${plan.id}`;
+    const file = await uploadSmall(pm, plan.id, await planPdf([{ w: 2592, h: 1728 }, { w: 2592, h: 1728 }]), 2);
+    await uploadSmall(pm, plan.id, await planPdf()); // an unused file retained for undo
+    const doc = docWith({
+      floors: [floor('f1', { fileId: file.id }), floor('f2', { fileId: file.id, pageIndex: 1 })],
+      devices: [{ id: 'a', floorId: 'f2', type: 'tv', label: 'TV - Gym', wireLabel: 'GYM-TV', x: 10, y: 10, rot: 0, size: 1 }],
+    });
+    await pm.put(original).send({ expectedVersion: 1, doc }).expect(200);
+    await tech.post(original + '/duplicate').send({}).expect(403);
+    await pm.post(original + '/duplicate').send({ coreProjectId: j.id }).expect(400);
+    const { body: copy } = await pm.post(original + '/duplicate').send({}).expect(201);
+    expect(copy).toMatchObject({ name: 'House (Copy)', job: { id: j.id }, version: 1 });
+    expect(copy.id).not.toBe(plan.id);
+    expect(copy.files).toHaveLength(1);
+    const fileId = copy.files[0].id;
+    expect(fileId).not.toBe(file.id);
+    expect(copy.doc).toEqual({ ...doc, floors: doc.floors.map(f => ({ ...f, fileId })) });
+    const duplicate = `${API}/plans/${copy.id}`;
+    await pm.put(duplicate).send({ expectedVersion: 1, doc }).expect(400);
+    copy.doc.devices[0].wireLabel = 'HT-TV';
+    await pm.put(duplicate).send({ expectedVersion: 1, doc: copy.doc }).expect(200);
+    expect((await tech.get(original)).body.doc).toEqual(doc);
+
+    await pm.put(original).send({ expectedVersion: 2, doc: emptyDoc() }).expect(200);
+    await pm.delete(original + '/files/' + file.id).expect(204);
+    await tech.get(duplicate + '/files/' + fileId + '/content').expect(200);
+    expect((await pm.post(original + '/duplicate').send({}).expect(201)).body).toMatchObject({ name: 'House (Copy 2)', files: [] });
+    await admin.delete(original).expect(204);
+    await pm.post(original + '/duplicate').send({}).expect(404);
+    await tech.get(duplicate + '/files/' + fileId + '/content').expect(200);
+    await pm.put(duplicate).send({ expectedVersion: 2, doc: emptyDoc() }).expect(200);
+    await pm.delete(duplicate + '/files/' + fileId).expect(204);
+    expect(memory.size).toBe(1); // only the original's unused file
+  });
+
   it('uploads a small plan PDF through the server; floors may only use this plan’s ready PDFs (LAY-02)', async () => {
     const j = await job();
     const plan = await newPlan(pm, j.id);

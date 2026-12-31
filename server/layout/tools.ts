@@ -12,7 +12,7 @@ import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
 import { registerTool } from '../platform/mcp';
 import { searchJobs } from '../rackbuilder/lib/job-link';
-import { home, inspectPlan, livePlan, movePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
+import { deletePlan, duplicatePlan, home, inspectPlan, livePlan, movePlan, plansForJob, preparePlanCreation, renamePlan, savePlan, StaleSaveError } from './service';
 
 const q = z.string().trim().min(1).max(100).optional();
 const planId = z.string().uuid();
@@ -45,14 +45,14 @@ registerTool({
 
 registerTool({
   name: 'layout_wire_standard', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read the proposal naming standard for full device names and separate wire codes, including room abbreviations, device codes and speaker channels. Use layout_get_plan with section=devices to check saved labels.',
+  description: 'Read the proposal naming standard for full device names and separate wire codes, including room abbreviations, device codes and speaker channels. Omit the trailing 1 for a single wire of its kind in a room, e.g. GYM-AP. Use layout_get_plan with section=devices to check saved labels.',
   input: {},
   handler: async () => WIRE_STANDARD,
 });
 
 registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Device filters are local to the editor. Counts and results include hidden types. Use itemId for exact readback within a section. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
   async handler(args, { db }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);
@@ -137,7 +137,7 @@ const placement = z.strictObject({
 
 registerTool({
   name: 'layout_add_devices', module: 'layout', access: 'write', strictInput: true,
-  description: 'Add 1–25 planned devices. Pass the proposal room as area and the device name with any position in parentheses as label. The app generates the display name and wire code using layout_wire_standard. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
+  description: 'Add 1–25 planned devices. Pass the proposal room as area and the device name with any position in parentheses as label. Group matching devices by room in one batch when possible. The app uses layout_wire_standard to omit the number for a single wire of its kind in a room and number repeats from 1. Existing codes stay unchanged. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     devices: z.array(placement).min(1).max(25),
@@ -168,7 +168,7 @@ registerTool({
 
 registerTool({
   name: 'layout_set_wire_labels', module: 'layout', access: 'write', strictInput: true,
-  description: 'Set wire codes and optional display names on 1–200 devices in one revision. Each assignment needs itemId and wireLabel. Include label to change the full name or omit it to keep the name. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
+  description: 'Set wire codes and optional display names on 1–200 devices in one revision. Each assignment needs itemId and wireLabel. Use GYM-AP for one access point or GYM-AP1 and GYM-AP2 for a pair. Explicit assignments are saved as supplied. Include label to change the full name or omit it to keep the name. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     assignments: z.array(z.strictObject({
@@ -285,4 +285,24 @@ registerTool({
       return plan;
     });
   },
+});
+
+const expectedPlan = {
+  planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
+  expectedName: z.string().min(1).max(120),
+};
+
+registerTool({
+  name: 'layout_duplicate_plan', module: 'layout', access: 'write', strictInput: true,
+  description: 'Duplicate a saved floor plan on the same job, including its drawing and floor PDFs. Verify name, version and job.id with layout_get_plan. Use one requestId UUID per intended copy and reuse it on retries. Check the returned id with layout_get_plan.',
+  input: { ...expectedPlan, requestId: z.string().uuid() },
+  handler: (args, { db, req, principal }) => duplicatePlan(db, req, principal, args.planId, args),
+});
+
+registerTool({
+  name: 'layout_delete_plan', module: 'layout', access: 'write', strictInput: true,
+  permitted: p => p.access.layout === 'manage',
+  description: 'Manage only. On explicit request, remove one plan from the active list. Verify its exact name, version and job.id with layout_get_plan before confirming. This soft delete retains its drawing and PDFs. Check layout_list_plans afterward.',
+  input: { ...expectedPlan, confirmDelete: z.literal(true) },
+  handler: (args, { db, req }) => deletePlan(db, req, args.planId, args),
 });

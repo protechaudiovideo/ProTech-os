@@ -15,7 +15,7 @@ import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useSidebar } from '@/components/ui/sidebar';
 import { NoGlass } from '@/components/ui/glass';
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { BottomSheet, useIsPhone } from '@/components/ds';
 import { cn } from '@/lib/utils';
@@ -24,6 +24,7 @@ import { roomOf } from '@shared/layout/geometry';
 import { IconPreview } from '../Prims';
 import { plural } from '../api';
 import { ed, getState, useEditor, type Layers, type SaveState, type Tool } from './store';
+import { DeviceFilter, FilterWarning } from './DeviceFilter';
 import PlanCanvas, { fitPlan, zoomPlan } from './PlanCanvas';
 import FloorsPanel, { useUploader } from './FloorsPanel';
 import InspectorPanel, { Inspector, Palette } from './InspectorPanel';
@@ -130,12 +131,13 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             </span>
           </Button>
           <SaveBadge state={saveState} readOnly={readOnly} compact />
-          {floor && <LabelToggle />}
+          {floor && <><DeviceFilter /><LabelMenu /></>}
           <Button type="button" variant="ghost" size="icon" tone="brand" aria-label="Export PDF"
             disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export">
             <Download />
           </Button>
         </header>
+        {floor && <FilterWarning />}
         {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
         <main className="relative min-h-0 flex-1">
           {floor ? <PlanCanvas key={floor.id} floor={floor} /> : <EmptyPlan readOnly={readOnly} />}
@@ -200,7 +202,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
                 <div className="mx-1 h-5 w-px bg-line" />
               </>}
               <Button type="button" surface="tool-icon" title="Fit the plan" aria-label="Fit the plan" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
-              {floor && <LabelToggle />}
+              {floor && <><DeviceFilter /><LabelMenu /></>}
               {layersMenu(<Button type="button" surface="tool-icon" aria-label="Layers" data-testid="button-layers"><Eye /></Button>)}
               <Button type="button" surface="tool-icon" title="Details and devices" aria-label="Details and devices" aria-pressed={right} onClick={() => setSheet(right ? null : 'details')} data-testid="button-toggle-details"><PanelRight /></Button>
               <Button type="button" surface="tool-icon" title="Full screen" aria-label="Full screen" onClick={() => { close(); setFullScreen(true); }} data-testid="button-fullscreen"><Maximize2 /></Button>
@@ -208,12 +210,13 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
             </nav>
           </header>
         )}
+        {floor && <FilterWarning />}
         {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
         <main className="relative min-h-0 flex-1" data-glass-off="">
           {floor ? <PlanCanvas key={floor.id} floor={floor} reserveDrawerEdge /> : <EmptyPlan readOnly={readOnly} />}
           {fullScreen ? (
             <div className="absolute right-3 top-3 z-20 flex items-center rounded-surface border border-line bg-surface shadow-sheet">
-              {floor && <LabelToggle />}
+              {floor && <><DeviceFilter /><LabelMenu /></>}
               <Button type="button" surface="tool-icon" aria-label="Show tools" onClick={() => setFullScreen(false)} data-testid="button-show-tools"><Minimize2 /></Button>
             </div>
           ) : (
@@ -300,7 +303,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         <Button type="button" surface="tool" title="Zoom out" aria-label="Zoom out" onClick={() => zoomPlan(1 / 1.25)}><Minus /></Button>
         <Button type="button" surface="tool" title="Fit the plan (F)" aria-label="Fit the plan (F)" onClick={fitPlan} data-testid="button-fit"><Scan /></Button>
         <Button type="button" surface="tool" title="Zoom in" aria-label="Zoom in" onClick={() => zoomPlan(1.25)}><Plus /></Button>
-        {floor && <LabelToggle />}
+        {floor && <><DeviceFilter /><LabelMenu /></>}
         {layersMenu(
           <Button surface="tool" type="button" aria-label="Layers" className="gap-1" data-testid="button-layers">
             <LayersIcon className="size-4" /><span className="hidden xl:inline">Layers</span>
@@ -311,6 +314,7 @@ export default function Editor({ backHref, jobName, onReload, onKeepMine }: { ba
         )}
         <Button size={mid ? 'sm' : 'icon'} aria-label="Export PDF" className="ml-1" disabled={!doc.floors.length} onClick={() => setExportOpen(true)} data-testid="button-export"><Download />{mid && 'Export PDF'}</Button>
       </header>
+      {floor && <FilterWarning />}
       {conflict && <ConflictBar message={conflict.message} onReload={onReload} onKeepMine={onKeepMine} />}
       {readOnly && (
         <div className="flex shrink-0 items-center gap-2 border-b border-line bg-surface-sunk px-3 py-1.5 text-small text-ink-muted" data-testid="bar-read-only">
@@ -360,21 +364,29 @@ function TabletMore({ backHref, onExport, canExport }: { backHref: string; onExp
   );
 }
 
-const LABEL_MODES = {
-  off: { caption: 'Labels', description: 'Labels off. Show full names', next: 'full' },
-  full: { caption: 'Names', description: 'Full names. Show wire codes', next: 'wire' },
-  wire: { caption: 'Wires', description: 'Wires shown. Hide labels', next: 'off' },
-} as const;
+const LABEL_MODES = { off: 'Off', full: 'Full names', wire: 'Wire codes' } as const;
 
-function LabelToggle() {
+function LabelMenu() {
   const mode = useEditor(s => s.layers.labels);
-  const { caption, description, next } = LABEL_MODES[mode];
   return (
-    <Button type="button" surface="tool" className="shrink-0 gap-1"
-      data-testid="button-labels" aria-pressed={mode !== 'off'} aria-label={description} title={description}
-      onClick={() => ed.setLayers({ labels: next })}>
-      <Tag /><span className="w-11 text-center">{caption}</span>
-    </Button>
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" surface="tool" className="shrink-0 gap-1" data-testid="button-labels"
+          aria-label={`Labels, ${LABEL_MODES[mode]}`} aria-pressed={mode !== 'off'}>
+          <Tag className="hidden lg:block" /> Labels <ChevronDown />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuRadioGroup aria-label="Device labels" value={mode}
+          onValueChange={value => ed.setLayers({ labels: value as Layers['labels'] })}>
+          {Object.entries(LABEL_MODES).map(([value, caption]) => (
+            <DropdownMenuRadioItem key={value} value={value} data-testid={`labels-${value}`}>
+              {caption}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -561,7 +573,7 @@ function useKeyboard() {
       }
       if (mod && k === 'a') {
         e.preventDefault();
-        ed.setSel({ devices: st.doc.devices.filter((d) => d.floorId === st.floorId).map((d) => d.id) });
+        ed.setSel({ devices: st.doc.devices.filter((d) => d.floorId === st.floorId && !st.hiddenTypes.includes(d.type)).map((d) => d.id) });
         return;
       }
       if (mod) return;

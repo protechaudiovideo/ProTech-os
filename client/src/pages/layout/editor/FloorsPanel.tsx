@@ -1,7 +1,7 @@
 // The editor's left panel (ported from the standalone LeftPanel): the plan's floors (add PDFs, rename, reorder,
 // remove) and the shown floor's rooms with the devices in each, by type (LAY-02, LAY-05, LAY-32).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, FileUp, MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, FileUp, MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -195,6 +195,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
 
 function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: string | null; name: string; selected: boolean; devices: Device[]; autoFocus?: boolean; readOnly: boolean }) {
   const sel = useEditor((s) => s.sel);
+  const hidden = useEditor(s => s.hiddenTypes);
   const [open, setOpen] = useState(true);
   const counts = new Map<string, number>();
   for (const d of devices) counts.set(d.type, (counts.get(d.type) || 0) + 1);
@@ -222,13 +223,16 @@ function RoomItem({ id, name, selected, devices, autoFocus, readOnly }: { id: st
             const def = DEVICE_MAP[type];
             if (!def) return null;
             const ids = devices.filter((d) => d.type === type).map((d) => d.id);
+            const filtered = hidden.includes(type);
             const active = ids.every((x) => sel.devices.includes(x));
             return (
               <li key={type}>
-                <Button surface="row" type="button" className={cn('flex min-h-7 w-full items-center gap-2 rounded-md px-1 text-left text-small', active ? 'bg-brand-soft text-brand-ink' : 'hover:bg-surface-sunk/70')}
-                  onClick={() => ed.setSel({ devices: ids })} title="Select these devices">
+                <Button surface="row" type="button" className="flex w-full items-center gap-2 text-left" aria-pressed={active}
+                  onClick={() => filtered ? ed.setHiddenTypes(hidden.filter(t => t !== type)) : ed.setSel({ devices: ids })}
+                  title={filtered ? 'Show this device type on all floors' : 'Select these devices'}>
                   <IconPreview def={def} size={16} />
-                  <span className="min-w-0 flex-1 truncate">{def.name}</span>
+                  <span className={cn('min-w-0 flex-1 truncate text-small', filtered ? 'text-danger' : active && 'text-brand-ink')}>{def.name}</span>
+                  {filtered && <EyeOff className="size-4 text-danger" aria-label="Hidden" />}
                   <span className="tabular-nums text-ink-muted">×{n}</span>
                 </Button>
               </li>

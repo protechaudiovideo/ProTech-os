@@ -238,16 +238,36 @@ test('Add a device scrolls vertically without resizing the phone toolbar', async
 test.describe('Device labels', () => {
   test.use({ crowded: true });
 
+  test('device details protect existing wire codes when renaming', async ({ page, hasTouch }) => {
+    await page.getByTestId('plan-device').first().click();
+    if (hasTouch) await page.getByTestId('button-card-details').click();
+    const wire = page.getByTestId('input-device-wire');
+    await expect(wire).toHaveValue('LR-TV');
+    await page.getByTestId('input-device-label').fill('TV - Kitchen');
+    await expect(wire).toHaveValue('LR-TV');
+    await wire.fill('gym-ap1');
+    await wire.press('Enter');
+    await expect(page.getByText('That wire code is already in use.')).toBeVisible();
+    await wire.fill('kit-tv');
+    await wire.press('Enter');
+    await expect(wire).toHaveValue('KIT-TV');
+    await expect(page.getByTestId('input-device-label')).toHaveValue('TV - Kitchen');
+  });
+
   test('the top label control fits alongside export at narrow widths', async ({ page, hasTouch }) => {
     await page.setViewportSize({ width: hasTouch ? 320 : 768, height: 900 });
     const editor = page.getByTestId('layout-editor');
     const toggle = editor.getByTestId('button-labels');
-    for (const caption of ['Labels', 'Names', 'Wires']) {
-      await expect(toggle).toHaveText(caption);
+    for (const choice of ['wire', 'full', 'off']) {
+      await expect(toggle).toHaveText('Labels');
       await expect(toggle).toBeInViewport({ ratio: 1 });
       await expect(editor.getByTestId('button-export')).toBeInViewport({ ratio: 1 });
       expect(await editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await toggle.click();
+      const option = page.getByTestId('labels-' + choice);
+      await expect(option).toBeInViewport({ ratio: 1 });
+      await option.click();
+      await expect(option).toBeHidden();
     }
   });
 
@@ -262,7 +282,9 @@ test.describe('Device labels', () => {
     await expect(page.getByRole('menuitemradio')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await toggle.click();
-    await expect(toggle).toHaveText('Names');
+    await expect(page.getByTestId('labels-off')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('labels-full').click();
+    await expect(toggle).toHaveAccessibleName('Labels, Full names');
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
     for (const factor of [1, 2]) {
@@ -284,11 +306,18 @@ test.describe('Device labels', () => {
       }
     }
     await toggle.press('Enter');
-    await expect(toggle).toHaveText('Wires');
-    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'GYM-AP1', 'LR-GB1']);
+    await expect(page.getByTestId('labels-full')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByTestId('labels-off')).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.getByTestId('labels-wire')).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(toggle).toHaveAccessibleName('Labels, Wire codes');
+    await expect(labels).toHaveText(['LR-TV', 'LR-L', 'LR-R', 'GYM-AP1', 'LR-GB']);
     await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
     await toggle.click();
-    await expect(toggle).toHaveText('Labels');
+    await expect(page.getByTestId('labels-wire')).toHaveAttribute('aria-checked', 'true');
+    await page.getByTestId('labels-off').click();
+    await expect(toggle).toHaveAccessibleName('Labels, Off');
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(labels).toHaveCount(0);
   });

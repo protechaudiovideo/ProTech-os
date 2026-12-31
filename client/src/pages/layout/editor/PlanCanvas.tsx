@@ -60,6 +60,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   const tool = useEditor((s) => s.tool);
   const sel = useEditor((s) => s.sel);
   const layers = useEditor((s) => s.layers);
+  const hiddenTypes = useEditor((s) => s.hiddenTypes);
   const readOnly = useEditor((s) => s.readOnly);
 
   const [coarse] = useState(() => window.matchMedia('(any-pointer: coarse)').matches);
@@ -215,7 +216,9 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
     return [(clientX - r.left - v.tx) / v.s, (clientY - r.top - v.ty) / v.s];
   }
 
-  const floorDevices = useMemo(() => doc.devices.filter((d) => d.floorId === floor.id), [doc.devices, floor.id]);
+  // Filter the canvas and its hit targets only. The legend and wire numbering use the complete plan.
+  const floorDevices = useMemo(() => doc.devices.filter(d => d.floorId === floor.id && !hiddenTypes.includes(d.type)),
+    [doc.devices, floor.id, hiddenTypes]);
   const floorRooms = useMemo(() => doc.rooms.filter((r) => r.floorId === floor.id), [doc.rooms, floor.id]);
   const floorCables = useMemo(() => doc.cables.filter((c) => c.floorId === floor.id), [doc.cables, floor.id]);
   const labeledDevices = useMemo(() => {
@@ -597,7 +600,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
           {/* legend / title block */}
           {layers.legend && floor.legend.visible && (
             <g data-legend="1" data-testid="plan-legend" className={tool.kind === 'select' && !readOnly ? 'cursor-move' : undefined}>
-              <PrimsSvg prims={legend.prims} />
+              <PrimsSvg prims={legend.prims} hiddenTypes={hiddenTypes} />
               <image href="/brand/protech-logo-trim.png" aria-label="ProTech Audio & Video" pointerEvents="none"
                 x={legend.logo.x} y={legend.logo.y} width={legend.logo.w} height={legend.logo.h} />
               {legend.icons.map((ic, i) => (

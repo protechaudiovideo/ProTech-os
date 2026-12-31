@@ -1,7 +1,9 @@
 // Layout (D-49, plan 4a; docs/features/layout.md): design plans tied to jobs, saved whole with a version check,
 // and their plan PDFs in private file storage. Routes (server/layout/routes.ts) check access first; these
 // functions check that what they touch belongs to the plan.
-import type { Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import type { Request, Response } from 'express';
+import { audit } from '../core/audit';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { projects } from '@shared/schema/core';
 import { layoutPlanFiles, layoutPlans, type LayoutPlan, type LayoutPlanFile } from '@shared/schema/layout';
@@ -96,12 +98,16 @@ export async function createPlan(db: Db, p: Principal, coreProjectId: string, in
   return view(db, plan!);
 }
 
+function requestPlanId(operation: string, p: Principal, requestId: string) {
+  const h = sha256([operation, p.userId, requestId.toLowerCase()].join(':'));
+  return [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
+}
+
 /** A per-actor request UUID maps to one plan primary key, even on concurrent retries.
  * A soft-deleted or renamed plan still occupies that key. Never reopen or overwrite it. */
 export async function preparePlanCreation(db: Db, p: Principal, coreProjectId: string, name: string, requestId: string) {
   const values = await newPlanValues(db, p, coreProjectId, { name });
-  const h = sha256(['layout.create', p.userId, requestId.toLowerCase()].join(':'));
-  const id = [h.slice(0, 8), h.slice(8, 12), '8' + h.slice(13, 16), 'a' + h.slice(17, 20), h.slice(20, 32)].join('-');
+  const id = requestPlanId('layout.create', p, requestId);
   return async (tx: Db) => {
     const [inserted] = await tx.insert(layoutPlans).values({ ...values, id }).onConflictDoNothing({ target: layoutPlans.id }).returning();
     if (inserted) return { ...summary(inserted), created: true };
@@ -111,6 +117,67 @@ export async function preparePlanCreation(db: Db, p: Principal, coreProjectId: s
     }
     return { ...summary(existing), created: false };
   };
+}
+
+type ExpectedPlan = { expectedVersion: number; expectedName: string; expectedCoreProjectId: string };
+
+async function lockPlan(tx: Db, id: string, expected?: ExpectedPlan) {
+  const [plan] = await tx.select().from(layoutPlans)
+    .where(and(eq(layoutPlans.id, id), isNull(layoutPlans.deletedAt))).for('update');
+  if (!plan) throw notFound('That plan was not found. It may have been deleted.');
+  if (expected && (plan.version !== expected.expectedVersion || plan.name !== expected.expectedName ||
+      plan.coreProjectId !== expected.expectedCoreProjectId)) {
+    throw conflict('The plan or its job changed. Review the current plan and try again.', 'stale');
+  }
+  return plan;
+}
+
+/** Copy one saved snapshot. A file belongs to one plan, but the private PDF bytes are immutable and may be shared. */
+export async function duplicatePlan(db: Db, req: Request, p: Principal, id: string, expected?: ExpectedPlan & { requestId: string }) {
+  return db.transaction(async tx => {
+    const source = await lockPlan(tx, id, expected);
+    const coreProjectId = source.coreProjectId;
+    const copyId = expected ? requestPlanId('layout.duplicate.' + source.id, p, expected.requestId) : randomUUID();
+    if (expected) {
+      const [previous] = await tx.select().from(layoutPlans).where(eq(layoutPlans.id, copyId));
+      if (previous) {
+        if (previous.deletedAt || previous.coreProjectId !== coreProjectId || previous.createdById !== p.userId) {
+          throw conflict('This copy was moved or deleted. Check the job before making another copy.', 'request_conflict');
+        }
+        return { ...summary(previous), created: false };
+      }
+    }
+    const siblings = await tx.select({ name: layoutPlans.name }).from(layoutPlans)
+      .where(and(eq(layoutPlans.coreProjectId, coreProjectId), isNull(layoutPlans.deletedAt)));
+    const used = new Set(siblings.map(row => row.name.toLowerCase()));
+    let name: string;
+    let i = 1;
+    do {
+      const suffix = i === 1 ? ' (Copy)' : ` (Copy ${i})`;
+      name = source.name.slice(0, 120 - suffix.length).trimEnd() + suffix;
+      i++;
+    } while (used.has(name.toLowerCase()));
+
+    const fileIds = [...new Set(source.doc.floors.map(f => f.fileId))];
+    const files = fileIds.length ? await tx.select().from(layoutPlanFiles).where(and(
+      eq(layoutPlanFiles.planId, source.id), eq(layoutPlanFiles.status, 'ready'), inArray(layoutPlanFiles.id, fileIds),
+    )).for('share') : [];
+    if (files.length !== fileIds.length) throw conflict('A floor PDF is missing. Check the source plan before duplicating.');
+    const map = new Map(files.map(f => [f.id, randomUUID()]));
+    const doc = { ...source.doc, floors: source.doc.floors.map(f => ({ ...f, fileId: map.get(f.fileId)! })) };
+    const [copy] = await tx.insert(layoutPlans).values({
+      id: copyId, coreProjectId, name, doc, floorCount: doc.floors.length, deviceCount: doc.devices.length,
+      createdById: p.userId, createdByName: p.name, updatedById: p.userId, updatedByName: p.name,
+    }).returning();
+    if (files.length) await tx.insert(layoutPlanFiles).values(files.map(f => ({
+      ...f, id: map.get(f.id)!, planId: copyId, createdAt: new Date(),
+    })));
+    await audit(tx, req, {
+      module: 'layout', action: 'layout.plan_duplicated', entity: 'layout_plan', entityId: copyId,
+      after: { sourcePlanId: source.id, sourceVersion: source.version, jobId: coreProjectId, name },
+    });
+    return { ...summary(copy!), created: true };
+  });
 }
 
 /** Agent inspection is read-only. Only the interactive editor runs orphan PDF cleanup. */
@@ -134,9 +201,19 @@ async function sweepFiles(db: Db, plan: LayoutPlan) {
     .where(and(eq(layoutPlanFiles.planId, plan.id), lt(layoutPlanFiles.createdAt, new Date(Date.now() - DAY))));
   const unused = old.filter((f) => !used.has(f.id));
   if (!unused.length) return;
-  const storage = getStorage();
-  for (const f of unused) await storage.delete(f.storageKey).catch(() => undefined);
-  await db.delete(layoutPlanFiles).where(inArray(layoutPlanFiles.id, unused.map((f) => f.id)));
+  await removeFileReferences(db, unused.map(f => f.id));
+}
+
+// Delete references first. A concurrent copy holds a share lock on the source file
+// through commit, so the subsequent lookup sees its reference even if removal waited.
+async function removeFileReferences(db: Db, ids: string[]) {
+  const removed = await db.delete(layoutPlanFiles).where(inArray(layoutPlanFiles.id, ids)).returning({ key: layoutPlanFiles.storageKey });
+  if (!removed.length) return;
+  const keys = [...new Set(removed.map(f => f.key))];
+  const remaining = await db.select({ key: layoutPlanFiles.storageKey }).from(layoutPlanFiles)
+    .where(inArray(layoutPlanFiles.storageKey, keys));
+  const keep = new Set(remaining.map(f => f.key));
+  for (const key of keys) if (!keep.has(key)) await getStorage().delete(key).catch(() => undefined);
 }
 
 export class StaleSaveError extends HttpError {
@@ -212,10 +289,14 @@ export async function movePlan(db: Db, p: Principal, input: {
 }
 
 /** Deleting hides the plan (kept for a later restore by an admin); its PDFs stay in storage. */
-export async function deletePlan(db: Db, id: string) {
-  const plan = await livePlan(db, id);
-  await db.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, id));
-  return { id: plan.id, name: plan.name, coreProjectId: plan.coreProjectId };
+export async function deletePlan(db: Db, req: Request, id: string, expected?: ExpectedPlan) {
+  return db.transaction(async tx => {
+    const plan = await lockPlan(tx, id, expected);
+    const before = { id: plan.id, name: plan.name, coreProjectId: plan.coreProjectId, version: plan.version };
+    await tx.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, id));
+    await audit(tx, req, { module: 'layout', action: 'layout.plan_deleted', entity: 'layout_plan', entityId: id, before });
+    return { ...before, deleted: true };
+  });
 }
 
 // ---------- Plan PDFs ----------
@@ -296,8 +377,7 @@ export async function deleteFile(db: Db, p: Principal, planId: string, fileId: s
   if (!f) return;
   if (f.status === 'ready' && plan.doc.floors.some((fl) => fl.fileId === f.id)) throw badRequest('Remove the floors that use this PDF first.', 'in_use');
   if (f.status === 'uploading' && f.uploadedById !== p.userId) throw badRequest('Someone else is uploading this file.');
-  await getStorage().delete(f.storageKey).catch(() => undefined);
-  await db.delete(layoutPlanFiles).where(eq(layoutPlanFiles.id, f.id));
+  await removeFileReferences(db, [f.id]);
 }
 
 /**

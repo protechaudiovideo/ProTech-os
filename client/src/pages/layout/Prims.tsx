@@ -2,7 +2,7 @@
 import { iconPrims, type Prim } from '@shared/layout/geometry';
 import { shapeSize, type DeviceDef } from '@shared/layout/devices';
 
-export function PrimsSvg({ prims }: { prims: Prim[] }) {
+export function PrimsSvg({ prims, hiddenTypes }: { prims: Prim[]; hiddenTypes?: string[] }) {
   return (
     <>
       {prims.map((p, i) => {
@@ -19,15 +19,30 @@ export function PrimsSvg({ prims }: { prims: Prim[] }) {
             ) : (
               <polygon key={i} points={p.pts.map((q) => q.join(',')).join(' ')} stroke={p.stroke ?? 'none'} fill={p.fill ?? 'none'} strokeWidth={p.sw} strokeLinejoin="round" />
             );
-          case 'text':
+          case 'text': {
+            const row = p.legendRow;
+            if (row && hiddenTypes?.includes(row.type)) {
+              // The key is always white paper, including in dark mode. Keep both lines inside the original row.
+              return (
+                <g key={i} className="light">
+                  <rect x={row.x} y={row.y} width={row.w} height={row.h} className="fill-danger-soft" />
+                  <text data-testid={`legend-type-${row.type}`} x={p.x} y={p.y - p.size * 0.35}
+                    className="fill-current text-danger" fontSize={p.size} fontFamily="Courier New, Courier, monospace"
+                    fontWeight={700} style={{ userSelect: 'none' }}>
+                    {p.text}<tspan x={p.x} dy={p.size * 1.25}>Hidden</tspan>
+                  </text>
+                </g>
+              );
+            }
             return (
-              <text key={i} x={p.x} y={p.y} fontSize={p.size} fill={p.color} textAnchor={p.anchor}
+              <text key={i} data-testid={row ? `legend-type-${row.type}` : undefined} x={p.x} y={p.y} fontSize={p.size} fill={p.color} textAnchor={p.anchor}
                 dominantBaseline={p.mono ? 'alphabetic' : 'central'} dy={p.mono ? p.size * 0.285 : undefined}
                 fontFamily={p.mono ? 'Courier New, Courier, monospace' : 'Helvetica, Arial, sans-serif'}
                 fontWeight={p.bold ? 700 : 400} style={{ userSelect: 'none' }}>
                 {p.text}
               </text>
             );
+          }
         }
       })}
     </>
