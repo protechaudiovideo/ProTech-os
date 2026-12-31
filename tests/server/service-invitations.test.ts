@@ -5,7 +5,7 @@ import { PDFDocument } from 'pdf-lib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { auditLog, customers, serviceSites } from '@shared/schema';
-import { previousPriorityDocument, priorityDocument, priorityEditions } from '@shared/service-membership';
+import { previousPriorityDocument, priorityDocument41, priorityDocument, priorityEditions } from '@shared/service-membership';
 import { localDate, addDays } from '../../server/lifecycle/store';
 import { resetEnvCache } from '../../server/env';
 import { seal } from '../../server/lib/seal';
@@ -470,7 +470,7 @@ it('shows paid support only after reconciliation and withdraws confirmation on a
 });
 
 it('pins the download to the signed edition and responds across midnight', () => {
-  for (const [version, document] of [['4.0', previousPriorityDocument], ['4.1', priorityDocument]] as const) {
+  for (const [version, document] of [['4.0', previousPriorityDocument], ['4.1', priorityDocument41], ['4.2', priorityDocument]] as const) {
     const file = readFileSync('client/public' + priorityEditions[version].pdf);
     expect(document).toContain(createHash('sha256').update(file).digest('hex'));
   }
@@ -729,19 +729,22 @@ it('keeps owner upgrade notices separate from general outbound and restricts rec
   expect(membershipUpgradeSender()).toBeNull();
 });
 
-it('keeps the issued edition for older offers and signed agreements', async () => {
+it.each([
+  ['4.0', previousPriorityDocument],
+  ['4.1', priorityDocument41],
+])('keeps edition %s for older offers and signed agreements', async (version, document) => {
   const { admin, client, contractId, page } = await issued();
-  expect(page.membership.termsVersion).toBe('4.1');
+  expect(page.membership.termsVersion).toBe('4.2');
   await db.execute(sql`update core.service_contracts
-    set version=version+1, terms=jsonb_set(terms #- '{membership,termsVersion}', '{document}', to_jsonb(${previousPriorityDocument}::text))
+    set version=version+1, terms=jsonb_set(terms #- '{membership,termsVersion}', '{document}', to_jsonb(${document}::text))
     where id=${contractId}`);
   const link = await admin.post('/api/service/contracts/' + contractId + '/link').send({ email }).expect(200);
   const portal = '/api' + new URL(link.body.url).pathname;
   const old = (await client.get(portal).expect(200)).body;
-  expect(old.membership.termsVersion).toBe('4.0');
+  expect(old.membership.termsVersion).toBe(version);
   expect(old.offer.key).not.toBe(page.offer.key);
   await client.post(portal + '/setup')
     .send({ payer: 'Example Payer', email, consent: true, accept: true, key: old.offer.key })
     .expect(200);
-  expect((await client.get(portal).expect(200)).body.membership.termsVersion).toBe('4.0');
+  expect((await client.get(portal).expect(200)).body.membership.termsVersion).toBe(version);
 });

@@ -111,7 +111,11 @@ test('review a private Priority invitation from email to signature without enrol
     .replace('Document last updated: 4.23.26', 'Document last updated: 12.31.26'));
   await expect(terms).toContainText('1800 N American St, Philadelphia, PA 19122');
   await expect(terms).not.toContainText('Columbus Blvd');
-  await expect(page.getByLabel('Download full PDF')).toHaveAttribute('href', '/membership/terms-v4-1.pdf');
+  await expect(page.getByLabel('Download full PDF')).toHaveAttribute('href', '/membership/terms-v4-2.pdf');
+  source[18] = source[18].map((line) => line.replace('herein. We reserve the right to', 'herein.'));
+  const clause = terms.locator('p').filter({ hasText: /^Entire Agreement\./ });
+  await expect(clause).toHaveText(/concerning the subject matter herein\.$/);
+  await expect(clause.locator('xpath=following-sibling::p[1]')).toHaveText(/^Equitable Relief\./);
   const rates = source[1].findIndex((text) => text.startsWith('Standard Hourly Rate'));
   const nonMembers = source[1].indexOf('Support for Non-Members:');
   const policy = source[1];

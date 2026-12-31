@@ -16,16 +16,20 @@ export type MembershipPlan = {
 };
 export const previousPriorityDocument =
   'ProTech support v4.0 • 2026-04-23 • SHA256 1e16b1bd209b20360fd790195f720e8ca71cf641518b482344e273ac4382a6ba';
-export const priorityDocument =
+export const priorityDocument41 =
   'ProTech support v4.1 • 2026-12-31 • SHA256 2382b695c9d08833c2c70820bca2529976c737635c244602554d2922da19ec8e';
+export const priorityDocument =
+  'ProTech support v4.2 • 2026-12-31 • SHA256 1364a7756aded38a4b2d8a1f61d87d4461fef864034c2f9b2d016b2ca8b01d17';
 export const priorityEditions = {
+  '4.2': { label: 'December 31, 2026 · Version 4.2', pdf: '/membership/terms-v4-2.pdf' },
   '4.0': { label: 'April 23, 2026 · Version 4.0', pdf: '/membership/terms-v4.pdf' },
   '4.1': { label: 'December 31, 2026 · Version 4.1', pdf: '/membership/terms-v4-1.pdf' },
 };
 export type TermsVersion = keyof typeof priorityEditions;
-export const currentTermsVersion: TermsVersion = '4.1';
+export const currentTermsVersion: TermsVersion = '4.2';
 export function termsVersion(document?: string): TermsVersion | undefined {
   if (document === priorityDocument) return currentTermsVersion;
+  if (document === priorityDocument41) return '4.1';
   if (document === previousPriorityDocument) return '4.0';
 }
 
