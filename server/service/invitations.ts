@@ -11,6 +11,8 @@ import {
   type MembershipPlan,
 } from '@shared/service-membership';
 import { membershipConfirmation } from '@shared/membership-confirmation';
+import { membershipComparison } from '@shared/membership-comparison';
+import { upgradeRequests } from './membership-upgrades';
 import { invitationEmail } from '@shared/membership-email';
 import { currentPrincipal, hasScope } from '../access/middleware';
 import type { Principal } from '../access/permissions';
@@ -78,12 +80,14 @@ async function read(db: Db, p: Principal, f: z.infer<typeof find>) {
   const rows = (
     await db.execute<MembershipDraft & Record<string, unknown>>(sql`
     select id,site_id "siteId",plan,recipient,note,billed_through::text "billedThrough",
-      monthly_request "monthlyRequest",contract_id "contractId",created_at::text created
+      monthly_request "monthlyRequest",contract_id "contractId",created_at::text created,
+      ${upgradeRequests} as "upgradeRequests"
     from core.service_invitations where discarded_at is null
     ${f.id ? sql`and id=${f.id}` : sql`and contract_id is null`}
     ${f.siteId ? sql`and site_id=${f.siteId}` : sql``}
     order by created_at desc`)
   ).rows;
+  if (f.id && rows[0]) rows[0].comparison = membershipComparison(rows[0].plan);
   const draft = rows[0];
   if (f.id && draft && !draft.contractId) {
     const origin = 'https://os.protechaudiovideo.com';
@@ -309,7 +313,7 @@ registerTool({
   permitted: canReview,
   input: find.shape,
   description:
-    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. Both use a first-name sign-off. The confirmation summarizes benefits and shows how to contact support. No live token, billing link, PDF or send. Pricing stays on the plan.',
+    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. Both use a first-name sign-off. The confirmation summarizes benefits and shows how to contact support. No live token, billing link, PDF or send. Pricing stays on the plan. A lookup by id includes the current Priority, Proactive and Signature comparison and any upgradeRequests with delivery state. Only a customer can request a new proposal. Sent means accepted by the email provider.',
   handler: (input, { db, principal }) => read(db, principal, input),
 });
 export function invitationRoutes(db: Db) {

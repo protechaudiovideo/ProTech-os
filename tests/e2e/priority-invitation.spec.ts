@@ -2,6 +2,9 @@ import { expect, test } from '@playwright/test';
 import pg from 'pg';
 import { E2E_DB } from '../../playwright.config';
 import { login } from './login';
+import { readFileSync } from 'node:fs';
+
+const termsPages: string[][] = JSON.parse(readFileSync('client/src/pages/service/membership/terms-v4.json', 'utf8'));
 
 test('review a private Priority invitation from email to signature without enrolling', async ({ page }, info) => {
   test.setTimeout(80000);
@@ -78,12 +81,48 @@ test('review a private Priority invitation from email to signature without enrol
     'normal',
   );
   await snap('page');
+  await expect(review.locator('.compare-link')).toHaveCount(2);
+  await button('Need a faster response?').click();
+  const chart = review.getByRole('region', { name: 'Compare support plans' });
+  await expect(chart).toBeVisible();
+  await expect(chart.locator('.compare-highlight')).toContainText('10 min');
+  await expect(chart).toContainText('$2,689.20');
+  await expect(chart).toContainText('$5,281.20');
+  await expect(chart).not.toContainText('Essentials');
+  await button('Need an earlier visit?').click();
+  await expect(chart.locator('.compare-highlight')).toContainText('Next day');
+  await button('Request Signature').click();
+  await button('Preview request').click();
+  await expect(page.getByText('Preview complete')).toBeVisible();
+  await button('Done').click();
+  await button('Hide comparison').click();
+  await expect(chart).not.toBeVisible();
+  await expect(review.locator('#pricing')).toContainText('$1,825.20');
+  expect(writes.some((path) => path.endsWith('/upgrade-request'))).toBe(false);
   await review.locator('#review').click();
   await expect(page.locator('#continue')).toBeDisabled();
   await button('Read terms').click();
-  await button('Priority · p. 3').click();
-  await expect(page.locator('.reflow')).toContainText('Priority Membership:');
+  const terms = page.getByRole('region', { name: 'Service plan terms document' });
+  await expect(terms).toBeVisible();
+  // Match every word of the source in PDF reading order, excluding repeated version footers.
+  const source = termsPages.map((lines) => lines.filter((line) => line !== 'v 4.0'));
+  const rates = source[1].findIndex((text) => text.startsWith('Standard Hourly Rate'));
+  const nonMembers = source[1].indexOf('Support for Non-Members:');
+  const policy = source[1];
+  source[1] = [...policy.slice(0, nonMembers), ...policy.slice(rates), ...policy.slice(nonMembers, rates)];
+  const rendered = await terms.locator('article > *').allTextContents();
+  expect(rendered.join(' ').replace(/\s+/g, ' ')).toBe(source.flat().join(' ').replace(/\s+/g, ' '));
+  await expect(terms.locator('article')).toHaveCSS('font-family', /Times New Roman/);
+  const end = terms.getByText('PLEASE PRINT THESE TERMS OF SERVICE FOR YOUR RECORDS.');
+  await expect(end).toHaveCount(1);
+  await button('Priority').click();
+  await expect(terms.getByRole('heading', { name: 'Priority Membership:' })).toBeInViewport();
   await snap('terms');
+  await button('Billing').click();
+  await expect(terms.getByRole('heading', { name: 'Billing Policies.' })).toBeInViewport();
+  await terms.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(end).toBeInViewport();
+  await expect(terms.getByRole('heading', { name: 'Priority Membership:' })).not.toBeInViewport();
   await button('Done').click();
   await page.locator('#sample-sig').click();
   for (const consent of await page.locator('label.authorize').all()) await consent.click();

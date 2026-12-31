@@ -1,3 +1,4 @@
+import type { UpgradeTier } from '@shared/membership-comparison';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, Eye, FileText, LockKeyhole, PenLine } from 'lucide-react';
 import { priorityConsent, type MembershipPlan } from '@shared/service-membership';
@@ -20,6 +21,7 @@ export type Enrollment = {
   consent: string | null;
   result: string;
   payment: ReactNode;
+  requestUpgrade: (tier: UpgradeTier) => Promise<{ status: 'sent' }>;
   begin: (payer: string, email: string, accept: boolean) => Promise<void>;
 };
 export const dollars = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -43,7 +45,11 @@ export function Review({
   const annual = plan.cadence === 'annual';
   const needsSignature = !live?.accepted;
   const amount = dollars(plan.amount);
-  const start = plan.starts && new Date(plan.starts + 'T12:00:00').toLocaleDateString('en-US', { dateStyle: 'medium' });
+  const start =
+    plan.starts &&
+    new Date(plan.starts + 'T12:00:00').toLocaleDateString('en-US', {
+      dateStyle: 'medium',
+    });
   const ready = (!needsSignature || accept) && consent && (live ? !!live.consent : sample);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

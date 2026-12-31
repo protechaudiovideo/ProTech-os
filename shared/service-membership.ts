@@ -60,6 +60,13 @@ export type MembershipDraft = {
   contractId: string | null;
   created: string;
   recipient: string;
+  comparison?: ReturnType<typeof import('./membership-comparison').membershipComparison>;
+  upgradeRequests?: Array<{
+    tier: 'proactive' | 'signature';
+    version: number;
+    requestedAt: string;
+    state: 'sending' | 'sent' | 'held' | 'uncertain';
+  }>;
   emailPreview?: { subject: string; text: string };
   confirmationPreview?: { subject: string; text: string };
 };

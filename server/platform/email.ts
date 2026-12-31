@@ -77,3 +77,20 @@ export function membershipConfirmationSender(live: boolean): EmailSender | null 
     return null;
   return resend;
 }
+
+/** Quote requests notify the office only. Neither demos nor tests can reach the provider. */
+export function membershipUpgradeSender(): Pick<EmailSender, 'send'> | null {
+  const config = env();
+  if (!config.VERCEL_ENV && config.NODE_ENV === 'test') return override ?? null;
+  if (config.VERCEL_ENV !== 'production' || config.NODE_ENV !== 'production' ||
+    !config.APP_URL || new URL(config.APP_URL).origin !== 'https://os.protechaudiovideo.com') return null;
+  if (config.SERVICE_MEMBERSHIP_UPGRADE_NOTICES !== 'true' || !config.RESEND_API_KEY) return null;
+  // Office-only opt-in. General outbound, customer mail and payment switches are independent.
+  return {
+    send: (message, key) => {
+      if (message.to !== 'ben@protechaudiovideo.com' || !key.startsWith('membership-upgrade-'))
+        throw new Error('Invalid upgrade notice');
+      return resend.send(message, key);
+    },
+  };
+}
