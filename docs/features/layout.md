@@ -70,7 +70,9 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 
 Use the [shared standard](../../shared/layout/wireLabels.ts) for accepted Auto-generate suggestions and proposal devices placed through MCP. Keep the full name in `label` and store a distinct `wireLabel` per device across the plan. Supply the proposal room in `area` for each placement. Use the Icon key to look up a device’s wire suffix. The icon letters can differ from the wire code.
 
-A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Saved codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
+Indoor and outdoor access points use `AP - Room Name` in both Full names and Wire codes. For example, use `AP - Gym` and `AP - Patio`. A second access point in the same room gets `AP - Gym 2`. Editing the access point name updates both labels. Older AP codes are previewed with the room name without writing to the plan.
+
+A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Other saved codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
 
 ## Roadmap (plan section 4a)
 

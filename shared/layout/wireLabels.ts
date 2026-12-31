@@ -7,7 +7,7 @@ import type { PlanDoc } from './types';
 const suffixes: Record<string, string> = {
   ceiling_speaker: 'SP', wall_speaker: 'SP', outdoor_speaker: 'SP', landscape_speaker: 'SP', wall_sub: 'SUB',
   tv: 'TV', soundbar: 'BAR', projector: 'PJ', screen: 'SCR',
-  ap: 'AP', outdoor_ap: 'AP', data_jack: 'DATA', rack: 'RK',
+  data_jack: 'DATA', rack: 'RK',
   touchscreen: 'TS', tabletop_ts: 'TTS', keypad: 'KP', voice_mic: 'MIC',
   camera: 'C', doorbell: 'ECAM', smart_lock: 'LK', alarm_panel: 'ALM', alarm_repeater: 'RPT',
   smoke_co: 'SCO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
@@ -36,13 +36,18 @@ const channels: Record<string, string> = {
   'rear left': 'RL', 'rear right': 'RR', 'front left': 'FL', 'front right': 'FR', center: 'C', left: 'L', right: 'R',
 };
 const unnumbered = new Set(['PJ', 'SC', 'ECAM', 'REX', ...Object.values(channels)]);
+export function isAccessPoint(type: string) {
+  return type === 'ap' || type === 'outdoor_ap';
+}
+
 export function wireExample(type: string) {
+  if (isAccessPoint(type)) return 'AP - Room Name';
   const code = suffixes[type];
   return code + (type !== 'camera' && unnumbered.has(code) ? '' : '1');
 }
 
 export const WIRE_STANDARD = {
-  format: 'AREA-DEVICE followed by a number where applicable. Use a unique code across the plan. Keep full names in label.',
+  format: 'AREA-DEVICE followed by a number where applicable. Use a unique code across the plan. Keep full names in label. Indoor and outdoor access points use AP - Room Name for both label and wireLabel, e.g. AP - Gym. Append 2, 3, etc. only for repeats in the same location.',
   areas: rooms,
   devices: DEVICES.map(({ type, name }) => ({ type, name, example: wireExample(type) })),
   audioChannels: channels,
@@ -97,13 +102,40 @@ function deviceCode(type: string, label: string, area: string) {
 
 type Drawing = Pick<PlanDoc, 'devices' | 'floors' | 'rooms'>;
 
-// Saved assignments always win. Older or manually placed devices can be
+// Older plans used "Gym Access Point", "AP1 - Gym", or a bare location.
+function accessPointRoom(label: string) {
+  return label.trim().replace(/^ap\s*-\s*/i, '')
+    .replace(/\b(?:(?:outdoor|wireless|wi-?fi)\s+)*(?:access point|wap|ap)\s*#?\d*\b/i, '')
+    .replace(/^[\s–—:-]+|[\s–—:-]+$/g, '');
+}
+
+function accessPointLabel(room: string, used: Set<string>) {
+  const name = room.trim().replace(/\s+/g, ' ');
+  const title = name === name.toUpperCase() || name === name.toLowerCase()
+    ? name.toLowerCase().replace(/(^|[\s-])[a-z]/g, word => word.toUpperCase()) : name;
+  const base = 'AP - ' + title;
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? '' : ' ' + i;
+    const label = base.slice(0, 80 - suffix.length).trimEnd() + suffix;
+    if (!used.has(label.toUpperCase())) return label;
+  }
+}
+
+// Preserve assigned codes, except for legacy AP codes in the display preview. Older or manually placed devices can be
 // previewed without changing the plan or adding an entry to undo history.
 export function wireLabels(doc: Drawing, areas = new Map<string, string>()) {
-  const used = new Set(doc.devices.flatMap(d => d.wireLabel ? [d.wireLabel] : []));
+  const used = new Set(doc.devices.flatMap(d => d.wireLabel ? [d.wireLabel.toUpperCase()] : []));
   const result = new Map<string, string>();
   const next = new Map<string, number>();
   for (const d of doc.devices) {
+    if (isAccessPoint(d.type) && !d.wireLabel?.startsWith('AP - ')) {
+      const room = areas.get(d.id)?.trim() || accessPointRoom(d.label ?? '') || roomOf(d, doc.rooms)?.name.trim()
+        || doc.floors.find(f => f.id === d.floorId)?.name.trim() || 'Plan';
+      const label = accessPointLabel(room, used);
+      used.add(label.toUpperCase());
+      result.set(d.id, label);
+      continue;
+    }
     if (d.wireLabel) {
       result.set(d.id, d.wireLabel);
       continue;
@@ -124,7 +156,7 @@ export function wireLabels(doc: Drawing, areas = new Map<string, string>()) {
     const code = deviceCode(d.type, name, area);
     const stem = areaCode(area) + '-' + code;
     const numbered = !unnumbered.has(code) || (code === 'C' && d.type === 'camera');
-    const ordinal = name.match(/\b(?:speaker|camera|television|tv|subwoofer|access point|sensor|touchscreen|soundbar|lock) (\d{1,4})$/)?.[1];
+    const ordinal = name.match(/\b(?:speaker|camera|television|tv|subwoofer|sensor|touchscreen|soundbar|lock) (\d{1,4})$/)?.[1];
     let n = Number(ordinal) || (numbered ? 1 : 0);
     let wire = stem + (n || '');
     if (used.has(wire)) {
@@ -141,5 +173,9 @@ export function wireLabels(doc: Drawing, areas = new Map<string, string>()) {
 
 export function assignWireLabels(doc: Drawing, areas: Map<string, string>) {
   const labels = wireLabels(doc, areas);
-  for (const d of doc.devices) if (areas.has(d.id) && !d.wireLabel) d.wireLabel = labels.get(d.id)!;
+  for (const d of doc.devices) {
+    if (!areas.has(d.id) || d.wireLabel) continue;
+    d.wireLabel = labels.get(d.id)!;
+    if (isAccessPoint(d.type)) d.label = d.wireLabel;
+  }
 }

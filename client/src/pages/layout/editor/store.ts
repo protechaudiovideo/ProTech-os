@@ -3,6 +3,7 @@
 // `rev` goes up on every change to the document and drives the autosave (autosave.ts).
 import { useSyncExternalStore } from 'react';
 import type { Cable, Device, PlanDoc, PlanFileInfo, Pt, Room } from '@shared/layout/types';
+import { assignWireLabels, isAccessPoint } from '@shared/layout/wireLabels';
 import { newId } from '../api';
 import { simplifyImportedFloors } from './floorInfo';
 
@@ -143,7 +144,10 @@ export const ed = {
     const id = newId();
     const floorId = state.floorId!;
     const rot = state.lastRot[type] ?? 0;
-    ed.change((d) => { d.devices.push({ id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra }); });
+    ed.change((d) => {
+      d.devices.push({ id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra });
+      if (isAccessPoint(type)) assignWireLabels(d, new Map([[id, '']]));
+    });
     return id;
   },
   addRoom(points: Pt[]) {
@@ -178,6 +182,7 @@ export const ed = {
     if (!doc || !sel.devices.length) return;
     const newIds: string[] = [];
     ed.change((d) => {
+      const accessPoints = new Map<string, string>();
       for (const id of sel.devices) {
         const x = d.devices.find((v) => v.id === id);
         if (!x) continue;
@@ -185,7 +190,9 @@ export const ed = {
         delete nd.wireLabel;
         newIds.push(nd.id);
         d.devices.push(nd);
+        if (isAccessPoint(nd.type)) accessPoints.set(nd.id, '');
       }
+      if (accessPoints.size) assignWireLabels(d, accessPoints);
     });
     setState({ sel: { ...EMPTY_SEL, devices: newIds } });
   },

@@ -5,8 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
-import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
-import type { PlanDoc } from '@shared/layout/types';
+import { assignWireLabels, isAccessPoint, WIRE_STANDARD } from '@shared/layout/wireLabels';
+import type { Device, PlanDoc } from '@shared/layout/types';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
 import { badRequest, conflict, notFound } from '../lib/http';
@@ -45,7 +45,7 @@ registerTool({
 
 registerTool({
   name: 'layout_wire_standard', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read the Floor Plans naming standard for wire labels, including room and device codes. Use layout_get_plan with section=devices to check saved labels.',
+  description: 'Read the Floor Plans naming standard for wire labels, including room and device codes and AP - Room Name for both access point views. Use layout_get_plan with section=devices to check saved labels.',
   input: {},
   handler: async () => WIRE_STANDARD,
 });
@@ -77,6 +77,13 @@ const edit = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('deviceFlagged'), value: z.boolean() }),
 ]);
 
+function setAccessPointLabel(device: Device, value: string) {
+  if (!value.startsWith('AP - ') || !wireLabelSchema.safeParse(value).success) {
+    throw badRequest('Use AP - Room Name for an indoor or outdoor access point, for example AP - Gym.');
+  }
+  device.label = device.wireLabel = value;
+}
+
 function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
   function find<T extends { id: string }>(items: T[]): T {
     const item = items.find(row => row.id === id);
@@ -86,13 +93,19 @@ function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
   function set<T, K extends keyof T>(item: T, key: K, value: T[K]) {
     const before = item[key] ?? null;
     item[key] = value;
-    return before;
+    return { before: { value: before }, after: { value } };
   }
   switch (change.field) {
     case 'floorName': return set(find(doc.floors), 'name', change.value);
     case 'roomName': return set(find(doc.rooms), 'name', change.value);
     case 'cableLabel': return set(find(doc.cables), 'label', change.value);
-    case 'deviceLabel': return set(find(doc.devices), 'label', change.value);
+    case 'deviceLabel': {
+      const device = find(doc.devices);
+      if (!isAccessPoint(device.type)) return set(device, 'label', change.value);
+      const before = { value: device.label ?? null, wireLabel: device.wireLabel ?? null };
+      setAccessPointLabel(device, change.value);
+      return { before, after: { value: change.value, wireLabel: change.value } };
+    }
     case 'deviceNote': return set(find(doc.devices), 'note', change.value);
     case 'deviceStatus': return set(find(doc.devices), 'status', change.value);
     case 'deviceFlagged': return set(find(doc.devices), 'flagged', change.value);
@@ -127,7 +140,7 @@ const placement = z.strictObject({
 
 registerTool({
   name: 'layout_add_devices', module: 'layout', access: 'write', strictInput: true,
-  description: 'Add 1–25 planned devices with full label and automatic wireLabel. Pass each proposal room name as area when available. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
+  description: 'Add 1–25 planned devices with full label and automatic wireLabel. Pass each proposal room name as area when available. Indoor and outdoor access points use AP - Room Name for both labels. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     devices: z.array(placement).min(1).max(25),
@@ -158,7 +171,7 @@ registerTool({
 
 registerTool({
   name: 'layout_set_wire_labels', module: 'layout', access: 'write', strictInput: true,
-  description: 'Assign unique wire labels to 1–200 existing devices without changing their full names. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
+  description: 'Assign unique wire labels to 1–200 existing devices using AP - Room Name for indoor and outdoor access points (sets both labels). Other devices keep their full names. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     assignments: z.array(z.strictObject({ itemId, wireLabel: wireLabelSchema })).min(1).max(200),
@@ -170,12 +183,20 @@ registerTool({
         throw badRequest('Choose each device only once.');
       }
       const devices = new Map(doc.devices.map(device => [device.id, device]));
-      const before: { itemId: string; wireLabel: string | null }[] = [];
+      const snapshot = (d: Device) => ({
+        itemId: d.id, wireLabel: d.wireLabel ?? null, ...(isAccessPoint(d.type) ? { label: d.label ?? null } : {}),
+      });
+      const before = [];
       for (const { itemId, wireLabel } of assignments) {
         const device = devices.get(itemId);
         if (!device) throw notFound('Choose a device from this plan.');
-        if (device.wireLabel !== wireLabel) before.push({ itemId, wireLabel: device.wireLabel ?? null });
-        device.wireLabel = wireLabel;
+        const previous = snapshot(device);
+        if (isAccessPoint(device.type)) setAccessPointLabel(device, wireLabel);
+        else {
+          if (wireLabel.startsWith('AP - ')) throw badRequest('Only access points use AP - Room Name.');
+          device.wireLabel = wireLabel;
+        }
+        if (!isDeepStrictEqual(previous, snapshot(device))) before.push(previous);
       }
       const changed = before.length;
       if (!changed) return { planId, version: expectedVersion, changed };
@@ -185,7 +206,7 @@ registerTool({
         module: 'layout', action: 'layout.wire_labels_updated', entity: 'layout_plan', entityId: planId,
         before: { version: expectedVersion, assignments: before },
         after: { version: saved.version, jobId: expectedCoreProjectId,
-          assignments: before.map(({ itemId }) => ({ itemId, wireLabel: devices.get(itemId)!.wireLabel })) },
+          assignments: before.map(({ itemId }) => snapshot(devices.get(itemId)!)) },
       });
       return { planId, ...saved, changed };
     });
@@ -194,21 +215,21 @@ registerTool({
 
 registerTool({
   name: 'layout_edit_item', module: 'layout', access: 'write', strictInput: true,
-  description: 'Change one floor or room name, cable label, or device full label, note, status or flag. Use layout_set_wire_labels for device codes. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
+  description: 'Change one floor or room name, cable label, or device full label, note, status or flag. For indoor and outdoor access points, deviceLabel requires AP - Room Name and also sets the wire label. Use layout_set_wire_labels for device codes. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
   input: { planId, itemId, expectedVersion: z.number().int().min(1), edit },
   async handler({ planId, itemId, expectedVersion, edit }, { db, principal, req }) {
     return db.transaction(async tx => {
       const doc = await editableDoc(tx, planId, expectedVersion);
-      const previous = changeItem(doc, itemId, edit);
+      const { before, after } = changeItem(doc, itemId, edit);
       const target = { itemId, field: edit.field };
-      if (previous === edit.value) return { planId, ...target, version: expectedVersion, value: previous, changed: false };
+      if (isDeepStrictEqual(before, after)) return { planId, ...target, version: expectedVersion, ...after, changed: false };
       const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
       await audit(tx, req, {
         module: 'layout', action: 'layout.item_updated', entity: 'layout_plan', entityId: planId,
-        before: { ...target, version: expectedVersion, value: previous },
-        after: { ...target, version: saved.version, value: edit.value },
+        before: { ...target, version: expectedVersion, ...before },
+        after: { ...target, version: saved.version, ...after },
       });
-      return { planId, ...target, ...saved, value: edit.value, changed: true };
+      return { planId, ...target, ...saved, ...after, changed: true };
     });
   },
 });
