@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { PDFDocument, rgb } from 'pdf-lib';
 import { MODULES } from '../../shared/modules';
 
 test.use({ serviceWorkers: 'block' });
@@ -72,4 +73,38 @@ test('Escape returns from delete confirmation to the document action, then to th
   await expect(remove).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(documents).toBeFocused();
+});
+
+test('project PDF preview paints every page, supports retry and keeps the original download', async ({ page }) => {
+  const pdf = await PDFDocument.create();
+  for (const color of [rgb(1, 0, 0), rgb(0, 0, 1)]) {
+    pdf.addPage([300, 500]).drawRectangle({ width: 300, height: 500, color });
+  }
+  const bytes = Buffer.from(await pdf.save());
+  let unavailable = true;
+  await page.route('**/api/projects/project-documents/doc-0/file', route => unavailable
+    ? route.fulfill({ status: 503 })
+    : route.fulfill({ contentType: 'application/pdf', body: bytes }));
+
+  await page.getByTestId('button-project-documents').filter({ visible: true }).click();
+  const preview = page.getByRole('button', { name: 'Preview Floor plan.pdf' });
+  await preview.press('Enter');
+  const region = page.getByRole('region', { name: 'PDF preview of Floor plan.pdf' });
+  const retry = region.getByRole('button', { name: 'Try again' });
+  await expect(retry).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Download document' }))
+    .toHaveAttribute('href', '/api/projects/project-documents/doc-0/file?download=1');
+  unavailable = false;
+  await retry.click();
+  const canvases = region.locator('canvas');
+  await expect(canvases).toHaveCount(2);
+  for (const [i, expected] of [[0, [255, 0, 0]], [1, [0, 0, 255]]] as const) {
+    const canvas = canvases.nth(i);
+    await canvas.scrollIntoViewIfNeeded();
+    await expect.poll(() => canvas.evaluate((c: HTMLCanvasElement) =>
+      Array.from(c.getContext('2d')!.getImageData(10, 10, 1, 1).data.slice(0, 3)))).toEqual(expected);
+  }
+  expect(await region.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(preview).toBeFocused();
 });
