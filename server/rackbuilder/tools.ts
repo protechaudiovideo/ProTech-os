@@ -195,7 +195,7 @@ registerTool({
 
 registerTool({
   name: 'rackbuilder_search', module: 'rackbuilder', access: 'read', strictInput: true,
-  description: 'Find jobs by customer, name or number and search the latest 500 Rack Builder projects by rack, project, customer or address. Includes unlinked project IDs and revisions. Does not link projects. Page each result group with offset and limit.',
+  description: 'Find jobs by customer, name, number or assigned site address and search the latest 500 Rack Builder projects by rack, project, customer or address. Includes unlinked project IDs and revisions. Does not link projects. Page each result group with offset and limit.',
   input: { q: z.string().trim().max(100).optional(), limit: z.number().int().min(1).max(100).optional(),
     offset: z.number().int().min(0).max(100000).optional() },
   async handler({ q, limit = 25, offset = 0 }) {

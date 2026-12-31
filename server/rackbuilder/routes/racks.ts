@@ -8,7 +8,7 @@ import { env } from '../../env';
 import { db, devices } from '../db';
 import { requireRole, type AuthedRequest } from '../lib/auth';
 import { InputError, id, parse } from '../lib/proposal-common';
-import { autoLinkProjects, getJob, jobEquipment, searchJobs } from '../lib/job-link';
+import { getJob, jobEquipment, searchJobs } from '../lib/job-link';
 import {
   createRack, getRack, home, linkProject, lockRack, newRackSchema, rackDocSchema, racksForJob, restoreRack, saveRack, unlockRack, versions, wiringLabelSchema, wiringSwapSchema,
 } from '../lib/racks';
@@ -22,7 +22,6 @@ const query = (v: unknown) => (typeof v === 'string' && v.length <= 100 ? v : un
 
 // @mcp rackbuilder_search
 router.get('/home', requireRole('view'), async (req, res) => {
-  await autoLinkProjects();
   res.json(await home(query(req.query.q)));
 });
 // @mcp rackbuilder_search
@@ -32,7 +31,6 @@ router.get('/jobs', requireRole('view'), async (req, res) => {
 // @mcp rackbuilder_rack_list_for_job
 router.get('/jobs/:coreProjectId', requireRole('view'), async (req, res) => {
   const jobId = id(req.params.coreProjectId);
-  await autoLinkProjects();
   const job = await getJob(jobId);
   if (!job) throw new InputError('Job not found', 404);
   res.json({ job, racks: await racksForJob(jobId), equipment: await jobEquipment(jobId) });
@@ -50,7 +48,6 @@ router.put('/projects/:id/link', requireRole('edit'), async (req, res) => {
 // @mcp rackbuilder_rack_get
 router.get('/racks/:id', requireRole('view'), async (req, res) => {
   const version = req.query.version === undefined ? undefined : parse(z.coerce.number().int().min(1), req.query.version);
-  await autoLinkProjects();
   const view = await getRack(id(req.params.id), version);
   res.json(view);
 });

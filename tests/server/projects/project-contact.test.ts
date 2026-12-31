@@ -50,4 +50,10 @@ test('dashboard names keep commercial contacts separate from the business and le
   const home = mapProjectListRow({ linked_client: { ...client, kind: 'residential', display: 'Taylor' } });
   assert.equal(home.displayClientName, 'Taylor');
   assert.equal(home.commercialName, null);
+  const stale = { core_project_id: 'id', client_name: 'Old name', site_address: '1 Previous St' };
+  const resolved = mapProjectListRow({ ...stale, linked_client: { display: 'Current client', address: '9 Current St' } });
+  assert.equal(resolved.displayClientName, 'Current client');
+  assert.equal(resolved.displaySiteAddress, '9 Current St');
+  assert.equal(resolved.siteAddress, '1 Previous St');
+  assert.equal(mapProjectListRow(stale).displaySiteAddress, null);
 });

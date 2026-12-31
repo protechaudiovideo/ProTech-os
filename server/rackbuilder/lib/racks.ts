@@ -539,7 +539,7 @@ export async function home(q?: string) {
   for (const p of projs) {
     const list = racks.get(p.id) ?? [];
     const job = p.coreProjectId ? jobs.get(p.coreProjectId) : undefined;
-    const matches = (r: RackSummary) => hit(r.name, p.name, p.clientName, p.jobAddress, p.dtoolsProjectNumber, job?.name, job?.number, job?.customerName);
+    const matches = (r: RackSummary) => hit(r.name, p.name, p.clientName, p.jobAddress, p.dtoolsProjectNumber, job?.name, job?.number, job?.customerName, job?.address);
     if (job) {
       const group = byJob.get(job.id) ?? { job, racks: [], updatedAt: 0 };
       group.racks.push(...list.filter(matches));

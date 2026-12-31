@@ -101,6 +101,69 @@ export async function importTimeline(db: Db, input: z.infer<typeof importBody>, 
   return counts;
 }
 
+// Manual review may only transfer the records handled in foldInto. Never
+// infer that signed, site-bound or financial work belongs to another client.
+async function guardDuplicate(tx: Db, group: string[], affected: string[], hide: boolean) {
+  // Serialize overlapping reviews and lock job ownership while checking dependencies.
+  const people = await tx.select({ id: customers.id }).from(customers)
+    .where(and(inArray(customers.id, group), visibleCustomer())).orderBy(customers.id).for('update');
+  if (people.length !== group.length || !affected.length) throw conflict('The customer records changed. Review the current clients again.');
+  const jobs = await tx.select({ id: projects.id, propertyId: projects.propertyId }).from(projects)
+    .where(inArray(projects.customerId, affected)).orderBy(projects.id).for('update');
+  if (jobs.some(j => hide || j.propertyId)) {
+    throw conflict('This client has a linked job or installation site. Review the project links before hiding or merging.', 'customer_dependencies');
+  }
+
+  // Only fixed app relations and column names appear here. Check in one query
+  // and return no details from modules the reviewer may not have access to.
+  const uses = (tables: string[], column: string, ids: string[]) => tables.map(table => {
+    const [schema, name] = table.split('.');
+    return sql`exists (select 1 from ${sql.identifier(schema)}.${sql.identifier(name)} where ${inArray(sql`${sql.identifier(column)}`, ids)})`;
+  });
+  const blocked = uses([
+    'core.properties', 'core.contacts', 'core.photos', 'core.photo_work_confirmations', 'datamove.companycam_projects',
+    'proposals.clients', 'proposals.signature_requests', 'proposals.consultations', 'intake.intakes', 'sign.documents',
+    'core.client_portals', 'core.client_documents', 'core.client_portal_invoices', 'core.client_portal_payments',
+    'core.invoices', 'core.payments', 'core.accounting_records', 'core.dtools_archive', 'core.drive_folders',
+    'core.service_sites', 'core.service_plans', 'core.service_tickets', 'core.service_contracts', 'core.service_payers',
+    'core.service_choices', 'core.job_access_requests', 'core.inquiry_visit_links', 'core.calendar_bookings',
+    'core.integration_events', 'core.meeting_notes', 'core.inbox_items',
+    ...(hide ? ['core.leads', 'core.sales_inquiries', 'core.client_archive', 'projects.field_reports', 'core.customer_links', 'core.timeline_events'] : []),
+  ], 'customer_id', affected);
+  blocked.push(
+    ...uses(['purchasing.job_flags'], 'deposit_customer_id', affected),
+    sql`exists (select 1 from core.leads where ${inArray(leads.customerId, affected)} and property_id is not null)`,
+    sql`exists (select 1 from core.accounting_links where local_type='customer' and ${inArray(sql`local_id`, affected)})`,
+    sql`exists (select 1 from proposals.dt_history h join core.customers c on c.dtools_id=h.parent_id
+      where ${inArray(sql`c.id`, affected)} and h.published)`,
+  );
+  if (hide) blocked.push(...uses(['core.customers'], 'merged_into_id', affected));
+  if (jobs.length) {
+    const ids = jobs.map(j => j.id);
+    blocked.push(
+      ...uses(['core.calendar_bookings'], 'project_id', ids),
+      ...uses(['timeclock.projects', 'projects.projects', 'rackbuilder.projects', 'layout.plans', 'kgear.projects',
+        'origin.saved_configs', 'proposals.projects', 'proposals.opportunities', 'proposals.job_handoffs',
+        'proposals.change_order_links', 'intake.intakes', 'purchasing.orders', 'purchasing.requests', 'purchasing.job_flags',
+        'core.inbox_items'], 'core_project_id', ids),
+      ...uses(['core.photos', 'datamove.companycam_projects', 'core.accounting_records', 'core.invoices', 'core.payments',
+        'core.invoice_milestones', 'core.change_orders', 'core.change_order_items', 'core.client_portals', 'core.client_documents', 'core.job_lifecycle',
+        'core.job_access_requests', 'core.field_visits', 'core.service_plans', 'core.service_tickets', 'core.service_contracts',
+        'core.service_choices', 'core.drive_folders', 'projects.accepted_equipment', 'rackbuilder.draft_requests',
+        'core.invoice_reminders', 'core.invoice_schedules', 'core.job_billing_evidence', 'core.job_budgets', 'core.job_profit_reviews',
+        'core.client_comms', 'core.client_sends', 'core.daily_reports', 'core.engineering_field', 'core.job_closeout',
+        'core.job_handovers', 'core.job_kickoff_events', 'core.job_logins', 'core.job_punch_items', 'core.lifecycle_purchase_requests',
+        'core.parking_tickets', 'core.service_checkin_events', 'core.service_guide_reviews', 'core.site_equipment',
+        'projects.conduit_plans', 'projects.equipment_deadlines', 'projects.project_note_photos'], 'job_id', ids),
+      sql`exists (select 1 from core.accounting_links where local_type='job' and ${inArray(sql`local_id`, ids)})`,
+    );
+  }
+  const result = await tx.execute(sql`select 1 where ${sql.join(blocked, sql` or `)}`);
+  if (result.rows.length) {
+    throw conflict('This client has linked records that would stay behind. Review sites, project history and account links before hiding or merging.', 'customer_dependencies');
+  }
+}
+
 /** Folds duplicate D-Tools records into the one kept: its leads, projects and history move over. */
 async function foldInto(db: Db, keepId: string, otherIds: string[], actorUserId: string) {
   await db.transaction(async (tx) => {
@@ -209,14 +272,17 @@ export function crmAdminRoutes(db: Db) {
         outcome = body.outcome ?? 'different';
         if (outcome === 'same_person') {
           if (!body.keepCustomerId || !group.includes(body.keepCustomerId)) throw badRequest('Pick which record to keep.');
-          await foldInto(tx, body.keepCustomerId, group.filter((g) => g !== body.keepCustomerId), p.userId);
-          const folded = await tx.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, group.filter((g) => g !== body.keepCustomerId)));
+          const others = group.filter(g => g !== body.keepCustomerId);
+          await guardDuplicate(tx, group, others, false);
+          await foldInto(tx, body.keepCustomerId, others, p.userId);
+          const folded = await tx.select({ number: customers.number, name: customers.displayName }).from(customers).where(inArray(customers.id, others));
           await addTimeline(tx, { customerId: body.keepCustomerId, kind: 'note', title: `Duplicate record ${folded.map((f) => f.number ?? f.name).join(', ')} folded into this customer (same person)`, actorUserId: p.userId });
           resolvedCustomerId = body.keepCustomerId;
         }
         if (outcome === 'removed') {
           const ids = body.removeCustomerIds ?? [];
           if (!ids.length || ids.some((r) => !group.includes(r))) throw badRequest('Pick the record to remove.');
+          await guardDuplicate(tx, group, ids, true);
           await tx.update(customers).set({ removedAt: new Date(), updatedById: p.userId, updatedAt: new Date() }).where(inArray(customers.id, ids));
         }
       }

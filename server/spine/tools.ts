@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { findSpecs } from '../catalog-specs/pages';
 import { readPage } from '../catalog-specs/normalize';
 import { registerTool } from '../platform/mcp';
+import { jobPackages, packageJobs } from './packages';
 import { getJobSummary } from './summary';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { matchReviews, products } from '@shared/schema';
@@ -17,7 +18,7 @@ import { getJobLink } from './links';
 
 registerTool({
   name: 'crm_get_job_summary', module: 'crm', access: 'read',
-  description: 'One CRM job with customer, site, stage, equipment lines, racks, time entries, packages, intakes confirmed for this job and site, proposals and designs. signDocuments counts non-draft Sign records explicitly linked to this job, including pending documents. It is null without Sign view and sign:read. A count does not prove a signature, acceptance or job readiness.',
+  description: 'One CRM job with customer, site, stage, equipment lines, racks, time entries, packages, intakes confirmed for this job and site, proposals and designs. signDocuments counts non-draft Sign records explicitly linked to this job, including pending documents. It is null without Sign view and sign:read. History separates archived quotes and changes, unlinked material candidates and finance-only invoice review. An absent site requires confirmation. Counts do not prove a signature, payment or job readiness.',
   input: { jobId: z.string().uuid().describe('The CRM project id (crm_get_customer lists them)') },
   async handler({ jobId }, { db, principal }) {
     const s = await getJobSummary(db, jobId, undefined, principal);
@@ -94,6 +95,20 @@ registerTool({
   async handler({ productId, expectedVersion, changes }, { db, req }) {
     return versionedProduct(await editProduct(db, req, productId, { kind: 'rack', body: changes }, expectedVersion));
   },
+});
+
+const readParcels = (p: Principal) => atLeast(p.access.protrack ?? 'none', 'view') && hasScope(p, 'protrack', 'view');
+registerTool({
+  name: 'crm_job_packages', module: 'crm', access: 'read', strictInput: true, permitted: readParcels,
+  description: 'With Package Track read access, list incoming parcels linked by equipment or shipment for a CRM job. Separate PO-number candidates need review and cannot prove assignment, receipt or availability.',
+  input: { jobId: z.string().uuid() },
+  async handler({ jobId }, { db }) { return jobPackages(db, jobId); },
+});
+registerTool({
+  name: 'crm_package_jobs', module: 'crm', access: 'read', strictInput: true, permitted: readParcels,
+  description: 'With Package Track read access, find confirmed CRM jobs for one exact package ID, including split shipments. Excludes returns and name or number guesses.',
+  input: { packageId: z.string().min(1).max(128) },
+  async handler({ packageId }, { db }) { return { jobs: await packageJobs(db, packageId) }; },
 });
 
 const sourceModule = z.enum(JOB_LINK_MODULES);

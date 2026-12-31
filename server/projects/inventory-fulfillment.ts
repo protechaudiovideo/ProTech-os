@@ -11,14 +11,8 @@ export async function inventoryFulfillment(db: Db, items: Item[]) {
   for (const item of items) {
     if ((item.qtyRequired ?? 0) <= 0 || (item.qtyOrdered ?? 0) !== 0) continue;
     const status = (item.lastUpdatedStatus1 ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
-    // Choosing Inventory confirms the source for the required units. The crew
-    // does not need to enter From Inventory again or link a warehouse row.
-    if (status === 'inventory') {
-      fulfilled.add(item.id);
-      continue;
-    }
     if (!isClientSupplied(status, item.whoSuppliesItem) &&
-        ['', '-', '- -', 'not ordered', 'from inventory', 'in stock', 'locker', 'from locker'].includes(status)) {
+        ['', '-', '- -', 'not ordered', 'inventory', 'from inventory', 'in stock', 'locker', 'from locker'].includes(status)) {
       candidates.push(item);
     }
   }
@@ -56,8 +50,11 @@ export async function inventoryFulfillment(db: Db, items: Item[]) {
   for (const item of candidates) {
     const row = coverage.get(item.id);
     if (!row) continue;
-    // The manual From Inventory count and allocations can refer to the same units.
-    if (Math.max(item.qtyFromLocker ?? 0, row.room, row.folder) >= item.qtyRequired!) {
+    // On an Inventory line qtyFromLocker is the requested pull quantity.
+    // Other legacy lines can record an actual locker transfer. The same units
+    // can appear in more than one source, so never add the quantities together.
+    const locker = item.lastUpdatedStatus1?.trim().toLowerCase() === 'inventory' ? 0 : item.qtyFromLocker ?? 0;
+    if (Math.max(locker, row.room, row.folder) >= item.qtyRequired!) {
       fulfilled.add(item.id);
     }
   }

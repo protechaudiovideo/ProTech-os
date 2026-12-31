@@ -14,7 +14,7 @@ import { compareNames, letterOffsets } from '@shared/alphabet-index';
 import { audit } from '../core/audit';
 import { opt, propertyInput, contactInput, addCustomerRecord, editCustomerRecord } from './customer-records';
 import { directoryClient, visibleCustomer } from './visible';
-import { projectSearch } from './project-search';
+import { projectSearch, projectSiteAddress } from './project-search';
 import { addTimeline, TIMELINE_KINDS, timelineContent, timelineVisibility } from './timeline';
 import { canReadScopePrices } from '../access/financial-activity';
 import type { Principal } from '../access/permissions';
@@ -225,9 +225,9 @@ export function crmRoutes(db: Db) {
   // @mcp crm_projects
   r.get('/projects/:id', view, async (req, res) => {
     const id = uuidParam.parse(req.params.id);
-    const [row] = await db.select({ project: projects, customerName: customers.displayName }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(eq(projects.id, id));
+    const [row] = await db.select({ project: projects, customerName: customers.displayName, siteAddress: projectSiteAddress }).from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(eq(projects.id, id));
     if (!row) throw notFound();
-    res.json({ ...priceFor(currentPrincipal(req))(row.project), customerName: row.customerName });
+    res.json({ ...priceFor(currentPrincipal(req))(row.project), customerName: row.customerName, siteAddress: row.siteAddress });
   });
 
   // @mcp crm_projects
@@ -246,7 +246,7 @@ export function crmRoutes(db: Db) {
     // Keep the D-Tools stage order within each rank and for the full directory.
     const stageOrder = sql.join(PROJECT_STAGES.map((st, i) => sql`when lower(${projects.dtoolsStage}) = ${st.toLowerCase()} then ${i}`), sql` `);
     const items = await db
-      .select({ id: projects.id, name: projects.name, number: projects.number, status: projects.status, stage: projects.dtoolsStage, priceCents: projects.priceCents, projectManager: projects.projectManager, customerId: projects.customerId, customerName: customers.displayName })
+      .select({ id: projects.id, name: projects.name, number: projects.number, status: projects.status, stage: projects.dtoolsStage, priceCents: projects.priceCents, projectManager: projects.projectManager, customerId: projects.customerId, customerName: customers.displayName, siteAddress: projectSiteAddress })
       .from(projects).leftJoin(customers, eq(projects.customerId, customers.id)).where(where)
       .orderBy(...search.order, sql`case ${stageOrder} else ${PROJECT_STAGES.length} end`, desc(projects.dtoolsCreatedAt), desc(projects.createdAt), projects.id)
       .limit(PAGE).offset((q.page - 1) * PAGE);

@@ -60,6 +60,7 @@ export function InvoicesTab({ jobId }: { jobId: string }) {
   const invoiced = data.milestones.filter((m) => m.invoicedAt).reduce((t, m) => t + m.amountCents, 0);
   return (
     <div className="space-y-4" data-testid="tab-invoices">
+      {data.permissions.finances && <Link href={`/accounting?jobId=${jobId}`} className="text-sm text-primary hover:underline" data-testid="job-accounting">View this job in Accounting</Link>}
       {data.history && <JobHistory history={data.history} />}
       <BillingCard jobId={jobId} history={data.history} title={data.history ? 'ProTech OS invoices and payments' : undefined} />
       {!data.schedule || setup ? (

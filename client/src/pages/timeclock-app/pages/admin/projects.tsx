@@ -3,6 +3,7 @@ import { PageHeader } from '@/components/page-chrome';
 import { AlphabetIndex, compareNames } from '@/components/alphabet-index';
 import { JobLink } from "@/components/job-link";
 import { useState } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
@@ -51,6 +52,11 @@ export default function AdminProjects() {
   const { data: projects = [], isLoading, isError, refetch } = useQuery<TimeclockJob[]>({
     queryKey: ["/api/projects"],
   });
+
+  const [path, navigate] = useLocation();
+  const params = new URLSearchParams(useSearch());
+  const requestedId = params.get("projectId");
+  const requestedProject = requestedId ? projects.find(row => row.id === requestedId) : undefined;
 
   const form = useForm<InsertProject>({
     resolver: zodResolver(insertProjectSchema.omit({ name: true }).extend({
@@ -273,6 +279,9 @@ export default function AdminProjects() {
         </Dialog>
       </div>
 
+      {requestedId && !requestedProject && !isLoading && !isError && (
+        <p role="alert" className="text-sm">This Timeclock project is unavailable. Check its link on the job.</p>
+      )}
       {!isLoading && !isError && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" data-testid="project-picker-summary">
           <span>{activeCount - reviewCount} in picker</span>
@@ -579,9 +588,13 @@ export default function AdminProjects() {
       </AlertDialog>
 
       <ProjectHoursDialog
-        project={hoursProject}
+        project={hoursProject ?? requestedProject ?? null}
         onClose={() => {
           setHoursProject(null);
+          if (requestedId) {
+            params.delete("projectId");
+            navigate(path + (params.size ? "?" + params : ""), { replace: true });
+          }
           // A manager can change the linked job in this dialog.
           void queryClient.invalidateQueries({ queryKey: ["/api/projects"], exact: true });
         }}

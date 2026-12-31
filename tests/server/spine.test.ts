@@ -6,6 +6,8 @@ import request from 'supertest';
 import { eq, sql } from 'drizzle-orm';
 import { auditLog, businessRules, customers, matchReviews, products, projects as coreProjects, properties } from '@shared/schema';
 import * as P from '@shared/schema/projects';
+import * as Track from '@shared/schema/protrack';
+import { purchaseOrders, purchaseShipments } from '@shared/schema/purchasing';
 import * as T from '@shared/schema/timeclock';
 import { kgearProjects } from '@shared/schema/kgear';
 import { DEFAULT_BUSINESS_RULES } from '@shared/business-rules';
@@ -47,9 +49,9 @@ async function mcpCall(t: string, name: string, args: Record<string, unknown> = 
 /** A customer with an address and one D-Tools job. */
 async function job(opts: { customer?: string; name?: string; number?: string; dtoolsId?: string } = {}) {
   const [c] = await db.insert(customers).values({ displayName: opts.customer ?? 'Emil Smith', email: 'emil@example.com', firstName: 'Emil' }).returning();
-  await db.insert(properties).values({ customerId: c!.id, address1: '12 Elm St', city: 'Philadelphia', state: 'PA', postalCode: '19103' });
+  const [site] = await db.insert(properties).values({ customerId: c!.id, address1: '12 Elm St', city: 'Philadelphia', state: 'PA', postalCode: '19103' }).returning();
   const [p] = await db.insert(coreProjects).values({
-    customerId: c!.id, name: opts.name ?? 'Kitchen and theater', number: opts.number ?? 'P-68', dtoolsId: opts.dtoolsId ?? 'dt-68',
+    customerId: c!.id, propertyId: site!.id, name: opts.name ?? 'Kitchen and theater', number: opts.number ?? 'P-68', dtoolsId: opts.dtoolsId ?? 'dt-68',
     dtoolsStageGroup: 'In Progress', dtoolsStage: 'Ordering',
   }).returning();
   return { customer: c!, job: p! };
@@ -151,6 +153,34 @@ describe('SPN-001..006 job links and auto-linking', () => {
 });
 
 describe('SPN-010..015 job summary and hub tabs', () => {
+  it('keeps package sources distinct from label candidates and resolves the return path without attaching anything', async () => {
+    const { ben, admin } = await people();
+    const { job: j } = await job();
+    const [list] = await db.insert(P.projects).values({ name: 'Audio', coreProjectId: j.id }).returning();
+    const [item] = await db.insert(P.items).values({ projectId: list!.id, itemName:'Amp' }).returning();
+    const [u] = await db.insert(Track.users).values({ email:'receiver@example.test' }).returning();
+    const parcels = await db.insert(Track.packages).values(['P-68','P-68','Sam P-68 Audio','P-680','P-68'].map((poNumber,i) =>
+      ({ userId:u!.id, trackingNumber:'box-'+i, isReturn:i===4, carrier:'ups' as const, poNumber }))).returning();
+    await db.insert(P.packageItemLinks).values({ packageId:parcels[0]!.id, projectItemId:item!.id, setBy:'test' });
+    const [order] = await db.insert(purchaseOrders).values({
+      vendor:'Test', poName:'Audio', shipToLabel:'Warehouse', coreProjectId:j.id, projectId:list!.id,
+    }).returning();
+    await db.insert(purchaseShipments).values([0,1,4].map(i => ({ packageId:parcels[i]!.id, trackingNumber:'box-'+i, orderId:order!.id })));
+    const res = await ben.get(`/api/jobs/${j.id}/packages`).expect(200);
+    expect(res.body.packages).toHaveLength(2);
+    expect(res.body.packages).toContainEqual(expect.objectContaining({ id:parcels[0]!.id, items:['Amp'] }));
+    expect(res.body.candidates.map((p:{id:string})=>p.id)).toEqual([parcels[2]!.id]);
+    expect((await getJobSummary(db,j.id))!.counts.packages).toBe(2);
+    const reverse = await ben.get(`/api/jobs/package/${parcels[1]!.id}/jobs`).expect(200);
+    expect(reverse.body.jobs).toEqual([{ id:j.id, name:j.name }]);
+    expect((await db.select().from(P.packageItemLinks))).toHaveLength(1);
+    const scoped = await token(ben,admin.id,['crm:read']);
+    expect((await mcpCall(scoped,'crm_job_packages',{jobId:j.id})).isError).toBe(true);
+    const allowed = await token(ben,admin.id,['crm:read','protrack:read']);
+    expect((await mcpCall(allowed,'crm_job_packages',{jobId:j.id})).json).toEqual(res.body);
+    expect((await mcpCall(allowed,'crm_package_jobs',{packageId:parcels[1]!.id})).json).toEqual(reverse.body);
+  });
+
   it('returns customer, address, stage and per-module counts; tabs follow module access; no costs', async () => {
     const { ben, jules, tech } = await people();
     const { job: j, customer } = await job();
@@ -193,7 +223,7 @@ describe('SPN-010..015 job summary and hub tabs', () => {
     // Technicians have no Sign access: documents tab returns null for Sign.
     expect((await jules.get(`/api/jobs/${j.id}/documents`)).body).toMatchObject({ sign: null });
     expect((await ben.get(`/api/jobs/${j.id}/documents`)).body).toEqual({ sign: [], intakes: [] });
-    expect((await ben.get(`/api/jobs/${j.id}/packages`)).body).toEqual({ packages: [] });
+    expect((await ben.get(`/api/jobs/${j.id}/packages`)).body).toEqual({ packages: [], candidates: [] });
   });
 
   it('the crm_get_job_summary tool works for a crm:read token, and the cron runner path is untouched', async () => {

@@ -12,7 +12,7 @@ import { audit } from '../core/audit';
 import { and, asc, desc, eq, ilike, isNull, or, sql } from 'drizzle-orm';
 import { addCustomerRecord, editCustomerRecord, propertyInput, contactInput } from './customer-records';
 import { directoryClient, visibleCustomer } from './visible';
-import { projectSearch } from './project-search';
+import { projectSearch, projectSiteAddress } from './project-search';
 import { z } from 'zod';
 import { contacts, customers, followUps, LEAD_STAGES, leads, projects, properties, timelineEvents } from '@shared/schema';
 import { registerTool } from '../platform/mcp';
@@ -273,13 +273,13 @@ const lookup = { ...pageFields, id: z.string().uuid().optional(), query: z.strin
 
 registerTool({
   name: 'crm_projects', module: 'crm', access: 'read', strictInput: true,
-  description: 'Find CRM jobs by project number, name or customer, or inspect an exact job ID. Exact numbers, names and customers rank ahead of partial matches. Verify the job ID before linking. Includes stage and manager, excludes prices.',
-  input: { ...lookup, query: lookup.query.describe('Case-insensitive literal search. Exact project number first, then job name, then customer name.'),
+  description: 'Find CRM jobs by project number, name, customer or assigned site address, or inspect an exact job ID. A null siteAddress needs review. Never infer it from another client property. Exact numbers, names and customers rank ahead of partial matches. Verify the job ID before linking. Includes stage and manager, excludes prices.',
+  input: { ...lookup, query: lookup.query.describe('Case-insensitive literal search including assigned site addresses. Exact project number first, then job name, then customer name.'),
     customerId: z.string().uuid().optional(), status: z.enum(['active', 'completed', 'archived']).optional() },
   async handler({ id, customerId, query, status, offset, limit }, { db }) {
     const search = projectSearch(query);
     const rows = await db.select({ id: projects.id, customerId: projects.customerId, customerName: customers.displayName,
-      name: projects.name, number: projects.number, stage: projects.dtoolsStage, manager: projects.projectManager, status: projects.status })
+      name: projects.name, number: projects.number, stage: projects.dtoolsStage, manager: projects.projectManager, status: projects.status, siteAddress: projectSiteAddress })
       .from(projects).leftJoin(customers, eq(customers.id, projects.customerId))
       .where(and(visibleCustomer(), id ? eq(projects.id, id) : undefined, customerId ? eq(projects.customerId, customerId) : undefined,
         status ? eq(projects.status, status) : undefined, search.match))

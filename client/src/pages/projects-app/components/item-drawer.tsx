@@ -518,7 +518,7 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                 onClick={() => {
                   if (!externalAppLinksEnabled) return;
                   // ProTech OS: the ProTrack module, not the Replit app (ProTrack never read ?search; kept as-is).
-                  window.open(`/protrack/?search=${encodeURIComponent(packageTrackingNumber)}`, '_blank');
+                  window.open(`/protrack/?q=${encodeURIComponent(packageTrackingNumber)}`, '_blank');
                 }}
                 disabled={featureSettingsLoading || !externalAppLinksEnabled}
                 title={externalAppLinksEnabled ? "Open Package Tracker" : "Outside-app links are disabled in Settings"}

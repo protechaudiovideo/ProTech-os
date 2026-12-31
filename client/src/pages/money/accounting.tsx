@@ -10,6 +10,9 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { QuickBooksStatus } from './qbo-status';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearch } from 'wouter';
+import { z } from 'zod';
+import { useAuth } from '@/hooks/use-auth';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ExternalLink, RefreshCw } from 'lucide-react';
 import { PageHeader } from '@/components/page-chrome';
@@ -49,7 +52,17 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-US'
 
 export function AccountingPage() {
   const finances = useSeesFinances();
-  if (!finances) return <NotFoundPage />;
+  const jobId = new URLSearchParams(useSearch()).get('jobId');
+  const crm = useCrmAccess();
+  if (!finances || (jobId !== null && !z.uuid().safeParse(jobId).success)) return <NotFoundPage />;
+  if (jobId) return (
+    <div className="mx-auto max-w-6xl">
+      <PageHeader title="Project accounting" description="QuickBooks activity for this project only."
+        actions={<Button asChild size="sm" variant="outline"><Link href="/accounting">All accounting</Link></Button>} />
+      {crm && <Link className="mb-3 inline-block text-sm text-primary hover:underline" href={`/projects/${jobId}?tab=invoices`}>Back to project invoices</Link>}
+      <SyncLog key={jobId} change={false} jobId={jobId} />
+    </div>
+  );
   return <Accounting />;
 }
 
@@ -256,11 +269,17 @@ function ReviewList({ change }: { change: boolean }) {
   );
 }
 
-function SyncLog({ change }: { change: boolean }) {
+function useCrmAccess() {
+  const { user } = useAuth();
+  return !!user && (user.isAdmin || (user.access?.crm ?? 'none') !== 'none');
+}
+
+function SyncLog({ change, jobId }: { change: boolean; jobId?: string }) {
+  const crm = useCrmAccess();
   const act = useDo();
   const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>('all');
   const [limit, setLimit] = useState(50);
-  const key = `/api/accounting/records?status=${filter}&limit=${limit}`;
+  const key = `/api/accounting/records?status=${filter}&limit=${limit}${jobId ? '&jobId=' + encodeURIComponent(jobId) : ''}`;
   const { data, isLoading, error, refetch } = useQuery<{ records: AccountingRecordView[]; more: boolean }>({ queryKey: [key] });
   return (
     <Section title="Sync log" testId="card-sync-log">
@@ -283,7 +302,7 @@ function SyncLog({ change }: { change: boolean }) {
               ? 'Nothing here yet. Issued invoices and recorded payments show up here as they happen.'
               : { waiting: 'No records waiting to sync.', review: 'No records need review.', failed: 'No failed syncs.', sent: 'No records sent yet.' }[filter]}</p>}
             <ul className="-mx-4 divide-y divide-line border-t border-line empty:hidden" data-testid="list-sync-log">
-              {data?.records.map((r) => <LogRow key={r.id} r={r} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
+              {data?.records.map((r) => <LogRow key={r.id} r={r} crm={crm} change={change} onRetry={() => act(() => post<{ record: AccountingRecordView; held: string | null }>(`/api/accounting/records/${r.id}/retry`), (o) => (o.held ? `Queued again. ${o.held}` : RECORD_STATUS_LABELS[o.record.status]))} />)}
             </ul>
             {data?.more && <Button size="sm" variant="outline" className="w-full" onClick={() => setLimit(limit + 50)} data-testid="button-log-more">Show more</Button>}
           </TabsContent>
@@ -293,7 +312,7 @@ function SyncLog({ change }: { change: boolean }) {
   );
 }
 
-function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boolean; onRetry: () => void }) {
+function LogRow({ r, crm, change, onRetry }: { r: AccountingRecordView; crm: boolean; change: boolean; onRetry: () => void }) {
   // The queue already appends the invoice or payment amount to its summary.
   // Keep the amount next to status without dropping other figures (e.g. refunds).
   const amount = usd(r.amountCents);
@@ -311,6 +330,10 @@ function LogRow({ r, change, onRetry }: { r: AccountingRecordView; change: boole
       <LayoutRow className="items-start justify-between">
         <div className="min-w-0 flex-1 max-sm:basis-full">
           <div className="break-words font-medium">{title}</div>
+          {crm && (r.jobId || r.customerId) && <div className="flex flex-wrap gap-x-3 text-xs text-primary">
+            {r.jobId && <Link className="hover:underline" href={`/projects/${r.jobId}?tab=invoices`}>Project invoices</Link>}
+            {r.customerId && <Link className="hover:underline" href={`/customers/${r.customerId}`}>Client</Link>}
+          </div>}
           <div className="text-xs text-muted-foreground">
             {r.direction === 'in' ? 'From QuickBooks · ' : ''}{RECORD_KIND_LABELS[r.kind]} · {when(r.sentAt ?? r.updatedAt)}
             {r.status === 'failed' && r.nextAttemptAt ? ` · tries again ${when(r.nextAttemptAt)}` : ''}

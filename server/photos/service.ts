@@ -381,13 +381,15 @@ export async function photoProjects(db: Db, p: Principal, o: ProjectListOptions 
           else coalesce(pj.name, c.display_name, 'Unassigned') end as name, pj.number, pj.status,
         coalesce(pj.customer_id, g.cust_id) as customer_id, coalesce(pc.display_name, c.display_name) as customer_name,
         case when pj.property_id is not null then
-          (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.id=pj.property_id and pr.customer_id=pj.customer_id)
+          (select pr.address from intake.property_keys pr where pr.id=pj.property_id and pr.customer_id=pj.customer_id)
         when g.archive_id is not null and nullif(a.photo_folder->>'site','') is not null then a.photo_folder->>'site'
         when g.archive_id is not null or g.first_site is not null then
           case when a.address::text !~* '(https?:|www[.]|//)' then
             concat_ws(', ',nullif(a.address->>'street_address_1',''),nullif(a.address->>'street_address_2',''),nullif(a.address->>'city',''),nullif(a.address->>'state','')) end
-        else (select concat_ws(', ', pr.address1, pr.city) from core.properties pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id)
-             order by pr.is_billing, pr.created_at limit 1)
+        else (select case
+                when count(*) filter (where not pr.is_billing) = 1 then max(pr.address) filter (where not pr.is_billing)
+                when g.job_id is null and count(*) = 1 then max(pr.address)
+              end from intake.property_keys pr where pr.customer_id = coalesce(pj.customer_id, g.cust_id))
         end as address
       from g
       left join core.projects pj on pj.id = g.job_id
@@ -438,7 +440,7 @@ export async function photoProject(db: Db, p: Principal, kind: PhotoProjectKind,
     }).from(projects).leftJoin(customers, eq(customers.id, projects.customerId))
       .where(and(eq(projects.id, id), visibleCustomer()));
     if (!job) throw notFound('That job was not found.');
-    const { address } = await photoSites(db, job.customer_id, job.propertyId);
+    const { address } = await photoSites(db, job.customer_id, job);
     return projectRow({ ...job, address, kind: 'job', n: 0, last_at: null, cover_id: null });
   }
   if (kind === 'customer' && id) {

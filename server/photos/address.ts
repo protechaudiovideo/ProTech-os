@@ -40,7 +40,8 @@ export function photoAddress(site?: Site | null, imported?: Record<string, strin
 type PhotoSite = { address: string; isBilling: boolean };
 
 /** A linked job site must belong to this client. Offer other valid sites for explicit selection. */
-export async function photoSites(db: Db, customerId: string | null, propertyId?: string | null) {
+export async function photoSites(db: Db, customerId: string | null, job?: { propertyId: string | null }) {
+  const propertyId = job?.propertyId;
   if (!customerId) return { address: null, addresses: [] };
   const sites = await db.select({
     id: properties.id, isBilling: properties.isBilling,
@@ -62,7 +63,9 @@ export async function photoSites(db: Db, customerId: string | null, propertyId?:
   }
   const addresses = [...choices.values()];
   const services = addresses.filter((site) => !site.isBilling);
-  const candidates = services.length ? services : addresses;
+  // A client folder can suggest its sole billing address. For a job,
+  // billing addresses remain choices unless explicitly assigned.
+  const candidates = job || services.length ? services : addresses;
   // Never silently substitute a different address for an invalid or foreign link.
   const address = propertyId ? linked : candidates.length === 1 ? candidates[0]!.address : null;
   return { address, addresses };

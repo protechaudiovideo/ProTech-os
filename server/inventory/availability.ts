@@ -30,20 +30,27 @@ type Row = Record<string, unknown>;
 
 /** Projects lines waiting to be pulled from stock ("Inventory" status), with their explicit inventory link if any. */
 export async function openInventoryPromises(database = db, overview?: { projectId?: string }): Promise<Array<PromiseLine & { linkedItemId: string | null; sku: string | null }>> {
+  // Suppress stale pull tasks without releasing a still-unreconciled hold.
+  // Physical availability keeps protecting promised stock until a deduction,
+  // transfer or reviewed correction actually clears it.
   const rows = (await database.execute(sql`
     select i.id, i.project_id, p.name as project_name, coalesce(i.item_name, '') as item_name, i.model_part_sku,
       greatest(coalesce(nullif(i.qty_from_locker, 0), i.qty_required, 0) - coalesce((
         select sum(c.quantity) from purchasing.room_requirements rr join purchasing.custody c on c.requirement_id=rr.id
         where rr.item_id=i.id and rr.archived_at is null and c.inventory_id is not null
           and c.state not in ('released','restocked','returned','damaged')
-      ), 0), 0) as qty, l.inventory_item_id
+      ), 0), 0) as qty, l.inventory_item_id,
+      greatest(coalesce(i.qty_required,0)-coalesce(i.qty_installed,0),0) as outstanding
     from projects.items i
     join projects.projects p on p.id = i.project_id
     left join inventory.project_item_inventory_links l on l.project_item_id = i.id
     where lower(trim(coalesce(i.last_updated_status_1, ''))) = 'inventory'
-      ${overview
-        ? sql`and lower(trim(coalesce(p.status, 'Active'))) not in ('archived', 'complete', 'completed')`
-        : sql`and coalesce(p.status, 'Active') not in ('Archived', 'Complete', 'Completed')`}
+      and lower(trim(coalesce(p.status, 'Active'))) not in ('archived', 'complete', 'completed')
+      ${overview ? sql`
+        and lower(trim(coalesce(i.installed,''))) <> 'yes'
+        and coalesce(i.qty_required,0) > coalesce(i.qty_installed,0)
+        and lower(trim(coalesce(i."group",''))) not in ('return','returns')
+        and lower(coalesce(i.who_supplies_item,'')) !~ '(client|customer)'` : sql``}
       ${overview?.projectId ? sql`and i.project_id = ${overview.projectId}` : sql``}
       and not exists (select 1 from inventory.items r where r.source_item_id = i.id)
       and not exists (select 1 from inventory.project_inventory_deductions d where d.project_item_id = i.id and d.result = 'applied' and d.restored_at is null)
@@ -51,7 +58,8 @@ export async function openInventoryPromises(database = db, overview?: { projectI
   return rows
     .map((r) => ({
       projectItemId: String(r.id), projectId: String(r.project_id), projectName: String(r.project_name), itemName: String(r.item_name),
-      quantity: Number(r.qty ?? 0), linkedItemId: r.inventory_item_id ? String(r.inventory_item_id) : null, sku: r.model_part_sku ? String(r.model_part_sku) : null,
+      quantity: overview ? Math.min(Number(r.qty ?? 0), Number(r.outstanding ?? r.qty)) : Number(r.qty ?? 0),
+      linkedItemId: r.inventory_item_id ? String(r.inventory_item_id) : null, sku: r.model_part_sku ? String(r.model_part_sku) : null,
     }))
     .filter((r) => r.quantity > 0);
 }

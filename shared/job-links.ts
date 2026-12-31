@@ -41,3 +41,15 @@ export type MaterialsLinkReview =
       address: string | null;
       site: 'matches' | 'check';
     };
+
+type ImportedMaterial = { id: string; name: string; status: string };
+type Entry = { id: string; number: string; status: string; href: string };
+export interface ImportedHistory {
+  href: string | null;
+  quotes: (Entry & { version: number | null })[];
+  changes: (Entry & { title: string; internal: boolean | null })[];
+  /** Source matches only. Deliberately separate from the operational lists. */
+  materials: ImportedMaterial[];
+  invoices: { total: number; unmatched: number; possibleDuplicate: number; needsReconciliation: boolean } | null;
+  needsReview: boolean;
+}

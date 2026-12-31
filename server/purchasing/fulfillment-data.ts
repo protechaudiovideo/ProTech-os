@@ -32,8 +32,13 @@ export type Material = {
   status: string;
   supplier: string | null;
   installed: string | null;
+  installedUnits?: number;
   eta: string | null;
 };
+export function fullyInstalled(m: Material) {
+  return norm(m.installed) === 'yes' || m.status === 'installed' || (m.quantity > 0 && (m.installedUnits ?? 0) >= m.quantity);
+}
+
 export async function connected(db: Db) {
   return !!(await db.execute(sql`select 1 from projects.feature_settings where id='inventory_app' and enabled`)).rows
     .length;
@@ -52,7 +57,7 @@ export async function loadMaterials(db: Db, by: { itemIds: string[] } | { projec
       coalesce(nullif(btrim(i.item_name),''),i.model_part_sku,'Item') as item,
       i.model_part_sku as model,i.brand,i.system,i.location as room,
       coalesce(i.qty_required,0) as quantity,coalesce(i.qty_ordered,0) as ordered,coalesce(i.qty_from_locker,0) as locker,
-      lower(trim(coalesce(i.last_updated_status_1,''))) as status,i.who_supplies_item as supplier,i.installed,
+      lower(trim(coalesce(i.last_updated_status_1,''))) as status,i.who_supplies_item as supplier,i.installed,coalesce(i.qty_installed,0) as "installedUnits",
       i.estimated_arrival_date::text as eta
     from projects.items i join projects.projects p on p.id=i.project_id where ${filter}
     order by i.id ${lock ? sql`for update of i` : sql``}`);
@@ -143,6 +148,20 @@ export function roomSchedule(r: RoomReference, visits: Visits) {
 }
 export function roomVisit(r: RoomReference, visits: Visits) {
   return roomSchedule(r, visits).visit;
+}
+// Only open room requirements compete for shelf stock. An explicitly
+// assigned visit overrides a broader item or job date.
+export function stockDue(m: Pick<Material, 'itemId' | 'room'>, visits: Visits, fallback: string | null, assigned: Room[] = []) {
+  const open = assigned.filter((r) => r.remaining > 0);
+  if (open.length) {
+    const dates = open.map((r) => {
+      const { visit, missing } = roomSchedule(r, visits);
+      return visit?.visitDate ?? (missing ? null : fallback);
+    });
+    return dates.filter((date): date is string => !!date).sort()[0] ?? null;
+  }
+  const scope = visits.filter((v) => v.itemIds.includes(m.itemId) && (!m.room || norm(m.room) === norm(v.room)));
+  return scope.length ? (scope.find((v) => !v.cancelled)?.visitDate ?? null) : fallback;
 }
 export function roomTiming(
   r: Requirement,

@@ -172,13 +172,14 @@ export class DatabaseStorage implements IStorage {
     // the item aggregation so multiple contacts can never multiply equipment counts.
     const client = withClients ? sql`(
       SELECT json_build_object(
-        'kind', c.kind, 'display', c.display_name, 'company', c.company_name,
+        'kind', c.kind, 'display', c.display_name, 'company', c.company_name, 'address', site.address,
         'person', concat_ws(' ', c.first_name, c.last_name),
         'contact', (SELECT min(ct.name) FROM core.contacts ct
                     WHERE ct.customer_id = c.id AND ct.is_primary AND c.kind = 'commercial'
                     HAVING count(*) = 1)
       )
       FROM core.projects job JOIN core.customers c ON c.id = job.customer_id
+      LEFT JOIN intake.property_keys site ON site.id = job.property_id AND site.customer_id = c.id
       WHERE job.id = p.core_project_id AND c.removed_at IS NULL AND c.merged_into_id IS NULL
     )` : sql`NULL`;
     const rows = await db.execute(sql`

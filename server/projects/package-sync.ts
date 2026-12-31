@@ -4,8 +4,9 @@ import { db } from "./db";
 import { dropdownOptions, featureSettings, items, projects, itemActivityLog,
   packageItemLinks, packageSyncState, packageSyncLog, PACKAGE_SYNC_SETTING_ID } from "@shared/schema/projects";
 import { updateItemWithDeduction } from "./inventory-deduction";
-import { folded, matchPackage, packageCollisionReason, targetStatus, type TrackerPackage } from "./package-sync-matching";
+import { folded, numberedPO, matchPackage, packageCollisionReason, targetStatus, type TrackerPackage } from "./package-sync-matching";
 
+const automatic = 'system:package-sync';
 type Database = typeof db;
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export type Tracker = (projectName: string, includeExplicitLinks: boolean) => Promise<TrackerPackage[]>;
@@ -68,11 +69,12 @@ export async function syncProjectPackages(projectId: string, trigger: string,
   const links = await database.select().from(packageItemLinks);
   const projectItemIds = new Set((await database.select({ id: items.id }).from(items)
     .where(eq(items.projectId, projectId))).map(item => item.id));
-  const packages = await tracker(project.name, links.some(link => projectItemIds.has(link.projectItemId)));
+  const packages = await tracker(project.name, !!project.coreProjectId ||
+    links.some(link => link.setBy !== automatic && projectItemIds.has(link.projectItemId)));
   return database.transaction(async tx => {
     // Across workers, state, status change and activity log commit atomically.
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('package-sync'), hashtext(${projectId}))`);
-    await tx.execute(sql`SELECT pg_advisory_xact_lock_shared(hashtext('package-sync-links')::bigint)`);
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('package-sync-links')::bigint)`);
     if (!(await packageSyncEnabled(tx, true))) return { ...empty, disabled: true };
     const [currentProject] = await tx.select().from(projects).where(eq(projects.id, projectId)).for("share");
     if (!currentProject) throw new Error("Project not found");
@@ -89,8 +91,36 @@ export async function syncProjectPackages(projectId: string, trigger: string,
     const runId = randomUUID();
     const matches: any[] = [];
     let synced = 0;
-    const candidates = packages.map(pkg => ({ pkg, ...matchPackage(pkg, currentProject.name, projectItems,
-      currentLinks.filter(link => link.packageId === pkg.id).map(link => link.projectItemId)) }));
+    // A human link can override a stale PO. An inferred link must still
+    // satisfy the original evidence on every run, including after a rename.
+    const [identity] = (await tx.execute<{ uniqueName: boolean; number: string | null }>(sql`
+      select not exists(select 1 from projects.projects other where other.id<>p.id
+        and lower(trim(other.name))=lower(trim(p.name))) as "uniqueName",
+        case when (nullif(trim(p.dtools_project_number),'') is null or lower(trim(p.dtools_project_number))=lower(trim(c.number)))
+          and (nullif(trim(p.dtools_project_id),'') is null or c.dtools_id is null or p.dtools_project_id=c.dtools_id)
+          and not exists(select 1 from core.projects cp where cp.id<>c.id and lower(trim(cp.number))=lower(trim(c.number)))
+          and not exists(select 1 from projects.projects other where other.id<>p.id and other.core_project_id=c.id)
+          then c.number end as number
+      from projects.projects p left join core.projects c on c.id=p.core_project_id
+      where p.id=${projectId}`)).rows;
+    const excluded = new Set((await tx.select({ packageId: packageSyncLog.packageId }).from(packageSyncLog)
+      .where(and(eq(packageSyncLog.projectId, projectId), eq(packageSyncLog.trigger, "manual-unlink"))))
+      .map(link => link.packageId));
+    const candidates = packages.flatMap(pkg => {
+      if (pkg.isArchived || folded(pkg.status) === 'canceled') return [];
+      const linked = currentLinks.filter(link => link.packageId === pkg.id);
+      const explicit = linked.filter(link => linked.length > 1 || link.setBy !== automatic)
+        .map(link => link.projectItemId);
+      const po = pkg.poNumber ?? pkg.po ?? pkg.purchaseOrder;
+      const numbered = numberedPO(po, identity?.number ?? null);
+      const sameName = folded(po) === folded(currentProject.name);
+      if (!explicit.length && (excluded.has(pkg.id) || (!numbered && sameName && !identity?.uniqueName))) return [];
+      // Numbered jobs fetch the full feed. Avoid logging unrelated packages.
+      if (project.coreProjectId && !numbered && !sameName && !explicit.some(id => projectItemIds.has(id))) return [];
+      const match = matchPackage(pkg, numbered ? po! : currentProject.name, projectItems, explicit);
+      if (!explicit.length && linked.some(link => link.projectItemId !== match.item?.id)) return [];
+      return [{ pkg, ...match, infer: linked.length === 0 }];
+    });
     const claims = new Map<string, number>();
     const packageCounts = new Map<string, number>();
     for (const match of candidates) {
@@ -108,6 +138,24 @@ export async function syncProjectPackages(projectId: string, trigger: string,
         await log("ambiguous", packageCollisionReason(packageCounts.get(pkg.id) || 0, item ? claims.get(item.id) || 0 : 0, match.reason)); continue;
       }
       if (!item) { await log(match.decision, match.reason); continue; }
+      if (tracker === fetchTrackerPackages && match.infer && folded(pkg.trackingNumber).length >= 8) {
+        // Persist only the current local inbound record. An older tracker
+        // response or an unrelated order cannot create a job relationship.
+        const saved = await tx.execute(sql`
+          insert into projects.package_item_links (package_id, project_item_id, set_by)
+          select p.id, ${item.id}, ${automatic} from protrack.packages p
+          where p.id=${pkg.id} and p.is_return=false and p.is_archived is not true
+            and p.status<>'canceled' and p.tracking_number=${pkg.trackingNumber}
+            and p.po_number=${pkg.poNumber ?? pkg.po ?? pkg.purchaseOrder}
+            and not exists (select 1 from purchasing.shipments s join purchasing.orders o on o.id=s.order_id
+              where (s.package_id=p.id or s.tracking_number=p.tracking_number)
+                and o.project_id is distinct from ${projectId})
+          on conflict do nothing returning package_id`);
+        if (!saved.rows.length) {
+          await log("skipped", "current package identity or purchasing link needs review");
+          continue;
+        }
+      }
       await log("matched", match.reason);
       const status = folded(pkg.status);
       const [prior] = await tx.select().from(packageSyncState).where(and(

@@ -75,6 +75,8 @@ export const RECORD_STATUS_LABELS: Record<RecordStatus, string> = {
 };
 
 export interface AccountingRecordView {
+  jobId: string | null;
+  customerId: string | null;
   id: string; kind: RecordKind; direction: 'out' | 'in'; summary: string; amountCents: number | null; status: RecordStatus;
   waitingFor: string | null; qboType: string | null; qboId: string | null; qboUrl: string | null; attempts: number;
   nextAttemptAt: string | null; lastError: string | null; detail: string | null; sentAt: string | null; createdAt: string; updatedAt: string;

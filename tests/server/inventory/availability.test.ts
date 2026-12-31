@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { folders, items, locations } from '@shared/schema/inventory';
 import * as P from '@shared/schema/projects';
 import { db } from '../../../server/inventory/db';
-import { allocatePromises } from '../../../server/inventory/availability';
+import { allocatePromises, openInventoryPromises } from '../../../server/inventory/availability';
 import { botUser, inventoryApi, resetInventory, tool } from './support';
 
 async function place(locationName: string, folderName: string) {
@@ -64,6 +64,18 @@ describe('Inventory availability counts reservations everywhere', () => {
     await jobLine('By part number', 'UniFi access point', 1, 'Inventory', { modelPartSku: 'U7-PRO' });
     const avail = await tool(token, 'check_availability', { query: { q: 'u7' } });
     expect(avail[0]).toMatchObject({ onHand: 3, inProjectFolders: 1, promised: 1, available: 2, promisedTo: [{ projectName: 'By part number', quantity: 1 }] });
+  });
+
+  it('keeps installed lines off the pull list while protecting unresolved stock', async () => {
+    const installed = await jobLine('Den', 'Panel', 1, 'Inventory', { installed: 'Yes' });
+    await jobLine('Study', 'Panel', 2, 'Inventory', { qtyInstalled: 2 });
+    const open = await jobLine('Hall', 'Panel', 3, 'Inventory', { qtyInstalled: 1 });
+    expect(await openInventoryPromises(db, {})).toEqual([
+      expect.objectContaining({ projectItemId: open.id, quantity: 2 }),
+    ]);
+    expect(await openInventoryPromises(db)).toContainEqual(
+      expect.objectContaining({ projectItemId: installed.id, quantity: 1 }),
+    );
   });
 
   it('protects room holds and explicit shelf links before allocating a legacy name or model', () => {

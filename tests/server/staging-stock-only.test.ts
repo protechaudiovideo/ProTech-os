@@ -8,6 +8,9 @@ import { custody, requirements } from '@shared/schema/fulfillment';
 import { items as inventory, folders, locations } from '@shared/schema/inventory';
 import { featureSettings, items, projects } from '@shared/schema/projects';
 import { sha256 } from '../../server/lib/crypto';
+import { loadJobs } from '../../server/purchasing/context';
+import { computeShortages } from '../../server/purchasing/shortage';
+import { getBusinessRules } from '../../server/rules/store';
 import { warehouseToday } from '../../server/purchasing/fulfillment';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
@@ -118,7 +121,7 @@ it('uses the live visit and counted balance, then replaces the stock task as roo
     values(${a.jobId},'rack','Rack','install','2032-10-25',${JSON.stringify({ materials: [{ itemId: one!.id }] })}::jsonb,'visit')`);
   expect(await warehouseToday(db)).toMatchObject([
     { itemId: one!.id, due: '2032-10-25', stockCheck: { status: 'available', available: 1, needed: 1 } },
-    { itemId: two!.id, due, stockCheck: { status: 'partial', available: 1, needed: 2 } },
+    { itemId: two!.id, due, stockCheck: { status: 'unavailable', available: 0, needed: 2 } },
   ]);
   const tech = await createUser({ role: 'technician', email: 'warehouse@example.test' });
   const agent = await loggedIn(tech.email);
@@ -154,6 +157,34 @@ it('uses the live visit and counted balance, then replaces the stock task as roo
     await agent.get('/api/inventory/staging').query({ projectId: a.projectId }).expect(200)
   ).body;
   expect(board.items[0]!.stockCheck).toBeUndefined();
+});
+
+it('spends shared units by live line dates before group order and reprioritizes cancelled visits', async () => {
+  const job = await list('Office');
+  const other = await list('Studio');
+  await db.update(projects).set({ projectDate: '2032-10-27' }).where(eq(projects.id, other.projectId));
+  const [late, early, middle] = await db.insert(items).values([
+    { ...panel(job.projectId), group: 'A' },
+    { ...panel(job.projectId), group: 'B' },
+    panel(other.projectId),
+  ]).returning();
+  await stock('Blank rack panel', 1, 'RP1U-BLANK-CE');
+  await db.execute(sql`insert into core.field_visits(job_id,room_key,room,phase,visit_date,plan,fingerprint)
+    values(${job.jobId},'rack','Rack','install','2032-10-25',${JSON.stringify({ materials: [{ itemId: early!.id }] })}::jsonb,'visit')`);
+  expect(await warehouseToday(db)).toMatchObject([
+    { itemId: early!.id, stockCheck: { available: 1 } },
+    { itemId: middle!.id, stockCheck: { available: 0 } },
+    { itemId: late!.id, stockCheck: { available: 0 } },
+  ]);
+  const [context] = await loadJobs(db, [job.projectId]);
+  const demand = await computeShortages(db, context!, await getBusinessRules(db));
+  expect(demand.find((line) => line.line.id === early!.id)?.freeStock).toBe(1);
+  await db.execute(sql`update core.field_visits set cancelled_at=now() where job_id=${job.jobId}`);
+  expect(await warehouseToday(db)).toMatchObject([
+    { itemId: middle!.id, stockCheck: { available: 1 } },
+    { itemId: late!.id, stockCheck: { available: 0 } },
+    { itemId: early!.id, due: null, stockCheck: { available: 0 } },
+  ]);
 });
 
 it('omits covered, held, inactive, unreleased and customer-supplied needs, retaining only an eligible route', async () => {
@@ -217,7 +248,7 @@ it('uses configured stock-only routes and counts an exact name and barcode once 
   ]);
 });
 
-it('counts one shared unit once per list in Purchasing order, with no actual holds until reserved', async () => {
+it('counts one shared unit across projects and filtered views, with no actual holds until reserved', async () => {
   const first = await list('Cinema');
   const other = await list('Music room');
   const ordinary = { itemName: 'Round ceiling speaker', qtyRequired: 1 };
@@ -232,9 +263,12 @@ it('counts one shared unit once per list in Purchasing order, with no actual hol
   const inventoryId = await stock(ordinary.itemName, 1, 'SP-11');
   const read = await caller(['inventory:read', 'projects:read']);
   const tasks = (await read('inventory_staging').expect(200)).body.result.tasks;
-  expect(tasks).toHaveLength(2);
+  expect(tasks).toHaveLength(1);
   expect(tasks).toContainEqual(expect.objectContaining({ itemId: earlier!.id, action: 'Reserve 1 from stock' }));
-  expect(tasks).toContainEqual(expect.objectContaining({ itemId: elsewhere!.id, action: 'Reserve 1 from stock' }));
+  const otherDetail: WarehouseBoard = (await read('inventory_staging', { projectId: other.projectId }).expect(200)).body.result;
+  expect(otherDetail.items).toMatchObject([{
+    itemId: elsewhere!.id, countedElsewhere: 1, stock: [{ id: inventoryId, available: 0 }],
+  }]);
   const details: WarehouseBoard = (await read('inventory_staging', { projectId: first.projectId }).expect(200))
     .body.result;
   expect(details.items.find((i) => i.itemId === earlier!.id)).toMatchObject({
@@ -255,6 +289,26 @@ it('counts one shared unit once per list in Purchasing order, with no actual hol
     needed: 1,
     available: 0,
   });
+});
+
+it('prioritizes earlier installations and withholds competing stock on filtered purchasing reads', async () => {
+  const later = await list('A Studio');
+  const soon = await list('Z Office');
+  await db.update(projects).set({ projectDate: '2032-09-24' }).where(eq(projects.id, soon.projectId));
+  const speaker = { itemName: 'Speaker', qtyRequired: 1 };
+  const [second, first] = await db.insert(items).values([
+    { ...speaker, projectId: later.projectId }, { ...speaker, projectId: soon.projectId },
+  ]).returning();
+  await stock('Speaker', 1);
+  expect(await warehouseToday(db)).toMatchObject([{ itemId: first!.id, action: 'Reserve 1 from stock' }]);
+  const admin = await loggedIn((await createUser({ role: 'admin', email: 'buyer@example.test' })).email);
+  const check = async (projectId: string) =>
+    (await admin.get('/api/purchasing/to-order/' + projectId).expect(200)).body.fromInventory;
+  expect(await check(soon.projectId)).toMatchObject([{ freeStock: 1 }]);
+  expect(await check(later.projectId)).toEqual([]);
+  expect(await db.select().from(purchaseRequests)).toHaveLength(0);
+  await db.update(items).set({ installed: 'Yes' }).where(eq(items.id, first!.id));
+  expect(await warehouseToday(db)).toMatchObject([{ itemId: second!.id, action: 'Reserve 1 from stock' }]);
 });
 
 it('uses an existing Inventory promise before sharing the remaining shelf units across lines', async () => {

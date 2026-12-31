@@ -45,6 +45,7 @@ import { PackageLabelSelector } from "@/pages/protrack-app/components/label-mana
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/pages/protrack-app/lib/queryClient";
 import { isUnauthorizedError } from "@/pages/protrack-app/lib/authUtils";
+import { get } from "@/lib/api";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from "@/components/ui/input";
@@ -187,6 +188,13 @@ function refreshPackageLists() {
 }
 
 function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels; onClose: () => void; mobile: boolean }) {
+  const jobsUrl = `/api/jobs/package/${encodeURIComponent(pkg.id)}/jobs`;
+  const linked = useQuery<{ jobs: { id: string; name: string }[] }>({
+    queryKey: [jobsUrl],
+    queryFn: () => get(jobsUrl),
+    enabled: !pkg.isReturn,
+    staleTime: 0,
+  });
   const [actionsOpen, setActionsOpen] = useState(false);
   const { isPhotoDialogOpen } = usePhotoDialog();
   const { toast } = useToast();
@@ -609,6 +617,10 @@ function PackageDetailContent({ pkg, onClose, mobile }: { pkg: PackageWithLabels
               </div>
             )}
           </header>
+          {linked.data?.jobs.map(job => (
+            <a key={job.id} className="block break-words text-sm font-medium text-primary hover:underline"
+              href={`/projects/${job.id}?tab=packages`}>View job · {job.name}</a>
+          ))}
 
           <div className="rounded-xl bg-muted/50 px-3 py-2">
             <div className="flex items-center justify-between gap-2">

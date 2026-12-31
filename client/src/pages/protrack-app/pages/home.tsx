@@ -100,7 +100,8 @@ export default function Home() {
   const results = useRef<HTMLDivElement>(null);
   const { photo, setPhoto, uploadPhoto, isUploading } = usePhotoMatchUpload();
   const [showAddPackage, setShowAddPackage] = useState(false);
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  const [requestedId, setRequestedId] = useState(() => new URLSearchParams(window.location.search).get("packageId"));
+  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(requestedId);
   // ProTech OS: Today and the shell's search link here with ?q=<tracking number or PO> (TOD-041).
   const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get("q") ?? "");
   const [statusFilter, setStatusFilter] = useState<PackageStatus | "all">("all");
@@ -115,7 +116,7 @@ export default function Home() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [isExporting, setIsExporting] = useState(false);
 
-  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(!!requestedId);
   const [isProcessing, setIsProcessing] = useState(false); // Track if a mutation is in progress
   const [showProcessLocationDialog, setShowProcessLocationDialog] = useState(false);
   const [processSelectedLocation, setProcessSelectedLocation] = useState('');
@@ -236,13 +237,22 @@ export default function Home() {
   const retryList = statusFilter === "processed" ? retryProcessed : retryActive;
   const processedPackages = processedData?.packages?.filter(pkg => !pkg.isReturn && !hidden.has(pkg.id)) ?? [];
 
+  // A processed package may be outside the current page or search.
+  const validRequest = !!requestedId && /^[a-zA-Z0-9_-]{1,128}$/.test(requestedId);
+  const exact = useQuery<PackageWithLabels>({
+    queryKey: ["/api/packages", requestedId],
+    enabled: validRequest && requestedId === selectedPackageId,
+    staleTime: 0,
+  });
+  const requested = exact.data?.id === requestedId && !exact.data?.isReturn ? exact.data : null;
+  const unavailable = requestedId && (!validRequest || exact.isError || (exact.isSuccess && !requested));
   // Derive selectedPackage from the currently loaded active and processed packages
   const selectedPackage = useMemo(() => {
     if (!selectedPackageId) return null;
     return packages.find(p => p.id === selectedPackageId)
       || processedPackages.find(p => p.id === selectedPackageId)
-      || null;
-  }, [selectedPackageId, packages, processedPackages]);
+      || (requested?.id === selectedPackageId ? requested : null);
+  }, [selectedPackageId, packages, processedPackages, requested]);
 
   // Handle opening detail - set both package ID and open state
   const handleOpenDetail = (pkgId: string) => {
@@ -252,6 +262,12 @@ export default function Home() {
 
   const handleCloseDetail = (open: boolean) => {
     if (open) return;
+    if (requestedId) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("packageId");
+      window.history.replaceState(window.history.state, "", url);
+      setRequestedId(null);
+    }
     setDetailOpen(false);
     setSelectedPackageId(null);
   };
@@ -913,6 +929,9 @@ export default function Home() {
         onOpenChange={setShowAddPackage}
       />
 
+      {unavailable && !selectedPackage && (
+        <p role="alert" className="text-sm">This package is unavailable. <Button size="sm" variant="ghost" onClick={() => handleCloseDetail(false)}>Dismiss</Button></p>
+      )}
       <PackageDetail pkg={selectedPackage} open={detailOpen} onOpenChange={handleCloseDetail} />
 
       {actionPackages.length > 0 && (

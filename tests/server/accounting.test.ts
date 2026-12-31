@@ -579,6 +579,11 @@ describe('ACC-060..062 failures, retries and the token problem', () => {
     const res = await ben.post(`/api/accounting/records/${r.id}/retry`);
     expect(res.body.record).toMatchObject({ status: 'sent', qboType: 'Invoice' });
     expect((await val.get('/api/accounting/records?status=failed')).body.records).toHaveLength(0);
+    const scoped = await val.get(`/api/accounting/records?jobId=${inv.jobId}`).expect(200);
+    expect(scoped.body.records).toContainEqual(expect.objectContaining({ jobId: inv.jobId, customerId: inv.customerId }));
+    const other = await job();
+    expect((await val.get(`/api/accounting/records?jobId=${other.job.id}`)).body.records).toEqual([]);
+    await val.get('/api/accounting/records?jobId=bad-id').expect(400);
   });
 
   it('a revoked authorization keeps everything waiting and tells Ben once; reconnecting clears it', async () => {

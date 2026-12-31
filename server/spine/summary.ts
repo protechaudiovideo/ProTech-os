@@ -9,6 +9,8 @@ import type { Db } from '../db';
 import type { Principal } from '../access/permissions';
 import { canReadJobSign, JOB_SIGN } from './job-sign';
 import { jobIntakes, type JobIntakes } from '../intake/sites';
+import { importedHistory, type ImportedHistory } from './imported-history';
+import { jobPackageCount } from './packages';
 import { linkedRecords } from './links';
 
 export interface JobSummary {
@@ -32,7 +34,9 @@ export interface JobSummary {
    * 'protech_os' when a proposal was made (or accepted) in ProTech OS, 'dtools' for a D-Tools project, else null.
    */
   source: 'protech_os' | 'dtools' | null;
-  /** ProTech OS proposals in progress for this job (before acceptance, e.g. after "Design racks"). */
+  /** Published source documents and possible links for this viewer. */
+  history: ImportedHistory | null;
+  /** ProTech OS proposals in progress for this job. */
   proposalDrafts: number;
   counts: {
     equipmentLines: number;
@@ -61,12 +65,16 @@ type Row = Record<string, unknown>;
 const one = async (db: Db, q: ReturnType<typeof sql>) => Number(((await db.execute(q)).rows[0] as Row | undefined)?.n ?? 0);
 
 export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?: JobIntakes, viewer?: Principal): Promise<JobSummary | null> {
-  const [p] = (await db.execute(sql`select p.*, c.display_name, c.email, c.phone, c.mobile from core.projects p
-    left join core.customers c on c.id = p.customer_id where p.id = ${coreProjectId}`)).rows as Row[];
+  const [p] = (await db.execute(sql`select p.*, c.display_name, c.email, c.phone, c.mobile, site.address as site_address from core.projects p
+    left join core.customers c on c.id = p.customer_id
+    left join intake.property_keys site on site.id=p.property_id and site.customer_id=c.id
+      and c.removed_at is null and c.merged_into_id is null where p.id = ${coreProjectId}`)).rows as Row[];
   if (!p) return null;
   const customerId = p.customer_id ? String(p.customer_id) : null;
   const site = resolvedSite ?? await jobIntakes(db, coreProjectId);
-  const links = await linkedRecords(db, coreProjectId);
+  const [links, history] = await Promise.all([
+    linkedRecords(db, coreProjectId), viewer && p.dtools_id ? importedHistory(db, coreProjectId, viewer) : null,
+  ]);
   const ids = (m: JobLinkModule) => links[m].map((r) => r.id);
   const inList = (list: string[]) => (list.length ? sql.join(list.map((v) => sql`${v}`), sql`, `) : sql`null`);
   const projectIds = ids('projects');
@@ -75,13 +83,13 @@ export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?
   const [equipmentLines, timeEntries, packages, signDocuments] = await Promise.all([
     projectIds.length ? one(db, sql`select count(*)::int as n from projects.items i where i.project_id in (${inList(projectIds)}) and ${sql.raw(COUNTED_ITEM_SQL)}`) : 0,
     timeclockIds.length ? one(db, sql`select count(*)::int as n from timeclock.time_entries where project_id in (${inList(timeclockIds)})`) : 0,
-    projectIds.length ? one(db, sql`select count(distinct l.package_id)::int as n from projects.package_item_links l join projects.items i on i.id = l.project_item_id where i.project_id in (${inList(projectIds)})`) : 0,
+    one(db, jobPackageCount(coreProjectId)),
     viewer && !canReadJobSign(viewer) ? null : customerId
       ? one(db, sql`select count(*)::int as n from ${JOB_SIGN} js where js.job_id=${coreProjectId}`) : 0,
   ]);
   const counts: JobSummary['counts'] = {
     equipmentLines, racks: null, timeEntries, packages, signDocuments, intakes: site.current,
-    proposals: links.proposals.length, designs: links.origin.length + links.kgear.length,
+    proposals: links.proposals.length + (history?.quotes.length ?? 0), designs: links.origin.length + links.kgear.length,
   };
   for (const [name, fn] of extraCounts) counts[name] = await fn(db, { id: coreProjectId, customerId });
 
@@ -111,7 +119,8 @@ export async function getJobSummary(db: Db, coreProjectId: string, resolvedSite?
     stage: { group: p.dtools_stage_group ? String(p.dtools_stage_group) : null, stage: p.dtools_stage ? String(p.dtools_stage) : null, label: stage.join(' · ') || null },
     projectManager: p.project_manager ? String(p.project_manager) : null,
     customer: customerId ? { id: customerId, name: String(p.display_name ?? ''), email: (p.email as string | null) ?? null, phone: ((p.mobile ?? p.phone) as string | null) ?? null } : null,
-    address: site.address,
+    address: p.site_address ? String(p.site_address) : null,
+    history,
     equipment,
     links,
     source,

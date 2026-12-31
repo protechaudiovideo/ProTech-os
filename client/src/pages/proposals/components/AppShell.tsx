@@ -2,7 +2,7 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ProposalListOptions } from './DToolsSync';
 import { AppOpening } from '@/shell/AppOpening';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AudioLines, BookOpen, Calculator, ClipboardCheck, CreditCard, FolderKanban, LayoutDashboard, Library, Mic, Plug, Command, Search, Settings, Target, Users } from 'lucide-react';
+import { AudioLines, BookOpen, ClipboardCheck, FolderKanban, LayoutDashboard, Library, Mic, Plug, Command, Search, Settings, Target, Users } from 'lucide-react';
 import { Suspense, useEffect, useState } from 'react';
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { ModuleTabs, type ModuleTab, type TabLinkComponent } from '@/components/page-chrome';
@@ -35,8 +35,6 @@ const MORE: ModuleTab[] = [
   { href: '/studio', label: 'Studio', icon: Mic, group: 'Work' },
   { href: '/catalog', label: 'Catalog', icon: BookOpen, group: 'Library' },
   { href: '/library', label: 'Rates, payments & plans', icon: Library, group: 'Library' },
-  { href: '/payments', label: 'Payments', icon: CreditCard, group: 'Money' },
-  { href: '/accounting', label: 'Accounting', icon: Calculator, group: 'Money' },
   { href: '/agents', label: 'Agent connections', icon: Plug, group: 'Connect' },
   { href: '/settings', label: 'Settings', icon: Settings, group: 'Connect' },
 ];

@@ -174,7 +174,7 @@ test('Projects viewers can open details and export without being offered writes'
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
   await page.getByTestId('button-project-menu').click();
-  await expect(page.getByRole('menuitem')).toHaveText(['Export to CSV']);
+  await expect(page.getByRole('menuitem')).toHaveText(['Conduit Calculator', 'Export to CSV']);
   await page.keyboard.press('Escape');
   await page.getByTestId('button-item-menu-speaker').click();
   await expect(page.getByRole('menuitem')).toHaveText(['View Details']);
@@ -205,4 +205,27 @@ test('Projects editors keep write controls and keyboard focus after cancelling c
   await page.getByTestId('button-toggle-wifi-details').click();
   await expect(page.getByTestId('button-edit-wifi-details')).toBeVisible();
   await expect(page.getByTestId('switch-wifi-change-requested')).toBeEnabled();
+});
+
+test('Projects shows the assigned site, keeps numbers searchable and never guesses a missing address', async ({ page }) => {
+  await openProjects(page, [
+    { id: 'house', displaySiteAddress: '15 Spruce St', dtoolsProjectNumber: 'P-89' },
+    { id: 'shop', displaySiteAddress: '42 Maple St', dtoolsProjectNumber: 'P-890' },
+    { id: 'unknown', displaySiteAddress: null, dtoolsProjectNumber: 'P-20' },
+  ].map(row => ({ ...row, name: 'Alex Morgan #' + row.dtoolsProjectNumber, clientName: 'Alex Morgan', status: 'Active', totalItems: 4, percentComplete: 25 })));
+  const results = page.getByTestId('project-results');
+  const search = page.getByTestId('input-search-projects');
+  for (const view of ['list', 'tile']) {
+    await page.getByTestId(`button-projects-${view}-view`).click();
+    await expect(results).not.toContainText('P-');
+    await expect(page.getByTestId('card-project-house')).toContainText('15 Spruce St');
+    await expect(page.getByTestId('card-project-unknown')).toContainText('Site needs review');
+    await search.fill('p-890');
+    await expect(results.getByRole('link')).toHaveCount(1);
+    await expect(results).toContainText('42 Maple St');
+    await search.fill('spruce');
+    await expect(results.getByRole('link')).toHaveCount(1);
+    await expect(results).toContainText('15 Spruce St');
+    await search.fill('');
+  }
 });

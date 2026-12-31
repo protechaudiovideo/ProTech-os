@@ -1,3 +1,4 @@
+import { projectScope } from '@shared/project-display';
 import { CatalogSupplier, ProductPageLink } from '@/components/catalog-source';
 import { SearchAddButton } from '@/components/ds/search-dock';
 import { LayoutRow } from '@/components/ui/layout-stack';
@@ -8,7 +9,7 @@ import { PageTools } from '@/shell/PageTools';
 // The CRM's Projects (jobs) list and the product catalog.
 import { LoadError } from '@/components/load-error';
 import { useState } from 'react';
-import { useLocation } from 'wouter';
+import { Link, useLocation } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,7 +29,7 @@ import { ProjectStatus } from './customers';
 import { PROJECT_STAGES } from '@shared/project-stages';
 import { FilterSwitch, directoryFilters, DirectorySearch } from '../grouped';
 
-interface ProjectRow { id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
+interface ProjectRow { siteAddress?: string | null; id: string; name: string; number: string | null; status: string; stage: string | null; priceCents: number | null; projectManager: string | null; customerId: string | null; customerName: string | null }
 
 export function ProjectsPage() {
   const phone = useIsPhone();
@@ -63,9 +64,9 @@ export function ProjectsPage() {
     <>
     <CrmNav top />
     <div className="min-w-0">
-      <PageHeader title="Projects" description="Each project is a job, sorted by its stage (Deposit Paid to Completed): open it to see its equipment, time, packages and documents." />
+      <PageHeader title="Projects" description="Open a job to see its scope, equipment, deliveries, time and documents." />
       <PageTools
-        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Project name, number or customer" label="Search projects" testId="input-project-search" />}
+        search={<DirectorySearch value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} hint="Client, address, scope or number" label="Search projects" testId="input-project-search" />}
       />
       <div className="mb-4 space-y-2">
         <div className={directoryFilters}>
@@ -78,8 +79,8 @@ export function ProjectsPage() {
           <Table phoneCards>
             <TableHeader>
               <TableRow>
-                <TableHead>Project</TableHead>
-                <TableHead className="hidden md:table-cell">Customer</TableHead>
+                <TableHead>Client and site</TableHead>
+                <TableHead className="hidden md:table-cell">Scope</TableHead>
                 <TableHead className="hidden lg:table-cell">Stage</TableHead>
                 <TableHead className="text-right">Price</TableHead>
               </TableRow>
@@ -88,10 +89,11 @@ export function ProjectsPage() {
               {items.map((p) => (
                 <TableRow key={p.id} className="cursor-pointer" onClick={() => navigate(`/projects/${p.id}`)} data-testid={`row-project-${p.id}`}>
                   <TableCell>
-                    <div className="font-medium">{p.number ? `${p.number} · ` : ''}{p.name}</div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
+                    <Link href={`/projects/${p.id}`} onClick={event => event.stopPropagation()} className="font-medium hover:underline">{p.customerName || projectScope(p.name) || 'Unnamed project'}</Link>
+                    <div className="text-xs text-ink-muted">{p.siteAddress || 'Site needs review'}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><ProjectStatus status={p.status} />{p.customerName && <span className="md:hidden">{projectScope(p.name, p.customerName)}</span>}{p.stage && <span className="lg:hidden" data-testid={`text-project-stage-${p.id}`}>{p.stage}</span>}{p.projectManager && <span>{p.projectManager}</span>}</div>
                   </TableCell>
-                  <TableCell className="hidden text-sm md:table-cell" data-phone="sub">{p.customerName ?? '—'}</TableCell>
+                  <TableCell className="max-md:!hidden text-sm md:table-cell">{p.customerName && projectScope(p.name, p.customerName) || '—'}</TableCell>
                   <TableCell className="max-lg:!hidden text-sm lg:table-cell">{p.stage ?? '—'}</TableCell>
                   <TableCell className="text-right text-sm" data-phone="end">{money(p.priceCents)}</TableCell>
                 </TableRow>

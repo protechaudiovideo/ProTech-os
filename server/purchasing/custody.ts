@@ -20,6 +20,7 @@ import {
   availableFor,
   connected,
   getContext,
+  fullyInstalled,
   isOriginalStock,
   loadMaterials,
   lockItem,
@@ -97,6 +98,8 @@ export async function recordCustody(db: Db, req: Request, event: WarehouseEvent)
       await lockItem(tx, itemId);
       const [m] = await loadMaterials(tx, { itemIds: [itemId] }, true);
       if (!m) throw notFound('The source item is no longer available.');
+      if ((change.action === 'reserve' || change.action === 'pull') && fullyInstalled(m))
+        throw conflict('This line is marked installed. Review the installation and existing stock before pulling again.');
       const job = await loadJob(tx, m.projectId);
       const corrections = ['return', 'damage', 'credit', 'restock', 'release', 'archive', 'cleanup'];
       if (
