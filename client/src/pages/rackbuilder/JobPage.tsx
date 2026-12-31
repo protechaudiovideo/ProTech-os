@@ -28,7 +28,7 @@ export default function JobPage({ coreProjectId }: { coreProjectId: string }) {
     <div className="mx-auto max-w-5xl">
       <PageHeader title={job.name} description={[job.number, job.customerName, job.address].filter(Boolean).join(' · ')}
         actions={canEdit ? <Button size="sm" onClick={() => setCreating(true)} data-testid="button-job-new-rack"><Plus /> New rack</Button> : null} />
-      <RackNav />
+      <RackNav jobId={job.id} />
       <NetworkPlanner projectId={job.id} variant="outline" size="lg" className="mb-4" />
       <h2 className="mb-1.5 px-1 text-small font-semibold text-ink-muted">Racks</h2>
       <div className="mb-5 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface shadow-card">

@@ -1,3 +1,4 @@
+import { useProjectFileLibrary } from '@/components/project-file-library';
 // Shared bits for the Purchasing screens (plan 5.4; docs/features/purchasing.md): types, the section tabs,
 // money/date formatting and small badges.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -91,21 +92,25 @@ export function useAct() {
 }
 
 export function PurchasingTabs() {
+  const library = useProjectFileLibrary('Vendor Quote');
   const { user } = useAuth();
   const admin = !!user?.isAdmin;
   return (
-    <ModuleTabs
-      label="Purchasing sections"
-      bleed
-      tabs={[
-        { href: '/purchasing', label: 'To order', icon: ClipboardList, active: 'exact', testId: 'tab-purchasing-to-order' },
-        { href: '/purchasing/orders', label: 'Orders', icon: LayoutGrid, testId: 'tab-purchasing-orders' },
-        { href: '/purchasing/ledger', label: 'Ledger', icon: BookOpen, testId: 'tab-purchasing-ledger' },
-        { href: '/purchasing/inbox', label: 'Vendor inbox', icon: Inbox, testId: 'tab-purchasing-inbox' },
-        { href: '/purchasing/payment-run', label: 'Payment run', icon: Wallet, testId: 'tab-purchasing-payment-run', hidden: !admin },
-        { href: '/purchasing/settings', label: 'Settings', icon: Settings, testId: 'tab-purchasing-settings', hidden: !admin },
-      ]}
-    />
+    <>
+      <ModuleTabs more={library.more}
+        label="Purchasing sections"
+        bleed
+        tabs={[
+          { href: '/purchasing', label: 'To order', icon: ClipboardList, active: 'exact', testId: 'tab-purchasing-to-order' },
+          { href: '/purchasing/orders', label: 'Orders', icon: LayoutGrid, testId: 'tab-purchasing-orders' },
+          { href: '/purchasing/ledger', label: 'Ledger', icon: BookOpen, testId: 'tab-purchasing-ledger' },
+          { href: '/purchasing/inbox', label: 'Vendor inbox', icon: Inbox, testId: 'tab-purchasing-inbox' },
+          { href: '/purchasing/payment-run', label: 'Payment run', icon: Wallet, testId: 'tab-purchasing-payment-run', hidden: !admin },
+          { href: '/purchasing/settings', label: 'Settings', icon: Settings, testId: 'tab-purchasing-settings', hidden: !admin },
+        ]}
+      />
+      {library.dialog}
+    </>
   );
 }
 

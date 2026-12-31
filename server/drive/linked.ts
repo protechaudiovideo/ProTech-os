@@ -1,3 +1,4 @@
+import { isProjectLibrary } from '@shared/projects/document-names';
 // Files: documents other modules already keep for a customer or job, shown read-only in that customer's or job's
 // folder as "From <module>" (docs/features/files.md, FIL-030..034). Nothing is copied: each one is read from its own
 // table and its own storage key, and each needs its own module's view level (a technician without Sign never sees
@@ -20,7 +21,8 @@ import { isProjectProposal } from '../projects/proposal-documents';
 
 type Row = Record<string, unknown>;
 const canReadProjectDocument = (p: Principal, row: Row) =>
-  !isProjectProposal(String(row.category), String(row.file_name)) || (p.isAdmin && p.via !== 'device');
+  !isProjectLibrary(String(row.category)) &&
+  (!isProjectProposal(String(row.category), String(row.file_name)) || (p.isAdmin && p.via !== 'device'));
 export const LINKED_SOURCES = ['sign', 'projects', 'files', 'consultations'] as const;
 export type LinkedSource = (typeof LINKED_SOURCES)[number];
 

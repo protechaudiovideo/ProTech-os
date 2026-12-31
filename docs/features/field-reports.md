@@ -6,11 +6,15 @@ Before a return visit, open **Projects → Reports**. Search a room, piece of eq
 
 ### Record one visit
 
-1. Pick the project, or choose the client for a visit with no job. Check the address, job name and work date. Use distinct titles such as Theater calibration and Backyard speakers.
-2. Tap **Record**. Speak for up to ten minutes. Mention the rooms, what changed, test results, unresolved issues, parts and who needs to follow up. Avoid account details, door codes and prices.
-3. Stop and review. Deepgram transcribes the audio when configured. Browser speech recognition can handle dictation if the connection is unavailable. The audio stays in memory for the current attempt. Retry only the missing segments if a connection drops.
-4. A draft appears automatically when you stop. A local extractive model ranks work statements and groups them by topic. Where the dedicated report budget is enabled, OpenAI can select and categorize complete sentences after explicit consent. Check model numbers and quantities, remove mistakes and add context. Only save the edited bullets. Unmentioned sections stay empty.
-5. **Save report** adds a dated field entry. Official daily reports still require the confirmed lead to review the day, check parts and changes, and file in Daily reports. A field entry cannot change orders, approvals, assignments, payment, payroll or installed status.
+1. Open Reports from the project or pick the destination for a visit. Confirm the job, client and work date.
+2. Type in **What happened on site?** or tap the microphone. Mention rooms, equipment, test results and open work. Leave out access codes, prices and personal details.
+3. Stop to edit the words in the same box. Deepgram streams up to ten minutes of dictation using a short-lived grant and AV vocabulary. When live text drops out, only the missing audio needs transcription on Stop. Audio buffers live in memory for this attempt.
+4. Choose the arrow or desktop Enter to send eligible notes to OpenAI for a draft. **Use original text** skips the writer. Check the visit title, model numbers, quantities and open work. Edit the draft or return to your notes. Sensitive lines may be omitted. If drafting fails, review the original wording.
+5. **Save report** stores reviewed text in Reports. Copy text from the report when needed. Never put generated files in Documents. The confirmed lead still reviews the day and signs off in Daily reports. No orders, payments, schedules, assignments or installation records change.
+
+### Configuration
+
+The writer requires FIELD_REPORT_WRITER_ENABLED=1, FIELD_REPORT_WRITER_KEY_SOURCE=sales (existing encrypted OpenAI connection) or dedicated (FIELD_REPORT_OPENAI_KEY), and positive FIELD_REPORT_WRITER_MONTHLY_ATTEMPTS and FIELD_REPORT_WRITER_MONTHLY_CENTS. Reservations enforce both UTC monthly limits before a request. Check projects_field_report_writer_status as an administrator. Configuration alone does not prove a provider call succeeded. Keep the private writing and audio endpoints interactive. Only reviewed text belongs in a saved report.
 
 ## Format and history plan
 

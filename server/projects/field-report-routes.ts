@@ -13,6 +13,7 @@ import {
 } from './field-report-store';
 import { fieldRecordingStatus, organizeFieldTranscript, transcribeFieldRecording } from './field-report-ai';
 import { summarizeFieldWork } from './field-report-summary';
+import { fieldReportStreamToken } from './field-report-stream';
 import './field-report-mcp';
 
 function reportId(id: unknown) {
@@ -56,8 +57,14 @@ export function fieldReportRoutes(db: Db) {
     if (currentPrincipal(req).via !== 'session') throw forbidden();
     next();
   });
-  // @mcp skip Session-only microphone availability. Agents can read submitted reports.
+  // @mcp projects_field_report_writer_status
   r.get('/voice/status', async (_req, res) => { res.json(await fieldRecordingStatus(db)); });
+  // @mcp skip Interactive staff microphone only. Never issue a speech token to an agent.
+  r.post('/voice/token', async (req, res) => {
+    if (req.get('X-Report-Consent') !== 'transcribe') throw badRequest('Confirm audio transcription.');
+    await rateLimit(db, 'field-reports:stream:' + currentPrincipal(req).userId, 6, 60000);
+    res.json(await fieldReportStreamToken(db));
+  });
   // @mcp skip Only the recording user can submit a microphone segment.
   r.post('/voice/transcribe', raw({ type: 'audio/wav', limit: 3400000, inflate: false }), async (req, res) => {
     if (!Buffer.isBuffer(req.body) || req.body.length <= 44 || req.get('X-Report-Consent') !== 'transcribe')
@@ -70,7 +77,7 @@ export function fieldReportRoutes(db: Db) {
     const { transcript } = parseBody(z.strictObject({ transcript:z.string().trim().min(1).max(32000) }), req);
     res.json(summarizeFieldWork(transcript));
   });
-  // @mcp skip Optional paid processing requires explicit consent from the recording user.
+  // @mcp skip OpenAI drafts require explicit consent from the author in the editor.
   r.post('/voice/organize', async (req, res) => {
     const { date, transcript } = parseBody(z.strictObject({
       date: z.iso.date(), transcript: z.string().trim().min(1).max(32000), consent: z.literal(true),

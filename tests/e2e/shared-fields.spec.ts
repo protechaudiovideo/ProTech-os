@@ -148,3 +148,16 @@ test('the library picker delegates its search to the kit and short notes discard
   await expect(note).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Add note' })).toBeDisabled();
 });
+
+test('embedded multiline drafts keep the surrounding surface and standard notes keep their height',async({page})=>{
+  await login(page,'pm@e2e.test');
+  await page.goto('/design#ds-kit');
+  const draft=page.getByRole('textbox',{name:'Embedded notes',exact:true});
+  const notes=page.getByRole('textbox',{name:'Notes',exact:true}).first();
+  await expect(draft).toBeVisible();
+  await expect(draft).toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+  const compact=(await draft.boundingBox())!.height;
+  expect(compact).toBeLessThan((await notes.boundingBox())!.height);
+  await draft.fill('Left channel buzzes.\nRecheck the amp.');
+  await expect.poll(async()=>(await draft.boundingBox())!.height).toBeGreaterThan(compact);
+});

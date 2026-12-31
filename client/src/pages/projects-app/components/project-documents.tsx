@@ -3,24 +3,24 @@ import { useIsPhone } from "@/components/ds/use-phone";
 import { Input } from '@/components/ui/input';
 import { useMemo, useRef, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
-import type { ProjectDocument, ProjectDocumentCategory } from "@shared/schema/projects";
-import { PROJECT_DOCUMENT_CATEGORIES } from "@shared/schema/projects";
+import { AlertCircle, Download, Eye, File, FileImage, FileSpreadsheet, FileText, Loader2, Pencil, Trash2, Upload } from "lucide-react";
+import type { ProjectDocument } from "@shared/schema/projects";
+import type { AuthState } from "@/lib/types";
+import { queryClient as osClient } from "@/lib/queryClient";
+import { CategoryPicker, crewCategories, destination, filingIssue, pendingFile, PendingDocument, type PendingFile, type UploadCategory } from "./document-upload";
+import { DocumentRename } from "./document-rename";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/pages/projects-app/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient, projectsFetch } from "@/pages/projects-app/lib/queryClient";
 import { useFeatureSettings } from "@/pages/projects-app/hooks/use-feature-settings";
 import { ProjectPdfPreview } from "./project-pdf-preview";
-
-const crewCategories = PROJECT_DOCUMENT_CATEGORIES.filter(category => category !== "Proposal");
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ALLOWED_EXTENSIONS = /\.(pdf|doc|docx|xls|xlsx|csv|ppt|pptx|png|jpe?g|webp|txt|rtf)$/i;
@@ -59,8 +59,14 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
   const { toast } = useToast();
   const { features, isLoading: featureSettingsLoading, isError: featureSettingsError } = useFeatureSettings();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [category, setCategory] = useState<ProjectDocumentCategory>("Other");
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const { data: auth } = useQuery<AuthState>({ queryKey: ["/api/auth/state"] }, osClient);
+  const access = auth?.user?.access;
+  const choices: UploadCategory[] = [...crewCategories];
+  if (auth?.user?.kind !== "device" && auth?.user?.isAdmin && access?.purchasing && access.purchasing !== "none") choices.push("Vendor Quote");
+  if (auth?.user?.kind !== "device" && access?.rackbuilder && access.rackbuilder !== "none") choices.push("Rack Design");
+  const [category, setCategory] = useState<UploadCategory>("Other");
+  const [selectedFiles, setSelectedFiles] = useState<PendingFile[]>([]);
+  const [renameTarget, setRenameTarget] = useState<ProjectDocument | null>(null);
   const [uploadProgress, setUploadProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
   const [preview, setPreview] = useState<ProjectDocument | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ProjectDocument | null>(null);
@@ -75,28 +81,30 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
     enabled: Boolean(projectId),
   });
 
-  const documents = useMemo(() => allDocuments.filter(doc => doc.category !== "Proposal"), [allDocuments]);
+  const documents = useMemo(() => allDocuments.filter(doc => crewCategories.some(category => category === doc.category)), [allDocuments]);
+
+  function refreshDocuments() {
+    void queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "documents"] });
+    void osClient.invalidateQueries({ queryKey: ["/api/projects/file-library"] });
+  }
 
   const uploadMutation = useMutation({
-    mutationFn: async (files: File[]) => {
+    mutationFn: async (files: PendingFile[]) => {
       if (!projectDocumentsEnabled) throw new Error("Project documents are disabled in Settings.");
-      const errors: string[] = [];
-      let uploaded = 0;
-      for (let index = 0; index < files.length; index += 1) {
-        const file = files[index];
-        setUploadProgress({ current: index + 1, total: files.length, fileName: file.name });
-        if (file.size > MAX_FILE_SIZE) {
-          errors.push(`${file.name} is larger than 50 MB`);
-          continue;
-        }
-        if (!ALLOWED_EXTENSIONS.test(file.name)) {
-          errors.push(`${file.name} is not a supported file type`);
-          continue;
-        }
+      const failed: PendingFile[] = [];
+      const destinations = new Set<string>();
+      for (const [index, row] of files.entries()) {
+        const { file, category, displayName } = row;
+        setUploadProgress({ current: index + 1, total: files.length, fileName: displayName });
         try {
+          if (file.size > MAX_FILE_SIZE) throw new Error("Choose a file smaller than 50 MB.");
+          if (!ALLOWED_EXTENSIONS.test(file.name)) throw new Error("This file type is unsupported.");
+          const issue = filingIssue(row, choices);
+          if (issue) throw new Error(issue);
           const form = new FormData();
           form.append("file", file);
           form.append("category", category);
+          form.append("displayName", displayName.trim());
           const response = await projectsFetch(`/api/projects/${projectId}/documents`, {
             method: "POST",
             body: form,
@@ -113,24 +121,27 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
             }
             throw new Error(message || `Upload failed (${response.status})`);
           }
-          uploaded += 1;
+          // A named signed proposal may be reclassified by the server even under Other.
+          const saved = await response.json().catch(() => null);
+          destinations.add(saved?.category === "Proposal" ? "Proposals" : destination[category]);
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Upload failed";
-          errors.push(`${file.name}: ${message}`);
+          failed.push({ ...row, error: error instanceof Error ? error.message : "Upload failed" });
         }
       }
-      return { uploaded, errors };
+      return { uploaded: files.length - failed.length, failed, destinations };
     },
-    onSuccess: ({ uploaded, errors }) => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "documents"] });
-      setSelectedFiles([]);
-      setUploadProgress(null);
-      if (inputRef.current) inputRef.current.value = "";
-      if (errors.length) {
-        toast({ title: uploaded ? `${uploaded} file${uploaded === 1 ? "" : "s"} uploaded` : "Upload failed", description: errors.join("; "), variant: "destructive" });
-      } else {
-        toast({ title: `${uploaded} document${uploaded === 1 ? "" : "s"} uploaded` });
+    onSuccess: ({ uploaded, failed, destinations }) => {
+      refreshDocuments();
+      if (destinations.has("Proposals")) {
+        void queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId], exact: true });
       }
+      setSelectedFiles(failed);
+      setUploadProgress(null);
+      if (!failed.length) setCategory("Other");
+      if (uploaded) toast({
+        title: `${uploaded} file${uploaded === 1 ? "" : "s"} uploaded`,
+        description: `Saved in ${[...destinations].join(", ")}.`,
+      });
     },
     onError: () => {
       setUploadProgress(null);
@@ -144,7 +155,7 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
       return apiRequest("DELETE", `/api/project-documents/${documentId}`);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/projects", projectId, "documents"] });
+      refreshDocuments();
       setDeleteTarget(null);
       toast({ title: "Document deleted" });
     },
@@ -157,7 +168,8 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
   })), [documents]);
 
   const chooseFiles = (event: React.ChangeEvent<HTMLInputElement>) => {
-    setSelectedFiles((current) => [...current, ...Array.from(event.target.files ?? [])]);
+    const files = Array.from(event.target.files ?? [], file => pendingFile(file, category, choices));
+    setSelectedFiles(current => [...current, ...files]);
     event.target.value = "";
   };
 
@@ -170,14 +182,14 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
             <DialogDescription>View and manage files attached to this project.</DialogDescription>
           </DialogHeader>
           <Card variant="quiet" className="overflow-hidden" data-testid="section-project-documents">
-      <CardHeader className="border-b bg-muted/20 px-4 py-4 pr-12 md:pl-5 md:pr-14">
+      <CardHeader className="border-b bg-muted/20 px-4 py-4 pr-12 max-sm:pr-4 md:pl-5 md:pr-14">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <CardTitle className="flex items-center gap-2 text-base">
+            <CardTitle className="flex items-center gap-2 text-base max-sm:pr-8">
               <FileText className="h-4 w-4 text-primary" /> Documents
               <Badge variant="secondary">{documents.length}</Badge>
             </CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">Project files available to the crew on site</p>
+            <p className="mt-1 text-xs text-muted-foreground">Plans and files for the crew</p>
             {!featureSettingsLoading && !featureSettingsError && !projectDocumentsEnabled && (
               <p className="mt-1 text-xs text-muted-foreground">
                 Document management is disabled. Existing files remain available to view and download.
@@ -186,12 +198,9 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
           </div>
           {canManage && (
             <LayoutRow>
-              <Select value={category} onValueChange={(value) => setCategory(value as ProjectDocumentCategory)}>
-                <SelectTrigger className="w-[132px]" aria-label="Document category"><SelectValue /></SelectTrigger>
-                <SelectContent>{crewCategories.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent>
-              </Select>
+              {!selectedFiles.length && <CategoryPicker choices={choices} value={category} onChange={setCategory} disabled={uploadMutation.isPending} />}
               <Input ref={inputRef} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.ppt,.pptx,.png,.jpg,.jpeg,.webp,.txt,.rtf" onChange={chooseFiles} />
-              <Button size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
+              <Button variant={selectedFiles.length ? "outline" : "default"} size="sm" onClick={() => inputRef.current?.click()} disabled={uploadMutation.isPending}>
                 <Upload /> Add files
               </Button>
             </LayoutRow>
@@ -200,19 +209,16 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
       </CardHeader>
       <CardContent className="p-4 md:p-5">
         {canManage && selectedFiles.length > 0 && (
-          <div className="mb-4 rounded-md border border-primary/20 bg-primary/[.035] p-3">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <span className="text-sm font-medium">{selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"} ready for {category}</span>
+          <div className="mb-4 space-y-2 border-b border-line pb-3">
+            {selectedFiles.length > 1 && <div className="flex items-center justify-between gap-2">
+              <span className="text-control font-semibold">Review file names</span>
               <Button variant="ghost" size="sm" onClick={() => setSelectedFiles([])} disabled={uploadMutation.isPending}>Clear</Button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {selectedFiles.map((file, index) => (
-                <Badge key={`${file.name}-${index}`} variant="outline" className="max-w-full gap-1">
-                  <span className="max-w-[190px] truncate">{file.name}</span>
-                  <Button surface="remove" type="button" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((current) => current.filter((_, i) => i !== index))}><X className="size-icon" /></Button>
-                </Badge>
-              ))}
-            </div>
+            </div>}
+            {selectedFiles.map((row, index) => (
+              <PendingDocument row={row} key={`${row.file.name}-${index}`} choices={choices} disabled={uploadMutation.isPending}
+                update={next => setSelectedFiles(current => current.map((item, i) => i === index ? next : item))}
+                remove={() => setSelectedFiles(current => current.filter((_, i) => i !== index))} />
+            ))}
             {uploadProgress && (
               <div className="mt-3 space-y-1.5" aria-live="polite">
                 <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
@@ -222,7 +228,8 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
                 <Progress value={(uploadProgress.current / uploadProgress.total) * 100} className="h-1.5" aria-label={`Uploading file ${uploadProgress.current} of ${uploadProgress.total}`} />
               </div>
             )}
-            <Button className="mt-3" size="sm" onClick={() => uploadMutation.mutate(selectedFiles)} disabled={uploadMutation.isPending}>
+            <Button size="sm" onClick={() => uploadMutation.mutate(selectedFiles)}
+              disabled={uploadMutation.isPending || selectedFiles.some(row => !!filingIssue(row, choices))}>
               {uploadMutation.isPending ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Uploading…</> : <><Upload className="mr-2 h-4 w-4" /> Upload {selectedFiles.length} file{selectedFiles.length === 1 ? "" : "s"}</>}
             </Button>
           </div>
@@ -235,18 +242,21 @@ export function ProjectDocuments({ projectId, open, onClose }: { projectId: stri
             <div className="divide-y rounded-md border">{group.documents.map((document) => {
               const Icon = fileIcon(document.mimeType);
               const fileUrl = `/api/projects/project-documents/${document.id}/file`;
-              return <div key={document.id} className="group flex flex-wrap items-center gap-3 px-3 py-3 transition-colors hover:bg-muted/30" data-testid={`document-row-${document.id}`}>
+              return <div key={document.id} className="group flex flex-wrap items-center gap-3 px-2 py-3 md:px-3 transition-colors hover:bg-muted/30" data-testid={`document-row-${document.id}`}>
                 <div className="mt-0.5 flex shrink-0 self-start text-primary"><Icon className="h-4 w-4" /></div>
                 <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium [overflow-wrap:anywhere]">{document.fileName}</p><p className="truncate text-xs text-muted-foreground"><span className="font-medium text-foreground/70">{fileTypeLabel(document.mimeType, document.fileName)}</span> · {formatSize(document.fileSize)} · {document.uploadedByName || "Team"} · {document.createdAt ? new Date(document.createdAt).toLocaleDateString() : "Recently"}</p></div>
-                <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:[&>*]:flex-1">
+                <div className="flex shrink-0 items-center gap-1 max-md:w-full max-md:gap-0 max-md:[&>*]:flex-1">
                   {document.mimeType === "application/pdf" && <Button {...action} aria-label={`Preview ${document.fileName}`} onClick={() => setPreview(document)}><Eye className="h-4 w-4" /><span className="md:hidden">Preview</span></Button>}
                   <Button {...action} asChild aria-label={`Download ${document.fileName}`}><a href={`${fileUrl}?download=1`}><Download className="h-4 w-4" /><span className="md:hidden">Download</span></a></Button>
+                  {canManage && <Button {...action} aria-label={`Rename ${document.fileName}`} title="Rename" onClick={() => setRenameTarget(document)}><Pencil /><span className="md:hidden">Rename</span></Button>}
                   {canManage && <Button {...action} tone="destructive" aria-label={`Delete ${document.fileName}`} onClick={() => setDeleteTarget(document)}><Trash2 className="size-icon text-danger" /><span className="md:hidden text-danger">Delete</span></Button>}
                 </div>
               </div>;
             })}</div>
           </section>)}</div>}
       </CardContent>
+      {canManage && renameTarget && <DocumentRename document={renameTarget}
+        close={() => setRenameTarget(null)} saved={() => { refreshDocuments(); setRenameTarget(null); toast({ title: "Document renamed" }); }} />}
       <AlertDialog open={Boolean(deleteTarget)} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Delete this document?</AlertDialogTitle><AlertDialogDescription>{deleteTarget?.fileName} will be permanently removed from this project.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => deleteTarget && deleteMutation.mutate(deleteTarget.id)} disabled={deleteMutation.isPending}>{deleteMutation.isPending ? "Deleting…" : "Delete document"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent>
       </AlertDialog>

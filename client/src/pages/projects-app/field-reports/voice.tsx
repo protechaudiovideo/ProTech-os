@@ -1,34 +1,68 @@
-import { LayoutRow } from '@/components/ui/layout-stack';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Mic, Square } from 'lucide-react';
-import type { FieldReportSections } from '@shared/projects/field-reports';
+import { ArrowUp, Mic, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { LayoutRow, LayoutStack } from '@/components/ui/layout-stack';
 import { Textarea } from '@/components/ui/textarea';
-import { get, post } from '@/lib/api';
+import { get } from '@/lib/api';
 import { startVoice } from './record';
 import { endpoint, message } from './common';
 
-const base=endpoint+'/voice/';
-type Clip = {audio:Blob; text?:string};
-export function ReportVoice({date,onDraft,onBusy,onText}:{onText:(changed:boolean)=>void;date:string;onDraft:(draft:FieldReportSections)=>void;onBusy:(busy:boolean)=>void}) {
-  const status=useQuery({queryKey:[base+'status'],queryFn:()=>get<{transcription:boolean;formatting:boolean}>(base+'status'),staleTime:0});
+const base = endpoint + '/voice/';
+type Clip = { audio: Blob; text?: string };
+type Props = {
+  notes: string;
+  onNotes: (text: string) => void;
+  onBusy: (busy: boolean) => void;
+  onReview: (useAI: boolean) => void;
+  writing: boolean;
+  resume: boolean;
+  filtered: boolean;
+  onFilter: () => void;
+};
+const append = (text: string, addition: string) => [text, addition].filter(Boolean).join('\n');
+
+export function ReportVoice({notes,onNotes,onReview,onBusy,writing,resume,filtered,onFilter}:Props) {
+  const status = useQuery({
+    queryKey:[base+'status'],
+    queryFn:()=>get<{transcription:boolean;formatting:boolean}>(base+'status'),
+    staleTime:0,
+  });
   const [step,setStep]=useState(''), [elapsed,setElapsed]=useState(0);
-  const [transcript,setTranscript]=useState(''), [error,setError]=useState('');
-  const [review,setReview]=useState(false);
+  const [interim,setInterim]=useState(''), [error,setError]=useState('');
+  const [offline,setOffline]=useState(false);
   const cancel=useRef<AbortController|null>(null), stop=useRef<()=>void>(()=>{});
   const clips=useRef<Clip[]>([]);
+  const area=useRef<HTMLTextAreaElement>(null);
   const active=step==='Recording'||step==='Starting';
-  const paid=!!status.data?.formatting;
+  const text=append(notes,interim);
+  const ready=!!notes.trim()&&!step&&!clips.current.length;
+  const desktop=window.matchMedia('(pointer: fine)').matches;
+  const useAI=!!status.data?.formatting&&!resume;
   const deepgram=!!status.data?.transcription;
-  useEffect(()=>onText(Boolean(transcript)),[transcript,onText]);
+  const engine=deepgram?'Deepgram':'your browser’s speech service';
+  const micLabel='Dictate with '+engine;
+  const submit=resume?'Return to draft':useAI?'Write draft with OpenAI':'Review original text';
+
+  // Keep the caret and final dictated line visible when the microphone and arrow
+  // change the available line width. Older WebKit lacks field-sizing: content.
+  useLayoutEffect(()=>{
+    const field=area.current!;
+    let lastWidth=0;
+    const fit=()=>{
+      lastWidth=field.clientWidth;
+      field.style.height='auto';
+      const tenLines=parseFloat(getComputedStyle(field).lineHeight)*10;
+      field.style.height=Math.min(tenLines||Infinity,field.scrollHeight)+'px';
+      if (step) field.scrollTop=field.scrollHeight;
+    };
+    fit();
+    const observer=new ResizeObserver(()=>{if(lastWidth!==field.clientWidth)fit();});
+    observer.observe(field);
+    return ()=>observer.disconnect();
+  },[text,step,ready]);
+
   useEffect(()=>()=>{cancel.current?.abort();},[]);
-  useEffect(()=>{
-    if (!step) return;
-    const guard=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};
-    window.addEventListener('beforeunload',guard);
-    return ()=>window.removeEventListener('beforeunload',guard);
-  },[step]);
   useEffect(()=>{
     if (step!=='Recording') return;
     const start=Date.now();
@@ -39,8 +73,8 @@ export function ReportVoice({date,onDraft,onBusy,onText}:{onText:(changed:boolea
     },500);
     return ()=>clearInterval(timer);
   },[step]);
-  function busy(text:string) {setStep(text);onBusy(!!text);}
-  async function transcribe(signal:AbortSignal) {
+  function busy(value:string) {setStep(value);onBusy(!!value||!!clips.current.length);}
+  async function transcribe(signal:AbortSignal, prefix:string) {
     setError('');
     try {
       for(const [i,clip] of clips.current.entries()){
@@ -49,13 +83,14 @@ export function ReportVoice({date,onDraft,onBusy,onText}:{onText:(changed:boolea
         const response=await fetch(base+'transcribe',{method:'POST',body:clip.audio,signal,headers:{'X-Report-Consent':'transcribe'}});
         const result=await response.json();
         if(!response.ok) throw new Error(result.error||'Could not transcribe this part.');
+        if(signal.aborted) return;
         clip.text=result.transcript;
+        if(result.filtered) onFilter();
       }
-      const result=clips.current.map(c=>c.text).join('\n').trim();
+      const result=clips.current.map(c=>c.text).join(' ').trim();
       clips.current=[];
-      if (!result) throw new Error('No report details heard. Check your microphone and try again.');
-      setTranscript(t=>[t,result].filter(Boolean).join('\n'));
-      await organize(false,result);
+      if(!result) throw new Error('No additional report details heard. Try again or type your notes.');
+      onNotes(append(prefix,result));
     } catch(e) {
       if(!signal.aborted) setError(message(e));
     } finally {if(!signal.aborted) busy('');}
@@ -63,57 +98,61 @@ export function ReportVoice({date,onDraft,onBusy,onText}:{onText:(changed:boolea
   function record(){
     cancel.current?.abort();
     const ctl=cancel.current=new AbortController();
-    setError('');setElapsed(0);busy('Starting');
+    setOffline(false);setError('');setElapsed(0);busy('Starting');
     try {
       stop.current=startVoice(deepgram,{
         signal:ctl.signal, started:()=>busy('Recording'),
-        finish(audio,text,warning){
+        interim:setInterim, fallback:()=>setOffline(true),
+        finish(audio,confirmed,warning){
           if(ctl.signal.aborted) return;
+          setInterim('');
+          const prefix=append(notes,confirmed);
+          onNotes(prefix);
           if(audio.length) {
             clips.current=audio.map(a=>({audio:a}));
-            void transcribe(ctl.signal);
+            void transcribe(ctl.signal,prefix);
           } else {
-            if(text){setTranscript(t=>[t,text].filter(Boolean).join('\n'));void organize(false,text);}
-            else setError('No speech captured. Check your microphone or type your notes.');
-            if (!text) busy('');
+            if(!confirmed) setError('No speech captured. Check your microphone or type your notes.');
+            busy('');
           }
           if(warning) setError(warning);
         },
       });
     } catch(e){setError(message(e));busy('');}
   }
-  async function organize(openai:boolean,notes=transcript){
-    busy('Organizing');setError('');
-    try{
-      const out=await post<{sections:FieldReportSections}>(base+(openai?'organize':'extract'),
-        openai?{date,transcript:notes,consent:true}:{transcript:notes});
-      if(!Object.values(out.sections).some(items=>items.length)) throw Error('No work details recognized. Edit the transcript or enter a bullet below.');
-      onDraft(out.sections);setReview(false);
-    }catch(e){setReview(true);setError(message(e));}finally{busy('');}
-  }
-  return <div className="space-y-2">
-    <LayoutRow>
-      {active?<Button type="button" onClick={()=>stop.current()} data-testid="stop-field-recording">
-        <Square /> Stop · {Math.floor(elapsed/60)}:{String(elapsed%60).padStart(2,'0')}
-      </Button>:clips.current.length?<><Button type="button" disabled={!!step} onClick={()=>void transcribe(cancel.current!.signal)}>Retry transcription</Button>
-        <Button type="button" disabled={!!step} variant="ghost" onClick={()=>{clips.current=[];setError('');setReview(true);}}>Discard audio</Button></>:
-        <Button type="button" variant={transcript?'outline':'default'} data-testid="record-field-report" disabled={!!step||!status.data} onClick={record}><Mic /> Record</Button>}
-      {step?<span role="status" className="text-small text-ink-muted">{step}…</span>:
-        <Button type="button" variant="ghost" tone="brand" onClick={()=>setReview(!review)}>
-          {review?'Hide transcript':transcript?'Review transcript':'Type notes'}
-        </Button>}
-    </LayoutRow>
-    <p className="text-small text-ink-muted">{status.isError?'Recording unavailable. Type notes below.':
-      (deepgram?'Deepgram transcribes your audio.':'Uses your browser’s speech service.')} Up to 10 minutes. Leave out prices, personal details and access codes.</p>
+  const limit=notes.length>32000;
+  return <LayoutStack space="related">
+    <div className={'flex min-w-0 items-end gap-1 bg-secondary p-1.5 '+(text?'rounded-pane':'rounded-pill')}>
+      <Textarea variant="embedded" rows={1} aria-label="Report notes" maxLength={32000}
+        className="ml-2 flex-1 self-center"
+        placeholder="What happened on site?" value={text} readOnly={!!step||writing||!!clips.current.length} ref={area}
+        onChange={e=>{onNotes(e.target.value);setError('');}}
+        onKeyDown={e=>{
+          if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&ready&&!limit&&!writing&&status.isFetched&&desktop){
+            e.preventDefault();onReview(useAI);
+          }
+        }} />
+      {active?<Button size="icon" variant="destructive" aria-label="Stop dictation" title="Stop dictation" data-testid="stop-field-recording"
+        onClick={()=>{busy('Finishing dictation');stop.current();}}><Square /></Button>:
+        <Button size="icon" variant={ready?'ghost':'default'} aria-label={micLabel} title={micLabel}
+          data-testid="record-field-report" disabled={!!step||writing||!status.data||!!clips.current.length} onClick={record}><Mic /></Button>}
+      {ready&&<Button size="icon" aria-label={submit} title={submit} data-testid="review-field-report"
+        disabled={limit||writing||status.isPending} onClick={()=>onReview(useAI)}><ArrowUp /></Button>}
+    </div>
+    {step?<p role="status" className="text-small text-ink-muted">{step==='Recording'?
+      (offline?'Live text unavailable. Stop to transcribe.':'Listening via '+engine)+' · '+Math.floor(elapsed/60)+':'+String(elapsed%60).padStart(2,'0'):step+'…'}</p>:
+      writing?<p role="status" className="text-small text-ink-muted">Preparing draft…</p>:
+      ready&&<LayoutRow className="justify-between">
+        <p className="text-small text-ink-muted">{resume?'Continue reviewing your draft.':useAI?(desktop?'The arrow or Enter sends notes to OpenAI for a draft.':'The arrow sends notes to OpenAI for a draft.'):'Original text only. AI drafting is unavailable.'}</p>
+        {useAI&&<Button size="inline" variant="ghost" tone="brand" onClick={()=>onReview(false)}>Use original text</Button>}
+      </LayoutRow>}
+    {!!clips.current.length&&!step&&<LayoutRow>
+      <Button size="sm" onClick={()=>void transcribe(cancel.current!.signal,notes)}>Retry transcription</Button>
+      <Button size="sm" variant="ghost" onClick={()=>{clips.current=[];setError('');busy('');}}>Discard audio</Button>
+    </LayoutRow>}
+    {status.isError&&<p className="text-small text-ink-muted">Microphone unavailable. Type your notes.</p>}
+    {filtered&&<p role="status" className="text-small text-ink-muted">Some private details were left out. Check the transcript.</p>}
+    {limit&&<p role="alert" className="text-small text-danger">Shorten your notes to 32,000 characters before continuing.</p>}
     {error&&<p role="alert" className="text-small text-danger">{error}</p>}
-    {review&&<div className="space-y-2">
-      <Textarea aria-label="Transcript" value={transcript} rows={6} maxLength={32000} disabled={!!step}
-        placeholder="What did you finish? What needs another visit?" onChange={e=>setTranscript(e.target.value)} />
-      <div className="flex flex-wrap gap-2">
-        <Button type="button" variant="outline" disabled={!!step||!transcript.trim()} onClick={()=>void organize(false)}>Organize notes</Button>
-        {paid&&<Button type="button" variant="outline" disabled={!!step||!transcript.trim()} onClick={()=>void organize(true)}>Send text to OpenAI to organize</Button>}
-      </div>
-      <p className="text-small text-ink-muted">Review the bullets before saving. Only the report is saved.</p>
-    </div>}
-  </div>;
+  </LayoutStack>;
 }

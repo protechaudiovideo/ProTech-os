@@ -1,3 +1,5 @@
+import { canReadDocument, checkFiling, crewDocument, libraryInput, listLibrary, projectActor, renameDocument, renameInput } from './document-filing';
+import { isProjectLibrary } from '@shared/projects/document-names';
 import { holdMessage, workRelease } from "./accepted-plan";
 import { registerDailyChecklists } from "./daily-checklist";
 import os from "node:os";
@@ -10,7 +12,7 @@ import { storage } from "./storage";
 import { inventoryFulfillment } from "./inventory-fulfillment";
 import { adminItemPrices, canSeeProjectPrices, priceField, visibleItem, visibleProject } from "./item-prices";
 import { HttpError } from "../lib/http";
-import { isProjectProposal, originalProposalDocumentId } from "./proposal-documents";
+import { originalProposalDocumentId } from "./proposal-documents";
 import { atLeast } from "@shared/modules";
 import type { Principal } from "../access/permissions";
 import { preservesScopeWording } from "./scope-formatting";
@@ -832,6 +834,26 @@ export async function registerRoutes(
 
   // ============= PROJECT DOCUMENTS =============
 
+  // @mcp projects_list_file_library
+  app.get("/api/file-library", isAuthenticated, requireFeature("project_documents"), async (req, res, next) => {
+    try {
+      const input = libraryInput.safeParse(req.query);
+      if (!input.success) return res.status(400).json({message:"Choose a project file library."});
+      res.setHeader("Cache-Control", "private, no-store");
+      res.json(await listLibrary(db, projectActor(req), input.data));
+    } catch (error) { next(error); }
+  });
+
+  // @mcp projects_rename_project_document
+  app.patch("/api/project-documents/:id", isAuthenticated, requireRole(["Admin", "Manager"]),
+    requireFeature("project_documents"), async (req, res, next) => {
+      try {
+        const input = renameInput.safeParse(req.body);
+        if (!input.success) return res.status(400).json({message:"Check the current and new file names."});
+        res.json(await renameDocument(db,projectActor(req),req.params.id,input.data));
+      } catch (error) { next(error); }
+    });
+
   app.get("/api/projects/:id/documents", isAuthenticated, async (req, res) => {
     try {
       const project = await storage.getProject(req.params.id);
@@ -839,7 +861,7 @@ export async function registerRoutes(
         return res.status(404).json({ message: "Project not found" });
       }
       const documents = await storage.getProjectDocuments(req.params.id);
-      res.json(documents.filter(d => !isProjectProposal(d.category, d.fileName)));
+      res.json(documents.filter(crewDocument));
     } catch (error) {
       console.error("Error fetching project documents:", error);
       res.status(500).json({ message: "Failed to fetch project documents" });
@@ -882,14 +904,16 @@ export async function registerRoutes(
         const categoryResult = z.enum(PROJECT_DOCUMENT_CATEGORIES).safeParse(req.body.category);
         if (!categoryResult.success) {
           removeTemporaryUpload(req.file.path);
-          return res.status(400).json({ message: "Choose Floor Plan, Proposal, or Other as the category" });
+          return res.status(400).json({ message: "Choose a document category or a project file library." });
         }
 
         const safeFileName = path.basename(req.file.originalname).slice(0, 500);
-        if (isProjectProposal(categoryResult.data, safeFileName) && !canSeeProjectPrices(req)) {
+        const display = z.string().max(240).optional().safeParse(req.body.displayName);
+        if (!display.success) {
           removeTemporaryUpload(req.file.path);
-          return res.status(403).json({ message: "Only administrators can upload proposals." });
+          return res.status(400).json({ message: 'Choose one name up to 240 characters.' });
         }
+        const filing = checkFiling(projectActor(req),categoryResult.data,safeFileName,display.data);
         const storedFileName = safeFileName.replace(/[^a-zA-Z0-9._-]/g, "_");
         const mimeType = getProjectDocumentMimeType(safeFileName);
         storageKey = `project-documents/${project.id}/${randomUUID()}-${storedFileName}`;
@@ -906,9 +930,9 @@ export async function registerRoutes(
 
         const document = await storage.createProjectDocument({
           projectId: project.id,
-          fileName: safeFileName,
+          originalFileName: safeFileName,
           storageKey,
-          category: categoryResult.data,
+          ...filing,
           mimeType,
           fileSize: req.file.size,
           uploadedBy: user?.id || user?.claims?.sub || null,
@@ -924,6 +948,7 @@ export async function registerRoutes(
             console.error("Failed to clean up document after upload error:", cleanupError);
           });
         }
+        if (error instanceof HttpError) return res.status(error.status).json({message:error.message});
         console.error("Error uploading project document:", error);
         res.status(500).json({ message: "Failed to upload project document" });
       }
@@ -933,7 +958,7 @@ export async function registerRoutes(
   app.get("/api/project-documents/:id/file", isAuthenticated, async (req, res) => {
     try {
       const document = await storage.getProjectDocument(req.params.id);
-      if (!document || (isProjectProposal(document.category, document.fileName) && !canSeeProjectPrices(req))) {
+      if (!document || !canReadDocument(projectActor(req),document)) {
         return res.status(404).json({ message: "Document not found" });
       }
 
@@ -956,7 +981,7 @@ export async function registerRoutes(
       res.setHeader("Content-Type", document.mimeType);
       res.setHeader("Content-Length", String(document.fileSize));
       res.setHeader("Content-Disposition", `${disposition}; filename="${asciiFileName}"; filename*=UTF-8''${encodedFileName}`);
-      res.setHeader("Cache-Control", isProjectProposal(document.category, document.fileName) ? "private, no-store" : "private, max-age=3600");
+      res.setHeader("Cache-Control", !crewDocument(document) ? "private, no-store" : "private, max-age=3600");
       res.setHeader("X-Content-Type-Options", "nosniff");
 
       const stream = file.createReadStream();
@@ -985,10 +1010,11 @@ export async function registerRoutes(
     async (req, res) => {
       try {
         const document = await storage.getProjectDocument(req.params.id);
-        if (!document || (isProjectProposal(document.category, document.fileName) && !canSeeProjectPrices(req))) {
+        if (!document || !canReadDocument(projectActor(req),document)) {
           return res.status(404).json({ message: "Document not found" });
         }
 
+        if (isProjectLibrary(document.category)) return res.status(403).json({message:"Preserve the source in its project library."});
         await deleteFromObjectStorage(document.storageKey);
         await storage.deleteProjectDocument(document.id);
         res.json({ success: true });

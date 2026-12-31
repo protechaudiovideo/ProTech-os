@@ -512,6 +512,54 @@ describe('Technician checklist (fake Claude)', () => {
 
 // ============================================================================================================
 describe('Project documents', () => {
+  it('keeps restricted libraries off shared lists, verifies scopes even by ID and preserves original bytes on rename', async () => {
+    const { admin, pm } = await people();
+    const { id } = await newProject(pm);
+    const url = P('/projects/'+id+'/documents');
+    const postFile = (name:string, category:string, displayName:string) =>
+      admin.post(url).field('category',category).field('displayName',displayName).attach('file',PDF,name);
+    for (const file of ['Daily_Project_Report_2026-12-10.pdf','Sonos user manual.pdf','Rack Spec Rev 1.pdf',
+      'KARRAY_TV2.1_RUMBLE_KZ14_4575.pdf','TV 2.1 RUBLE SUB.pdf','TV 2.1 Rombo Sub.pdf']) {
+      expect((await postFile(file,'Other','Room drawings.pdf')).status,file).toBe(400);
+    }
+    const title = 'K-array TV 2.1 - Quote 4575 rev 3 - KZ14.pdf';
+    expect((await pm.post(url).field('category','Vendor Quote').attach('file',PDF,title)).status).toBe(403);
+    const quote = await postFile('TV 2.1 RUBLE SUB.pdf','Vendor Quote',title);
+    expect(quote.status,JSON.stringify(quote.body)).toBe(201);
+    const rack = await postFile('Rack Spec.pdf','Rack Design','Theater rack design rev 2.pdf');
+    expect(rack.status).toBe(201);
+    const [source] = await db.insert(S.projectDocuments).values({projectId:id,fileName:'Visit archive.pdf',category:'Report Source',mimeType:'application/pdf',fileSize:12,storageKey:'sample-source'}).returning();
+    expect((await admin.get(url)).body).toEqual([]);
+    expect((await admin.get(P('/projects/'+id))).body).not.toHaveProperty('originalProposalDocumentId');
+    const library = P('/file-library');
+    const pathFor = (id:string) => P('/project-documents/'+id);
+    for(const [category,key] of [['Vendor Quote',quote.body.id],['Report Source',source.id]]) {
+      expect((await admin.get(library).query({category})).body).toMatchObject([{id:key}]);
+      expect((await pm.get(library).query({category})).status).toBe(403);
+      expect((await pm.get(pathFor(key)+'/file')).status).toBe(404);
+      expect((await pm.delete(pathFor(key))).status).toBe(404);
+    }
+    expect((await admin.delete(pathFor(source.id))).status).toBe(403);
+    const {mint}=await botTokens('Office','admin');
+    const restricted=await mint(['projects:write']);
+    const authorized=await mint(['projects:write','purchasing:read']);
+    expect((await callTool(restricted,'download_project_document',{id:quote.body.id})).isError).toBe(true);
+    expect((await callTool(authorized,'list_file_library',{category:'Report Source'})).isError).toBe(true);
+    expect((await callTool(authorized,'list_file_library',{category:'Vendor Quote'})).json).toMatchObject({total:1,data:[{fileName:title}]});
+    const rename={id:quote.body.id,body:{displayName:'K-array TV 2.1 quote 4575 rev 3',expectedFileName:title}};
+    const renamed=await callTool(authorized,'rename_project_document',rename);
+    expect(renamed.json,renamed.text).toMatchObject({fileName:rename.body.displayName+'.pdf'});
+    expect((await callTool(authorized,'rename_project_document',rename)).isError).toBe(true);
+    const saved=await db.select().from(S.projectDocuments).where(eq(S.projectDocuments.id,quote.body.id));
+    expect(saved[0]).toMatchObject({storageKey:quote.body.storageKey,originalFileName:'TV 2.1 RUBLE SUB.pdf'});
+    expect((await admin.get(pathFor(quote.body.id)+'/file')).body).toEqual(PDF);
+    const scan=await postFile('Scan001.pdf','Other','Kitchen layout.pdf');
+    expect(scan.status).toBe(201);
+    for (const displayName of ['../other.pdf','user manual.pdf','field report.pdf','Kitchen.xlsx','Vendor quote.pdf'])
+      expect((await admin.patch(pathFor(scan.body.id)).send({displayName,expectedFileName:'Kitchen layout.pdf'})).status).toBe(400);
+    expect((await pm.patch(pathFor(scan.body.id)).send({displayName:'Kitchen elevations',expectedFileName:'Kitchen layout.pdf'})).body.fileName).toBe('Kitchen elevations.pdf');
+  });
+
   it('PRJ-035: project uploads record the uploader and restrict proposal uploads to OS administrators', async () => {
     const { admin, pm, va, ed } = await people();
     const job = await newProject(pm);
@@ -533,7 +581,7 @@ describe('Project documents', () => {
     expect(exe.body.message).toMatch(/Unsupported file type/);
     const category = await pm.post(P(`/projects/${job.id}/documents`)).field('category', 'Photos').attach('file', PDF, 'a.pdf');
     expect(category.status).toBe(400);
-    expect(category.body.message).toBe('Choose Floor Plan, Proposal, or Other as the category');
+    expect(category.body.message).toBe('Choose a document category or a project file library.');
     expect((await va.post(P(`/projects/${job.id}/documents`)).field('category', 'Other').attach('file', PDF, 'a.pdf')).status).toBe(403);
     await setFeatureRequested('project_documents', false);
     const off = await pm.post(P(`/projects/${job.id}/documents`)).field('category', 'Other').attach('file', PDF, 'a.pdf');

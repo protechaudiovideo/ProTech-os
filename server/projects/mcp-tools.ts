@@ -1,3 +1,6 @@
+import { libraryAccess, libraryInput, listLibrary, renameInput } from "./document-filing";
+import { isFeatureEnabled } from "./feature-settings";
+import { PROJECT_DOCUMENT_CATEGORIES } from "@shared/schema/projects";
 import { registerDocumentRestore } from "./document-restore";
 import { acceptedEquipment } from './accepted-equipment';
 import { audit } from '../core/audit';
@@ -98,6 +101,7 @@ tool("format_project_scope", "POST", "/api/projects/:id/format-scope", "write", 
 tool("get_technician_checklist", "GET", "/api/projects/:id/technician-checklist", "read");
 tool("generate_technician_checklist", "POST", "/api/projects/:id/technician-checklist/generate", "write", z.object({ force: z.boolean().optional() }).strict(), true);
 tool("save_technician_checklist", "PATCH", "/api/projects/:id/technician-checklist", "write", z.object({ sections: technicianChecklistSectionsSchema, revision: z.string().min(1).max(100) }).strict());
+tool("rename_project_document", "PATCH", "/api/project-documents/:id", "write", renameInput);
 tool("list_project_documents", "GET", "/api/projects/:id/documents", "read");
 tool("delete_project_document", "DELETE", "/api/project-documents/:id", "delete");
 tool("list_project_items", "GET", "/api/projects/:projectId/items", "read");
@@ -158,7 +162,7 @@ tool("match_manuals", "POST", "/api/manuals/match", "write", z.object({ projectI
 tool("ai_match_manuals", "POST", "/api/manuals/ai-match", "write", z.object({ manualIds: z.array(id).min(1).max(20) }).strict(), true);
 // D-51: the D-Tools tools (status, project and product lists, import, import settings, sync now, scope refresh) were
 // removed: ProTech OS no longer reads from D-Tools.
-tool("upload_project_document", "POST", "/api/projects/:id/documents", "write", z.object({ category: z.enum(["Floor Plan", "Proposal", "Other"]) }).strict(), false, { upload: "document" });
+tool("upload_project_document", "POST", "/api/projects/:id/documents", "write", z.object({ category: z.enum(PROJECT_DOCUMENT_CATEGORIES), displayName: z.string().trim().min(1).max(240).optional() }).strict(), false, { upload: "document" });
 tool("download_project_document", "GET", "/api/project-documents/:id/file", "read", empty, false, { binary: true });
 tool("upload_manual", "POST", "/api/manuals/upload", "write", z.object({ name: short.optional() }).strict(), false, { upload: "manual" });
 tool("download_manual", "GET", "/api/manuals/:id/file", "read", empty, false, { binary: true });
@@ -174,8 +178,9 @@ const initialImport = { name: "import_initial_equipment", method: "POST", scope:
 export const MCP_TOOL_MANIFEST = [...definitions, initialImport];
 const extraDescriptions: Record<string, string> = {
   get_project: "Read the materials project and its coreProjectId for Project Details and Rack Layout. OS admins also receive originalProposalDocumentId when a proposal PDF can be identified. Requires projects:read.",
-  list_project_documents: "List project documents for the crew, excluding proposals. Requires projects:read. Admins can check get_project for the original proposal.",
-  upload_project_document: "Upload a project file with fileName and canonical base64 data in file, up to 5 MiB. Requires projects:write and edit access. Only OS admins can upload proposals.",
+  list_project_documents: "List crew uploads and floor plans. See projects_list_file_library for quotes, rack designs and restricted originals. See projects_list_field_reports for reports. Requires projects:read. Admins can check get_project for the original proposal.",
+  rename_project_document: "Rename a project file using exact expectedFileName and descriptive displayName. Preserve extension and include brand, system, purpose, reference and revision when known. Does not change the original bytes or access. Signed proposals and report sources are protected.",
+  upload_project_document: "Upload an intentional project file with fileName and canonical base64 data in file, up to 5 MiB. Set body.displayName with brand, system, purpose, reference and revision. Use Vendor Quote for dealer prices (OS admin with purchasing read), Rack Design for rack specs (rackbuilder read). Proposals require OS admin. Never upload reports or manuals here. Save reviewed text via projects_create_field_report, and manuals via projects_upload_manual. Requires projects:write.",
   download_project_document: "Download a project document by ID. Requires projects:read. Proposals are restricted to OS admins. Returns base64 content with MIME type and byteLength, maximum 5 MiB.",
   delete_project_document: "Delete a project document by ID. Requires projects:write, edit access and explicit confirmation. Proposals are restricted to OS admins.",
   list_project_items: "List project items by room and system with estimated prewire, install and programming hours per unit and per line. Quantities read Required / Ordered. Inventory status with positive qtyRequired and zero qtyOrdered sets read-only fulfilledFromInventory without a separate count. This does not verify shelf stock. Staging and installation are separate. The Projects Labor column defaults to labor.planned.totalHours. Its breakdown uses labor.planned.installHours and labor.planned.programmingHours. projectLabor covers the full project before pagination. Its planned total includes separately identified projectLabor.allowance hours outside equipment groups. Set laborGroupBy to return sections instead of items. installed uses installed quantities, planned uses required quantities. Missing estimates are not zero. Requires projects:read.",
@@ -273,6 +278,17 @@ function laborPage(rows: Item[], offset: number, limit: number, allowance: Await
  */
 export function registerProjectsTools(getApp: () => Promise<Express>) {
   registerDocumentRestore();
+  registerTool({
+    name:"projects_list_file_library", module:"projects", access:"read", strictInput:true,
+    permitted: p => libraryInput.shape.category.options.some(c => libraryAccess(p,c)),
+    description:"Find project files outside crew Documents. Vendor Quote requires OS admin and purchasing read. Report Source requires OS admin and drive read. Rack Design requires rackbuilder read. All require projects read. Omit jobId for unlinked projects. For visit text use projects_list_field_reports. Use projects_download_project_document for authorized originals.",
+    input:{...libraryInput.shape, limit:z.number().int().min(1).max(100).default(50),offset:z.number().int().min(0).max(100000).default(0)},
+    handler:async ({limit,offset,...filter},{db,principal})=>{
+      if (!await isFeatureEnabled("project_documents")) throw forbidden();
+      const rows = await listLibrary(db,principal,filter);
+      return {data:rows.slice(offset,offset+limit),total:rows.length,limit,offset};
+    }
+  });
   const info = (name: string, description: string, data: unknown) =>
     registerTool({ name: `projects_${name}`, module: "projects", access: "read", description, input: {}, handler: async () => data });
   registerTool({

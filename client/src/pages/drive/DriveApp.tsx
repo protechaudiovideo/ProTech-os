@@ -1,3 +1,4 @@
+import { useProjectFileLibrary } from '@/components/project-file-library';
 import { SearchField } from '@/components/ui/search-field';
 import { ChoiceField } from '@/components/ui/choice-field';
 import { groupedRows } from '@/components/ui/collection-styles';
@@ -30,6 +31,7 @@ export function atFromPath(path: string): string | null {
 }
 
 export default function DriveApp() {
+  const library = useProjectFileLibrary('Report Source');
   const [location, navigate] = useLocation();
   const [q, setQ] = useState('');
   const [uploadInput, setUploadInput] = useState<HTMLInputElement | null>(null);
@@ -46,11 +48,12 @@ export default function DriveApp() {
   }, [at, location]);
   return (
     <div className="mx-auto max-w-6xl">
-      <ModuleTabs label="Files" tabs={[
+      <ModuleTabs more={library.more} label="Files" tabs={[
         { href: '/files', label: 'Company', icon: Folder, active: !trash && !clients },
         { href: '/files/customers', label: 'Clients', icon: Users, active: !!clients },
         { href: '/files/trash', label: 'Trash', icon: Trash2, active: trash, testId: 'link-drive-trash' },
       ]} />
+      {library.dialog}
       <PageTools
         action={uploadInput && <Button size="sm" onClick={() => uploadInput.click()} data-testid="button-drive-upload"><Upload /> <span>Upload</span></Button>}
         filters={!!at && (

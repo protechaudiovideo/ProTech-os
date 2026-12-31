@@ -2,25 +2,19 @@ import { expect, it } from 'vitest';
 import { summarizeFieldWork } from '../../../server/projects/field-report-summary';
 import { splitRecording } from '../../../client/src/pages/projects-app/field-reports/record';
 
-it('keeps visit facts, open work, parts and proposed changes distinct', () => {
-  const result = summarizeFieldWork([
-    'Okay, we installed two theater speakers.', 'We installed two theater speakers.',
-    'The client requested a new patio zone.', 'We still need to test the projector.',
+it('preserves unclassified work, open questions and the original wording during manual review', () => {
+  const notes = [
+    'Okay, we installed two theater speakers.', 'The client requested a new patio zone.',
     'We need two brackets.', 'The network drops out.', 'We might have fixed the subwoofer.',
-    'My lunch was good.', 'The garage code is 4567.', 'The client paid $50.',
-    'The wire is stored above the door.', 'The cable pull went well.',
-  ].join(' '));
-  expect(result.sections).toEqual({
-    done:['we installed two theater speakers.'],
-    changes:['The client requested a new patio zone.'],
-    left:['We still need to test the projector.'],
-    parts:['We need two brackets.'],
-    didntGoWell:['The network drops out.'],
-    notes:['We might have fixed the subwoofer.','The wire is stored above the door.'],
-    wentWell:['The cable pull went well.'],
-  });
-  expect(result.kept).toBe(8);
+    'The wire is stored above the door.', 'The cable pull went well.', 'The left speaker buzzes.',
+    'The sub is in the van.', 'Can John bring the bracket tomorrow?', 'We installed the Denon 3800 in the theater.',
+  ];
+  const result = summarizeFieldWork([...notes, 'The garage code is 4567.', 'The client paid $50.'].join(' '));
+  expect(result).toEqual({ sections:{ notes }, kept:notes.length, filtered:true });
+  const many = Array.from({length:240}, (_,i) => 'Checked cable ' + i + '.').join(' ');
+  expect(summarizeFieldWork(many).sections.notes?.join(' ')).toEqual(many);
 });
+
 it('keeps all samples in a 10 minute recording including the end and fits each upload',async()=>{
   const frame=new Int16Array(640).fill(500);
   const frames=Array.from({length:15000},(_,i)=>i>2220&&i<2230?new Int16Array(640):frame);

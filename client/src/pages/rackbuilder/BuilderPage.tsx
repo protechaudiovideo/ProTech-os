@@ -342,7 +342,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
   return (
     <div className="mx-auto max-w-[1400px] pb-28 lg:pb-6">
-      <RackNav />
+      <RackNav jobId={server.job?.id} />
       <PageHeader title={doc.rack.name} testId="text-rack-name" actions={<LockBadge locked={server.locked} />} />
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="min-w-0 grow basis-24 [overflow-wrap:anywhere] text-sm text-muted-foreground">
