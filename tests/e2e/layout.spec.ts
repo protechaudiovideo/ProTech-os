@@ -100,6 +100,25 @@ async function newPlanFor(page: Page, j: { id: string; name: string }) {
   return page.url().split('/').pop()!;
 }
 
+const deviceChoices = [
+  ['wall_sub', 'In-Wall Subwoofer', 'SW', 'SUB'],
+  ['wireless_sub', 'Wireless Subwoofer', 'WS', 'WSUB'],
+  ['soundbar', 'Soundbar', 'SB', 'BAR'],
+  ['wireless_soundbar', 'Wireless Soundbar', 'WSB', 'WBAR'],
+  ['smoke_co', 'Standard Smoke/CO Detector', 'SD', 'SMCO'],
+  ['smoke_co_monitored', 'Alarm-Monitored Smoke/CO Detector', 'MD', 'MSMCO'],
+] as const;
+
+test('the icon key distinguishes audio and detector variants by symbol and wire code', async ({ page }) => {
+  await login(page, 'pm@e2e.test');
+  await page.goto('/layout/icons');
+  for (const [type, name, code, wire] of deviceChoices) {
+    const row = page.getByTestId('icon-' + type);
+    await expect(row).toContainText(name);
+    await expect(row).toContainText('Icon ' + code + ' · Wire ' + wire);
+  }
+});
+
 test('a project manager starts a plan, uploads a PDF, places and edits devices, and it all stays after a reload', async ({ page }) => {
   const t = tag();
   const j = await job(t);
@@ -136,6 +155,12 @@ test('a project manager starts a plan, uploads a PDF, places and edits devices, 
   const speaker = page.getByTestId('palette-ceiling_speaker');
   await audio.click();
   await expect(audio).toHaveAttribute('aria-expanded', 'false');
+  for (const [type, name] of deviceChoices) {
+    await search.fill(name);
+    const choice = page.getByTestId('palette-' + type);
+    await expect(choice).toContainText(name);
+    await expect(choice).toBeEnabled();
+  }
   await search.fill('speaker');
   await expect(speaker).toBeVisible();
   await audio.press('Enter');

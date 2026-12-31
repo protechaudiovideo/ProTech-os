@@ -176,6 +176,29 @@ it('assigns wire labels atomically without changing full names, including swaps,
   expect((await read()).items).toEqual([{ ...actual[0], wireLabel: 'HT-TV2' }, { ...actual[1], wireLabel: 'HT-TV1' }]);
 });
 
+it('lists and places wireless and detector variants with distinct room labels', async () => {
+  const { planId, jobId, doc, rw, ro } = await fixture();
+  const choices = [
+    { type: 'wireless_sub', name: 'Wireless Subwoofer', example: 'WSUB' },
+    { type: 'wireless_soundbar', name: 'Wireless Soundbar', example: 'WBAR' },
+    { type: 'smoke_co', name: 'Standard Smoke/CO Detector', example: 'SMCO' },
+    { type: 'smoke_co_monitored', name: 'Alarm-Monitored Smoke/CO Detector', example: 'MSMCO' },
+  ];
+  const list = (await call(ro, 'layout_wire_standard', {}).expect(200)).body.result.devices;
+  for (const choice of choices) expect(list).toContainEqual(expect.objectContaining(choice));
+  await call(rw, 'layout_add_devices', {
+    planId, expectedCoreProjectId: jobId, expectedVersion: 1,
+    devices: choices.map(({ type, name }, i) => ({ type, label: name, area: 'Gym', floorId: 'f1', x: 100 + i * 100, y: 200 })),
+  }).expect(200);
+  const saved = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result.items;
+  expect(saved).toMatchObject([...doc.devices,
+    { type: 'wireless_sub', label: 'Wireless Subwoofer - Gym', wireLabel: 'GYM-WSUB' },
+    { type: 'wireless_soundbar', label: 'Wireless Soundbar - Gym', wireLabel: 'GYM-WBAR' },
+    { type: 'smoke_co', label: 'Smoke and Carbon Monoxide Detector - Gym', wireLabel: 'GYM-SMCO' },
+    { type: 'smoke_co_monitored', label: 'Alarm-Monitored Smoke and Carbon Monoxide Detector - Gym', wireLabel: 'GYM-MSMCO' },
+  ]);
+});
+
 it('generates separate proposal names and wire codes, then edits them independently or in one audited batch', async () => {
   const { planId, jobId, doc, rw, ro, view } = await fixture();
   const target = { planId, expectedCoreProjectId: jobId };
