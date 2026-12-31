@@ -416,3 +416,50 @@ it('returns only the current page of device room assignments and ignores names w
   expect(await read(0)).toEqual([{ deviceId: 'a', roomId: 'known', roomName: 'Office' }]);
   expect(await read(1)).toEqual([{ deviceId: 'b', roomId: null, roomName: null }]);
 });
+
+it('previews and appends concave room outlines without altering devices, labels, codes or manual rooms', async () => {
+  const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
+  const name = 'layout_apply_rooms';
+  doc.rooms.push({ id: 'manual', floorId: 'f1', name: 'Main', points: [[0, 0], [120, 0], [120, 120], [0, 120]] });
+  Object.assign(doc.devices[0], { label: 'TV - Study', wireLabel: 'STU-TV' });
+  Object.assign(doc.devices[1], { x: 60, y: 60, label: 'TV - Main', wireLabel: 'MAIN-TV' });
+  await db.update(layoutPlans).set({ doc }).where(eq(layoutPlans.id, planId));
+  const room = { floorId: 'f1', name: 'Study', points: [[0, 0], [100, 0], [100, 30], [40, 30], [40, 100], [0, 100]] };
+  const args = { planId, expectedVersion: 1, expectedCoreProjectId: jobId, rooms: [room], preview: false };
+  expect(await names(rw)).toContain(name);
+  for (const denied of [ro, view]) {
+    expect(await names(denied)).not.toContain(name);
+    await call(denied, name, args).expect(403);
+  }
+  await call(rw, name, { ...args, expectedCoreProjectId: randomUUID() }).expect(409);
+  await call(rw, name, { ...args, preview: undefined }).expect(400);
+  for (const invalid of [
+    { floorId: 'wrong' }, { name: ' ' }, { points: [[0, 0], [1, 1]] }, { wireLabel: 'A-TV' },
+    { points: [[0, 0], [2601, 0], [100, 20]] }, { points: [[0, -1], [1, 1], [0, 1]] },
+    { points: [[0, 0], [50, 50], [80, 80]] }, { points: [[0, 0], [100, 100], [100, 0], [0, 60]] },
+    { points: [...room.points, room.points[0]] },
+  ]) await call(rw, name, { ...args, rooms: [room, { ...room, ...invalid }] }).expect(400);
+  const preview = (await call(rw, name, { ...args, preview: true }).expect(200)).body.result;
+  expect(preview).toMatchObject({ preview: true, version: 1, skipped: 0, roomAssignments: [
+    { deviceId: 'a', roomName: 'Study' }, { deviceId: 'b', roomId: 'manual', roomName: 'Main' },
+  ] });
+  const read = async () => (await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId)))[0];
+  expect((await read()).doc).toEqual(doc);
+  const result = await rpc(rw, 'tools/call', { name, arguments: args });
+  const saved = JSON.parse(result.content[0].text);
+  expect(saved).toMatchObject({ version: 2, preview: false, createdIds: [expect.any(String)], skipped: 0 });
+  expect((await read()).doc).toEqual({ ...doc, rooms: [...doc.rooms, { ...room, id: saved.createdIds[0] }] });
+  const after = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
+  expect(after.items).toEqual(doc.devices);
+  expect(after.roomAssignments).toEqual(saved.roomAssignments);
+  await call(rw, name, args).expect(409);
+  const reversed = { ...room, points: [...room.points.slice(1).reverse(), room.points[0]] };
+  const retry = { ...args, expectedVersion: 2, rooms: [reversed] };
+  expect((await call(rw, name, retry).expect(200)).body.result).toMatchObject({ version: 2, createdIds: [], skipped: 1 });
+  await call(rw, name, { ...retry, rooms: [{ ...reversed, name: 'Something else' }] }).expect(409);
+  const logs = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.rooms_added'));
+  expect(logs).toMatchObject([{
+    actorKind: 'bot', actorUserId: pm.id, entityId: planId, before: { version: 1, count: 1 },
+    after: { jobId, version: 2, count: 2, createdIds: saved.createdIds },
+  }]);
+});

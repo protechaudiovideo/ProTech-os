@@ -42,6 +42,7 @@ export interface EditorState {
   layers: Layers;
   /** View only. Never saved, included in undo history, or sent to the exporter. */
   hiddenTypes: string[];
+  roomScan: { busy: boolean; message: string; error?: boolean } | null;
   lastRot: Record<string, number>;
   saveState: SaveState;
   conflict: Conflict | null;
@@ -53,7 +54,7 @@ const initial: EditorState = {
   session: Symbol(),
   planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
   tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: 'off', legend: true }, lastRot: {},
-  saveState: 'saved', conflict: null, hiddenTypes: [],
+  saveState: 'saved', conflict: null, hiddenTypes: [], roomScan: null,
 };
 
 let state: EditorState = initial;
@@ -62,6 +63,7 @@ const listeners = new Set<(s: EditorState, prev: EditorState) => void>();
 function setState(patch: Partial<EditorState> | ((s: EditorState) => Partial<EditorState>)) {
   const prev = state;
   state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) };
+  if (state.rev !== prev.rev && !state.roomScan?.busy) state.roomScan = null;
   for (const l of listeners) l(state, prev);
 }
 
@@ -110,6 +112,7 @@ export const ed = {
   addFile(f: PlanFileInfo) { setState((s) => ({ files: [...s.files.filter((x) => x.id !== f.id), f] })); },
   setFloor(id: string) { setState({ floorId: id, sel: EMPTY_SEL }); },
   setTool(t: Tool) { setState({ tool: state.readOnly && t.kind !== 'pan' && t.kind !== 'select' ? state.tool : t }); },
+  setRoomScan(roomScan: EditorState['roomScan']) { setState({ roomScan }); },
   setHiddenTypes(hiddenTypes: string[]) {
     setState({ hiddenTypes, sel: EMPTY_SEL });
   },

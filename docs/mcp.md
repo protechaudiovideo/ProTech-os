@@ -20,6 +20,12 @@ Admin users with CRM read scope can check `crm_profile_history` by customer and 
 
 For an authorized correction on the same date, supply the currently observed `expectedRevision` or a demonstrably newer `sourceEditedAt`. A conflict requires checking the source again. The current profile stays current until that check succeeds. Versions overwritten before revision history began cannot be recovered here.
 
+### Scanning an existing floor plan
+
+Open Floors and choose **Scan for rooms** to read all attached floors in the editor. Review the outlines against the walls. Use **Outline** for a room that has a name but no boundary. A device belongs to the smallest enclosing outline on its floor. Check open areas, doorways and outdoor devices separately.
+
+With Layout edit access and `layout:write`, use `layout_apply_rooms` for reviewed boundaries. Read `layout_get_plan` for the job, version, floors, rooms and devices first. Pass `planId`, `expectedCoreProjectId` from the job, `expectedVersion`, `preview: true` and 1–100 `rooms`. Each needs a `floorId`, `name` and 3–400 ordered `points` as [x,y] pairs in displayed PDF points from the upper left. Follow recesses and angled walls. Omit the repeated closing point. Review `roomAssignments` by device ID. New room IDs in previews are temporary. Submit the same inputs with `preview: false` to append the rooms without editing markers or their labels. Check the saved rooms and devices again, including after a conflict or uncertain response.
+
 ### Placing devices on a floor plan
 
 With Layout edit access and `layout:write`, use `layout_get_plan` to verify the job, floor IDs, displayed sheet dimensions and existing markers. Check the drawing before choosing locations. Call `layout_add_devices` with `planId`, the current `job.id` as `expectedCoreProjectId`, `expectedVersion` and 1–25 entries in `devices`. Each needs a `floorId`, a supported `type`, a full device name in `label` and center coordinates `x` and `y` in PDF points measured right and down from the displayed sheet’s top left. Optional `rot` is clockwise in degrees, `size` is a multiplier and `note` can record site checks.

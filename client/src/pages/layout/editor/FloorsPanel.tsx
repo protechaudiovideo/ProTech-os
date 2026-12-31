@@ -1,7 +1,8 @@
 // The editor's left panel (ported from the standalone LeftPanel): the plan's floors (add PDFs, rename, reorder,
 // remove) and the shown floor's rooms with the devices in each, by type (LAY-02, LAY-05, LAY-32).
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, FileUp, MoreHorizontal, PenLine, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, EyeOff, FileUp, MoreHorizontal, PenLine, ScanLine, Trash2 } from 'lucide-react';
+import { LayoutRow } from '@/components/ui/layout-stack';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -9,10 +10,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { cn } from '@/lib/utils';
 import { DEVICE_MAP } from '@shared/layout/devices';
 import { roomOf } from '@shared/layout/geometry';
-import type { Device } from '@shared/layout/types';
+import { LAYOUT_LIMITS } from '@shared/layout/doc';
+import type { Device, Room } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { plural } from '../api';
 import { ed, getState, useEditor } from './store';
+import { scanFloor } from './importRooms';
 import { uploadPlanPdf } from './upload';
 import { ConfirmDialog } from './dialogs';
 
@@ -47,6 +50,40 @@ export function useUploader() {
   return { onFiles, status, error, busy };
 }
 
+async function scanForRooms() {
+  const { session, planId, doc, readOnly, roomScan } = getState();
+  if (!doc || readOnly || roomScan?.busy) return;
+  const additions: Room[] = [];
+  let missed = 0;
+  for (const [i, floor] of doc.floors.entries()) {
+    ed.setRoomScan({ busy: true, message: `Scanning floor ${i + 1} of ${doc.floors.length}…` });
+    const found = await scanFloor(planId, floor, doc).catch(() => { missed++; return []; });
+    const current = getState();
+    if (current.session !== session) return;
+    if (current.doc !== doc) {
+      ed.setRoomScan({ busy: false, error: true, message: 'The plan changed. Scan again to include your edits.' });
+      return;
+    }
+
+    additions.push(...found);
+  }
+  if (additions.length + doc.rooms.length > LAYOUT_LIMITS.rooms) {
+    ed.setRoomScan({ busy: false, error: true, message: `No rooms added. A plan can have up to ${LAYOUT_LIMITS.rooms} rooms.` });
+    return;
+  }
+  if (additions.length) ed.change(d => { d.rooms.push(...additions); });
+  const pending = additions.filter(r => r.points.length < 3).length;
+  const rooms = getState().doc!.rooms;
+  const linked = doc.devices.filter(d => roomOf(d, rooms)).length;
+  const message = [
+    additions.length ? `Added ${plural(additions.length, 'room')}.` : 'No new rooms found.',
+    pending && `${pending} need${pending === 1 ? 's' : ''} an outline.`,
+    doc.devices.length && `${linked === doc.devices.length ? '' : linked + ' of '}${plural(doc.devices.length, 'device')} linked.`,
+    missed && `Couldn’t scan ${plural(missed, 'floor')}. Try again.`,
+  ].filter(Boolean).join(' ');
+  ed.setRoomScan({ busy: false, message, error: missed > 0 });
+}
+
 export default function FloorsPanel({ className, onPicked, phone = false }: { className?: string; onPicked?: () => void; phone?: boolean }) {
   const doc = useEditor((s) => s.doc)!;
   const floorId = useEditor((s) => s.floorId);
@@ -54,6 +91,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
   const readOnly = useEditor((s) => s.readOnly);
   const fileRef = useRef<HTMLInputElement>(null);
   const up = useUploader();
+  const scan = useEditor(s => s.roomScan);
   const [focusRoom, setFocusRoom] = useState<string | null>(null);
   const [removing, setRemoving] = useState<{ id: string; name: string; count: number } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
@@ -92,7 +130,7 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <h3 className={sectionTitle}>Floors</h3>
           {!readOnly && (
-            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()} disabled={up.busy} data-testid="button-upload-pdf">
+            <Button size="sm" variant="secondary" onClick={() => fileRef.current?.click()} disabled={up.busy || scan?.busy} data-testid="button-upload-pdf">
               <FileUp /> Add plan PDF
             </Button>
           )}
@@ -148,13 +186,20 @@ export default function FloorsPanel({ className, onPicked, phone = false }: { cl
 
       {floorId && (
         <section className={cn('border-t border-line pb-4 pt-3', !phone && 'px-3')}>
-          <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
             <h3 className={sectionTitle}>Rooms</h3>
             {!readOnly && (
-              <Button size="sm" variant="secondary" onClick={() => { ed.setTool({ kind: 'room' }); onPicked?.(); }} data-testid="button-draw-room"><PenLine /> Draw room</Button>
+              <LayoutRow space="tight">
+                <Button size="sm" variant="secondary" disabled={up.busy || scan?.busy} onClick={scanForRooms}
+                  title="Scan all floors for rooms" data-testid="button-scan-rooms"><ScanLine /> Scan for rooms</Button>
+                <Button size="sm" variant="secondary" iconOnly="always" aria-label="Draw room" title="Draw room"
+                  onClick={() => { ed.setTool({ kind: 'room' }); onPicked?.(); }} data-testid="button-draw-room"><PenLine /></Button>
+              </LayoutRow>
             )}
           </div>
-          {!rooms.length && !readOnly && <p className="mb-2 text-small text-ink-muted">Outline rooms so devices are grouped by room.</p>}
+          {scan && <p role="status" className={cn('mb-2 text-small', scan.error ? 'text-danger' : 'text-ink-muted')}
+            data-testid="room-scan-status">{scan.message}</p>}
+          {!scan && !rooms.length && !readOnly && <p className="mb-2 text-small text-ink-muted">Scan all floors or draw a room to group devices.</p>}
           <ul className="divide-y divide-line">
             {rooms.map((r) => (
               <RoomItem key={r.id} id={r.id} name={r.name}
