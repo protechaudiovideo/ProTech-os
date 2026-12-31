@@ -21,6 +21,8 @@ describe('Priority membership invitation', () => {
   it('keeps both preview formats personal and the review button inert', () => {
     const preview = invitationEmail(plan, origin);
     expect(preview.subject).toBe('Your Priority Support plan for Garden Hall');
+    expect(preview.html).toContain('class="pt-frame" align="center" bgcolor="#f1f4f7" style="padding:32px 0"');
+    expect(preview.html).toContain('.pt-frame{padding:16px 0!important}');
     expect(preview.html).toContain('href="#membership"');
     expect(preview.html).toContain(origin + '/membership/priority-cover.jpg');
     expect(preview.text).toContain('#membership');
