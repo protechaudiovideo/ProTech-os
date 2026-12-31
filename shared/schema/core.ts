@@ -541,9 +541,14 @@ export const staffFeedback = core.table(
     app: text('app').notNull(),
     message: text('message').notNull(),
     createdAt: createdAt(),
+    featureClientId: uuid('feature_client_id'),
     reviewed: boolean('reviewed').notNull().default(false),
   },
-  (t) => [index('staff_feedback_created_idx').on(t.createdAt, t.id), index('staff_feedback_author_idx').on(t.authorId)],
+  (t) => [
+    index('staff_feedback_created_idx').on(t.createdAt, t.id),
+    index('staff_feedback_author_idx').on(t.authorId),
+    uniqueIndex('staff_feedback_feature_retry_idx').on(t.authorId, t.featureClientId).where(sql`${t.featureClientId} is not null`),
+  ],
 );
 
 export const staffFeedbackReplies = core.table(
@@ -563,6 +568,49 @@ export const staffFeedbackReplies = core.table(
     check('staff_feedback_replies_message_check', sql`char_length(btrim(${t.message})) between 1 and 2000`),
   ],
 );
+
+// One signed owner decision per row. A retry after a blocked run is a new decision.
+// Staff text and the approved plan are snapshotted before a worker can claim them.
+export const feedbackDevelopment = core.table('feedback_development', {
+  id: id(),
+  feedbackId: uuid('feedback_id').notNull().references(() => staffFeedback.id),
+  ownerId: uuid('owner_id').notNull().references(() => users.id),
+  clientId: uuid('client_id').notNull(),
+  revision: text('revision').notNull(),
+  kind: text('kind', { enum: ['plan', 'build', 'decline'] }).notNull(),
+  status: text('status', { enum: [
+    'queued', 'planning', 'planned', 'building', 'testing', 'releasing', 'live', 'blocked', 'declined',
+  ] }).notNull(),
+  instructions: text('instructions').notNull().default(''),
+  snapshot: jsonb('snapshot').$type<{ app: string; message: string; replies: string[]; plan: string | null }>().notNull(),
+  workerTokenId: uuid('worker_token_id').references(() => apiTokens.id),
+  workerId: uuid('worker_id'),
+  lease: uuid('lease'),
+  leaseUntil: timestamp('lease_until', { withTimezone: true }),
+  threadId: uuid('thread_id'),
+  summary: text('summary').notNull().default(''),
+  demoSha: text('demo_sha'),
+  productionSha: text('production_sha'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  updatedAt: updatedAt(),
+}, t => [
+  uniqueIndex('feedback_development_retry_idx').on(t.ownerId, t.clientId),
+  uniqueIndex('feedback_development_revision_idx').on(t.feedbackId, t.revision),
+  index('feedback_development_history_idx').on(t.feedbackId, t.createdAt, t.id),
+  index('feedback_development_work_idx').on(t.ownerId, t.status, t.createdAt),
+  uniqueIndex('feedback_development_active_idx').on(t.ownerId).where(sql`${t.leaseUntil} is not null`),
+  check('feedback_development_state', sql`(
+    (${t.kind} = 'plan' and ${t.status} in ('queued', 'planning', 'planned', 'blocked')) or
+    (${t.kind} = 'build' and ${t.status} in ('queued', 'building', 'testing', 'releasing', 'live', 'blocked')) or
+    (${t.kind} = 'decline' and ${t.status} = 'declined')
+  )`),
+  check('feedback_development_lease', sql`
+    (${t.status} in ('planning', 'building', 'testing', 'releasing')) = (${t.leaseUntil} is not null)
+    and (${t.leaseUntil} is null or (${t.lease} is not null and ${t.workerId} is not null))`),
+  check('feedback_development_binding', sql`(${t.kind} = 'decline') = (${t.workerTokenId} is null)`),
+  check('feedback_development_release', sql`${t.status} <> 'live' or
+    (${t.demoSha} is not null and ${t.productionSha} is not null and ${t.threadId} is not null)`),
+]);
 
 export const files = core.table(
   'files',

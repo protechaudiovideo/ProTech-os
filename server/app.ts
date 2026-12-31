@@ -21,6 +21,7 @@ import { jobRoutes } from './platform/jobs';
 import { notificationRoutes } from './platform/notifications';
 import './platform/notification-tools';
 import { revision } from './platform/mcp-refresh';
+import { deploymentHeaders } from './core/feedback-proof';
 import { agentRestRoutes, mcpRoutes } from './platform/mcp';
 import { inquiryRoutes } from './crm/inquiries/routes';
 import { crmRoutes } from './crm/routes';
@@ -119,7 +120,7 @@ export function createApp(db: Db) {
   });
 
   app.get('/api/health', (_req, res) => {
-    res.set('X-ProTech-Revision', revision).set('Cache-Control', 'no-store').json({ ok: true });
+    res.set(deploymentHeaders()).set('X-ProTech-Revision', revision).set('Cache-Control', 'no-store').json({ ok: true });
   });
 
   // Cron calls carry their own secret and no user.
