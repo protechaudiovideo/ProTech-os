@@ -77,7 +77,7 @@ test('a room label previews a speaker pair, applied only on confirmation and und
   const speakers = writes[0]!.devices;
   expect(speakers).toHaveLength(2);
   expect(speakers.map(d => d.wireLabel)).toEqual(['KIT-SP1', 'KIT-SP2']);
-  expect(speakers.map(d => d.label)).toEqual([expect.stringMatching(/kitchen .*speaker 1/i), expect.stringMatching(/kitchen .*speaker 2/i)]);
+  expect(speakers.map(d => d.label)).toEqual(['Ceiling Speaker - Kitchen (1)', 'Ceiling Speaker - Kitchen (2)']);
   for (const d of speakers) expect(d).toMatchObject({ floorId: 'floor', type: 'ceiling_speaker', flagged: true });
   expect(speakers[0]!.id).not.toBe(speakers[1]!.id);
   await undo.click();
@@ -407,7 +407,7 @@ test('recognizes a floor title, changes AP counts and reviews each second-floor 
   expect(aps).toHaveLength(3);
   for (const ap of aps) {
     expect(ap.label).toMatch(/^AP - (Bedroom|Landing)/);
-    expect(ap.wireLabel).toBe(ap.label);
+    expect(ap.wireLabel).toMatch(/^[A-Z0-9]+-AP[1-9]$/);
   }
   expect(devices.every(d => d.flagged)).toBe(true);
   await page.getByTestId('button-undo').click();

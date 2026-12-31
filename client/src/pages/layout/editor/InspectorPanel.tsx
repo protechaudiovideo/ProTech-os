@@ -15,7 +15,7 @@ import { patch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CATEGORIES, DEVICES, DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableFeet, formatFeet, roomOf } from '@shared/layout/geometry';
-import { assignWireLabels, isAccessPoint } from '@shared/layout/wireLabels';
+import { isAccessPoint } from '@shared/layout/wireLabels';
 import type { Device } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { API, plural } from '../api';
@@ -187,11 +187,8 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
               maxLength={80} data-testid="input-device-label"
               onChange={(e) => upd((d) => {
                 d.label = e.target.value;
-                if (isAccessPoint(d.type)) delete d.wireLabel;
-              }, false)}
-              onBlur={() => {
-                if (isAccessPoint(first.type) && !first.wireLabel) ed.mutate(p => assignWireLabels(p, new Map([[first.id, '']])));
-              }} />
+                if (d.wireLabel?.startsWith('AP - ')) delete d.wireLabel;
+              }, false)} />
           </div>
           <div className={field}>
             <Label className={fieldLabel} htmlFor="device-note">Note</Label>

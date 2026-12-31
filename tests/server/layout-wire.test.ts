@@ -13,8 +13,7 @@ it('has a usable wire suffix for every symbol, independent of the printed legend
   const codes = wireLabels({ ...emptyDoc(), devices }, new Map(devices.map(d => [d.id, 'Kitchen'])));
   expect(new Set(codes.values()).size).toBe(devices.length);
   for (const d of devices) {
-    if (d.type === 'ap' || d.type === 'outdoor_ap') expect(wireExample(d.type)).toBe('AP - Room Name');
-    else expect(wireExample(d.type)).toMatch(/^[A-Z]+1?$/);
+    expect(wireExample(d.type)).toMatch(/^(?:[A-Z]+|S\/CO)1?$/);
     expect(wireLabelSchema.safeParse(codes.get(d.id)).success).toBe(true);
   }
   expect(wireExample('camera')).toBe('C1');
@@ -53,19 +52,45 @@ it('previews existing drawings without saving, honoring channel names and explic
   }
 });
 
-it('uses the same location in both AP fields and only numbers repeats, preserving legacy plans', () => {
+it('separates display names from wires and previews legacy AP names without editing saved plans', () => {
   const doc = emptyDoc();
-  const old = { ...device('old', 'ap', 'Master Bedroom Hallway Access Point'), wireLabel: 'MBH-AP1' };
+  const old = { ...device('old', 'ap', 'AP - Gym'), wireLabel: 'AP - Gym' };
   doc.devices = [old, device('a', 'ap', 'Wireless Access Point'), device('b', 'outdoor_ap', 'Outdoor Access Point'),
-    device('c', 'ap', 'Gym Wireless Access Point 2'), device('d', 'ap', 'AP - Bedroom 2'), device('e', 'ap')];
-  assignWireLabels(doc, new Map([['a', 'GYM'], ['b', 'Patio'], ['c', ''], ['d', ''], ['e', 'Long Room '.repeat(11)]]));
-  expect([...wireLabels(doc).values()].slice(0, 5)).toEqual([
-    'AP - Master Bedroom Hallway', 'AP - Gym', 'AP - Patio', 'AP - Gym 2', 'AP - Bedroom 2',
+    device('c', 'smoke_co'), device('d', 'tv', 'Frame Television'), device('e', 'ap')];
+  assignWireLabels(doc, new Map([['a', 'Loft'], ['b', 'Patio'], ['c', 'Basement Right'], ['d', 'GYM'], ['e', 'Long Room '.repeat(11)]]), true);
+  expect([...wireLabels(doc).values()].slice(0, 5)).toEqual(['GYM-AP1', 'LOFT-AP1', 'PAT-AP1', 'BSMT-S/CO1', 'GYM-TV1']);
+  expect(old.wireLabel).toBe('AP - Gym');
+  expect(doc.devices.slice(0, 5).map(d => d.label)).toEqual([
+    'AP - Gym', 'AP - Loft', 'AP - Patio', 'Smoke and Carbon Monoxide Detector - Basement (Right)', 'TV - Gym',
   ]);
-  expect(old.wireLabel).toBe('MBH-AP1');
-  expect(old.label).toBe('Master Bedroom Hallway Access Point');
   for (const d of doc.devices.slice(1)) {
-    expect(d.label).toBe(d.wireLabel);
+    expect(d.label!.length).toBeLessThanOrEqual(80);
     expect(wireLabelSchema.safeParse(d.wireLabel).success).toBe(true);
   }
+});
+
+it('keeps positions in full names and counts devices within the parent room', () => {
+  const doc = emptyDoc();
+  doc.devices = [
+    device('a', 'flood', 'Basement Rear Left Flood Sensor'), device('b', 'flood', 'Flood Sensor - Basement (Rear Right)'),
+    device('c', 'glass_break'), device('d', 'ceiling_speaker'), device('e', 'ceiling_speaker'),
+    device('f', 'wall_speaker', 'Living Room Left Speaker'), device('g', 'camera', 'Camera 1'),
+  ];
+  assignWireLabels(doc, new Map([['a', 'Basement'], ['b', 'Basement'], ['c', 'Basement Walkout'],
+    ['d', 'Kitchen'], ['e', 'Kitchen'], ['f', 'Living Room'], ['g', 'Exterior']]), true);
+  expect(doc.devices.map(d => [d.label, d.wireLabel])).toEqual([
+    ['Flood Sensor - Basement (Rear Left)', 'BSMT-FLD1'], ['Flood Sensor - Basement (Rear Right)', 'BSMT-FLD2'],
+    ['Glass Break - Basement (Walkout)', 'BSMT-GB1'], ['Ceiling Speaker - Kitchen (1)', 'KIT-SP1'],
+    ['Ceiling Speaker - Kitchen (2)', 'KIT-SP2'], ['In-Wall Speaker - Living Room (Left)', 'LR-L'], ['Camera 1', 'EXT-OC1'],
+  ]);
+});
+
+it('reserves numbered rooms and uses the same number for later placements in a named hallway', () => {
+  const doc = emptyDoc();
+  doc.devices = [device('a', 'ap'), device('b', 'ap'), device('c', 'tv'), device('d', 'tv'), device('e', 'ap')];
+  assignWireLabels(doc, new Map([['a', 'Office Hallway'], ['b', 'Media Room Hallway'], ['c', 'Rear Bedroom'],
+    ['d', 'Bedroom 1'], ['e', 'Primary Bedroom']]), true);
+  doc.devices.push(device('f', 'smoke_co'));
+  assignWireLabels(doc, new Map([['f', 'Media Room Hallway']]), true);
+  expect(doc.devices.map(d => d.wireLabel)).toEqual(['HALL1-AP1', 'HALL2-AP1', 'BR2-TV1', 'BR1-TV1', 'MBR-AP1', 'HALL2-S/CO1']);
 });

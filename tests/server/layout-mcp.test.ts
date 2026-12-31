@@ -79,7 +79,7 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
   const first = { floorId: 'f1', type: 'glass_break', x: 250, y: 300.5, label: 'Dining GB' };
   const second = { ...first, type: 'alarm_repeater', x: 500, label: 'Hall Rpt', rot: 90, size: 0.7, note: 'Confirm power' };
-  const args = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, devices: [first, { ...second, area: 'Home Theater' }] };
+  const args = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, devices: [{ ...first, area: 'Dining Room' }, { ...second, area: 'Home Theater' }] };
   const name = 'layout_add_devices';
   expect(await names(rw)).toContain(name);
   for (const denied of [ro, view]) {
@@ -100,8 +100,8 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   await call(rw, name, args).expect(409);
   const after = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
   expect(after.items).toEqual([...doc.devices,
-    { ...first, id: saved.createdIds[0], wireLabel: expect.stringMatching(/^[A-Z0-9]+-GB1$/), size: 1, rot: 0, status: 'planned' },
-    { ...second, id: saved.createdIds[1], wireLabel: expect.stringMatching(/^HT-[A-Z]+1$/), status: 'planned' },
+    { ...first, id: saved.createdIds[0], label: 'Glass Break - Dining Room', wireLabel: 'DR-GB1', size: 1, rot: 0, status: 'planned' },
+    { ...second, id: saved.createdIds[1], label: 'Alarm Repeater - Home Theater', wireLabel: 'HT-RPT1', status: 'planned' },
   ]);
   const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
   expect(row!.doc).toEqual({ ...doc, devices: after.items });
@@ -131,7 +131,7 @@ it('assigns wire labels atomically without changing full names, including swaps,
   await call(rw, name, { ...args, expectedCoreProjectId: randomUUID() }).expect(409);
   for (const invalid of [[], Array(201).fill(assignments[0]), [assignments[0], { ...assignments[1], itemId: 'a' }],
     [assignments[0], { ...assignments[1], wireLabel: 'HT-TV1' }], [{ itemId: 'a', wireLabel: 'not a code' }],
-    [{ ...assignments[0], label: 'Replacement' }]]) {
+    [{ ...assignments[0], label: ' ' }], [{ ...assignments[0], label: 'a'.repeat(81) }], [{ ...assignments[0], note: 'Replacement' }]]) {
     await call(rw, name, { ...args, assignments: invalid }).expect(400);
   }
   await call(rw, name, { ...args, assignments: [assignments[0], { ...assignments[1], itemId: 'missing' }] }).expect(404);
@@ -158,54 +158,80 @@ it('assigns wire labels atomically without changing full names, including swaps,
   expect((await read()).items).toEqual([{ ...actual[0], wireLabel: 'HT-TV2' }, { ...actual[1], wireLabel: 'HT-TV1' }]);
 });
 
-it('keeps both names in sync for indoor and outdoor access points through proposal placement and edits', async () => {
+it('generates separate proposal names and wire codes, then edits them independently or in one audited batch', async () => {
   const { planId, jobId, doc, rw, ro, view } = await fixture();
   const target = { planId, expectedCoreProjectId: jobId };
   const read = async () => (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
   const placement = { floorId: 'f1', x: 10, y: 20, label: 'Wireless Access Point', note: 'Keep this note' };
-  const { createdIds: [indoor, outdoor] } = (await call(rw, 'layout_add_devices', {
-    ...target, expectedVersion: 1, devices: [{ ...placement, type: 'ap', area: 'Gym' },
-      { ...placement, type: 'outdoor_ap', area: 'Patio', x: 50 }],
+  const { createdIds: [indoor, outdoor, smoke, flood] } = (await call(rw, 'layout_add_devices', {
+    ...target, expectedVersion: 1, devices: [
+      { ...placement, type: 'ap', area: 'Gym' },
+      { ...placement, type: 'outdoor_ap', area: 'Patio', x: 50 },
+      { ...placement, type: 'smoke_co', area: 'Basement', x: 100, label: 'Smoke detector' },
+      { ...placement, type: 'flood', area: 'Basement', x: 150, label: 'Flood Sensor - Basement (Rear Left)' },
+    ],
   }).expect(200)).body.result;
-  const named = (label: string) => ({ label, wireLabel: label });
   const original = await read();
   expect(original).toMatchObject({ version: 2, items: [...doc.devices,
-    { id: indoor, ...named('AP - Gym') }, { id: outdoor, ...named('AP - Patio') }] });
+    { id: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP1' },
+    { id: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP1' },
+    { id: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-S/CO1' },
+    { id: flood, label: 'Flood Sensor - Basement (Rear Left)', wireLabel: 'BSMT-FLD1' },
+  ] });
 
   const name = 'layout_set_wire_labels';
-  const assignments = [{ itemId: indoor, wireLabel: 'AP - Office Hallway' }, { itemId: outdoor, wireLabel: 'AP - Pool' }];
+  const assignments = [
+    { itemId: indoor, label: 'AP - Loft', wireLabel: 'LOFT-AP1' },
+    { itemId: outdoor, wireLabel: 'PAT-AP2' },
+    { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement (Center)', wireLabel: 'BSMT-S/CO1' },
+  ];
   const args = { ...target, expectedVersion: 2, assignments };
   for (const denied of [ro, view]) await call(denied, name, args).expect(403);
-  for (const invalid of [{ itemId: outdoor, wireLabel: 'PAT-AP1' }, { itemId: outdoor, wireLabel: 'AP - ' },
-    { itemId: outdoor, wireLabel: 'AP - Office Hallway' }, { itemId: 'a', wireLabel: 'AP - Study' }]) {
+  for (const invalid of [{ itemId: outdoor, wireLabel: 'AP - Pool' },
+    { itemId: outdoor, wireLabel: 'LOFT-AP1' }, { itemId: outdoor, wireLabel: 'PAT-AP1', label: '' }]) {
     await call(rw, name, { ...args, assignments: [assignments[0], invalid] }).expect(400);
   }
   expect(await read()).toEqual(original);
   const result = await rpc(rw, 'tools/call', { name, arguments: args });
-  expect(JSON.parse(result.content[0].text)).toMatchObject({ version: 3, changed: 2 });
-  const expected = [...doc.devices, { ...original.items[2], ...named('AP - Office Hallway') },
-    { ...original.items[3], ...named('AP - Pool') }];
+  expect(JSON.parse(result.content[0].text)).toMatchObject({ version: 3, changed: 3 });
+  const expected = [...doc.devices, { ...original.items[2], label: 'AP - Loft', wireLabel: 'LOFT-AP1' },
+    { ...original.items[3], wireLabel: 'PAT-AP2' }, { ...original.items[4], label: assignments[2]!.label }, original.items[5]];
   expect((await read()).items).toEqual(expected);
   expect((await call(rw, name, { ...args, expectedVersion: 3 }).expect(200)).body.result.changed).toBe(0);
   const [batch] = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.wire_labels_updated'));
   expect(batch).toMatchObject({
-    before: { assignments: [{ itemId: indoor, ...named('AP - Gym') }, { itemId: outdoor, ...named('AP - Patio') }] },
-    after: { assignments: assignments.map(a => ({ ...a, label: a.wireLabel })) },
+    before: { assignments: [
+      { itemId: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP1' },
+      { itemId: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP1' },
+      { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-S/CO1' },
+    ] },
+    after: { assignments: [assignments[0], { ...assignments[1], label: 'AP - Patio' }, assignments[2]] },
   });
 
-  const rename = (value: string) => call(rw, 'layout_edit_item', {
-    planId, expectedVersion: 3, itemId: outdoor, edit: { field: 'deviceLabel', value },
-  });
-  await rename('Patio Access Point').expect(400);
-  await rename('AP - Office Hallway').expect(400);
-  await rename('AP - Patio').expect(200);
-  expected[3] = original.items[3];
+  await call(rw, 'layout_edit_item', {
+    planId, expectedVersion: 3, itemId: outdoor, edit: { field: 'deviceLabel', value: 'AP - Patio (Right)' },
+  }).expect(200);
+  expected[3].label = 'AP - Patio (Right)';
   expect((await read()).items).toEqual(expected);
   const [edit] = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.item_updated'));
   expect(edit).toMatchObject({
-    before: { value: 'AP - Pool', wireLabel: 'AP - Pool' },
-    after: { value: 'AP - Patio', wireLabel: 'AP - Patio' },
+    before: { value: 'AP - Patio' }, after: { value: 'AP - Patio (Right)' },
   });
+});
+
+it('clears an obsolete AP name copy only on an actual rename', async () => {
+  const { planId, doc, rw, ro } = await fixture();
+  Object.assign(doc.devices[0]!, { type: 'ap', label: 'AP - Study', wireLabel: 'AP - Study' });
+  await db.update(layoutPlans).set({ doc }).where(eq(layoutPlans.id, planId));
+  const edit = (value: string) => call(rw, 'layout_edit_item', {
+    planId, itemId: 'a', expectedVersion: 1, edit: { field: 'deviceLabel', value },
+  });
+  expect((await edit('AP - Study').expect(200)).body.result.changed).toBe(false);
+  await edit('AP - Office').expect(200);
+  delete doc.devices[0]!.wireLabel;
+  doc.devices[0]!.label = 'AP - Office';
+  const read = await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200);
+  expect(read.body.result.items).toEqual(doc.devices);
 });
 
 it('does not drop unfamiliar drawing fields when adding markers', async () => {

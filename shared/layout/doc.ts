@@ -24,9 +24,11 @@ export const floorSchema = z.object({
   legend: z.object({ x: num, y: num, scale: num.refine((v) => v > 0 && v <= 10), visible: z.boolean() }),
 });
 
-export const wireLabelSchema = z.string().max(80).regex(
-  /^(?:[A-Z0-9]{1,16}-[A-Z][A-Z0-9]{0,15}|AP - \S+(?: \S+)*)$/, 'Use a wire code like HT-TV1 or an access point name like AP - Gym',
+export const wireLabelSchema = z.string().regex(
+  /^[A-Z0-9]{1,16}-(?:[A-Z][A-Z0-9]{0,15}|S\/CO[1-9]\d{0,3})$/, 'Use a wire code like HT-TV1 or BSMT-S/CO1',
 );
+// The previous editor stored the full AP name in both fields. Keep old plans readable.
+const storedWireLabel = wireLabelSchema.or(z.string().max(80).regex(/^AP - \S+(?: \S+)*$/));
 
 export const deviceSchema = z.object({
   id,
@@ -37,7 +39,7 @@ export const deviceSchema = z.object({
   rot: num,
   size: num.refine((v) => v > 0 && v <= 10, 'size out of range'),
   label: text(80).optional(),
-  wireLabel: wireLabelSchema.optional(),
+  wireLabel: storedWireLabel.optional(),
   note: text(2000).optional(),
   status: z.enum(['planned', 'done']).optional(),
   flagged: z.boolean().optional(),

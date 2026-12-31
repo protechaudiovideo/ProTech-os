@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { DEVICES } from '@shared/layout/devices';
 import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
-import { assignWireLabels, isAccessPoint, WIRE_STANDARD } from '@shared/layout/wireLabels';
+import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
 import type { Device, PlanDoc } from '@shared/layout/types';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
@@ -45,7 +45,7 @@ registerTool({
 
 registerTool({
   name: 'layout_wire_standard', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read the Floor Plans naming standard for wire labels, including room and device codes and AP - Room Name for both access point views. Use layout_get_plan with section=devices to check saved labels.',
+  description: 'Read the proposal naming standard for full device names and separate wire codes, including room abbreviations, device codes and speaker channels. Use layout_get_plan with section=devices to check saved labels.',
   input: {},
   handler: async () => WIRE_STANDARD,
 });
@@ -77,13 +77,6 @@ const edit = z.discriminatedUnion('field', [
   z.strictObject({ field: z.literal('deviceFlagged'), value: z.boolean() }),
 ]);
 
-function setAccessPointLabel(device: Device, value: string) {
-  if (!value.startsWith('AP - ') || !wireLabelSchema.safeParse(value).success) {
-    throw badRequest('Use AP - Room Name for an indoor or outdoor access point, for example AP - Gym.');
-  }
-  device.label = device.wireLabel = value;
-}
-
 function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
   function find<T extends { id: string }>(items: T[]): T {
     const item = items.find(row => row.id === id);
@@ -101,10 +94,14 @@ function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
     case 'cableLabel': return set(find(doc.cables), 'label', change.value);
     case 'deviceLabel': {
       const device = find(doc.devices);
-      if (!isAccessPoint(device.type)) return set(device, 'label', change.value);
-      const before = { value: device.label ?? null, wireLabel: device.wireLabel ?? null };
-      setAccessPointLabel(device, change.value);
-      return { before, after: { value: change.value, wireLabel: change.value } };
+      // Legacy AP wire fields mirrored the full name. Clear only that obsolete copy on rename.
+      if (device.label !== change.value && device.wireLabel?.startsWith('AP - ')) {
+        const before = { value: device.label ?? null, wireLabel: device.wireLabel };
+        device.label = change.value;
+        delete device.wireLabel;
+        return { before, after: { value: change.value, wireLabel: null } };
+      }
+      return set(device, 'label', change.value);
     }
     case 'deviceNote': return set(find(doc.devices), 'note', change.value);
     case 'deviceStatus': return set(find(doc.devices), 'status', change.value);
@@ -140,7 +137,7 @@ const placement = z.strictObject({
 
 registerTool({
   name: 'layout_add_devices', module: 'layout', access: 'write', strictInput: true,
-  description: 'Add 1–25 planned devices with full label and automatic wireLabel. Pass each proposal room name as area when available. Indoor and outdoor access points use AP - Room Name for both labels. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
+  description: 'Add 1–25 planned devices. Pass the proposal room as area and the device name with any position in parentheses as label. The app generates the display name and wire code using layout_wire_standard. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     devices: z.array(placement).min(1).max(25),
@@ -157,7 +154,7 @@ registerTool({
         doc.devices.push({ ...device, id, size, rot, status: 'planned' });
         return id;
       });
-      assignWireLabels(doc, new Map(createdIds.map((id, i) => [id, devices[i]!.area ?? ''])));
+      assignWireLabels(doc, new Map(createdIds.map((id, i) => [id, devices[i]!.area ?? ''])), true);
       const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
       await audit(tx, req, {
         module: 'layout', action: 'layout.devices_added', entity: 'layout_plan', entityId: planId,
@@ -171,10 +168,12 @@ registerTool({
 
 registerTool({
   name: 'layout_set_wire_labels', module: 'layout', access: 'write', strictInput: true,
-  description: 'Assign unique wire labels to 1–200 existing devices using AP - Room Name for indoor and outdoor access points (sets both labels). Other devices keep their full names. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
+  description: 'Set wire codes and optional display names on 1–200 devices in one revision. Each assignment needs itemId and wireLabel. Include label to change the full name or omit it to keep the name. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
-    assignments: z.array(z.strictObject({ itemId, wireLabel: wireLabelSchema })).min(1).max(200),
+    assignments: z.array(z.strictObject({
+      itemId, wireLabel: wireLabelSchema, label: z.string().trim().min(1).max(80).optional(),
+    })).min(1).max(200),
   },
   async handler({ planId, expectedVersion, expectedCoreProjectId, assignments }, { db, principal, req }) {
     return db.transaction(async tx => {
@@ -184,19 +183,16 @@ registerTool({
       }
       const devices = new Map(doc.devices.map(device => [device.id, device]));
       const snapshot = (d: Device) => ({
-        itemId: d.id, wireLabel: d.wireLabel ?? null, ...(isAccessPoint(d.type) ? { label: d.label ?? null } : {}),
+        itemId: d.id, label: d.label ?? null, wireLabel: d.wireLabel ?? null,
       });
       const before = [];
-      for (const { itemId, wireLabel } of assignments) {
+      for (const { itemId, wireLabel, label } of assignments) {
         const device = devices.get(itemId);
         if (!device) throw notFound('Choose a device from this plan.');
-        const previous = snapshot(device);
-        if (isAccessPoint(device.type)) setAccessPointLabel(device, wireLabel);
-        else {
-          if (wireLabel.startsWith('AP - ')) throw badRequest('Only access points use AP - Room Name.');
-          device.wireLabel = wireLabel;
-        }
-        if (!isDeepStrictEqual(previous, snapshot(device))) before.push(previous);
+        if (device.wireLabel === wireLabel && (label === undefined || device.label === label)) continue;
+        before.push(snapshot(device));
+        device.wireLabel = wireLabel;
+        if (label !== undefined) device.label = label;
       }
       const changed = before.length;
       if (!changed) return { planId, version: expectedVersion, changed };
@@ -215,7 +211,7 @@ registerTool({
 
 registerTool({
   name: 'layout_edit_item', module: 'layout', access: 'write', strictInput: true,
-  description: 'Change one floor or room name, cable label, or device full label, note, status or flag. For indoor and outdoor access points, deviceLabel requires AP - Room Name and also sets the wire label. Use layout_set_wire_labels for device codes. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
+  description: 'Change one floor or room name, cable label, or device full label, note, status or flag. Changing deviceLabel preserves wire codes and clears obsolete AP name copies. Use layout_set_wire_labels for device codes. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
   input: { planId, itemId, expectedVersion: z.number().int().min(1), edit },
   async handler({ planId, itemId, expectedVersion, edit }, { db, principal, req }) {
     return db.transaction(async tx => {

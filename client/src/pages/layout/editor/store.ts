@@ -146,7 +146,7 @@ export const ed = {
     const rot = state.lastRot[type] ?? 0;
     ed.change((d) => {
       d.devices.push({ id, floorId, type, x, y, rot, size: 1, status: 'planned', ...extra });
-      if (isAccessPoint(type)) assignWireLabels(d, new Map([[id, '']]));
+      if (isAccessPoint(type)) assignWireLabels(d, new Map([[id, '']]), true);
     });
     return id;
   },
@@ -192,7 +192,7 @@ export const ed = {
         d.devices.push(nd);
         if (isAccessPoint(nd.type)) accessPoints.set(nd.id, '');
       }
-      if (accessPoints.size) assignWireLabels(d, accessPoints);
+      if (accessPoints.size) assignWireLabels(d, accessPoints, true);
     });
     setState({ sel: { ...EMPTY_SEL, devices: newIds } });
   },
