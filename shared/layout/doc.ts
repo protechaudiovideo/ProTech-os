@@ -25,10 +25,13 @@ export const floorSchema = z.object({
 });
 
 export const wireLabelSchema = z.string().regex(
-  /^[A-Z0-9]{1,16}-(?:[A-Z][A-Z0-9]{0,15}|S\/CO[1-9]\d{0,3})$/, 'Use a wire code like HT-TV1 or BSMT-S/CO1',
+  /^[A-Z0-9]{1,16}-[A-Z][A-Z0-9]{0,15}$/, 'Use a wire code like HT-TV or BSMT-SMCO',
 );
-// The previous editor stored the full AP name in both fields. Keep old plans readable.
-const storedWireLabel = wireLabelSchema.or(z.string().max(80).regex(/^AP - \S+(?: \S+)*$/));
+// Keep prior AP and smoke detector assignments readable without allowing
+// the legacy formats on new wire assignments.
+const storedWireLabel = wireLabelSchema
+  .or(z.string().max(80).regex(/^AP - \S+(?: \S+)*$/))
+  .or(z.string().regex(/^[A-Z0-9]{1,16}-S\/CO(?:[1-9]\d{0,3})?$/));
 
 export const deviceSchema = z.object({
   id,

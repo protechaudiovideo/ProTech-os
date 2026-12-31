@@ -304,7 +304,7 @@ registerTool({
 });
 registerTool({
   ...read, name: 'proposals_recheck_equipment',
-  description: 'Recheck the latest saved estimate equipment against available consultation scope, current catalog, provisional network, camera storage and speaker matching rules. Does not change the draft, verify final wiring, use AI or start a replay. Requires Proposals edit and proposals:write.',
+  description: 'Recheck the latest saved estimate equipment against available consultation scope, current catalog, provisional network, camera storage, speaker matching and room-specific Strong 2U shelf recommendations for standard Sonos Amps. Does not change the draft, verify final wiring, use AI or start a replay. Requires Proposals edit and proposals:write.',
   input:{kind,sourceId:source},
   handler:({kind,sourceId},{db})=>recheck(db,kind,sourceId),
 });
@@ -327,7 +327,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_design_standards',
-  description: 'Read the current ProTech estimating guide including doorbell wiring, alarm defaults, motion storage, network power, rack reserve, labor and catalog keys. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
+  description: 'Read the current ProTech estimating guide including doorbell wiring, alarm defaults, motion storage, network power, rack reserve, Sonos Amp supports, rack artwork requirements, labor and catalog keys. Omit topic for the index or supply an exact topic from the index for its rules, lessons and conditional SKU hints. Hints are not scope or compatibility evidence. Requires Proposals edit and proposals:write. No paid run or changes.',
   input: { topic: z.string().trim().min(1).max(100).optional() },
   async handler({ topic }) {
     const { version, applications, principles, lessons } = designStandards;

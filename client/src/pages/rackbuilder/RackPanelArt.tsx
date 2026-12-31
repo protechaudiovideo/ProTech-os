@@ -47,7 +47,7 @@ function Shelf({ tall }: { tall: boolean }) {
   </Panel>;
 }
 
-function Port({ x, y, flip = false, indicator = '#abe76a' }: { x: number; y: number; flip?: boolean; indicator?: string }) {
+export function Port({ x, y, flip = false, indicator = '#abe76a' }: { x: number; y: number; flip?: boolean; indicator?: string }) {
   return <g data-jack="ethernet" transform={'translate(' + x + ',' + y + ')' + (flip ? ' rotate(180)' : '')}>
     <rect x="-15" y="-13" width="30" height="26" fill="#8a8987" stroke="#d2d4d7" />
     <path d="M-13 -10H-6V-12H6V-10H13V8H6V11H-6V8H-13Z" fill="#07080a" />
@@ -456,18 +456,6 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
       <rect x="871" y="48" width="20" height="9" rx="3" fill="#070707" stroke="#9da0a4" strokeWidth="2" />
       <circle cx="918" cy="49" r="5" fill="#040405" stroke="#999" strokeWidth="1.5" />
     </Panel>;
-    if (/\bCORE[- ]?3\b/i.test(name)) return <svg viewBox="0 0 535 90" width="100%" height="100%" aria-hidden>
-      <rect width="535" height="90" fill="#28292e" stroke="#59595b" strokeWidth="3" rx="5" />
-      <path d="M46 47h35v26H37V56Z" stroke="#858685" strokeWidth="2" fill="#09090b" />
-      <rect x="95" y="35" width="32" height="40" fill="#74a465" />
-      <path d="M100 38v35m10 -35v35m10 -35v35" stroke="#101512" strokeWidth="6" strokeDasharray="6 6" />
-      {each(6, i => <circle key={i} cx={141+i*20} cy="38" r="7" fill="#151516" stroke="#909495" strokeWidth="3" />)}
-      {each(6, i => <circle key={i} cx={143+i*26} cy="63" r="9" fill={i%2 ? '#b43031' : '#17181a'} stroke="#d2d2d4" strokeWidth="3" />)}
-      <path d="M293 43v29m28 -11h31" stroke="#acaead" strokeWidth="10" />
-      <circle cx="394" cy="62" r="6" fill="#06070b" stroke="#b8b8bd" />
-      <Port x={432} y={59} /><Port x={470} y={59} />
-      <circle cx="512" cy="58" r="7" fill="#c8ad69" />
-    </svg>;
     if (/LUM-221-NVR-8CH/i.test(name)) return <Panel>
       <path d="M70 14h243M70 32h237M70 50h220M70 68h241" stroke="#090a0b" strokeWidth="12" strokeDasharray="7 5" />
       <rect x="373" y="19" width="108" height="53" rx="3" fill="#6fa563" />
@@ -483,7 +471,7 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
     return <Panel tall={tall}>
       {each(2, i => <path key={i} d={'M' + (i ? 802 : 78) + ' ' + (tall ? 90 : 45) + 'h120'} stroke="#060709" strokeWidth={tall ? 115 : 56} strokeDasharray="7 6" />)}
       <rect x="229" y={tall ? 54 : 19} width="543" height={tall ? 72 : 52} fill="#34373a" stroke="#55585e" />
-      <text x="500" y={tall ? 98 : 53} textAnchor="middle" fontSize={name.length > 33 ? 16 : 22}>{name.slice(0,56)}</text>
+      <text data-art-fallback="rear" x="500" y={tall ? 98 : 53} textAnchor="middle" fontSize={name.length > 33 ? 16 : 22}>{name.slice(0,56)}</text>
     </Panel>;
   }
   if (/\bCORE[- ]?110f\b/i.test(name)) return <Panel>
@@ -496,11 +484,6 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
   if (/\bUDM\b|Dream Machine/i.test(name)) return <Gateway />;
   const unifi = name.match(/\bUSW(?:-PRO)?(?:-MAX)?-(8|16|24|48)\b/i);
   if (unifi) return <Switch count={Number(unifi[1])} leds={false} name={device.model} silver />;
-  if (/\bSonos[- ](?:Amp|Port)\b/i.test(name)) return <svg width="100%" height="100%" viewBox="0 0 360 100" aria-hidden>
-    <rect x="2" y="2" width="356" height="96" rx="10" fill="#202123" stroke="#414347" strokeWidth="3" />
-    <path d="M180 2v15" stroke="#fcfdff" strokeWidth="3" />
-    {/amp/i.test(name) && <text x="180" y="62" textAnchor="middle" fontSize="18" fill="#d7d7d7">∷　　 ▶Ⅱ　　 ∷</text>}
-  </svg>;
   const amp = text.match(/\bEA-(DYN|RSP)-(\d+)D/i);
   if (amp || /\bamp(?:lifier|lification)?\b/i.test(text)) {
     const n = amp ? Number(amp[2]) / (amp[1]!.toUpperCase() === 'DYN' ? 2 : 1) : 0;
@@ -512,6 +495,6 @@ export function RackPanelArt({ device, face }: { device: ArtDevice; face: 'front
   </Panel>;
   // Don't invent a connection layout when we only know a brand or category.
   return <Panel tall={tall}>
-    <text x="500" y={tall ? 100 : 55} textAnchor="middle" fontSize={name.length > 33 ? 20 : 27} fill="#e0e3e6">{name.slice(0,59)}</text>
+    <text data-art-fallback="name" x="500" y={tall ? 100 : 55} textAnchor="middle" fontSize={name.length > 33 ? 20 : 27} fill="#e0e3e6">{name.slice(0,59)}</text>
   </Panel>;
 }

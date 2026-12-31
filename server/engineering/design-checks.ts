@@ -5,7 +5,9 @@ import type { QuoteContent, QuoteLine } from '@shared/proposals/schemas';
 import { networkCoverage } from '@shared/network-coverage';
 import { calculateNetwork } from '@shared/network-planner';
 import { sizeRetention, stream } from '@shared/network-retention';
-import { rackCapacity } from '../proposals/consultations/design-capacity';
+import { excludeStandaloneAmps, rackCapacity, sonosShelfReviews } from '../proposals/consultations/design-capacity';
+import { floorFrames } from '../proposals/consultations/room-evidence';
+import { isCore3, sonosProduct } from '@shared/rack-placement';
 import { fromQuote, rebaseMap, type latestMap } from './network-map';
 import { wireRuns } from './wire-routes';
 import { excerpt } from './sources';
@@ -156,7 +158,13 @@ function roomReview(
     );
   }
   if (includes(rack)) {
-    check(/\b(?:shel(?:f|ves)|rack ears|SR-SHELF)\b/i, 'rack shelves or ears');
+    // The CORE 3 includes ears. Standard Amps get a quantity-specific check
+    // under Rack Builder, and dedicated Amp mounts already supply support.
+    const supported = inRoom.some(l => {
+      const sonos = sonosProduct(l);
+      return isCore3(l) || (sonos && sonos !== 'multi') || floorFrames.some(f => f.sku === l.sku.trim().toUpperCase());
+    });
+    if (!supported) check(/\b(?:shel(?:f|ves)|rack ears|SR-SHELF)\b/i, 'rack shelves or ears');
     check(/\b(?:ups|battery backup)\b/i, 'backup power');
   }
   if (devices.some(network) || includes(rack)) check(/\bpatch (?:cords?|cables?)\b/i, 'patch cords');
@@ -232,13 +240,15 @@ export function designChecks(
     }
   }
   const sizing: DesignChecks['sizing'] = [];
-  if (lines.some((l) => rack.test(identity(l))) || rack.test(scope)) {
+  const shelfReviews = sonosShelfReviews(lines);
+  if (shelfReviews.length || lines.some((l) => rack.test(identity(l))) || rack.test(scope)) {
     const frame = lines.find((l) => /^SR-WMS?-\d+U$|^0E-WMR8RMS$/i.test(l.sku));
-    const capacity = rackCapacity(lines, { requested: frame?.sku });
+    const capacity = rackCapacity(excludeStandaloneAmps(lines), { requested: frame?.sku });
     sizing.push({
       name: 'Rack Builder',
       summary: capacity.devices ? capacity.summary : 'Confirm the equipment and rack size.',
       questions: [
+        ...shelfReviews,
         ...capacity.issues,
         'Check shelves, 20% free space, outlet count, power draw and UPS runtime on the actual rack.',
       ],

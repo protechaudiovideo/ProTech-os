@@ -18,6 +18,7 @@
     "shared/network-retention.ts"
   ],
   "Rack": [
+    "shared/rack-models.ts",
     "shared/rack-placement.ts",
     "shared/rackbuilder-rules.ts",
     "server/proposals/consultations/design-capacity.ts"

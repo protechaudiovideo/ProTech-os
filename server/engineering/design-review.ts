@@ -348,7 +348,7 @@ registerTool({
   permitted: editor,
   strictInput: true,
   description:
-    'Inspect the saved design before presenting. Returns review status, holds, room equipment and labor gaps, matching equipment cautions without source customer details, assigned route measurements (critical before presentation, others before wire purchase), calculator estimates, private design fee suggestions and linked drawings when CRM and layout or rack access permit. Unreviewed and empty results never certify the design. Check test purchase holds separately with proposals_test_purchases. Only the signed-in Engineering owner can review supplier delivery receipts. Never infer delivery or retry an uncertain inquiry. No paid research, approval, edits or delivery. Requires Proposals edit and proposals:write.',
+    'Inspect the saved design before presenting. Returns review status, holds, room equipment and labor gaps, Rack Builder sizing with Strong 2U shelf recommendations for unsupported standard Sonos Amps, matching equipment cautions without source customer details, assigned route measurements (critical before presentation, others before wire purchase), calculator estimates, private design fee suggestions and linked drawings when CRM and layout or rack access permit. Unreviewed and empty results never certify the design. Check test purchase holds separately with proposals_test_purchases. Only the signed-in Engineering owner can review supplier delivery receipts. Never infer delivery or retry an uncertain inquiry. No paid research, approval, edits or delivery. Requires Proposals edit and proposals:write.',
   input: { quoteId: id },
   handler: ({ quoteId }, { db, principal }) => designReview(db, principal, quoteId),
 });

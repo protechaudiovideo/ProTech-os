@@ -58,6 +58,9 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const detail = (await call(guide, { topic: index.topics[1] }).expect(200)).body.result.application;
   expect(detail.topic).toBe(index.topics[1]);
   expect(detail.lessons.length).toBeGreaterThan(0);
+  const rack = (await call(guide, { topic: 'Rack build' }).expect(200)).body.result.application;
+  expect(rack.principles).toContainEqual({ id: 'N7', rule: expect.stringContaining('incomplete while rack artwork is pending') });
+  expect(rack.principles).toContainEqual({ id: 'S19', rule: expect.stringContaining('Strong 2U shelf') });
   await call(guide, { topic: 'unknown guide' }).expect(400);
   const digest = 'b'.repeat(64);
   await call('proposals_blind_result', { digest }).expect(403);
@@ -123,5 +126,13 @@ it('lets proposal editors find stored estimates and prior consultation links wit
   const roster = await safe(result, {kind:'studio', sourceId:'tr1'});
   expect(roster.run.report.staffingEstimate).toEqual({people:2, estimatedPersonHours:4});
   expect(roster.run.report.timeChecks.staffing).toEqual([]);
+  const items = [
+    { sku: 'SR-WMS-18U', name: '18U rack', room: 'Office', quantity: 1 },
+    { sku: 'Sonos-Amp', name: 'Sonos Amp', room: 'Office', quantity: 2 },
+  ];
+  await db.execute(sql`update proposals.estimate_runs set report=${JSON.stringify({ ...report, items })}::jsonb
+    where tenant_id='protech' and source_id='tr1' and status='completed'`);
+  const checked = await safe('proposals_recheck_equipment', { kind: 'studio', sourceId: 'tr1' });
+  expect(checked.issues).toContainEqual(expect.stringContaining('Office · Recommend 1 × Strong 2U'));
   expect((await db.execute(sql`select status from proposals.estimate_runs where status='running'`)).rows).toHaveLength(1);
 });

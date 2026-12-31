@@ -3,7 +3,8 @@ import { LIMITS, type PricingStatus } from '@shared/proposals/constants';
 import { CLIENT_SUPPLIED, PER_QUOTE } from '@shared/proposals/catalogPricing';
 import { catalogLabor } from '@shared/proposals/crew-plan';
 import { productLinePrice } from '@shared/proposals/pricing-rules';
-import { productInputSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
+import { rackArtwork } from '@shared/rack-art';
+import { isSafeHttpsUrl, productInputSchema, type Product, type ProductInput } from '@shared/proposals/schemas';
 import type { DB } from '../db';
 import { conflict, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
@@ -23,8 +24,16 @@ export function quoteLabor(p: Product) {
   return { laborHoursPerUnit: line.laborHours, deviceLabor: line.deviceLabor };
 }
 
+// This check runs against the current registry for every product, regardless of whether it was
+// entered by staff, the estimator, an import or a library addition. Price approval is separate.
+type ArtIdentity = Pick<Product, 'name' | 'manufacturer' | 'model' | 'sku' | 'category'>;
+export function proposalArtwork(p: Partial<ArtIdentity> & { sourceUrl?: string }) {
+  return rackArtwork({ name: p.name, manufacturer: p.manufacturer, model: p.model, sku: p.sku,
+    category: p.category, productUrl: p.sourceUrl && isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : null });
+}
+
 export function catalogReadout(p: Product) {
-  return { ...p, ...quoteLabor(p) };
+  return { ...p, ...quoteLabor(p), rackArtwork: proposalArtwork(p) };
 }
 
 export function searchTextFor(p: Pick<Product, 'name' | 'sku' | 'manufacturer' | 'model' | 'category' | 'supplier' | 'supplierSku' | 'description'>): string {
@@ -42,6 +51,7 @@ export interface CatalogQuery {
   limit?: number;
   /** Exclude needs_price products (agent and AI candidate searches). */
   pricedOnly?: boolean;
+  artworkPendingOnly?: boolean;
   pricingStatus?: PricingStatus;
 }
 
@@ -76,6 +86,19 @@ export async function searchCatalog(db: DB, tenantId: string, query: CatalogQuer
     params.push(query.pricingStatus);
   }
   const w = where.join(' AND ');
+  if (query.artworkPendingOnly) {
+    // The artwork registry cannot be filtered in SQL. Read identities only, then fetch this
+    // page inside the original tenant and active-product restrictions.
+    const candidates = await db.prepare(
+      `SELECT id, name, manufacturer, model, sku, category, source_url AS "sourceUrl" FROM products WHERE ${w} ORDER BY lower(manufacturer), lower(name), id`,
+    ).all<ArtIdentity & { id: string; sourceUrl: string }>(...params);
+    const pending = candidates.filter(p => proposalArtwork(p).status === 'pending');
+    const ids = pending.slice(offset, offset + limit).map(p => p.id);
+    const rows = ids.length ? await db.prepare(
+      `SELECT * FROM products WHERE ${w} AND id = ANY(?) ORDER BY lower(manufacturer), lower(name), id`,
+    ).all<ProductRow>(...params, ids) : [];
+    return { products: rows.map(mapProduct), total: pending.length, offset, limit };
+  }
   const total = (await db.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${w}`).get(...params) as { n: number }).n;
   const rows = await db
     .prepare(`SELECT * FROM products WHERE ${w} ORDER BY lower(manufacturer), lower(name), id LIMIT ? OFFSET ?`)

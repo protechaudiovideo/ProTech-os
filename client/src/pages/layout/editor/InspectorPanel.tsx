@@ -15,7 +15,8 @@ import { patch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { CATEGORIES, DEVICES, DEVICE_MAP, baseIconPt } from '@shared/layout/devices';
 import { cableFeet, formatFeet, roomOf } from '@shared/layout/geometry';
-import { isAccessPoint } from '@shared/layout/wireLabels';
+import { wireLabelSchema } from '@shared/layout/doc';
+import { isAccessPoint, wireLabels } from '@shared/layout/wireLabels';
 import type { Device } from '@shared/layout/types';
 import { IconPreview } from '../Prims';
 import { API, plural } from '../api';
@@ -50,6 +51,7 @@ function Section({ title, children, testId }: { title: ReactNode; children: Reac
 export function Inspector() {
   const doc = useEditor((s) => s.doc)!;
   const sel = useEditor((s) => s.sel);
+  const hiddenTypes = useEditor(s => s.hiddenTypes);
   const floorId = useEditor((s) => s.floorId);
   const readOnly = useEditor((s) => s.readOnly);
   const devices = doc.devices.filter((d) => sel.devices.includes(d.id));
@@ -60,13 +62,13 @@ export function Inspector() {
   if (sel.room) {
     const r = doc.rooms.find((x) => x.id === sel.room);
     if (!r) return null;
-    const inRoom = doc.devices.filter((d) => roomOf(d, doc.rooms)?.id === r.id);
+    const inRoom = doc.devices.filter((d) => !hiddenTypes.includes(d.type) && roomOf(d, doc.rooms)?.id === r.id);
     return (
       <Section title="Room" testId="inspector-room">
         {readOnly ? <p className="mb-2 text-heading">{r.name}</p> : (
           <Input className="mb-2" value={r.name} aria-label="Room name" onChange={(e) => ed.mutate((p) => { const x = p.rooms.find((y) => y.id === r.id); if (x) x.name = e.target.value; })} />
         )}
-        <p className="mb-2 text-small text-ink-muted">{plural(inRoom.length, 'device')}{readOnly ? '' : ' · drag the square handles on the plan to change the outline.'}</p>
+        <p className="mb-2 text-small text-ink-muted">{plural(inRoom.length, hiddenTypes.length ? 'visible device' : 'device')}{readOnly ? '' : ' · drag the square handles on the plan to change the outline.'}</p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" disabled={!inRoom.length} onClick={() => ed.setSel({ devices: inRoom.map((d) => d.id) })}>Select devices</Button>
           {!readOnly && <Button size="sm" variant="destructive" onClick={() => ed.deleteSelection()} data-testid="button-delete-room"><Trash2 /> Delete room</Button>}
@@ -122,11 +124,55 @@ export function Inspector() {
   return <PlanSettings />;
 }
 
+function DeviceNames({ device, wires }: { device: Device; wires: Map<string, string> }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const wire = wires.get(device.id) ?? '';
+  const code = draft ?? wire;
+  const changed = code !== wire;
+  const error = !changed ? null : !wireLabelSchema.safeParse(code).success
+    ? 'Use a room and device code, like LR-TV.'
+    : [...wires].some(([id, value]) => id !== device.id && value.replace('-S/CO', '-SMCO') === code)
+      ? 'That wire code is already in use.' : null;
+
+  return (
+    <div className="mb-3 grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-x-2">
+      <div>
+        <Label className={fieldLabel} htmlFor="device-label">Full name</Label>
+        <Input id="device-label" placeholder={isAccessPoint(device.type) ? 'AP - Gym' : 'Device - Room'}
+          value={device.label || ''} maxLength={80} data-testid="input-device-label"
+          onChange={(e) => ed.updateDevices([device.id], d => {
+            d.label = e.target.value;
+            // A rename must not regenerate a code inferred from the old name.
+            if (wire && (!d.wireLabel || d.wireLabel.startsWith('AP - '))) d.wireLabel = wire;
+          }, false)} />
+      </div>
+      <div>
+        <Label className={fieldLabel} htmlFor="device-wire">Wire code</Label>
+        <Input id="device-wire" value={code} data-testid="input-device-wire"
+          autoComplete="off" autoCapitalize="characters" spellCheck={false}
+          aria-invalid={!!error} aria-describedby={error ? 'device-wire-error' : undefined}
+          onChange={e => setDraft(e.target.value.trim().toUpperCase())}
+          onKeyDown={e => {
+            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); }
+          }}
+          onBlur={() => {
+            if (error) return;
+            if (changed) ed.updateDevices([device.id], d => { d.wireLabel = code; });
+            setDraft(null);
+          }} />
+      </div>
+      {error && <p id="device-wire-error" role="alert" className="col-span-2 mt-1 text-small text-danger">{error}</p>}
+    </div>
+  );
+}
+
 function DeviceInspector({ devices }: { devices: Device[] }) {
   const doc = useEditor((s) => s.doc)!;
   const readOnly = useEditor((s) => s.readOnly);
   const ids = devices.map((d) => d.id);
   const first = devices[0]!;
+  const wires = useMemo(() => devices.length === 1 ? wireLabels(doc) : new Map<string, string>(), [doc, devices.length]);
   const types = [...new Set(devices.map((d) => d.type))];
   const sameType = types.length === 1;
   const def = DEVICE_MAP[first.type];
@@ -149,6 +195,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
     return (
       <section className="border-b border-line px-3 pb-3 pt-3" data-testid="inspector-device">
         {head}
+        {devices.length === 1 && <p className="font-mono text-small">{wires.get(first.id)}</p>}
         {devices.length === 1 && first.note && <p className="text-body">{first.note}</p>}
         {first.flagged && <p className="mt-1 text-small text-warn">Auto-placed: review</p>}
       </section>
@@ -181,15 +228,7 @@ function DeviceInspector({ devices }: { devices: Device[] }) {
 
       {devices.length === 1 && (
         <>
-          <div className={field}>
-            <Label className={fieldLabel} htmlFor="device-label">Label</Label>
-            <Input id="device-label" placeholder={isAccessPoint(first.type) ? 'AP - Gym' : 'e.g. SPK-1'} value={first.label || ''}
-              maxLength={80} data-testid="input-device-label"
-              onChange={(e) => upd((d) => {
-                d.label = e.target.value;
-                if (d.wireLabel?.startsWith('AP - ')) delete d.wireLabel;
-              }, false)} />
-          </div>
+          <DeviceNames key={first.id} device={first} wires={wires} />
           <div className={field}>
             <Label className={fieldLabel} htmlFor="device-note">Note</Label>
             <Textarea id="device-note" rows={2} placeholder="Shown when hovering or tapping" value={first.note || ''} onChange={(e) => upd((d) => { d.note = e.target.value; }, false)} data-testid="input-device-note" />

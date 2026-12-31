@@ -407,7 +407,7 @@ test('recognizes a floor title, changes AP counts and reviews each second-floor 
   expect(aps).toHaveLength(3);
   for (const ap of aps) {
     expect(ap.label).toMatch(/^AP - (Bedroom|Landing)/);
-    expect(ap.wireLabel).toMatch(/^[A-Z0-9]+-AP[1-9]$/);
+    expect(ap.wireLabel).toMatch(/^[A-Z0-9]+-AP(?:[1-9]\d*)?$/);
   }
   expect(devices.every(d => d.flagged)).toBe(true);
   await page.getByTestId('button-undo').click();

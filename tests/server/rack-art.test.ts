@@ -1,3 +1,4 @@
+import { rackArtwork, rackArtModel, rackModels } from '../../shared/rack-art';
 import { existsSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -79,5 +80,50 @@ describe('rack equipment illustrations', () => {
     expect(gallery).toContain('Shop Custom');
     expect(gallery).toContain('Strong SR-VENT-2U');
     expect(draw('Custom')).toContain('Custom');
+  });
+});
+
+
+describe('rack artwork requirements', () => {
+  it('requires a reviewed drawing, source and a gallery example for each identified model', () => {
+    const keys = new Set<string>();
+    const pending = [];
+    for (const item of rackModels) {
+      const art = rackArtwork(item);
+      if (art.status === 'pending') { pending.push(item.model); continue; }
+      expect(art.status, item.model).toBe('ready');
+      expect(keys.has(art.artKey!), item.model).toBe(false);
+      keys.add(art.artKey!);
+      if (item.model !== 'Branded panel') expect(art.referenceUrl, item.model).toMatch(/^https:\/\//);
+      const d = galleryExamples.find(d => d.model === item.model && d.manufacturer === item.manufacturer);
+      expect(d, item.model).toBeDefined();
+      const front = draw(item.model, 'front', d);
+      expect(front, item.model).not.toMatch(/data-art-fallback|NaN|undefined/);
+    }
+    expect(pending).toEqual(['Mini PC', 'X1 TV Box']);
+  });
+  it('does not approve a similar accessory, variant, conflicting identity or unverified URL', () => {
+    for (const d of [
+      { manufacturer: 'Sonos', model: 'Amp 5', name: 'Amp', sku: 'AMP-1' },
+      { manufacturer: 'Unknown', model: 'Amp' },
+      { model: 'C4-CORE3 bracket' }, { model: 'SLXD24D/B58-G57' },
+      { model: 'USW-24', sku: 'USW-48-POE' }, { model: 'UNVR-Extra' },
+    ]) {
+      expect(rackArtwork({ ...d, isRackItem: true, productUrl: 'https://example.org/image' })).toMatchObject({ status: 'pending', artKey: null });
+    }
+    expect(rackArtModel({ model: 'SLXD24D+/B58-G57' })?.model).toBe('SLXD24D+/B58-G57');
+    expect(rackArtwork({ name: 'Strong Shelf | 2U' }).status).toBe('pending');
+    expect(rackArtwork({ name: 'Strong Rack Screws' }).status).toBe('not_required');
+    expect(rackArtwork({ name: 'Sonos Amp Multi' }).artKey).toBe('sonos-amp-multi');
+    expect(rackArtwork({ name: 'Control4 CORE 3', sku: 'C4-CORE3' }).artKey).toBe('core-3');
+  });
+  it('fills a dedicated Amp cutout and both Amp Multi rails, retaining the bare half-width shelf option', () => {
+    const unit = (model: string, mounted: boolean) => renderToStaticMarkup(createElement(EquipmentArt, {
+      device: { manufacturer: 'Sonos', model, ru: 2 }, face: 'front', mounted,
+    }));
+    expect(unit('Amp', true)).toContain('data-mount=');
+    expect(unit('Amp', false)).not.toContain('data-mount=');
+    expect(unit('4S-AMPLTIUS1BLK', true)).toContain('data-mount="amp-multi-2u"');
+    expect(draw('C4-CORE3')).toContain('data-mount="core3-ears"');
   });
 });

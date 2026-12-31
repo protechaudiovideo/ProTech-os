@@ -1,5 +1,11 @@
 # Rack Builder — feature list
 
+### Equipment artwork and support
+
+See [rack illustration intake](../../client/src/pages/rackbuilder/rack-art.md) for the model registry, review gates and artwork tests. The gallery uses the same model lookup as the front and rear elevations. It includes models that require a placement decision. A drawing alone never assigns a rack height.
+
+Use project hardware before planning extra accessories. A CORE 3 occupies 1U with its supplied ears. Up to two standard Sonos Amps can share a Strong 2U shelf. A single RackStackMount places its Amp on the right as seen from the front. A Middle Atlantic dual kit holds two. Give an Amp Multi its own full 2U position and keep a supplied Multi kit with it. Passive frames have no wiring assignments. A proposal recommendation does not buy hardware or change accepted terms. Existing saved layouts stay in place until edited.
+
 Status: **rebuilt small** (decision D-42, platform review plan section 5.10). Ben: the ported Rack Builder was "pretty terrible" and "really complicated"; ProTech racks a handful of devices, so it should be simple. The app was first ported as it was (D-08, Phase 4: 113 features, RCK-001..113). The rebuild keeps the IDs: each old feature below is marked **Kept**, **Changed** or **Removed (D-42, kept data)**, and the new features are RCK-114 onward. Nothing in the database was dropped: removed features' tables and rows stay in the `rackbuilder` schema, and their API routes answer 410 Gone.
 
 Aim: job → printed rack in about 10 taps (was about 35–45). The browser test counts them (9 on a phone, 8 on a desktop).

@@ -4,7 +4,7 @@ import { customers, projects } from '@shared/schema';
 import { items, projects as lists } from '@shared/schema/projects';
 import { draftRequests } from '@shared/schema/rackbuilder';
 import { retryRackDrafts } from '../../server/rackbuilder/lib/acceptance';
-import { racksForJob } from '../../server/rackbuilder/lib/racks';
+import { getRack, racksForJob } from '../../server/rackbuilder/lib/racks';
 import { createUser, db, loggedIn, resetDb } from './helpers';
 
 async function addList(jobId: string) {
@@ -46,6 +46,38 @@ describe('Rack Builder and live job lifecycle changes', () => {
     await f.move('Deposit Paid');
     expect(await f.requests()).toHaveLength(1);
     expect(await racksForJob(f.id)).toHaveLength(1);
+  });
+
+  it('builds the sold mounts as shared rack units on acceptance, with no extra shelf or duplicate load', async () => {
+    const f = await fixture();
+    const [list] = await db.insert(lists).values({ name: 'AV equipment', coreProjectId: f.id }).returning();
+    const rows = [
+      ['Control4', 'Control4 CORE 3 Controller', 'C4-CORE3'],
+      ['Sonos', 'Sonos Amp Rack Mount', null],
+      ['Sonos', 'Sonos Amp', 'Sonos-Amp'],
+      ['Sonos', 'Sonos Amp Multi 2U Rack Mount | Black', '4S-RKMTAWW1BLK'],
+      ['Sonos', 'Sonos Amp Multi', '4S-AMPLTIUS1BLK'],
+      ['WattBox', 'Power conditioner', 'WB-800-IPVM-12'],
+      ['Araknis Networks', '620-Series L3 Managed Multi-Gigabit PoE++ Switch (24-Port)', null],
+      ['Elite Core Audio', 'Elite Core Audio 1U Custom Panel', 'RP1U-BLANK-CE'],
+      ['Strong', 'Strong FS Series Rack System | 27U', 'SR-FS-SYSTEM-DC-27U'],
+    ] as const;
+    await db.insert(items).values(rows.map(([brand, itemName, modelPartSku]) =>
+      ({ projectId: list!.id, brand, itemName, modelPartSku, qtyRequired: 1, itemType: 'Equipment' })));
+    await f.confirm();
+    const [saved] = await racksForJob(f.id);
+    const view = await getRack(saved!.id);
+    expect(view.checks[0]?.ok).toBe(true);
+    expect(view.doc.rack.heightU).toBe(27);
+    const at = (model: string) => view.doc.devices.find(p => p.modelId === view.specs.find(d => d.model === model)?.id);
+    expect(at('CORE 3')).toBeDefined();
+    expect(at('CORE 3')?.shelfId).toBeUndefined();
+    expect(at('Amp')).toMatchObject({ side: 'right', shelfId: at('Sonos Amp Rack Mount')!.id });
+    expect(at('Amp Multi')).toMatchObject({ shelfId: at('Amp Multi Rack Mount')!.id });
+    expect(view.doc.devices.filter(d => /Branded panel/i.test(d.name))).toHaveLength(1);
+    expect(view.doc.devices.some(d => /Strong.*SHELF/i.test(d.name))).toBe(false);
+    expect(view.wiring.panels).toHaveLength(2);
+    expect(view.wiring.warnings.filter(w => /not placed|illustration pending/i.test(w))).toEqual([]);
   });
 
   it('waits for a linked list after entering the active project pipeline', async () => {

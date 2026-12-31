@@ -35,7 +35,7 @@ import { crewPlanSchema, httpsUrlSchema, isSafeHttpsUrl, type QuoteContent } fro
 import { summarizeCrew, wiringWork, wireStock } from '@shared/proposals/crew-plan';
 import { needsRuleReprice, repriceRuleLines } from '@shared/proposals/pricing-rules';
 import { getBusinessRules } from '../rules/store';
-import { searchCatalog, findExisting, quoteLabor } from './services/catalog';
+import { searchCatalog, findExisting, proposalArtwork, quoteLabor } from './services/catalog';
 import { listImports, QUOTE_LABOR_HEADERS, quoteLaborCells, templateCsv } from './services/catalogImport';
 
 export const toolName = (fieldlineName: string) => fieldlineName.replace(/^fieldline_/, 'proposals_');
@@ -285,19 +285,19 @@ registerTool({
 
 registerTool({
   ...read, access: 'write', name: 'proposals_catalog_library_add',
-  description: 'Add selected curated library IDs as needs_price products. Existing products are skipped on retries. Never sets approved prices, changes quotes or adds sample pricing.',
+  description: 'Add selected curated library IDs as needs_price products and check rackArtwork. Existing products are skipped on retries. Never sets approved prices, changes quotes or adds sample pricing.',
   input: { ids: z.array(z.enum(MANUFACTURER_LIBRARY.map(e => e.id))).min(1).max(50) },
   async handler({ ids }) {
     const ctx = proposalsContext();
     const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
     const result = await tx(ctx.db, () => addLibraryProducts(ctx.db, tenantId, ids, ctx.clock.now().toISOString()));
-    return { added: result.added.map(({ id, sku, pricingStatus }) => ({ productId: id, sku, pricingStatus })), skipped: result.skipped };
+    return { added: result.added.map(p => ({ productId: p.id, sku: p.sku, pricingStatus: p.pricingStatus, rackArtwork: proposalArtwork(p) })), skipped: result.skipped };
   },
 });
 
 registerTool({
   ...read, name: 'proposals_catalog_product',
-  description: 'Inspect one catalog product by ID including isActive (also returns retired items), unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update and internal image asset ID. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  description: 'Inspect one catalog product by ID including isActive (also returns retired items), unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update, internal image asset ID and separate rackArtwork status. Stored prices are informational. Use proposals_catalog for draft eligibility.',
   input: { productId: recordId },
   handler: ({ productId }) => readProposal(async () => {
     const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);
@@ -305,13 +305,13 @@ registerTool({
     const { id, name, manufacturer, model, sku, category, unit, taxable, laborHours, pricingStatus, priceCents, updatedAt } = p;
     const assetId = /^\/api\/assets\/([A-Za-z0-9_-]{1,100})$/.exec(p.imageUrl)?.[1] ?? null;
     const labor = quoteLabor(p);
-    return { id, isActive: p.isActive, name, manufacturer, model, sku, supplier: p.supplier, sourceUrl: isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : '', category, unit, taxable, storedLaborHours: laborHours, laborHours: labor.laborHoursPerUnit, ...labor, pricingStatus, priceCents, updatedAt, assetId };
+    return { id, isActive: p.isActive, name, manufacturer, model, sku, supplier: p.supplier, sourceUrl: isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : '', category, unit, taxable, storedLaborHours: laborHours, laborHours: labor.laborHoursPerUnit, ...labor, pricingStatus, priceCents, updatedAt, assetId, rackArtwork: proposalArtwork(p) };
   }),
 });
 
 registerTool({
   ...read, access: 'write', name: 'proposals_set_catalog_source',
-  description: 'Set a Proposals catalog supplier and optionally its HTTPS product page. An empty string clears a field. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId for retries. For a client-supplied product keep the same supplier to edit its URL. Leaves ownership, prices, shared CRM inventory and quotes unchanged.',
+  description: 'Set a Proposals catalog supplier and optionally its HTTPS product page. An empty string clears a field. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId for retries. For a client-supplied product keep the same supplier to edit its URL. Returns current rackArtwork. Leaves ownership, prices, shared CRM inventory and quotes unchanged.',
   input: {
     productId: recordId, updatedAt: z.string().min(1).max(64), supplier: z.string().trim().max(180),
     sourceUrl: httpsUrlSchema.optional(), revision: z.int().min(0), requestId: requestIdSchema,
@@ -321,13 +321,13 @@ registerTool({
     const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
     const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
     const result = await executeMutation(ctx, principal, { revision, requestId, command: { type: 'product.source', id: productId, ...fields } });
-    return { productId, revision: result.revision, replayed: result.replayed };
+    return { productId, revision: result.revision, replayed: result.replayed, rackArtwork: result.rackArtwork };
   }),
 });
 
 registerTool({
   ...read, access: 'write', name: 'proposals_set_catalog_active',
-  description: 'Retire a Proposals product with isActive false or restore it with true. Keeps historical quotes, prices and CRM products unchanged. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId.',
+  description: 'Retire a Proposals product with isActive false or restore it with true. Returns current rackArtwork. Keeps historical quotes, prices and CRM products unchanged. Use updatedAt from proposals_catalog_product, revision from proposals_workspace and a unique requestId.',
   input: {
     productId: recordId, updatedAt: z.string().min(1).max(64), isActive: z.boolean(), revision: z.int().min(0), requestId: requestIdSchema,
   },
@@ -336,7 +336,7 @@ registerTool({
     const tenantId = await ensureTenant(ctx, { companyName: 'ProTech Audio & Video' });
     const principal: Principal = { userId: p.userId, tenantId, displayName: p.name, email: p.email, via: p.via === 'token' ? 'token' : 'session', scopes: ['agent'], tokenId: p.tokenName };
     const result = await executeMutation(ctx, principal, { revision, requestId, command: { type: 'product.active', id: productId, ...fields } });
-    return { productId, revision: result.revision, replayed: result.replayed };
+    return { productId, revision: result.revision, replayed: result.replayed, rackArtwork: result.rackArtwork };
   }),
 });
 
@@ -369,14 +369,16 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_catalog_import_preview',
-  description: 'Match up to 25 proposed SKU/manufacturer rows against the current catalog. Returns one-based row numbers and matched IDs. Checks identity only. Does not validate prices, simulate within-batch changes or import anything.',
-  input: { rows: z.array(z.strictObject({ sku: z.string().trim().min(1).max(120), manufacturer: z.string().trim().min(1).max(180).optional() })).min(1).max(25) },
+  description: 'Match up to 25 proposed SKU/manufacturer rows against the current catalog. Returns one-based row numbers, matched IDs and preliminary rackArtwork for supplied identities. Supply name, model and category for new items. Recheck the saved catalog record after import. Does not validate prices, simulate within-batch changes or import anything.',
+  input: { rows: z.array(z.strictObject({ sku: z.string().trim().min(1).max(120), manufacturer: z.string().trim().min(1).max(180).optional(),
+    name: z.string().trim().max(180).optional(), model: z.string().trim().max(120).optional(), category: z.string().trim().max(120).optional() })).min(1).max(25) },
   handler: ({ rows }) => readProposal(async () => {
     const results = [];
     for (const [index, input] of rows.entries()) {
       const match = await findExisting(proposalsContext().db, PROTECH_TENANT, input);
       results.push({ row: index + 1, status: !match ? 'new' : match === 'ambiguous' ? 'ambiguous' : 'existing',
-        productId: match && match !== 'ambiguous' ? match.id : null });
+        productId: match && match !== 'ambiguous' ? match.id : null,
+        rackArtwork: match === 'ambiguous' ? null : proposalArtwork(match ? { ...match, sourceUrl: match.source_url } : input) });
     }
     return { results };
   }),

@@ -4,6 +4,21 @@
 
 To extend a model, verify its exact SKU and connector orientation first. Add the front illustration to the lookup and a gallery sample, then cover its aliases in `tests/server/rack-art.test.ts`. Draw repeated elements in `RackPanelArt.tsx` so a change in model or port count can update the illustration. Use solid fills and outlines for the chassis, fasteners, status lights and controls. Keep brand marks shared between models. Omit metal textures, gradients, beveled edges, reflections, glow and cast shadows. The illustrations show appearance only. Indicator lights, meters and small printed legends are illustrative. Always read job-specific assignments from Wiring.
 
+## Required product intake
+
+Follow [Estimating and engineering · Product links and manuals](https://app.notion.com/p/43eef63881a6817f8e43c9880dda3d69). Keep product, supplier and document links, the sales image, specifications and price review. Add the rack drawing for every new rack or shelf model. This applies to Inventory, CRM, estimator products and imports.
+
+1. Read the saved record and its `rackArtwork`. Check [unresolved models](../../../../docs/mcp.md#rack-illustrations-and-mounting-checks) after imports. A known model gets the shared SVG immediately. A new identity stays pending until its drawing passes review. A catalog photo, price approval or upload alone cannot clear it.
+2. Open the exact manufacturer's product page. Check the part number, region, variant, front, back, mount, rack units and usable depth against the installation guide. When only the series is known, keep the model pending. Use the approved ProTech panel for the company badge.
+3. Register the reference URL, unique SKU and verified aliases in the relevant `shared/rack-*-models.ts` file. Leave unknown ratings empty. Keep shelf equipment separate from an included or separately sold bracket. Do not turn a tabletop product into an automatic rack assignment without an installation allowance.
+4. Draw the front at its installed proportions, reusing the flat SVG components and brand marks in this folder. Draw the rear only when the connection panel is verified. Keep provisional backplates named. Map the reviewed renderer in `shared/rack-art.ts` and `EquipmentArt.tsx`.
+5. Verify the gallery, actual rack and mirrored rear, including half-width and paired layouts on a phone. Run `npm run check` and `npm test -- tests/server/rack-art.test.ts tests/server/catalog-rack-art.test.ts tests/server/rack-mounts.test.ts` plus affected panel and wiring tests. The coverage test rejects a new library model with no registered art or a generic named front. Read the actual record again after release before reporting it complete.
+
+### Mount references
+
+- [Control4 CORE 3 installation guide](https://docs.control4.com/docs/product/core-3/dealer-installation-guide/english/latest/core-3-installation-guide-rev-b.pdf#page=1) lists both ears. [Sonos Amp](https://www.sonos.com/en-us/guides/amp), [RackStackMount](https://www.etsy.com/listing/1885000945/sonos-amp-rack-mount-for-1-amps), [Middle Atlantic](https://www.legrandav.com/products/accessories/rackmount_shelves/rsh_manufacturer_alliance_bundle/rsha-sonos-amp2) and the [Amp Multi kit](https://www.sonos.com/en-us/shop/amp-multi-rack-mount) establish distinct supports.
+- Per-model manufacturer pages and manuals live beside the illustration profiles. Keep both sides and all SKU variants in the same review.
+
 ## References
 
 - ProTech's catalog identified candidate models and supplied D-Tools product photo links for Araknis, Control4, Denon, Apple, WattBox, Strong, UniFi, Sonos, Episode and Q-SYS. The linked photos served as references only.

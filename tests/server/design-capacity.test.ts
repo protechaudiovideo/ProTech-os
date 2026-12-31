@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { splitQuoteAssumptions } from '@shared/proposals/proposal-text';
-import { rackCapacity, switchCapacity } from '../../server/proposals/consultations/design-capacity';
+import { rackCapacity, sonosShelfReviews, switchCapacity } from '../../server/proposals/consultations/design-capacity';
 
 const item = (sku: string, quantity = 1) => ({ sku, quantity });
 const sixteen = 'AN-220-SW-R-16-POE';
@@ -98,6 +98,29 @@ describe('copper and PoE sizing', () => {
 });
 
 describe('wall rack selection using Rack Builder geometry', () => {
+  it('reserves the 2U Amp bay without creating an automatic receiver shelf charge', () => {
+    const pair = item('Sonos-Amp', 2);
+    expect(rackCapacity([pair])).toMatchObject({ devices: 2, occupied: 3, vents: 1, shelves: 0, issues: [] });
+    expect(rackCapacity([pair, item('656747375453')])).toMatchObject({ occupied: 3, vents: 1, shelves: 0, issues: [] });
+    expect(rackCapacity([pair, item('SR-SHELF-FIXED-2U-9D')])).toMatchObject({ occupied: 3, shelves: 0, issues: [] });
+    expect(rackCapacity([item('4S-AMPLTIUS1BLK'), item('4S-RKMTAWW1BLK')]))
+      .toMatchObject({ devices: 1, occupied: 3, shelves: 0, issues: [] });
+    expect(rackCapacity([pair, item('DEN-AVR-X2800H')])).toMatchObject({ shelves: 1, issues: [] });
+    expect(rackCapacity([pair, item('DEN-AVR-X2800H'), item('SR-SHELF-2U')])).toMatchObject({ shelves: 0 });
+  });
+
+  it('credits bundled shelves, single and dual mounts, and protects receiver space in the same rack', () => {
+    const frame = item('SR-FS-SYSTEM-DC-27U');
+    const amp = item('SONOS-AMP', 10);
+    const single = { ...item(''), manufacturer: 'Sonos', model: 'Amp Rack Mount' };
+    const avr = item('AVR-S970H');
+    expect(sonosShelfReviews([frame, amp])).toEqual([]);
+    expect(sonosShelfReviews([frame, amp, avr, item('4S-RKMTAWW1BLK')])[0]).toContain('1 × Strong');
+    expect(sonosShelfReviews([frame, amp, avr, single, item('NO-SONOSAMP2')])).toEqual([]);
+    expect(sonosShelfReviews([frame, { ...amp, quantity: 11 }, single])).toEqual([]);
+    expect(sonosShelfReviews([item('SR-WMS-12U'), item('Sonos-Amp', 2), item('SR-SHELF-FIXED-2U-9D')])).toEqual([]);
+    expect(sonosShelfReviews([frame, item('4S-AMPLTIUS1BLK', 12)])).toEqual([]);
+  });
   it('counts overlapping rear hardware once and preserves the 20% boundary across front panel options', () => {
     const size = rackCapacity([...field, ...rack], { customPanel: true });
     expect(size).toMatchObject({ sku: 'SR-WM-10U', devices: 4, occupied: 8, vents: 2, vents2: 1, issues: [] });

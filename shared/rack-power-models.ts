@@ -1,0 +1,36 @@
+import { reference } from './rack-models';
+
+// Only the three rack chassis have a U height. Backup capacity is distinct
+// from self-consumption and from the total number of protected receptacles.
+export const powerModels = [
+  reference('UniFi', 'UPS-2U-US', 'power',
+    { ru: 2, weightLb: 30.9, depthIn: 11.8, outletCount: 8, powerCapacityW: 1000 },
+    ['UPS 2U', 'UniFi Rack Battery Backup (2U, 1.44 kVA)'], 'https://store.ui.com/us/en/products/ups-2u-us',
+    '1,440 VA. The upper four rear outlets have battery backup. The lower four are surge-only.'),
+  reference('UniFi', 'UPS-Tower-US', 'power',
+    { ru: null, width: 'half', weightLb: 18, depthIn: 11.3, outletCount: 10, powerCapacityW: 600 },
+    ['UPS Tower', 'UniFi UPS Tower UPS-Tower', 'UniFi Tower Battery Backup (1 kVA)'], 'https://store.ui.com/us/en/products/ups-tower-us',
+    'Desktop 1,000 VA UPS. Five battery outlets on the left and five surge-only outlets on the right as viewed from the rear.'),
+  reference('UniFi', 'USP-PDU-Pro', 'power',
+    { ru: 2, weightLb: 8.2, depthIn: 4.2, outletCount: 16, powerCapacityW: 1875 },
+    ['Power Distribution Pro', 'UniFi PDU Pro'], 'https://store.ui.com/us/en/products/usp-pdu-pro',
+    '16 controlled front AC outlets and four USB-C outputs. Maximum 15 A total at 125 V.'),
+  reference('CyberPower', 'OR500LCDRM1U', 'power',
+    { ru: 1, weightLb: 18, depthIn: 9.25, outletCount: 6, powerCapacityW: 300 },
+    ['Smart App LCD UPS Battery Backup and Surge Protector', 'CyberPower Smart App LCD Battery Backup (500 VA)'],
+    'https://www.cyberpowersystems.com/product/ups/smart-app-lcd/or500lcdrm1u/',
+    '500 VA. Four battery outlets and two surge-only outlets. RJ45 pair protects a data line.'),
+  reference('WattBox', 'WB-250-IPW-2', 'power',
+    { ru: null, width: 'half', weightLb: 0.7, watts: 2, outletCount: 2, powerCapacityW: 1440 },
+    ['WattBox 250 Series Two-Outlet Surge Protector', '250-Series Wi-Fi Surge Protector | 2 Individually Controlled Outlets (Wi-Fi or Wired)',
+      'WattBox 250-Series Wi-Fi Surge Protector | 2 Individually Controlled Outlets (Wi-Fi or Wired) WB-250-IPW-2'],
+    undefined, 'Surface-mount unit. 2 W with wired network connection.'),
+  reference('WattBox', 'WB-300-IP-3', 'power', { ru: null, width: 'half', depthIn: 7.625, outletCount: 3 },
+    ['300 IP Compact Power Conditioner', 'WattBox 300 Series Compact Power Conditioner'],
+    'https://www.snapav.com/shop/en/snapav/surge-conditioning/wb-300-ip-3',
+    'Two controlled outlets by the inlet and one on the opposite face. 12 A total.'),
+  reference('WattBox', 'WB-200-CE-4', 'power', { ru: null, width: 'half', depthIn: 3.89, outletCount: 4 },
+    ['Power Conditioner with Coax and Ethernet Protection - 4 Outlets',
+      'WattBox Power Conditioner with Coax and Ethernet Protection - 4 Outlets WB-200-CE-4'],
+    undefined, 'Two outlets per side, 12 A total. Coax and data pass-through protection.'),
+];

@@ -1,4 +1,5 @@
 import { recheckScope } from './estimate-dependencies';
+import { sonosShelfReviews } from './design-capacity';
 import type { EstimateItem, EquipmentCheck } from '@shared/estimating';
 import { calculateNetwork } from '@shared/network-planner';
 import { networkCoverage } from '@shared/network-coverage';
@@ -83,6 +84,7 @@ export async function recheck(db: Db, kind: 'studio' | 'native', id: string): Pr
   });
   const matched = new Map(lines.map((line) => [line.key, line]));
   const equipment = items.map((item, i) => matched.get(String(i)) ?? item);
+  for (const review of sonosShelfReviews(equipment)) issues.add(review);
   const network = checkNetwork(equipment);
   if (network.devices) notes.push(network.devices + ' network devices in a provisional connection map.');
   for (const s of network.switches)

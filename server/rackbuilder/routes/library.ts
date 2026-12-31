@@ -1,6 +1,7 @@
 // Device library (D-42): the short device list with favorites, an 8-field add/edit form (brand, model, category, RU,
 // depth, watts, weight + optional ports, PoE, outlets, half-width, image), and the two rack settings.
 // Prices (msrp, dealer cost) are only shown to and set by Rack Builder managers.
+import { rackArtwork } from '@shared/rack-art';
 import { Router, raw } from 'express';
 import { and, eq, ilike, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -17,7 +18,7 @@ const publicUser = (u: LocalUser) => ({ id: u.id, email: u.email, role: u.role }
 export const deviceOut = (d: typeof devices.$inferSelect, favorite: boolean, admin: boolean) => {
   const { createdAt: _c, updatedAt: _u, msrp, dealerCost, ...fields } = d;
   return {
-    ...fields, favorite,
+    ...fields, favorite, rackArtwork: rackArtwork({ ...d, isRackItem: true }),
     ...(admin ? { msrp, dealerCost } : {}),
     btu: d.btuOverride ?? (d.watts === null ? null : d.watts * 3.412141633),
   };
@@ -83,7 +84,7 @@ router.post('/devices', requireRole('edit'), async (req, res) => {
   if (!parsed.success) return fail(res, parsed);
   if (pricesNeedManager(req, parsed.data)) return res.status(403).json({ error: 'Only Rack Builder managers can set prices' });
   try {
-    const [d] = await db.insert(devices).values({ ...parsed.data, verified: true }).returning();
+    const [d] = await db.insert(devices).values({ ...parsed.data, verified: rackArtwork({ ...parsed.data, isRackItem: true }).status === 'ready' }).returning();
     return res.status(201).json(deviceOut(d!, false, user(req).role === 'admin'));
   } catch (err) {
     if (isDuplicateDevice(err)) return res.status(409).json({ error: DUPLICATE_DEVICE });
@@ -104,7 +105,12 @@ router.patch('/devices/:id', requireRole('edit'), async (req, res) => {
   if (pricesNeedManager(req, parsed.data)) return res.status(403).json({ error: 'Only Rack Builder managers can set prices' });
   let d: typeof devices.$inferSelect | undefined;
   try {
-    [d] = await db.update(devices).set({ ...parsed.data, updatedAt: new Date() }).where(eq(devices.id, deviceId)).returning();
+    [d] = await db.update(devices).set({ ...parsed.data,
+      // A photo or a former model's approval cannot verify a new identity.
+      ...((parsed.data.manufacturer || parsed.data.model) && {
+        verified: !!parsed.data.manufacturer && !!parsed.data.model &&
+          rackArtwork({ ...parsed.data, isRackItem: true }).status === 'ready',
+      }), updatedAt: new Date() }).where(eq(devices.id, deviceId)).returning();
   } catch (err) {
     if (isDuplicateDevice(err)) return res.status(409).json({ error: DUPLICATE_DEVICE });
     throw err;

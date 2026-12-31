@@ -100,8 +100,8 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   await call(rw, name, args).expect(409);
   const after = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
   expect(after.items).toEqual([...doc.devices,
-    { ...first, id: saved.createdIds[0], label: 'Glass Break - Dining Room', wireLabel: 'DR-GB1', size: 1, rot: 0, status: 'planned' },
-    { ...second, id: saved.createdIds[1], label: 'Alarm Repeater - Home Theater', wireLabel: 'HT-RPT1', status: 'planned' },
+    { ...first, id: saved.createdIds[0], label: 'Glass Break - Dining Room', wireLabel: 'DR-GB', size: 1, rot: 0, status: 'planned' },
+    { ...second, id: saved.createdIds[1], label: 'Alarm Repeater - Home Theater', wireLabel: 'HT-RPT', status: 'planned' },
   ]);
   const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
   expect(row!.doc).toEqual({ ...doc, devices: after.items });
@@ -111,6 +111,24 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
     actorKind: 'bot', actorUserId: pm.id, entityId: planId,
     before: { version: 1, count: 2 }, after: { jobId, version: 2, count: 4, createdIds: saved.createdIds },
   }]);
+});
+
+it('numbers repeated wires within a room and preserves earlier assignments across proposal batches', async () => {
+  const { planId, jobId, doc, rw, ro } = await fixture();
+  const sensor = { floorId: 'f1', type: 'flood', x: 200, y: 100, area: 'Basement', label: 'Flood Sensor' };
+  const laundry = { ...sensor, area: 'Laundry Room', x: 450 };
+  const target = { planId, expectedCoreProjectId: jobId };
+  const read = async () => (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result.items;
+  await call(rw, 'layout_add_devices', {
+    ...target, expectedVersion: 1, devices: [sensor, { ...sensor, x: 300 }, laundry],
+  }).expect(200);
+  const first = await read();
+  expect(first).toMatchObject([...doc.devices, { wireLabel: 'BSMT-FLD1' }, { wireLabel: 'BSMT-FLD2' },
+    { label: 'Flood Sensor - Laundry Room', wireLabel: 'LND-FLD' }]);
+  await call(rw, 'layout_add_devices', {
+    ...target, expectedVersion: 2, devices: [{ ...laundry, x: 550 }, { ...sensor, x: 400 }],
+  }).expect(200);
+  expect(await read()).toMatchObject([...first, { wireLabel: 'LND-FLD2' }, { wireLabel: 'BSMT-FLD3' }]);
 });
 
 it('assigns wire labels atomically without changing full names, including swaps, checked retries and audit', async () => {
@@ -173,37 +191,37 @@ it('generates separate proposal names and wire codes, then edits them independen
   }).expect(200)).body.result;
   const original = await read();
   expect(original).toMatchObject({ version: 2, items: [...doc.devices,
-    { id: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP1' },
-    { id: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP1' },
-    { id: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-S/CO1' },
-    { id: flood, label: 'Flood Sensor - Basement (Rear Left)', wireLabel: 'BSMT-FLD1' },
+    { id: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP' },
+    { id: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP' },
+    { id: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-SMCO' },
+    { id: flood, label: 'Flood Sensor - Basement (Rear Left)', wireLabel: 'BSMT-FLD' },
   ] });
 
   const name = 'layout_set_wire_labels';
   const assignments = [
-    { itemId: indoor, label: 'AP - Loft', wireLabel: 'LOFT-AP1' },
+    { itemId: indoor, label: 'AP - Loft', wireLabel: 'LOFT-AP' },
     { itemId: outdoor, wireLabel: 'PAT-AP2' },
-    { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement (Center)', wireLabel: 'BSMT-S/CO1' },
+    { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement (Center)', wireLabel: 'BSMT-SMCO' },
   ];
   const args = { ...target, expectedVersion: 2, assignments };
   for (const denied of [ro, view]) await call(denied, name, args).expect(403);
   for (const invalid of [{ itemId: outdoor, wireLabel: 'AP - Pool' },
-    { itemId: outdoor, wireLabel: 'LOFT-AP1' }, { itemId: outdoor, wireLabel: 'PAT-AP1', label: '' }]) {
+    { itemId: outdoor, wireLabel: 'LOFT-AP' }, { itemId: outdoor, wireLabel: 'PAT-AP', label: '' }]) {
     await call(rw, name, { ...args, assignments: [assignments[0], invalid] }).expect(400);
   }
   expect(await read()).toEqual(original);
   const result = await rpc(rw, 'tools/call', { name, arguments: args });
   expect(JSON.parse(result.content[0].text)).toMatchObject({ version: 3, changed: 3 });
-  const expected = [...doc.devices, { ...original.items[2], label: 'AP - Loft', wireLabel: 'LOFT-AP1' },
+  const expected = [...doc.devices, { ...original.items[2], label: 'AP - Loft', wireLabel: 'LOFT-AP' },
     { ...original.items[3], wireLabel: 'PAT-AP2' }, { ...original.items[4], label: assignments[2]!.label }, original.items[5]];
   expect((await read()).items).toEqual(expected);
   expect((await call(rw, name, { ...args, expectedVersion: 3 }).expect(200)).body.result.changed).toBe(0);
   const [batch] = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.wire_labels_updated'));
   expect(batch).toMatchObject({
     before: { assignments: [
-      { itemId: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP1' },
-      { itemId: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP1' },
-      { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-S/CO1' },
+      { itemId: indoor, label: 'AP - Gym', wireLabel: 'GYM-AP' },
+      { itemId: outdoor, label: 'AP - Patio', wireLabel: 'PAT-AP' },
+      { itemId: smoke, label: 'Smoke and Carbon Monoxide Detector - Basement', wireLabel: 'BSMT-SMCO' },
     ] },
     after: { assignments: [assignments[0], { ...assignments[1], label: 'AP - Patio' }, assignments[2]] },
   });
@@ -322,4 +340,41 @@ it('creates exactly once across concurrent requests and version-checks agent and
   await db.update(layoutPlans).set({ deletedAt: new Date() }).where(eq(layoutPlans.id, plan.id));
   await create(input).expect(404);
   await rename({ ...args, expectedVersion: 2, expectedName: 'Final', name: 'Reopen' }).expect(404);
+});
+
+it('duplicates once per request and restricts confirmed soft deletion to managers with write scope', async () => {
+  const { planId, jobId, admin, token, rw, ro, view } = await fixture();
+  const manage = await token(admin.id, 'layout:write');
+  const duplicate = 'layout_duplicate_plan';
+  const remove = 'layout_delete_plan';
+  const source = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, expectedName: 'Fixture plan', requestId: randomUUID() };
+  for (const denied of [ro, view]) {
+    expect(await names(denied)).not.toContain(duplicate);
+    await call(denied, duplicate, source).expect(403);
+  }
+  expect(await names(rw)).toContain(duplicate);
+  await call(rw, duplicate, { ...source, expectedName: 'Changed' }).expect(409);
+  await call(rw, duplicate, { ...source, expectedCoreProjectId: randomUUID() }).expect(409);
+  const results = await Promise.all([1, 2].map(() => call(rw, duplicate, source).expect(200)));
+  const [copy, replay] = results.map(res => res.body.result);
+  expect(copy).toMatchObject({ name: 'Fixture plan (Copy)', version: 1, coreProjectId: jobId, floors: 1, devices: 2 });
+  expect(replay.id).toBe(copy.id);
+  expect([copy.created, replay.created].sort()).toEqual([false, true]);
+  const args = { planId: copy.id, expectedVersion: 1, expectedName: copy.name, expectedCoreProjectId: jobId, confirmDelete: true };
+  expect(await names(manage)).toContain(remove);
+  for (const denied of [rw, await token(admin.id, 'layout:read')]) {
+    expect(await names(denied)).not.toContain(remove);
+    await call(denied, remove, args).expect(403);
+  }
+  await call(manage, remove, { ...args, confirmDelete: false }).expect(400);
+  await call(manage, remove, { ...args, expectedVersion: 2 }).expect(409);
+  await call(manage, remove, { ...args, expectedName: 'Changed' }).expect(409);
+  await call(manage, remove, { ...args, expectedCoreProjectId: randomUUID() }).expect(409);
+  expect((await call(manage, remove, args).expect(200)).body.result).toMatchObject({ id: copy.id, deleted: true });
+  await call(manage, remove, args).expect(404);
+  await call(rw, duplicate, source).expect(409);
+  await call(ro, 'layout_get_plan', { planId: copy.id }).expect(404);
+  await call(ro, 'layout_get_plan', { planId }).expect(200);
+  const log = await db.select().from(auditLog).where(eq(auditLog.entityId, copy.id));
+  expect(log.map(e => e.action).sort()).toEqual(['layout.plan_deleted', 'layout.plan_duplicated']);
 });

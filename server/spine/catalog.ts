@@ -8,9 +8,10 @@
 //   POST  /api/catalog/products                    add a product made in ProTech OS (D-43: the catalog's master after D-Tools)
 //   PATCH /api/catalog/products/:id                edit a product's details, prices and labor hours
 import { Router, type Request } from 'express';
-import { and, asc, eq, ilike, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import { httpsUrlSchema } from '@shared/proposals/schemas';
+import { rackArtwork } from '@shared/rack-art';
+import { httpsUrlSchema, isSafeHttpsUrl } from '@shared/proposals/schemas';
 import { atLeast } from '@shared/modules';
 import { products, type Product } from '@shared/schema';
 import type { Db } from '../db';
@@ -69,11 +70,23 @@ export function catalogProductFull(p: Product) {
   return { ...catalogProduct(p), unitPriceCents: p.unitPriceCents, unitCostCents: p.unitCostCents, laborHours: p.laborHours, sellUnit: p.sellUnit, isTaxable: p.isTaxable, description: p.description, editedAt: p.editedAt };
 }
 
+// Derive from the same model registry as the rack. This includes D-Tools inserts, prefill
+// and earlier products. A catalog photo, verified price or client-supplied flag cannot approve art.
+const artColumns = {
+  id: products.id, name: products.name, brand: products.brand, model: products.model, partNumber: products.partNumber,
+  category: products.category, rackUnits: products.rackUnits, rackMountable: products.rackMountable, productUrl: products.productUrl,
+};
+function productArtwork(p: Pick<Product, keyof typeof artColumns>) {
+  return rackArtwork({ name: p.name, brand: p.brand, model: p.model, sku: p.partNumber, category: p.category,
+    rackUnits: p.rackUnits, rackMountable: p.rackMountable, productUrl: p.productUrl && isSafeHttpsUrl(p.productUrl) ? p.productUrl : null });
+}
+
 /** A catalog product for any role: no dealer cost (field users see MSRP only). */
 export function catalogProduct(p: Product) {
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
     supplier: p.supplier, productUrl: p.productUrl, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
+    rackArtwork: productArtwork(p),
     rack: {
       rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: p.watts, weightLb: p.weightLb,
       poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,
@@ -84,16 +97,25 @@ export function catalogProduct(p: Product) {
 
 const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
-export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; page?: number; pageSize?: number }) {
+export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; artworkPendingOnly?: boolean; page?: number; pageSize?: number }) {
   const conds: SQL[] = [eq(products.isActive, true)];
   if (opts.q) conds.push(or(ilike(products.name, like(opts.q)), ilike(products.brand, like(opts.q)), ilike(products.model, like(opts.q)), ilike(products.partNumber, like(opts.q)), ilike(products.category, like(opts.q)), ilike(products.supplier, like(opts.q)))!);
   if (opts.rackOnly) conds.push(or(eq(products.rackMountable, true), sql`${products.rackUnits} > 0`)!);
   const pageSize = opts.pageSize ?? 50;
   const page = opts.page ?? 1;
   const where = and(...conds);
-  const rows = await db.select().from(products).where(where)
-    .orderBy(asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, '') || ' ' || ${products.name})`))
-    .limit(pageSize).offset((page - 1) * pageSize);
+  const order = asc(sql`lower(coalesce(${products.brand}, '') || ' ' || coalesce(${products.model}, '') || ' ' || ${products.name})`);
+  const start = (page - 1) * pageSize;
+  if (opts.artworkPendingOnly) {
+    // Filter before paging, including shelf equipment without a rack height. Read the full product
+    // only for visible IDs. Keep the normal search on SQL pagination.
+    const candidates = await db.select(artColumns).from(products).where(where).orderBy(order, products.id);
+    const pending = candidates.filter(p => productArtwork(p).status === 'pending');
+    const ids = pending.slice(start, start + pageSize).map(p => p.id);
+    const rows = ids.length ? await db.select().from(products).where(and(where, inArray(products.id, ids))).orderBy(order, products.id) : [];
+    return { items: rows.map(catalogProduct), total: pending.length, page, pageSize };
+  }
+  const rows = await db.select().from(products).where(where).orderBy(order, products.id).limit(pageSize).offset(start);
   const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(products).where(where)) as [{ total: number }];
   return { items: rows.map(catalogProduct), total, page, pageSize };
 }
@@ -118,8 +140,9 @@ export async function prefillRackFieldsFromRackBuilder(db: Db): Promise<{ filled
 }
 
 export function versionedProduct(row: Product) {
-  const product = catalogProduct(row);
-  return { ...product, version: sha256(JSON.stringify([product, row.updatedAt, row.editedAt])) };
+  // An illustration release is not an edit to the product record.
+  const { rackArtwork, ...product } = catalogProduct(row);
+  return { ...product, rackArtwork, version: sha256(JSON.stringify([product, row.updatedAt, row.editedAt])) };
 }
 
 export async function createProduct(db: Db, req: Request, body: Partial<z.infer<typeof productInput>> & { name: string }, requestId?: string) {
@@ -182,8 +205,8 @@ export function catalogRoutes(db: Db) {
   r.get('/products', async (req, res) => {
     const p = currentPrincipal(req);
     if (!canReadCatalog(p)) throw forbidden();
-    const q = z.object({ q: z.string().trim().max(100).optional(), rack: z.enum(['0', '1']).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
-    res.json({ ...(await searchCatalog(db, { q: q.q, rackOnly: q.rack === '1', page: q.page })), canEditRack: canEditRackFields(p) });
+    const q = z.object({ q: z.string().trim().max(100).optional(), rack: z.enum(['0', '1']).optional(), artworkPendingOnly: z.enum(['0', '1']).optional(), page: z.coerce.number().int().min(1).default(1) }).parse(req.query);
+    res.json({ ...(await searchCatalog(db, { q: q.q, rackOnly: q.rack === '1', artworkPendingOnly: q.artworkPendingOnly === '1', page: q.page })), canEditRack: canEditRackFields(p) });
   });
 
   // @mcp crm_catalog_product

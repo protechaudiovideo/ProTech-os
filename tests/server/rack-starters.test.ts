@@ -7,6 +7,25 @@ import { autoArrange, rackChecks, type RackDoc } from '@shared/rackbuilder-rules
 import { resetDb } from './helpers';
 
 describe('rack starter library', () => {
+  it('refreshes the previous untouched starter geometry without changing an edited controller', async () => {
+    await resetDb();
+    const old = { category: 'control', notes: 'Rack planning reference.  Confirm fit, cooling, cable clearance and unspecified ratings before installation.' };
+    await db.insert(devices).values([
+      { ...old, manufacturer: 'Control4', model: 'CORE 3', ru: 1, width: 'half' },
+      { ...old, manufacturer: 'Crestron', model: 'CP4', ru: null, updatedAt: new Date(0) },
+      { ...old, manufacturer: 'Lutron', model: 'Caséta Smart Hub' },
+      { ...old, manufacturer: 'Middle Atlantic', model: 'U1', productUrl: 'https://www.legrandav.com/products/racks' },
+    ]);
+    await seedStarterDevices();
+    await seedStarterDevices();
+    const rows = await db.select().from(devices);
+    const unit = (model: string) => rows.find(d => d.model === model);
+    expect(unit('CORE 3')).toMatchObject({ width: 'full', ru: 1 });
+    expect(unit('CP4')).toMatchObject({ ru: null });
+    expect(unit('Caséta Smart Hub')?.aliases).toEqual(['L-BDG2-WH', 'L-BDGPRO2-WH']);
+    expect(unit('U1')?.productUrl).toMatch(/u_utility_rackshelf\/u1$/);
+  });
+
   it('enriches untouched legacy starters once and preserves custom or archived rows', async () => {
     await resetDb();
     const legacy = { manufacturer: 'WattBox', category: 'power', notes: 'Unverified starter reference; RU unknown;' };
@@ -37,6 +56,14 @@ describe('rack starter library', () => {
     await seedStarterDevices();
     const rows = await db.select().from(devices);
     const lookup = (name: string) => matchDevice({ brand: 'AVPro Edge', name, model: null }, rows)?.model;
+    const multiKit = 'Sonos Amp Multi 2U Rack Mount | Black';
+    expect(matchDevice({ brand: 'Sonos', name: multiKit, model: '4S-RKMTAWW1BLK' }, rows)?.model).toBe('Amp Multi Rack Mount');
+    expect(matchDevice({ brand: 'Sonos', name: multiKit + ' (4S-RKMTAWW1BLK)', model: null }, rows)?.model).toBe('Amp Multi Rack Mount');
+    expect(matchDevice({ brand: 'Sonos', name: 'Sonos Amp Rack Mount', model: null }, rows)?.model).toBe('Sonos Amp Rack Mount');
+    expect(matchDevice({ brand: 'Sonos', name: 'Sonos Amp Multi', model: '4S-AMPLTIUS1BLK' }, rows)?.model).toBe('Amp Multi');
+    expect(matchDevice({ brand: 'Middle Atlantic', name: null, model: '656747375453' }, rows)?.model).toBe('RSHA-SONOS-AMP2');
+    expect(matchDevice({ brand: 'Crestron', name: null, model: 'CP4' }, rows)).toMatchObject({ ru: 1 });
+    expect(matchDevice({ brand: 'Lutron', name: null, model: 'L-BDGPRO2-WH' }, rows)?.model).toBe('Caséta Smart Hub');
     expect(lookup('AVPro Edge AC-MX-42 HDMI matrix')).toBe('AC-MX-42');
     expect(lookup('AC-MX-42-P HDMI matrix')).toBeUndefined();
     expect(lookup('Bracket for AC-MX-42')).toBeUndefined();

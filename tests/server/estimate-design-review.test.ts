@@ -47,6 +47,31 @@ function plan(...lines: DraftLine[]): DraftPlan {
 }
 const issues = (...lines: DraftLine[]) => checkFinalDesign(plan(...lines), '', [], []).findings;
 
+it('recommends only missing Sonos Amp supports on installed lines without adding or sourcing equipment', () => {
+  const support = (...lines: DraftLine[]) => {
+    const draft = plan(...lines);
+    const original = structuredClone(draft);
+    const gaps = checkFinalDesign(draft, '', [], []).gaps.filter(g => g.key === 'design.sonos-amp');
+    expect(draft).toEqual(original);
+    return gaps;
+  };
+  const rack = part('SR-WMS-12U');
+  const amp = part('Sonos-Amp', 2);
+  const shelf = part('SR-SHELF-2U');
+  const mount = part('', 1, { manufacturer: 'Sonos', name: 'Amp Rack Mount' });
+  const dual = part('656747375453');
+  expect(support(rack, amp, part('SR-SHELF-FIXED-1U'), { ...shelf, note: 'Optional' })).toEqual([expect.objectContaining({
+    question: expect.stringContaining('1 × Strong 2U rack shelf (SR-SHELF-2U)'),
+    critical: false, searches: [],
+  })]);
+  expect(support(rack, part('Sonos-Amp', 3), part('4S-RKMTAWW1BLK'))[0].question).toContain('2 × Strong');
+  expect(support(rack, amp, mount)[0].question).toContain('1 × Strong');
+  expect(support(rack, amp, dual)).toEqual([]);
+  expect(support(rack, part('Sonos-Amp', 3), mount, shelf)).toEqual([]);
+  expect(support(rack, part('4S-AMPLTIUS1BLK'), part('Sonos Port'), part('Sonos Amp Wall Mount'))).toEqual([]);
+  expect(support(amp)).toEqual([]);
+});
+
 it('checks final hardware, reserved power, powered banks and the actual uplink', () => {
   const sw = part('USW-16-POE (42W)');
   expect(issues(sw, part('U7-PRO', 3))).toEqual([expect.stringContaining('63 W for a 42 W')]);

@@ -26,15 +26,21 @@ With Layout edit access and `layout:write`, use `layout_get_plan` to verify the 
 
 For a proposal, include the room or area name in each device’s `area` field. Put any position in parentheses in `label`, for example `Flood Sensor - Basement (Rear Left)` with `area` set to `Basement`. The app generates a display name and a separate wire code for each new marker. Only TV and AP are abbreviated in display names. Keep positions in the name so all basement flood sensors share the `BSMT-FLD` sequence. The room name is a naming input only.
 
+Group devices of the same kind in the same room in one batch when possible. One basement flood sensor gets `BSMT-FLD`. Two placed together get `BSMT-FLD1` and `BSMT-FLD2`. A later addition preserves an existing `BSMT-FLD` and gets `BSMT-FLD2`. Keep room numbers such as the 1 in `HALL1-AP` and preserve assigned channel and circuit identifiers.
+
 The whole batch saves together as planned devices. Match `createdIds` in submission order against `layout_get_plan` with `section=devices`. On conflict or uncertain delivery, read the drawing again and check for existing placements before resubmitting.
+
+### Copying or deleting a floor plan
+
+Read the current plan first. Supply `planId`, `expectedVersion`, `expectedCoreProjectId` and `expectedName` for either operation. Both require `layout:write`. With Layout edit access, use `layout_duplicate_plan` with a new UUID as `requestId`. Reuse that UUID on retry. Read the returned plan to check its project and contents. With Layout manage access and explicit confirmation, use `layout_delete_plan` with `confirmDelete: true` to soft-delete the selected plan. Verify its absence from the active list.
 
 ### Naming devices and wires on an existing floor plan
 
-Read `layout_wire_standard` for the current abbreviations. Check `layout_get_plan` with `section=devices` for the saved `label` and optional `wireLabel`. Follow `nextOffset` to check the whole plan for conflicting codes.
+Read `layout_wire_standard` for the current abbreviations. Check `layout_get_plan` with `section=devices` for the saved `label` and optional `wireLabel`. Follow `nextOffset` to check the whole plan for conflicting codes. Editor visibility filters are temporary and do not limit MCP results.
 
-For example, pair `AP - Gym` with `GYM-AP1` and `Smoke and Carbon Monoxide Detector - Basement (Center)` with `BSMT-S/CO1`. A `layout_edit_item` device label edit leaves wire codes unchanged. If an older plan stores a duplicate AP name in the wire field, renaming the device clears that obsolete copy. Use the batch tool to assign both values in one save.
+For example, pair `AP - Gym` with `GYM-AP` and `Smoke and Carbon Monoxide Detector - Basement (Center)` with `BSMT-SMCO`. A `layout_edit_item` device label edit leaves wire codes unchanged. If an older plan stores a duplicate AP name in the wire field, renaming the device clears that obsolete copy. Use the batch tool to assign both values in one save.
 
-With Layout edit access and `layout:write`, call `layout_set_wire_labels` with `planId`, the current `job.id` as `expectedCoreProjectId`, `expectedVersion` and 1–200 `assignments`. Each assignment takes a device ID in `itemId` and a `wireLabel` such as `HT-TV1`. Include `label` (1–80 characters) to replace the full name in the same save, or omit it to preserve the current name. The entire batch saves in one revision when values change. Device IDs must be unique in the batch and wire labels must be unique across the resulting plan. A swap belongs in one batch. Read back the devices after saving and before retrying an uncertain response. Use `layout_edit_item` with `deviceLabel` for a full name or `cableLabel` for a drawn cable.
+With Layout edit access and `layout:write`, call `layout_set_wire_labels` with `planId`, the current `job.id` as `expectedCoreProjectId`, `expectedVersion` and 1–200 `assignments`. Each assignment takes a device ID in `itemId` and a `wireLabel` such as `HT-TV`. Explicit codes are saved as supplied. Include `label` (1–80 characters) to replace the full name in the same save, or omit it to preserve the current name. The entire batch saves in one revision when values change. Device IDs must be unique in the batch and wire labels must be unique across the resulting plan. A swap belongs in one batch. Read back the devices after saving and before retrying an uncertain response. Use `layout_edit_item` with `deviceLabel` for a full name or `cableLabel` for a drawn cable.
 
 ### Moving a floor plan to the correct job
 
@@ -722,6 +728,21 @@ Rack Builder and Purchasing permissions. Check work release and deposit clearanc
 again at execution. Draft plans and shortages do not authorize an order.
 
 ### Rack expansion
+
+### Rack illustrations and mounting checks
+
+For the [product intake procedure](../client/src/pages/rackbuilder/rack-art.md), check the returned `rackArtwork` after each catalog or inventory write. Only the shared model registry can issue a `ready` illustration with an `artKey`. Keep a `pending` item in the illustration queue while confirming its exact model, reference URL and installed appearance. `not_required` means the item is outside the current rack rules. Source pages, manuals and approved prices remain separate checks.
+
+Use the existing read permissions for each collection. The queues include older records, imports and products created by the estimator. Read each page to the end.
+
+| Scope | Pending lookup | Continue with |
+| --- | --- | --- |
+| Rack Builder | `rackbuilder_list_devices({artworkPendingOnly:true})` | Full active library |
+| CRM | `crm_search_catalog({artworkPendingOnly:true})` | `page` starting at 1. Omit `rackOnly` to include shelf devices. |
+| Proposals | `proposals_catalog({artworkPendingOnly:true})` | `nextOffset`, includes unpriced by default |
+| Inventory | `inventory_search_items({query:{artworkPendingOnly:true,limit:100,offset:0}})` | Advance the offset by the number returned |
+
+`rackbuilder_rack_get` returns `rackArtwork` and `supportPlacementId` per device. Match the support to a placement in the same rack. It occupies the same U as the supported component. Check `proposals_design_review` or `proposals_recheck_equipment` for missing standard Amp support before changing a quote. A recommendation creates no order or billable line.
 
 With Rack Builder read access, use `rackbuilder_settings` to check effective reserve limits. The optional input `{"preview":{"heightU":21,"occupiedU":17}}` checks a proposed unit count without creating a rack. Count each occupied unit once across both faces, shelves, faceplates and cooling clearances. Reserve the greater of two units and 20% of total height rounded up, or more when company settings require it. A 21U rack must keep at least 5U spare.
 

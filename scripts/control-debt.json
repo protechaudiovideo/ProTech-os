@@ -174,7 +174,6 @@
     ["FloorsPanel Button appearance #5723615e0b7b","min-h-11"],
     ["FloorsPanel Button appearance #72235d48d8b5","text-ink-muted","text-label","w-4"],
     ["FloorsPanel Input appearance #5d762d5cba3d","text-brand-ink"],
-    ["RoomItem Button appearance #119dd47724b3","bg-brand-soft","hover:bg-surface-sunk/70","min-h-7","px-1","rounded-md","text-brand-ink","text-small"],
     ["RoomItem Button appearance #28570f4b4579","font-semibold","text-control"]
   ],
   "pages/layout/editor/InspectorPanel.tsx": [

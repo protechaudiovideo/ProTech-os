@@ -100,6 +100,34 @@ async function fixture(lines: QuoteLine[], text = scope) {
   return { owner, actor, client, quoteId, save, read, check, publish, mint, call };
 }
 
+it('shows the same per-room Sonos Amp advice in the saved design and MCP without changing the quote', async () => {
+  const lines = [
+    line('SR-WMS-12U', '12U equipment rack', { system: 'Rack' }),
+    line('Sonos-Amp', 'Sonos Amp', { system: 'Audio', quantity: 3 }),
+    line('SR-SHELF-2U', 'Strong 2U rack shelf', { location: 'Office' }),
+    line('optional', 'Strong 2U rack shelf', { optional: true, selected: false }),
+    line('independent', 'Sonos Amp', { location: 'Living room' }),
+  ];
+  const { read, call, mint } = await fixture(lines, 'Install audio equipment.');
+  const before = (await read()).design!;
+  const questions = before.sizing.find(s => s.name === 'Rack Builder')!.questions.filter(q => q.includes('SR-SHELF-2U'));
+  expect(questions).toEqual([expect.stringContaining('Den · Recommend 2 × Strong 2U')]);
+  expect(before.systems.find(group => group.room === 'Den' && group.system === 'Rack')?.missing)
+    .not.toContain('rack shelves or ears');
+  const saved = (await call(await mint(['proposals:write']), reviewTool).expect(200)).body.result;
+  expect(saved.sizing).toEqual(before.sizing);
+  expect((await read()).design?.quoteRevision).toBe(before.quoteRevision);
+});
+
+it('does not suggest extra rack ears for a CORE 3 or an unassigned shelf for a supplied Amp kit', () => {
+  const rack = line('SR-WMS-12U', '12U wall rack');
+  const core = line('C4-CORE3', 'Control4 CORE 3');
+  const multi = line('4S-AMPLTIUS1BLK', 'Sonos Amp Multi');
+  const kit = line('4S-RKMTAWW1BLK', 'Sonos Amp Multi 2U Rack Mount');
+  for (const equipment of [[rack, core], [rack, multi, kit]])
+    expect(designChecks(proposal(equipment)).systems[0].missing).not.toContain('rack shelves or ears');
+});
+
 it('calculates a private reference fee only for a clearly scoped design area', () => {
   const fees = (text: string) => designChecks(proposal([], text)).fees;
   expect(fees('A 5,000 ft² whole home design.')).toEqual([

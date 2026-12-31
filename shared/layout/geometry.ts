@@ -14,7 +14,8 @@ export type Prim =
   | { k: 'circle'; cx: number; cy: number; r: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'rect'; x: number; y: number; w: number; h: number; stroke?: string; fill?: string; sw?: number }
   | { k: 'poly'; pts: Pt[]; stroke?: string; fill?: string; sw?: number; open?: boolean }
-  | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean; mono?: boolean };
+  | { k: 'text'; x: number; y: number; text: string; size: number; color: string; anchor: 'start' | 'middle'; bold?: boolean; mono?: boolean;
+      legendRow?: { type: string; x: number; y: number; w: number; h: number } };
 
 /** Marks measured from the ProTech Illustrator template. One definition for SVG and PDF. */
 export function iconPrims(def: DeviceDef): Prim[] {
@@ -240,6 +241,7 @@ export function legendLayout(
     icons.push({ def, cx: x + 27 * pt, cy, unit });
     const text = '(' + count + ') ' + (def.type === 'tv' ? 'TV - DATA/AV JACK' : def.name.toUpperCase());
     prims.push({ k: 'text', x: x + 60.84 * pt, y: cy, text, mono: true,
+      legendRow: { type: def.type, x: x + pt, y: ry + pt, w: w - 2 * pt, h: rowH - 2 * pt },
       size: Math.min(12.6, 192 / (0.6 * text.length)) * pt, color: ink, anchor: 'start' });
   });
   return { box: { x, y, w, h }, logo, prims, icons };

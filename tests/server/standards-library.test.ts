@@ -2,6 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { designStandards, selectStandards } from '../../server/proposals/consultations/standards-library';
 
 describe('reviewed estimating standards', () => {
+  it('requires the rack illustration separately from the catalog image and retains model and source checks', () => {
+    const standard = designStandards.principles.N7;
+    expect(standard).toContain('official image on white');
+    expect(standard).toContain('exact product page and manuals');
+    expect(standard).toContain('reviewed flat Rack Builder illustration');
+    expect(standard).toContain('incomplete while rack artwork is pending');
+    expect(selectStandards('Create a new catalog entry for a shelf device.').text).toContain(standard);
+    const rack = selectStandards('Install a Sonos Amp in the rack.');
+    expect(rack.text).toContain(standard);
+    expect(rack.text).toContain('Strong 2U shelf (SR-SHELF-2U)');
+  });
   it('links every reviewed rule and training lesson without shipping source records', () => {
     const { applications, principles, lessons } = designStandards;
     expect(applications).toHaveLength(15);

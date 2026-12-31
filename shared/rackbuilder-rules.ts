@@ -1,9 +1,10 @@
 // Shared by the builder, version checks, printed plans and automated jobs.
 import {
-  arrangeRack, compactShelfDevice, isAmp, isFiller, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate, requiredSpareU,
+  arrangeRack, compactShelfDevice, isAmp, isFiller, isHalf, isRearPower, isShelf, placementSettings, placementSpec, placeableRu, shelfCapacity, receiver, supportsDisplay, isFaceplate, requiredSpareU,
+  isSonosAmp, isSonosAmpMulti, isSonosAmpMultiMount, sonosAmpMountCapacity,
 } from './rack-placement';
 export {
-  BUILTIN_ACCESSORIES, PROTECH_SETTINGS, RACK_GROUPS, isAmp, isFiller, isRearPower, isShelf, placeableRu, placementSettings,
+  BUILTIN_ACCESSORIES, PROTECH_SETTINGS, RACK_GROUPS, isAmp, isFiller, isHalf, isRearPower, isShelf, placeableRu, placementSettings,
 } from './rack-placement';
 
 export type RackType = 'wall' | 'floor' | 'swing';
@@ -95,8 +96,6 @@ export const MAX_HEIGHT_U = 60;
 export const MAX_DEPTH_IN = 48;
 
 export const BTU_PER_WATT = 3.412141633;
-
-export const isHalf = (d: DeviceSpec) => d.width === 'half';
 
 export interface Totals {
   heightU: number;
@@ -206,6 +205,15 @@ export function rackChecks(doc: RackDoc, specs: Map<string, DeviceSpec>, setting
     }
     if (isShelf(d)) {
       const load = doc.devices.filter(item => item.shelfId === p.id);
+      const capacity = sonosAmpMountCapacity(d);
+      const multi = isSonosAmpMultiMount(d);
+      if ((capacity || multi) && (load.length > (multi ? 1 : capacity) || load.some(item => {
+        const device = placementSpec(specs, item.modelId);
+        return !device || !(multi ? isSonosAmpMulti(device) : isSonosAmp(device)) ||
+          (capacity === 1 && isHalf(device) && item.side !== 'right');
+      }))) {
+        fits.push({ placementIds: [p.id, ...load.map(item => item.id)], message: name + ' does not fit this equipment' });
+      }
       const lb = load.reduce((n, item) => n + (placementSpec(specs, item.modelId)?.weightLb ?? 0), 0);
       const tooDeep = load.filter(item => d.depthIn != null && (placementSpec(specs, item.modelId)?.depthIn ?? 0) > d.depthIn);
       if (tooDeep.length) {
@@ -356,10 +364,13 @@ export function placeGroup(doc: RackDoc, specs: Map<string, DeviceSpec>, placeme
   }
   const anchor = group.find(p => p.id === placement.id);
   if (!anchor) return null;
+  const support = anchor.shelfId && group.find(p => p.id === anchor.shelfId);
+  const supportSpec = support && placementSpec(specs, support.modelId);
+  const fixedSide = supportSpec && sonosAmpMountCapacity(supportSpec) === 1;
   const delta = placement.uBottom - anchor.uBottom;
   const moved = group.map(p => ({
     ...p, uBottom: p.uBottom + delta,
-    ...(p.id === placement.id && placement.side ? { side: placement.side } : {}),
+    ...(p.id === placement.id && placement.side && !fixedSide ? { side: placement.side } : {}),
   }));
   const next = [...others, ...moved];
   const fits = rackChecks({ ...doc, devices: next }, specs, settings)[0];

@@ -10,7 +10,7 @@ const suffixes: Record<string, string> = {
   ap: 'AP', outdoor_ap: 'AP', data_jack: 'DATA', rack: 'RK',
   touchscreen: 'TS', tabletop_ts: 'TTS', keypad: 'KP', voice_mic: 'MIC',
   camera: 'C', doorbell: 'ECAM', smart_lock: 'LK', alarm_panel: 'ALM', alarm_repeater: 'RPT',
-  smoke_co: 'S/CO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
+  smoke_co: 'SMCO', glass_break: 'GB', flood: 'FLD', door_sensor: 'DS', motion: 'MS',
   shade: 'SH', lighting_keypad: 'LKP', dimmer: 'DIM', lighting_processor: 'LP',
 };
 
@@ -53,23 +53,22 @@ const channels: Record<string, string> = {
   'surround back left': 'SBL', 'surround back right': 'SBR', 'surround left': 'SL', 'surround right': 'SR',
   'rear left': 'RL', 'rear right': 'RR', 'front left': 'FL', 'front right': 'FR', center: 'C', left: 'L', right: 'R',
 };
-const unnumbered = new Set(['PJ', 'SC', 'ECAM', 'REX', ...Object.values(channels)]);
+
 export function isAccessPoint(type: string) {
   return type === 'ap' || type === 'outdoor_ap';
 }
 
 export function wireExample(type: string) {
-  const code = suffixes[type];
-  return code + (type !== 'camera' && unnumbered.has(code) ? '' : '1');
+  return suffixes[type] ?? 'DEV';
 }
 
 export const WIRE_STANDARD = {
-  format: 'Device - Room (Position) in label. Spell out names except TV and AP. Use a separate, unique ROOM-DEVICE# wireLabel, e.g. GYM-AP1 or BSMT-S/CO1. Keep positions out of room codes. Number distinct bedrooms and hallways within the plan.',
+  format: 'Device - Room (Position) in label. Spell out names except TV and AP. Use a separate ROOM-DEVICE wireLabel for one of a kind per room, e.g. GYM-AP or BSMT-SMCO. Number repeats in the same room, e.g. KIT-SP1 and KIT-SP2. Keep existing assignments stable when adding devices. Keep positions out of room codes. Number distinct bedrooms and hallways within the plan.',
   areas: rooms,
   devices: DEVICES.map(({ type, name }) => ({ type, name, displayName: displayNames[type] ?? name, example: wireExample(type) })),
   audioChannels: channels,
-  special: { SB1: 'Set-top box', SC: 'Spare Cat6', ECAM: 'Entry camera', OC1: 'Outdoor camera',
-    FD1: 'Front door', BD1: 'Back door', GD1: 'Garage door', REX: 'Request to exit' },
+  special: { SB: 'Set-top box', SC: 'Spare Cat6', ECAM: 'Entry camera', OC: 'Outdoor camera',
+    FD: 'Front door', BD: 'Back door', GD: 'Garage door', REX: 'Request to exit' },
   hagenLighting: { 'HT-F1L': 'Front shelf 1 left', 'HT-F1R': 'Front shelf 1 right', 'HT-L1': 'Left shelf 1',
     'HT-R1': 'Right shelf 1', 'HT-B1': 'Back shelf 1', 'HT-CM1': 'Crown molding 1' },
 };
@@ -178,12 +177,24 @@ function deviceCode(type: string, label: string, area: string) {
 
 // Preview legacy AP names as room-first codes without mutating the drawing.
 export function wireLabels(doc: Drawing, areas = new Map<string, string>()) {
-  const used = new Set(doc.devices.flatMap(d => d.wireLabel ? [d.wireLabel.toUpperCase()] : []));
+  // A saved S/CO wire keeps its original text and reserves the same
+  // ordinal in the SMCO series when more detectors are added.
+  const used = new Set(doc.devices.flatMap(d => d.wireLabel
+    ? [d.wireLabel.toUpperCase().replace(/-S\/CO(?=\d*$)/, '-SMCO')] : []));
   const areaCode = areaCodes(doc, areas);
   const result = new Map<string, string>();
-  const next = new Map<string, number>();
+  // Count the resolved room and device together. Only strip an ordinal at
+  // the end of a wire, never a room number or a shelf address like HT-F1L.
+  const channelWires = new Set<string>();
+  const counts = new Map<string, number>();
+  const pending = new Map<string, { stem: string; ordinal: number }>();
+  for (const wire of used) {
+    const stem = wire.replace(/\d+$/, '');
+    counts.set(stem, (counts.get(stem) ?? 0) + 1);
+  }
   for (const d of doc.devices) {
     if (d.wireLabel && !(isAccessPoint(d.type) && d.wireLabel.startsWith('AP - '))) {
+      if (d.type.endsWith('_speaker') && d.wireLabel.endsWith('-C')) channelWires.add(d.wireLabel);
       result.set(d.id, d.wireLabel);
       continue;
     }
@@ -201,18 +212,32 @@ export function wireLabels(doc: Drawing, areas = new Map<string, string>()) {
     }
     const code = deviceCode(d.type, name, area);
     const stem = areaCode(area) + '-' + code;
-    const numbered = !unnumbered.has(code) || (code === 'C' && d.type === 'camera');
     const ordinal = name.match(/\b(?:speaker|camera|television|tv|subwoofer|sensor|touchscreen|soundbar|lock) (\d{1,4})$/)?.[1];
-    let n = Number(ordinal) || (numbered ? 1 : 0);
-    let wire = stem + (n || '');
-    if (used.has(wire)) {
-      n = next.get(stem) ?? (numbered ? 1 : 2);
+    counts.set(stem, (counts.get(stem) ?? 0) + 1);
+    result.set(d.id, stem);
+    // Keep named channels (e.g. center C) distinct from numbered runs
+    // with the same stem (e.g. camera C1).
+    if (d.type.endsWith('_speaker') && code !== 'SP' && !used.has(stem)) {
+      used.add(stem);
+      channelWires.add(stem);
+      continue;
+    }
+    pending.set(d.id, { stem, ordinal: Number(ordinal) || 0 });
+  }
+  const next = new Map<string, number>();
+  for (const [id, { stem, ordinal }] of pending) {
+    if (counts.get(stem) === 1 && ordinal <= 1) continue;
+    // Treat an existing bare wire as the first item. Adding a second
+    // device must never rename a wire that may already be installed.
+    const start = used.has(stem) && !channelWires.has(stem) ? 2 : 1;
+    let n = Math.max(start, ordinal);
+    if (used.has(stem + n)) {
+      n = next.get(stem) ?? start;
       while (used.has(stem + n)) n++;
       next.set(stem, n + 1);
-      wire = stem + n;
     }
-    used.add(wire);
-    result.set(d.id, wire);
+    used.add(stem + n);
+    result.set(id, stem + n);
   }
   return result;
 }
@@ -221,10 +246,11 @@ function fullName(d: Device, doc: Drawing, area: string, wire: string) {
   const { room, position } = locationOf(d, doc, area);
   const name = normalize(d.label ?? '');
   if (d.type === 'camera' && /^(exterior|outside|outdoor|exterior corner \d+)$/i.test(room)) {
-    return 'Camera ' + (wire.match(/\d+$/)?.[0] ?? '1');
+    const number = wire.match(/\d+$/)?.[0];
+    return number ? 'Camera ' + number : 'Camera';
   }
   let device = displayNames[d.type] ?? DEVICE_MAP[d.type].name;
-  let detail = position;
+  let detail = position === '1' && !/\d$/.test(wire) ? '' : position;
   if (d.type.endsWith('_speaker')) {
     const channel = Object.entries(channels).find(([, code]) => wire.endsWith('-' + code));
     if (channel) detail = title(channel[0]);
