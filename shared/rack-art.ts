@@ -1,3 +1,8 @@
+import { playerModels } from './rack-player-models';
+import { interfaceModels } from './rack-interface-models';
+import { modemModels } from './rack-modem-models';
+import { mixerModels } from './rack-mixer-models';
+import { matrixModels } from './rack-matrix-models';
 import { originModels } from './rack-origin-models';
 import { sourceModels } from './rack-source-models';
 import { kommanderModels } from './rack-kommander-models';
@@ -13,7 +18,8 @@ import { networkModels } from './rack-network-models';
 import { avModels } from './rack-av-models';
 import { starters } from './rack-models';
 
-export const rackModels = [...starters, ...avModels, ...networkModels, ...unifiModels, ...switchModels, ...processorModels, ...receiverModels, ...powerModels, ...audioModels, ...gatewayModels, ...wirelessModels, ...originModels, ...kommanderModels, ...sourceModels];
+export const rackModels = [...starters, ...avModels, ...networkModels, ...unifiModels, ...switchModels, ...processorModels, ...receiverModels, ...powerModels, ...audioModels, ...gatewayModels, ...wirelessModels, ...originModels, ...kommanderModels, ...sourceModels,
+  ...matrixModels, ...mixerModels, ...modemModels, ...interfaceModels, ...playerModels];
 
 export interface ArtworkInput {
   name?: string | null; brand?: string | null; manufacturer?: string | null; model?: string | null; sku?: string | null;
@@ -29,6 +35,9 @@ export interface RackArtwork {
 // Register only reviewed renderers. A new seed, imported photo or a family
 // resemblance must never silently satisfy an illustration requirement.
 const reviewed = new Map<string, string>([
+  'MC-TX1-RACK', 'UHD48-EX230-K', 'UHD44-EXB400R-K', 'X32 RACK', 'XR18', 'CSMA 2120',
+  'UCI', 'UCK-G2-SSD', 'PoE Gateway', 'S33', 'OVRC-300-PRO', 'RB-UL4', 'MRX-5', 'MC-TX1', 'MC-RX1',
+  'DP-UB820-K', 'UBPX700U', 'Fios TV One', 'Fios TV One Mini',
   'TL-SG105', 'SR1UBRUSH', 'B100S', 'HEOS AMP HS2', 'AC-MV-41', 'Renegade 2K-2', 'DDS-BTN44', 'TVAMP2',
   'KA02 I', 'KA04', 'KA18', 'KA68', 'Kommander-KA14', 'Kommander-KA28', 'Kommander-KA34', 'XLS 1502',
   'A1650', 'SUBA150', 'PROA1000.1', 'PROA1000.1D', 'PROA1000.2', 'PROA1000.4', 'PROA1200.1',
@@ -96,6 +105,7 @@ for (const d of rackModels) {
 // Resolve whole identifiers, never a substring such as "Amp" in "Amp Multi".
 // Several catalogs store a reseller part number beside a descriptive model.
 export function rackArtModel(input: ArtworkInput): Model | undefined {
+  if (/\b(?:software|drivers?)\b/i.test(input.category ?? '')) return;
   const brand = maker(input.manufacturer || input.brand);
   const hits = new Set<Model>();
   const values = [input.sku, input.model, input.name].map(clean).filter(Boolean);
@@ -113,19 +123,25 @@ export function rackArtModel(input: ArtworkInput): Model | undefined {
   if (hits.size !== 1) return;
   const d = [...hits][0]!;
   if (input.model && ![input.sku, input.model].some(id => aliases.get(clean(id))?.has(d))) return;
-  if (d.category !== 'accessories' && d.model !== 'WB-100-RSW-8' && /\b(?:mount|bracket|stand|cover|rack kit|replacement|flasher|adapter|remote|cable|license)\b/i.test(
-    [input.name, input.model, input.sku].join(' '))) return;
+  // Cable Internet is a modem and OvrC bundles a hub with its license.
+  const title = [input.name, input.model, input.sku].join(' ')
+    .replace(/\bCable (?:Internet|Modem)\b/gi, '')
+    .replace(/\bLifetime License\b/gi, d.model === 'OVRC-300-PRO' ? '' : 'license');
+  if (d.category !== 'accessories' && d.model !== 'WB-100-RSW-8' && /\b(?:mount|bracket|stand|cover|rack kit|replacement|flasher|adapter|remote|cable|license)\b/i.test(title)) return;
   return d;
 }
 
 function needsArt(input: ArtworkInput) {
   if (input.isRackItem || input.rackMountable || (input.rackUnits ?? input.ru ?? 0) > 0) return true;
   const text = [input.brand, input.manufacturer, input.name, input.model, input.sku, input.category].join(' ');
+  if (/\b(?:software|drivers?|licenses)\b/i.test(input.category ?? '')) return false;
+  // A manufacturer name (Cable Matters) must not hide a physical patch panel.
+  if (/\bpatch pann?el\b(?![ -]rack)/i.test(text) && !/\b(?:patch cords?|replacement|wall mount|keystone jack)\b/i.test(text)) return true;
   if (/^totalmount$/.test(maker(input.manufacturer ?? input.brand)) ||
       /\b(?:switch flex utility|travel router|mesh wi-fi|single room bundle|usb wi-fi|mini wall rack)\b/i.test(text)) return false;
-  if (/\b(?:labor|service fee|license|programming|patch cord|power cord|cable|rack screws?|wall-mounted rack|patch panel rack|open-frame rack|USB Wi-Fi|router 3-pack|rack rails?|access point|in-wall|outdoor speaker|wall mount|rack cabinet)\b/i.test(text)) return false;
+  if (/\b(?:labor|service fee|license|programming|patch cord|power cord|cable|drivers?|rack screws?|wall-mounted rack|patch panel rack|open-frame rack|USB Wi-Fi|router 3-pack|rack rails?|access point|in-wall|outdoor speaker|wall mount|rack cabinet)\b/i.test(text)) return false;
   if (/\b(?:network switches|network video recorders|rack accessories|power conditioners|av receivers|amplifiers|power amplifiers|rack mounted|rack hardware)\b/i.test(input.category ?? '')) return true;
-  if (/\b(?:rack[ -]?(?:mount(?:ed|able)?|shelf|panel|pdu|strip|ups|vent|blank|device)|\d+\s*u\b.*(?:shelf|vent|blank|panel|mount)|patch panel|pdu|wattbox|shelf.*\d+\s*u|network switch|ethernet switch|poe\+* switch|\d+[ -]port\b.*switch|router|nvr|dvr|avr|av receiver|matrix switcher|audio processor|dsp|power amplifier|digital amplifier|multi[ -]?channel amplifier|streaming amplifier|ups|apple tv|sonos[- ]+(?:amp|port)|control4 core|mini pc)\b/i.test(text)) return true;
+  if (/\b(?:rack[ -]?(?:mount(?:ed|able)?|shelf|panel|pdu|strip|ups|vent|blank|device)|\d+\s*u\b.*(?:shelf|vent|blank|panel|mount)|patch panel|pdu|wattbox|shelf.*\d+\s*u|network switch|ethernet switch|poe\+* switch|\d+[ -]port\b.*switch|router|nvr|dvr|avr|av receiver|matrix switcher|hdmi[ ™-]+(?:extender )?matrix|ovrc pro hub|rack encoder|rack mixer|digital rack|mixer[ -]amplifier|roku[ -]+ultra|fios tv one|blu[ -]?ray player|audio processor|dsp|power amplifier|digital amplifier|multi[ -]?channel amplifier|streaming amplifier|ups|apple tv|sonos[- ]+(?:amp|port)|control4 core|mini pc)\b/i.test(text)) return true;
   return /\b(?:AN-\d+-(?:SW|RT)|C4-CORE|EA-(?:AMP|DYN|RSP)-|SR-(?:SHELF|VENT)-|WB-800-IPVM-|USW-|AVR-)/i.test(text);
 }
 
