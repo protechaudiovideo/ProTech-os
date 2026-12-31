@@ -35,7 +35,7 @@ const sections = new Set([
 
 type Block = { type: 'title' | 'subhead' | 'section' | 'paragraph'; text: string; lead?: string };
 
-export const termsFlow = paragraphs().map((text, i): Block => {
+const original = paragraphs().map((text, i): Block => {
   if (i === 0) return { type: 'title', text };
   if (subheads.has(text)) return { type: 'subhead', text };
   const standaloneHeading =
@@ -44,3 +44,15 @@ export const termsFlow = paragraphs().map((text, i): Block => {
   const lead = text.match(/^([^.:?]{1,78}[:?]|[^.]{1,55}\.|(?:Standard|Preferred) Hourly Rate)(?= )/)?.[0];
   return { type: 'paragraph', text, lead };
 });
+
+// The original PDF and transcription stay unchanged for agreements issued under 4.0.
+export const termsFlow = {
+  '4.0': original,
+  '4.1': original.map((block) => {
+    if (block.text === 'Business Address: 1300 S Columbus Blvd #1145, Philadelphia, PA 19147')
+      return { ...block, text: 'Business Address: 1800 N American St, Philadelphia, PA 19122' };
+    if (block.text === 'Document last updated: 4.23.26')
+      return { ...block, text: 'Document last updated: 12.31.26' };
+    return block;
+  }),
+};

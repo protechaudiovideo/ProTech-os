@@ -5,7 +5,7 @@ import { z } from 'zod';
 import Stripe from 'stripe';
 import type { Invoice } from '@shared/schema';
 import { supportCard } from '@shared/support-contact';
-import { priorityDocument, priorityConsent, type MembershipPlan } from '@shared/service-membership';
+import { termsVersion, priorityConsent, type MembershipPlan } from '@shared/service-membership';
 import { localDate } from '../lifecycle/store';
 import { cancelInstructions } from '@shared/proposals/service-plans';
 import type { Db } from '../db';
@@ -206,7 +206,7 @@ function canSetUp(c:Agreement) {
   const plan=c.terms.membership;
   if(plan){
     // Re-check the approved offer when a link is opened and again under the signing lock.
-    if(!c.cleared || c.collection==='hold' || c.terms.document!==priorityDocument ||
+    if(!c.cleared || c.collection==='hold' || !termsVersion(c.terms.document) ||
         plan.amount!==c.amount_cents || plan.cadence!==c.cadence || plan.address!==c.address.trim() ||
         !plan.starts || plan.starts!==c.starts || (!c.stripe_subscription && (plan.starts<localDate() || plan.starts!==c.next_bill)) ||
         !((plan.tax==='exempt'&&c.tax_status==='exempt')||(plan.tax==='inclusive'&&c.tax_status==='verified'))) return false;
@@ -257,7 +257,9 @@ export function enrollmentRoutes(db:Db) {
     const [signed]=plan && c.acceptance==='accepted'?(await db.execute<{name:string;at:Date;consent:string}>(sql`
       select details->>'signer' as name,created_at as at,details->>'consent' as consent from core.service_actions
       where contract_id=${c.id} and action='accept' and details->>'version'=${String(c.version)} order by id desc limit 1`)).rows:[];
-    const membership=plan?{...plan,signed}:undefined;
+    const edition=termsVersion(c.terms.document);
+    if(plan && !edition)throw conflict('Contact ProTech for the original agreement.');
+    const membership=plan?{...plan,termsVersion:edition,signed}:undefined;
     res.json({membership,firstPaymentConfirmed,name:name||nameOf(c),benefits,terms,coverageDetails,cancellation,noticeDays,renewal,number:c.number,version:c.version,address:c.address,
       amount:c.amount_cents,cadence:c.cadence,starts:c.starts,ends:c.ends,paidThrough:c.paid_through,coverage:c.coverage,
       nextBill:c.next_bill,method:c.method_summary,acceptance:c.acceptance,cancelOn:c.cancel_on,authorization:c.authorization,

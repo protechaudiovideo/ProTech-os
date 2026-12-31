@@ -10,10 +10,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { currentTermsVersion, priorityEditions, type TermsVersion } from '@shared/service-membership';
 import { termsFlow } from './terms-flow';
 import './terms.css';
 
-export function Terms({ open, onOpenChange }: { open: boolean; onOpenChange: (value: boolean) => void }) {
+export function Terms({ open, onOpenChange, version = currentTermsVersion }: {
+  open: boolean;
+  onOpenChange: (value: boolean) => void;
+  version?: TermsVersion;
+}) {
+  const edition = priorityEditions[version];
   const priority = useRef<HTMLHeadingElement>(null);
   const billing = useRef<HTMLHeadingElement>(null);
   const jump = (heading: HTMLHeadingElement | null) => {
@@ -31,7 +37,7 @@ export function Terms({ open, onOpenChange }: { open: boolean; onOpenChange: (va
       >
         <DialogHeader>
           <DialogTitle>ProTech Audio &amp; Video<span className="sr-only"> service plan terms</span></DialogTitle>
-          <DialogDescription>April 23, 2026 · Version 4.0</DialogDescription>
+          <DialogDescription>{edition.label}</DialogDescription>
         </DialogHeader>
         <div
           className="term-sheet min-w-0 overflow-auto overscroll-contain border-y [overflow-wrap:anywhere]"
@@ -40,7 +46,7 @@ export function Terms({ open, onOpenChange }: { open: boolean; onOpenChange: (va
           role="region"
         >
           <article className="reflow mx-auto max-w-prose py-4">
-            {termsFlow.map(({ type, text, lead }, i) => {
+            {termsFlow[version].map(({ type, text, lead }, i) => {
               if (type === 'title') {
                 const suffix = 'Terms of Service';
                 return (
@@ -76,7 +82,7 @@ export function Terms({ open, onOpenChange }: { open: boolean; onOpenChange: (va
             Billing
           </Button>
           <Button asChild variant="secondary" size="sm" inset="tight">
-            <a download="ProTech - Service plan terms.pdf" href="/membership/terms-v4.pdf" aria-label="Download full PDF">
+            <a download="ProTech - Service plan terms.pdf" href={edition.pdf} aria-label="Download full PDF">
               <Download /> PDF
             </a>
           </Button>

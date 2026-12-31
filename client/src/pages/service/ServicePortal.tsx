@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import { Membership } from './membership/Membership';
-import type { MembershipPlan } from '@shared/service-membership';
+import { currentTermsVersion, priorityEditions, type MembershipPlan } from '@shared/service-membership';
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { BrandLogo } from '@/components/brand-logo';
@@ -99,6 +99,7 @@ export function ServicePortal({token}:{token:string}){
   },[api]);
   if(!c)return <main className="mx-auto max-w-xl px-4 py-12">{error?'This private link may have expired or been replaced. Please request a new link from ProTech.':'Loading your agreement…'}</main>;
   const signed=c.membership?.signed;
+  const edition=priorityEditions[c.membership?.termsVersion ?? currentTermsVersion];
   const verified=c.authorization==='valid';
   const securePayment=setup && <Elements stripe={stripe} options={{clientSecret:setup.secret}}>
     <SecureForm finish={finish}/>
@@ -112,10 +113,10 @@ export function ServicePortal({token}:{token:string}){
       <p>Agreement {c.acceptance}{c.starts&&' · Starts '+day(c.starts)}{c.ends&&' · Ends '+day(c.ends)}</p>
       {signed&&<div className="space-y-2">
         <p>Electronically signed by <strong>{signed.name}</strong> on {new Date(signed.at).toLocaleString('en-US', {dateStyle:'medium',timeStyle:'long'})}.</p>
-        <p>Service plan terms · April 23, 2026 · Version 4.0</p>
+        <p>Service plan terms · {edition.label}</p>
         <p>{signed.consent}</p>
         <Button asChild variant="link" size="inline" tone="brand" className="print:hidden">
-          <a href="/membership/terms-v4.pdf" download="ProTech - Service plan terms.pdf">Download full service terms</a>
+          <a href={edition.pdf} download="ProTech - Service plan terms.pdf">Download full service terms</a>
         </Button>
       </div>}
       {!c.membership&&c.benefits?.map((b,i)=><p key={i}>{b}</p>)}

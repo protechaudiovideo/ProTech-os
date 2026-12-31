@@ -7,6 +7,7 @@ import {
   priorityBenefits,
   priorityConsent,
   priorityDocument,
+  currentTermsVersion,
   type MembershipDraft,
   type MembershipPlan,
 } from '@shared/service-membership';
@@ -81,6 +82,9 @@ async function read(db: Db, p: Principal, f: z.infer<typeof find>) {
     await db.execute<MembershipDraft & Record<string, unknown>>(sql`
     select id,site_id "siteId",plan,recipient,note,billed_through::text "billedThrough",
       monthly_request "monthlyRequest",contract_id "contractId",created_at::text created,
+      case when contract_id is null then ${priorityDocument} else
+        (select c.terms->>'document' from core.service_contracts c where c.id=service_invitations.contract_id)
+      end as "termsDocument",
       ${upgradeRequests} as "upgradeRequests"
     from core.service_invitations where discarded_at is null
     ${f.id ? sql`and id=${f.id}` : sql`and contract_id is null`}
@@ -162,7 +166,7 @@ async function review(tx: Db, req: Request, id: string, choices: Settings) {
   const [draft] = await read(tx, p, { id });
   if (!draft || draft.contractId) throw notFound('Open the current invitation or agreement.');
   const { starts, tax, taxRateId, priorEnd } = options.parse(choices);
-  const plan: MembershipPlan = { ...draft.plan, starts: starts ?? null, tax };
+  const plan: MembershipPlan = { ...draft.plan, termsVersion: currentTermsVersion, starts: starts ?? null, tax };
   const { recipient, siteId } = draft;
   const live = await site(tx, siteId);
   const blocked: string[] = [];
@@ -313,7 +317,7 @@ registerTool({
   permitted: canReview,
   input: find.shape,
   description:
-    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. Both use a first-name sign-off. The confirmation summarizes benefits and shows how to contact support. No live token, billing link, PDF or send. Pricing stays on the plan. A lookup by id includes the current Priority, Proactive and Signature comparison and any upgradeRequests with delivery state. Only a customer can request a new proposal. Sent means accepted by the email provider.',
+    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. Both use a first-name sign-off. The confirmation summarizes benefits and shows how to contact support. No live token, billing link, PDF or send. Pricing stays on the plan. termsDocument identifies the edition for a new draft or the exact linked contract. A lookup by id includes the current Priority, Proactive and Signature comparison and any upgradeRequests with delivery state. Only a customer can request a new proposal. Sent means accepted by the email provider.',
   handler: (input, { db, principal }) => read(db, principal, input),
 });
 export function invitationRoutes(db: Db) {
