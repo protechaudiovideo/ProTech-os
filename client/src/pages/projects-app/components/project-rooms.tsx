@@ -1,4 +1,5 @@
-import { Folder, Layers3 } from 'lucide-react';
+import { Layers3 } from 'lucide-react';
+import { RoomIcon } from './room-icon';
 import { Segmented } from '@/components/ds/segmented';
 import { useIsPhone } from '@/components/ds/use-phone';
 import { Button } from '@/components/ui/button';
@@ -48,11 +49,11 @@ export function ProjectRooms({ rooms, selected, onChange }: {
     <nav aria-label="Rooms" data-testid="project-rooms" className="sticky top-[calc(var(--shell-header-height)+3rem)] flex max-h-[calc(100dvh-var(--shell-header-height)-4rem)] w-40 shrink-0 flex-col gap-1 overflow-y-auto self-start">
       <div className="flex items-center justify-between px-2 text-small font-semibold">Rooms <span className="text-label text-ink-muted">{rooms.length}</span></div>
       {choices.map(({ name, label, count }) => {
-        const Icon = name == null ? Layers3 : Folder;
         return <Button key={name ?? ''} type="button" variant={name === selected ? "secondary" : "ghost"} inset="compact" size="sm" aria-pressed={name === selected}
           className="w-full shrink-0 justify-start gap-2"
           title={name ?? label} aria-label={name ? `${name} ${count}` : undefined} onClick={() => onChange(name)}>
-          <Icon className="size-icon shrink-0" /><span className={`${peerLabel} min-w-0 py-1 pr-1 text-start leading-4`}><span className="line-clamp-2">{label}</span></span>
+          {name == null ? <Layers3 aria-hidden="true" className="size-icon shrink-0" /> : <RoomIcon room={name} className="size-icon shrink-0" />}
+          <span className={`${peerLabel} min-w-0 py-1 pr-1 text-start leading-4`}><span className="line-clamp-2">{label}</span></span>
           <span className="ml-auto shrink-0 text-label tabular-nums">{count}</span>
         </Button>;
       })}

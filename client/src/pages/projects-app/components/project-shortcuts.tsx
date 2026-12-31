@@ -106,8 +106,10 @@ export function ProjectShortcuts({ isAdmin, reports, project, canSeePhotos, phot
   return (
     <>
       <div role="group" aria-label="Project shortcuts" data-testid="section-job-details"
-        className={`pt-choices min-w-0 gap-1 md:max-w-full md:overflow-x-auto ${peerRow(phone ? "fill" : "fit")}`}>
-        <ChoiceItems allIndex={-1}>{buttons}</ChoiceItems>
+        className="min-w-0 max-w-full max-md:w-full md:overflow-x-auto">
+        <div className={`pt-choices min-w-0 gap-1 ${peerRow(phone ? "fill" : "fit")}`}>
+          <ChoiceItems allIndex={-1}>{buttons}</ChoiceItems>
+        </div>
       </div>
       {panel === "notes" && (
         <ProjectNotes projectId={project.id} projectName={project.name} jobId={photoJob} onClose={close} />

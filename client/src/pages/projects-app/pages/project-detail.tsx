@@ -17,6 +17,7 @@ import { useState, useEffect, useLayoutEffect, useRef, useCallback } from "react
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
+import { RoomIcon } from "../components/room-icon";
 import { ProjectRooms, projectRooms, roomName } from "../components/project-rooms";
 import { ProjectShortcuts } from "../components/project-shortcuts";
 import { Badge } from "@/components/ui/badge";
@@ -1257,6 +1258,7 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
                         </div>
                       ) : (
                         <>
+                          <RoomIcon room={location} className="size-icon shrink-0 text-brand" />
                           <h3 className="min-w-0 text-base font-semibold text-foreground [overflow-wrap:anywhere]" data-testid={`header-location-${location.toLowerCase().replace(/\s+/g, '-')}`}>
                             {location}
                           </h3>
