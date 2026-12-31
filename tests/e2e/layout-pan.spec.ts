@@ -240,14 +240,16 @@ test.describe('Device labels', () => {
   test('full names stay legible beside mixed-size icons as the plan zooms', async ({ page, hasTouch }) => {
     const labels = page.locator('[data-plan-label]');
     const menu = page.getByTestId(hasTouch ? 'button-phone-more' : 'button-layers');
-    const toggle = async () => {
+    const choose = async (testId: string) => {
       await menu.click();
-      await page.getByTestId('layer-labels').click();
+      await page.getByTestId(testId).click();
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('layer-labels')).toHaveCount(0);
     };
     await expect(labels).toHaveCount(0);
-    await toggle();
+    await choose('layer-wire');
+    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'LR-GB1']);
+    await choose('layer-labels');
     for (const factor of [1, 2]) {
       if (factor > 1) await page.evaluate(() => window.dispatchEvent(new CustomEvent('layout-zoom', { detail: 2 })));
       await expect(labels).toHaveCount(4);
@@ -265,7 +267,7 @@ test.describe('Device labels', () => {
         }
       }
     }
-    await toggle();
+    await choose('layer-off');
     await expect(labels).toHaveCount(0);
   });
 });

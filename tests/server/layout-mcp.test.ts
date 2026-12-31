@@ -5,6 +5,7 @@ import { beforeEach, expect, it } from 'vitest';
 import { auditLog, customers, projects } from '@shared/schema';
 import { layoutPlanFiles, layoutPlans } from '@shared/schema/layout';
 import { emptyDoc } from '@shared/layout/types';
+import { WIRE_STANDARD } from '@shared/layout/wireLabels';
 import { app, createUser, db, loggedIn, resetDb } from './helpers';
 
 beforeEach(resetDb);
@@ -78,7 +79,7 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
   const first = { floorId: 'f1', type: 'glass_break', x: 250, y: 300.5, label: 'Dining GB' };
   const second = { ...first, type: 'alarm_repeater', x: 500, label: 'Hall Rpt', rot: 90, size: 0.7, note: 'Confirm power' };
-  const args = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, devices: [first, second] };
+  const args = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, devices: [first, { ...second, area: 'Home Theater' }] };
   const name = 'layout_add_devices';
   expect(await names(rw)).toContain(name);
   for (const denied of [ro, view]) {
@@ -89,7 +90,7 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   await call(rw, name, { ...args, devices: [] }).expect(400);
   await call(rw, name, { ...args, devices: Array(26).fill(first) }).expect(400);
   for (const invalid of [{ floorId: 'wrong' }, { x: -1 }, { x: 2601 }, { y: 1801 }, { size: 0 }, { label: ' ' },
-    { type: 'unknown' }, { type: 'constructor' }, { status: 'done' }, { id: 'a' }]) {
+    { type: 'unknown' }, { area: ' ' }, { area: 'a'.repeat(121) }, { type: 'constructor' }, { status: 'done' }, { id: 'a' }]) {
     await call(rw, name, { ...args, devices: [first, { ...second, ...invalid }] }).expect(400);
   }
   const result = await rpc(rw, 'tools/call', { name, arguments: args });
@@ -99,8 +100,8 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
   await call(rw, name, args).expect(409);
   const after = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
   expect(after.items).toEqual([...doc.devices,
-    { ...first, id: saved.createdIds[0], size: 1, rot: 0, status: 'planned' },
-    { ...second, id: saved.createdIds[1], status: 'planned' },
+    { ...first, id: saved.createdIds[0], wireLabel: expect.stringMatching(/^[A-Z0-9]+-GB1$/), size: 1, rot: 0, status: 'planned' },
+    { ...second, id: saved.createdIds[1], wireLabel: expect.stringMatching(/^HT-[A-Z]+1$/), status: 'planned' },
   ]);
   const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
   expect(row!.doc).toEqual({ ...doc, devices: after.items });
@@ -110,6 +111,51 @@ it('adds planned devices in one checked save and verifies their IDs, geometry, p
     actorKind: 'bot', actorUserId: pm.id, entityId: planId,
     before: { version: 1, count: 2 }, after: { jobId, version: 2, count: 4, createdIds: saved.createdIds },
   }]);
+});
+
+it('assigns wire labels atomically without changing full names, including swaps, checked retries and audit', async () => {
+  const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
+  const name = 'layout_set_wire_labels';
+  const assignments = [{ itemId: 'a', wireLabel: 'HT-TV1' }, { itemId: 'b', wireLabel: 'HT-TV2' }];
+  const args = { planId, expectedVersion: 1, expectedCoreProjectId: jobId, assignments };
+  Object.assign(doc.devices[0]!, { label: 'Home Theater Television', note: 'Keep this note', flagged: true });
+  await db.update(layoutPlans).set({ doc }).where(eq(layoutPlans.id, planId));
+  expect(await names(rw)).toContain(name);
+  for (const denied of [ro, view]) {
+    const available = await names(denied);
+    expect(available).toContain('layout_wire_standard');
+    expect(available).not.toContain(name);
+    await call(denied, name, args).expect(403);
+  }
+  expect((await call(ro, 'layout_wire_standard', {}).expect(200)).body.result).toEqual(WIRE_STANDARD);
+  await call(rw, name, { ...args, expectedCoreProjectId: randomUUID() }).expect(409);
+  for (const invalid of [[], Array(201).fill(assignments[0]), [assignments[0], { ...assignments[1], itemId: 'a' }],
+    [assignments[0], { ...assignments[1], wireLabel: 'HT-TV1' }], [{ itemId: 'a', wireLabel: 'not a code' }],
+    [{ ...assignments[0], label: 'Replacement' }]]) {
+    await call(rw, name, { ...args, assignments: invalid }).expect(400);
+  }
+  await call(rw, name, { ...args, assignments: [assignments[0], { ...assignments[1], itemId: 'missing' }] }).expect(404);
+  const read = async () => (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
+  expect(await read()).toMatchObject({ version: 1, items: doc.devices });
+  const result = await rpc(rw, 'tools/call', { name, arguments: args });
+  expect(JSON.parse(result.content[0].text)).toMatchObject({ version: 2, changed: 2 });
+  await call(rw, name, args).expect(409);
+  const current = { ...args, expectedVersion: 2 };
+  expect((await call(rw, name, current).expect(200)).body.result).toEqual({ planId, version: 2, changed: 0 });
+  const swapped = [{ itemId: 'b', wireLabel: 'HT-TV1' }, { itemId: 'a', wireLabel: 'HT-TV2' }];
+  await call(rw, name, { ...current, assignments: [swapped[0]] }).expect(400);
+  const actual = doc.devices.map((d, i) => ({ ...d, wireLabel: assignments[i]!.wireLabel }));
+  expect((await read()).items).toEqual(actual);
+  const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
+  expect(row!.doc).toEqual({ ...doc, devices: actual });
+  const log = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.wire_labels_updated'));
+  expect(log).toMatchObject([{
+    actorKind: 'bot', actorUserId: pm.id, entityId: planId,
+    before: { version: 1, assignments: assignments.map(({ itemId }) => ({ itemId, wireLabel: null })) },
+    after: { jobId, version: 2, assignments },
+  }]);
+  await call(rw, name, { ...current, assignments: swapped }).expect(200);
+  expect((await read()).items).toEqual([{ ...actual[0], wireLabel: 'HT-TV2' }, { ...actual[1], wireLabel: 'HT-TV1' }]);
 });
 
 it('does not drop unfamiliar drawing fields when adding markers', async () => {

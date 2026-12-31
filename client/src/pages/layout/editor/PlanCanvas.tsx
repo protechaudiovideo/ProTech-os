@@ -13,6 +13,7 @@ import { ed, getState, useEditor, type Selection, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
 import { PrimsSvg } from '../Prims';
 import { DeviceFrame, resizeDiagonal, resizeFromCorner } from './DeviceFrame';
+import { wireLabels } from '@shared/layout/wireLabels';
 import { DeviceLabels } from './DeviceLabels';
 import { ScaleDialog } from './dialogs';
 
@@ -217,6 +218,11 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
   const floorDevices = useMemo(() => doc.devices.filter((d) => d.floorId === floor.id), [doc.devices, floor.id]);
   const floorRooms = useMemo(() => doc.rooms.filter((r) => r.floorId === floor.id), [doc.rooms, floor.id]);
   const floorCables = useMemo(() => doc.cables.filter((c) => c.floorId === floor.id), [doc.cables, floor.id]);
+  const labeledDevices = useMemo(() => {
+    if (layers.labels !== 'wire') return floorDevices;
+    const wires = wireLabels(doc);
+    return floorDevices.map(d => ({ ...d, label: wires.get(d.id) }));
+  }, [layers.labels, floorDevices, doc]);
   const selSet = useMemo(() => new Set(sel.devices), [sel.devices]);
   const legend = useMemo(() => legendLayout(doc, planName, floor), [doc, planName, floor]);
 
@@ -545,7 +551,7 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
 
           {/* cables */}
           {layers.cables && floorCables.map((c) => {
-            const caption = layers.labels ? cableCaption(c, floor) : '';
+            const caption = layers.labels !== 'off' ? cableCaption(c, floor) : '';
             const mid = caption ? polylineMidpoint(c.points) : null;
             return (
               <g key={c.id} data-cable={c.id} data-testid="plan-cable" className={tool.kind === 'select' || tool.kind === 'place' ? 'cursor-pointer' : undefined}>
@@ -626,8 +632,8 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
         </g>
       </svg>
 
-      {layers.labels && (
-        <DeviceLabels devices={floorDevices} doc={doc} pageWidth={W} view={view} selected={selSet}
+      {layers.labels !== 'off' && (
+        <DeviceLabels devices={labeledDevices} doc={doc} pageWidth={W} view={view} selected={selSet}
           editable={!!single && tool.kind === 'select' && !readOnly} coarse={coarse}
           legend={layers.legend && floor.legend.visible ? legend.box : undefined} />
       )}

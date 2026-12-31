@@ -35,6 +35,7 @@ export interface Device {
   /** multiplier (1 = default) */
   size: number;
   label?: string;
+  wireLabel?: string;
   note?: string;
   status?: 'planned' | 'done';
   /** auto-placed, needs review (LAY-20) */

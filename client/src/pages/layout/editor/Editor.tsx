@@ -15,7 +15,7 @@ import { useTouchTablet } from '@/hooks/use-touch-tablet';
 import { useSidebar } from '@/components/ui/sidebar';
 import { NoGlass } from '@/components/ui/glass';
 import {
-  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { BottomSheet, useIsPhone } from '@/components/ds';
 import { cn } from '@/lib/utils';
@@ -34,8 +34,8 @@ import ExportDialog from './ExportDialog';
 // its visible bounds, so making the outer dialog scrollable moves the header too.
 const phoneSheet = 'max-md:overflow-hidden! md:touch-pan-y';
 
-const LAYERS: [keyof Layers, string][] = [
-  ['rooms', 'Room outlines'], ['roomNames', 'Room names'], ['cables', 'Cable runs'], ['labels', 'Labels and cable lengths'], ['legend', 'Legend and title block'],
+const LAYERS: [Exclude<keyof Layers, 'labels'>, string][] = [
+  ['rooms', 'Room outlines'], ['roomNames', 'Room names'], ['cables', 'Cable runs'], ['legend', 'Legend and title block'],
 ];
 
 function useMedia(query: string) {
@@ -365,6 +365,14 @@ function LayerItems() {
           {label}
         </DropdownMenuCheckboxItem>
       ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuLabel className="text-small text-ink-muted">Device labels</DropdownMenuLabel>
+      <DropdownMenuRadioGroup aria-label="Device labels" value={layers.labels}
+        onValueChange={value => ed.setLayers({ labels: value as Layers['labels'] })}>
+        <DropdownMenuRadioItem value="off" data-testid="layer-off" onSelect={e => e.preventDefault()}>Off</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="full" data-testid="layer-labels" onSelect={e => e.preventDefault()}>Full names</DropdownMenuRadioItem>
+        <DropdownMenuRadioItem value="wire" data-testid="layer-wire" onSelect={e => e.preventDefault()}>Wire codes</DropdownMenuRadioItem>
+      </DropdownMenuRadioGroup>
     </>
   );
 }

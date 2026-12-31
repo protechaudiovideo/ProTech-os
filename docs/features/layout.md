@@ -54,7 +54,7 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-33 | Cable runs drawn as dashed lines with label and color | Ben asked for optional cable runs | `tests/server/layout.test.ts` "cable runs show their length"; `tests/e2e/layout.spec.ts` desktop (label, 30') | Built in ProTech OS |
 | LAY-34 | Per-floor legend in Illustrator template order with the ProTech logo, address or plan name, designer and live "(n) DEVICE" counts of placed icons only | Ben's hand legend counts were wrong in several past plans | `tests/server/layout.test.ts` "the legend counts"; `tests/e2e/layout.spec.ts` (legend text) | Built in ProTech OS |
 | LAY-35 | Legend drag to move, size slider, hide/show per floor | | Editor (legend drag, size, hide/show); not yet in a spec | Built in ProTech OS |
-| LAY-36 | Layers menu for rooms, names, cables, labels and legend. Full device names use uniform white callouts at every zoom. | When nearby names would overlap, zoom in or select a device to prioritize its label. This only affects the canvas. | `tests/e2e/layout-pan.spec.ts` (device labels) | Built in ProTech OS |
+| LAY-36 | Layers menu for rooms, names, cables, labels and legend. Choose Off, Full names or Wire codes under Device labels. Both views use the same white callouts. | When nearby names would overlap, zoom in or select a device to prioritize its label. This only affects the canvas. | `tests/e2e/layout-pan.spec.ts` (device labels) | Built in ProTech OS |
 
 ## Export, editing, storage
 
@@ -65,6 +65,12 @@ Status key: **Built in ProTech OS** = ported into the `layout` module (D-49, `do
 | LAY-42 | Undo / redo (100 steps), keyboard shortcuts | | Editor (undo/redo buttons and keys); not yet in a spec | Built in ProTech OS |
 | LAY-43 | Autosave about 1 s after each change, save status shown, warning on leaving with unsaved changes | | `tests/server/layout.test.ts` "saves with the version it started from"; `tests/e2e/layout.spec.ts` (reload; conflict bar) | Built in ProTech OS |
 | LAY-44 | Drag the background or a room interior to pan in Select mode. H, Space and middle/right drag also pan. Wheel and pinch zoom, Fit | Mouse and touch | `tests/e2e/layout-pan.spec.ts` | Built in ProTech OS |
+
+## Wire naming
+
+Use the [shared standard](../../shared/layout/wireLabels.ts) for accepted Auto-generate suggestions and proposal devices placed through MCP. Keep the full name in `label` and store a distinct `wireLabel` per device across the plan. Supply the proposal room in `area` for each placement. Use the Icon key to look up a device’s wire suffix. The icon letters can differ from the wire code.
+
+A home theater television uses `HT-TV1`. A second television there uses `HT-TV2`. Use `SB` for set-top boxes, `BAR` for soundbars, `FD` for front doors and `FLD` for flood sensors. Use the Hagen shelf and crown convention only for identified theater circuits. Older devices without saved codes show a preview from their room, name or floor. Changing the view never edits the plan. Saved codes survive name changes. To correct an assignment use `layout_set_wire_labels` and verify with `layout_get_plan`.
 
 ## Roadmap (plan section 4a)
 
