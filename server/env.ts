@@ -93,6 +93,7 @@ const schema = z.object({
   /** Production-only Stripe permission. Leaves general outbound delivery and jobs unchanged. */
   STRIPE_PAYMENTS_ENABLED: z.enum(['true', 'false']).default('false'),
   /** Production may individually arm the recurring billing worker while other jobs are held. */
+  SERVICE_MEMBERSHIP_CONFIRMATIONS_ENABLED: z.enum(['true', 'false']).default('false'),
   SERVICE_RECONCILE_ENABLED: z.enum(['true', 'false']).default('false'),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_PUBLISHABLE_KEY: z.string().optional(),

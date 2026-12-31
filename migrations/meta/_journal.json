@@ -960,6 +960,13 @@
       "when": 1797541500136,
       "tag": "0136_membership_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 137,
+      "version": "7",
+      "when": 1797541500137,
+      "tag": "0137_membership_confirmations",
+      "breakpoints": true
     }
   ]
 }

@@ -64,3 +64,16 @@ export function invitationSender(): EmailSender | null {
   if (env().INVITE_EMAIL_ENABLED !== 'true') return null;
   return override ?? (env().RESEND_API_KEY ? resend : null);
 }
+
+/** Isolated transactional channel. Never unlocks general billing, reminders or drafts.
+ * The only caller is the signed Priority first-payment worker. Tests must inject a sender.
+ */
+export function membershipConfirmationSender(live: boolean): EmailSender | null {
+  const config = env();
+  if (config.SERVICE_MEMBERSHIP_CONFIRMATIONS_ENABLED !== 'true') return null;
+  if (!config.VERCEL_ENV && config.NODE_ENV === 'test') return live ? null : override ?? null;
+  if (config.VERCEL_ENV !== 'production' || config.NODE_ENV !== 'production' || !live ||
+    !config.RESEND_API_KEY || !config.APP_URL || new URL(config.APP_URL).origin !== 'https://os.protechaudiovideo.com')
+    return null;
+  return resend;
+}

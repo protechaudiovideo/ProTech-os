@@ -1,6 +1,7 @@
 import { randomUUID, createHash, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql } from 'drizzle-orm';
+import { PDFDocument } from 'pdf-lib';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { auditLog, customers, serviceSites } from '@shared/schema';
@@ -8,6 +9,8 @@ import { priorityDocument } from '@shared/service-membership';
 import { localDate, addDays } from '../../server/lifecycle/store';
 import { resetEnvCache } from '../../server/env';
 import { seal } from '../../server/lib/seal';
+import { setEmailSender, type EmailSender } from '../../server/platform/email';
+import { sendMembershipConfirmation } from '../../server/service/membership-delivery';
 import { responseDue } from '../../server/service/operations';
 import { app, db, loggedIn, createUser, resetDb, agent } from './helpers';
 
@@ -86,6 +89,7 @@ beforeEach(async () => {
   resetEnvCache();
 });
 afterEach(() => {
+  setEmailSender(undefined);
   vi.clearAllMocks();
   vi.unstubAllEnvs();
   resetEnvCache();
@@ -167,8 +171,18 @@ it('keeps annual drafts out of contracts and delivery. Only authorized financial
     contractId: null,
     plan: { amount: 182520, monthly: 16900, cadence: 'annual' },
   });
+  const [single] = await api(read, list, { id: input.requestId });
+  expect(single.emailPreview.subject).toContain('Priority Support');
+  expect(single.emailPreview.text).toContain('Review my support plan');
+  expect(single.emailPreview.text).toContain('Owner | System Designer');
+  expect(single.emailPreview.text).not.toMatch(/\$|delay|Private biller history|service-access/);
+  expect(single.confirmationPreview.subject).toBe('ProTech 24/7 Support Confirmation');
+  expect(single.confirmationPreview.text).toContain('Preview only');
+  expect(single.confirmationPreview.text).toContain('24/7 remote support');
+  expect(single.confirmationPreview.text).not.toContain('Private biller history');
   const results = await api(read, list, { siteId: input.siteId });
   expect(results).toHaveLength(1);
+  expect(results[0]).not.toHaveProperty('emailPreview');
   expect(JSON.stringify(results)).not.toContain('/service-access/');
   await admin.post(base).send(input).expect(200);
   await admin
@@ -216,7 +230,8 @@ it('limits the seven-day synthetic sample to the owner and keeps both URLs out o
     checkoutUrl + '?coupon=abc',
     checkoutUrl + '#fragment',
     checkoutUrl + 'a'.repeat(200),
-  ]) await admin.post(create).send({ checkoutUrl: url }).expect(400);
+  ])
+    await admin.post(create).send({ checkoutUrl: url }).expect(400);
   await admin.post(create).send({ checkoutUrl, recipient: email }).expect(400);
   const issuedAt = Date.now();
   const { url, expiresAt } = (await admin.post(create).send({ checkoutUrl }).expect(200)).body.result;
@@ -251,9 +266,12 @@ it('limits the seven-day synthetic sample to the owner and keeps both URLs out o
   }
   const events = (await db.select().from(auditLog)).filter((row) => row.action.includes('membership.'));
   expect(events).toHaveLength(2);
-  expect(events.map((row) => row.after)).toEqual(expect.arrayContaining([
-    { sandboxCheckout: true, expiresAt }, { sandboxCheckout: false, expiresAt: plain.expiresAt },
-  ]));
+  expect(events.map((row) => row.after)).toEqual(
+    expect.arrayContaining([
+      { sandboxCheckout: true, expiresAt },
+      { sandboxCheckout: false, expiresAt: plain.expiresAt },
+    ]),
+  );
   const logs = JSON.stringify(await db.select().from(auditLog));
   for (const secret of [checkoutUrl, token, otherToken, email]) expect(logs).not.toContain(secret);
   for (const table of ['service_access', 'service_contracts', 'service_invitations', 'service_authorizations']) {
@@ -386,7 +404,10 @@ it('requires valid separate signature and payment consent, binds version and con
     .send({ id: 'seti_test1' })
     .expect(200);
   expect((await client.get(portal)).body).toMatchObject({
-    authorization: 'valid', coverage: 'pending', receipts: [], firstPaymentConfirmed: false,
+    authorization: 'valid',
+    coverage: 'pending',
+    receipts: [],
+    firstPaymentConfirmed: false,
   });
   const [c] = (await db.execute(sql`select * from core.service_contracts where id=${contractId}`)).rows;
   expect(c).toMatchObject({ amount_cents: 182520, cleared: true, stripe_subscription: null });
@@ -400,16 +421,21 @@ it('requires valid separate signature and payment consent, binds version and con
 
 it('shows paid support only after reconciliation and withdraws confirmation on a return or refund', async () => {
   const { input, client, portal, page, contractId } = await issued();
-  await client.post(portal + '/setup')
-    .send({ payer: 'Example Payer', email, consent: true, accept: true, key: page.offer.key }).expect(200);
-  await client.post(portal + '/refresh').send({ id: 'seti_test1' }).expect(200);
+  await client
+    .post(portal + '/setup')
+    .send({ payer: 'Example Payer', email, consent: true, accept: true, key: page.offer.key })
+    .expect(200);
+  await client
+    .post(portal + '/refresh')
+    .send({ id: 'seti_test1' })
+    .expect(200);
   await db.execute(sql`update core.service_contracts set coverage='active',stripe_subscription='sub_fixture'
     where id=${contractId}`);
   await db.execute(sql`insert into core.service_billing_work(contract_id,livemode,authorized_version,first_due)
     values(${contractId},false,${page.version},${start})`);
   await db.execute(sql`insert into core.service_ledger(invoice_ref,subscription_ref,contract_id,site_id,livemode,
     period_start,period_end,status,gross_cents,discount_cents,tax_cents,due_cents,paid_cents,refund_cents)
-    values('in_fixture','sub_fixture',${contractId},${input.siteId},false,${start},${addDays(start,364)},
+    values('in_fixture','sub_fixture',${contractId},${input.siteId},false,${start},${addDays(start, 364)},
            'processing',182520,0,0,182520,0,0)`);
   const read = async () => (await client.get(portal).expect(200)).body;
   expect((await read()).firstPaymentConfirmed).toBe(false);
@@ -450,9 +476,143 @@ it('serves only public support details as a vCard without a client credential', 
   expect(card.headers['content-disposition']).toContain('ProTech-24-7-Support.vcf');
   expect(card.headers['content-type']).toMatch(/^text\/vcard/);
   expect(card.text.split('\r\n')).toEqual([
-    'BEGIN:VCARD', 'VERSION:3.0', 'N:ProTech 24/7 Support;;;;', 'FN:ProTech 24/7 Support',
-    'ORG:ProTech Audio & Video', 'TEL;TYPE=WORK,VOICE,CELL:+12672146664',
+    'BEGIN:VCARD',
+    'VERSION:3.0',
+    'N:ProTech 24/7 Support;;;;',
+    'FN:ProTech 24/7 Support',
+    'ORG:ProTech Audio & Video',
+    'TEL;TYPE=WORK,VOICE,CELL:+12672146664',
     'EMAIL;TYPE=INTERNET,WORK:support@protechaudiovideo.com',
-    'NOTE:Call or text any time for help with your ProTech system.', 'END:VCARD', '',
+    'NOTE:Call or text any time for help with your ProTech system.',
+    'END:VCARD',
+    '',
   ]);
+});
+
+// Exercise the signing flow with a fake sender, simulated SetupIntent and synthetic payment evidence.
+async function confirmationFixture() {
+  const send = vi.fn<EmailSender['send']>().mockResolvedValue({ ok: true, status: 200, id: 'mail_fixture' });
+  setEmailSender({ send, status: async () => ({ ok: false }) });
+  vi.stubEnv('VERCEL_ENV', undefined);
+  vi.stubEnv('RESEND_API_KEY', undefined);
+  vi.stubEnv('SERVICE_MEMBERSHIP_CONFIRMATIONS_ENABLED', 'true');
+  resetEnvCache();
+  const { admin, client, portal, page, contractId } = await issued();
+  const deliver = () => sendMembershipConfirmation(db, contractId);
+  const record = async () =>
+    (
+      await db.execute(sql`select version,recipient,livemode,state,invoice_ref,provider_ref
+      from core.service_membership_confirmations
+      where contract_id=${contractId}`)
+    ).rows;
+
+  expect(await record()).toHaveLength(0);
+  await client
+    .post(portal + '/setup')
+    .send({ payer: 'Example Payer', email, consent: true, accept: true, key: page.offer.key })
+    .expect(200);
+  await client
+    .post(portal + '/refresh')
+    .send({ id: 'seti_test1' })
+    .expect(200);
+  expect(await record()).toMatchObject([
+    { version: page.version, recipient: email, livemode: false, state: 'waiting' },
+  ]);
+  await deliver();
+  expect(send).not.toHaveBeenCalled();
+
+  const contract = await db.execute(sql`update core.service_contracts c set coverage='active',collection='paid',
+    stripe_customer=a.customer_ref,stripe_subscription='sub_fixture',paid_through=(c.starts+interval '1 year')::date-1
+    from core.service_authorizations a where c.id=${contractId} and a.contract_id=c.id and a.version=c.version
+    and a.verified_at is not null and a.revoked_at is null and c."authorization"='valid' and c.cancellation='none'`);
+  expect(contract.rowCount).toBe(1);
+  await db.execute(sql`insert into core.service_billing_work(contract_id,livemode,authorized_version,first_due,
+    first_paid,stripe_account,target_customer,state)
+    select id,false,version,starts,starts,'acct_fixture',stripe_customer,'managed'
+    from core.service_contracts where id=${contractId}`);
+  const invoice = (renewal = false) => {
+    const ref = renewal ? 'renewal' : 'fixture';
+    const period = renewal ? sql`(starts+interval '1 year')::date` : sql`starts`;
+    return db.execute(sql`insert into core.service_ledger(invoice_ref,subscription_ref,intent_ref,charge_ref,
+      contract_id,site_id,livemode,period_start,period_end,status,gross_cents,discount_cents,tax_cents,
+      due_cents,paid_cents,refund_cents,paid_at)
+      select ${'in_' + ref},stripe_subscription,${'pi_' + ref},${'ch_' + ref},id,site_id,false,
+      ${period},(${period}+interval '1 year')::date-1,'paid',amount_cents,0,0,amount_cents,amount_cents,0,now()
+      from core.service_contracts where id=${contractId}`);
+  };
+  await invoice();
+  return { admin, contractId, deliver, invoice, record, send };
+}
+
+it('delivers one welcome and PDF receipt for the first payment across races, link changes and renewal', async () => {
+  const { admin, contractId, deliver, invoice, record, send } = await confirmationFixture();
+  await Promise.all([deliver(), deliver()]);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await record()).toMatchObject([{ state: 'sent', invoice_ref: 'in_fixture', provider_ref: 'mail_fixture' }]);
+  const status = await admin.post('/api/agent/tools/service_billing_status').send({}).expect(200);
+  expect(status.body.result.confirmations).toMatchObject({ enabled: true, counts: [{ state: 'sent', count: 1 }] });
+  const evidence = await admin.post('/api/agent/tools/service_contract_list').send({ id: contractId }).expect(200);
+  expect(evidence.body.result[0].confirmation.state).toBe('sent');
+  expect(evidence.body.result[0].confirmation).not.toHaveProperty('recipient');
+  const [message, key] = send.mock.calls[0]!;
+  expect(key).toBeTruthy();
+  expect(message).toMatchObject({ to: email, subject: 'ProTech 24/7 Support Confirmation' });
+  for (const body of [message.text, message.html]) {
+    expect(body).toContain('Example Bar');
+    expect(body).toContain('(267) 214-6664');
+    expect(body).toContain('https://example.test/api/service-access/support.vcf');
+    expect(body).toContain('payment receipt');
+    expect(body).not.toMatch(/Private biller history|Preview only|sub_fixture|cus_fixture|seti_test1/);
+  }
+  expect(message.attachments).toHaveLength(1);
+  const attachment = message.attachments![0]!;
+  expect(attachment.filename).toMatch(/\.pdf$/i);
+  const receipt = await PDFDocument.load(Buffer.from(attachment.content, 'base64'));
+  expect(receipt.getPageCount()).toBe(1);
+  expect(receipt.getTitle()).toBe('Priority Support receipt');
+  await admin
+    .post('/api/service/contracts/' + contractId + '/link')
+    .send({ email })
+    .expect(200);
+  await deliver();
+  await invoice(true);
+  await deliver();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await record()).toMatchObject([{ state: 'sent', invoice_ref: 'in_fixture', provider_ref: 'mail_fixture' }]);
+});
+
+it.each([
+  ['processing payment', sql`update core.service_ledger set status='processing',paid_at=null`],
+  ['partial payment', sql`update core.service_ledger set paid_cents=due_cents-1`],
+  ['refunded payment', sql`update core.service_ledger set refund_cents=paid_cents`],
+  ['unrelated subscription', sql`update core.service_ledger set subscription_ref='sub_other'`],
+  ['unrelated payer', sql`update core.service_billing_work set target_customer='cus_other'`],
+  ['mismatched Stripe mode', sql`update core.service_ledger set livemode=true`],
+  ['mismatched Stripe account', sql`update core.service_billing_work set stripe_account='acct_other'`],
+  ['mismatched agreement version', sql`update core.service_billing_work set authorized_version=authorized_version+1`],
+  ['revoked authorization', sql`update core.service_authorizations set revoked_at=now()`],
+  ['changed contact', sql`update core.customers set email='other@example.test' where email=${email}`],
+] as const)('withholds the membership confirmation for a %s', async (_, change) => {
+  const { deliver, send } = await confirmationFixture();
+  expect((await db.execute(change)).rowCount).toBe(1);
+  await deliver();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('respects the confirmation switch even with a paid invoice and an available sender', async () => {
+  const { deliver, send } = await confirmationFixture();
+  vi.stubEnv('SERVICE_MEMBERSHIP_CONFIRMATIONS_ENABLED', 'false');
+  resetEnvCache();
+  await deliver();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('holds an ambiguous provider result for review without retrying the welcome or receipt', async () => {
+  const { deliver, record, send } = await confirmationFixture();
+  send.mockResolvedValueOnce({ ok: true, status: 202 });
+  await deliver();
+  expect(await record()).toMatchObject([{ state: 'uncertain', invoice_ref: 'in_fixture', provider_ref: null }]);
+  await deliver();
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(await record()).toMatchObject([{ state: 'uncertain' }]);
 });

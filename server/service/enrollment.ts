@@ -343,6 +343,14 @@ export function enrollmentRoutes(db:Db) {
           if(!signed.rowCount)throw conflict('Already signed. Refresh your agreement.');
           await tx.execute(sql`insert into core.service_actions(contract_id,action,effective,actor,reason,details) values(
             ${c.id},'accept',current_date,${input.email},'Signed through service portal',${JSON.stringify({signer:input.payer,version:c.version,terms:c.terms,consent:offer(c).terms,offerKey:input.key})}::jsonb)`);
+          // Record the signed recipient once. A new card or a reissued link must
+          // never redirect a receipt or schedule another welcome.
+          if(c.terms.membership && c.family==='support' && c.tier==='priority'){
+            await tx.execute(sql`insert into core.service_membership_confirmations(contract_id,version,recipient,livemode)
+              select ${c.id},${c.version},${c.email},${state.mode==='live'}
+              from core.service_invitations where contract_id=${c.id} and recipient=${c.email} and discarded_at is null
+              on conflict(contract_id) do nothing`);
+          }
         }
         await recordIntent(tx,[c],input,si.id,customer,state.mode==='live');
       });

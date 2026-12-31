@@ -60,6 +60,8 @@ export type MembershipDraft = {
   contractId: string | null;
   created: string;
   recipient: string;
+  emailPreview?: { subject: string; text: string };
+  confirmationPreview?: { subject: string; text: string };
 };
 export type MembershipReview = {
   plan: MembershipPlan;
