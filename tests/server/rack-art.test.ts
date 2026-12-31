@@ -117,6 +117,17 @@ describe('rack artwork requirements', () => {
     expect(rackArtwork({ name: 'Sonos Amp Multi' }).artKey).toBe('sonos-amp-multi');
     expect(rackArtwork({ name: 'Control4 CORE 3', sku: 'C4-CORE3' }).artKey).toBe('core-3');
   });
+  it('includes rack devices listed under other product categories and keeps control drivers separate', () => {
+    for (const name of ['Cable Matters 24-Port Patch Panel', 'Trendnet 24-Port Patch Pannel', 'OvrC Pro Hub', 'Roku Ultra', 'New HDMI Extender Matrix', 'Digital Rack Mixer']) {
+      expect(rackArtwork({ name }).status, name).toBe('pending');
+    }
+    for (const name of ['Vertical Wall-Mount Patch Panel Rack', 'HDMI Matrix Driver', 'Patch Cord']) {
+      expect(rackArtwork({ name }).status, name).toBe('not_required');
+    }
+    expect(rackArtwork({ model: 'UHD48-EX230-K', category: 'Control Systems > Software & Licenses' }).status).toBe('not_required');
+    expect(rackArtwork({ manufacturer: 'UniFi', model: 'Cable Internet', sku: 'UCI' }).artKey).toBe('uci');
+    expect(rackArtwork({ manufacturer: 'OvrC', model: 'Pro Lifetime License + Gigabit Hub', sku: 'OVRC-300-PRO' }).artKey).toBe('ovrc-300-pro');
+  });
   it('fills a dedicated Amp cutout and both Amp Multi rails, retaining the bare half-width shelf option', () => {
     const unit = (model: string, mounted: boolean) => renderToStaticMarkup(createElement(EquipmentArt, {
       device: { manufacturer: 'Sonos', model, ru: 2 }, face: 'front', mounted,

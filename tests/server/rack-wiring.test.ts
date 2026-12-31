@@ -22,6 +22,28 @@ const cam1 = endpoint('west', 'West Side'), cam2 = endpoint('east', 'Driveway');
 const tv = { ...endpoint('tv', 'Living Room', '65" OLED TV', null), manufacturer: 'Samsung' };
 
 describe('rack wiring', () => {
+  it('reserves separate PoE feeds for the three rack encoders and only the control link on a matrix', () => {
+    const [doc, specs] = rack(wb, sw, device('enc', 'MC-TX1-RACK'), device('matrix', 'UHD48-EX230-K'));
+    const plan = planWiring(doc, specs, []);
+    const ports = plan.panels.find(p => p.kind === 'network')!.sockets;
+    const outlets = plan.panels.find(p => p.kind === 'power')!.sockets;
+    const channels = ports.filter(s => s.sourceKey?.startsWith('enc'));
+    expect(channels.map(s => s.sourceKey)).toEqual(['enc', 'enc:B', 'enc:C']);
+    expect(channels.map(s => s.watts)).toEqual([15.4, 15.4, 15.4]);
+    expect(ports.filter(s => s.sourceKey === 'matrix')).toHaveLength(1);
+    expect(outlets.some(s => s.sourceKey?.startsWith('enc'))).toBe(false);
+    expect(outlets.some(s => s.sourceKey === 'matrix')).toBe(true);
+    expect(planWiring(doc, specs, [], plan).panels).toEqual(plan.panels);
+  });
+  it('keeps modem WAN, remote volume sockets and driver software off the LAN', () => {
+    const [doc, specs] = rack(wb, sw, device('cable', 'UCI', { manufacturer: 'UniFi', networkPorts: 1 }),
+      device('mixer', 'CSMA 2120'), device('hub', 'OVRC-300-PRO'));
+    const plan = planWiring(doc, specs, [endpoint('driver', 'Room', 'OREI UHD48-EX230-K software driver', null),
+      endpoint('hub', 'Room', 'OvrC Pro Lifetime License + Gigabit Hub', null)]);
+    const ports = plan.panels.find(p => p.kind === 'network')!.sockets;
+    expect(ports.filter(s => s.sourceKey === 'hub')).toHaveLength(1);
+    expect(ports.some(s => ['driver', 'mixer', 'cable'].includes(s.sourceKey!))).toBe(false);
+  });
   it('excludes passive panels and mounting frames even when old imports claim they have network ports', () => {
     const parts = ['Rack Mount for USW-Ultra', 'UACC-Rack-Panel-Patch-Blank-24', 'WP-BPP-24', 'RK-BGP1U',
       'SR-BLNK-1U', 'SR-BLNK-3U', 'Middle Atlantic U1', 'RP1U-BLANK-CE'];

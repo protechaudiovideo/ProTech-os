@@ -90,9 +90,13 @@ const isSwitch = (t: string) => /\b(?:switch(?:es)?|an-\d+-sw|usw|ams-1816p|netw
 const isBattery = (t: string) => /\b(?:ups|battery (?:backup|pack)|OR500LCDRM1U)\b/i.test(t);
 const isPdu = (t: string) => /\b(?:pdu|power strip|power conditioner|power distribution|surge protect(?:or|ion)|wattbox|wb-\d+)\b/i.test(t) && !isBattery(t);
 // A rack-mount switch is active. A rack mount for a switch is just the frame.
-const isPassive = (t: string) => accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) ||
-  /\b(?:rack[ -]?mount (?:for|kit)|sr1ubrush|rk-bgp1u|sr-blnk|rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t) ||
-  /\b(?:WP-BPP-24|RK-BGP1U|SR-BLNK-[13]U|RP1U-BLANK-CE|C4-CORE1-RMK|Middle Atlantic (?:accessories )?U1)\b/i.test(t);
+// OvrC includes its lifetime license with this physical hub.
+const isPassive = (raw: string) => {
+  const t = /\bOVRC-300-PRO\b/i.test(raw) && /\bhub\b/i.test(raw) ? raw.replace(/\blifetime license\b/gi, '') : raw;
+  return accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) ||
+    /\b(?:rack[ -]?mount (?:for|kit)|sr1ubrush|rk-bgp1u|sr-blnk|rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t) ||
+    /\b(?:WP-BPP-24|RK-BGP1U|SR-BLNK-[13]U|RP1U-BLANK-CE|C4-CORE1-RMK|Middle Atlantic (?:accessories )?U1)\b/i.test(t);
+};
 
 // A named conferencing device can be a LAN client even if it has two jacks
 // (redundancy on a Core Nano) or calls itself a switch (an HDMI matrix).
@@ -106,6 +110,21 @@ interface Connection {
 }
 
 function connectionFor(t: string): Connection | undefined {
+  // The OREI control jack is the only LAN client. CAT/HDBaseT outputs go to the receivers.
+  if (/\b(?:UHD48-EX230-K|UHD44-EXB400R-K)\b/i.test(t)) return { label: 'OREI HDMI Matrix' };
+  if (/\b(?:MC-TX1|MC-RX1)\b/i.test(t)) return {
+    label: /\bMC-TX1\b/i.test(t) ? 'Just Add Power Encoder' : 'Just Add Power Decoder', poeW: 15.4,
+  };
+  if (/\b(?:OVRC-300-PRO|MRX-5)\b/i.test(t)) return { label: /OVRC-300-PRO/i.test(t) ? 'OvrC Pro Hub' : 'URC MRX-5' };
+  if (/\b(?:X32 RACK|XR18)\b/i.test(t)) return { label: /XR18/i.test(t) ? 'Behringer XR18' : 'Behringer X32 Rack' };
+  if (/\b(?:UCI|S33)\b/i.test(t) && /\b(?:ARRIS|UniFi|Ubiquiti)\b/i.test(t)) return {
+    label: /\bUCI\b/i.test(t) ? 'UniFi Cable Modem' : 'ARRIS Cable Modem', skipLan: true,
+    review: 'connect the modem to the router WAN.',
+  };
+  if (/\bFios TV One\b/i.test(t)) return {
+    label: /\bFios TV One Mini\b/i.test(t) ? 'Verizon Fios TV One Mini' : 'Verizon Fios TV One',
+    skipLan: true, review: 'verify the set-top box connection before assigning a port.',
+  };
   // Q-SYS NC-110 FAQ and Shure MXA710 user guide list maximum input draw.
   // Reserve the PSE class allowance where Q-SYS only publishes the PoE class.
   if (/\bNC-110\b/i.test(t)) return { label: 'QSC Conference Camera', poeW: 6.5 };
@@ -170,6 +189,17 @@ function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: Rack
       if (!/\bWB-800-FP\b/i.test(text)) return;
     }
     const name = clean(endpoint?.name) || clean(spec?.model) || clean(endpoint?.model) || fallback || 'Device';
+    // Just Add Power MC-TX1_Rack_Spec.pdf, pp. 2–3. Each encoder has its
+    // own 802.3af feed. Keep A's existing key, including any field edits.
+    if (/\bMC-TX1-RACK\b/i.test(text)) {
+      for (const id of ['A', 'B', 'C']) {
+        const label = 'Just Add Power Encoder ' + id;
+        units.push({ sourceKey: id === 'A' ? sourceKey : sourceKey + ':' + id, text, spec, deviceId, u,
+          endpoint: id === 'A' ? endpoint : undefined, location, label: label + ' – ' + (location || 'Location needed'),
+          connection: { label, poeW: 15.4 } });
+      }
+      return;
+    }
     const connection = isPassive(text) ? undefined : connectionFor(text);
     const title = connection?.label ?? readableName(text, endpoint?.manufacturer || spec?.manufacturer || null, name, location);
     units.push({ sourceKey, connection, label: title + ' – ' + (location || 'Location needed'), text, location, endpoint, spec, deviceId, u });

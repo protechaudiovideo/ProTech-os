@@ -3,6 +3,11 @@ import { ChoiceField } from '@/components/ui/choice-field';
 import { useState } from 'react';
 import type { DeviceSpec } from '@shared/rackbuilder-rules';
 import { rackArtModel, rackArtwork, rackModels } from '@shared/rack-art';
+import { matrixArt } from './MatrixEquipmentArt';
+import { studioMixerArt } from './StudioMixerArt';
+import { modemArt } from './ModemArt';
+import { interfaceArt } from './InterfaceArt';
+import { playerArt } from './PlayerArt';
 import { networkArt } from './NetworkArt';
 import { switchArt } from './SwitchArt';
 import { receiverArt } from './ReceiverArt';
@@ -46,6 +51,11 @@ export function EquipmentArt({ device, face, mounted }: { device: ArtDevice; fac
     ?? originArt(device, face)
     ?? kommanderArt(device, face)
     ?? sourceDetailsArt(device, face)
+    ?? matrixArt(device, face)
+    ?? studioMixerArt(device, face)
+    ?? modemArt(device, face)
+    ?? interfaceArt(device, face)
+    ?? playerArt(device, face)
     ?? specialArt(device, face);
   if (detailed) return detailed;
   if (face === 'front') {

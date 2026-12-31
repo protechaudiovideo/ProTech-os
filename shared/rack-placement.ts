@@ -105,9 +105,9 @@ export const receiver = (d: DeviceSpec) => /\bAVR\b|\bAVR[- ]?[SX]\d|denon\s+[SX
 // Small AV sources can share a two-unit shelf bay. Keep full-width matrix
 // allocations separate and never stack receivers or hot amplifiers.
 export const compactShelfDevice = (d: DeviceSpec) => d.width === 'half' && d.ru === 1 &&
-  /^(?:ClickShare C-10|IP2IR|Mini PC|X1 TV Box)$/i.test(d.model);
+  /^(?:ClickShare C-10|IP2IR|Mini PC|X1 TV Box|Fios TV One Mini)$/i.test(d.model);
 const loose = (d: DeviceSpec) => !isCore3(d) && !isSonosAmpMulti(d) && (isSonosAmp(d) ||
-  compactShelfDevice(d) || /^(?:AC-MX-42|AN-210-SW-C-8-POE|A1842|Connect:Amp|G5S|NUC13ANHi5|HEOS Link HS2|EA-MINI-5\.1D-200|EA-300-LYNK|HEOS AMP HS2|B100S|KA02 I|KA04|AU-AMB-1|AU-MMS-1E|NVR-EG08POE-1U4K1|NVR-MX08POE-1U16MP1-10TB)$/i.test(d.model) || /apple\s*tv|MN893LL|sonos\s+port|\bCORE[- ]?(1|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
+  compactShelfDevice(d) || /^(?:AC-MX-42|DP-UB820-K|UBPX700U|Fios TV One|AN-210-SW-C-8-POE|A1842|Connect:Amp|G5S|NUC13ANHi5|HEOS Link HS2|EA-MINI-5\.1D-200|EA-300-LYNK|HEOS AMP HS2|B100S|KA02 I|KA04|AU-AMB-1|AU-MMS-1E|NVR-EG08POE-1U4K1|NVR-MX08POE-1U16MP1-10TB)$/i.test(d.model) || /apple\s*tv|MN893LL|sonos\s+port|\bCORE[- ]?(1|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
   !/rack (kit|mount)|\bRMK\b/i.test(text(d)));
 
 export function shelfCapacity(d: DeviceSpec): number | null {
