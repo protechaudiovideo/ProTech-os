@@ -74,6 +74,57 @@ it('discovers a plan, pages through devices, edits one field through MCP, verifi
   await call(rw, 'layout_edit_item', { ...args, expectedVersion: 2 }).expect(404);
 });
 
+it('adds planned devices in one checked save and verifies their IDs, geometry, permissions and audit', async () => {
+  const { planId, jobId, doc, pm, rw, ro, view } = await fixture();
+  const first = { floorId: 'f1', type: 'glass_break', x: 250, y: 300.5, label: 'Dining GB' };
+  const second = { ...first, type: 'alarm_repeater', x: 500, label: 'Hall Rpt', rot: 90, size: 0.7, note: 'Confirm power' };
+  const args = { planId, expectedCoreProjectId: jobId, expectedVersion: 1, devices: [first, second] };
+  const name = 'layout_add_devices';
+  expect(await names(rw)).toContain(name);
+  for (const denied of [ro, view]) {
+    expect(await names(denied)).not.toContain(name);
+    await call(denied, name, args).expect(403);
+  }
+  await call(rw, name, { ...args, expectedCoreProjectId: randomUUID() }).expect(409);
+  await call(rw, name, { ...args, devices: [] }).expect(400);
+  await call(rw, name, { ...args, devices: Array(26).fill(first) }).expect(400);
+  for (const invalid of [{ floorId: 'wrong' }, { x: -1 }, { x: 2601 }, { y: 1801 }, { size: 0 }, { label: ' ' },
+    { type: 'unknown' }, { type: 'constructor' }, { status: 'done' }, { id: 'a' }]) {
+    await call(rw, name, { ...args, devices: [first, { ...second, ...invalid }] }).expect(400);
+  }
+  const result = await rpc(rw, 'tools/call', { name, arguments: args });
+  const saved = JSON.parse(result.content[0].text);
+  expect(saved).toMatchObject({ planId, version: 2, createdIds: [expect.any(String), expect.any(String)] });
+  expect(new Set(saved.createdIds).size).toBe(2);
+  await call(rw, name, args).expect(409);
+  const after = (await call(ro, 'layout_get_plan', { planId, section: 'devices' }).expect(200)).body.result;
+  expect(after.items).toEqual([...doc.devices,
+    { ...first, id: saved.createdIds[0], size: 1, rot: 0, status: 'planned' },
+    { ...second, id: saved.createdIds[1], status: 'planned' },
+  ]);
+  const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
+  expect(row!.doc).toEqual({ ...doc, devices: after.items });
+  expect(row!.deviceCount).toBe(4);
+  const log = await db.select().from(auditLog).where(eq(auditLog.action, 'layout.devices_added'));
+  expect(log).toMatchObject([{
+    actorKind: 'bot', actorUserId: pm.id, entityId: planId,
+    before: { version: 1, count: 2 }, after: { jobId, version: 2, count: 4, createdIds: saved.createdIds },
+  }]);
+});
+
+it('does not drop unfamiliar drawing fields when adding markers', async () => {
+  const { planId, jobId, doc, rw } = await fixture();
+  const future = { ...doc, newField: 'retain this' };
+  await db.update(layoutPlans).set({ doc: future }).where(eq(layoutPlans.id, planId));
+  await call(rw, 'layout_add_devices', {
+    planId, expectedCoreProjectId: jobId, expectedVersion: 1,
+    devices: [{ type: 'flood', floorId: 'f1', x: 100, y: 200, label: 'Laundry Flood' }],
+  }).expect(409);
+  const [row] = await db.select().from(layoutPlans).where(eq(layoutPlans.id, planId));
+  expect(row!.version).toBe(1);
+  expect(row!.doc).toEqual(future);
+});
+
 it('moves an intact plan between jobs only for an admin with write scope and the current job and version', async () => {
   const { planId, jobId, doc, admin, token, rw, ro, view } = await fixture();
   const write = await token(admin.id, 'layout:write');

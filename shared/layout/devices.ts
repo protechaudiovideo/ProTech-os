@@ -42,6 +42,7 @@ export const DEVICES: DeviceDef[] = [
   { type: 'doorbell', name: 'Video Doorbell', code: 'DB', shape: 'hex', color: '#7e51a1', category: 'Security' },
   { type: 'smart_lock', name: 'Smart Lock', code: 'L', shape: 'hex', color: '#526179', category: 'Security' },
   { type: 'alarm_panel', name: 'Alarm Panel', code: 'AL', shape: 'box', color: '#c44049', category: 'Security' },
+  { type: 'alarm_repeater', name: 'Alarm Repeater', code: 'AR', shape: 'box', color: '#c44049', category: 'Security' },
   { type: 'smoke_co', name: 'Smoke / CO Detector', code: 'SD', shape: 'circle', color: '#c44049', category: 'Security' },
   { type: 'glass_break', name: 'Glass Break Sensor', code: 'GB', shape: 'diamond', color: '#c44049', category: 'Security' },
   { type: 'flood', name: 'Flood Detector', code: 'FD', shape: 'diamond', color: '#287eac', category: 'Security' },
