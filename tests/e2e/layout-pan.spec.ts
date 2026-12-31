@@ -1,11 +1,12 @@
 // A real PDF in the editor, with all plan reads and saves kept local to the test.
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
 import { emptyDoc } from '../../shared/layout/types';
 
+const test = base.extend<{ crowded: boolean }>({ crowded: [false, { option: true }] });
 test.use({ serviceWorkers: 'block' });
 
-test.beforeEach(async ({ page, baseURL }) => {
+test.beforeEach(async ({ page, baseURL, crowded }) => {
   const pdf = await PDFDocument.create();
   pdf.addPage([800, 600]).drawRectangle({ x: 80, y: 80, width: 640, height: 440, borderWidth: 2 });
   const body = Buffer.from(await pdf.save());
@@ -14,6 +15,15 @@ test.beforeEach(async ({ page, baseURL }) => {
   doc.floors.push({ id: 'floor', name: 'Main', fileId: 'pdf', pageIndex: 0, widthPt: 800, heightPt: 600,
     rotation: 0, legend: { x: 0, y: 0, scale: 1, visible: false } });
   doc.devices.push({ id: 'tv', floorId: 'floor', type: 'tv', x: 400, y: 300, rot: 0, size: 1 });
+  if (crowded) {
+    doc.devices[0]!.label = 'Living Room Frame Television';
+    doc.devices[0]!.size = 2;
+    doc.devices.push(
+      { id: 'left', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Left Speaker', x: 400, y: 251, rot: 90, size: 0.7 },
+      { id: 'right', floorId: 'floor', type: 'wall_speaker', label: 'Living Room Right Speaker', x: 400, y: 349, rot: 90, size: 0.7 },
+      { id: 'sensor', floorId: 'floor', type: 'glass_break', label: 'Living Room Glass Break Sensor', x: 504, y: 300, rot: 0, size: 1 },
+    );
+  }
   const files = [{ id: 'pdf', name: 'Main.pdf', size: body.length, pageCount: 1, status: 'ready' }];
 
   await page.route('**/*', route => {
@@ -222,4 +232,40 @@ test('Add a device scrolls vertically without resizing the phone toolbar', async
     await expect.poll(() => toolbar.boundingBox()).toEqual(before);
     await page.getByTestId('bar-placing').getByRole('button', { name: 'Done' }).tap();
   }
+});
+
+test.describe('Device labels', () => {
+  test.use({ crowded: true });
+
+  test('full names stay legible beside mixed-size icons as the plan zooms', async ({ page, hasTouch }) => {
+    const labels = page.locator('[data-plan-label]');
+    const menu = page.getByTestId(hasTouch ? 'button-phone-more' : 'button-layers');
+    const toggle = async () => {
+      await menu.click();
+      await page.getByTestId('layer-labels').click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('layer-labels')).toHaveCount(0);
+    };
+    await expect(labels).toHaveCount(0);
+    await toggle();
+    for (const factor of [1, 2]) {
+      if (factor > 1) await page.evaluate(() => window.dispatchEvent(new CustomEvent('layout-zoom', { detail: 2 })));
+      await expect(labels).toHaveCount(4);
+      await expect(labels.last()).toHaveText('Living Room Glass Break Sensor');
+      const boxes = await labels.evaluateAll(elements => elements.map(el => {
+        const style = getComputedStyle(el);
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return { left, top, right, bottom, size: style.fontSize, background: style.backgroundColor,
+          pointer: style.pointerEvents, fits: el.scrollWidth <= el.clientWidth };
+      }));
+      for (const [i, b] of boxes.entries()) {
+        expect(b).toMatchObject({ size: '13px', background: 'rgb(255, 255, 255)', pointer: 'none', fits: true });
+        for (const a of boxes.slice(i + 1)) {
+          expect(a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom).toBeTruthy();
+        }
+      }
+    }
+    await toggle();
+    await expect(labels).toHaveCount(0);
+  });
 });
