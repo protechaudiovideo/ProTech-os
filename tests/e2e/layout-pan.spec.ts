@@ -238,20 +238,32 @@ test('Add a device scrolls vertically without resizing the phone toolbar', async
 test.describe('Device labels', () => {
   test.use({ crowded: true });
 
+  test('the top label control fits alongside export at narrow widths', async ({ page, hasTouch }) => {
+    await page.setViewportSize({ width: hasTouch ? 320 : 768, height: 900 });
+    const editor = page.getByTestId('layout-editor');
+    const toggle = editor.getByTestId('button-labels');
+    for (const caption of ['Labels', 'Names', 'Wires']) {
+      await expect(toggle).toHaveText(caption);
+      await expect(toggle).toBeInViewport({ ratio: 1 });
+      await expect(editor.getByTestId('button-export')).toBeInViewport({ ratio: 1 });
+      expect(await editor.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await toggle.click();
+    }
+  });
+
   test('full names stay legible beside mixed-size icons as the plan zooms', async ({ page, hasTouch }) => {
     const labels = page.locator('[data-plan-label]');
     const menu = page.getByTestId(hasTouch ? 'button-phone-more' : 'button-layers');
-    const choose = async (testId: string) => {
-      await menu.click();
-      await page.getByTestId(testId).click();
-      await page.keyboard.press('Escape');
-      await expect(page.getByTestId('layer-labels')).toHaveCount(0);
-    };
+    const toggle = page.locator('header').getByTestId('button-labels');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(labels).toHaveCount(0);
-    await choose('layer-wire');
-    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'GYM-AP1', 'LR-GB1']);
-    await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
-    await choose('layer-labels');
+    await menu.click();
+    await expect(page.getByTestId('layer-rooms')).toBeVisible();
+    await expect(page.getByRole('menuitemradio')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await toggle.click();
+    await expect(toggle).toHaveText('Names');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
     for (const factor of [1, 2]) {
       if (factor > 1) await page.evaluate(() => window.dispatchEvent(new CustomEvent('layout-zoom', { detail: 2 })));
@@ -271,7 +283,13 @@ test.describe('Device labels', () => {
         }
       }
     }
-    await choose('layer-off');
+    await toggle.press('Enter');
+    await expect(toggle).toHaveText('Wires');
+    await expect(labels).toHaveText(['LR-TV1', 'LR-L', 'LR-R', 'GYM-AP1', 'LR-GB1']);
+    await expect(labels.first()).toHaveCSS('font-family', /mono|Menlo/i);
+    await toggle.click();
+    await expect(toggle).toHaveText('Labels');
+    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(labels).toHaveCount(0);
   });
 });
