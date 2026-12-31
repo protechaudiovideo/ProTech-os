@@ -287,6 +287,10 @@ export function DesignPage() {
               <div className="grid gap-3">
                 <LayoutRow wrap={false}><Checkbox id="design-kit-check" defaultChecked /><Label htmlFor="design-kit-check">Text the customer when it ships</Label></LayoutRow>
                 <LayoutRow wrap={false}><Switch id="design-kit-switch" defaultChecked /><Label htmlFor="design-kit-switch">Show delivered packages</Label></LayoutRow>
+                <label className="grid max-w-sm gap-1">
+                  <span className="text-small text-ink-muted">Embedded notes</span>
+                  <Textarea variant="embedded" rows={1} placeholder="Add a detail" className="field-sizing-content" />
+                </label>
                 <RadioGroup defaultValue="shop" className="flex gap-4">
                   <LayoutRow wrap={false}><RadioGroupItem value="shop" id="design-kit-r1" /><Label htmlFor="design-kit-r1">Shop</Label></LayoutRow>
                   <LayoutRow wrap={false}><RadioGroupItem value="site" id="design-kit-r2" /><Label htmlFor="design-kit-r2">Job site</Label></LayoutRow>

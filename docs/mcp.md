@@ -1173,6 +1173,12 @@ Use `projects_list_field_reports` and `projects_get_field_report` to find work o
 
 Use Projects read access and CRM read access for client work. Existing module assignments and token grants still apply. A Projects writer can save reviewed bullets with `projects_create_field_report` and correct their own field entries with `projects_update_field_report`. Preserve request IDs across retries and check the revision before corrections. Use the original lead workflow for daily signoff. Microphone, private draft and paid formatting endpoints are interactive only. No token receives microphone access.
 
+An administrator can check Deepgram and OpenAI configuration and the writer budget with `projects_field_report_writer_status`. This does not make a paid request.
+
+Use `projects_list_project_documents` for crew uploads. Use `projects_list_file_library` with Rack Design (rackbuilder), Vendor Quote (admin with purchasing) or Report Source (admin with drive). Both Projects and the destination require read access including token scopes. The same rules apply to downloads by ID. For job reports use the reviewed text. Never attach source exports or manuals to Documents. Use `projects_upload_manual` for manuals.
+
+Supply a descriptive `body.displayName` when calling `projects_upload_project_document`. Use the verified brand, system, file purpose, reference and revision where available. Choose Vendor Quote for dealer pricing. Use `projects_rename_project_document` with `id`, `body.expectedFileName` and `body.displayName` to correct a name, then reread the destination. This keeps the original filename and bytes. Signed proposals and archived sources cannot be renamed.
+
 Only an administrator with the applicable scopes can inspect the encrypted original with `projects_field_report_source` or load reviewed Slack history with `projects_import_field_reports`. Preview first. The source key is the reports channel, Slack timestamp and stop number. Replays leave saved reports unchanged. Keep ambiguous matches in private review. No scheduled Slack import, bot token, external message or new operating responsibility is enabled. See [Field reports](features/field-reports.md).
 
 ### December 2026 Package Track handoff repair

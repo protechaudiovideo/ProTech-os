@@ -1,3 +1,4 @@
+import { isProjectLibrary } from '@shared/projects/document-names';
 import type { ProjectDocument } from '@shared/schema/projects';
 
 // Imported proposals don't always have their category. Match named proposals,
@@ -11,7 +12,7 @@ export function isProjectProposal(category: string, fileName: string): boolean {
 
 // Never infer the accepted version from upload order.
 export function originalProposalDocumentId(docs: ProjectDocument[]): string | undefined {
-  const pdfs = docs.filter(d => d.mimeType === 'application/pdf' && isProjectProposal(d.category, d.fileName));
+  const pdfs = docs.filter(d => !isProjectLibrary(d.category) && d.mimeType === 'application/pdf' && isProjectProposal(d.category, d.fileName));
   if (pdfs.length === 1) return pdfs[0]!.id;
   const signed = pdfs.filter(d => /(?:^|[^a-z0-9])signed(?:[^a-z0-9]|$)/i.test(d.fileName));
   return signed.length === 1 ? signed[0]!.id : undefined;

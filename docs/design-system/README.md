@@ -106,6 +106,7 @@ The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-k
 | A searchable list of options | `Command` with a label and `CommandInput` | Delegate typeahead to `Input variant="embedded"` in one shared filter shell. Keep the list scrollable, the query visible and the active option announced. |
 | A short answer inside a dialog | `TextActionDialog` | Use a visible label and an explicit submit action. A blank optional note can be confirmed. Dismissal must discard the draft without invoking the action. Use read-only mode for a copy fallback. |
 | Several lines | `Textarea` | Position the first and last lines clear of corners. Allow content to grow or scroll. Keep the shared focus treatment. |
+| Expanding notes in a composer or editable draft | `Textarea variant="embedded"` | The host owns the fill and spacing. Keep a label and visible focus, allow wrapping and size to the content. |
 | A pick list | `Select` or `ChoiceField` | One trigger, one chevron and the kit list. Test empty and disabled choices, required fields and native form reset. |
 | A read-only status | `Input variant="readout"` | Present selectable text without suggesting that someone can edit it. Do not convert an editable value to this variant. |
 | A verification code | `Input variant="code"` | Preserve the surrounding field and use a distinct character face. |

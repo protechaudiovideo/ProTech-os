@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../../../server/db';
 import {
-  fieldRecordingStatus, organizeFieldTranscript, safeFieldTranscript, transcribeFieldRecording,
+  fieldRecordingStatus, fieldWriterStatus, organizeFieldTranscript, safeFieldTranscript, transcribeFieldRecording,
 } from '../../../server/projects/field-report-ai';
-import { resolveKey } from '../../../server/proposals/consultations/settings';
+import { resolveKey, salesKey } from '../../../server/proposals/consultations/settings';
 
 vi.mock('../../../server/proposals/consultations/settings', async original => ({
-  ...await original<object>(), resolveKey: vi.fn(),
+  ...await original<object>(), resolveKey: vi.fn(), salesKey: vi.fn(),
 }));
 
 const actor = { userId: 'fixture-author', isAdmin: false, access: { projects: 'write' } };
@@ -16,9 +16,12 @@ beforeEach(() => {
   vi.stubGlobal('fetch', call);
   vi.mocked(resolveKey).mockResolvedValue('fake-speech-token');
   vi.stubEnv('FIELD_REPORT_OPENAI_KEY', 'sk-report-fixture');
-  vi.stubEnv('FIELD_REPORT_OPENAI_ENABLED', '1');
-  vi.stubEnv('FIELD_REPORT_MONTHLY_ATTEMPTS', '20');
-  vi.stubEnv('FIELD_REPORT_MONTHLY_CENTS', '500');
+  vi.stubEnv('FIELD_REPORT_WRITER_ENABLED', '1');
+  vi.stubEnv('FIELD_REPORT_WRITER_KEY_SOURCE', 'dedicated');
+  vi.stubEnv('FIELD_REPORT_OPENAI_ENABLED', '0');
+  vi.mocked(salesKey).mockReset();
+  vi.stubEnv('FIELD_REPORT_WRITER_MONTHLY_ATTEMPTS', '20');
+  vi.stubEnv('FIELD_REPORT_WRITER_MONTHLY_CENTS', '500');
 });
 afterEach(() => {
   call.mockReset();
@@ -31,7 +34,7 @@ function fixture(attempts = 0, held = 0) {
   const rows: Record<string, unknown>[] = [];
   const db = {
     transaction: (fn: (tx: object) => Promise<void>) => fn(db),
-    execute: async () => ({ rows: [{ n: attempts + rows.length, amount: String(held) }] }),
+    execute: async () => ({ rows: [{ attempts: attempts + rows.length, held: String(held), metered: '0' }] }),
     select: () => ({ from: () => ({ where: async () => rows }) }),
     insert: () => ({ values: async (row: object) => rows.push({ ...row }) }),
     update: () => ({ set: (patch: object) => ({ where: async () => Object.assign(rows[0], patch) }) }),
@@ -49,10 +52,10 @@ function wav(seconds: number) {
 function voice(transcript: string, duration = 90) {
   return Response.json({ metadata: { duration }, results: { channels: [{ alternatives: [{ transcript }] }] } });
 }
-function answer(items: object[], status = 'completed') {
+function answer(items: object[], status = 'completed', title = 'Kitchen speakers') {
   return Response.json({
     status, usage: { input_tokens: 100, output_tokens: 20, input_tokens_details: { cached_tokens: 10 } },
-    output: [{ type:'message', content:[{ type:'output_text', text:JSON.stringify({ items }) }] }],
+    output: [{ type:'message', content:[{ type:'output_text', text:JSON.stringify({ items, title }) }] }],
   });
 }
 
@@ -62,7 +65,7 @@ describe('field microphone', () => {
     const recording = wav(90);
     call.mockResolvedValueOnce(voice('We tested h d m i. The gate code is 1234. The speaker failed.'));
     expect(await transcribeFieldRecording(db, recording)).toEqual({
-      transcript: 'We tested HDMI.\nThe speaker failed.', durationSeconds: 90,
+      transcript: 'We tested HDMI.\nThe speaker failed.', durationSeconds: 90, filtered: true,
     });
     const [url, init] = call.mock.calls[0];
     expect(String(url)).toMatch(/^https:\/\/api\.deepgram\.com\/v1\/listen\?/);
@@ -76,7 +79,7 @@ describe('field microphone', () => {
     for (const [mimeType, signature] of [['audio/mp4;codecs=mp4a.40.2', '000000146674797069736F6D'], ['audio/webm;codecs=opus', '1a45dfa39f4286810142f781']]) {
       call.mockResolvedValueOnce(voice('', 600));
       expect(await transcribeFieldRecording(fixture().db, { bytes:Buffer.from(signature,'hex'), mimeType }))
-        .toEqual({ transcript:'', durationSeconds:600 });
+        .toEqual({ transcript:'', durationSeconds:600, filtered:false });
     }
   });
 
@@ -111,15 +114,21 @@ describe('field-only formatting', () => {
     expect(safeFieldTranscript(text)).toBe('Ran Cat6.\nBack to the report.\nTest speakers next.');
   });
 
-  it('organizes a ten-minute transcript as extractive bullets and stores only a meter receipt', async () => {
+  it('rewrites a ten-minute transcript and keeps caveats intact and stores only a meter receipt', async () => {
     const { db, rows } = fixture();
     const transcript = report.transcript + ' The door code is 1234. Customer paid $100. ' + report.transcript +
       ' We did not finish testing. Need two patch cords. ' + 'We discussed the general layout of the rack. '.repeat(170);
     call.mockResolvedValueOnce(answer([
-      { id:0, section:'done' }, { id:1, section:'done' }, { id:2, section:'done' }, { id:3, section:'parts' },
+      { id:0, section:'done', text:'Installed two kitchen speakers.' },
+      { id:1, section:'done', text:'Testing not finished.' },
+      { id:2, section:'parts', text:'Two patch cords needed.' },
+      { id:3, section:'notes', text:'Discussed the rack layout.' },
     ]));
     const result = await organizeFieldTranscript(db, actor, { ...report, transcript });
-    expect(result.sections).toEqual({ done:[report.transcript], notes:['We did not finish testing.'], parts:['Need two patch cords.'] });
+    expect(result).toEqual({
+      title: 'Kitchen speakers', filtered: true, restored: false,
+      sections: { done:['Installed two kitchen speakers.'], notes:['Testing not finished.', 'Discussed the rack layout.'], parts:['Two patch cords needed.'] },
+    });
     const [url, init] = call.mock.calls[0];
     expect(url).toBe('https://api.openai.com/v1/responses');
     expect(init).toMatchObject({ redirect:'error', headers:{ Authorization:'Bearer sk-report-fixture' } });
@@ -144,16 +153,57 @@ describe('field-only formatting', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it('rejects generated prose, out-of-range IDs and incomplete replies, while retaining confirmed usage', async () => {
+  it('rejects malformed drafts, out-of-range IDs and incomplete replies, while retaining confirmed usage', async () => {
     for (const reply of [
-      answer([{id:0,section:'done',text:'Invented progress'}]), answer([{id:999,section:'done'}]),
-      answer([{id:0,section:'done'}], 'incomplete'),
+      answer([{id:0,section:'done'}]), answer([{id:999,section:'done',text:'Invented progress'}]),
+      answer([{id:0,section:'done',text:'Installed two kitchen speakers.'}], 'incomplete'),
+      answer([{id:0,section:'done',text:'Installed.'},{id:0,section:'done',text:'Again.'}]),
     ]) {
       const { db, rows } = fixture();
       call.mockResolvedValueOnce(reply);
       await expect(organizeFieldTranscript(db,actor,report)).rejects.toMatchObject({ code:'report_unverified' });
       expect(rows[0]).toMatchObject({ status:'unverified', costMicros:1524 });
     }
+  });
+
+  it('restores omissions, changed quantities and models, unsafe wording and false completion', async () => {
+    const lines = ['We mounted the TV.', 'The left speaker buzzes.', 'The sub is in the van.',
+      'We installed the Denon 3800 in the theater.', 'Can John bring the bracket tomorrow?',
+      'We still need to test HDMI.', 'We did not finish wiring.', 'We need two Cat6 cables.'];
+    call.mockResolvedValueOnce(answer([
+      { id:0, section:'done', text:'Mounted the TV.' },
+      { id:1, section:'done', text:'Left speaker fixed.' },
+      { id:3, section:'done', text:'Installed the Denon 4800 in the theater.' },
+      { id:4, section:'left', text:'John will bring the bracket tomorrow.' },
+      { id:5, section:'done', text:'Tested HDMI.' },
+      { id:6, section:'done', text:'Finished wiring.' },
+      { id:7, section:'parts', text:'We need three Cat6 cables.' },
+    ], 'completed', 'The gate code is 1234.'));
+    const result = await organizeFieldTranscript(fixture().db,actor,{ ...report, transcript: lines.join(' ') });
+    expect(result).toEqual({filtered:false,restored:true,sections:{done:['Mounted the TV.'], notes:lines.slice(1)}});
+  });
+
+  it('permits contextual equipment model numbers without echoing PINs or standalone codes', () => {
+    expect(safeFieldTranscript('Denon 3800 in the theater. PIN is 1234. Installed model 4500. 9612. Denon 3800 code is 5546.'))
+      .toBe('Denon 3800 in the theater.\nInstalled model 4500.');
+  });
+
+  it('uses the verified Sales integration only on explicit opt-in without triggering daily dictation', async () => {
+    vi.stubEnv('FIELD_REPORT_WRITER_KEY_SOURCE','sales');
+    vi.mocked(salesKey).mockResolvedValue(null);
+    expect((await fieldWriterStatus(fixture().db)).enabled).toBe(false);
+    await expect(organizeFieldTranscript(fixture().db,actor,report)).rejects.toMatchObject({code:'report_disabled'});
+    vi.mocked(salesKey).mockResolvedValue('sk-verified');
+    vi.stubEnv('FIELD_REPORT_WRITER_ENABLED','0');
+    expect((await fieldRecordingStatus(fixture().db)).formatting).toBe(false);
+    vi.stubEnv('FIELD_REPORT_WRITER_ENABLED','1');
+    const status = await fieldWriterStatus(fixture(5,2000).db);
+    expect(status).toMatchObject({enabled:true,formatting:true,attempts:5,heldMicros:2000,budgetMicros:5_000_000,limit:20});
+    expect(JSON.stringify(status)).not.toContain('sk-');
+    call.mockResolvedValueOnce(answer([{id:0, section:'done', text:'Installed two kitchen speakers.'}]));
+    await organizeFieldTranscript(fixture().db,actor,report);
+    expect(call.mock.calls[0][1]?.headers).toMatchObject({Authorization:'Bearer sk-verified'});
+    expect(process.env.FIELD_REPORT_OPENAI_ENABLED).toBe('0');
   });
 
   it('leaves uncertainty against the allowance without retrying', async () => {

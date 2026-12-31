@@ -113,7 +113,7 @@ export type InsertProject = z.infer<typeof insertProjectSchema>;
 export type Project = typeof projects.$inferSelect;
 
 // ============= PROJECT DOCUMENTS =============
-export const PROJECT_DOCUMENT_CATEGORIES = ["Floor Plan", "Proposal", "Other"] as const;
+export const PROJECT_DOCUMENT_CATEGORIES = ["Floor Plan", "Proposal", "Other", "Vendor Quote", "Rack Design"] as const;
 export type ProjectDocumentCategory = typeof PROJECT_DOCUMENT_CATEGORIES[number];
 
 export const projectDocuments = pgTable(
@@ -121,6 +121,7 @@ export const projectDocuments = pgTable(
   {
     id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
     projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    originalFileName: varchar("original_file_name", { length: 500 }),
     fileName: varchar("file_name", { length: 500 }).notNull(),
     storageKey: varchar("storage_key", { length: 1000 }).notNull(),
     category: varchar("category", { length: 50 }).notNull(),

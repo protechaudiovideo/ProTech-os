@@ -6,6 +6,7 @@ import {
 import { forbidden, HttpError } from '../lib/http';
 import { registerTool, type ToolDef } from '../platform/mcp';
 import { isFeatureEnabled } from './feature-settings';
+import { fieldWriterStatus } from './field-report-ai';
 import {
   createFieldReport, getFieldReport, getFieldReportSource, importFieldReports,
   listFieldReportDestinations, listFieldReports, mayReviewFieldReports, updateFieldReport,
@@ -27,6 +28,12 @@ function fieldTool<S extends z.ZodRawShape>(def: Omit<ToolDef<S>, 'module' | 'st
     },
   });
 }
+
+fieldTool({
+  name: 'projects_field_report_writer_status', access: 'read', input: {}, permitted: p => p.isAdmin,
+  description: 'OS administrators only. Check Deepgram configuration, OpenAI writing availability, UTC monthly field writer attempts, caps and spend in microdollars. No requests to providers, credentials, transcripts or drafts. Official daily signoff is separate.',
+  handler: (_, { db }) => fieldWriterStatus(db),
+});
 
 const id = z.string().uuid().describe('Report id from projects_list_field_reports.');
 fieldTool({

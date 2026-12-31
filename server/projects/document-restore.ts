@@ -38,7 +38,7 @@ export function registerDocumentRestore() {
         if (!doc) throw notFound('Document not found in this project.');
         const mime = sourceName.endsWith('.pdf') ? 'application/pdf' : 'text/plain';
         if (doc.storageKey !== key || doc.fileSize !== bytes.length || doc.mimeType !== mime ||
-            sourceName.slice(37) !== doc.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')) {
+            sourceName.slice(37) !== (doc.originalFileName ?? doc.fileName).replace(/[^a-zA-Z0-9._-]/g, '_')) {
           throw conflict('Document metadata differs from the original.');
         }
         const files = getStorage();

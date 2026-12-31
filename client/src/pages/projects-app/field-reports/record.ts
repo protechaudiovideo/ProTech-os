@@ -1,3 +1,4 @@
+import { streamReport } from './stream';
 import { wav } from '@/pages/photos/liveDictation';
 
 // Keep each upload below 3.2 MB. Prefer a short quiet break to cutting a word.
@@ -20,7 +21,13 @@ export function splitRecording(frames: Int16Array[]) {
   return clips;
 }
 
-type Callbacks = { signal:AbortSignal; started:()=>void; finish:(clips:Blob[],text:string,error?:string)=>void };
+type Callbacks = {
+  signal:AbortSignal;
+  started:()=>void;
+  interim?:(text:string)=>void;
+  fallback?:()=>void;
+  finish:(clips:Blob[],text:string,error?:string)=>void;
+};
 type Speech = {
   continuous:boolean; interimResults:boolean; lang:string;
   start:()=>void; stop:()=>void; abort:()=>void;
@@ -28,7 +35,7 @@ type Speech = {
   onerror:(e:{error:string})=>void; onend:()=>void; onstart:()=>void;
 };
 const denied='Allow microphone access in your browser or type your notes.';
-function dictate({ signal,started,finish }:Callbacks) {
+function dictate({ signal,started,finish,interim }:Callbacks) {
   type Engine = new () => Speech;
   const browser = window as Window & { SpeechRecognition?: Engine; webkitSpeechRecognition?: Engine };
   const Engine=browser.SpeechRecognition || browser.webkitSpeechRecognition;
@@ -43,7 +50,11 @@ function dictate({ signal,started,finish }:Callbacks) {
     finish([], (prior+' '+current).trim(),error);
   };
   speech.onstart=()=>{ if(!began){ began=true; started(); } };
-  speech.onresult=e=>{ current=Array.from(e.results,r=>r[0]?.transcript??'').join('\n'); };
+  speech.onresult=e=>{
+    if (signal.aborted || final) return;
+    current=Array.from(e.results,r=>r[0]?.transcript??'').join(' ');
+    interim?.((prior+' '+current).trim());
+  };
   speech.onerror=e=>end(e.error==='not-allowed'?denied:'Dictation was interrupted. Check your notes.');
   speech.onend=()=>{
     if (signal.aborted || final) return;
@@ -67,8 +78,12 @@ export function startVoice(deepgram:boolean, callbacks:Callbacks) {
   void context.resume().catch(()=>{});
   let stream:MediaStream|undefined, stopped=false, node:AudioWorkletNode|undefined;
   const frames:Int16Array[]=[];
+  let live:ReturnType<typeof streamReport>|undefined;
+  let frameCount=0;
+  let warning:string|undefined;
   const release=()=>{
     stopped=true;
+    node?.port.close();
     node?.disconnect();
     stream?.getTracks().forEach(t=>t.stop());
     if (context.state!=='closed') void context.close().catch(()=>{});
@@ -76,19 +91,28 @@ export function startVoice(deepgram:boolean, callbacks:Callbacks) {
   const stop=(error?:string)=>{
     if (stopped || signal.aborted) return;
     release();
-    finish(splitRecording(frames), '', error);
+    warning=error;
+    if (live) live.stop();
+    else finish(splitRecording(frames.splice(0)), '', error);
   };
-  signal.addEventListener('abort',release,{once:true});
+  signal.addEventListener('abort',()=>{ frames.length=0; release(); },{once:true});
   void (async()=>{
     stream=await navigator.mediaDevices.getUserMedia({audio:true});
     if(stopped) {release();return;}
     await context.audioWorklet.addModule('/dictation-processor.js');
     if(stopped) return;
     node=new AudioWorkletNode(context,'photo-dictation',{channelCount:1,channelCountMode:'explicit'});
+    // Project Notes uses this same recorder to attach a WAV. Only Reports
+    // requests live text and therefore a session-scoped streaming token.
+    if (callbacks.interim) live=streamReport({
+      signal, interim:callbacks.interim, fallback:callbacks.fallback,
+      finish:(tail,text)=>finish(splitRecording(tail),text,warning),
+    });
     node.port.onmessage=({data}:{data:Int16Array})=>{
       if (stopped) return;
-      frames.push(data);
-      if (frames.length===15000) stop();
+      if (live) live.push(data);
+      else frames.push(data);
+      if (++frameCount===15000) stop();
     };
     node.onprocessorerror=()=>stop('Audio was interrupted. Check the recording.');
     stream.getAudioTracks()[0]?.addEventListener('ended',()=>stop('The microphone disconnected. Check the recording.'));

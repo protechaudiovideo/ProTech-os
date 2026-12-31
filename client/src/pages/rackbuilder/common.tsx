@@ -1,3 +1,4 @@
+import { useProjectFileLibrary } from '@/components/project-file-library';
 // Shared pieces of the Rack Builder screens: section tabs, rack rows, the lock badge, the job picker and "New rack".
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ChoiceField } from '@/components/ui/choice-field';
@@ -22,13 +23,17 @@ import { ModuleTabs } from '@/components/page-chrome';
 import { MAX_HEIGHT_U, RACK_REFERENCE, type RackDoc } from '@shared/rackbuilder-rules';
 import { API, deviceName, rackSize, shortDate, type Device, type Job, type LockInfo, type RackSummary, type RackView } from './api';
 
-export function RackNav() {
+export function RackNav({ jobId }: { jobId?: string }) {
+  const library = useProjectFileLibrary('Rack Design', jobId);
   const [location] = useLocation();
   return (
-    <ModuleTabs label="Rack Builder sections" location={location} tabs={[
-      { href: '/', label: 'Racks', icon: Server, testId: 'tab-rb-racks', active: location === '/' || location.startsWith('/jobs') || location.startsWith('/racks') },
-      { href: '/devices', label: 'Devices', icon: Cpu, testId: 'tab-rb-devices' },
-    ]} />
+    <>
+      <ModuleTabs more={library.more} label="Rack Builder sections" location={location} tabs={[
+        { href: '/', label: 'Racks', icon: Server, testId: 'tab-rb-racks', active: location === '/' || location.startsWith('/jobs') || location.startsWith('/racks') },
+        { href: '/devices', label: 'Devices', icon: Cpu, testId: 'tab-rb-devices' },
+      ]} />
+      {library.dialog}
+    </>
   );
 }
 
