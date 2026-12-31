@@ -23,6 +23,8 @@ export const floorSchema = z.object({
   legend: z.object({ x: num, y: num, scale: num.refine((v) => v > 0 && v <= 10), visible: z.boolean() }),
 });
 
+export const wireLabelSchema = z.string().regex(/^[A-Z0-9]{1,16}-[A-Z][A-Z0-9]{0,15}$/, 'Use a wire code like HT-TV1');
+
 export const deviceSchema = z.object({
   id,
   floorId: id,
@@ -32,6 +34,7 @@ export const deviceSchema = z.object({
   rot: num,
   size: num.refine((v) => v > 0 && v <= 10, 'size out of range'),
   label: text(80).optional(),
+  wireLabel: wireLabelSchema.optional(),
   note: text(2000).optional(),
   status: z.enum(['planned', 'done']).optional(),
   flagged: z.boolean().optional(),
@@ -57,6 +60,12 @@ export const planDocSchema = z.object({
   for (const f of doc.floors) {
     if (floors.has(f.id)) ctx.addIssue({ code: 'custom', message: `Two floors share the id ${f.id}`, path: ['floors'] });
     floors.add(f.id);
+  }
+  const codes = new Set<string>();
+  for (const [index, device] of doc.devices.entries()) {
+    if (!device.wireLabel) continue;
+    if (codes.has(device.wireLabel)) ctx.addIssue({ code: 'custom', message: 'Wire codes must be unique', path: ['devices', index, 'wireLabel'] });
+    codes.add(device.wireLabel);
   }
   for (const key of ['devices', 'rooms', 'cables'] as const) {
     const seen = new Set<string>();

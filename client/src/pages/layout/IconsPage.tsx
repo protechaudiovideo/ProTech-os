@@ -6,13 +6,14 @@ import { useState } from 'react';
 import { ListGroup, ListRow } from '@/components/ds';
 import { PageHeader } from '@/components/page-chrome';
 import { CATEGORIES, DEVICES } from '@shared/layout/devices';
+import { wireExample } from '@shared/layout/wireLabels';
 import { IconPreview } from './Prims';
 import { LayoutNav } from './common';
 
 export default function IconsPage() {
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase();
-  const matches = DEVICES.filter((d) => [d.name, d.code, d.category].some((v) => v.toLowerCase().includes(term)));
+  const matches = DEVICES.filter((d) => [d.name, d.code, d.category, wireExample(d.type)].some((v) => v.toLowerCase().includes(term)));
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Icon key" />
@@ -30,7 +31,7 @@ export default function IconsPage() {
           return (
             <ListGroup key={cat} title={cat} testId={`icons-${cat}`}>
               {items.map((d) => (
-                <ListRow key={d.type} title={d.name} meta={d.code ? `Marked ${d.code}` : undefined}
+                <ListRow key={d.type} title={d.name} meta={`${d.code ? 'Icon ' + d.code + ' · ' : ''}Wire ${wireExample(d.type)}`}
                   lead={<span className="flex size-9 shrink-0 items-center justify-center"><IconPreview def={d} size={30} /></span>} testId={`icon-${d.type}`} />
               ))}
             </ListGroup>

@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { DEVICES } from '@shared/layout/devices';
-import { parsePlanDoc } from '@shared/layout/doc';
+import { parsePlanDoc, wireLabelSchema } from '@shared/layout/doc';
+import { assignWireLabels, WIRE_STANDARD } from '@shared/layout/wireLabels';
 import type { PlanDoc } from '@shared/layout/types';
 import { audit } from '../core/audit';
 import type { Db } from '../db';
@@ -43,8 +44,15 @@ registerTool({
 });
 
 registerTool({
+  name: 'layout_wire_standard', module: 'layout', access: 'read', strictInput: true,
+  description: 'Read the Floor Plans naming standard for wire labels, including room and device codes. Use layout_get_plan with section=devices to check saved labels.',
+  input: {},
+  handler: async () => WIRE_STANDARD,
+});
+
+registerTool({
   name: 'layout_get_plan', module: 'layout', access: 'read', strictInput: true,
-  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices, rooms, cables or ready PDF metadata. Use itemId for exact readback within a section. No PDF content or storage keys.',
+  description: 'Read a plan, job, version, title block, section counts and one page of floors (default), devices (full label and saved wireLabel when present), rooms, cables or ready PDF metadata. Use itemId for exact readback within a section. No PDF content or storage keys.',
   input: { planId, section: z.enum(['floors', 'devices', 'rooms', 'cables', 'files']).optional(), itemId: itemId.optional(), ...paging },
   async handler(args, { db }) {
     const { doc, files, ...header } = await inspectPlan(db, args.planId);
@@ -94,7 +102,7 @@ function changeItem(doc: PlanDoc, id: string, change: z.infer<typeof edit>) {
 async function editableDoc(db: Db, planId: string, expectedVersion: number, expectedCoreProjectId?: string) {
   const plan = await livePlan(db, planId);
   if (expectedCoreProjectId && plan.coreProjectId !== expectedCoreProjectId) {
-    throw conflict('The plan belongs to a different job. Check the job before placing devices.');
+    throw conflict('The plan belongs to a different job. Check the job before editing devices.');
   }
   if (plan.version !== expectedVersion) {
     throw new StaleSaveError({ version: plan.version, updatedAt: plan.updatedAt.toISOString(), updatedByName: plan.updatedByName });
@@ -111,6 +119,7 @@ const placement = z.strictObject({
   x: z.number().nonnegative(),
   y: z.number().nonnegative(),
   label: z.string().trim().min(1).max(80),
+  area: z.string().trim().min(1).max(120).optional(),
   size: z.number().positive().max(10).optional(),
   rot: z.number().min(0).lt(360).optional(),
   note: z.string().trim().max(2000).optional(),
@@ -118,7 +127,7 @@ const placement = z.strictObject({
 
 registerTool({
   name: 'layout_add_devices', module: 'layout', access: 'write', strictInput: true,
-  description: 'Add 1–25 labeled, planned devices together. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
+  description: 'Add 1–25 planned devices with full label and automatic wireLabel. Pass each proposal room name as area when available. Verify job, version, floors and existing devices with layout_get_plan. Use the displayed floor’s PDF points from top left (x right, y down), clockwise rot in degrees and size multiplier. Returns createdIds in order. Read back before retrying after a conflict or uncertain result.',
   input: {
     planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
     devices: z.array(placement).min(1).max(25),
@@ -127,7 +136,7 @@ registerTool({
     return db.transaction(async tx => {
       const doc = await editableDoc(tx, planId, expectedVersion, expectedCoreProjectId);
       const previousCount = doc.devices.length;
-      const createdIds = devices.map(({ size = 1, rot = 0, ...device }) => {
+      const createdIds = devices.map(({ area: _area, size = 1, rot = 0, ...device }) => {
         const floor = doc.floors.find(f => f.id === device.floorId);
         if (!floor) throw badRequest('Choose a floor from this plan.');
         if (device.x > floor.widthPt || device.y > floor.heightPt) throw badRequest('The device center must be on the floor sheet.');
@@ -135,6 +144,7 @@ registerTool({
         doc.devices.push({ ...device, id, size, rot, status: 'planned' });
         return id;
       });
+      assignWireLabels(doc, new Map(createdIds.map((id, i) => [id, devices[i]!.area ?? ''])));
       const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
       await audit(tx, req, {
         module: 'layout', action: 'layout.devices_added', entity: 'layout_plan', entityId: planId,
@@ -147,8 +157,44 @@ registerTool({
 });
 
 registerTool({
+  name: 'layout_set_wire_labels', module: 'layout', access: 'write', strictInput: true,
+  description: 'Assign unique wire labels to 1–200 existing devices without changing their full names. Check layout_wire_standard and layout_get_plan (section=devices) first. Pass job.id and version as expectedCoreProjectId and expectedVersion. Read back after saving or on conflict.',
+  input: {
+    planId, expectedVersion: z.number().int().min(1), expectedCoreProjectId: z.string().uuid().toLowerCase(),
+    assignments: z.array(z.strictObject({ itemId, wireLabel: wireLabelSchema })).min(1).max(200),
+  },
+  async handler({ planId, expectedVersion, expectedCoreProjectId, assignments }, { db, principal, req }) {
+    return db.transaction(async tx => {
+      const doc = await editableDoc(tx, planId, expectedVersion, expectedCoreProjectId);
+      if (new Set(assignments.map(a => a.itemId)).size !== assignments.length) {
+        throw badRequest('Choose each device only once.');
+      }
+      const devices = new Map(doc.devices.map(device => [device.id, device]));
+      const before: { itemId: string; wireLabel: string | null }[] = [];
+      for (const { itemId, wireLabel } of assignments) {
+        const device = devices.get(itemId);
+        if (!device) throw notFound('Choose a device from this plan.');
+        if (device.wireLabel !== wireLabel) before.push({ itemId, wireLabel: device.wireLabel ?? null });
+        device.wireLabel = wireLabel;
+      }
+      const changed = before.length;
+      if (!changed) return { planId, version: expectedVersion, changed };
+      // Validate uniqueness on the final drawing so a batch can swap two labels.
+      const saved = await savePlan(tx, principal, planId, expectedVersion, doc);
+      await audit(tx, req, {
+        module: 'layout', action: 'layout.wire_labels_updated', entity: 'layout_plan', entityId: planId,
+        before: { version: expectedVersion, assignments: before },
+        after: { version: saved.version, jobId: expectedCoreProjectId,
+          assignments: before.map(({ itemId }) => ({ itemId, wireLabel: devices.get(itemId)!.wireLabel })) },
+      });
+      return { planId, ...saved, changed };
+    });
+  },
+});
+
+registerTool({
   name: 'layout_edit_item', module: 'layout', access: 'write', strictInput: true,
-  description: 'Change one floor or room name, cable label, or device label, note, status or flag. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
+  description: 'Change one floor or room name, cable label, or device full label, note, status or flag. Use layout_set_wire_labels for device codes. Use itemId and expectedVersion from layout_get_plan. On stale version, read back before deciding whether to retry. Cannot alter geometry or files.',
   input: { planId, itemId, expectedVersion: z.number().int().min(1), edit },
   async handler({ planId, itemId, expectedVersion, edit }, { db, principal, req }) {
     return db.transaction(async tx => {

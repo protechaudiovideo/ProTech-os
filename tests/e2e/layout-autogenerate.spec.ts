@@ -76,6 +76,8 @@ test('a room label previews a speaker pair, applied only on confirmation and und
   await expect.poll(() => writes.length).toBe(1);
   const speakers = writes[0]!.devices;
   expect(speakers).toHaveLength(2);
+  expect(speakers.map(d => d.wireLabel)).toEqual(['KIT-SP1', 'KIT-SP2']);
+  expect(speakers.map(d => d.label)).toEqual([expect.stringMatching(/kitchen .*speaker 1/i), expect.stringMatching(/kitchen .*speaker 2/i)]);
   for (const d of speakers) expect(d).toMatchObject({ floorId: 'floor', type: 'ceiling_speaker', flagged: true });
   expect(speakers[0]!.id).not.toBe(speakers[1]!.id);
   await undo.click();

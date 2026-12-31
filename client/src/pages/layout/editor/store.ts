@@ -17,7 +17,7 @@ export type Tool =
 export type Selection = { devices: string[]; room: string | null; cable: string | null; legend: boolean };
 export const EMPTY_SEL: Selection = { devices: [], room: null, cable: null, legend: false };
 
-export interface Layers { rooms: boolean; roomNames: boolean; cables: boolean; labels: boolean; legend: boolean }
+export interface Layers { rooms: boolean; roomNames: boolean; cables: boolean; labels: 'off' | 'full' | 'wire'; legend: boolean }
 
 export type SaveState = 'saved' | 'saving' | 'dirty' | 'error' | 'conflict';
 export interface Conflict { version: number; updatedByName: string | null; message: string }
@@ -49,7 +49,7 @@ const clone = <T,>(v: T): T => structuredClone(v);
 const initial: EditorState = {
   session: Symbol(),
   planId: '', planName: '', files: [], readOnly: true, doc: null, baseVersion: 0, rev: 0, past: [], future: [], floorId: null,
-  tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: false, legend: true }, lastRot: {},
+  tool: { kind: 'select' }, sel: EMPTY_SEL, layers: { rooms: true, roomNames: true, cables: true, labels: 'off', legend: true }, lastRot: {},
   saveState: 'saved', conflict: null,
 };
 
@@ -182,6 +182,7 @@ export const ed = {
         const x = d.devices.find((v) => v.id === id);
         if (!x) continue;
         const nd = { ...clone(x), id: newId(), x: x.x + offset, y: x.y + offset };
+        delete nd.wireLabel;
         newIds.push(nd.id);
         d.devices.push(nd);
       }
