@@ -1,0 +1,157 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { InventoryCatalog, InventoryCatalogProduct } from '../../shared/inventory-catalog';
+
+test.use({ serviceWorkers: 'block' });
+
+const press = (control: Locator) => test.info().project.use.hasTouch ? control.tap() : control.click();
+const savedAt = '2026-09-07T07:31:00Z';
+const restore = { quantity: 1, expectedQuantity: 0, expectedUpdatedAt: savedAt };
+const amp: InventoryCatalogProduct = {
+  id: 'b42b9901-5a1d-4d18-9174-21f03dc97bc9', name: 'Sonos Amp', brand: 'Sonos', model: 'Amp',
+  sku: 'SONOS-AMP', category: 'Audio', productUrl: 'https://products.example.test/amp', isActive: true,
+};
+const cable: InventoryCatalogProduct = {
+  id: '51648b8c-8783-40f2-a060-91a96fa380b0', name: 'Binary B6 Premium 4K HDMI Cable (1.5 m)', brand: 'Binary',
+  model: 'B6', sku: 'B6-4K2-1.5', category: 'Cables', productUrl: null, isActive: true,
+};
+
+async function openInventory(page: Page, viewer = false) {
+  const user = { id: 'tester', email: 'test@example.invalid', name: 'Test', role: 'admin', access: { inventory: viewer ? 'view' : 'manage' } };
+  const location = { id: 'wh', name: 'Warehouse', type: 'warehouse', slug: 'warehouse' };
+  const base = {
+    folderId: 'f', folderName: 'Shelf A', folderSlug: 'shelf-a',
+    locationId: location.id, locationName: location.name, locationSlug: location.slug,
+    quantity: 1, category: 'equipment', updatedAt: '2026-09-07T07:30:00Z', tags: [],
+  };
+  const stock: (typeof base & { id: string; name: string; catalog: InventoryCatalog | null })[] = [
+    { ...base, id: 'amp', name: 'AMP White', catalog: { status: 'linked', source: 'exact', product: amp } },
+    { ...base, id: 'hdmi', name: 'Binary 1.5M HDMI', quantity: 9, catalog: { status: 'suggested', source: 'suggestion', product: cable } },
+    { ...base, id: 'strips', name: '3M Strips', quantity: 4, catalog: null },
+  ];
+  const fixtures: Record<string, unknown> = {
+    '/api/auth/state': { user },
+    '/api/inventory/auth/me': { user: { ...user, role: viewer ? 'viewer' : 'admin' } },
+    '/api/inventory/locations': [location],
+    '/api/inventory/stats': { locations: [location], recentItems: [], lowStockItems: [] },
+    '/api/inventory/reservation-overview': { folders: [], pending: [], projects: [] },
+    '/api/inventory/items/search': stock,
+  };
+  const writes: unknown[] = [];
+  await page.route('**/api/**', route => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    const item = stock.find(entry => path === `/api/inventory/items/${entry.id}` || path === `/api/inventory/items/${entry.id}/catalog`);
+    if (request.method() === 'PATCH') {
+      const body = request.postDataJSON();
+      writes.push({ path, body });
+      if (!item || viewer) return route.fulfill({ status: 403 });
+      if (path.endsWith('/catalog')) {
+        const product = item.id === 'hdmi' ? cable : amp;
+        item.catalog = body.productId === null
+          ? { status: 'standalone', source: 'dismissed', product: null, dismissedCandidate: product }
+          : { status: 'linked', source: 'manual', product };
+        return route.fulfill({ json: { catalog: item.catalog } });
+      }
+      if (body.expectedQuantity !== undefined &&
+          (item.quantity !== body.expectedQuantity || item.updatedAt !== body.expectedUpdatedAt)) {
+        return route.fulfill({ status: 409, json: { message: 'Count has changed' } });
+      }
+      item.quantity = body.quantity;
+      item.updatedAt = savedAt;
+    }
+    return route.fulfill({ json: item ?? fixtures[path] ?? [] });
+  });
+  await page.goto('/inventory');
+  await expect(page.getByTestId('text-name-amp')).toHaveText(amp.name);
+  return { writes, stock };
+}
+
+test('only confirmed links change the stock label and dismissed matches stay available in the menu', async ({ page }) => {
+  const { writes } = await openInventory(page);
+  const id = (key: string) => page.getByTestId(key);
+  await expect(id('button-product-strips')).toHaveCount(0);
+  await press(id('button-item-menu-strips'));
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(id('menu-catalog-strips')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+
+  const review = async () => {
+    await expect(id('button-product-hdmi')).toHaveCount(0);
+    await expect(id('text-name-hdmi')).toHaveText('Binary 1.5M HDMI');
+    await press(id('button-item-menu-hdmi'));
+    await press(id('menu-catalog-hdmi'));
+    await expect(id('dialog-item-catalog')).toContainText(cable.name);
+    await expect(id('dialog-item-catalog')).toContainText('B6-4K2-1.5');
+  };
+
+  await review();
+  await press(id('button-keep-standalone'));
+  await expect(id('dialog-item-catalog')).toBeHidden();
+  await review();
+  await press(id('button-link-product'));
+  await expect(id('text-name-hdmi')).toHaveText(cable.name);
+  await expect(id('button-product-hdmi')).toBeVisible();
+  await press(id('button-item-menu-hdmi'));
+  await press(id('menu-catalog-hdmi'));
+  await expect(id('dialog-item-catalog')).toContainText('Binary 1.5M HDMI');
+  await press(id('button-unlink-product'));
+  await expect(id('text-name-hdmi')).toHaveText('Binary 1.5M HDMI');
+  await expect(id('text-qty-hdmi')).toHaveText('9');
+  expect(writes).toEqual([null, cable.id, null].map(productId => ({
+    path: '/api/inventory/items/hdmi/catalog', body: { productId },
+  })));
+});
+
+test('viewers can inspect a linked product without catalog or quantity editing controls', async ({ page }) => {
+  const { writes } = await openInventory(page, true);
+  const id = (key: string) => page.getByTestId(key);
+  await expect(id('button-qty-minus-amp')).toHaveCount(0);
+  await expect(id('button-item-menu-hdmi')).toHaveCount(0);
+  await expect(id('button-product-hdmi')).toHaveCount(0);
+  await press(id('button-product-amp'));
+  const dialog = id('dialog-item-catalog');
+  await expect(dialog).toContainText('SONOS-AMP');
+  await expect(dialog).toContainText('1 on hand');
+  await expect(dialog.getByRole('link', { name: 'Open product page' })).toHaveAttribute('href', amp.productUrl!);
+  await expect(id('button-unlink-product')).toHaveCount(0);
+  await expect(id('button-link-product')).toHaveCount(0);
+  await press(dialog.getByRole('button', { name: 'Back to inventory' }));
+  await expect(dialog).toBeHidden();
+  expect(writes).toEqual([]);
+});
+
+test('last-unit save keeps the product accessible and offers a guarded undo', async ({ page }) => {
+  const { writes, stock } = await openInventory(page);
+  const id = (key: string) => page.getByTestId(key);
+  const minus = id('button-qty-minus-amp');
+  await expect(minus).toHaveAccessibleName('Decrease quantity for Sonos Amp · Warehouse');
+  const chip = id('text-qty-amp').locator('span');
+  await expect(chip).toHaveCSS('font-size', page.viewportSize()!.width < 768 ? '12px' : '13px');
+  await press(minus);
+  await expect(id('text-qty-amp')).toHaveText('0');
+  await expect(id('button-zero-undo')).toHaveCount(0);
+  await expect(id('button-zero-product')).toBeVisible();
+  expect(writes).toEqual([{ path: '/api/inventory/items/amp', body: { quantity: 0 } }]);
+  await press(id('button-zero-undo'));
+  await expect(id('text-qty-amp')).toHaveText('1');
+
+  await press(minus);
+  await press(id('button-zero-product'));
+  await expect(id('dialog-item-catalog')).toContainText('0 on hand');
+  await expect(id('dialog-item-catalog')).toContainText('SONOS-AMP');
+  await page.keyboard.press('Escape');
+  await expect(id('dialog-item-catalog')).toBeHidden();
+  await expect(id('button-product-amp')).toBeVisible();
+  expect(stock[0].catalog?.status).toBe('linked');
+  expect(writes).toEqual([{ quantity: 0 }, restore, { quantity: 0 }].map(body => ({ path: '/api/inventory/items/amp', body })));
+});
+
+test('an undo cannot overwrite a count changed since the save', async ({ page }) => {
+  const { writes, stock } = await openInventory(page);
+  await press(page.getByTestId('button-qty-minus-amp'));
+  await expect(page.getByTestId('button-zero-undo')).toBeVisible();
+  stock[0].quantity = 5;
+  await press(page.getByTestId('button-zero-undo'));
+  await expect(page.getByTestId('text-qty-amp')).toHaveText('5');
+  expect(writes).toEqual([{ quantity: 0 }, restore].map(body => ({ path: '/api/inventory/items/amp', body })));
+});

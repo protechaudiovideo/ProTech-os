@@ -7,7 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import request from 'supertest';
 import { randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
-import { notifications, users as coreUsers } from '@shared/schema';
+import { auditLog, notifications, products, users as coreUsers } from '@shared/schema';
 import { auditLogs, folderGroups, folders, items, locations } from '@shared/schema/inventory';
 import { resetInventoryApp } from '../../server/inventory';
 import { internalProjectsKey } from '../../server/inventory/projects-key';
@@ -892,17 +892,30 @@ describe('Projects legacy status webhook (INV-073)', () => {
 
 // =========================================================================================================
 describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP endpoint)', () => {
-  // 77 since SPN-062 added inventory_check_availability (platform review 5.1); 61 since cut list A1/A2/A3 removed
-  // the 6 voice, 4 product-catalog (alias), 5 SMS tools and flush_alerts (Dec 14 2026).
   it('lists the Inventory admin tools without leaking Projects-only reservation notes', async () => {
     const { token } = await botUser('admin', 'GrokBot');
     const names = (await toolNames(token)).filter((n) => n.startsWith('inventory_'));
-    expect(names).toHaveLength(64);
-    for (const n of ['inventory_audit_user_choices', 'inventory_reservation_overview', 'inventory_send_private_reservation_test', 'inventory_check_availability', 'inventory_search_items', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert']) expect(names).toContain(n);
+    expect(names).toHaveLength(65);
+    for (const n of ['inventory_audit_user_choices', 'inventory_reservation_overview', 'inventory_send_private_reservation_test', 'inventory_check_availability', 'inventory_search_items', 'inventory_set_catalog_link', 'inventory_create_item', 'inventory_sync_project_item', 'inventory_send_test_reserved_conflict_alert']) expect(names).toContain(n);
     for (const n of ['inventory_project_reserved_notes', 'inventory_run_sms_command', 'inventory_parse_voice_command', 'inventory_list_voice_aliases', 'inventory_flush_alerts']) expect(names).not.toContain(n);
     const listed = await request(app).post('/mcp').set('Authorization', `Bearer ${token}`).set('Accept', 'application/json, text/event-stream')
       .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
-    expect((listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'))).toHaveLength(64);
+    const listedInventory = (listed.body.result.tools as Row[]).filter((t) => t.name.startsWith('inventory_'));
+    expect(listedInventory.map((t) => t.name).sort()).toEqual(names.sort());
+    const search = listedInventory.find((t) => t.name === 'inventory_search_items')!;
+    expect(search.inputSchema.properties.query.properties).toMatchObject({
+      area: { enum: expect.arrayContaining(['stock', 'projects']) },
+      productGroup: { type: 'string' },
+      catalogStatus: { enum: expect.arrayContaining(['suggested', 'linked', 'standalone', 'unmatched']) },
+    });
+    const link = listedInventory.find((t) => t.name === 'inventory_set_catalog_link')!;
+    expect(link.annotations.readOnlyHint).toBe(false);
+    expect(link.inputSchema.properties.data.required).toContain('productId');
+    const update = listedInventory.find((t) => t.name === 'inventory_update_item')!;
+    expect(update.inputSchema.properties.data.properties).toMatchObject({
+      expectedQuantity: { type: 'integer', minimum: 0 },
+      expectedUpdatedAt: { type: 'string', format: 'date-time' },
+    });
     // A tool call goes through the app's own route: same validation and audit as the UI.
     const locs = await tool(token, 'list_locations', {});
     const made = await tool(token, 'create_item', { data: { folderId: (await tool(token, 'list_folders', { query: { locationId: locs[0].id } }))[0].id, name: 'Bot Item', category: 'device', quantity: 1 } });
@@ -913,7 +926,7 @@ describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP
     const viewer = await botUser('viewer', 'Viewer Bot');
     const names = (await toolNames(viewer.token)).filter((n) => n.startsWith('inventory_'));
     for (const n of ['inventory_get_item', 'inventory_search_items', 'inventory_list_audit_logs']) expect(names).toContain(n);
-    for (const n of ['inventory_create_item', 'inventory_update_item', 'inventory_delete_item']) expect(names).not.toContain(n);
+    for (const n of ['inventory_create_item', 'inventory_update_item', 'inventory_set_catalog_link', 'inventory_delete_item']) expect(names).not.toContain(n);
     expect((await request(app).post('/api/agent/tools/inventory_create_item').set('Authorization', `Bearer ${viewer.token}`).send({ data: {} })).status).toBe(403);
 
     const tech = await botUser('technician', 'Tech Bot');
@@ -930,6 +943,95 @@ describe('MCP bot access (INV-086, INV-087, INV-090, changed: one ProTech OS MCP
     expect((await request(app).post('/api/agent/tools/inventory_create_item').set('Authorization', `Bearer ${tech.token}`).send({ data: {} })).status).toBe(403);
     await db.update(coreUsers).set({ isActive: false }).where(eq(coreUsers.id, tech.user.id));
     expect((await request(app).post('/api/agent/tools/inventory_list_locations').set('Authorization', `Bearer ${tech.token}`).send({})).status).toBe(401);
+  });
+
+  it('browses stock by group, area and match status before paging, including zero stock and excluding product costs', async () => {
+    const { admin } = await people();
+    const { folder, loc } = await place(admin, 'Van Stock', 'Audio');
+    const incoming = (await admin.post('/folders', { locationId: loc.id, name: 'Incoming from Locker' })).body;
+    const [product] = await db.insert(products).values({ name: 'Sonos Amp', brand: 'Sonos', model: 'Amp', partNumber: 'SONOS-AMP', unitCostCents: 12345 }).returning();
+    await addItem(admin, folder.id, { name: 'AA batteries', quantity: 5 });
+    const amp = await addItem(admin, folder.id, { name: 'Sonos Amp', quantity: 0, category: 'device', groupName: 'Top Shelves' });
+    const delivery = await addItem(admin, incoming.id, { name: 'Sonos Amp', category: 'device', quantity: 2 });
+    const { token } = await botUser('viewer', 'Inventory Reader');
+    const query = { productGroup: 'Audio', area: 'stock', catalogStatus: 'linked', locationId: loc.id, limit: 1 };
+    const result = await mcpCall(token, 'search_items', { query });
+    expect(result.isError, result.text).toBe(false);
+    const catalog = { status: 'linked', source: 'exact', product: { id: product!.id, name: product!.name } };
+    expect(JSON.parse(result.text)).toMatchObject([{ id: amp.id, quantity: 0, area: 'stock', groupName: 'Top Shelves', productGroup: 'Audio', catalog }]);
+    expect(result.text).not.toContain('unitCostCents');
+    expect(await tool(token, 'search_items', { query: { ...query, offset: 1 } })).toEqual([]);
+    expect(await tool(token, 'search_items', { query: { ...query, productGroup: 'Video' } })).toEqual([]);
+    expect(await tool(token, 'search_items', { query: { ...query, area: 'incoming' } })).toMatchObject([{ id: delivery.id, catalog }]);
+    const incomingItems = [{ id: delivery.id, area: 'incoming', productGroup: 'Audio', catalog }];
+    const folderQuery = { folderId: incoming.id };
+    expect(await tool(token, 'list_items', { query: folderQuery })).toMatchObject(incomingItems);
+    expect(await tool(token, 'get_location_page', { locationId: loc.id, query: folderQuery })).toMatchObject({ items: incomingItems });
+    expect((await mcpCall(token, 'search_items', { query: { catalogStatus: 'invalid' } })).isError).toBe(true);
+  });
+
+  it('requires edit access and a write scope for audited catalog decisions, preserving stock and products', async () => {
+    const { admin } = await people();
+    const { folder } = await place(admin, 'Van Stock', 'Cables');
+    const [product] = await db.insert(products).values({ name: 'Binary B6 Premium 4K HDMI Cable (1.5 m)', brand: 'Binary', model: 'B6-4K2-1.5', partNumber: 'B6-4K2-1.5' }).returning();
+    const stock = { name: 'Binary 1.5M HDMI', quantity: 9 };
+    const { id } = await addItem(admin, folder.id, stock);
+    const { token, user } = await botUser('technician', 'Catalog Assistant');
+    const viewer = await botUser('viewer', 'Viewer');
+    const reader = (await admin.raw.post('/api/admin/tokens').send({ name: 'Read only', userId: user.id, scopes: ['inventory:read'] }).expect(201)).body.token;
+    const write = (key: string, args: Row) => request(app).post('/api/agent/tools/inventory_set_catalog_link').set('Authorization', 'Bearer ' + key).send(args);
+    const data = { productId: product!.id };
+    expect(await toolNames(reader)).not.toContain('inventory_set_catalog_link');
+    await write(reader, { id, data }).expect(403);
+    await write(viewer.token, { id, data }).expect(403);
+    await write(token, { id, data, skipAuditLog: true }).expect(400);
+    await write(token, { id, data: { ...data, quantity: 0 } }).expect(400);
+    await write(token, { id, data: {} }).expect(400);
+    expect(await tool(reader, 'search_items', { query: { catalogStatus: 'suggested' } })).toMatchObject([{ id, catalog: { status: 'suggested', product: { id: product!.id } } }]);
+
+    const catalog = { status: 'linked', source: 'manual', product: { id: product!.id, name: product!.name } };
+    const linked = await mcpCall(token, 'set_catalog_link', { id, data });
+    expect(linked.isError, linked.text).toBe(false);
+    expect(JSON.parse(linked.text)).toMatchObject({ catalog });
+    expect(await tool(reader, 'get_item', { id })).toMatchObject({ ...stock, catalog });
+    expect(await tool(reader, 'search_items', { query: { q: 'B6-4K2-1.5' } })).toMatchObject([{ id, catalog }]);
+    await write(token, { id, data: { productId: null } }).expect(200);
+    expect(await tool(reader, 'get_item', { id })).toMatchObject({
+      ...stock, catalog: { status: 'standalone', product: null, dismissedCandidate: { id: product!.id } },
+    });
+    expect(await tool(reader, 'search_items', { query: { catalogStatus: 'suggested' } })).toEqual([]);
+    expect(await db.select().from(products)).toEqual([product]);
+    expect((await audits(id)).filter((a) => a.action === 'updated')).toMatchObject([
+      { userId: user.id, afterValues: { source: 'mcp', catalog } },
+      { userId: user.id, afterValues: { source: 'mcp', catalog: { status: 'standalone' } } },
+    ]);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'tool.inventory_set_catalog_link'))).toHaveLength(2);
+  });
+
+  it('undoes only the observed quantity change and refuses stale counts, stale timestamps and mixed updates', async () => {
+    const { admin } = await people();
+    const { folder } = await place(admin);
+    const { id } = await addItem(admin, folder.id, { name: 'Spare brackets', quantity: 1 });
+    const { token } = await botUser('technician', 'Stock Assistant');
+    const original = await tool(token, 'get_item', { id });
+    const counted = await tool(token, 'update_item', { id, data: {
+      quantity: 0, expectedQuantity: original.quantity, expectedUpdatedAt: original.updatedAt,
+    } });
+    expect(counted.quantity).toBe(0);
+    const undo = { quantity: original.quantity, expectedQuantity: counted.quantity, expectedUpdatedAt: counted.updatedAt };
+    const change = (data: Row) => mcpCall(token, 'update_item', { id, data });
+    expect((await change({ ...undo, name: 'Renamed' })).isError).toBe(true);
+    expect((await change({ ...undo, expectedUpdatedAt: original.updatedAt })).isError).toBe(true);
+    expect((await change({ quantity: 1, expectedQuantity: 2 })).isError).toBe(true);
+    expect(await tool(token, 'get_item', { id })).toMatchObject({ name: original.name, quantity: 0, updatedAt: counted.updatedAt });
+    expect((await change(undo)).isError).toBe(false);
+    await admin.patch('/items/' + id, { quantity: 4 }).expect(200);
+    expect(await change(undo)).toMatchObject({ isError: true, text: expect.stringMatching(/stock changed/i) });
+    expect((await tool(token, 'get_item', { id })).quantity).toBe(4);
+    expect((await audits(id)).filter((a) => a.action === 'updated').map((a) => a.afterValues)).toEqual([
+      { quantity: 0 }, { quantity: 1 }, { quantity: 4 },
+    ]);
+    expect(await db.select().from(auditLog).where(eq(auditLog.action, 'tool.inventory_update_item'))).toHaveLength(2);
   });
 
   it('safety: bots cannot skip the audit log or defer alerts, and get_settings redacts saved secrets', async () => {

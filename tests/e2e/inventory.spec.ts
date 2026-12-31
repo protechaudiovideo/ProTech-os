@@ -338,15 +338,16 @@ test('Inventory search keeps the location ID in the request and the location nam
   await page.getByRole('option', { name: 'Warehouse', exact: true }).click();
   const locationId = new URL((await filtered).url()).searchParams.get('locationId');
   await page.getByTestId('button-show-results').click();
-  const clear = page.getByRole('button', { name: 'Remove location filter: Warehouse' });
-  const chip = page.locator('[data-slot="badge"]').filter({ has: clear });
-  await expect(chip).toHaveText('Warehouse');
-  await expect(chip).toBeInViewport({ ratio: 1 });
+  // The location tab is the persistent filter. All stock clears it by keyboard or touch.
+  const tab = page.getByTestId('stock-location-' + locationId);
+  await expect(tab).toHaveText('Warehouse');
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect(tab).toBeInViewport({ ratio: 1 });
   expect(await page.evaluate(() => sessionStorage.getItem('search:location'))).toBe(locationId);
   await page.reload();
-  await expect(chip).toHaveText('Warehouse');
-  await clear.press('Enter');
-  await expect(chip).toHaveCount(0);
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await page.getByTestId('stock-location-all').press('Enter');
+  await expect(tab).not.toHaveAttribute('aria-current', 'page');
   await expect.poll(() => page.evaluate(() => sessionStorage.getItem('search:location'))).toBe('all');
 });
 

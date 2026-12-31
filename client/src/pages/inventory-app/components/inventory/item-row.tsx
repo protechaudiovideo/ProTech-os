@@ -33,6 +33,8 @@ import {
   Truck,
   RefreshCw,
   FolderInput,
+  ExternalLink,
+  Link2,
 } from "lucide-react";
 import { EditIcon } from "@/components/ds/edit-icon";
 import { useSetSelectMode } from "@/pages/inventory-app/lib/selection-context";
@@ -42,6 +44,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useLongPress } from "@/pages/inventory-app/hooks/use-long-press";
 import { useTouchDrag } from "@/pages/inventory-app/hooks/use-touch-drag";
 import { cn } from "@/pages/inventory-app/lib/utils";
+import { ItemCatalogDialog, notifyZeroStock } from "./item-catalog";
+import type { InventoryCatalog } from "@shared/inventory-catalog";
 import { ReservationDetails } from "./reserved-item-row";
 import { StatusBadge, type StatusTone, toneClasses } from "@/components/ds";
 import type { Item, ConsumableStatus } from "@shared/schema/inventory";
@@ -64,12 +68,13 @@ const statusTones: Record<ConsumableStatus, StatusTone> = {
 
 const statusOrder: ConsumableStatus[] = ["ordered", "filled", "good", "mid", "low", "empty"];
 
-const valueChipClass = "inline-flex items-center justify-center h-7 px-2 rounded-md text-sm font-semibold tabular-nums bg-muted text-foreground whitespace-nowrap max-md:h-[26px] max-md:px-1 max-md:text-[13px]";
+const valueChipClass = "inline-flex items-center justify-center h-6 px-2 rounded-md text-small font-semibold tabular-nums whitespace-nowrap max-md:px-1 max-md:text-label";
 // Align the glyphs with the right-hand status chip without moving their touch targets.
-const stepIconClass = "max-md:translate-x-1.5";
+const stepIconClass = "scale-85 max-md:translate-x-1.5";
 
 interface ItemRowProps {
-  item: Item & Partial<ReservationFields> & StockCommitment;
+  item: Item & Partial<ReservationFields> & StockCommitment & { catalog?: InventoryCatalog | null };
+  stockLocation?: string;
   selectable?: boolean;
   selected?: boolean;
   onSelectChange?: (selected: boolean) => void;
@@ -92,6 +97,7 @@ interface ItemRowProps {
 
 export const ItemRow = memo(function ItemRow({
   item,
+  stockLocation,
   selectable,
   selected,
   onSelectChange,
@@ -115,11 +121,22 @@ export const ItemRow = memo(function ItemRow({
   const { user } = useAuth();
   const { toast } = useToast();
   const canEdit = !!user && user.role !== "viewer";
+  const match = item.isReserved ? null : item.catalog;
+  const catalog = match?.status === "standalone"
+    ? match.dismissedCandidate
+      ? { status: "suggested", source: "suggestion", product: match.dismissedCandidate } as const
+      : null
+    : match;
+  const linked = catalog?.status === "linked";
+  const displayName = linked ? catalog.product.name : item.name;
+  const controlName = [displayName, item.variantLabel, stockLocation].filter(Boolean).join(" · ");
+  const [catalogMode, setCatalogMode] = useState<"details" | "manage" | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [editingQty, setEditingQty] = useState(false);
   const [tempQty, setTempQty] = useState(String(item.quantity || 0));
   const [pendingQty, setPendingQty] = useState<number | null>(null);
-  const qtyDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const qtyDebounceRef = useRef<{ timer: ReturnType<typeof setTimeout>; save: () => void } | null>(null);
+  const dismissZeroNotice = useRef<(() => void) | null>(null);
   const [editingLength, setEditingLength] = useState(false);
   const [tempLength, setTempLength] = useState(String(Math.round(parseFloat(String(item.wireLengthFt)) || 0)));
   // Names wrap to two lines; a longer name shows in full when tapped.
@@ -153,7 +170,7 @@ export const ItemRow = memo(function ItemRow({
   });
 
   const updateMutation = useMutation({
-    mutationFn: async (updates: Partial<Item>) => {
+    mutationFn: async (updates: Partial<Item> & { expectedUpdatedAt?: Item["updatedAt"]; expectedQuantity?: number }): Promise<Item> => {
       const response = await apiRequest("PATCH", `/api/items/${item.id}`, updates);
       return response.json();
     },
@@ -165,9 +182,15 @@ export const ItemRow = memo(function ItemRow({
     onError: (error) => {
       setPendingQty(null);
       setTempQty(String(item.quantity || 0));
+      const conflict = "status" in error && error.status === 409;
+      if (conflict) {
+        queryClient.invalidateQueries({ queryKey: ["/api/items"] });
+        queryClient.invalidateQueries({ queryKey: ["/api/items/search"] });
+        queryClient.invalidateQueries({ predicate: ({ queryKey: [key] }) => typeof key === "string" && key.endsWith("/page-data") });
+      }
       toast({
         title: "Update failed",
-        description: error.message,
+        description: conflict ? "This item has changed. Check its count before adjusting it again." : error.message,
         variant: "destructive",
       });
     },
@@ -210,32 +233,50 @@ export const ItemRow = memo(function ItemRow({
     }
   };
 
-  const handleQuantityChange = (delta: number) => {
-    // Use pending quantity if there's one, otherwise use the item's current quantity
-    const baseQty = pendingQty !== null ? pendingQty : (item.quantity || 0);
-    const newQty = Math.max(0, baseQty + delta);
-    setPendingQty(newQty);
-
-    // Clear existing debounce timer
-    if (qtyDebounceRef.current) {
-      clearTimeout(qtyDebounceRef.current);
-    }
-
-    // Set new debounce timer - send update after 1.5 seconds of no changes
-    qtyDebounceRef.current = setTimeout(() => {
-      updateMutation.mutate({ quantity: newQty });
-      qtyDebounceRef.current = null;
-    }, 1500);
+  const saveQuantity = (quantity: number) => {
+    const previous = item.quantity ?? 0;
+    updateMutation.mutate({ quantity }, {
+      onSuccess: saved => {
+        if (!linked || !previous || quantity !== 0 || saved.quantity !== 0) return;
+        dismissZeroNotice.current = notifyZeroStock(
+          displayName,
+          // Check the saved revision atomically with the restore on the server.
+          () => updateMutation.mutate({ quantity: previous, expectedQuantity: 0, expectedUpdatedAt: saved.updatedAt }),
+          () => setCatalogMode("details"),
+        );
+      },
+    });
   };
 
-  // Cleanup debounce timer on unmount
-  useEffect(() => {
-    return () => {
-      if (qtyDebounceRef.current) {
-        clearTimeout(qtyDebounceRef.current);
-      }
+  // A filter, search or navigation can remove this row before the debounce ends.
+  // Flush the last requested count once instead of discarding it on unmount.
+  const flushQuantity = () => {
+    const queued = qtyDebounceRef.current;
+    if (!queued) return;
+    clearTimeout(queued.timer);
+    qtyDebounceRef.current = null;
+    queued.save();
+  };
+
+  const handleQuantityChange = (delta: number) => {
+    const base = pendingQty ?? item.quantity ?? 0;
+    const quantity = Math.max(0, base + delta);
+    if (base === quantity) return;
+    dismissZeroNotice.current?.();
+    dismissZeroNotice.current = null;
+    if (qtyDebounceRef.current) clearTimeout(qtyDebounceRef.current.timer);
+    setPendingQty(quantity);
+    qtyDebounceRef.current = quantity === (item.quantity ?? 0) ? null : {
+      timer: setTimeout(flushQuantity, 1500),
+      save: () => saveQuantity(quantity),
     };
-  }, []);
+  };
+
+  useEffect(() => () => {
+    dismissZeroNotice.current?.();
+    dismissZeroNotice.current = null;
+    flushQuantity();
+  }, [item.id]);
 
   // Reset pending quantity when item data updates from server
   useEffect(() => {
@@ -252,9 +293,13 @@ export const ItemRow = memo(function ItemRow({
 
   const handleQuantitySubmit = () => {
     const qty = parseInt(tempQty, 10);
-    if (!isNaN(qty) && qty >= 0) {
+    if (Number.isSafeInteger(qty) && qty >= 0) {
+      if (qtyDebounceRef.current) clearTimeout(qtyDebounceRef.current.timer);
+      qtyDebounceRef.current = null;
       setPendingQty(qty);
-      updateMutation.mutate({ quantity: qty });
+      if (qty !== (item.quantity ?? 0)) saveQuantity(qty);
+    } else {
+      flushQuantity();
     }
     setEditingQty(false);
   };
@@ -288,11 +333,18 @@ export const ItemRow = memo(function ItemRow({
     }
   };
 
-  const label = item.groupName && item.variantLabel ? item.variantLabel : item.name;
+  const variant = item.groupName && item.variantLabel;
+  const label = linked ? displayName : variant || item.name;
+  const showProduct = !selectable && linked;
+  const quantity = pendingQty ?? item.quantity ?? 0;
   const name = (
-    <span className="block min-w-0">
-      <span className={cn("block text-sm max-md:text-[13px] font-medium leading-snug [overflow-wrap:anywhere]", !nameExpanded && "line-clamp-2")} data-testid={`text-name-${item.id}`}>{label}</span>
-      {item.groupName && item.variantLabel && <span className="block truncate text-xs text-muted-foreground">{item.name}</span>}
+    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 [overflow-wrap:anywhere]">
+      <span className={cn("text-control max-md:text-small font-medium leading-snug", !nameExpanded && "line-clamp-2")}
+        data-testid={`text-name-${item.id}`}>{label}</span>
+      {variant && <span className="min-w-0 truncate text-label text-ink-muted">{linked ? variant : item.name}</span>}
+      {stockLocation && (
+        <span className="min-w-0 text-label text-ink-muted" data-testid={`stock-location-${item.id}`}>{stockLocation}</span>
+      )}
     </span>
   );
 
@@ -311,6 +363,7 @@ export const ItemRow = memo(function ItemRow({
         )}
         onClick={selectable ? handleRowClick : undefined}
         data-testid={`row-item-${item.id}`}
+        data-selected={selected ? "true" : undefined}
         data-highlighted={isHighlighted ? "true" : undefined}
         data-drop-target={draggable ? "true" : undefined}
         data-drop-id={item.id}
@@ -355,9 +408,9 @@ export const ItemRow = memo(function ItemRow({
         </div>
 
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+          <div className={cn("flex items-center min-w-0 overflow-hidden", showProduct ? "w-fit" : "gap-1.5")}>
             {item.isOrdered && (
-              <Truck className="w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0" data-testid={`icon-ordered-${item.id}`} />
+              <Truck className={cn("w-4 h-4 text-yellow-600 dark:text-yellow-400 flex-shrink-0", showProduct && "mr-1.5")} data-testid={`icon-ordered-${item.id}`} />
             )}
             {selectable ? (
               <Button surface="item" size="lg" type="button" aria-pressed={selected}>{name}</Button>
@@ -365,7 +418,7 @@ export const ItemRow = memo(function ItemRow({
               <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
                 <DropdownMenuTrigger asChild>
                   <Button surface="item" size="sm" type="button"
-                    aria-label={`Actions for ${item.name}${item.variantLabel ? " · " + item.variantLabel : ""}`}
+                    aria-label={`Actions for ${controlName}`}
                     data-testid={`button-item-menu-${item.id}`}
                     // Radix opens on pointer-down by default. Wait for a click so a drag can scroll or select.
                     onPointerDown={e => e.preventDefault()}
@@ -376,10 +429,16 @@ export const ItemRow = memo(function ItemRow({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start" data-interactive="" className="min-w-52 max-w-[min(20rem,90vw)] max-md:[&_[role=menuitem]]:min-h-11" onClick={e => e.stopPropagation()}>
                   <DropdownMenuLabel className="whitespace-normal [overflow-wrap:anywhere]">
-                    {item.name}{item.variantLabel && ` · ${item.variantLabel}`}
+                    {displayName}{item.variantLabel && ` · ${item.variantLabel}`}
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   {onLocate && <DropdownMenuItem onSelect={onLocate}><FolderInput className="mr-2 size-4" /> Show in folder</DropdownMenuItem>}
+                  {catalog && (
+                    <DropdownMenuItem onSelect={() => setCatalogMode("manage")} data-testid={`menu-catalog-${item.id}`}>
+                      <Link2 aria-hidden className="mr-2 size-icon" />
+                      {linked ? "Manage catalog link" : match?.status === "standalone" ? "Link to catalog" : "Review catalog match"}
+                    </DropdownMenuItem>
+                  )}
                   {onEdit && (
                     <DropdownMenuItem onClick={() => onEdit(item)} data-testid={`menu-edit-${item.id}`}>
                       <EditIcon className="mr-2" />
@@ -414,8 +473,16 @@ export const ItemRow = memo(function ItemRow({
               </DropdownMenu>
             ) : (
               <Button surface="item" size="lg" type="button" aria-expanded={onLocate ? undefined : nameExpanded}
-                aria-label={onLocate ? 'Show ' + item.name + ' in folder' : undefined}
+                aria-label={onLocate ? 'Show ' + controlName + ' in folder' : undefined}
                 onClick={onLocate ?? (() => setNameExpanded(v => !v))}>{name}</Button>
+            )}
+            {showProduct && (
+              <Button variant="ghost" size="sm" iconOnly="always" tone="brand" type="button"
+                aria-label={`View product for ${controlName}`}
+                data-testid={`button-product-${item.id}`}
+                onClick={() => setCatalogMode("details")}>
+                <ExternalLink aria-hidden className="scale-85" />
+              </Button>
             )}
           </div>
         </div>
@@ -430,7 +497,7 @@ export const ItemRow = memo(function ItemRow({
                   size="step" iconOnly="always"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(-1); }}
-                  aria-label={`Decrease quantity for ${item.name}`}
+                  aria-label={`Decrease quantity for ${controlName}`}
                   data-testid={`button-qty-minus-${item.id}`}
                 >
                   <Minus className={stepIconClass} />
@@ -450,20 +517,28 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => e.stopPropagation()}
                   density="step" className="w-14 max-md:px-1 text-center tabular-nums"
                   autoFocus
-                  aria-label={`Quantity for ${item.name}`}
+                  aria-label={`Quantity for ${controlName}`}
                   data-testid={`input-qty-${item.id}`}
                 />
               ) : (
                 <Button surface="cell" size="step" type="button"
-                  onClick={(e) => { e.stopPropagation(); canEdit && setEditingQty(true); }}
-                  disabled={!canEdit}
-                  aria-label={`Quantity for ${item.name}: ${pendingQty ?? item.quantity}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dismissZeroNotice.current?.();
+                    dismissZeroNotice.current = null;
+                    if (qtyDebounceRef.current) clearTimeout(qtyDebounceRef.current.timer);
+                    setEditingQty(true);
+                  }}
+                  disabled={!canEdit || isUpdating}
+                  aria-label={`Quantity for ${controlName}: ${quantity}`}
                   className={canEdit ? "max-md:justify-end" : undefined}
                   data-testid={`text-qty-${item.id}`}
                 >
-                  <span className={cn(valueChipClass, "min-w-9 max-md:min-w-7")}>
-                    {pendingQty ?? item.quantity}
-                  </span>
+                  <strong className="inline-flex items-center justify-center md:min-h-7 md:min-w-9">
+                    <span className={`${valueChipClass} min-w-8 max-md:min-w-7 ${quantity === 0 ? "bg-danger-soft text-danger" : "bg-muted text-foreground"}`}>
+                      {quantity}
+                    </span>
+                  </strong>
                 </Button>
               )}
 
@@ -473,7 +548,7 @@ export const ItemRow = memo(function ItemRow({
                   size="step" iconOnly="always"
                   disabled={isUpdating}
                   onClick={(e) => { e.stopPropagation(); handleQuantityChange(1); }}
-                  aria-label={`Increase quantity for ${item.name}`}
+                  aria-label={`Increase quantity for ${controlName}`}
                   data-testid={`button-qty-plus-${item.id}`}
                 >
                   <Plus className={stepIconClass} />
@@ -496,7 +571,7 @@ export const ItemRow = memo(function ItemRow({
                   onClick={(e) => e.stopPropagation()}
                   density="step" className="w-20 text-center tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                   autoFocus
-                  aria-label={`Length in feet for ${item.name}`}
+                  aria-label={`Length in feet for ${controlName}`}
                   data-testid={`input-length-${item.id}`}
                 />
                 <span className="text-xs text-muted-foreground">ft</span>
@@ -511,11 +586,11 @@ export const ItemRow = memo(function ItemRow({
                   }
                 }}
                 disabled={!canEdit}
-                aria-label={isUpdating ? `Length in feet for ${item.name}` : undefined}
+                aria-label={isUpdating ? `Length in feet for ${controlName}` : undefined}
                 aria-busy={isUpdating}
                 data-testid={`text-length-${item.id}`}
               >
-                <span className={valueChipClass}>
+                <span className={`${valueChipClass} bg-muted text-foreground`}>
                   {isUpdating ? <Loader2 className="w-3 h-3 animate-spin" /> : `${Math.round(parseFloat(String(item.wireLengthFt)) || 0)} ft`}
                 </span>
               </Button>
@@ -528,7 +603,7 @@ export const ItemRow = memo(function ItemRow({
               {canEdit && nextStock ? (
                 <Button surface="status" type="button"
                   disabled={isUpdating} aria-busy={isUpdating}
-                  aria-label={`${item.name}: ${stock}. Change stock to ${nextStock}`}
+                  aria-label={`${controlName}: ${stock}. Change stock to ${nextStock}`}
                   onClick={(event) => {
                     event.stopPropagation();
                     updateMutation.mutate({ consumableStatus: nextStock });
@@ -577,6 +652,19 @@ export const ItemRow = memo(function ItemRow({
           </p>
         )}
       </div>
+
+      {catalogMode && catalog && (
+        <ItemCatalogDialog
+          item={item}
+          catalog={catalog}
+          stockLocation={stockLocation}
+          stockLabel={stock
+            ? stock[0].toUpperCase() + stock.slice(1)
+            : item.category === "wire" ? `${Math.round(Number(item.wireLengthFt) || 0)} ft` : `${quantity} on hand`}
+          manage={canEdit && catalogMode === "manage"}
+          onClose={() => setCatalogMode(null)}
+        />
+      )}
 
       <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
         <AlertDialogContent>

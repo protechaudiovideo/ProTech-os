@@ -1,5 +1,6 @@
+import { products } from "./core";
 import { sql } from "drizzle-orm";
-import { pgSchema, text, varchar, integer, boolean, timestamp, decimal, json, uniqueIndex, index } from "drizzle-orm/pg-core";
+import { pgSchema, uuid, text, varchar, integer, boolean, timestamp, decimal, json, uniqueIndex, index } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -212,6 +213,13 @@ export const items = pgTable("items", {
   uniqueIndex("idx_items_source_item_id").on(table.sourceItemId).where(sql`${table.sourceItemId} IS NOT NULL`),
 ]);
 
+// Keep catalog associations separate from generic stock edits, copies and imports.
+// A row with no product suppresses automatic matching for this particular stock item.
+export const inventoryCatalogLinks = pgTable("catalog_links", {
+  itemId: varchar("item_id").primaryKey().references(() => items.id, { onDelete: "cascade" }),
+  productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+}, (table) => [index("inventory_catalog_links_product_idx").on(table.productId)]);
+
 // Audit Logs table
 export const auditLogs = pgTable("audit_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -386,6 +394,18 @@ export const insertItemSchema = createInsertSchema(items).omit({
   updatedAt: true,
   createdAt: true,
 });
+
+// Only a quantity-only PATCH accepts these conditions. They are never stored as stock fields.
+export const inventoryQuantityGuards = {
+  expectedUpdatedAt: z.string().datetime().optional(),
+  expectedQuantity: z.number().int().nonnegative().optional(),
+};
+
+export const guardedQuantitySchema = z.object({
+  quantity: z.number().int().nonnegative(),
+  ...inventoryQuantityGuards,
+}).strict();
+export type QuantityGuards = Omit<z.infer<typeof guardedQuantitySchema>, "quantity">;
 
 export const insertAuditLogSchema = createInsertSchema(auditLogs).omit({
   id: true,

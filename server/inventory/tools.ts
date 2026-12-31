@@ -22,7 +22,7 @@ for (const tool of inventoryTools) {
     // The Projects webhook checks its service key, not the caller's Inventory role.
     // Apply the same admin policy at discovery and invocation before any bridge call.
     permitted: principal => canUseTool(tool, roleFor(principal.access.inventory)),
-    strictInput: tool.name === "send_test_reserved_conflict_alert" || tool.name === "sync_project_item",
+    strictInput: ["send_test_reserved_conflict_alert", "sync_project_item", "set_catalog_link"].includes(tool.name),
     input: (tool.schema as unknown as ZodObject<ZodRawShape>).shape,
     async handler(args, { principal }) {
       const parsed = tool.schema.parse(args) as Record<string, unknown>;

@@ -28,11 +28,14 @@ import {
   type InsertFolderSection,
   type Item,
   type InsertItem,
+  type QuantityGuards,
   type AuditLog,
   type InsertAuditLog,
   type AppSettings,
   type UpdateAppSettings,
 } from "@shared/schema/inventory";
+
+type SearchItem = Item & ReservationFields & { folderName: string; locationName: string };
 
 export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
@@ -80,9 +83,9 @@ export interface IStorage {
   getItemByBarcode(barcode: string): Promise<Item | undefined>;
   getItemsByFolder(folderId: string): Promise<Item[]>;
   getAllItems(): Promise<Item[]>;
-  searchItems(query: string, filters?: { category?: string; locationId?: string; folderId?: string }): Promise<(Item & ReservationFields)[]>;
+  searchItems(query: string, filters?: { category?: string; locationId?: string; folderId?: string }): Promise<SearchItem[]>;
   createItem(item: InsertItem): Promise<Item>;
-  updateItem(id: string, data: Partial<Item>): Promise<Item | undefined>;
+  updateItem(id: string, data: Partial<Item>, guards?: QuantityGuards): Promise<Item | undefined>;
   deleteItem(id: string): Promise<void>;
   getLowStockItems(): Promise<Item[]>;
   reorderItems(itemIds: string[]): Promise<void>;
@@ -347,7 +350,7 @@ export class DatabaseStorage implements IStorage {
     return db.select().from(items).orderBy(asc(items.name));
   }
 
-  async searchItems(query: string, filters?: { category?: string; locationId?: string; folderId?: string }): Promise<(Item & ReservationFields)[]> {
+  async searchItems(query: string, filters?: { category?: string; locationId?: string; folderId?: string }): Promise<SearchItem[]> {
     const searchPattern = `%${query}%`;
     
     let baseQuery = db
@@ -355,6 +358,7 @@ export class DatabaseStorage implements IStorage {
         item: items,
         folder: folders,
         location: locations,
+        groupName: folderGroups.name,
       })
       .from(items)
       .innerJoin(folders, eq(items.folderId, folders.id))
@@ -397,6 +401,7 @@ export class DatabaseStorage implements IStorage {
     // SPN-060: stock promised to a job ("Inventory" status on its line) is not available to anyone else.
     return withPromises(result.map((r) => ({
       ...r.item,
+      groupName: r.item.groupName ?? r.groupName,
       folderName: r.folder.name,
       folderSlug: r.folder.slug,
       locationId: r.location.id,
@@ -411,7 +416,7 @@ export class DatabaseStorage implements IStorage {
     return item;
   }
 
-  async updateItem(id: string, data: Partial<Item>): Promise<Item | undefined> {
+  async updateItem(id: string, data: Partial<Item>, guards?: QuantityGuards): Promise<Item | undefined> {
     // Origin is forward-only move metadata, never a client-supplied backfill.
     const changes = { ...data };
     delete changes.originFolderId;
@@ -430,7 +435,15 @@ export class DatabaseStorage implements IStorage {
     const [item] = await db
       .update(items)
       .set({ ...changes, updatedAt: new Date() })
-      .where(eq(items.id, id))
+      // Compare in the write itself. PostgreSQL rechecks these predicates after
+      // concurrent writers release the row. JSON timestamps only contain milliseconds.
+      .where(and(
+        eq(items.id, id),
+        guards?.expectedQuantity !== undefined ? eq(items.quantity, guards.expectedQuantity) : undefined,
+        guards?.expectedUpdatedAt
+          ? sql`date_trunc('milliseconds', ${items.updatedAt}) = ${guards.expectedUpdatedAt}::timestamp`
+          : undefined,
+      ))
       .returning();
     return item;
   }
