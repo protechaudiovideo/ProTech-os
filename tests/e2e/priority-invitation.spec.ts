@@ -59,11 +59,16 @@ test('review a private Priority invitation from email to signature without enrol
   await page.reload();
   const mail = page.getByRole('region', { name: 'Invitation email' });
   await expect(mail).toContainText(/(?:Hey|Hi) Example,/);
-  await expect(mail).toContainText(/benefits/i);
+  await expect(mail).toContainText('You can review the benefits and terms');
+  await expect(mail).toContainText(/Thanks,\s*Ben\s*$/);
+  await expect(mail).not.toContainText(/Longjohn|System Designer|\(267\)/);
   await expect(mail).not.toContainText(/\$|discount|billing|cable box/i);
   await expect(mail).not.toContainText('Private history');
   await snap('email');
-  await mail.getByRole('link', { name: /Review my support plan/ }).click();
+  const action = mail.getByRole('link', { name: /Review my support plan/ });
+  await expect(action).toHaveAttribute('href', '#membership');
+  await expect(action).toHaveCSS('background-color', 'rgb(43, 165, 247)');
+  await action.click();
   const review = page.getByRole('dialog', { name: 'Membership preview' });
   await expect(review).toBeVisible();
   await expect(review.locator('#pricing')).toContainText('$1,825.20');

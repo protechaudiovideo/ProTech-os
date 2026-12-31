@@ -22,13 +22,12 @@ describe('Priority membership invitation', () => {
     const preview = invitationEmail(plan, origin);
     expect(preview.subject).toBe('Your Priority Support plan for Garden Hall');
     expect(preview.html).toContain('href="#membership"');
-    expect(preview.html).toContain('src="' + origin + '/membership/email-cover.jpg"');
+    expect(preview.html).toContain(origin + '/membership/priority-cover.jpg');
     expect(preview.text).toContain('#membership');
     for (const body of [preview.html, preview.text]) {
       expect(body).toMatch(/(?:Hey|Hi) Avery,/);
-      expect(body).toContain('Ben Longjohn');
       expect(body.match(/Review my support plan/g)).toHaveLength(1);
-      expect(body).toContain('expires in seven days');
+      expect(body).toContain('expires in 7 days');
       expect(body).not.toContain('/service-access/');
       expect(body).not.toContain(plan.address);
     }
@@ -40,13 +39,18 @@ describe('Priority membership invitation', () => {
     (theme) => {
       const offer = { ...plan, theme };
       const email = invitationEmail(offer, origin, link);
-      const cover = theme === 'sports' ? '/membership/email-cover.jpg' : '/brand/protech-logo-trim-dark.png';
-      expect(email.html).toContain('src="' + origin + cover + '"');
+      expect(email.html).toContain('src="' + origin + '/brand/protech-logo-trim-dark.png"');
+      expect(email.html.includes(origin + '/membership/priority-cover.jpg')).toBe(theme === 'sports');
+      expect(email.html).toMatch(/#2ba5f7/i);
+      const header = email.html.split('</head>')[1].split('Hey Avery,')[0];
+      expect(header).toContain('Priority Support');
+      expect(header).toContain(plan.property);
       expect(email.html).toContain('href="' + link + '"');
       expect(email.subject).toBe('Your Priority Support plan for Garden Hall');
       for (const body of [email.text, email.html]) {
-        const copy = body.replace(/<[^>]*>/g, ' ');
-        expect(copy).toMatch(/benefits/i);
+        const copy = body.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ');
+        expect(copy).toContain('Here’s your Priority Support plan for Garden Hall.');
+        expect(copy).toContain('You can review the benefits and terms, then sign up when you’re ready.');
         expect(copy).not.toMatch(/\$|\b(?:discount|annual|monthly|tax|billing|billed|savings)\b/i);
         expect(copy).not.toMatch(/cable box|during a game|delay|30 minutes|pay twice|confirm the change/i);
         expect(copy.match(/Review my support plan/g)).toHaveLength(1);
@@ -59,21 +63,16 @@ describe('Priority membership invitation', () => {
     },
   );
 
-  it('uses the Gmail sign-off once in each format and keeps the signature link inert in previews', () => {
-    const preview = invitationEmail(plan, origin);
-    const draft = invitationEmail(plan, origin, link);
-    const signature =
-      'Best,\nBen\n\n--\nBen Longjohn\nOwner | System Designer\nProTech Audio & Video\nprotechaudiovideo.com\nOffice: (267) 398-3756\n24/7 Support: (267) 214-6664';
-    for (const email of [preview, draft]) {
-      expect(email.text.endsWith(signature)).toBe(true);
-      expect(email.text.match(/Ben Longjohn/g)).toHaveLength(1);
-      expect(email.html.match(/Ben Longjohn/g)).toHaveLength(1);
-      expect(email.html).toContain('Owner | System Designer');
-      expect(email.html).toContain('24/7 Support: (267) 214-6664');
+  it('signs previews and private drafts once with Ben’s first name and no footer links', () => {
+    for (const email of [invitationEmail(plan, origin), invitationEmail(plan, origin, link)]) {
+      expect(email.text.endsWith('Thanks,\nBen')).toBe(true);
+      expect(email.html.replace(/<[^>]*>/g, ' ')).toMatch(/Thanks,\s+Ben\s*$/);
+      expect(email.html.match(/<a\s/gi)).toHaveLength(1);
+      for (const body of [email.text, email.html]) {
+        expect(body.match(/\bBen\b/g)).toHaveLength(1);
+        expect(body).not.toMatch(/Longjohn|Owner \| System Designer|\(267\)|Office:|24\/7 Support:/);
+      }
     }
-    expect(preview.html.match(/href=/g)).toHaveLength(1);
-    expect(draft.html).toContain('href="https://protechaudiovideo.com"');
-    expect(draft.html.match(/href=/g)).toHaveLength(2);
   });
 
   it('escapes customer text and rejects extra recipients and injected headers', () => {
@@ -122,6 +121,7 @@ describe('Priority membership invitation', () => {
     const email = invitationEmail({ ...plan, property: '🍽️ L’établissement du théâtre 長庚'.repeat(3) }, origin, link);
     const file = invitationFile(email, recipient);
     expect(file).toContain('X-Unsent: 1\r\n');
+    expect(file).toContain('From: Ben Longjohn <ben@protechaudiovideo.com>\r\n');
     expect(file).toContain('To: ' + recipient + '\r\n');
     expect(file).not.toMatch(/[^\x00-\x7f]|(?<!\r)\n|\r(?!\n)/);
     const words = [...file.matchAll(/=\?UTF-8\?B\?([A-Za-z0-9+/=]+)\?=/g)];

@@ -309,7 +309,7 @@ registerTool({
   permitted: canReview,
   input: find.shape,
   description:
-    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. No live token, PDF or send. Pricing stays on the plan. Contains no billing link. Delivery is always separate.',
+    'Review private Priority invitation drafts by site or read one by id including a linked contract ID if issued. Admin and financial access required. Read an unissued draft by id to see the current emailPreview and sample confirmationPreview with subject and text. Both use a first-name sign-off. The confirmation summarizes benefits and shows how to contact support. No live token, billing link, PDF or send. Pricing stays on the plan.',
   handler: (input, { db, principal }) => read(db, principal, input),
 });
 export function invitationRoutes(db: Db) {
