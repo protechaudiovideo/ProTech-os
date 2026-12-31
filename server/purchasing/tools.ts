@@ -3,9 +3,10 @@
 // Mike). The app prepared and approved the order; GrokBot only places it and reports back with proof. Docs for Ben
 // to paste into GrokBot's instructions: docs/features/purchasing.md, "How GrokBot places orders".
 import './lookup-tools';
+import { canReviewConduit, reviewQueue } from '../conduit/plans';
 import { z } from 'zod';
 import { forbidden } from '../lib/http';
-import { registerTool } from '../platform/mcp';
+import { registerTool, type ToolContext } from '../platform/mcp';
 import { saveFile } from '../platform/files';
 import type { Principal } from '../access/permissions';
 import type { Db } from '../db';
@@ -51,13 +52,36 @@ async function orderForBot(db: Db, p: Principal, orderId: string, includeTiming 
 const orderId = z.string().uuid();
 const dollars = z.number().min(0).max(1_000_000);
 
+// The usual purchasing poll also delivers review lists when bot notifications
+// are paused. Keep free-text run labels and all approval fields out of these lists.
+async function conduitReviews(ctx: ToolContext) {
+  const info = { tool: 'projects_conduit_queue', reviewOnly: true, purchasingAuthorized: false };
+  try {
+    const { items, nextOffset } = await reviewQueue(ctx, 0, 3);
+    return {
+      ...info, nextOffset,
+      items: items.map(({ projectId, version, materials, estimatedDiameters }) => ({
+        projectId, version, estimatedDiameters,
+        stock: materials.groups.map(({ runs: _runs, ...stock }) => stock),
+      })),
+    };
+  } catch {
+    // A problem in a review must not suppress unrelated approved orders.
+    return { ...info, unavailable: true };
+  }
+}
+
 registerTool({
   name: 'purchasing_orders_ready', module: 'purchasing', access: 'read',strictInput:true,
-  description: 'Unclaimed approved orders still matching the active, accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations, shipments, equipment identity, product checks and inventory-only rules can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it.',
+  description: 'Unclaimed approved orders still matching the active, accepted job, payment, current counts, measured cable runs, related costs and timing. Unconfirmed locations, shipments, equipment identity, product checks and inventory-only rules can hold an order. No permission to purchase by itself. Each has the vendor (and fallbacks), lines with part numbers and quantities, PO name, ship-to address, courier note and the rules. Full vendor and payment notes require visibility of every line cost. Job purchases require clearance or a documented owner exception. Claim one with purchasing_order_claim before placing it. Check separate conduitReviews even if orders is empty. Use projects_conduit_queue for nextOffset and to verify the revision. Reviews never authorize purchases.',
   input: {},
-  async handler(_args, { db, principal }) {
+  async handler(_args, ctx) {
+    const { db, principal } = ctx;
     const rows = await readyOrders(db, claimantOf(principal));
-    return { orders: await Promise.all(rows.map((o) => orderForBot(db, principal, o.id))), rules: RULES };
+    return {
+      orders: await Promise.all(rows.map((o) => orderForBot(db, principal, o.id))), rules: RULES,
+      ...(canReviewConduit(principal) && { conduitReviews: await conduitReviews(ctx) }),
+    };
   },
 });
 

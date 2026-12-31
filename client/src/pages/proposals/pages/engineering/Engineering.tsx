@@ -1,5 +1,9 @@
 import { DisclosureSummary } from '@/components/ui/disclosure';
 import { DirectoryTools } from '../../components/DirectoryTools';
+import { Link as OsLink } from 'wouter';
+import { queryClient } from '@/lib/queryClient';
+import type { AuthState } from '@/lib/types';
+import { Button as OsButton } from '@/components/ui/button';
 import { NetworkPlanner } from '@/components/network/NetworkPlanner';
 import { BenchTests } from './BenchTests';
 import { InquiryQueue } from './Inquiries';
@@ -209,6 +213,7 @@ function Result({ review: r }: { review: EngineeringSummary }) {
 }
 
 export default function Engineering() {
+  const { data: session } = useQuery<AuthState>({ queryKey: ['/api/auth/state'], staleTime: 60_000 }, queryClient);
   const [filter, setFilter] = useState<'open' | 'all'>('open');
   const [search, setSearch] = useState('');
   const ws = useWs();
@@ -239,7 +244,13 @@ export default function Engineering() {
   return (
     <div className="stack-l eng-directory" data-testid="engineering-reviews">
       <PageHeader title="Engineering" sub="Saved design reviews across proposals."
-        actions={<><NetworkPlanner /><ButtonLink variant="primary"><Link to="/quotes">Browse proposals</Link></ButtonLink></>} />
+        actions={<>
+          <NetworkPlanner />
+          {(session?.user?.access.projects ?? 'none') !== 'none' && <OsButton asChild inset="compact" variant="outline" data-testid="engineering-conduit">
+            <OsLink href="/conduit" aria-label="Conduit Calculator">Conduit<span className="hidden sm:inline">Calculator</span></OsLink>
+          </OsButton>}
+          <ButtonLink variant="primary"><Link to="/quotes" aria-label="Browse proposals"><span className="hidden sm:inline">Browse proposals</span><span className="hidden min-[350px]:inline sm:hidden">Proposals</span><span className="min-[350px]:hidden">Quotes</span></Link></ButtonLink>
+        </>} />
       {q.data.settings && q.data.usage && <ResearchUsage settings={q.data.settings} usage={q.data.usage} allowance={q.data.allowance} />}
       {q.data.settings && (q.data.allowance?.owner === false
         ? <p className="small muted">The administrator who set up research manages the allowance and approves extra reviews.</p>

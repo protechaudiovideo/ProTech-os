@@ -117,7 +117,7 @@ A reassigned job cannot use another customer's signed agreement, deposit, cleara
 | PUR-040 | Orders board with columns: Prepared · needs Ben's approval → Approved → Claimed by GrokBot → Placed → Shipped · partly received → Received, plus "Not going ahead" (could not place, declined, cancelled). Filters: Differences, Install date moved, Needs approval, Could not place. Phone: the columns stack. | §5.4 | `orders.tsx` | B |
 | PUR-041 | Order page: lines, approval reasons, differences, date-move banner, proof from GrokBot (order number, ship method, confirmation text, link and attachment), tracking, vendor emails, returns, history, ship-to switch, cancel, retry | Proof, not claims | `orders.tsx` `OrderDetailPage` | B |
 | PUR-042 | Cancel (before placing) puts the items back on To order. A placed order needs a return instead. | | `cancelOrder` | – |
-| PUR-050 | MCP `purchasing_orders_ready` returns currently valid, unclaimed approvals only. Expired or uncertain attempts must be reconciled. | D-37 | `tools.ts` | S "lists, claims…" |
+| PUR-050 | The `orders` list in `purchasing_orders_ready` contains only current unclaimed approvals. [Conduit reviews](conduit.md#purchasing-review) stay separate. Expired or uncertain attempts must be reconciled. | D-37 | `tools.ts` | S "lists, claims…" |
 | PUR-051 | MCP `purchasing_order_claim` serializes a single attempt. Check the complete vendor cart using `purchasing_order_check_checkout` immediately before any authorized submission. | Two bots never place an order twice | `claimOrder` | S |
 | PUR-052 | MCP `purchasing_order_report_placed` (write). It requires the vendor order number, total, ship method, the cart lines as placed, and proof (text, link, or a base64 attachment saved as a private file). The app compares it with the approved order and flags extra or missing lines, quantities, substitutions, a ship method that is not courier on a courier order, expedited shipping that was not approved, a line price, or a total more than the tolerance (3%) over the approved total. Differences notify Ben. | §5.4 step 5 | `reportPlaced`, `compareReport` | S "flags extra lines…" |
 | PUR-053 | MCP `purchasing_order_report_failed` requires `confirmedNotSubmitted: true` for a retryable pre-submission failure. An ambiguous, expired or already held attempt requires owner reconciliation. | 5-minute failure rule | `reportFailed`, `retryOrder` | S |
@@ -167,6 +167,8 @@ Paste this into GrokBot's instructions. GrokBot's ProTech OS bot token must have
 > **Placing orders for ProTech (ProTech OS connector)**
 >
 > ProTech OS prepares every order and decides whether it is approved. You only place approved orders, exactly as prepared, and report back with proof. You never decide what to buy.
+>
+> Check the separate `conduitReviews` section even when there are no orders. With authorized Projects access, use `projects_conduit_queue` to check the revision and follow any `nextOffset`. Review stock and supplier items once per project and revision. Never claim or purchase from that section.
 >
 > 1. Call **`purchasing_orders_ready`**. Each order has: `orderId`, `vendor` (and `vendorFallbacks` in order), `vendorNote`, `lines` (name, brand, `partNumber`, `quantity`, `expectedUnitPrice`), `poName`, `shipTo` (label + address), `courier` and `courierNote`, `paymentNote`, `expectedShipMethod`, `orderBy`, `rules`.
 > 2. Call **`purchasing_order_claim`** with the `orderId` before you open the vendor's site. If the claim is refused, another bot has it: leave it.

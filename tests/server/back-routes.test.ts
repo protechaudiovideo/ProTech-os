@@ -5,7 +5,8 @@ import { appRoot, backTarget } from '@/shell/back-routes';
 describe('shared back navigation', () => {
   it('reserves every sidebar landing page and its aliases for the drawer', () => {
     for (const [key, { href }] of Object.entries(MODULE_HOME)) {
-      expect(backTarget(href), href).toBeNull();
+      // The optional conduit tool returns to its caller, including across apps.
+      expect(backTarget(href), href).toBe(key === 'conduit' ? '/more' : null);
       expect(backTarget('/m/' + key), key).toBeNull();
       expect(appRoot('/m/' + key), key).toBe(appRoot(href));
     }
@@ -14,6 +15,11 @@ describe('shared back navigation', () => {
       '/proposals/', '/proposals/dashboard', '/inventory/search', '/calculator/origin/dashboard',
       '/origin', '/kgear', '/protrack?q=UPS', '/customers/?search=Smith', '/inbox?item=42',
     ]) expect(backTarget(page), page).toBeNull();
+  });
+
+  it('routes a directly opened conduit plan back to the exact project', () => {
+    expect(backTarget('/conduit?project=a%26b')).toBe('/jobs/projects/a%26b');
+    expect(backTarget('/conduit')).toBe('/more');
   });
 
   it('groups alternate prefixes by app, keeping CRM projects separate from jobs', () => {

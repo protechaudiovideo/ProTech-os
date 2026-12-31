@@ -36,6 +36,7 @@ import { consultationRoutes, plaudAdminRoutes, plaudWebhookRoutes } from './prop
 import { projectNoteRoutes } from './projects/project-notes';
 import { fieldReportRoutes } from './projects/field-report-routes';
 import { projectsRoutes } from './projects';
+import './conduit/tools';
 import { inventoryRoutes } from './inventory';
 import { timeclockRoutes } from './timeclock';
 import { protrackRoutes } from './protrack';

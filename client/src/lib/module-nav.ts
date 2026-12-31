@@ -14,6 +14,13 @@ const rank: Record<AccessLevel, number> = { none: 0, view: 1, edit: 2, manage: 3
 /** The Inbox has its own navigation entry. Its legacy permission key must never create a second app. */
 export function navModules(all: ModuleWithLevel[]): ModuleWithLevel[] {
   const modules = all.filter((m) => m.key !== 'missioncontrol');
+  // A second view of Projects in both the Apps grid and Design Tools.
+  // It inherits the Projects permission even for staff without either audio tool.
+  const projects = modules.find(m => m.key === 'projects' && m.level !== 'none');
+  if (projects) modules.push({
+    key: 'conduit', name: 'Conduit Calculator', description: 'Check cable fill and count conduit pieces',
+    group: 'Design tools', icon: 'Cable', phase: projects.phase, source: null, level: projects.level,
+  });
   const engines = modules.filter((m) => (CALCULATOR_ENGINES as readonly string[]).includes(m.key));
   if (!engines.length) return modules;
   const level = engines.reduce<AccessLevel>((best, m) => (rank[m.level] > rank[best] ? m.level : best), 'none');

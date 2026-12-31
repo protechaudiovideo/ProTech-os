@@ -62,6 +62,7 @@ import {
   Loader2,
   Sparkles,
   Camera,
+  Cable,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { MaterialEditBar } from "../components/material-edit-bar";
@@ -944,6 +945,10 @@ function ProjectDetailContent({ id, canSeePhotos }: { id: string; canSeePhotos: 
             <DropdownMenuSeparator />
           </>
         )}
+        <DropdownMenuItem onSelect={() => navigate('~/conduit?project=' + encodeURIComponent(id))} data-testid="menu-conduit">
+          <Cable />
+          Conduit Calculator
+        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={exportToCSV}
           disabled={featureSettingsLoading || !exportsEnabled}

@@ -14,7 +14,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 | Class | Entries | Surface |
 | --- | ---: | --- |
-| Staff | 179 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
+| Staff | 180 | AppShell navigation and eligible search surfaces. Content and actions stay solid. |
 | Editor | 1 | Staff shell with a tablet immersive mode. Drawing tools and canvas remain unobstructed. |
 | Portal | 2 | Private portal navigation. Keep transaction controls and customer data solid. |
 | Standalone | 20 | Entry, device, private link or document view. Style DocFrame navigation where present. Preserve solid content, printing and independent branding. |
@@ -23,7 +23,7 @@ Server-generated files, emails, third-party frames and manual download error res
 
 ## Source reachability
 
-Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 461 of 470 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
+Following local static and literal dynamic imports and re-exports from `main.tsx` reaches 467 of 476 TSX modules under `client/src/pages`, including supporting components. Tree shaking and runtime execution can narrow this set. Unlinked modules below have no detected import path from this entry.
 - Outside the entry graph — `pages/inventory-app/components/inventory/barcode-scanner.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/item-card.tsx`
 - Outside the entry graph — `pages/inventory-app/components/inventory/mcp-access-card.tsx`
@@ -78,6 +78,7 @@ Following local static and literal dynamic imports and re-exports from `main.tsx
 | `/timeclock/*?` | `TimeclockApp` | Mount |
 | `/m/protrack` | `Redirect` | Redirect |
 | `/protrack/*?` | `ProtrackApp` | Mount |
+| `/conduit` | `ConduitCalculator` | Staff |
 | `/calculator/*?` | `CalculatorApp` | Mount |
 | `/m/origin` | `Redirect` | Redirect |
 | `/origin/*?` | `Redirect` | Redirect |

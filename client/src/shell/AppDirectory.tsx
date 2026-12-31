@@ -18,6 +18,7 @@ import { DESIGN_SYSTEM_ITEM, SETTINGS_ITEM, buildNav, isNavActive, type NavItem 
 export type AppDirectoryVariant = 'page' | 'panel' | 'sidebar';
 
 const directoryHints: Record<string, string> = {
+  conduit: 'Check cable fill and count pieces',
   calculator: 'Match speakers and amplifiers', protrack: 'Packages and returns',
   intake: 'Site questionnaires',
   sign: 'Send and track signatures', inbox: 'Decisions and requests',

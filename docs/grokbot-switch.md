@@ -6,6 +6,10 @@ Start with [Access and integrations](https://app.notion.com/p/419ef63881a681edbf
 
 GrokBot uses ProTech OS Operations for standard module actions. Gavin uses ProTech OS Projects for job materials. Never fall back to the standalone Projects connector. Use the [equipment procedure](https://app.notion.com/p/41bef63881a681de90f7f477a5511e0d) for initial imports. Keep the approval and privacy checks for each task.
 
+## Conduit review requests
+
+A `conduit_review_requested` notification asks for a materials review only. Match `project_id` and `version` to a current [conduit review](mcp.md#conduit-calculator) using the authorized connection. Discard stale or missing entries. Work once per revision, including when the same list appears during a purchasing check. Confirm the stock length, supplier item and inventory. Follow [Purchasing](features/purchasing.md) before preparing an order. No approval, purchase, charge, client contact or transfer of responsibility is implied.
+
 ## Dedicated connections
 
 Use separate MCP connections to https://os.protechaudiovideo.com/mcp. Keep bearer tokens in the connector secret field.
