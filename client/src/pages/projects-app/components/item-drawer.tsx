@@ -773,18 +773,18 @@ export function ItemDrawer({ itemId, projectId, packageTrackingNumber, onClose, 
                       )}
                     </div>
 
-                    <div className="space-y-3 border-t-2 pt-3">
+                    <div className="@container space-y-3 border-t-2 pt-3">
                       <h4 className="text-sm font-semibold">Estimated hours per unit</h4>
-                      <div className="grid grid-cols-3 gap-2 md:gap-4">
+                      <div className="grid grid-cols-3 items-end gap-2 @max-sm:gap-x-1.5 @max-[15rem]:grid-cols-1 md:gap-4">
                         {(["prewireHoursPerUnit", "installHoursPerUnit", "programmingHoursPerUnit"] as const).map(name => (
                           <FormField key={name} control={form.control} name={name} render={({ field }) => (
-                            <FormItem>
+                            <FormItem className="@max-[15rem]:grid-cols-2 @max-[15rem]:items-center">
                               <FormLabel>{name === "prewireHoursPerUnit" ? "Prewire" : name === "installHoursPerUnit" ? "Install" : "Programming"}</FormLabel>
                               <FormControl>
                                 {readOnly ? (
                                   <span className="block text-body font-medium tabular-nums" data-testid={name}>{hours(field.value ?? null)}</span>
                                 ) : (
-                                <Input type="number" inputMode="decimal" step="any" min="0" max="1000000"
+                                <Input variant="decimal" type="number" inputMode="decimal" step="any" min="0" max="1000000"
                                   placeholder="—" {...field} value={field.value == null ? "" : Number(field.value.toFixed(6))}
                                   onChange={e => field.onChange(e.target.value === "" ? null : e.target.valueAsNumber)}
                                   onKeyDown={handleKeyboardDismiss} enterKeyHint="done" data-testid={name} />

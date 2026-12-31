@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils';
 import { EditIcon } from '@/components/ds/edit-icon';
 import { iosMotion } from '@/components/ds/motion';
 import { MarkupEditor } from './markup';
+import { dismissUploadNotice } from './upload-notice';
 import { PhotoPublish, useCanPublishPhoto } from './PhotoPublish';
 import { errText, invalidatePhotos, useFacets, usePhotoAccess, when } from './data';
 
@@ -33,6 +34,7 @@ interface PhotoDetail extends PhotoView { streetAddress: string | null; markup: 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 export function PhotoViewer({ photos, index, onIndex, onClose, total, opener }: { opener?: HTMLButtonElement | null; photos: PhotoView[]; index: number; onIndex: (i: number) => void; onClose: () => void; total?: number }) {
+  useLayoutEffect(dismissUploadNotice, []);
   const p = photos[index]!;
   const qc = useQueryClient();
   const { toast } = useToast();

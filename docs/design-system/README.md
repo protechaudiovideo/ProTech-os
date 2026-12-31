@@ -102,6 +102,7 @@ The reference examples in [/design](https://os.protechaudiovideo.com/design#ds-k
 | Intent | Shared control | Contract |
 | --- | --- | --- |
 | A single value | `Input` | Neutral 36px capsule. Use normal input attributes for type, autocomplete, input mode and validation. |
+| Decimal values in narrow grids | `Input variant="decimal" type="number" inputMode="decimal"` | Mark the field group with `@container`. Below the small container breakpoint, center digits and hide stepper arrows while preserving keyboard entry, validation and control height. Reflow the grid if labels or values still clip. |
 | A typed answer with one submit action | `ReplyField` | One standard input with a trailing submit button. Empty, whitespace-only and in-progress sends are disabled. The caller owns retry, pending and draft state. |
 | A searchable list of options | `Command` with a label and `CommandInput` | Delegate typeahead to `Input variant="embedded"` in one shared filter shell. Keep the list scrollable, the query visible and the active option announced. |
 | A short answer inside a dialog | `TextActionDialog` | Use a visible label and an explicit submit action. A blank optional note can be confirmed. Dismissal must discard the draft without invoking the action. Use read-only mode for a copy fallback. |

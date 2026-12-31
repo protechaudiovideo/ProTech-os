@@ -46,7 +46,11 @@ test('a floor import keeps device assignments, asks for unknown cables and saves
   await dialog.getByTestId('device-room').selectOption('');
   await dialog.getByTestId('device-select-all').check();
   await expect(aps.getByTestId('device-cable')).toHaveValue('cat6');
-  await expect(aps.getByTestId('device-qty')).toHaveValue('2');
+  const quantity = aps.getByTestId('device-qty');
+  await expect(quantity).toHaveValue('2');
+  await quantity.fill('10000');
+  expect(await quantity.evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+  await quantity.fill('2');
   const apply = dialog.getByTestId('device-apply');
   await expect(apply).toBeDisabled();
   await screen.getByTestId('device-cable').selectOption('hdmi');

@@ -61,6 +61,10 @@ test('record, review and correct a field entry and search for it in the same pro
   await expect(page.getByTestId('field-report-row')).toHaveCount(1);
   await page.getByRole('searchbox',{name:'Search reports'}).fill('unrelated report');
   await expect(page.getByText('No reports match this search.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Search previous reports'})).toBeFocused();
+  await expect(page.getByRole('searchbox',{name:'Search reports'})).toHaveCount(0);
+  await expect(page.getByTestId('field-report-row')).toHaveCount(1);
   await page.goto('/jobs/field-reports');
   await page.getByRole('link',{name:'Equipment',exact:true}).click();
   await expect(page.getByTestId('select-project')).toBeVisible();

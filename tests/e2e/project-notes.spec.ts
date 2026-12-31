@@ -28,10 +28,9 @@ test('project notes save a captured photo once, link an existing photo, protect 
     buffer: await sharp({ create: { width: 420, height: 300, channels: 3, background: 'steelblue' } }).jpeg().toBuffer() });
   await expect(page.getByRole('button', { name: 'Remove photo 1' })).toBeVisible();
   const viewport = page.viewportSize()!;
-  await page.setViewportSize({ width: 320, height: 365 });
+  await page.setViewportSize({ width: 320, height: 345 });
   await body.focus();
   await expect(send).toBeInViewport({ ratio: 1 });
-  await page.setViewportSize(viewport);
   // Simulate a lost acknowledgement after the server commits. Retrying must not duplicate the note.
   await page.route('**/api/project-notes', async route => {
     const result = await route.fetch();
@@ -41,6 +40,8 @@ test('project notes save a captured photo once, link an existing photo, protect 
   await send.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Retry' })).toBeVisible();
   await expect(body).toHaveValue('Rack labels are on the lower shelf.');
+  await expect(send).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize(viewport);
   await send.click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first().locator('time')).toHaveAttribute('datetime', /T/);

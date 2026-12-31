@@ -143,7 +143,7 @@ export function DevicePicker({ devices, lines, onAdd, onClose }: Props) {
                             <option value="" disabled>Choose cable</option>
                             {options}
                           </ChoiceField>
-                          <Input data-testid="device-qty" type="number" density="compact" className="w-20 tabular-nums"
+                          <Input data-testid="device-qty" type="number" density="compact" className={`tabular-nums ${c.qty.length >= 4 ? 'w-24' : 'w-20'}`}
                             aria-label={`Total count for cable ${index + 1} on ${d.name}`} inputMode="numeric" min={1} max={10000} step={1}
                             value={c.qty} required aria-invalid={!validQty(c.qty)} onChange={e => update({ qty: e.target.value })} />
                           {rows.length > 1 && (

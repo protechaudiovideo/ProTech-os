@@ -27,7 +27,7 @@ export function FillResult({ run, result, edit }: {
   const color = populated ? tone[status] : 'neutral';
   const showSize = family && recommended && recommended !== run.size;
 
-  return <LayoutStack space="related">
+  return <LayoutStack space="related" className="[overflow-wrap:anywhere]">
     <LayoutRow space="group" wrap={false} aria-live="polite">
       <div className="relative size-24 shrink-0">
         <svg viewBox="0 0 100 100" aria-hidden className="size-full">

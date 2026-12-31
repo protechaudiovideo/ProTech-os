@@ -344,7 +344,10 @@ export function Membership({
               </div>
               <div data-proposal-review="" className="pc-glass review-total">
                 <div className="amount">
-                  <span>{annual ? 'Annual' : 'Monthly'} membership</span>
+                  <span>
+                    {annual ? 'Annual' : 'Monthly'}{' '}
+                    <span className={sample?.returned ? '@max-md/membership:sr-only' : undefined}>membership</span>
+                  </span>
                   <strong>{dollars(plan.amount)}</strong>
                 </div>
                 <Button type="button" id="review" surface="proposal-review" onClick={review}>
