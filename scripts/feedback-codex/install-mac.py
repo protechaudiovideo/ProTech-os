@@ -39,7 +39,10 @@ def configuration(node, codex, pg, browser, directory):
     paths = [node.parent, HOME / ".local/bin", codex.parent, pg.parent, "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     return {
         "Label": LABEL, "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 60,
-        "ProcessType": "Background", "LimitLoadToSessionType": "Aqua", "Umask": 0o077,
+        # A background-priority launchd job throttles the browser and disk
+        # traffic enough to exceed normal navigation and sign-in timeouts.
+        # The idle worker sleeps between checks. Use normal priority on a job.
+        "ProcessType": "Standard", "LimitLoadToSessionType": "Aqua", "Umask": 0o077,
         "WorkingDirectory": str(directory),
         "ProgramArguments": [str(node), str(directory / "scripts/feedback-codex/runner.mjs"),
                              "--repo", str(directory), "--root", str(BASE / "state")],

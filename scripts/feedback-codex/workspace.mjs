@@ -16,6 +16,8 @@ const trustedRemote = 'https://github.com/protechaudiovideo/ProTech-os.git';
 const preview = 'claude/phase-5';
 const mainHost = 'https://os.protechaudiovideo.com';
 const demoHost = 'https://protech-os-demo.vercel.app';
+const releaseActor = '41898282+github-actions[bot]@users.noreply.github.com';
+const releaseInputs = ['package.json', 'package-lock.json', 'scripts/release-tree.sh', '.github/workflows/release.yml'];
 const releaseScript = join(import.meta.dirname, '../release-tree.sh');
 const sha = /^[a-f0-9]{40}$/;
 const openJobs = new WeakMap();
@@ -111,6 +113,20 @@ export async function verifiedBase(read, pause, attempts = 101) {
   requireCheck(false,overlap);
 }
 
+const sameHeads = (a, b) => a?.main === b.main && a?.demo === b.demo;
+async function snapshot(control, signal, {plan = false, depth = 2} = {}) {
+  let cached;
+  const read = async () => {
+    const heads = await references(control, signal);
+    if (!sameHeads(cached, heads)) {
+      await network(control, ['fetch', '--no-tags', '--depth=' + depth, trustedRemote, heads.main, heads.demo], signal);
+      cached = {...heads, subject: await git(control, ['show', '-s', '--format=%s', heads.main], {signal})};
+    }
+    return cached;
+  };
+  return plan ? read() : verifiedBase(read, () => wait(15_000, null, {signal}));
+}
+
 export async function prepareWorkspace({repo, root, job, signal}) {
   requireCheck(isAbsolute(repo) && isAbsolute(root) && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(job.id)
     && ['plan', 'build'].includes(job.kind), gitError);
@@ -122,17 +138,7 @@ export async function prepareWorkspace({repo, root, job, signal}) {
   try {
     await mkdir(control, {mode: 0o700});
     await git(control, ['init', '-q', '--template='], {signal});
-    let cached;
-    const readBase = async () => {
-      const heads = await references(control,signal);
-      if (cached?.main !== heads.main || cached?.demo !== heads.demo) {
-        await network(control, ['fetch','--no-tags','--depth=2',trustedRemote,heads.main,heads.demo],signal);
-        cached = {...heads, subject:await git(control,['show','-s','--format=%s',heads.main],{signal})};
-      }
-      return cached;
-    };
-    const {main,demo} = job.kind === 'plan' ? await readBase() :
-      await verifiedBase(readBase, () => wait(15_000,null,{signal}));
+    const {main, demo} = await snapshot(control, signal, {plan: job.kind === 'plan'});
     await git(control, ['checkout', '-q', '--detach', main], {signal});
     await checkout(control, cwd, main, signal);
     if (job.kind === 'build') {
@@ -207,8 +213,7 @@ export async function reviewPatch({control, cwd, main}, {files, tests}) {
     await git(control, ['update-index', '--add', '--cacheinfo', '100644,' + hash + ',' + path]);
   }
   await git(control, ['diff', '--cached', '--check', main], {reason: review});
-  const diff = await command(control, '/usr/bin/git', ['diff', '--cached', '--no-renames', '--no-ext-diff',
-    '--no-textconv', '--full-index', '--no-color', main, '--']);
+  const diff = await stagedDiff(control, main);
   const edits = diff.split('\n').filter(line => /^[+-]/.test(line) && !/^(\+\+\+ |--- )/.test(line));
   requireCheck(edits.length > 0 && edits.length <= 900 && diff.length <= 120_000 && !diff.includes('Binary files ')
     && !edits.some(line => protectedCode.test(line)), review);
@@ -222,11 +227,44 @@ export async function reviewPatch({control, cwd, main}, {files, tests}) {
   return {tree: await git(control, ['write-tree']), diff, suite, views: ui ? await uiChecks(cwd) : []};
 }
 
+function stagedDiff(control, main) {
+  return command(control, '/usr/bin/git', ['diff', '--cached', '--no-renames', '--no-ext-diff',
+    '--no-textconv', '--full-index', '--no-color', main, '--']);
+}
+
+// Keep the exact approved bytes, even if the source checkout changes later.
+// A clean textual merge is insufficient when another release edited the file.
+export async function refreshCandidate(previous, {main, demo}, patch, files, signal) {
+  const {control} = previous;
+  const options = {signal, reason: overlap};
+  requireCheck([main, demo].every(value => sha.test(value)) && main !== previous.main && demo !== previous.demo, overlap);
+  const inputs = [...files, ...patch.suite, ...releaseInputs, 'scripts/feedback-codex', '.gitattributes',
+    'tests/server/auth.test.ts', 'tests/server/mcp-coverage.test.ts', 'tests/e2e/ui-policy.spec.ts'];
+  for (const [base, tip] of [[previous.main, main], [previous.demo, demo]]) {
+    await git(control, ['merge-base', '--is-ancestor', base, tip], options);
+    await git(control, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', base, tip, '--', ...inputs], options);
+  }
+  const record = await git(control, ['show', '-s', '--format=%s%n%ce', main], options);
+  requireCheck(record === 'Release verified demo ' + demo + '\n' + releaseActor, overlap);
+  await verifyPinnedWorkflow(control, demo);
+  await git(control, ['read-tree', main], options);
+  await command(control, '/usr/bin/git', ['apply', '--cached', '--whitespace=error'], {...options, input: patch.diff});
+  requireCheck(await stagedDiff(control, main) === patch.diff, overlap);
+  const tree = await git(control, ['write-tree'], options);
+  await git(control, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', patch.tree, tree, '--', ...files], options);
+  // The original workspace owns the package copies. The database and all
+  // comparison evidence must be new for each validated pair of base revisions.
+  const dir = await mkdtemp(join(dirname(control), 'refresh-'));
+  const proof = join(previous.proofRoot, main);
+  await mkdir(proof, {mode: 0o700});
+  await writeFile(join(proof, main + '.patch'), patch.diff, {flag: 'wx', mode: 0o600});
+  return {state: {...previous, main, demo, dir, proof}, patch: {...patch, tree}};
+}
+
 export async function assemblePreview({control, main, demo, id}, {tree, diff}) {
   const subject = await git(control, ['show', '-s', '--format=%s', main]);
   requireCheck(subject === 'Release verified demo ' + demo, overlap);
-  await git(control, ['diff', '--quiet', main, demo, '--', 'package.json', 'package-lock.json',
-    'scripts/release-tree.sh', '.github/workflows/release.yml'], {reason: overlap});
+  await git(control, ['diff', '--quiet', main, demo, '--', ...releaseInputs], {reason: overlap});
   await git(control, ['read-tree', demo]);
   await command(control, '/usr/bin/git', ['apply', '--cached', '--whitespace=error'], {input: diff, reason: overlap});
   const previewTree = await git(control, ['write-tree']);
@@ -342,6 +380,19 @@ async function testContext(cwd, db, signal) {
   };
 }
 
+// Allow one clean browser restart only when the inspector did not finish
+// writing a report. Completed measurements, including errors, are final.
+export async function inspectScreen(report, inspect, signal) {
+  try {
+    await inspect();
+  } catch (error) {
+    signal?.throwIfAborted();
+    const unfinished = await lstat(report).then(() => false, e => e.code === 'ENOENT');
+    if (!unfinished || error?.reason !== missingProof) throw error;
+    await inspect();
+  }
+}
+
 async function capture(cwd, runTest, db, views, proof, phase, signal) {
   const local = {
     NODE_ENV: 'test', DATABASE_URL: db.E2E_DATABASE_URL, PORT: db.E2E_PORT,
@@ -368,9 +419,10 @@ async function capture(cwd, runTest, db, views, proof, phase, signal) {
         const folder = join(cwd, '.tmp', 'captures', key);
         await mkdir(folder, {recursive: true});
         if (phase === 'after') await cp(join(proof, key, 'before.json'), join(folder, 'before.json'));
-        await runTest(['node', '.agents/skills/protech-frontend/scripts/inspect.mjs', view.route, phase, folder,
+        const inspect = () => runTest(['node', '.agents/skills/protech-frontend/scripts/inspect.mjs', view.route, phase, folder,
           '--user', view.user, '--theme', theme, '--ready', view.ready, ...(view.click ?? []).flatMap(s => ['--click', s]),
           ...(view.focus ? ['--focus', view.focus] : [])], missingProof, local).check();
+        await inspectScreen(join(folder, phase + '.json'), inspect, signal);
         const details = await plainFile(cwd, '.tmp/captures/' + key + '/' + phase + '.json', 500_000);
         const report = JSON.parse(details);
         const saved = join(proof, key);
@@ -391,7 +443,7 @@ async function capture(cwd, runTest, db, views, proof, phase, signal) {
 
 export async function testCandidates(state, {suite, diff, views}, signal) {
   const {dir, control, main, demo, id} = state;
-  const proof = join(dirname(dir), 'proof', id);
+  const proof = state.proof ?? join(dirname(dir), 'proof', id);
   const candidates = [main, demo];
   await withFixtures(state, async db => {
     for (const ref of candidates) {
@@ -497,10 +549,25 @@ async function previewProof(control, demoSha, signal) {
   return previewStatus(control, demoSha, signal);
 }
 
-async function verifyPublication({main, demo, control}, demoSha, tree, signal) {
+export async function verifyNewerDemo({control, demo, id}, demoSha, head, previewTree, signal) {
+  requireCheck([demoSha, head, previewTree].every(value => sha.test(value)) && head !== demoSha, unconfirmed);
+  const options = {signal, reason: unconfirmed};
+  await git(control, ['merge-base', '--is-ancestor', demoSha, head], options);
+  const record = await git(control, ['show', '-s', '--format=%P%n%T%n%s', demoSha], options);
+  requireCheck(record === demo + '\n' + previewTree + '\nImplement approved feedback ' + id, unconfirmed);
+  await verifyPinnedWorkflow(control, demoSha);
+}
+
+export function hasDemoProof(status, advanced) {
+  requireCheck(status !== 'failed', unconfirmed);
+  return status === 'verified' || (!advanced && status === 'unavailable');
+}
+
+async function verifyPublication(state, demoSha, tree, previewTree, signal) {
+  const {main, demo, control} = state;
   const freshBy = Date.now() + 60_000;
   const deadline = Date.now() + 35 * 60_000;
-  let demoReady = false, verified;
+  let demoReady = false, observed = demoSha, verified;
   while (Date.now() < deadline) {
     signal?.throwIfAborted();
     const heads = await references(control, signal);
@@ -510,22 +577,30 @@ async function verifyPublication({main, demo, control}, demoSha, tree, signal) {
       await wait(3000,null,{signal});
       continue;
     }
-    requireCheck(heads.demo === demoSha && (!verified || heads.main === verified), unconfirmed);
+    requireCheck(!verified || heads.main === verified, unconfirmed);
+    if (heads.demo !== observed) {
+      // A later preview can replace the alias before production finishes.
+      // Require the published commit itself in its history and a fresh,
+      // commit-specific GitHub status. Never attest a newer production tree.
+      await network(control, ['fetch', '--depth=32', '--no-tags', trustedRemote, heads.demo], signal, unconfirmed);
+      await verifyNewerDemo(state, demoSha, heads.demo, previewTree, signal);
+      observed = heads.demo;
+      demoReady = false;
+    }
     if (!verified && heads.main !== main) {
       await network(control, ['fetch', '--depth=2', '--no-tags', trustedRemote, heads.main], signal, unconfirmed);
       const record = await git(control, ['show', '-s', '--format=%H%n%P%n%T%n%s', heads.main]);
       verifyReleaseCommit({main, demoSha, tree}, heads.main, record);
-      requireCheck(await git(control, ['show', '-s', '--format=%ce', heads.main]) ===
-        '41898282+github-actions[bot]@users.noreply.github.com', unconfirmed);
+      requireCheck(await git(control, ['show', '-s', '--format=%ce', heads.main]) === releaseActor, unconfirmed);
       verified = heads.main;
     }
     if (verified && !demoReady) {
-      const status = await previewProof(control, demoSha, signal);
-      requireCheck(status !== 'failed', unconfirmed);
+      const advanced = observed !== demoSha;
+      const status = advanced ? await previewStatus(control, demoSha, signal) : await previewProof(control, demoSha, signal);
       // A protected preview's redirect proves nothing by itself. If direct
       // GitHub status access is unavailable, require the pinned workflow AND
       // its exact verified promotion from the expected parent and tree.
-      demoReady = status === 'verified' || (status === 'unavailable' && !!verified);
+      demoReady = hasDemoProof(status, advanced);
     }
     if (verified && demoReady && await health(mainHost, verified, demoSha)) {
       return {demoSha, productionSha: verified};
@@ -535,24 +610,36 @@ async function verifyPublication({main, demo, control}, demoSha, tree, signal) {
   requireCheck(false, unconfirmed);
 }
 
-export async function verifyAndRelease(handle, {job, files, tests, signal, onReleasing}) {
-  const state = openJobs.get(handle);
-  requireCheck(state && state.id === job.id && state.kind === 'build' && job.kind === 'build'
-    && !state.started && typeof onReleasing === 'function', review);
-  state.started = true;
-  signal?.throwIfAborted();
-  const patch = await reviewPatch(state, {files, tests});
-  // Preserve the reviewed delta and local comparison evidence on a blocked
-  // request. Do not retain raw model output, credentials or unchecked files.
-  const proof = join(dirname(state.dir), 'proof', state.id);
-  await mkdir(proof, {recursive: true, mode: 0o700});
-  await writeFile(join(proof, state.main + '.patch'), patch.diff, {flag: 'wx', mode: 0o600});
-  const previewCommit = await assemblePreview(state, patch);
-  await verifyPinnedWorkflow(state.control, previewCommit);
-  await testCandidates(state, patch, signal);
-  const {control, main, demo} = state;
-  const heads = await references(control, signal);
-  requireCheck(heads.main === main && heads.demo === demo, overlap);
+// Refresh only while there is no release receipt and no ref update. Once the
+// server is asked to reserve a SHA, even an ambiguous error is terminal.
+export async function withStableBase(candidate, {read, refresh, check, publish, onReleasing}) {
+  const moved = new Error(overlap);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) candidate = await refresh(candidate.state);
+    const {state, patch} = candidate;
+    const current = async () => sameHeads(state, await read());
+    if (!await current()) continue;
+    const commit = await check(state, patch);
+    if (!await current()) continue;
+    let reserved;
+    try {
+      const demoSha = await publish(state, commit, async shaToReserve => {
+        requireCheck(!reserved && sha.test(shaToReserve), unconfirmed);
+        if (!await current()) throw moved;
+        reserved = shaToReserve;
+        await onReleasing(reserved);
+        requireCheck(await current(), overlap);
+      });
+      requireCheck(reserved && demoSha === reserved, unconfirmed);
+      return {state, patch, commit, demoSha};
+    } catch (error) {
+      if (reserved || error !== moved) throw error;
+    }
+  }
+  requireCheck(false, overlap);
+}
+
+async function publishTested({control, demo}, previewCommit, files, signal, onReleasing) {
   // Read only the tested objects from the parent repository, never the model's checkout.
   const entries = [];
   for (const path of files) {
@@ -563,13 +650,39 @@ export async function verifyAndRelease(handle, {job, files, tests, signal, onRel
   const baseTree = await git(control, ['rev-parse', demo+'^{tree}'], {signal});
   const tree = await git(control, ['rev-parse', previewCommit+'^{tree}'], {signal});
   const message = await git(control, ['show','-s','--format=%s',previewCommit], {signal});
-  const demoSha = await withGitHub(call => publishCandidate({
-    parent:demo, baseTree, tree, message, files:entries, signal,
-    onReleasing:async commit => {
-      const latest = await references(control,signal);
-      requireCheck(latest.main === main && latest.demo === demo,overlap);
-      await onReleasing(commit);
+  return withGitHub(call => publishCandidate({
+    parent: demo, baseTree, tree, message, files: entries, signal, onReleasing,
+  }, call), signal);
+}
+
+export async function verifyAndRelease(handle, {job, files, tests, signal, onReleasing}) {
+  const initial = openJobs.get(handle);
+  requireCheck(initial && initial.id === job.id && initial.kind === 'build' && job.kind === 'build'
+    && !initial.started && typeof onReleasing === 'function', review);
+  initial.started = true;
+  signal?.throwIfAborted();
+  const approved = await reviewPatch(initial, {files, tests});
+  // Preserve the reviewed delta and local comparison evidence on a blocked
+  // request. Do not retain raw model output, credentials or unchecked files.
+  const {control} = initial;
+  const proof = join(dirname(initial.dir), 'proof', initial.id);
+  await mkdir(proof, {recursive: true, mode: 0o700});
+  await writeFile(join(proof, initial.main + '.patch'), approved.diff, {flag: 'wx', mode: 0o600});
+  const result = await withStableBase({state: {...initial, proofRoot: proof}, patch: approved}, {
+    read: () => references(control, signal),
+    async refresh(previous) {
+      const heads = await snapshot(control, signal, {depth: 32});
+      return refreshCandidate(previous, heads, approved, files, signal);
     },
-  },call), signal);
-  return verifyPublication(state, demoSha, patch.tree, signal);
+    async check(state, patch) {
+      const commit = await assemblePreview(state, patch);
+      await verifyPinnedWorkflow(control, commit);
+      await testCandidates(state, patch, signal);
+      return commit;
+    },
+    publish: (state, commit, reserve) => publishTested(state, commit, files, signal, reserve),
+    onReleasing,
+  });
+  const tree = await git(control, ['rev-parse', result.commit + '^{tree}'], {signal});
+  return verifyPublication(result.state, result.demoSha, result.patch.tree, tree, signal);
 }

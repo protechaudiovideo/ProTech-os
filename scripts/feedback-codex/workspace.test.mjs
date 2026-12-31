@@ -5,7 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { assemblePreview, cleanupWorkspace, isDeployed, prepareWorkspace, reviewPatch, seatbelt, verifiedBase, verifyAndRelease, verifyReleaseCommit } from './workspace.mjs';
+import { assemblePreview, cleanupWorkspace, hasDemoProof, inspectScreen, isDeployed, prepareWorkspace, refreshCandidate, reviewPatch,
+  seatbelt, verifiedBase, verifyAndRelease, verifyNewerDemo, verifyReleaseCommit, withStableBase } from './workspace.mjs';
 
 const feature = 'shared/layout/wireLabels.ts';
 const device = 'shared/layout/devices.ts';
@@ -23,12 +24,17 @@ async function put(root, path, value) {
   await writeFile(join(root, path), value);
 }
 
-async function fixture(t, {collision = false} = {}) {
+async function fixture(t, {collision = false, pinned = false} = {}) {
   const dir = await realpath(await mkdtemp(join(tmpdir(), 'pt-feedback-workspace-')));
   t.after(() => rm(dir, {recursive: true, force: true}));
   const control = join(dir, 'control'), cwd = join(dir, 'source');
   await mkdir(control);
   git(control, 'init', '--template=', '-q', '-b', 'main');
+  if (pinned) {
+    for (const file of ['scripts/release-tree.sh', '.github/workflows/release.yml']) {
+      await put(control, file, await readFile(join(import.meta.dirname, '../..', file), 'utf8'));
+    }
+  }
   for (const [path, text] of [[feature, 'export const count = 1;\n'], [device, 'export const options = [];\n'],
     ['.gitignore', 'node_modules\n.tmp\n'], [unit, 'test();\n'], [spec, 'test();\n']]) {
     await put(control, path, text);
@@ -48,7 +54,9 @@ async function fixture(t, {collision = false} = {}) {
   const main = git(control, 'rev-parse', 'HEAD');
   git(control, 'clone', '--no-hardlinks', '--quiet', control, cwd);
   await put(cwd, feature, 'export const count = 3;\n');
-  return {dir, control, cwd, id: randomUUID(), main, demo};
+  const proofRoot = join(dir, 'proof');
+  await mkdir(proofRoot);
+  return {dir, control, cwd, id: randomUUID(), main, demo, proofRoot};
 }
 
 test('the candidate has exactly the approved delta and holds unrelated demo changes apart', async t => {
@@ -203,4 +211,151 @@ test('waits for a concurrent verified promotion and never starts on an unrelated
   assert.deepEqual(found,{main:second.main,demo:second.demo});
   assert.equal(pauses,1);
   await assert.rejects(verifiedBase(async()=>first,pause,2),/branch or a shared file changed/);
+});
+
+// Commit objects in an isolated local fixture only. No remote or branch write.
+const bot = '41898282+github-actions[bot]@users.noreply.github.com';
+function fixtureCommit({control}, parent, subject, path, email = bot) {
+  git(control, 'read-tree', parent);
+  const hash = execFileSync('/usr/bin/git', ['hash-object', '-w', '--stdin'], {
+    cwd: control, env: testUser, input: 'Unrelated change ' + parent + '\n', encoding: 'utf8',
+  }).trim();
+  git(control, 'update-index', '--add', '--cacheinfo', '100644,' + hash + ',' + path);
+  const tree = git(control, 'write-tree');
+  return execFileSync('/usr/bin/git', ['commit-tree', tree, '-p', parent, '-m', subject], {
+    cwd: control, env: {...testUser, GIT_COMMITTER_EMAIL: email}, encoding: 'utf8',
+  }).trim();
+}
+
+function advance(ws, {mainPath = 'shared/rack.ts', demoPath = mainPath, actor, demoParent, mainParent} = {}) {
+  const demo = fixtureCommit(ws, demoParent || ws.demo, 'Rack Builder', demoPath);
+  const main = fixtureCommit(ws, mainParent || ws.main, 'Release verified demo ' + demo, mainPath, actor);
+  return {main, demo};
+}
+
+test('refreshes a reviewed patch on a newer base, reruns both candidates and does not reread model files', async t => {
+  const ws = await fixture(t, {pinned: true});
+  const extra = 'shared/layout/feature.ts';
+  const files = [feature, extra];
+  await put(ws.cwd, extra, 'export const code = 20;\n');
+  const approved = await reviewPatch(ws, {...manifest, files});
+  await put(ws.cwd, feature, 'export const count = 999;\n');
+  const next = advance(ws);
+  const last = advance({...ws, ...next});
+  const checks = [], releases = [];
+  let heads = ws, writes = 0;
+  const result = await withStableBase({state: ws, patch: approved}, {
+    read: () => heads,
+    refresh: previous => refreshCandidate(previous, heads, approved, files),
+    async check(state, patch) {
+      const commit = await assemblePreview(state, patch);
+      checks.push(state);
+      assert.equal(git(ws.control, 'rev-parse', commit + '^'), state.demo);
+      assert.equal(git(ws.control, 'show', commit + ':' + feature), 'export const count = 3;');
+      assert.equal(git(ws.control, 'show', patch.tree + ':' + extra), 'export const code = 20;');
+      assert.equal(git(ws.control, 'diff', '--name-only', state.main, patch.tree), [...files].sort().join('\n'));
+      assert.equal(patch.diff, approved.diff);
+      assert.equal(patch.suite, approved.suite);
+      if (state.main === ws.main) heads = next; // A push while tests ran.
+      return commit;
+    },
+    async publish(state, commit, reserve) {
+      if (state.main === next.main) heads = last; // A push while GitHub prepared objects.
+      await reserve(commit);
+      writes++;
+      return commit;
+    },
+    onReleasing: commit => releases.push(commit),
+  });
+  assert.deepEqual(checks.map(s => s.main), [ws.main, next.main, last.main]);
+  assert.equal(new Set(checks.map(s => s.dir)).size, 3);
+  for (const state of checks.slice(1)) {
+    assert.equal(state.proof, join(ws.proofRoot, state.main));
+    assert.equal(await readFile(join(state.proof, state.main + '.patch'), 'utf8'), approved.diff);
+  }
+  assert.equal(writes, 1);
+  assert.deepEqual(releases, [result.demoSha]);
+  assert.equal(result.state.demo, last.demo);
+  assert.notEqual(result.patch.tree, approved.tree);
+  assert.equal(git(ws.control, 'rev-parse', result.patch.tree + ':shared/rack.ts'),
+    git(ws.control, 'rev-parse', last.main + ':shared/rack.ts'));
+});
+
+test('holds rebases across changed files, chosen tests, dependencies, workflows and unrelated histories', async t => {
+  const ws = await fixture(t, {pinned: true});
+  const approved = await reviewPatch(ws, manifest);
+  const ancestor = git(ws.control, 'merge-base', ws.main, ws.demo);
+  for (const changes of [
+    {mainPath: feature}, {demoPath: feature}, {mainPath: unit}, {mainPath: 'package-lock.json'},
+    {demoPath: '.github/workflows/release.yml'}, {mainPath: 'scripts/feedback-codex/workspace.mjs'},
+    {actor: 'another@example.invalid'}, {mainParent: ancestor}, {demoParent: ancestor},
+  ]) {
+    await assert.rejects(refreshCandidate(ws, advance(ws, changes), approved, manifest.files), /branch or a shared file changed/);
+  }
+  const next = advance(ws);
+  await assert.rejects(refreshCandidate(ws, {...next, demo: advance({...ws, ...next}).demo}, approved, manifest.files));
+  await assert.rejects(refreshCandidate(ws, next, {...approved, tree: ws.main}, manifest.files));
+});
+
+test('caps repeated refreshes and never retries a reserved or ambiguous publication', async () => {
+  const sha = 'c'.repeat(40);
+  for (const failure of ['busy', 'lease', 'after', 'unknown', 'test']) {
+    let sequence = 0, refreshes = 0, claims = 0, writes = 0;
+    const read = () => ({main: sequence, demo: sequence});
+    await assert.rejects(withStableBase({state: read()}, {
+      read,
+      refresh() { refreshes++; return {state: read()}; },
+      check() {
+        if (failure === 'busy') sequence++;
+        if (failure === 'test') throw new Error('checks failed');
+        return sha;
+      },
+      async publish(state, commit, reserve) {
+        await reserve(commit);
+        writes++;
+        throw new Error('outcome unknown');
+      },
+      onReleasing() {
+        claims++;
+        if (failure === 'lease') throw new Error('lease lost');
+        if (failure === 'after') sequence++;
+      },
+    }));
+    assert.equal(refreshes, failure === 'busy' ? 2 : 0);
+    assert.equal(claims, ['busy', 'test'].includes(failure) ? 0 : 1);
+    assert.equal(writes, failure === 'unknown' ? 1 : 0);
+  }
+});
+
+test('a newer preview needs the exact published ancestor, pinned workflow, tree and commit-specific Vercel success', async t => {
+  const ws = await fixture(t, {pinned: true});
+  const patch = await reviewPatch(ws, manifest);
+  const published = await assemblePreview(ws, patch);
+  const newer = fixtureCommit(ws, published, 'Later demo', 'shared/other.ts');
+  const tree = git(ws.control, 'rev-parse', published + '^{tree}');
+  await verifyNewerDemo(ws, published, newer, tree);
+  await assert.rejects(verifyNewerDemo(ws, published, advance(ws).demo, tree));
+  await assert.rejects(verifyNewerDemo(ws, published, newer, patch.tree));
+  await assert.rejects(verifyNewerDemo({...ws, id: randomUUID()}, published, newer, tree));
+  assert.equal(hasDemoProof('verified', true), true);
+  assert.equal(hasDemoProof('unavailable', true), false);
+  assert.equal(hasDemoProof('pending', true), false);
+  assert.throws(() => hasDemoProof('failed', true));
+});
+
+test('one interrupted browser capture can restart, never a completed report or cancelled job', async t => {
+  const {dir} = await fixture(t);
+  const failure = Object.assign(new Error(), {reason: 'The phone and desktop checks need matching views of the affected screen.'});
+  const path = join(dir, 'before.json');
+  let calls = 0;
+  await inspectScreen(path, async () => { if (++calls === 1) throw failure; });
+  assert.equal(calls, 2);
+  const fail = async () => { calls++; throw failure; };
+  await assert.rejects(inspectScreen(path, fail), failure);
+  assert.equal(calls, 4);
+  await assert.rejects(inspectScreen(path, fail, AbortSignal.abort()), {name: 'AbortError'});
+  assert.equal(calls, 5);
+  await writeFile(path, '{"errors":["overflow"]}');
+  await assert.rejects(inspectScreen(path, fail), failure);
+  assert.equal(calls, 6);
 });

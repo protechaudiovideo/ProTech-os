@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const exec = promisify(execFile);
 const endpoint = 'https://os.protechaudiovideo.com/api/agent/tools/';
@@ -22,7 +23,7 @@ async function authorization() {
 
 // Uses the authenticated REST mirror of the registered MCP tools. Tool names
 // are fixed by this module. Never follow redirects with a credential or claim.
-export function createTransport({request=fetch, getAuthorization=authorization} = {}) {
+export function createTransport({request=fetch, getAuthorization=authorization, pause=delay} = {}) {
   async function call(method, body) {
     const header = await getAuthorization();
     let response;
@@ -37,7 +38,9 @@ export function createTransport({request=fetch, getAuthorization=authorization} 
         if (result && typeof result==='object') return result;
       }
     } catch { /* Never include the HTTP body or outbound headers in errors. */ }
-    throw new Error('ProTech OS did not confirm '+method+' ('+(response?.status ?? 'offline')+').');
+    throw Object.assign(new Error('ProTech OS did not confirm '+method+' ('+(response?.status ?? 'offline')+').'), {
+      retryable: !response || response.status === 409 || response.status >= 500,
+    });
   }
   const pending=async () => {
     const state=await call('pending',{});
@@ -47,7 +50,19 @@ export function createTransport({request=fetch, getAuthorization=authorization} 
   return {
     pending,
     claim:async workerId => await pending() ? call('claim',{workerId}) : {job:null},
-    report:input => call('report',input),
+    async report(input) {
+      // Only the final receipt is safe to replay here. The server checks the
+      // same lease, hashes, thread and summary and never alerts twice.
+      if (input.status !== 'live') return call('report', input);
+      const receipt = Object.freeze({...input});
+      for (let attempt = 0; ; attempt++) {
+        try { return await call('report', receipt); }
+        catch (error) {
+          if (!error.retryable || attempt >= 2) throw error;
+          await pause(4000 * (attempt + 1));
+        }
+      }
+    },
     status:feedbackId => call('status',{feedbackId}),
   };
 }

@@ -32,3 +32,21 @@ test('rejects unauthorized, redirected, malformed and indeterminate responses wi
     await assert.rejects(transport.claim(randomUUID()),e=>!String(e).includes('private'));
   }
 });
+
+test('retries only identical live receipts for transient delivery or deployment delays', async () => {
+  const receipt={id:randomUUID(),lease:randomUUID(),status:'live',threadId:randomUUID(),
+    demoSha:'a'.repeat(40),productionSha:'b'.repeat(40),summary:'Added the requested choices.'};
+  for (const [status,code,limit] of [['live',409,3],['live',503,3],['live',0,3],['live',403,1],['releasing',503,1]]) {
+    const calls=[];
+    const api=createTransport({getAuthorization:async()=>'fixture',pause:async()=>{},request:async (url,options)=>{
+      calls.push(JSON.parse(options.body));
+      if (!code) throw new Error('interrupted');
+      if (code===409 && calls.length===3) return Response.json({result:{ok:true}});
+      return new Response(null,{status:code});
+    }});
+    const sent={...receipt,status};
+    if (code===409) assert.deepEqual(await api.report(sent),{ok:true});
+    else await assert.rejects(api.report(sent));
+    assert.deepEqual(calls,Array(limit).fill(sent));
+  }
+});
