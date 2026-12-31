@@ -238,7 +238,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with model power evidence, supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. rackArtwork is checked independently of pricing. artworkPendingOnly lists models awaiting Rack Builder illustrations and includes unpriced products unless includeUnpriced is false. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with automatic manufacturerSpecs including source, status and fields, model power evidence, supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. rackArtwork is checked independently of pricing. artworkPendingOnly lists models awaiting Rack Builder illustrations and includes unpriced products unless includeUnpriced is false. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -247,14 +247,15 @@ const catalogTool = defineTool({
       limit: z.int().min(1).max(100).optional().describe('Page size 1–100 (default 40).'),
       includeUnpriced: z.boolean().optional(),
       artworkPendingOnly: z.boolean().optional(),
+      specStatus: z.enum(['pending','review','ready']).optional(),
     })
     .strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {
     const limit = a.limit ?? 40;
-    const includeUnpriced = a.includeUnpriced ?? a.artworkPendingOnly;
+    const includeUnpriced = a.includeUnpriced ?? (a.artworkPendingOnly || !!a.specStatus);
     const page = await searchCatalog(ctx.db, p.tenantId, { q: a.query ?? '', category: a.category || undefined,
-      offset: a.offset ?? 0, limit, pricedOnly: !includeUnpriced, artworkPendingOnly: a.artworkPendingOnly });
+      offset: a.offset ?? 0, limit, pricedOnly: !includeUnpriced, specStatus: a.specStatus, artworkPendingOnly: a.artworkPendingOnly });
     const pricing = await draftProductPricing();
     const nextOffset = page.offset + page.products.length < page.total ? page.offset + page.products.length : null;
     return {

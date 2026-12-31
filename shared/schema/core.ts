@@ -382,6 +382,7 @@ export const products = core.table(
     supplier: text('supplier'),
     supplierOverride: boolean('supplier_override').notNull().default(false),
     productUrl: text('product_url'),
+    manufacturerSpecs: jsonb('manufacturer_specs').$type<import('../catalog-specs').ManufacturerSpecs>(),
     system: text('system'),
     sellUnit: text('sell_unit'),
     msrpCents: bigint('msrp_cents', { mode: 'number' }),

@@ -297,7 +297,7 @@ registerTool({
 
 registerTool({
   ...read, name: 'proposals_catalog_product',
-  description: 'Inspect one catalog product by ID including model power evidence, isActive (also returns retired items), unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update, internal image asset ID and separate rackArtwork status. Stored prices are informational. Use proposals_catalog for draft eligibility.',
+  description: 'Inspect one catalog product by ID including manufacturerSpecs with evidence, fields and lookup status, model power evidence, isActive (also returns retired items), unpriced items, supplier, sourceUrl, effective laborHours and laborHoursPerUnit for new quotes (zero per box of bulk cable) and storedLaborHours for catalog edits, deviceLabor installMinutes and programmingMinutes per unit when available, last update, internal image asset ID and separate rackArtwork status. Stored prices are informational. Use proposals_catalog for draft eligibility.',
   input: { productId: recordId },
   handler: ({ productId }) => readProposal(async () => {
     const p = await getProduct(proposalsContext().db, PROTECH_TENANT, productId);

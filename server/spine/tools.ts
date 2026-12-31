@@ -1,5 +1,7 @@
 // GrokBot tools for the job spine (SPN-011, SPN-023): read a job's summary and search the shared catalog.
 import { z } from 'zod';
+import { findSpecs } from '../catalog-specs/pages';
+import { readPage } from '../catalog-specs/normalize';
 import { registerTool } from '../platform/mcp';
 import { getJobSummary } from './summary';
 import { and, desc, eq, sql } from 'drizzle-orm';
@@ -26,10 +28,10 @@ registerTool({
 
 registerTool({
   name: 'crm_search_catalog', module: 'crm', access: 'read',
-  description: 'Search the shared product catalog (from D-Tools) by supplier or product details. Returns supplier, productUrl and rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products. Set artworkPendingOnly on its own to include all required illustrations still pending, including shelf equipment. power includes model-specific input conditions, source and needsReview. rackArtwork is derived from the Rack Builder registry.',
-  input: { query: z.string().max(100).optional(), rackOnly: z.boolean().optional(), artworkPendingOnly: z.boolean().optional(), page: z.number().int().min(1).max(10000).optional() },
-  async handler({ query, rackOnly, artworkPendingOnly, page }, { db }) {
-    return searchCatalog(db, { q: query, rackOnly, artworkPendingOnly, page, pageSize: 25 });
+  description: 'Search the shared product catalog (from D-Tools) by supplier or product details. Returns supplier, productUrl and rack fields: rack units, depth, width, watts, weight, PoE budget/draw, network ports, outlets, heat. MSRP only, never dealer cost. Set rackOnly for rack-mountable products. Set artworkPendingOnly on its own to include all required illustrations still pending, including shelf equipment. manufacturerSpecs contains automatically collected fields, source and lookup status. power includes model-specific input conditions, source and needsReview. rackArtwork is derived from the Rack Builder registry.',
+  input: { query: z.string().max(100).optional(), rackOnly: z.boolean().optional(), artworkPendingOnly: z.boolean().optional(), specStatus: z.enum(['pending','review','ready']).optional(), page: z.number().int().min(1).max(10000).optional() },
+  async handler({ query, rackOnly, artworkPendingOnly, specStatus, page }, { db }) {
+    return searchCatalog(db, { q: query, rackOnly, artworkPendingOnly, specStatus, page, pageSize: 25 });
   },
 });
 
@@ -41,7 +43,7 @@ const nonempty = (patch: object) => Object.keys(patch).length > 0;
 
 registerTool({
   name: 'crm_catalog_product', module: 'crm', access: 'read', strictInput: true,
-  description: 'Read an exact product including inactive items, supplier, productUrl, rack specifications, read-only rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
+  description: 'Read an exact product including inactive items, supplier, productUrl, rack specifications, read-only manufacturerSpecs, rackArtwork and power evidence, MSRP and edit version. Excludes dealer costs, selling prices and labor.',
   input: { productId },
   async handler({ productId }, { db }) {
     const [row] = await db.select().from(products).where(eq(products.id, productId));
@@ -51,8 +53,23 @@ registerTool({
 });
 
 registerTool({
+  name: 'crm_preview_product_specs', module: 'crm', access: 'read', strictInput: true,
+  permitted: p => p.isAdmin,
+  description: 'Admin preview of the automatic manufacturer lookup, without creating a product. Public brand and model identifiers only. May contact approved public manufacturer sites. Never send project details.',
+  input: { brand: z.string().trim().min(1).max(60), model: z.string().trim().min(2).max(60) },
+  async handler({ brand, model }) {
+    try {
+      const page = await findSpecs({brand,model,sku:'',url:''}, AbortSignal.timeout(18000));
+      return page ? readPage(page) : {status:'review', reason:'No exact manufacturer specifications found.'};
+    } catch {
+      return {status:'review', reason:'The manufacturer site is temporarily unavailable.'};
+    }
+  },
+});
+
+registerTool({
   name: 'crm_create_catalog_product', module: 'crm', access: 'write', strictInput: true, permitted: manageCatalog,
-  description: 'Create one local catalog item without prices or labor. Read power and rackArtwork in the result. A pending illustration needs manufacturer verification and a Rack Builder drawing. Reuse the same request UUID on retries. Requires Customers or Proposals manage.',
+  description: 'Create one local catalog item without prices or labor. Read manufacturerSpecs, power and rackArtwork in the result. A pending illustration needs manufacturer verification and a Rack Builder drawing. Reuse the same request UUID on retries. Requires Customers or Proposals manage.',
   input: { requestId: z.string().uuid(), product: metadata },
   async handler({ requestId, product }, { db, req }) {
     const { row, replayed } = await createProduct(db, req, product, requestId);

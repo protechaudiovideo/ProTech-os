@@ -33,9 +33,9 @@ export function proposalArtwork(p: Partial<ArtIdentity> & { sourceUrl?: string }
     category: p.category, productUrl: p.sourceUrl && isSafeHttpsUrl(p.sourceUrl) ? p.sourceUrl : null });
 }
 
-export function equipmentInfo(p: Partial<ArtIdentity> & { sourceUrl?: string }) {
+export function equipmentInfo(p: Partial<ArtIdentity> & { sourceUrl?: string; manufacturerSpecs?: Product['manufacturerSpecs'] }) {
   const rackArtwork = proposalArtwork(p);
-  return { rackArtwork, power: itemPower(p, rackArtwork.status) };
+  return { rackArtwork, power: itemPower(p, rackArtwork.status), manufacturerSpecs: p.manufacturerSpecs ?? null };
 }
 
 export function catalogReadout(p: Product) {
@@ -58,6 +58,7 @@ export interface CatalogQuery {
   /** Exclude needs_price products (agent and AI candidate searches). */
   pricedOnly?: boolean;
   artworkPendingOnly?: boolean;
+  specStatus?: 'pending' | 'review' | 'ready';
   pricingStatus?: PricingStatus;
 }
 
@@ -85,6 +86,10 @@ export async function searchCatalog(db: DB, tenantId: string, query: CatalogQuer
   if (query.category) {
     where.push('category = ?');
     params.push(query.category);
+  }
+  if (query.specStatus) {
+    where.push("manufacturer_specs->>'status' = ?");
+    params.push(query.specStatus);
   }
   if (query.pricedOnly) where.push("pricing_status != 'needs_price'");
   if (query.pricingStatus) {
@@ -174,19 +179,21 @@ async function writeProduct(db: DB, tenantId: string, p: Product, isNew: boolean
   };
   try {
     if (isNew) {
-      await db.prepare(
+      const row = await db.prepare(
         `INSERT INTO products (id, tenant_id, name, sku, sku_norm, manufacturer, manufacturer_norm, model, category, cost_cents, price_cents, labor_hours,
           taxable, description, image_url, source_url, supplier, supplier_sku, unit, pricing_status, search_text, created_at, updated_at)
          VALUES (@id, @tenant, @name, @sku, @sku_norm, @manufacturer, @manufacturer_norm, @model, @category, @cost, @price, @hours,
-          @taxable, @description, @image, @source, @supplier, @supplier_sku, @unit, @status, @search, @created, @updated)`,
-      ).run(params);
+          @taxable, @description, @image, @source, @supplier, @supplier_sku, @unit, @status, @search, @created, @updated) RETURNING manufacturer_specs`,
+      ).get<ProductRow>(params);
+      p.manufacturerSpecs = row?.manufacturer_specs;
     } else {
-      await db.prepare(
+      const row = await db.prepare(
         `UPDATE products SET name=@name, sku=@sku, sku_norm=@sku_norm, manufacturer=@manufacturer, manufacturer_norm=@manufacturer_norm, model=@model,
           category=@category, cost_cents=@cost, price_cents=@price, labor_hours=@hours, taxable=@taxable, description=@description, image_url=@image,
           source_url=@source, supplier=@supplier, supplier_sku=@supplier_sku, unit=@unit, pricing_status=@status, search_text=@search, updated_at=@updated
-         WHERE tenant_id=@tenant AND id=@id`,
-      ).run(params);
+         WHERE tenant_id=@tenant AND id=@id RETURNING manufacturer_specs`,
+      ).get<ProductRow>(params);
+      p.manufacturerSpecs = row?.manufacturer_specs;
     }
   } catch (e) {
     // ProTech OS runs on Postgres: a unique violation is code 23505 (SQLite said "UNIQUE constraint failed").

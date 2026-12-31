@@ -32,11 +32,11 @@ type Version = typeof rackVersions.$inferSelect;
 type Project = typeof projects.$inferSelect;
 
 /** What a version keeps of each device (no prices). Same shape as the snapshots saved by the old app. */
-export type Snapshot = Omit<Device, 'createdAt' | 'updatedAt' | 'msrp' | 'dealerCost' | 'aliases' | 'manufacturer' | 'category'> &
+export type Snapshot = Omit<Device, 'manufacturerSpecs' | 'createdAt' | 'updatedAt' | 'msrp' | 'dealerCost' | 'aliases' | 'manufacturer' | 'category'> &
   { manufacturer: string | null; category: string | null; power?: DeviceSpec['power']; missing: boolean };
 
 export const toSnapshot = (d: Device): Snapshot => {
-  const { createdAt: _c, updatedAt: _u, msrp: _m, dealerCost: _d, aliases: _a, ...fields } = d;
+  const { manufacturerSpecs: _spec, createdAt: _c, updatedAt: _u, msrp: _m, dealerCost: _d, aliases: _a, ...fields } = d;
   return { ...fields, ...powerFields(d), missing: false };
 };
 const missingSnapshot = (id: string, name: string): Snapshot => ({

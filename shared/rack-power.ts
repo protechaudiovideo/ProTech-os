@@ -23,7 +23,7 @@ export const evidence: Record<string, PowerEvidence> = {
   },
 };
 
-type Input = ArtworkInput & { watts?: number | null; poeDrawW?: number | null };
+type Input = ArtworkInput & { manufacturerSpecs?: import('./catalog-specs').ManufacturerSpecs | null; watts?: number | null; poeDrawW?: number | null };
 type Result = { watts: number | null; power: PowerInfo };
 
 // The reseller identifier is specific to the 2024 player with the second
@@ -51,6 +51,13 @@ export function powerFields(input: Input): Result {
       note: same && stored === 0 ? 'Passive equipment.' : 'Saved equipment input power.',
     } };
   }
+  // Do not let a web page override saved input, PoE wiring, passive
+  // equipment or a reviewed model rating. Improve previously unknown draw.
+  const measured = input.manufacturerSpecs?.power;
+  if (stored == null && model?.watts == null && !input.poeDrawW && measured &&
+      (!ref || ref.basis === 'unknown' || (['standby', 'supply'].includes(ref.basis) && !measured.needsReview))) {
+    return { watts: ['maximum', 'rated', 'typical', 'base'].includes(measured.basis) ? measured.watts : null, power: measured };
+  }
   if (ref) {
     const operating = ['maximum', 'rated', 'typical', 'base'].includes(ref.basis);
     return { watts: operating ? ref.watts ?? null : null, power: { ...ref, url: ref.url || null, watts: ref.watts ?? null,
@@ -71,6 +78,6 @@ export function powerFields(input: Input): Result {
 
 /** Keep unrelated stock and services out of the power review queue. */
 export function itemPower(item: Input, status: string) {
-  if (status === 'not_required' && item.watts == null && !item.poeDrawW && !rackArtModel(item) && !rokuPlayer(item)) return null;
+  if (!item.manufacturerSpecs && status === 'not_required' && item.watts == null && !item.poeDrawW && !rackArtModel(item) && !rokuPlayer(item)) return null;
   return powerFields(item).power;
 }

@@ -90,7 +90,7 @@ export function catalogProduct(p: Product) {
   return {
     id: p.id, name: p.name, brand: p.brand, model: p.model, partNumber: p.partNumber, category: p.category, shortDescription: p.shortDescription,
     supplier: p.supplier, productUrl: p.productUrl, msrpCents: p.msrpCents, imageUrl: p.imageUrl, isActive: p.isActive, isDiscontinued: p.isDiscontinued, dtoolsId: p.dtoolsId,
-    rackArtwork, power,
+    rackArtwork, power, manufacturerSpecs: p.manufacturerSpecs,
     rack: {
       rackUnits: p.rackUnits, depthIn: p.depthIn, rackWidth: p.rackWidth as 'full' | 'half' | null, watts: power ? powerFields(input).watts : p.watts, weightLb: p.weightLb,
       poeBudgetW: p.poeBudgetW, poeDrawW: p.poeDrawW, networkPorts: p.networkPorts, outletCount: p.outletCount, btuOverride: p.btuOverride,
@@ -101,9 +101,10 @@ export function catalogProduct(p: Product) {
 
 const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
-export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; artworkPendingOnly?: boolean; page?: number; pageSize?: number }) {
+export async function searchCatalog(db: Db, opts: { q?: string; rackOnly?: boolean; artworkPendingOnly?: boolean; specStatus?: 'pending' | 'review' | 'ready'; page?: number; pageSize?: number }) {
   const conds: SQL[] = [eq(products.isActive, true)];
   if (opts.q) conds.push(or(ilike(products.name, like(opts.q)), ilike(products.brand, like(opts.q)), ilike(products.model, like(opts.q)), ilike(products.partNumber, like(opts.q)), ilike(products.category, like(opts.q)), ilike(products.supplier, like(opts.q)))!);
+  if (opts.specStatus) conds.push(sql`${products.manufacturerSpecs}->>'status' = ${opts.specStatus}`);
   if (opts.rackOnly) conds.push(or(eq(products.rackMountable, true), sql`${products.rackUnits} > 0`)!);
   const pageSize = opts.pageSize ?? 50;
   const page = opts.page ?? 1;
@@ -145,10 +146,10 @@ export async function prefillRackFieldsFromRackBuilder(db: Db): Promise<{ filled
 
 export function versionedProduct(row: Product) {
   // An illustration release is not an edit to the product record.
-  const { rackArtwork, power, ...product } = catalogProduct(row);
+  const { rackArtwork, power, manufacturerSpecs, ...product } = catalogProduct(row);
   // Derived evidence never masks a concurrent change to the saved power field.
   const saved = { ...product, rack: { ...product.rack, watts: row.watts } };
-  return { ...product, rackArtwork, power, version: sha256(JSON.stringify([saved, row.updatedAt, row.editedAt])) };
+  return { ...product, rackArtwork, power, manufacturerSpecs, version: sha256(JSON.stringify([saved, row.updatedAt, row.editedAt])) };
 }
 
 export async function createProduct(db: Db, req: Request, body: Partial<z.infer<typeof productInput>> & { name: string }, requestId?: string) {

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../ui';
+import { DisclosureSummary } from '@/components/ui/disclosure';
 import { useQuery } from '@tanstack/react-query';
 import { catalogManualIndex } from '@shared/projects/catalog-manuals';
 import type { Product } from '@shared/proposals/schemas';
@@ -25,7 +26,7 @@ export function CatalogManuals({ product }: { product: Product }) {
   const guides = catalogManualIndex([product], library.data ?? []).get(product.id) ?? [];
   return (
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary style={{ cursor: 'pointer', paddingBlock: 10 }}>Product manuals</summary>
+      <DisclosureSummary>Product manuals</DisclosureSummary>
       {open && (library.isPending ? <p role="status">Checking Projects…</p>
         : library.isError ? <Button size="s" onClick={() => void library.refetch()}>Couldn’t load manuals. Try again</Button>
         : library.data === null ? <p className="muted">Projects manual access is required.</p>
