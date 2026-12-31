@@ -13,6 +13,7 @@ import { PackageStartup } from '@/pages/protrack-app/PackageStartup';
 import { AppOpening, AppOpeningScope, loadApp } from '@/shell/AppOpening';
 import { AppShell } from '@/shell/AppShell';
 import { AccountLinkPage, LoginPage, MfaPage, SetupPage } from '@/pages/auth';
+import { ActivityPage } from '@/pages/activity';
 import { AccountPage, HomePage, ModulePage, NotFoundPage, NotificationsPage } from '@/pages/main';
 import { UsersPage } from '@/pages/admin/users';
 import { InboxPage } from '@/pages/inbox';
@@ -251,6 +252,8 @@ function SignedInRoutes({ location }: { location: string }) {
         <Route path="/feedback/:id">{p => <FeedbackThread key={p.id} id={p.id} admin={user.isAdmin} />}</Route>
         <Route path="/notifications" component={NotificationsPage} />
         <Route path="/account" component={AccountPage} />
+        <Route path="/activity/:app" component={ActivityPage} />
+        <Route path="/settings/notifications/:app" component={SettingsHub} />
         <Route path="/settings/:group?" component={SettingsHub} />
         {/* Phones: the tab bar's More (everything this person can open), and the design-system showcase. */}
         <Route path="/more" component={MorePage} />

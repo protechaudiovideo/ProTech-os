@@ -119,7 +119,7 @@ export function useSignOut() {
 
 const notifications: NavItem = {
   key: 'notifications', href: '/notifications', label: 'Notifications', icon: Bell, testId: 'nav-notifications',
-  paths: ['/notifications'], description: 'Alerts and preferences',
+  paths: ['/notifications'], description: 'Recent alerts',
 };
 
 /** Selecting the current destination also dismisses the drawer. */
@@ -158,7 +158,7 @@ export function AppDirectory({ variant, className, onPick, rail = false }: {
           </ListGroup>
         ))}
         <ListGroup title="You" testId="more-group-you">
-          <ListRow href="/notifications" className="py-2" lead={icon(Bell, 'neutral')} title="Notifications" meta="What ProTech OS told you, and how it reaches you" onClick={onPick} testId={id('nav-notifications')} />
+          <ListRow href="/notifications" className="py-2" lead={icon(Bell, 'neutral')} title="Notifications" meta="Recent alerts and unread messages" onClick={onPick} testId={id('nav-notifications')} />
           <ListRow href="/account" className="py-2" lead={icon(UserCog, 'neutral')} title="My Profile" meta={user.email} onClick={onPick} testId={id('nav-account')} />
           <ListRow href={DESIGN_SYSTEM_ITEM.href} className="py-2" lead={icon(DESIGN_SYSTEM_ITEM.icon, 'neutral')} title={DESIGN_SYSTEM_ITEM.label} meta={DESIGN_SYSTEM_ITEM.description} onClick={onPick} testId={id(DESIGN_SYSTEM_ITEM.testId)} />
           <ListRow onClick={signOut} className="py-2" lead={icon(LogOut, 'danger')} title="Sign out" chevron={false} testId={id('nav-sign-out')} />

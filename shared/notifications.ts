@@ -30,3 +30,21 @@ export interface NotificationPreferenceView {
   inApp: boolean;
   push: boolean;
 }
+
+// Event switches are stored separately from the app mute. Unmuting restores
+// the same choices, including channels disabled on individual events.
+export interface NotificationEventView extends NotificationPreferenceView {
+  pushSupported: boolean;
+}
+
+export interface NotificationAppView {
+  module: string;
+  name: string;
+  enabled: boolean;
+  events: NotificationEventView[];
+}
+
+export interface NotificationPreferencesView {
+  categories: NotificationPreferenceView[];
+  apps: NotificationAppView[];
+}

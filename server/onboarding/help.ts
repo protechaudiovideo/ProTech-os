@@ -37,7 +37,7 @@ export async function createHelpRequest(db: Db, actor: Actor, input: z.infer<typ
   }
   const id = ins[0]!.id;
   await onbAudit(db, actor, 'help.created', { type: 'help_request', id, subjectUserId: actor.userId }, { data: { category: input.category, urgency: input.urgency } });
-  return { id, duplicate: false, notices: [{ userIds: [owner], title: `${actor.name} needs a hand (${input.category})`, url: `/onboarding/help/${id}`, dedupeKey: `onb-help:${id}` }] };
+  return { id, duplicate: false, notices: [{ userIds: [owner], title: `${actor.name} needs a hand (${input.category})`, url: `/onboarding/help/${id}`, topic: 'help', dedupeKey: `onb-help:${id}` }] };
 }
 
 /** Requests a person may see: their own; a manager sees everyone's, but someone else's private one only if theirs or an admin. */
@@ -83,7 +83,7 @@ export async function commentHelp(db: Db, actor: Actor, id: string, body: string
   if (looksSecret(body)) throw badRequest('Don\'t share passwords or codes here.');
   await db.insert(onbHelpComments).values({ helpRequestId: id, authorId: actor.userId, authorName: actor.name, body: body.trim().slice(0, 2000) });
   const to = r.userId === actor.userId ? r.ownerId : r.userId;
-  return [{ userIds: [to], title: `New reply on "${r.category}"`, url: `/onboarding/help/${id}`, dedupeKey: `onb-help-c:${id}:${Date.now()}` }];
+  return [{ userIds: [to], title: `New reply on "${r.category}"`, url: `/onboarding/help/${id}`, topic: 'help', dedupeKey: `onb-help-c:${id}:${Date.now()}` }];
 }
 
 export async function updateHelp(db: Db, actor: Actor, id: string, input: { status: 'open' | 'in_progress' | 'resolved'; resolution?: string | null }): Promise<OnbNotice[]> {
@@ -95,7 +95,7 @@ export async function updateHelp(db: Db, actor: Actor, id: string, input: { stat
     await tx.update(onbHelpRequests).set({ status: input.status, resolution: input.resolution?.trim() || r.resolution, ownerId: r.ownerId ?? actor.userId, updatedAt: new Date() }).where(eq(onbHelpRequests.id, id));
     await onbAudit(tx, actor, 'help.updated', { type: 'help_request', id, subjectUserId: r.userId }, { data: { status: input.status } });
   });
-  return input.status === 'resolved' ? [{ userIds: [r.userId], title: 'Your help request was resolved', body: input.resolution ?? undefined, url: `/onboarding/help/${id}`, dedupeKey: `onb-help-resolved:${id}` }] : [];
+  return input.status === 'resolved' ? [{ userIds: [r.userId], title: 'Your help request was resolved', body: input.resolution ?? undefined, url: `/onboarding/help/${id}`, topic: 'help', dedupeKey: `onb-help-resolved:${id}` }] : [];
 }
 
 // ---------------------------------------------------------------- equipment
@@ -119,7 +119,7 @@ export async function issueEquipment(db: Db, actor: Actor, input: z.infer<typeof
     assignedOn: input.assignedOn ?? todayNY(), assignedByName: actor.name,
   }).returning();
   await onbAudit(db, actor, 'equipment.issued', { type: 'equipment', id: e!.id, subjectUserId: input.userId }, { data: { itemType: input.itemType, description: input.description } });
-  return [{ userIds: [input.userId], title: `Please confirm you received: ${input.description}`, url: '/onboarding/equipment', dedupeKey: `onb-equip:${e!.id}` }];
+  return [{ userIds: [input.userId], title: `Please confirm you received: ${input.description}`, url: '/onboarding/equipment', topic: 'equipment', dedupeKey: `onb-equip:${e!.id}` }];
 }
 
 export async function equipmentFor(db: Db, userId: string) {

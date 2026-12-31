@@ -6,7 +6,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { PilotUser, PilotSlot, PilotSections, pilotPage } from './PilotHeader';
 import { Link, useLocation, useSearch } from 'wouter';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
+import { History, Bell, ChevronsUpDown, LogOut, MessageSquarePlus, Moon, Sun, UserCog } from 'lucide-react';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarHeader,
   SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
@@ -57,6 +57,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [phone, location]);
   const osPage = isOsPage(location);
   const app = osPage ? null : currentModule(groups, location);
+  const activityKey = location === '/inbox' || location.startsWith('/inbox/') ? 'missioncontrol'
+    : location === '/conduit' ? 'conduit'
+    : app?.key === 'calculator' ? (/^\/(?:calculator\/)?kgear/.test(location) ? 'kgear' : 'origin')
+    : app?.key === 'settings' ? undefined : app?.key;
   const appLabel = finance ? 'Finance' : app?.label ?? 'ProTech OS';
   const { main, changeSection } = useRouteReveal(location, search);
   return (
@@ -104,6 +108,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <MessageSquarePlus aria-hidden />
                     </Button>
                   </FeedbackComposer>
+                )}
+                {activityKey && user?.kind !== 'device' && (
+                  <Button asChild variant="ghost" size="icon" aria-label="Activity" title="Activity" data-testid={'app-activity-' + activityKey}>
+                    <Link href={'/activity/' + activityKey}><History aria-hidden /></Link>
+                  </Button>
                 )}
                 <ThemeMenu />
                 <NotificationBell />

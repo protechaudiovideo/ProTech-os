@@ -779,7 +779,10 @@ export class DatabaseStorage implements IStorage {
       { type: "who_supplies", value: "Client", sortOrder: 2 },
     ];
 
-    await db.insert(dropdownOptions).values(seedData);
+    await db.transaction(async tx => {
+      await tx.execute(sql`set local protech.seeding_options = 'on'`);
+      await tx.insert(dropdownOptions).values(seedData);
+    });
   }
 
   async seedDemoProject(): Promise<void> {

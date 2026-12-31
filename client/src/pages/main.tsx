@@ -1,4 +1,3 @@
-import { isIPhoneApp } from '@/lib/iphone-app';
 import { LayoutRow } from '@/components/ui/layout-stack';
 import { LoadError } from '@/components/load-error';
 import { useEffect, useState } from 'react';
@@ -12,10 +11,8 @@ import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/use-auth';
-import { ApiError, get, post, put } from '@/lib/api';
+import { ApiError, post } from '@/lib/api';
 import { newPasswordProps, passwordHint } from '@/lib/password';
-import { Switch } from '@/components/ui/switch';
-import type { NotificationPreferenceView } from '@shared/notifications';
 import { disablePush, enablePush, pushStatus, type PushStatus } from '@/lib/push';
 import type { ModuleWithLevel } from '@/lib/types';
 import type { Notification } from '@shared/schema';
@@ -94,8 +91,6 @@ export function ModulePage({ moduleKey }: { moduleKey: string }) {
 }
 
 export function NotificationsPage() {
-  // The iPhone shell supports the notification feed but has no native push bridge.
-  const inAppOnly = isIPhoneApp();
   const qc = useQueryClient();
   const { data, error, refetch } = useQuery<{ items: Notification[]; unread: number }>({ queryKey: ['/api/notifications'] });
   const refresh = () => qc.invalidateQueries({ queryKey: ['/api/notifications'] });
@@ -106,10 +101,11 @@ export function NotificationsPage() {
       <PageHeader
         className="mb-0"
         title="Notifications"
-        actions={data?.unread ? <Button size="sm" variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
+        actions={<LayoutRow>
+          <Button size="sm" variant="ghost" tone="brand" asChild><Link href="/settings/notifications" data-testid="notification-settings-link">Settings</Link></Button>
+          {data?.unread ? <Button size="sm" variant="outline" onClick={() => readAll.mutate()} data-testid="button-read-all">Mark all read</Button> : null}
+        </LayoutRow>}
       />
-      {!inAppOnly && <PushCard />}
-      <PreferencesCard inAppOnly={inAppOnly} />
       <Group>
         {error ? <LoadError label="notifications" error={error} retry={() => void refetch()} /> : data && items.length === 0 && <p className="px-4 py-6 text-center text-small text-ink-muted">Nothing yet.</p>}
         {items.map((n) => {
@@ -137,54 +133,6 @@ export function NotificationsPage() {
         })}
       </Group>
     </div>
-  );
-}
-
-/** What to tell me (TOD-031): per category, in the app and on the phone. */
-function PreferencesCard({ inAppOnly }: { inAppOnly: boolean }) {
-  const qc = useQueryClient();
-  const { toast } = useToast();
-  const { data, error, refetch } = useQuery<{ categories: NotificationPreferenceView[] }>({ queryKey: ['/api/notifications/preferences'] });
-  const save = useMutation({
-    mutationFn: (body: { category: string; inApp?: boolean; push?: boolean }) => put<{ categories: NotificationPreferenceView[] }>('/api/notifications/preferences', body),
-    onSuccess: (res) => qc.setQueryData(['/api/notifications/preferences'], res),
-    onError: (err) => toast({ title: 'Not saved', description: (err as Error).message, variant: 'destructive' }),
-  });
-  if (error && !data) return <LoadError label="notification preferences" error={error} retry={() => void refetch()} />;
-  if (!data?.categories.length) return null;
-  return (
-    <section data-testid="card-notification-preferences">
-      <div className="px-1 pb-1.5">
-        <h2 className="text-small font-semibold text-ink-muted">What to tell me</h2>
-        <p className="text-[12px] leading-4 text-ink-muted">
-          {inAppOnly
-            ? 'Choose which alerts appear in the app. This version doesn’t send Lock Screen notifications.'
-            : 'Choose your alerts here. Phone alerts also need push enabled on this device. Company rules determine which events generate alerts.'}
-        </p>
-      </div>
-      <div data-glass-off="" className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-        {data.categories.map((c) => (
-          <div key={c.category} className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2.5" data-testid={`row-pref-${c.category}`}>
-            <div className={inAppOnly ? "min-w-0 flex-1" : "min-w-0 flex-1 basis-48"}>
-              <p id={`pref-category-${c.category}`} className="text-[15px] font-medium leading-5 text-ink">{c.label}</p>
-              <p className="text-[12px] leading-4 text-ink-muted">{c.description}</p>
-            </div>
-            <LayoutRow space="section" wrap={false}>
-              <label className="flex items-center gap-2 text-small text-ink">
-                <Switch aria-labelledby={`pref-category-${c.category} pref-app-${c.category}`} checked={c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, inApp: v })} data-testid={`switch-pref-app-${c.category}`} />
-                <span className={inAppOnly ? 'sr-only' : undefined} id={`pref-app-${c.category}`}>In the app</span>
-              </label>
-              {!inAppOnly && (
-                <label className="flex items-center gap-2 text-small text-ink">
-                  <Switch aria-labelledby={`pref-category-${c.category} pref-push-${c.category}`} checked={c.inApp && c.push} disabled={!c.inApp} onCheckedChange={(v) => save.mutate({ category: c.category, push: v })} data-testid={`switch-pref-push-${c.category}`} />
-                  <span id={`pref-push-${c.category}`}>Phone</span>
-                </label>
-              )}
-            </LayoutRow>
-          </div>
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -216,34 +164,12 @@ function testSummary(result: PushTestResult) {
   ].filter(Boolean).join(' ');
 }
 
-interface PackageDelivery {
-  enrolledAt: string | null;
-  inAppAt: string | null;
-  pushAcceptedAt: string | null;
-}
-
-function deliverySummary(result: PackageDelivery) {
-  if (!result.enrolledAt) return 'No phone registered for package alerts.';
-  if (!result.inAppAt) return 'No delivery alerts since phone registration.';
-  const when = (date: string) => new Date(date).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  const push = result.pushAcceptedAt ? `Push accepted ${when(result.pushAcceptedAt)}` : 'No push acceptance recorded';
-  return `Latest delivery · In app ${when(result.inAppAt)} · ${push}`;
-}
-
-function PushCard() {
-  const { user } = useAuth();
+export function PushCard({ packageOnly = false }: { packageOnly?: boolean }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [status, setStatus] = useState<PushStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const canTrack = (user?.access.protrack ?? 'none') !== 'none';
-  const delivery = useQuery({
-    queryKey: ['/api/notifications', 'package-delivery', user?.id],
-    queryFn: () => get<PackageDelivery>('/api/notifications/package-delivery'),
-    enabled: canTrack,
-    staleTime: 0,
-  });
   useEffect(() => {
     let active = true;
     pushStatus().catch(() => 'error' as const).then(next => { if (active) setStatus(next); });
@@ -254,7 +180,6 @@ function PushCard() {
     setMessage('');
     try {
       setStatus(await fn());
-      if (canTrack) void delivery.refetch();
     } catch {
       toast({ title: 'Could not update notifications', description: 'Check your connection and notification permissions, then try again.', variant: 'destructive' });
     } finally {
@@ -277,6 +202,7 @@ function PushCard() {
   }
   return (
     <div data-glass-off="" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface px-4 py-2.5">
+      {!packageOnly && <>
       <Smartphone className="size-4 shrink-0 text-ink-muted" />
       <p className="min-w-0 flex-1 basis-40 text-small text-ink" data-testid="text-push-status">{status ? PUSH_TEXT[status] : 'Checking this device…'}</p>
       <LayoutRow space="tight" wrap={false}>
@@ -284,16 +210,9 @@ function PushCard() {
         {(status === 'off' || status === 'reconnect') && <Button size="sm" disabled={busy} onClick={() => run(enablePush)} data-testid="button-push-on"><BellRing /> {status === 'off' ? 'Turn on' : 'Reconnect'}</Button>}
         {status === 'on' && <Button size="sm" disabled={busy} variant="outline" onClick={() => run(disablePush)}>Turn off</Button>}
       </LayoutRow>
-      {status && status !== 'not-configured' && status !== 'error' && (
-        <div className="flex w-full flex-wrap items-center gap-1 border-t border-line pt-2">
-          <p className="mr-auto text-xs text-ink-muted">Test your registered devices</p>
-          <Button size="sm" disabled={busy} variant="ghost" tone="brand" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>
-          {canTrack && <Button size="sm" disabled={busy} variant="ghost" tone="brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>}
-          {canTrack && <p className="w-full text-xs text-ink-muted" data-testid="text-package-delivery">
-            {delivery.isError ? 'Could not check recent deliveries.' : delivery.data ? deliverySummary(delivery.data) : 'Checking recent deliveries…'}
-          </p>}
-        </div>
-      )}
+      </>}
+      {packageOnly ? <Button size="sm" disabled={busy} variant="ghost" tone="brand" onClick={() => test('package')} data-testid="button-package-push-test">Test package alert</Button>
+        : <Button size="sm" disabled={busy} variant="outline" onClick={() => test('general')} data-testid="button-push-test">Send me a test</Button>}
       {message && <p role="status" className="w-full text-small text-ink">{message}</p>}
     </div>
   );

@@ -139,8 +139,8 @@ export async function assignPath(db: Db, actor: Actor, input: z.infer<typeof ass
   return {
     steps: result.steps ?? 0, created: true,
     notices: [
-      { userIds: [input.userId], title: `Your ${tpl.name} training path is ready`, body: 'Open Onboarding to see your first step.', url: '/onboarding', dedupeKey: `onb-assigned:${result.enrollmentId}` },
-      { userIds: [input.mentorId].filter((x) => x !== actor.userId), title: 'You\'re a mentor for a new teammate', url: `/onboarding/people/${input.userId}`, dedupeKey: `onb-mentor:${result.enrollmentId}` },
+      { userIds: [input.userId], title: `Your ${tpl.name} training path is ready`, body: 'Open Onboarding to see your first step.', url: '/onboarding', topic: 'training', dedupeKey: `onb-assigned:${result.enrollmentId}` },
+      { userIds: [input.mentorId].filter((x) => x !== actor.userId), title: 'You\'re a mentor for a new teammate', url: `/onboarding/people/${input.userId}`, topic: 'training', dedupeKey: `onb-mentor:${result.enrollmentId}` },
     ],
   };
 }
@@ -169,7 +169,7 @@ export async function managerCompleteTask(db: Db, actor: Actor, taskId: string, 
     await tx.update(onbTasks).set({ status: 'completed', completedAt: new Date(), completionMethod: t.kind === 'checkin' ? 'checkin_held' : 'manager_confirmed', completedByName: actor.name, updatedAt: new Date() }).where(eq(onbTasks.id, taskId));
     await onbAudit(tx, actor, t.kind === 'checkin' ? 'checkin.recorded' : 'external_doc.confirmed', { type: 'task', id: taskId, subjectUserId: t.userId }, { reason: note });
   });
-  return [{ userIds: [t.userId], title: `"${t.title}" is done`, url: '/onboarding', dedupeKey: `onb-mgr-done:${taskId}` }];
+  return [{ userIds: [t.userId], title: `"${t.title}" is done`, url: '/onboarding', topic: 'signoff', dedupeKey: `onb-mgr-done:${taskId}` }];
 }
 
 export async function markNotApplicable(db: Db, actor: Actor, taskId: string, reason: string) {
@@ -193,7 +193,7 @@ export async function reopenTask(db: Db, actor: Actor, taskId: string, reason: s
   if (t.kind === 'app_access') throw conflict('Change the tool\'s access state instead.');
   await db.update(onbTasks).set({ status: 'in_progress', completedAt: null, completionMethod: null, completedByName: null, notApplicableReason: null, updatedAt: new Date() }).where(eq(onbTasks.id, taskId));
   await onbAudit(db, actor, 'task.reopened', { type: 'task', id: taskId, subjectUserId: t.userId }, { reason });
-  return [{ userIds: [t.userId], title: `"${t.title}" was reopened`, body: reason, url: `/onboarding/step/${taskId}`, dedupeKey: `onb-reopen:${taskId}:${Date.now()}` }];
+  return [{ userIds: [t.userId], title: `"${t.title}" was reopened`, body: reason, url: `/onboarding/step/${taskId}`, topic: 'signoff', dedupeKey: `onb-reopen:${taskId}:${Date.now()}` }];
 }
 
 /** What waits on the actor: practicals to sign off (mentors and managers), paperwork, tool access and check-ins (managers). */

@@ -181,7 +181,9 @@ test('settings offer calendar digest filters and load admin MCP activity on dema
     return route.fulfill({ json: [{ id: 'first', action: 'timeclock_get_schedule', createdAt: new Date().toISOString() }] });
   });
   await page.goto('/timeclock/settings');
+  await page.getByTestId('manage-timeclock-alerts').click();
   await expect(page.getByTestId('toggle-row-notifyClockEvents')).toBeVisible();
+  await page.goto('/timeclock/settings');
   await expect(page.getByTestId('text-calendar-status')).toHaveText('Google Calendar is not connected. An admin connects it in Admin → Integrations.');
   await expect(page.getByTestId('link-calendar-admin')).toHaveAttribute('href', '/admin/integrations?section=google_calendar');
   await expect(page.getByTestId('button-connect-calendar')).toHaveCount(0);

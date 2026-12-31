@@ -18,6 +18,8 @@ import { adminRoutes } from './admin/routes';
 import { coreRoutes } from './core/routes';
 import { fileRoutes } from './platform/files';
 import { jobRoutes } from './platform/jobs';
+import { activityContext } from './activity/capture';
+import { activityRoutes } from './activity/search';
 import { notificationRoutes } from './platform/notifications';
 import './platform/notification-tools';
 import { revision } from './platform/mcp-refresh';
@@ -113,6 +115,7 @@ export function createApp(db: Db) {
   app.set('trust proxy', true);
   app.disable('x-powered-by');
 
+  app.use(activityContext);
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
@@ -173,6 +176,7 @@ export function createApp(db: Db) {
   api.use('/admin/integrations', integrationAdminRoutes(db));
   api.use('/admin/openrouter', openRouterRoutes(db));
   api.use('/admin', adminRoutes(db));
+  api.use('/activity', requireUser, activityRoutes(db));
   api.use('/notifications', requireUser, notificationRoutes(db));
   api.use('/files', requireUser, fileRoutes(db));
   api.use('/agent', requireUser, agentRestRoutes(db));

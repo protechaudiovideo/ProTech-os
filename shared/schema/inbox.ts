@@ -63,7 +63,7 @@ export const notificationPreferences = core.table(
   'notification_preferences',
   {
     userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
-    /** One of NOTIFICATION_CATEGORIES (shared/notifications.ts). */
+    /** Legacy category, event:<app>:<kind> override, or app:<app> mute. */
     category: text('category').notNull(),
     /** Show in the app's notification feed. */
     inApp: boolean('in_app').notNull().default(true),

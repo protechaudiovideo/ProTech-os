@@ -1,3 +1,4 @@
+import { NotificationSettingsPage } from './notification-settings';
 import { LayoutStack } from '@/components/ui/layout-stack';
 import { SearchField } from '@/components/ui/search-field';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Link, useRoute } from 'wouter';
 import {
-  Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
+  History, Bell, Boxes, Building2, ChevronRight, CircleDollarSign, HardDrive,
   MessagesSquare, MonitorSmartphone, PencilRuler, SlidersHorizontal, Users, X,
 } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
@@ -34,7 +35,12 @@ export function settingsGroups(user: Me): Group[] {
       ['Appearance', 'Light, dark or match this device', '/settings/personal', true, 'theme display'],
       ['Face ID', 'Lock the iPhone app when you leave', '/settings/personal#iphone-lock', user.kind !== 'device', 'faceid touch id unlock security passcode five minutes'],
       ['My account', 'Sign-in and password guidance', '/account', true, 'Google login'],
-      ['Notifications', 'Personal alerts and push on this device', '/notifications', true, 'phone categories'],
+    ] },
+    { key: 'notifications', name: 'Notifications', icon: Bell, rows: [
+      ['Notifications', 'Choose alerts by app and test this device', '/settings/notifications', user.kind !== 'device', 'push phone alerts'],
+    ] },
+    { key: 'activity', name: 'All activity', icon: History, rows: [
+      ['All activity', 'Search recent changes across apps', '/activity/all', admin && user.kind !== 'device', 'history logs'],
     ] },
     { key: 'access', name: 'People and access', icon: Users, rows: [
       ['Users', 'Invite team members and assign roles', '/admin/users', admin],
@@ -184,11 +190,19 @@ const panel = 'divide-y divide-line overflow-hidden rounded-2xl border border-li
 export function SettingsHub() {
   const { user } = useAuth();
   const [, params] = useRoute('/settings/:group');
+  const [, notification] = useRoute('/settings/notifications/:app');
   const [search, setSearch] = useState('');
   const searchField = useRef<HTMLInputElement>(null);
   if (!user) return null;
   const groups = settingsGroups(user);
-  const current = groups.find(g => g.key === params?.group);
+  const current = groups.find(g => g.key === (notification ? 'notifications' : params?.group));
+  const destination = (key: string) => key === 'activity' ? '/activity/all' : '/settings/' + key;
+  if (current?.key === 'notifications') return <LayoutStack space="section" className="mx-auto max-w-3xl" data-testid="settings-hub">
+    <ModuleTabs label="Settings categories" tabs={groups.map(({ key, name, icon }) => ({
+      href: destination(key), label: name, icon, testId: 'settings-' + key,
+    }))} />
+    <NotificationSettingsPage key={notification?.app ?? 'index'} module={notification?.app} />
+  </LayoutStack>;
   const terms = search.toLowerCase().trim().split(/\s+/);
   const filtering = !!search.trim();
   const rank = ([name]: Row) => terms.every(t => name.toLowerCase().includes(t)) ? 0 : 1;
@@ -203,7 +217,7 @@ export function SettingsHub() {
   return <LayoutStack space="section" className="mx-auto max-w-4xl" data-testid="settings-hub">
     <PageHeader title={current?.name ?? 'Settings'} />
     {current && !filtering && <ModuleTabs label="Settings categories"
-      tabs={groups.map(({ key, name, icon }) => ({ href: '/settings/' + key, label: name, icon, testId: 'settings-' + key }))} />}
+      tabs={groups.map(({ key, name, icon }) => ({ href: destination(key), label: name, icon, testId: 'settings-' + key }))} />}
     <PageTools searchWidth="wide" search={
       <SearchField inToolbar ref={searchField} className="flex-1" variant="embedded" label="Search settings" data-testid="search-settings"
         value={search} onChange={e => setSearch(e.target.value)}
@@ -216,7 +230,7 @@ export function SettingsHub() {
     } />
     <div className={cn('grid items-start gap-5', !current && !filtering && 'md:grid-cols-[17.5rem_minmax(0,1fr)]')}>
       {!current && !filtering && <nav aria-label="Settings categories" className={panel}>
-        {groups.map(({ key, icon: Icon, name }) => <Link key={key} href={'/settings/' + key} data-testid={'settings-' + key}
+        {groups.map(({ key, icon: Icon, name }) => <Link key={key} href={destination(key)} data-testid={'settings-' + key}
           aria-current={groups[0]?.key === key ? 'page' : undefined}
           className={cn(rowStyle, 'max-md:aria-[current=page]:bg-transparent')}>
           <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand-soft text-brand-ink"><Icon className="size-[18px]" /></span>

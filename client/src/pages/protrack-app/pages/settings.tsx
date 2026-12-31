@@ -3,7 +3,6 @@ import { useAuth } from "@/pages/protrack-app/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import { ProjectConnection } from "@/pages/inventory-app/components/project-connection";
 import { EmailScanCard } from "@/pages/protrack-app/components/email-scan-card";
-import { NotificationSettings } from "@/pages/protrack-app/components/notification-settings";
 import { PhotoRequirementsSettings } from "@/pages/protrack-app/components/photo-requirements-settings";
 import { LabelManager } from "@/pages/protrack-app/components/label-manager";
 import { LabelBadge } from "@/pages/protrack-app/components/label-badge";
@@ -30,17 +29,13 @@ export default function Settings() {
         </div>
 
         <div className="space-y-4">
+          <a className="block text-sm font-medium text-brand-ink" href="/settings/notifications/protrack" data-testid="manage-package-alerts">Manage Package Track notifications</a>
           <ProjectConnection app="protrack" />
           {user?.role === 'admin' && (
             <>
               <section>
                 <h2 className="sr-only">Email Integration</h2>
                 <EmailScanCard isAdmin={true} />
-              </section>
-
-              <section>
-                <h2 className="sr-only">Notifications</h2>
-                <NotificationSettings />
               </section>
 
               <section>

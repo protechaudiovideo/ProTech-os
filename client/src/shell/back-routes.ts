@@ -35,6 +35,13 @@ const lists = new Set([
 export function backTarget(path: string): string | null {
   const page = pathname(path);
   const root = appRoot(page);
+  if (page.startsWith('/settings/notifications/')) return '/settings/notifications';
+  if (page.startsWith('/activity/')) {
+    const key = page.split('/')[2];
+    if (key === 'missioncontrol') return '/inbox';
+    if (['invoices','payments','accounting'].includes(key)) return '/' + key;
+    return Object.hasOwn(MODULE_HOME, key) ? MODULE_HOME[key].href : '/settings';
+  }
   const url = path.split('#', 1)[0];
   const search = url.indexOf('?');
   const query = new URLSearchParams(search < 0 ? '' : url.slice(search));
