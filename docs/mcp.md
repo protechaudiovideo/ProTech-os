@@ -20,6 +20,10 @@ Admin users with CRM read scope can check `crm_profile_history` by customer and 
 
 For an authorized correction on the same date, supply the currently observed `expectedRevision` or a demonstrably newer `sourceEditedAt`. A conflict requires checking the source again. The current profile stays current until that check succeeds. Versions overwritten before revision history began cannot be recovered here.
 
+### Moving a floor plan to the correct job
+
+On explicit request, an administrator with `layout:write` can correct a filing error using `layout_move_plan`. Match both jobs with `layout_find_jobs`. Check the PDF in `layout_get_plan` with `section=files` and review the title block. The drawing and title address travel unchanged with the plan. Pass the plan ID, current `job.id` as `expectedCoreProjectId`, current version as `expectedVersion` and the destination ID as `coreProjectId`. The move records both jobs and advances the version once. Read the plan again and verify both lists with `layout_list_plans`, including after an uncertain response. Recheck the job and version on conflict.
+
 ### Sign documents on a job
 
 Use `crm_get_job_summary` for the exact project. The Sign count is null without Sign access and the `sign:read` scope. Zero means no qualifying link was found. A pending envelope can count. To confirm a signature or acceptance, inspect the completed agreement and the issuing workflow for that job.
