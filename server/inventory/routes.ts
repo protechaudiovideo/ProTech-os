@@ -13,6 +13,7 @@ import { pool } from "./db";
 import { registerProjectDeductionRoutes } from "./integrations/project-deduction-routes";
 import { auditRequestContext } from "./audit-source";
 import { itemWithReservation, reservedLocationData } from "./reserved-inventory";
+import { rackArtwork } from "@shared/rack-art";
 import { isProjectsLocation } from "@shared/inventory/reserved-items";
 import {
   loginSchema,
@@ -41,6 +42,12 @@ import { generateSlug, generateUniqueSlug } from "./utils/slug";
 
 
 const SALT_ROUNDS = 12;
+
+// Stock entries have free-form names and variants rather than a catalog SKU. Only the
+// rack registry can approve the illustration, never a stock photo or a barcode.
+function withArtwork<T extends Item>(item: T) {
+  return { ...item, rackArtwork: rackArtwork({ name: item.name, model: item.variantLabel, category: item.category }) };
+}
 
 // Helper function to check if a string is a UUID
 function isUUID(str: string): boolean {
@@ -812,7 +819,7 @@ export async function registerRoutes(
       });
     }
     
-    res.json(items);
+    res.json(items.map(withArtwork));
   });
 
   // SPN-060: availability by product, counting stock in project folders and stock promised to jobs.
@@ -825,6 +832,11 @@ export async function registerRoutes(
   app.get("/api/items/search", requireAuth, async (req, res) => {
     const { q, category, locationId, folderId } = req.query;
     const query = (q as string || "").trim();
+    const page = z.object({
+      offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
+      limit: z.coerce.number().int().min(1).max(100).optional(),
+    }).safeParse(req.query);
+    if (!page.success) return res.status(400).json({ message: "Invalid inventory page" });
     
     // Fetch items matching the query via database ILIKE (broad matching)
     const items = await storage.searchItems(query, {
@@ -833,13 +845,13 @@ export async function registerRoutes(
       folderId: folderId as string,
     });
     
-    // Apply smart ranking to reorder results by relevance
-    if (query) {
-      const rankedItems = searchAndRank(query, items, 50);
-      res.json(rankedItems);
-    } else {
-      res.json(items);
-    }
+    // Include items created by imports and project sync. Filter before the ranked limit.
+    const matches = items.map(withArtwork);
+    const selected = req.query.artworkPendingOnly === "true" || req.query.artworkPendingOnly === "1"
+      ? matches.filter(item => item.rackArtwork.status === "pending") : matches;
+    const { offset, limit } = page.data;
+    const end = offset + (limit ?? (query ? 50 : selected.length));
+    res.json((query ? searchAndRank(query, selected, end) : selected).slice(offset, end));
   });
 
   app.get("/api/items/export", requireAuth, async (req, res) => {
@@ -1077,7 +1089,7 @@ export async function registerRoutes(
     if (!item) {
       return res.status(404).json({ message: "Item not found" });
     }
-    res.json(await itemWithReservation(item));
+    res.json(withArtwork(await itemWithReservation(item)));
   });
 
   app.post("/api/items", requireAuth, async (req, res) => {
@@ -1110,7 +1122,7 @@ export async function registerRoutes(
       const locationPath = await getBreadcrumbPath(item.folderId);
       await createAuditLog(user.id, "created", "item", item.id, item.name, locationPath, null, data);
       
-      res.json(item);
+      res.json(withArtwork(item));
     } catch (error) {
       console.error("Create item error:", error);
       if (error instanceof z.ZodError) {
@@ -1256,7 +1268,7 @@ export async function registerRoutes(
         }
       }
       
-      res.json(item);
+      res.json(item && withArtwork(item));
     } catch (error) {
       res.status(500).json({ message: "Failed to update item" });
     }

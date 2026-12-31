@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { sonosAmpMountCapacity } from '@shared/rack-placement';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -26,7 +27,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ApiError, get, post, put } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import {
-  autoArrange, BUILTIN_ACCESSORIES, expansionIssue, isFiller, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
+  autoArrange, BUILTIN_ACCESSORIES, expansionIssue, isFiller, isHalf, placeGroup, placeableRu, rackChecks, rackTotals, recommendRackSize,
   type DeviceSpec, type RackDoc, type Side,
 } from '@shared/rackbuilder-rules';
 import {
@@ -310,8 +311,15 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
   const selectedPlacement = doc.devices.find((p) => p.id === selected) ?? null;
   const selectedSpec = selectedPlacement ? specs.get(selectedPlacement.modelId) : undefined;
+  const fixedSide = (id?: string) => {
+    const shelf = id && doc.devices.find(p => p.id === id);
+    const support = shelf && specs.get(shelf.modelId);
+    return !!support && sonosAmpMountCapacity(support) === 1;
+  };
   const armedDevice = armed?.kind === 'new' ? specs.get(armed.deviceId) : armed?.kind === 'move' ? specs.get(doc.devices.find((p) => p.id === armed.id)?.modelId ?? '') : undefined;
   const shortage = expansionIssue(totals.expansion);
+  const chooseSide = !!armedDevice && isHalf(armedDevice) &&
+    !(armed?.kind === 'move' && fixedSide(doc.devices.find(p => p.id === armed.id)?.shelfId));
   const lockIssue = !checks[0]!.ok ? 'Fix what does not fit first' : shortage;
   const failed = checks.filter((c) => !c.ok).length + server.wiring.warnings.length + Number(!!shortage);
   const showWiring = (id = '') => { setWiringId(id); void flush(); };
@@ -382,7 +390,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
 
       {armed && armedDevice && (
         <div className="sticky top-[var(--shell-header-height)] z-10 mb-3 flex items-center gap-2 rounded-md border border-primary/40 bg-background px-3 py-2 text-sm" data-testid="banner-armed" role="status">
-          <span className="min-w-0 flex-1">{armed.kind === 'new' ? 'Tap a U to place ' : 'Tap a U to move '}<b>{nameOf(armedDevice)}</b>{armedDevice.width === 'half' ? ' (left or right half)' : ''}</span>
+          <span className="min-w-0 flex-1">{armed.kind === 'new' ? 'Tap a U to place ' : 'Tap a U to move '}<b>{nameOf(armedDevice)}</b>{chooseSide ? ' (left or right half)' : ''}</span>
           <Button size="sm" variant="ghost" onClick={() => setArmed(null)} aria-label="Cancel"><X /> Cancel</Button>
         </div>
       )}
@@ -419,12 +427,12 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
             <Button className="gap-1.5" data-testid="rack-wiring" onClick={() => showWiring()}><Cable /> Wiring</Button>
           </div>
           <Elevation doc={doc} specs={specs} face={face} labels={labels} selectedId={selected} problemIds={problemIds}
-            armed={!!armed} halfArmed={armedDevice?.width === 'half'} readOnly={readOnly}
+            armed={!!armed} halfArmed={chooseSide} readOnly={readOnly}
             onSlot={onSlot} onDrop={onDrop} onDevice={choose} />
           {selectedPlacement && (
             <Card className="mx-auto mt-3 hidden max-w-[460px] p-3 lg:block" data-testid="panel-selected">
               <SelectedActions name={selectedSpec ? nameOf(selectedSpec) : selectedPlacement.name} spec={selectedSpec} uBottom={selectedPlacement.uBottom}
-                assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
+                assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={!!selectedSpec && isHalf(selectedSpec) && !fixedSide(selectedPlacement.shelfId)} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
                 onFlip={() => flip(selectedPlacement.id)} onRemove={() => remove(selectedPlacement.id)} onClose={() => setSelected(null)} />
             </Card>
           )}
@@ -436,7 +444,7 @@ export default function BuilderPage({ rackId }: { rackId: string }) {
       <div data-phone-tools="" className="fixed inset-x-0 bottom-[var(--shell-bottom-bar)] z-30 border-t bg-background/95 px-3 pb-[calc(0.5rem+var(--shell-bottom-safe))] pt-2 backdrop-blur lg:hidden">
         {selectedPlacement ? (
           <SelectedActions name={selectedSpec ? nameOf(selectedSpec) : selectedPlacement.name} spec={selectedSpec} uBottom={selectedPlacement.uBottom}
-            assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={selectedSpec?.width === 'half'} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
+            assembly={!!selectedPlacement.groupId && !selectedPlacement.shelfId} half={!!selectedSpec && isHalf(selectedSpec) && !fixedSide(selectedPlacement.shelfId)} readOnly={readOnly} onMove={() => setArmed({ kind: 'move', id: selectedPlacement.id })}
             onFlip={() => flip(selectedPlacement.id)} onRemove={() => remove(selectedPlacement.id)} onClose={() => setSelected(null)} />
         ) : (
           <div className={cn(peerRow('fill'), '@container gap-2')}>
@@ -587,7 +595,7 @@ function DevicePanel({ devices, lines, unmatched, placedCount, readOnly, armedId
           {shown.map((d) => (
             <li key={d.id}>
               <DeviceButton label={deviceName(d)} sub={d.rackMountable === false ? 'Not rack-mounted' :
-                [d.ru ? `${d.ru}U${d.width === 'half' ? ' half' : ''}` : '', categoryLabel(d.category)].filter(Boolean).join(' · ')}
+                [d.ru ? `${d.ru}U${isHalf(d) ? ' half' : ''}` : '', categoryLabel(d.category)].filter(Boolean).join(' · ')}
                 category={d.category} favorite={d.favorite} disabled={readOnly || d.rackMountable === false} needsHeight={!d.ru && d.rackMountable !== false}
                 armed={armedId === d.id} deviceId={d.id} onClick={() => d.ru ? onArm(d.id) : setHeightDevice(d)} testId={`library-item-${d.id}`} />
             </li>

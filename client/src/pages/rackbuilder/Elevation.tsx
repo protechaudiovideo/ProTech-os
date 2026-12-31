@@ -1,5 +1,6 @@
 import type { DragEvent } from 'react';
-import { isFiller, isShelf, placeableRu, type DeviceSpec, type RackDoc, type Side } from '@shared/rackbuilder-rules';
+import { isSonosAmp, isSonosAmpMulti, sonosAmpMountCapacity } from '@shared/rack-placement';
+import { isHalf, isFiller, isShelf, placeableRu, type DeviceSpec, type RackDoc, type Side } from '@shared/rackbuilder-rules';
 import { cn } from '@/lib/utils';
 import { EquipmentArt } from './EquipmentArt';
 
@@ -62,7 +63,11 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
           {mounted.map(p => {
             const d = specs.get(p.modelId);
             const ru = (d && placeableRu(d)) || 1;
-            const half = d?.width === 'half';
+            const support = p.shelfId ? mounted.find(other => other.id === p.shelfId) : undefined;
+            const base = support && specs.get(support.modelId);
+            const single = d && isSonosAmp(d) && base && sonosAmpMountCapacity(base) === 1;
+            const framed = single || (d && isSonosAmpMulti(d));
+            const half = d && isHalf(d) && !single;
             const name = d ? [d.manufacturer, d.model].filter(Boolean).join(' ') : p.name;
             const pos = ru > 1 ? 'U' + p.uBottom + '–' + (p.uBottom + ru - 1) : 'U' + p.uBottom;
             const shelf = d && isShelf(d);
@@ -77,12 +82,12 @@ export function Elevation({ doc, specs, selectedId, problemIds, armed, halfArmed
                 onDragStart={e => { e.dataTransfer.setData(DRAG_TYPE, JSON.stringify({ kind: 'move', id: p.id })); e.dataTransfer.effectAllowed = 'move'; }}
                 onClick={() => onDevice(p.id)}
                 className={cn('absolute overflow-hidden text-xs text-white outline-offset-[-2px] focus-visible:outline focus-visible:outline-sky-400',
-                  shelf ? 'z-[1]' : 'z-[2]', p.shelfId && 'px-[4%] pb-[1%] pt-px',
+                  shelf ? 'z-[1]' : 'z-[2]', p.shelfId && !framed && 'px-[4%] pb-[1%] pt-px',
                   (selectedId === p.id || problemIds.has(p.id)) && 'outline outline-2',
                   problemIds.has(p.id) ? 'outline-amber-400' : 'outline-sky-400')}
                 style={{ bottom: (p.uBottom - 1) * 100 / heightU + '%', height: ru * 100 / heightU + '%',
                   left: half && p.side === slot(true) ? '50%' : 0, width: half ? '50%' : '100%' }}>
-                {d && <EquipmentArt device={d} face={face} />}
+                {d && <EquipmentArt device={d} face={face} mounted={single || (base ? false : undefined)} />}
                 {upperRow && <span aria-hidden className="absolute inset-x-[4.5%] top-1/2 h-[6%] border-y border-zinc-600 bg-[#272c33]" />}
                 <span className={cn((labels || !d) && !supporting
                   ? 'absolute inset-x-2 top-1/2 mx-auto w-fit max-w-[94%] -translate-y-1/2 truncate rounded bg-black/85 px-2 py-0.5 font-medium text-white'

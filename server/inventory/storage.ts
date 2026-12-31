@@ -389,9 +389,9 @@ export class DatabaseStorage implements IStorage {
 
     let result;
     if (conditions.length > 0) {
-      result = await baseQuery.where(and(...conditions)).orderBy(asc(locations.name), asc(folders.name), asc(items.name));
+      result = await baseQuery.where(and(...conditions)).orderBy(asc(locations.name), asc(folders.name), asc(items.name), asc(items.id));
     } else {
-      result = await baseQuery.orderBy(asc(locations.name), asc(folders.name), asc(items.name));
+      result = await baseQuery.orderBy(asc(locations.name), asc(folders.name), asc(items.name), asc(items.id));
     }
     const origins = await originLocationsForItems(result.map(row => row.item));
     // SPN-060: stock promised to a job ("Inventory" status on its line) is not available to anyone else.

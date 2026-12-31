@@ -48,6 +48,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
       limit,
       pricingStatus: pricing && (PRICING_STATUSES as readonly string[]).includes(pricing) ? (pricing as PricingStatus) : undefined,
       pricedOnly: c.req.query('pricedOnly') === '1',
+      artworkPendingOnly: c.req.query('artworkPendingOnly') === '1',
     });
     return c.json({ ...page, products: page.products.map(catalogReadout), categories: await catalogCategories(ctx.db, p.tenantId) });
   });
@@ -122,7 +123,7 @@ export function registerCatalogRoutes(app: Hono<AppEnv>): void {
     const ctx = c.get('ctx');
     const { ids } = await readJson(c, z.object({ ids: z.array(z.string().min(1).max(100)).min(1).max(50) }));
     const result = await tx(ctx.db, () => addLibraryProducts(ctx.db, p.tenantId, ids, ctx.clock.now().toISOString()));
-    return c.json(result);
+    return c.json({ ...result, added: result.added.map(catalogReadout) });
   });
 
   // -------------------------------------------------------------------------

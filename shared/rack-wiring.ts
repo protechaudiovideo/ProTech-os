@@ -1,5 +1,6 @@
 // One versioned set of assignments for the technician view, printed maps and cable labels.
 import { hardwareFor } from './network-hardware';
+import { sonosProduct } from './rack-placement';
 import type { DeviceSpec, RackDoc } from './rackbuilder-rules';
 
 export interface RackEndpoint {
@@ -85,10 +86,13 @@ const recorder = /\b(?:nvr|network video recorder|unvr|dvr)\b/i;
 const router = /\b(?:router|dream machine|cloud gateway|udm|an-\d+-rt)\b/i;
 const tv = /\b(?:tvs?|televisions?|oled|qled|smarttv)\b/i;
 const accessory = /\b(?:mounts?|brackets?|stands?|tsc-710t-g3|lacing (?:l )?bars?|custom panels?|tv frames?|back ?box|junction box|housings?|remotes?|trim|adapters?|cords?|cables?|connectors?|injectors?|patch panels?|keystones?|shel(?:f|ves)|vent(?:ed)?|blanks?|fillers?|rack kit|rack screws|brand(?:ed)? panel|wall plates?|faceplates?|drivers?|software|weather shields?|dust covers?|skins?|trim kits?)\b|\bWB-800-FP\b|\bSR-(SHELF|VENT)/i;
-const isSwitch = (t: string) => /\b(?:switch(?:es)?|an-\d+-sw|usw|network switch|tl-sg\d+)\b/i.test(t) && !/\b(?:lighting|lutron|hdmi|matrix|dimmer|selector|toggle)\b/i.test(t);
-const isBattery = (t: string) => /\b(?:ups|battery (?:backup|pack))\b/i.test(t);
+const isSwitch = (t: string) => /\b(?:switch(?:es)?|an-\d+-sw|usw|ams-1816p|network switch|tl-sg\d+)\b/i.test(t) && !/\b(?:lighting|lutron|hdmi|matrix|dimmer|selector|toggle)\b/i.test(t);
+const isBattery = (t: string) => /\b(?:ups|battery (?:backup|pack)|OR500LCDRM1U)\b/i.test(t);
 const isPdu = (t: string) => /\b(?:pdu|power strip|power conditioner|power distribution|surge protect(?:or|ion)|wattbox|wb-\d+)\b/i.test(t) && !isBattery(t);
-const isPassive = (t: string) => accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) || /\b(?:rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t);
+// A rack-mount switch is active. A rack mount for a switch is just the frame.
+const isPassive = (t: string) => accessory.test(t.replace(/\brack[ -]mount\b/gi, 'rackmount')) ||
+  /\b(?:rack[ -]?mount (?:for|kit)|sr1ubrush|rk-bgp1u|sr-blnk|rack panel|display panel|wall rack|floor rack|patch|passive|speaker wire|prewire|labor|licen[cs]e)\b/i.test(t) ||
+  /\b(?:WP-BPP-24|RK-BGP1U|SR-BLNK-[13]U|RP1U-BLANK-CE|C4-CORE1-RMK|Middle Atlantic (?:accessories )?U1)\b/i.test(t);
 
 // A named conferencing device can be a LAN client even if it has two jacks
 // (redundancy on a Core Nano) or calls itself a switch (an HDMI matrix).
@@ -153,10 +157,18 @@ function readableName(text: string, vendor: string | null, name: string, locatio
 function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[]) {
   const byKey = new Map(endpoints.map(e => [e.sourceKey, e]));
   const units: Unit[] = [];
+  const passive = new Set<string>();
   const add = (sourceKey: string, endpoint?: RackEndpoint, spec?: DeviceSpec, deviceId?: string, u?: number, fallback?: string) => {
+    // The mount and amplifier have distinct project lines but only the amplifier is wired.
+    const kind = sonosProduct(spec ?? endpoint ?? { name: fallback });
     const namedArea = endpoint?.name.match(/^(?:cam(?:era)?|(?:[a-z]+ )?tv|access point) +[-–—] +(.+)$/i)?.[1];
     const location = clean(endpoint?.location) || clean(namedArea) || (deviceId ? doc.rack.name : null);
     const text = [spec?.manufacturer, spec?.category, spec?.model, endpoint?.manufacturer, endpoint?.model, endpoint?.category, endpoint?.name, fallback].filter(Boolean).join(' ');
+    if (isPassive(text) || kind === 'singleMount' || kind === 'dualMount' || kind === 'multiMount' ||
+        (spec?.category === 'accessories' && spec.watts === 0)) {
+      passive.add(sourceKey);
+      if (!/\bWB-800-FP\b/i.test(text)) return;
+    }
     const name = clean(endpoint?.name) || clean(spec?.model) || clean(endpoint?.model) || fallback || 'Device';
     const connection = isPassive(text) ? undefined : connectionFor(text);
     const title = connection?.label ?? readableName(text, endpoint?.manufacturer || spec?.manufacturer || null, name, location);
@@ -180,7 +192,7 @@ function inventory(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: Rack
     group.sort((a, b) => a.sourceKey.localeCompare(b.sourceKey, 'en', { numeric: true }))
       .forEach((u, i) => { u.label += ' ' + (i + 1); });
   }
-  return units;
+  return { units, passive };
 }
 
 interface Profile {
@@ -203,6 +215,11 @@ function knownProfile(text: string): Profile | undefined {
   if (/\bWB-100-RSW-8\b/i.test(text)) return { count: 8, budget: null, layout: 'wb8', face: 'Rear' };
   if (/\bWB-250-IPW-2\b/i.test(text)) return { count: 2, budget: null };
   if (/\bWB-200-CE-4\b/i.test(text)) return { count: 4, budget: null };
+  // Luxul AMS-1816P quick install pp. 3, 5. SFPs 17/18 share their
+  // numbered copper ports, so neither counts as an additional uplink.
+  if (/\bAMS-1816P\b/i.test(text)) return { count: 18, budget: 185, limit: n => n <= 16 ? 30 : 0, layout: 'paired', face: 'Rear' };
+  // Araknis 210/310 switch manual p. 9. The compact unit has dedicated SFPs.
+  if (/\bAN-210-SW-C-8-POE\b/i.test(text)) return { count: 8, budget: 65, limit: () => 30, layout: 'linear', sfp: 2, face: 'Rear' };
   const multiGig = text.match(/\bAN-620-SW-R-(8|24)-POE\b/i);
   if (multiGig) return { count: +multiGig[1], budget: multiGig[1] === '8' ? 240 : 720, limit: () => 60, sfp: 2, face: 'Rear' };
   const an = text.match(/\bAN-220-SW-([RF])-(8|16|24)-POE\b/i);
@@ -232,13 +249,15 @@ function buildPanel(unit: Unit, warnings: Set<string>): WiringPanel | null {
   const hw = hardwareFor(spec.model);
   if (hw?.kind === 'switch' && hw.feed === 'AC' && hw.ports) {
     const copper = hw.ports.filter(p => p.media === 'copper');
-    profile = { ...profile, count: copper.length, budget: hw.budgets?.AC ?? null,
+    profile = { ...profile, face: profile?.face ?? (hw.sku.startsWith('USW-') ? 'Front' : undefined),
+      count: copper.length, budget: hw.budgets?.AC ?? null,
       limit: n => copper.find(p => p.number === n)?.watts ?? 0, sfp: hw.ports.length - copper.length };
   }
   const power = isPdu(text) || (spec.outletCount ?? 0) > 0;
   if (!power && !isSwitch(text) && !profile?.cameraOnly && !((spec.networkPorts ?? 0) > 1 && /networking/i.test(text) && !router.test(text) && !recorder.test(text))) return null;
   const brand = spec.manufacturer?.replace(/ Networks$/i, '');
   const name = 'U' + unit.u + ' · ' + (brand && !spec.model.toLowerCase().startsWith(brand.toLowerCase()) ? brand + ' ' : '') + spec.model;
+  if (/\bAMS-1816P\b/i.test(text)) warnings.add(name + ' — ports 17 and 18 each support RJ45 or SFP. Use one connection per number.');
   const configured = power ? spec.outletCount : spec.networkPorts;
   const inferred = power
     ? text.match(/\b(\d{1,3})[ -]+(?:individually controlled (?:& metered )?)?outlets?\b/i)
@@ -357,7 +376,7 @@ function allocate(panels: WiringPanel[], requests: Request[], kind: WiringPanel[
 }
 
 export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoints: RackEndpoint[], previous?: WiringPlan): WiringPlan {
-  const units = inventory(doc, specs, endpoints);
+  const { units, passive } = inventory(doc, specs, endpoints);
   const warnings = new Set<string>();
   const panels = units.map(u => buildPanel(u, warnings)).filter((p): p is WiringPanel => !!p);
   const network = panels.filter(p => p.kind === 'network').sort((a, b) => Number(!!b.cameraOnly) - Number(!!a.cameraOnly));
@@ -373,6 +392,7 @@ export function planWiring(doc: RackDoc, specs: Map<string, DeviceSpec>, endpoin
   const physical = new Map(previous?.panels.filter(p => p.kind === 'network').flatMap(p =>
     p.sockets.filter(s => s.sourceKey && !s.reserved).map(s => [s.sourceKey!, { key: p.sourceKey, number: s.number }] as const)));
   for (const e of endpoints) for (const client of e.networkClients ?? []) {
+    if (passive.has(client.sourceKey)) continue;
     const saved = physical.get(client.sourceKey);
     const panel = network.find(p => p.sourceKey === (saved?.key ?? e.sourceKey));
     const socket = panel?.sockets.find(s => s.number === (saved?.number ?? client.number));

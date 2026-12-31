@@ -3,7 +3,7 @@ import { applications, lessons, principles } from './standards-data';
 // Server-only, company-specific. Callers check workspace and sales permissions.
 // This is also the complete allowlist for the internal read-only tool.
 export const designStandards = {
-  version: '2026-12-21.5',
+  version: '2026-12-31.1',
   applications: Object.values(applications),
   principles,
   lessons,
@@ -181,6 +181,8 @@ export function selectStandards(transcript: string): { text: string; topics: str
   }
   const rules = { ...principles, ...lessons };
   const detail = new Set<keyof typeof rules>();
+  if (!hold && (selected.has('rack') || clauses.some(c => /\b(?:catalog|inventory|new product|shelf|shelves)\b/.test(c))))
+    detail.add('N7');
   for (const key of active) {
     const input = selected.get(key)!.join(' ');
     if (key === 'entry') {

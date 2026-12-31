@@ -8,6 +8,7 @@
 // racks approved in the old app show as locked.
 import { createHash, randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { rackArtwork } from '@shared/rack-art';
 import { z } from 'zod';
 import { users } from '@shared/schema';
 import type { Request } from 'express';
@@ -319,6 +320,11 @@ function wiringFor(doc: RackDoc, specs: Map<string, DeviceSpec>, job?: JobEquipm
   const missing = new Set([...remaining.values()].flat());
   const plan = planWiring({ ...doc, devices: placements }, specs, job?.endpoints.filter(e => !missing.has(e.sourceKey)) ?? [], previous ?? undefined);
   const review = [...(job?.review ?? [])];
+  for (const id of new Set(placements.map(p => p.modelId))) {
+    const d = specs.get(id);
+    if (d && rackArtwork({ ...d, isRackItem: true }).status === 'pending')
+      review.push('Illustration pending for ' + [d.manufacturer, d.model].filter(Boolean).join(' ') + '. Check the model and product photos.');
+  }
   const positions = new Map(placements.map(p => [p.id, p.uBottom]));
   for (const p of placements) if (p.shelfId && positions.get(p.shelfId) !== p.uBottom) {
     review.push('U' + p.uBottom + ' – verify independent support and cooling for upper shelf devices before installation.');

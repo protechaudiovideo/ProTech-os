@@ -1,6 +1,8 @@
 import { floorFrames } from './room-evidence';
 import { proASizes } from './audio-matching';
-import { arrangeRack, placementSpec, PROTECH_SETTINGS } from '@shared/rack-placement';
+import { arrangeRack, isSonosAmp, isSonosAmpMount, placementSpec, PROTECH_SETTINGS, sonosAmpMountCapacity, sonosProduct } from '@shared/rack-placement';
+import { starters } from '@shared/rack-models';
+import { buildsRack } from './installation-rack';
 import { MAX_HEIGHT_U, RACK_REFERENCE, rackTotals, type DeviceSpec, type RackDoc } from '@shared/rackbuilder-rules';
 
 import { calculateNetwork, hardwareFor, NETWORK_HARDWARE } from '@shared/network-planner';
@@ -177,6 +179,32 @@ export function switchCapacity(lines: readonly Item[], options: SwitchOptions = 
 // https://www.denon.com/en-us/product/av-receivers/avr-s980h/301130.html
 const receiver = /^(?:DEN-)?AVR-(?:X2800H|S970H|S980H)$/;
 const shelf = 'SR-SHELF-2U';
+const shortShelf = 'SR-SHELF-FIXED-2U-9D';
+const sonosProfiles = new Map(starters.flatMap(profile => {
+  const kind = sonosProduct(profile);
+  return kind ? [[kind, profile] as const] : [];
+}));
+const standardShelf = (line: Item) => {
+  if (key(line) === shortShelf) return false;
+  if (/^SR-SHELF-(?:FIXED-)?2U$/i.test(key(line))) return true;
+  const text = [line.name, line.model].join(' ');
+  return /\bshel(?:f|ves)\b/i.test(text) && /\b2\s*R?U\b/i.test(text) &&
+    !/\b(?:custom|half[ -]depth|short|for|mount)\b/i.test(text) && !isSonosAmpMount(line);
+};
+
+// https://www.sonos.com/en-us/guides/amp — two standard Amps side by side in 2U.
+// Credit dedicated mounts and compatible half-depth shelves first. Full-depth
+// shelves must also cover the receivers, which cannot use a 9-inch shelf.
+function ampShelfCount(lines: readonly Item[]) {
+  let seats = 0;
+  for (const line of lines) {
+    if (line.quantity <= 0) continue;
+    if (key(line) === shortShelf) seats -= line.quantity * 2;
+    else if (isSonosAmpMount(line)) seats -= line.quantity * sonosAmpMountCapacity(line);
+    else if (isSonosAmp(line)) seats += line.quantity;
+  }
+  return Math.max(0, Math.ceil(seats / 2));
+}
 // Each of these LEA Connect models takes one full-width unit, 14.25 in deep.
 // https://leaprofessional.com/wp-content/uploads/2021/10/Spec-Sheet_Connect-Series_354.pdf
 // https://leaprofessional.com/wp-content/uploads/2021/09/Network-Connect-Series-Manual.pdf
@@ -216,6 +244,47 @@ const frames = new Map([
   ['SR-WMS-12U', 12],
   ['SR-WMS-18U', 18],
 ]);
+
+type LocatedItem = Item & { room?: string; location?: string; system?: string };
+const roomKey = (line: LocatedItem) => (line.room ?? line.location)?.trim().toLowerCase() ?? '';
+const isFrame = (line: Item) => frames.has(key(line)) || floorFrames.some(f => f.sku === key(line)) ||
+  buildsRack({ name: line.name ?? '', category: line.category ?? '' });
+
+export function excludeStandaloneAmps<T extends LocatedItem>(lines: readonly T[]) {
+  const locations = new Set(lines.filter(l => l.quantity > 0 &&
+    (isFrame(l) || /\bracks?\b/i.test([l.room ?? l.location, l.system].join(' ')))).map(roomKey));
+  return lines.filter(item => !sonosProduct(item) || locations.has(roomKey(item)));
+}
+
+// Drafts and saved proposals name the room differently. Never borrow a shelf
+// from a different enclosure location or assume a standalone Amp is racked.
+export function sonosShelfReviews(lines: readonly LocatedItem[]) {
+  const rooms = new Map<string, LocatedItem[]>();
+  for (const line of excludeStandaloneAmps(lines)) {
+    if (line.quantity <= 0) continue;
+    const room = roomKey(line);
+    const items = rooms.get(room) ?? [];
+    items.push(line);
+    rooms.set(room, items);
+  }
+  const reviews: string[] = [];
+  for (const items of rooms.values()) {
+    const bays = ampShelfCount(items);
+    if (!bays) continue;
+    const spares = items.reduce((n, line) => {
+      const sku = key(line);
+      const supplied = floorFrames.find(f => f.sku === sku)?.included ?? Number(standardShelf(line));
+      return n + line.quantity * (supplied - Number(receiver.test(sku)));
+    }, 0);
+    const missing = bays - Math.max(0, spares);
+    if (missing <= 0) continue;
+    const label = (items[0].room ?? items[0].location)?.trim();
+    reviews.push((label ? label + ' · ' : '') + 'Recommend ' + missing +
+      ' × Strong 2U rack shelf (SR-SHELF-2U) for Sonos Amp. Verify spare shelves, mounts and depth before quoting.');
+  }
+  return reviews;
+}
+
 type RackOptions = { enclosed?: boolean; customPanel?: boolean; existingPower?: boolean; requested?: string; useTwoUnitVents?: boolean };
 
 export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) {
@@ -227,7 +296,8 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   // Only consider this deeper wall enclosure with a 14.76 in front shelf.
   // https://www.snapav.com/shop/en/snapav/sr-wms-18u
   // https://www.snapav.com/shop/en/snapav/sr-shelf-2u
-  const fullDepth = lines.some((l) => l.quantity > 0 && (receiver.test(key(l)) || lea.has(key(l)) || key(l) === shelf));
+  const ampShelves = ampShelfCount(lines);
+  const fullDepth = ampShelves > 0 || lines.some((l) => l.quantity > 0 && (receiver.test(key(l)) || lea.has(key(l)) || standardShelf(l)));
   const depthIn = floor ? RACK_REFERENCE.floor.depthIn : fullDepth ? 19 : RACK_REFERENCE.wall.depthIn;
   // Simulate a roomy rack first. A trial fit in a small rack can silently
   // collapse optional spaces, so measure the full layout before sizing.
@@ -239,25 +309,25 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   const specs = new Map<string, DeviceSpec>();
   const issues = new Set<string>();
   let devices = 0;
-  const add = (sku: string, ru: number, n: number) => {
+  const add = (sku: string, ru: number, n: number, profile?: typeof starters[number]) => {
     specs.set(sku, {
       id: sku,
-      model: sku === port ? 'Sonos Port' : sku,
-      manufacturer: sku === shelf ? 'Strong' : null,
+      model: profile?.model ?? (sku === port ? 'Sonos Port' : sku),
+      manufacturer: profile?.manufacturer ?? (sku === shelf ? 'Strong' : null),
       ru,
-      category: proASizes.has(sku) || lea.has(sku) ? 'amplifier' : null,
-      width: sku === singleRadio || sku === port || /^(?:C4-CORE[13]|PROA125\.4)$/.test(sku) ? 'half' : 'full',
-      depthIn: lea.has(sku) ? 14.25 : radio.has(sku) ? 5.98 : sku === port ? 5.43 :
-        sku === shelf ? 14.76 : receiver.test(sku) ? 13.4 : null,
-      weightLb: null,
-      watts: null,
+      category: profile?.category ?? (proASizes.has(sku) || lea.has(sku) ? 'amplifier' : null),
+      width: profile?.width ?? (sku === singleRadio || sku === port || /^(?:C4-CORE1|PROA125\.4)$/.test(sku) ? 'half' : 'full'),
+      depthIn: profile?.depthIn ?? (lea.has(sku) ? 14.25 : radio.has(sku) ? 5.98 : sku === port ? 5.43 :
+        sku === shelf ? 14.76 : receiver.test(sku) ? 13.4 : null),
+      weightLb: profile?.weightLb ?? null,
+      watts: profile?.watts ?? null,
       btuOverride: null,
       poeDrawW: null,
       poeBudgetW: null,
       networkPorts: null,
       outletCount: null,
     });
-    if (sku !== shelf) devices += n;
+    if (sku !== shelf && profile?.category !== 'accessories') devices += n;
     for (let i = 0; i < n && doc.devices.length < MAX_HEIGHT_U; i++)
       doc.devices.push({ id: String(doc.devices.length), modelId: sku, name: sku, uBottom: 1 });
   };
@@ -268,8 +338,12 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
     if (line.quantity <= 0) continue;
     const sku = key(line);
     const ru = rackUnits.get(sku);
+    const kind = sonosProduct(line);
+    const profile = kind ? sonosProfiles.get(kind) :
+      sku === shortShelf ? starters.find(d => d.model === shortShelf) : undefined;
     if (receiver.test(sku)) add(sku, 4, line.quantity);
-    else if (sku === shelf) add(sku, 2, line.quantity);
+    else if (profile?.ru) add(profile.model, profile.ru, line.quantity, profile);
+    else if (standardShelf(line)) add(shelf, 2, line.quantity);
     else if (ru) {
       add(sku, ru, line.quantity);
       if (isPower(sku)) power += line.quantity;
@@ -325,7 +399,9 @@ export function rackCapacity(lines: readonly Item[], options: RackOptions = {}) 
   const orderedU = ordered.reduce((n,l) => n + (key(l) === 'SR-VENT-2U' ? 2 : 1) * l.quantity, 0);
   occupied += Math.max(0, orderedU - ventU);
   const minU = Math.ceil((occupied * 5) / 4);
-  shelves = Math.max(0, shelves - (floor?.included ?? 0));
+  // Only receiver shelves feed automatic hardware selection. Sonos support
+  // is sized here but remains a recommendation until confirmed on the job.
+  shelves = Math.max(0, shelves - (floor?.included ?? 0) - ampShelves);
   vents2 = Math.max(0, vents2 - (floor?.included ?? 0));
   if (options.useTwoUnitVents === false) {
     vents += vents2 * 2;

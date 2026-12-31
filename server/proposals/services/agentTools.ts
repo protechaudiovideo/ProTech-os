@@ -25,7 +25,7 @@ import type { AppContext, Principal } from '../context';
 import { parseJson } from '../db';
 import { AppError, conflict, forbidden, fromZod, invalid, notFound } from '../http/errors';
 import { newId } from '../ids';
-import { quoteLabor, searchCatalog } from './catalog';
+import { proposalArtwork, quoteLabor, searchCatalog } from './catalog';
 import { draftProductPricing } from './draftPricing';
 import { runMutation, type WriteEnv } from './env';
 import { withOriginals } from '../os/originals';
@@ -238,7 +238,7 @@ const catalogTool = defineTool({
   name: 'fieldline_catalog',
   title: 'Search catalog',
   description:
-    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. "sample" prices are demo prices, not production-approved pricing. Read-only.',
+    'Searches active catalog products (name, manufacturer, model, SKU, category, supplier, description). Returns products with supplier, sourceUrl, updatedAt, pricingStatus, laborHoursPerUnit for new quotes (reviewed device defaults, zero per box of bulk cable), deviceLabor installation and programming minutes per unit when available, and pagination. By default products without an approved price (needs_price) are excluded because they cannot be added to drafts; set includeUnpriced to see them. rackArtwork is checked independently of pricing. artworkPendingOnly lists models awaiting Rack Builder illustrations and includes unpriced products unless includeUnpriced is false. "sample" prices are demo prices, not production-approved pricing. Read-only.',
   input: z
     .object({
       query: z.string().max(200).optional().describe('Search words; all words must match.'),
@@ -246,12 +246,15 @@ const catalogTool = defineTool({
       offset: z.int().min(0).max(LIMITS.catalogProducts).optional(),
       limit: z.int().min(1).max(100).optional().describe('Page size 1–100 (default 40).'),
       includeUnpriced: z.boolean().optional(),
+      artworkPendingOnly: z.boolean().optional(),
     })
     .strict(),
   annotations: READ_ONLY,
   async run(ctx, p, a) {
     const limit = a.limit ?? 40;
-    const page = await searchCatalog(ctx.db, p.tenantId, { q: a.query ?? '', category: a.category || undefined, offset: a.offset ?? 0, limit, pricedOnly: !a.includeUnpriced });
+    const includeUnpriced = a.includeUnpriced ?? a.artworkPendingOnly;
+    const page = await searchCatalog(ctx.db, p.tenantId, { q: a.query ?? '', category: a.category || undefined,
+      offset: a.offset ?? 0, limit, pricedOnly: !includeUnpriced, artworkPendingOnly: a.artworkPendingOnly });
     const pricing = await draftProductPricing();
     const nextOffset = page.offset + page.products.length < page.total ? page.offset + page.products.length : null;
     return {
@@ -261,7 +264,7 @@ const catalogTool = defineTool({
       nextOffset,
       products: page.products.flatMap((pr) => {
         const priceCents = pricing(pr);
-        if (priceCents === null && !a.includeUnpriced) return [];
+        if (priceCents === null && !includeUnpriced) return [];
         return [{
           id: pr.id,
           name: pr.name,
@@ -273,6 +276,7 @@ const catalogTool = defineTool({
           description: pr.description.slice(0, 500),
           priceCents: priceCents ?? pr.priceCents,
           ...quoteLabor(pr),
+          rackArtwork: proposalArtwork(pr),
           taxable: pr.taxable,
           unit: pr.unit,
           imageUrl: pr.imageUrl,

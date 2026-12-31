@@ -148,7 +148,7 @@ describe('ProTech placement', () => {
   });
 
   it('preserves working positions, shelf contents and a bottom expansion gap', () => {
-    const { doc, specs } = job(27, item('AN-220-RT'), item('AN-220-SW-R-24-POE'), item('C4-CORE3', 1, { width: 'half' }),
+    const { doc, specs } = job(27, item('AN-220-RT'), item('AN-220-SW-R-24-POE'), item('C4-CORE1', 1, { width: 'half' }),
       item('Apple TV', 1, { width: 'half' }), item('Luma NVR'), receiver, item('WB-OVRC-UPS-1100-1', 2, { manufacturer: 'WattBox' }),
       item('Episode Amp', 2), power);
     const out = autoArrange(doc, specs);
@@ -158,7 +158,7 @@ describe('ProTech placement', () => {
     expect(byId('AN-220-RT').uBottom).toBe(27);
     expect(byId('AN-220-SW-R-24-POE').uBottom).toBe(25);
     expect(byId('Apple TV').shelfId).toBeTruthy();
-    expect(byId('Apple TV').shelfId).toBe(byId('C4-CORE3').shelfId);
+    expect(byId('Apple TV').shelfId).toBe(byId('C4-CORE1').shelfId);
     expect(byId('Apple TV').uBottom).toBeGreaterThan(byId('Luma NVR').uBottom);
     expect(byId('Luma NVR').uBottom).toBeGreaterThan(byId('Episode Amp').uBottom);
     expect(byId('Episode Amp').uBottom).toBeGreaterThan(byId(receiver.id).uBottom + 3);

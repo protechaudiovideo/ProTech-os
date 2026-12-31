@@ -723,6 +723,21 @@ again at execution. Draft plans and shortages do not authorize an order.
 
 ### Rack expansion
 
+### Rack illustrations and mounting checks
+
+For the [product intake procedure](../client/src/pages/rackbuilder/rack-art.md), check the returned `rackArtwork` after each catalog or inventory write. Only the shared model registry can issue a `ready` illustration with an `artKey`. Keep a `pending` item in the illustration queue while confirming its exact model, reference URL and installed appearance. `not_required` means the item is outside the current rack rules. Source pages, manuals and approved prices remain separate checks.
+
+Use the existing read permissions for each collection. The queues include older records, imports and products created by the estimator. Read each page to the end.
+
+| Scope | Pending lookup | Continue with |
+| --- | --- | --- |
+| Rack Builder | `rackbuilder_list_devices({artworkPendingOnly:true})` | Full active library |
+| CRM | `crm_search_catalog({artworkPendingOnly:true})` | `page` starting at 1. Omit `rackOnly` to include shelf devices. |
+| Proposals | `proposals_catalog({artworkPendingOnly:true})` | `nextOffset`, includes unpriced by default |
+| Inventory | `inventory_search_items({query:{artworkPendingOnly:true,limit:100,offset:0}})` | Advance the offset by the number returned |
+
+`rackbuilder_rack_get` returns `rackArtwork` and `supportPlacementId` per device. Match the support to a placement in the same rack. It occupies the same U as the supported component. Check `proposals_design_review` or `proposals_recheck_equipment` for missing standard Amp support before changing a quote. A recommendation creates no order or billable line.
+
 With Rack Builder read access, use `rackbuilder_settings` to check effective reserve limits. The optional input `{"preview":{"heightU":21,"occupiedU":17}}` checks a proposed unit count without creating a rack. Count each occupied unit once across both faces, shelves, faceplates and cooling clearances. Reserve the greater of two units and 20% of total height rounded up, or more when company settings require it. A 21U rack must keep at least 5U spare.
 
 For a saved layout read `rackbuilder_rack_get` and check `totals.expansion`, physical fit, wiring and unplaced job equipment separately. Unknown heights require review. Leave the specified enclosure in the draft when there's a shortage. Confirm any replacement against the signed scope and current approval. A new lock requires sufficient expansion space, a passing fit check, the reviewed revision and explicit human instructions. Prior locks and version history remain intact.

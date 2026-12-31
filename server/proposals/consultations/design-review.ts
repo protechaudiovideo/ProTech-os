@@ -6,6 +6,7 @@ import type { DraftLine, DraftPlan } from '@shared/schema/consultations';
 import { connectNetwork, maxNodes } from '../../engineering/network-map';
 import type { Catalog } from '../../origin/engine';
 import { audioSpeaker } from './audio-matching';
+import { sonosShelfReviews } from './design-capacity';
 import type { EstimatePass } from './estimate-ai';
 import { installationWork } from './estimate-labor';
 import { retentionDays } from './room-evidence';
@@ -413,6 +414,10 @@ export function checkFinalDesign(plan: DraftPlan, transcript: string, amps: Cata
   add('network', networkIssue(lines, transcript));
   add('storage', storageIssue(lines, transcript));
   add('channels', channelIssue(lines, transcript, amps));
+  // Review the final installed lines after sourcing and price corrections.
+  // A support suggestion must never trigger a paid lookup or add a sale.
+  for (const question of sonosShelfReviews(lines))
+    gaps.push({ key: 'design.sonos-amp', question, critical: false, searches: [] });
   if (
     lines.length &&
     lines.every(isBundledAccessory) &&

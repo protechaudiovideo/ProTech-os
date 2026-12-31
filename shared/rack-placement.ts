@@ -47,6 +47,7 @@ const parts = {
   panel: part(5, 'ProTech', 'Branded panel', 1),
   faceplate: part(6, 'WattBox', 'WB-800-FP', 1, 3.2),
   shortShelf: part(7, 'Strong', 'SR-SHELF-FIXED-1U-9D', 1, 9, 3.3),
+  shortShelf2: part(8, 'Strong', 'SR-SHELF-FIXED-2U-9D', 2, 9, 3.3),
 };
 type Part = keyof typeof parts;
 export const BUILTIN_ACCESSORIES = Object.values(parts);
@@ -54,22 +55,60 @@ const builtins = new Map(BUILTIN_ACCESSORIES.map(d => [d.id, d]));
 export const placementSpec = (specs: Map<string, DeviceSpec>, id: string) => specs.get(id) ?? builtins.get(id);
 
 const text = (d: DeviceSpec) => [d.manufacturer, d.model, d.category].join(' ');
-export const isAmp = (d: DeviceSpec) => /amplif|\bamp\b/i.test(text(d));
+type Product = { manufacturer?: string | null; brand?: string | null; model?: string | null; sku?: string | null; name?: string | null };
+// Use the same product identities for proposal review, rack supports and artwork.
+// The catalog's plain "Amp Rack Mount" is a single-Amp kit. Sonos's own kit is for Multi.
+export function sonosProduct(d: Product) {
+  const value = [d.manufacturer ?? d.brand, d.model, d.sku, d.name].join(' ');
+  if (/\b(?:cable|cord|adapter|cover|replacement|remote|license)\b/i.test(value)) return;
+  if (/\b4S-RKMTAWW1BLK\b/i.test(value)) return 'multiMount';
+  if (/\b(?:RSHA-SONOS-AMP2|NO-SONOSAMP2|656747375453)\b/i.test(value)) return 'dualMount';
+  if (/\b4S-AMPLTIUS1BLK\b/i.test(value)) return 'multi';
+  if (/\bRackStackMount\s+Amp Rack Mount\b/i.test(value)) return 'singleMount';
+  if (!/\bsonos\b/i.test(value)) return;
+  const multi = /\bamp[- ]?multi\b/i.test(value);
+  if (/\b(?:rack[- ]?mount|rack kit|custom shelf)\b/i.test(value)) {
+    if (multi) return 'multiMount';
+    if (/\b(?:2|two|dual)\b\)?\s*(?:sonos[- ]+)?amps?\b|\bsonos[- ]+amps?\s*(?:x\s*2|pair)\b/i.test(value)) return 'dualMount';
+    if (/\bamp\b/i.test(value)) return 'singleMount';
+  }
+  if (/\b(?:mount|stand|bracket|connect|shelf|kit)\b/i.test(value)) return;
+  if (multi) return 'multi';
+  if (/\bsonos[- ]+amp\b/i.test(value)) return 'amp';
+}
+export const isSonosAmp = (d: Product) => sonosProduct(d) === 'amp';
+export const isSonosAmpMulti = (d: Product) => sonosProduct(d) === 'multi';
+export const isSonosAmpMultiMount = (d: Product) => sonosProduct(d) === 'multiMount';
+export function sonosAmpMountCapacity(d: Product) {
+  const kind = sonosProduct(d);
+  return kind === 'dualMount' ? 2 : kind === 'singleMount' ? 1 : 0;
+}
+export const isSonosAmpMount = (d: Product) => sonosAmpMountCapacity(d) > 0;
+export function isCore3(d: Product) {
+  const value = [d.manufacturer ?? d.brand, d.model, d.sku, d.name].join(' ');
+  if (/\b(?:bracket|mount|kit|stand|ear|ears|cable|cord|adapter|cover|replacement|remote|license)\b/i.test(value)) return false;
+  return /\b(?:C4|Control4)[- ]+CORE[- ]?3\b/i.test(value) ||
+    (!(d.manufacturer ?? d.brand) && /^CORE[- ]?3(?: controller)?$/i.test(d.model ?? ''));
+}
+// Early library rows recorded the bare controller width. The included ears occupy the full rail.
+export const isHalf = (d: DeviceSpec) => d.width === 'half' && !isCore3(d) && !isSonosAmpMulti(d);
+export const isAmp = (d: DeviceSpec) => /amplif|\bamp\b/i.test(text(d)) && !isShelf(d);
 const isBrandPanel = (d: DeviceSpec) => d.ru === 1 && /protech/i.test(text(d)) && /panel|blank/i.test(text(d));
-export const isFiller = (d: DeviceSpec) => !isBrandPanel(d) && /\b(blank|vent|filler)/i.test(text(d));
-export const isShelf = (d: DeviceSpec) => /\bshel(f|ves)\b/i.test(text(d));
+export const isFiller = (d: DeviceSpec) => !isBrandPanel(d) && !/patch/i.test(text(d)) && /\b(blank|vent|filler|sr-blnk)/i.test(text(d));
+export const isShelf = (d: DeviceSpec) => /\bshel(f|ves)\b|\bMiddle Atlantic U1\b/i.test(text(d)) || isSonosAmpMount(d) || isSonosAmpMultiMount(d);
 export const isUps = (d: DeviceSpec) => /\bups\b|batter(y|ies)|uninterruptible/i.test(text(d));
 export const isFaceplate = (d: DeviceSpec) => /face\s*plate|\bWB-\w+-FP\b|rack display/i.test(text(d));
 export const isRearPower = (d: DeviceSpec) => /watt\s*box|\bWB-\d/i.test(text(d)) &&
   !isFaceplate(d) && !isUps(d) && !/power cord|cable/i.test(text(d));
 export const supportsDisplay = (d: DeviceSpec) => /\bWB-800-IPVM-(6|12)\b/i.test(d.model);
-export const receiver = (d: DeviceSpec) => /\bAVR\b|\bAVR[- ]?[SX]\d|denon\s+[SX]\d{3,4}|\b(?:AV|A\/V|Denon|Yamaha|Marantz)\s+receiver/i.test(text(d));
+export const receiver = (d: DeviceSpec) => /\bAVR\b|\bAVR[- ]?[SX]\d|denon\s+[SX]\d{3,4}|\b(?:AV|A\/V|Denon|Yamaha|Marantz)\s+receiver|Marantz (?:STEREO 70s|CINEMA 50|AV (?:20|30))/i.test(text(d));
 // Small AV sources can share a two-unit shelf bay. Keep full-width matrix
 // allocations separate and never stack receivers or hot amplifiers.
 export const compactShelfDevice = (d: DeviceSpec) => d.width === 'half' && d.ru === 1 &&
   /^(?:ClickShare C-10|IP2IR|Mini PC|X1 TV Box)$/i.test(d.model);
-const loose = (d: DeviceSpec) => compactShelfDevice(d) || /^AC-MX-42$/i.test(d.model) || /apple\s*tv|MN893LL|sonos\s+(port|amp)|\bCORE[- ]?(1|3|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
-  !/rack (kit|mount)|\bRMK\b/i.test(text(d));
+const loose = (d: DeviceSpec) => !isCore3(d) && !isSonosAmpMulti(d) && (isSonosAmp(d) ||
+  compactShelfDevice(d) || /^(?:AC-MX-42|AN-210-SW-C-8-POE|A1842|Connect:Amp|G5S|NUC13ANHi5|HEOS Link HS2|EA-MINI-5\.1D-200|EA-300-LYNK|HEOS AMP HS2|B100S|KA02 I|KA04|AU-AMB-1|AU-MMS-1E|NVR-EG08POE-1U4K1|NVR-MX08POE-1U16MP1-10TB)$/i.test(d.model) || /apple\s*tv|MN893LL|sonos\s+port|\bCORE[- ]?(1|LITE)\b|\bloose\b|shelf.mount/i.test(text(d)) &&
+  !/rack (kit|mount)|\bRMK\b/i.test(text(d)));
 
 export function shelfCapacity(d: DeviceSpec): number | null {
   if (!/strong/i.test(d.manufacturer ?? '')) return null;
@@ -92,7 +131,9 @@ export function canAddDisplay(doc: RackDoc, specs: Map<string, DeviceSpec>) {
   return available > 0;
 }
 
-function accessory(d: DeviceSpec): Part | undefined {
+function accessory(d: DeviceSpec): Part | 'ampMount' | 'multiMount' | undefined {
+  if (isSonosAmpMount(d)) return 'ampMount';
+  if (isSonosAmpMultiMount(d)) return 'multiMount';
   if (isFiller(d) && /vent/i.test(text(d))) return d.ru === 1 ? 'vent1' : d.ru === 2 ? 'vent2' : undefined;
   if (isShelf(d)) return d.ru === 1 ? 'shelf1' : d.ru === 2 ? 'shelf2' : undefined;
   if (isFaceplate(d) && d.ru === 1 && /WB-800-FP|WattBox/i.test(text(d))) return 'faceplate';
@@ -158,7 +199,8 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
   const take = (key: Part, offset = 0, minDepth = 0): Placement => {
     const index = stock.findIndex(it => accessory(it.d) === key && (!it.d.depthIn || it.d.depthIn >= minDepth));
     if (index >= 0) return clean(stock.splice(index, 1)[0].p, offset);
-    const d = key === 'shelf1' && depthIn < parts.shelf1.depthIn! && minDepth <= 9 ? parts.shortShelf : parts[key];
+    const shallow = depthIn < parts.shelf1.depthIn! && minDepth <= 9;
+    const d = shallow && key === 'shelf1' ? parts.shortShelf : shallow && key === 'shelf2' ? parts.shortShelf2 : parts[key];
     let id: string;
     do { id = 'accessory-' + key + '-' + ++seq; } while (usedIds.has(id));
     return { id, modelId: d.id, name: d.manufacturer + ' ' + d.model, uBottom: offset };
@@ -182,14 +224,25 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
       }
       block.active = false;
     } else {
-      const needsShelf = receiver(d) || loose(d);
+      // Keep the job's mount (and its source key) with the unit on the same rails.
+      // A Multi uses its own 2U kit. It can never consume a standard Amp support.
+      const standard = isSonosAmp(d);
+      const mountType = standard ? 'ampMount' : isSonosAmpMulti(d) ? 'multiMount' : undefined;
+      const mountIndex = mountType ? stock.findIndex(it => accessory(it.d) === mountType && it.ru === 2 &&
+        (it.d.depthIn ?? depthIn) >= (d.depthIn ?? 0)) : -1;
+      const mount = mountIndex >= 0 ? stock.splice(mountIndex, 1)[0] : undefined;
+      const single = mount && sonosAmpMountCapacity(mount.d) === 1;
       const buddy = gear[i + 1];
-      const pair = d.width === 'half' && buddy?.d.width === 'half' && !isRearPower(buddy.d) &&
+      const pair = !single && isHalf(d) && buddy && isHalf(buddy.d) && !isRearPower(buddy.d) &&
+        standard === isSonosAmp(buddy.d) &&
         group(d, settings) === group(buddy.d, settings) && ru === buddy.ru &&
         receiver(d) === receiver(buddy.d) && loose(d) === loose(buddy.d);
       let shelf: Placement | undefined;
       const members = pair ? [gear[i], buddy] : [gear[i]];
-      if (needsShelf) {
+      if (mount) {
+        shelf = clean(mount.p);
+        block.height = Math.max(ru, mount.ru);
+      } else if (receiver(d) || loose(d)) {
         // Use a second row only when the job includes a suitable 2U shelf.
         // Its upper attachments are provisional and called out for review.
         const bay = gear.slice(i, i + 4);
@@ -201,16 +254,16 @@ export function arrangeRack(doc: RackDoc, specs: Map<string, DeviceSpec>, input:
         if (twoRows) members.push(...bay.slice(2));
         const reuseTall = compactShelfDevice(d) && stock.some(it => accessory(it.d) === 'shelf2') &&
           !stock.some(it => accessory(it.d) === 'shelf1');
-        const size = receiver(d) ? settings.receiverShelfU : (twoRows || reuseTall ? 2 : 1);
+        const size = receiver(d) ? settings.receiverShelfU : (standard || ru >= 2 || twoRows || reuseTall ? 2 : 1);
         const minDepth = Math.max(...members.map(it => it.d.depthIn ?? 0));
         shelf = take(size === 2 ? 'shelf2' : 'shelf1', 0, minDepth);
         block.height = Math.max(ru, size);
-        block.items.push({ ...shelf, groupId: shelf.id });
       }
+      if (shelf) block.items.push({ ...shelf, groupId: shelf.id });
       i += members.length - 1;
       members.forEach(({ p: item, d: spec }, index) => {
         block.items.push({
-          ...clean(item, Math.floor(index / 2)), ...(spec.width === 'half' ? { side: index % 2 ? 'right' : 'left' } : {}),
+          ...clean(item, Math.floor(index / 2)), ...(isHalf(spec) ? { side: single || index % 2 ? 'right' : 'left' } : {}),
           ...(shelf ? { shelfId: shelf.id, groupId: shelf.id } : {}),
         });
         block.amp ||= receiver(spec) || isAmp(spec);

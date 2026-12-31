@@ -1,6 +1,7 @@
 // Rack Builder tools for GrokBot on the one MCP endpoint (D-42, plan 5.10). Read tools need rackbuilder:read and the
 // token user's Rack Builder "view"; write tools need rackbuilder:write and "edit". No prices are ever returned.
 // A rack a bot makes is left unlocked: a person reviews it and locks it for install.
+import { rackArtwork } from '@shared/rack-art';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
 import { HttpError } from '../lib/http';
@@ -49,7 +50,8 @@ const rackOut = (view: RackView, includeWiring = false) => {
     devices: [...view.doc.devices].sort((a, b) => b.uBottom - a.uBottom).map((p) => {
       const s = specs.get(p.modelId);
       return { placementId: p.id, u: p.uBottom, face: p.face ?? 'front', side: p.side ?? null, name: s && !s.missing ? `${s.manufacturer ?? ''} ${s.model}`.trim() : p.name,
-        deviceId: p.modelId, ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, weightLb: s?.weightLb ?? null };
+        deviceId: p.modelId, supportPlacementId: p.shelfId ?? null,
+        rackArtwork: rackArtwork({ ...s, isRackItem: true }), ru: s?.ru ?? null, category: s?.category ?? null, watts: s?.watts ?? null, weightLb: s?.weightLb ?? null };
     }),
     ...(includeWiring && {
       wiring: view.wiring,
@@ -82,7 +84,7 @@ registerTool({
   name: 'rackbuilder_rack_get',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Read one rack and its layout, totals and checks. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
+  description: 'Read one rack and its layout, supports, illustration readiness, totals and checks. Compare totals.expansion.availableU after cooling with requiredU. Physical fit alone cannot confirm expansion space. Check unplaced equipment separately. Use includeWiring=true for exact panel IDs, numbered ports, outlet assignments, labels and a wiringRevision for editing. Review the current rack and lockRevision before explicitly locking or unlocking. The technicianPdf path requires the same bearer token and contains no prices.',
   input: {
     rackId: z.string().guid().describe('Rack id'),
     includeWiring: z.boolean().optional(),
@@ -172,10 +174,10 @@ registerTool({
   name: 'rackbuilder_list_devices',
   module: 'rackbuilder',
   access: 'read',
-  description: 'Active device specifications and your favorites. Filter by exact deviceId, category, favorite or brand/model search. No prices.',
+  description: 'Active device specifications and your favorites. Filter by exact deviceId, category, favorite or brand/model search. artworkPendingOnly lists unresolved illustrations. Match the exact manufacturer product page and both views before adding artwork. No prices.',
   input: { q: z.string().max(100).optional(), deviceId: z.string().guid().optional(),
-    category: z.string().trim().min(1).max(60).optional(), favorite: z.boolean().optional() },
-  async handler({ q, deviceId, category, favorite }, { principal }) {
+    category: z.string().trim().min(1).max(60).optional(), favorite: z.boolean().optional(), artworkPendingOnly: z.boolean().optional() },
+  async handler({ q, deviceId, category, favorite, artworkPendingOnly }, { principal }) {
     const rows = await db.select().from(devices).where(and(eq(devices.archived, false),
       deviceId ? eq(devices.id, deviceId) : undefined, category ? eq(devices.category, category) : undefined));
     const selected = new Set((await db.select({ id: favorites.deviceId }).from(favorites)
@@ -183,7 +185,9 @@ registerTool({
     const term = q?.trim().toLowerCase();
     return rows.filter(d => favorite === undefined || selected.has(d.id) === favorite).filter((d) => !term || `${d.manufacturer} ${d.model} ${d.aliases.join(' ')}`.toLowerCase().includes(term))
       .map((d) => ({ id: d.id, favorite: selected.has(d.id), networkPorts: d.networkPorts, rackMountable: d.rackMountable, powerCapacityW: d.powerCapacityW, brand: d.manufacturer, model: d.model, category: d.category, ru: d.ru, width: d.width ?? 'full',
-        depthIn: d.depthIn, watts: d.watts, weightLb: d.weightLb, poeBudgetW: d.poeBudgetW, poeDrawW: d.poeDrawW, outlets: d.outletCount }));
+        depthIn: d.depthIn, watts: d.watts, weightLb: d.weightLb, poeBudgetW: d.poeBudgetW, poeDrawW: d.poeDrawW, outlets: d.outletCount,
+        rackArtwork: rackArtwork({ ...d, isRackItem: true }) }))
+      .filter(d => !artworkPendingOnly || d.rackArtwork.status === 'pending');
   },
 });
 

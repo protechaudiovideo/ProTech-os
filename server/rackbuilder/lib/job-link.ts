@@ -8,6 +8,7 @@ import { and, desc, eq, ilike, inArray, isNull, or, sql } from 'drizzle-orm';
 import { customers, projects as coreProjects, properties } from '@shared/schema';
 import { items as jobItems, projects as fieldJobs } from '@shared/schema/projects';
 import { attachNetwork } from './network-handoff';
+import { rackArtModel } from '@shared/rack-art';
 import { unitKey } from '@shared/rack-inventory';
 import type { RackEndpoint } from '@shared/rack-wiring';
 import type { DeviceSpec, RackType } from '@shared/rackbuilder-rules';
@@ -136,7 +137,22 @@ export function matchDevice(line: { name: string | null; brand: string | null; m
   const wanted = new Set([normalize(line.model), name, brand && name.startsWith(brand) ? name.slice(brand.length) : ''].filter(Boolean));
   if (!wanted.size) return null;
   const active = catalog.filter(d => !d.archived);
-  const hits = active.filter(d => [d.model, ...d.aliases].some(m => wanted.has(normalize(m))));
+  const hits = active.filter(d => [d.model, ...d.aliases].some(m => {
+    if (/SLXD\d+D/i.test(m) && /SLXD\d+D\+/i.test(m) !== /SLXD\d+D\+/i.test([line.model, line.name].join(' '))) return false;
+    return wanted.has(normalize(m));
+  }));
+  if (!hits.length) {
+    // Older, edited library entries can lack a current model alias. Reuse only
+    // the exact active model. Never turn a support into its amplifier.
+    const reference = rackArtModel(line);
+    if (reference) {
+      const found = active.filter(d => normalize(d.manufacturer) === normalize(reference.manufacturer)
+        && normalize(d.model) === normalize(reference.model));
+      if (found.length === 1) return found[0]!;
+    }
+    if (brand === 'elitecoreaudio' && normalize(line.model) === 'rp1ublankce' && name.endsWith('1ucustompanel'))
+      return active.find(d => normalize(d.manufacturer) === 'protech' && normalize(d.model) === 'brandedpanel') ?? null;
+  }
   if (!hits.length && !normalize(line.model)) {
     // Elite Core produces the custom ProTech faceplate. Reuse a saved panel
     // rather than consuming another U for an automatically generated one.

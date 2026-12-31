@@ -22,6 +22,55 @@ const cam1 = endpoint('west', 'West Side'), cam2 = endpoint('east', 'Driveway');
 const tv = { ...endpoint('tv', 'Living Room', '65" OLED TV', null), manufacturer: 'Samsung' };
 
 describe('rack wiring', () => {
+  it('excludes passive panels and mounting frames even when old imports claim they have network ports', () => {
+    const parts = ['Rack Mount for USW-Ultra', 'UACC-Rack-Panel-Patch-Blank-24', 'WP-BPP-24', 'RK-BGP1U',
+      'SR-BLNK-1U', 'SR-BLNK-3U', 'Middle Atlantic U1', 'RP1U-BLANK-CE'];
+    const items = parts.map(model => device(model, model, { category: 'networking', networkPorts: 24, watts: null }));
+    const { panels, warnings } = planWiring(...rack(sw, wb, ...items), [
+      { ...endpoint('sw', 'Rack', sw.model, null), networkClients: [{ number: 3, sourceKey: 'WP-BPP-24', label: 'Old patch panel', watts: 0 }] },
+      endpoint('spare', 'Rack', '24-port Ethernet patch panel', null),
+      endpoint('ears', 'Rack', 'C4-CORE1-RMK', null),
+    ]);
+    expect(panels.map(p => p.deviceId)).toEqual(['sw', 'wb']);
+    expect(panels[0].sockets.filter(s => s.sourceKey).map(s => s.sourceKey)).toEqual(['wb']);
+    expect(panels[1].sockets.filter(s => s.sourceKey).map(s => s.sourceKey)).toEqual(['sw']);
+    expect(warnings).toEqual([]);
+  });
+
+  it('keeps Luxul console and shared fiber ports out of the 18 numbered rear jacks', () => {
+    const plan = planWiring(...rack(device('lux', 'AMS-1816P')), [cam1]);
+    const panel = plan.panels[0];
+    expect(panel).toMatchObject({ face: 'Rear', budgetW: 185, usedW: 8 });
+    expect(panel.sfp).toBeUndefined();
+    expect(socketRows(panel).map(row => row.map(s => s.number))).toEqual([[1,3,5,7,9,11,13,15,17],[2,4,6,8,10,12,14,16,18]]);
+    expect(panel.sockets.slice(0, 16).every(s => s.poeMaxW === 30)).toBe(true);
+    expect(panel.sockets.slice(16).every(s => !s.poeMaxW)).toBe(true);
+    expect(panel.sockets[17].reserved).toBe(true);
+    expect(swapWiring(plan, { deviceId: 'lux', from: 1, to: 17 })).toBeNull();
+    expect(plan.warnings.join(' ')).toContain('RJ45 or SFP');
+  });
+
+  it('uses all eight rear compact Araknis ports within a 65 W budget, excluding the two SFP uplinks', () => {
+    const loads = [30, 30, 6].map((w, i) => endpoint('cam' + i, 'Camera ' + i, 'IP Camera', w));
+    const { panels, warnings } = planWiring(...rack(device('compact', 'AN-210-SW-C-8-POE')), loads);
+    expect(panels[0]).toMatchObject({ face: 'Rear', sfp: 2, budgetW: 65, usedW: 60 });
+    expect(socketRows(panels[0]).map(row => row.length)).toEqual([8]);
+    expect(panels[0].sockets.every(s => s.poeMaxW === 30)).toBe(true);
+    expect(warnings.join(' ')).toContain('no available PoE port');
+  });
+
+  it.each([
+    ['USW-48-POE', 195, [32, 32, 32, 0, 0, 0]],
+    ['USW-Pro-48-POE', 600, [32, 32, 32, 32, 60, 60]],
+    ['USW-Pro-Max-48-POE', 720, [32, 64, 64, 32, 64, 64]],
+    ['USW-Pro-XG-48-POE (1080W)', 972, [90, 90, 90, 90, 90, 90]],
+  ] as const)('uses the actual 48-port banks and US supply budget for %s', (model, budgetW, limits) => {
+    const panel = planWiring(...rack(device('u', model, { poeBudgetW: 1080 })), []).panels[0];
+    expect(panel).toMatchObject({ face: 'Front', budgetW, sfp: 4 });
+    expect(panel.sockets).toHaveLength(48);
+    expect([24, 25, 32, 33, 41, 48].map(n => panel.sockets[n - 1].poeMaxW ?? 0)).toEqual(limits);
+  });
+
   it('keeps renamed power and network connections separate across swaps, reassignment and reset', () => {
     const player = device('a', 'Apple TV');
     const [doc, specs] = rack(sw, wb, player);

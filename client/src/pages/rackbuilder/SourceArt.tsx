@@ -35,12 +35,12 @@ function Control4Mark({ x, y, width }: { x: number; y: number; width: number }) 
   </svg>;
 }
 
-function Controller({ model }: { model: string }) {
+export function Controller({ model }: { model: string }) {
   const rack = model === '5';
-  const compact = model === '1';
+  const compact = model === '1' || model === 'lite';
   const height = rack ? 90 : compact ? 148 : 200;
   const row = height / 2;
-  const face = <g data-front={'core' + model}>
+  const face = <g data-front={model === 'lite' ? 'core-lite' : 'core' + model}>
     {!rack && <rect x="2" y="2" width="996" height={height - 4} rx="7" stroke={edge} strokeWidth="4" fill={chassis} />}
     <Control4Mark x={rack ? 76 : compact ? 48 : 76} y={row - (rack ? 12 : compact ? 17 : 26)} width={rack ? 110 : compact ? 155 : 240} />
     <g transform={rack ? 'translate(787 45) scale(.68)' : 'translate(733 ' + row + ')'}>
