@@ -13,6 +13,7 @@ import { ed, getState, useEditor, type Selection, type Tool } from './store';
 import { renderPage, renderWidth } from './pdf';
 import { PrimsSvg } from '../Prims';
 import { DeviceFrame, resizeDiagonal, resizeFromCorner } from './DeviceFrame';
+import { DeviceLabels } from './DeviceLabels';
 import { ScaleDialog } from './dialogs';
 
 type View = { tx: number; ty: number; s: number };
@@ -583,11 +584,6 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
                 <g transform={`translate(${d.x} ${d.y}) rotate(${d.rot}) scale(${unit})`} opacity={d.status === 'done' ? 0.55 : 1}>
                   <PrimsSvg prims={iconPrims(def)} />
                 </g>
-                {layers.labels && d.label && (
-                  <text x={d.x} y={d.y + ext + Math.max(hpx(9), unit * 0.35)} fontSize={Math.max(hpx(9), unit * 0.4)} textAnchor="middle" fill="#334155">
-                    {d.label}
-                  </text>
-                )}
               </g>
             );
           })}
@@ -629,6 +625,12 @@ export default function PlanCanvas({ floor, reserveDrawerEdge = false }: { floor
           )}
         </g>
       </svg>
+
+      {layers.labels && (
+        <DeviceLabels devices={floorDevices} doc={doc} pageWidth={W} view={view} selected={selSet}
+          editable={!!single && tool.kind === 'select' && !readOnly} coarse={coarse}
+          legend={layers.legend && floor.legend.visible ? legend.box : undefined} />
+      )}
 
       {!img && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-small text-ink-muted">
