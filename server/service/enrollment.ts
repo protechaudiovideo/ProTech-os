@@ -20,6 +20,7 @@ import { previewMembershipSample } from './membership-sample';
 import { cancellationReview } from './billing-rules';
 import { alertTeam, safetyPattern } from './operations';
 import { createTicket } from './tickets';
+import { requestUpgrade } from './membership-upgrades';
 
 const hash=(input:string)=>createHash('sha256').update(input).digest('hex');
 const unavailable=()=>conflict('Service enrollment is unavailable. You can still make ordinary project payments.');
@@ -261,6 +262,21 @@ export function enrollmentRoutes(db:Db) {
       amount:c.amount_cents,cadence:c.cadence,starts:c.starts,ends:c.ends,paidThrough:c.paid_through,coverage:c.coverage,
       nextBill:c.next_bill,method:c.method_summary,acceptance:c.acceptance,cancelOn:c.cancel_on,authorization:c.authorization,
       offer:canSetUp(c)?offer(c):null,receipts,tickets,proof});
+  });
+  // @mcp skip Only the invited customer can request a quote. Admins read its status in service_membership_list.
+  router.post('/:token/upgrade-request',async(req,res)=>{
+    const {tier}=parseBody(z.strictObject({tier:z.enum(['proactive','signature'])}),req);
+    const initial=await access(db,req);
+    const sent=await requestUpgrade(db,tier,async tx=>{
+      // Serialize with signing, link reissue and parallel requests before checking access again.
+      await tx.execute(sql`select id from core.service_contracts where id=${initial.id} for update`);
+      const c=await access(tx,req);
+      if(c.id!==initial.id || !canSetUp(c) || c.family!=='support' || c.tier!=='priority' ||
+          c.acceptance!=='pending' || !c.terms.membership || c.stripe_subscription)throw notFound();
+      return {id:c.id,version:c.version,number:c.number,email:c.email,plan:c.terms.membership};
+    });
+    if(!sent)throw conflict('We could not confirm the email. Please contact Ben directly.');
+    res.json({status:'sent'});
   });
   // @mcp skip Customer-only action requires an expiring service link.
   router.post('/:token/request',async(req,res)=>{

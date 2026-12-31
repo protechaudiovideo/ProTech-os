@@ -36,6 +36,7 @@ import '@/pages/proposals/components/proposal/proposal.css';
 import { Review, dollars, type Enrollment } from './Review';
 import { Terms } from './Terms';
 import './membership.css';
+import { ComparePlans } from './ComparePlans';
 
 const icons = [Headset, Timer, MonitorCog, CalendarClock, CalendarCheck2, Tags, ClipboardCheck, Route];
 const brand = 'ProTech Audio & Video';
@@ -268,6 +269,12 @@ export function Membership({
     setPanel('support');
   }, [receiptKey, panel, live?.payment]);
   const [reviewNumber, nextReview] = useState(0);
+  const [comparison, setComparison] = useState<'response' | 'visit' | 'all' | null>(null);
+  const chart = useRef<HTMLDivElement>(null);
+  function compare(row: NonNullable<typeof comparison>) {
+    setComparison(row);
+    requestAnimationFrame(() => jump(chart.current));
+  }
   const benefits = useRef<HTMLElement>(null);
   const pricing = useRef<HTMLElement>(null);
   const management = useRef<HTMLElement>(null);
@@ -386,10 +393,41 @@ export function Membership({
                   <Icon size={28} strokeWidth={1.55} />
                   <h3>{title}</h3>
                   <p>{body}</p>
+                  {!signed && (title === '30-minute response' || title === 'Urgent on-site help') && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="inline"
+                      tone="brand"
+                      className="compare-link"
+                      onClick={() => compare(title === '30-minute response' ? 'response' : 'visit')}
+                    >
+                      {title === '30-minute response' ? 'Need a faster response?' : 'Need an earlier visit?'}
+                      <ArrowUpRight />
+                    </Button>
+                  )}
                 </article>
               );
             })}
           </div>
+          {!signed && (
+            <div className="plan-choice">
+              <Button
+                type="button"
+                variant="secondary"
+                aria-expanded={!!comparison}
+                onClick={() => (comparison ? setComparison(null) : compare('all'))}
+              >
+                {comparison ? 'Hide comparison' : 'Compare support plans'}
+                {!comparison && <ArrowRight />}
+              </Button>
+              {comparison && (
+                <div ref={chart} tabIndex={-1} className="plan-anchor">
+                  <ComparePlans plan={plan} focus={comparison} live={live} />
+                </div>
+              )}
+            </div>
+          )}
         </section>
         <HowItWorks sports={sports} />
         <section ref={pricing} tabIndex={-1} className="chapter bounds split" id="pricing">

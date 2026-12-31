@@ -1,0 +1,32 @@
+/* The contract uses traditional document type. Keep the reader controls in the app face. */
+.term-sheet .reflow {
+  font-family: 'Times New Roman', Times, serif;
+  font-size: var(--text-pane-title);
+  line-height: 1.5;
+}
+
+.term-sheet .reflow :is(h2, h3, h4) {
+  font-family: inherit;
+  font-weight: bold;
+  line-height: 1.25;
+  text-wrap: balance;
+  scroll-margin-block-start: calc(4 * var(--spacing));
+}
+
+.term-sheet h2 {
+  font-size: var(--text-display);
+}
+
+.term-sheet h3 {
+  font-size: var(--text-title);
+  margin-top: calc(6 * var(--spacing));
+}
+
+.term-sheet h4,
+.term-sheet p {
+  margin-top: calc(3 * var(--spacing));
+}
+
+.term-sheet :is(h3, h4) + p {
+  margin-top: var(--spacing);
+}

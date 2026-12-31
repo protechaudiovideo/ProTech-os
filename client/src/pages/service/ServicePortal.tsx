@@ -200,6 +200,7 @@ export function ServicePortal({token}:{token:string}){
       consent:c.offer?.terms ?? null,
       result:confirmation,
       payment:setup?.membership ? securePayment : null,
+      requestUpgrade:tier=>post<{status:'sent'}>(api+'/upgrade-request',{tier}),
       begin:async (payer,email,accept)=>{
         if (!c.offer || setup) throw new Error('Please reload and check the agreement before continuing.');
         setConfirmation('');

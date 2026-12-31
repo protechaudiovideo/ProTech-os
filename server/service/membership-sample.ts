@@ -28,7 +28,7 @@ registerTool({
   permitted: (p) => p.isAdmin && finance(p),
   input: { checkoutUrl: checkoutUrl.optional() },
   description:
-    'Create a seven-day private Priority sample for the owner with explicit permission to test. Synthetic data only. ' +
+    'Create a seven-day private Priority sample for the owner with explicit permission to test. Synthetic data only. Review continuous terms and compare higher tiers. Upgrade requests are simulated. ' +
     'Optionally provide a verified one-time Stripe sandbox Payment Link. No client invitation, signature, billing or ' +
     'delivery. Send separately only to the explicitly authorized test recipient. Treat the entire URL as private.',
   async handler({ checkoutUrl }, { db, principal, req }) {

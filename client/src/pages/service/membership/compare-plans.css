@@ -1,0 +1,134 @@
+.membership-page .compare-link {
+  grid-column: 2;
+  justify-self: start;
+  margin-top: calc(2 * var(--spacing));
+  text-align: left;
+}
+.membership-page .plan-choice {
+  margin-top: calc(6 * var(--spacing));
+}
+.membership-page .plan-anchor {
+  outline: none;
+}
+.support-comparison {
+  padding-top: calc(6 * var(--spacing));
+  font-size: var(--text-body);
+}
+.membership-page .support-comparison p {
+  color: var(--copy);
+  margin-top: calc(2 * var(--spacing));
+}
+.support-comparison :is(td, th) {
+  text-align: center;
+  padding: calc(2.5 * var(--spacing)) calc(3 * var(--spacing));
+  border-bottom: 1px solid var(--rule);
+  font-weight: 530;
+}
+.support-comparison th:first-child {
+  text-align: left;
+  width: 34%;
+}
+.support-comparison thead th {
+  font-size: var(--text-heading);
+  font-weight: 650;
+  padding-block: calc(4 * var(--spacing));
+  background: hsl(var(--brand-soft));
+  color: var(--navy);
+}
+.support-comparison thead th:first-child {
+  border-start-start-radius: var(--radius);
+}
+.support-comparison thead th:nth-child(2) {
+  background: var(--link);
+  color: white;
+}
+.support-comparison thead th:nth-child(3) {
+  background: hsl(var(--brand-ink));
+  color: white;
+}
+.support-comparison thead th:last-child {
+  background: var(--navy);
+  color: white;
+  border-start-end-radius: var(--radius);
+}
+.support-comparison thead span {
+  display: block;
+  font-size: var(--text-control);
+  font-weight: 500;
+  margin-top: var(--spacing);
+}
+.support-comparison td {
+  background: hsl(var(--brand-soft) / 0.24);
+}
+.support-comparison td:nth-child(odd) {
+  background: hsl(var(--brand-soft) / 0.5);
+}
+.support-comparison td svg {
+  width: var(--text-heading);
+  height: auto;
+  margin: auto;
+  color: var(--link);
+  stroke-width: 2.5;
+}
+.support-comparison .compare-highlight > * {
+  background: hsl(var(--brand-soft));
+  color: var(--link);
+  font-weight: 700;
+}
+.support-comparison .plan-notes {
+  font-size: var(--text-control);
+}
+.plan-interest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(3 * var(--spacing));
+  margin-top: calc(6 * var(--spacing));
+}
+.plan-interest > div {
+  flex: 1 1 22rem;
+}
+@container membership (max-width: 48rem) { /* design-exception: stack feature names above the three values in narrow proposal panes */
+  .support-comparison {
+    font-size: var(--text-control);
+  }
+  .support-comparison tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .support-comparison tr > :is(th, td) {
+    padding: calc(2 * var(--spacing)) var(--spacing);
+    align-content: center;
+  }
+  .support-comparison tr > th:first-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    text-align: center;
+    font-weight: 650;
+    border: 0;
+  }
+  .support-comparison thead tr > th {
+    font-size: inherit;
+  }
+  .support-comparison thead tr > th:first-child {
+    display: none;
+  }
+  .support-comparison thead tr > th:nth-child(2) {
+    border-start-start-radius: var(--radius);
+  }
+  .support-comparison thead span {
+    font-size: var(--text-label);
+  }
+  .plan-interest > div {
+    flex-basis: 100%;
+  }
+  .plan-interest > button {
+    flex: 1 1 auto;
+  }
+}
+@media print {
+  .membership-page .compare-link,
+  .membership-page .plan-choice {
+    display: none;
+  }
+}

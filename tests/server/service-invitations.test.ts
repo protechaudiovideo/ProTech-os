@@ -179,6 +179,12 @@ it('keeps annual drafts out of contracts and delivery. Only authorized financial
     expect(preview.text).not.toMatch(/Longjohn|System Designer|398-3756/);
   }
   expect(single.emailPreview.text).not.toMatch(/\$|delay|Private biller history|service-access/);
+  expect(single.upgradeRequests).toEqual([]);
+  expect(single.comparison).toMatchObject([
+    { tier: 'priority', amount: 182520, firstResponseMinutes: 30, urgentAppointmentDays: 5 },
+    { tier: 'proactive', amount: 268920, firstResponseMinutes: 30, urgentAppointmentDays: 3 },
+    { tier: 'signature', amount: 528120, firstResponseMinutes: 10, urgentAppointmentDays: 1 },
+  ]);
   expect(single.confirmationPreview.subject).toBe('ProTech 24/7 Support Confirmation');
   expect(single.confirmationPreview.text).toContain('Preview only');
   expect(single.confirmationPreview.text).toContain('24/7 remote support');
@@ -620,4 +626,102 @@ it('holds an ambiguous provider result for review without retrying the welcome o
   await deliver();
   expect(send).toHaveBeenCalledTimes(1);
   expect(await record()).toMatchObject([{ state: 'uncertain' }]);
+});
+
+it('emails only Ben once per eligible higher tier and leaves the unsigned offer intact', async () => {
+  const { client, portal, page, contractId } = await issued();
+  const path = portal + '/upgrade-request';
+  const send = vi.fn<EmailSender['send']>().mockResolvedValue({ ok: true, status: 200, id: 'quote_test' });
+  setEmailSender({ send, status: async () => ({ ok: false }) });
+  for (const body of [
+    { tier: 'priority' },
+    { tier: 'essentials_plus' },
+    { tier: 'signature', to: 'other@example.com' },
+  ])
+    await client.post(path).send(body).expect(400);
+  await client.post('/api/service-access/sample/upgrade-request').send({ tier: 'signature' }).expect(404);
+  expect(send).not.toHaveBeenCalled();
+  const results = await Promise.all([1, 2].map(() => client.post(path).send({ tier: 'signature' })));
+  expect(results.some((r) => r.status === 200)).toBe(true);
+  await client.post(path).send({ tier: 'signature' }).expect(200, { status: 'sent' });
+  expect(send).toHaveBeenCalledTimes(1);
+  const [message, key] = send.mock.calls[0]!;
+  expect(message.to).toBe('ben@protechaudiovideo.com');
+  expect(message.subject).toContain('Signature');
+  expect(key).toContain(contractId);
+  for (const part of [message.text, message.html]) {
+    for (const detail of ['Casey Cole', 'Example Bar', '100 Example Lane', email]) expect(part).toContain(detail);
+    expect(part).not.toContain(portal.split('/').at(-1)!);
+    expect(part).not.toContain('Private biller history');
+  }
+  await client.post(path).send({ tier: 'proactive' }).expect(200, { status: 'sent' });
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(send.mock.calls[1]![1]).not.toBe(key);
+  expect((await client.get(portal).expect(200)).body).toEqual(page);
+  expect(stripe.create).not.toHaveBeenCalled();
+  const { upgradeRequests } = await import('../../server/service/membership-upgrades');
+  const [row] = (
+    await db.execute(
+      sql`select ${upgradeRequests} as quotes from core.service_invitations where contract_id=${contractId}`,
+    )
+  ).rows;
+  expect(row!.quotes).toMatchObject([
+    { tier: 'proactive', state: 'sent' },
+    { tier: 'signature', state: 'sent' },
+  ]);
+});
+
+it('holds disabled mail, never replays uncertain sends, and rejects expired, signed or stale offers', async () => {
+  const { client, portal, contractId } = await issued();
+  const path = portal + '/upgrade-request';
+  const body = { tier: 'signature' };
+  const send = vi.fn<EmailSender['send']>().mockRejectedValue(new Error('Private provider diagnostic'));
+  await client.post(path).send({ tier: 'proactive' }).expect(409);
+  setEmailSender({ send, status: async () => ({ ok: false }) });
+  await client.post(path).send({ tier: 'proactive' }).expect(409);
+  expect(send).not.toHaveBeenCalled();
+  for (let i = 0; i < 2; i++) {
+    const result = await client.post(path).send(body).expect(409);
+    expect(result.text).not.toContain('Private provider diagnostic');
+  }
+  expect(send).toHaveBeenCalledTimes(1);
+  await db.execute(sql`update core.customers set email='changed@example.com' where email=${email}`);
+  await client.post(path).send(body).expect(404);
+  await db.execute(sql`update core.customers set email=${email} where email='changed@example.com'`);
+  await db.execute(sql`update core.service_contracts set acceptance='accepted' where id=${contractId}`);
+  await client.post(path).send(body).expect(404);
+  await db.execute(
+    sql`update core.service_access set expires_at=now()-interval '1 hour' where contract_id=${contractId}`,
+  );
+  await client.post(path).send(body).expect(404);
+  expect(send).toHaveBeenCalledTimes(1);
+});
+
+it('keeps owner upgrade notices separate from general outbound and restricts recipient and environment', async () => {
+  const { membershipUpgradeSender, emailSender } = await import('../../server/platform/email');
+  vi.stubEnv('NODE_ENV', 'production');
+  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('LIVE_DATABASE_URL', 'postgres://local.test/fixture');
+  vi.stubEnv('APP_URL', 'https://os.protechaudiovideo.com');
+  vi.stubEnv('RESEND_API_KEY', 'fixture-only');
+  vi.stubEnv('OUTBOUND_ENABLED', 'false');
+  vi.stubEnv('SERVICE_MEMBERSHIP_UPGRADE_NOTICES', 'false');
+  resetEnvCache();
+  expect(membershipUpgradeSender()).toBeNull();
+  vi.stubEnv('SERVICE_MEMBERSHIP_UPGRADE_NOTICES', 'true');
+  resetEnvCache();
+  expect(emailSender()).toBeNull();
+  const notice = membershipUpgradeSender();
+  expect(notice).not.toBeNull();
+  const mock = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('No network'));
+  try {
+    const message = { from: 'office@example.test', to: 'client@example.test', subject: '', text: '', html: '' };
+    expect(() => notice!.send(message, 'membership-upgrade-test')).toThrow('Invalid upgrade notice');
+    expect(mock).not.toHaveBeenCalled();
+  } finally {
+    mock.mockRestore();
+  }
+  vi.stubEnv('VERCEL_ENV', 'preview');
+  resetEnvCache();
+  expect(membershipUpgradeSender()).toBeNull();
 });

@@ -1,3 +1,4 @@
+import { membershipUpgradeSender } from '../platform/email';
 import { confirmationState, confirmationStatus } from './membership-delivery';
 import { invitationRoutes } from './invitations';
 import { Router } from 'express';
@@ -157,7 +158,8 @@ async function controls(db: Db) {
     collection: process.env.SERVICE_COLLECTION_ENABLED === 'true',
     messaging: process.env.SERVICE_MESSAGING_ENABLED === 'true',
     confirmations,
-    delivery: confirmations.configured ? 'Paid Priority signups only. All other service messages are drafts.' : 'drafts only',
+    upgradeNoticesConfigured: !!membershipUpgradeSender(),
+    delivery: confirmations.configured ? 'Paid Priority signups only. Other client service messages are drafts.' : 'drafts only',
     exceptions: await billingExceptions(db),
   };
 }
@@ -190,7 +192,7 @@ registerTool({
   input: {},
   permitted: finance,
   description:
-    'Read payment mode, separate production Stripe and general outbound permissions, paid Priority confirmation settings and counts, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
+    'Read payment mode, separate production Stripe and general outbound permissions, office-only upgrade notice readiness, paid Priority confirmation settings and counts, service gates and activation exceptions including unresolved cancellation requests and incomplete invoices. Does not run billing.',
   handler: (_, { db }) => controls(db),
 });
 registerTool({
