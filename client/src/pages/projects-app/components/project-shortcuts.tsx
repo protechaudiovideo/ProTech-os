@@ -123,7 +123,7 @@ export function ProjectShortcuts({ isAdmin, reports, project, canSeePhotos, phot
           ? { id: project.originalProposalDocumentId, fileName: "Original proposal" } : null} onClose={close} />
       )}
       <ProjectDocuments projectId={project.id} open={panel === "documents"} onClose={close} />
-      {panel === "passwords" && <ProjectWifiDetails project={project} onClose={close} />}
+      {panel === "passwords" && <ProjectWifiDetails isAdmin={isAdmin} project={project} onClose={close} />}
     </>
   );
 }

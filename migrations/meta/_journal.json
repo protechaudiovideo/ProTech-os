@@ -967,6 +967,13 @@
       "when": 1797541500137,
       "tag": "0137_membership_confirmations",
       "breakpoints": true
+    },
+    {
+      "idx": 138,
+      "version": "7",
+      "when": 1797541500138,
+      "tag": "0138_project_accounts",
+      "breakpoints": true
     }
   ]
 }

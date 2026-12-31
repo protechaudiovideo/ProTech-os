@@ -91,6 +91,10 @@ Agent tokens need an explicit `feedback:write` scope for writes and `feedback:re
 
 The iPhone app uses the signed-in person’s lock preference when returning to ProTech OS. A person can change only their own setting. Personal sessions read it through `GET /api/auth/me` and `GET /api/auth/state` and update it through `PATCH /api/auth/iphone-lock`. A missing preference keeps immediate locking. Agent tokens and display devices cannot read or change this setting. Device verification stays on the iPhone.
 
+### Project passwords
+
+Administrators with Projects read access can use `projects_account_status` with the exact materials project ID to check whether encryption is configured and count saved accounts and passwords. Enter, reveal, edit and remove accounts in the signed-in project's **Passwords** panel. Only the administrator session can access the account records. Keep all login details out of tool arguments, general notes, attachments and Wi-Fi fields.
+
 ## During development
 
 1. Use `registerTool` in the feature module, imported by the server. The shared registry powers MCP and the REST mirror. Use the same business function, validation and access checks as the app. Scope reads to the caller, require write access for side effects and audit writes. Use strict inputs for sensitive actions. Keep secrets and arbitrary request forwarding out of tools.

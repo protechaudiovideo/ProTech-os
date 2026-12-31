@@ -100,6 +100,15 @@ export const projects = pgTable("projects", {
   uniqueIndex("projects_dtools_project_id_unique").on(table.dtoolsProjectId),
 ]);
 
+// Only the session-only account routes may open these envelopes.
+export const projectAccounts = pgTable("project_accounts", {
+  id: uuid("id").primaryKey(),
+  projectId: varchar("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  version: integer("version").notNull().default(1),
+  sealedDetails: text("sealed_details").notNull(),
+  sealedPassword: text("sealed_password"),
+}, table => [index("project_accounts_project_idx").on(table.projectId)]);
+
 export const projectsRelations = relations(projects, ({ many }) => ({
   items: many(items),
 }));
