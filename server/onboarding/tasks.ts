@@ -203,7 +203,7 @@ export async function reportExternalDocDone(db: Db, actor: Actor, taskId: string
     await onbAudit(tx, actor, 'external_doc.self_reported', { type: 'task', id: t.id, subjectUserId: actor.userId });
   });
   const { manager } = await managerOf(db, actor.userId);
-  return [{ userIds: [manager], title: `${actor.name} finished "${t.title}"`, body: 'Confirm it and the step is done.', url: `/onboarding/people/${actor.userId}`, dedupeKey: `onb-extdoc:${t.id}` }];
+  return [{ userIds: [manager], title: `${actor.name} finished "${t.title}"`, body: 'Confirm it and the step is done.', url: `/onboarding/people/${actor.userId}`, topic: 'signoff', dedupeKey: `onb-extdoc:${t.id}` }];
 }
 
 /** Practical: the trainee sends what they did. This never completes the step; a mentor's observed pass does. */
@@ -225,5 +225,5 @@ export async function submitPractical(db: Db, actor: Actor, taskId: string, body
   });
   if (!subId) return [];
   const { manager, mentor } = await managerOf(db, actor.userId);
-  return [{ userIds: [mentor ?? manager], title: `${actor.name} sent "${t.title}" for sign-off`, url: `/onboarding/people/${actor.userId}`, dedupeKey: `onb-practical-sub:${subId}` }];
+  return [{ userIds: [mentor ?? manager], title: `${actor.name} sent "${t.title}" for sign-off`, url: `/onboarding/people/${actor.userId}`, topic: 'signoff', dedupeKey: `onb-practical-sub:${subId}` }];
 }

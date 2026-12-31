@@ -34,4 +34,8 @@ it('limits notification metadata to the caller and explicitly scoped modules', a
     categories: prefs, channels: { inApp: true, webPushConfigured: pushConfigured(), nativeIOSPushSupported: false }, deviceEnrollment: 'unknown',
   });
   await assert.rejects(call('core_notification_preferences', { includeDeliveryInfo: true, userId: 'other' }));
+  const view = await call('core_notification_preferences', { includeApps: true }) as unknown as import('@shared/notifications').NotificationPreferencesView;
+  assert.deepEqual(view.apps.map(a => a.module), ['feedback', 'inventory']);
+  assert.ok(view.apps.find(a => a.module === 'inventory')?.events.some(e => e.category === 'event:inventory:reserved_conflict'));
+  await assert.rejects(call('core_notification_preferences', { includeApps: true, enabled: false }));
 });

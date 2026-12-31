@@ -83,7 +83,7 @@ export async function technicianAccessAction(db: Db, actor: Actor, accessId: str
   const [p] = await db.select({ manager: onbPeople.managerId }).from(onbPeople).where(eq(onbPeople.userId, actor.userId));
   return [{
     userIds: [p?.manager], title: action === 'request' ? `${actor.name} asked for ${app!.name} access` : `${actor.name} can log in to ${app!.name}: please verify`,
-    url: `/onboarding/people/${actor.userId}`, dedupeKey: `onb-access:${row.id}:${to}:${Math.floor(Date.now() / 60_000)}`,
+    url: `/onboarding/people/${actor.userId}`, topic: 'access', dedupeKey: `onb-access:${row.id}:${to}:${Math.floor(Date.now() / 60_000)}`,
   }];
 }
 
@@ -111,7 +111,7 @@ export async function managerAccessAction(
     blocked: `${app!.name} access is blocked: ${input.note ?? ''}`,
   };
   const title = msg[input.to];
-  return title ? [{ userIds: [row.userId], title, url: '/onboarding/tools', dedupeKey: `onb-access-n:${row.id}:${input.to}:${Date.now()}` }] : [];
+  return title ? [{ userIds: [row.userId], title, url: '/onboarding/tools', topic: 'access', dedupeKey: `onb-access-n:${row.id}:${input.to}:${Date.now()}` }] : [];
 }
 
 /** A person's outside tools for the manager: with the admin setup link and notes, and the moves allowed now. */

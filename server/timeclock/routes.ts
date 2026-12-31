@@ -868,7 +868,7 @@ export async function registerRoutes(
               data.address || undefined,
               appUrl,
               true
-            )
+            ), { preferenceKind: "clock-request" }
           );
         }
 
@@ -885,7 +885,7 @@ export async function registerRoutes(
             projectName,
             data.address || undefined,
             appUrl
-          )
+          ), { preferenceKind: "clock-request" }
         );
       }
 
@@ -1125,7 +1125,7 @@ export async function registerRoutes(
               data.originalClockOutTime ? new Date(data.originalClockOutTime) : null,
               appUrl,
               true
-            )
+            ), { preferenceKind: "clock-request" }
           );
         }
 
@@ -1140,7 +1140,7 @@ export async function registerRoutes(
             new Date(data.requestedClockOutTime),
             data.originalClockOutTime ? new Date(data.originalClockOutTime) : null,
             appUrl
-          )
+          ), { preferenceKind: "clock-request" }
         );
       }
 

@@ -305,6 +305,7 @@ test('settings and the activity log by role; Gmail is not connected (TRK-061/102
   await expect(page.getByTestId('text-users-in-protech-os')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Amazon Orders' })).toHaveCount(0); // TRK-105 removed (cut list A4)
   // Notifications master switch (TRK-102), audited.
+  await page.getByTestId('manage-package-alerts').click();
   await page.getByTestId('switch-slack-notifications').click();
   await expect.poll(async () => (await api(page, 'GET', '/settings')).body.slackNotificationsEnabled).toBe(false);
   await page.getByTestId('switch-slack-notifications').click();

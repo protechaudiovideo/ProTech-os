@@ -75,7 +75,7 @@ export async function approveReadiness(
   });
   return [{
     userIds: [userId], title: input.level === 'supervised_field_work' ? 'You\'re approved for supervised field work' : 'You\'re cleared for independent work',
-    body: `Scope: ${input.scope}${input.restrictions ? `\nRestrictions: ${input.restrictions}` : ''}`, url: '/onboarding', dedupeKey: `onb-readiness:${decisionId}`,
+    body: `Scope: ${input.scope}${input.restrictions ? `\nRestrictions: ${input.restrictions}` : ''}`, url: '/onboarding', topic: 'readiness', dedupeKey: `onb-readiness:${decisionId}`,
   }];
 }
 
@@ -140,6 +140,6 @@ export async function recordPractical(
   });
   return [{
     userIds: [ctx.task.userId], title: completes ? `"${ctx.task.title}" signed off` : `Feedback on "${ctx.task.title}"`, body: input.comments.slice(0, 280),
-    url: `/onboarding/step/${taskId}`, dedupeKey: `onb-practical:${assessmentId}`,
+    url: `/onboarding/step/${taskId}`, topic: 'signoff', dedupeKey: `onb-practical:${assessmentId}`,
   }];
 }

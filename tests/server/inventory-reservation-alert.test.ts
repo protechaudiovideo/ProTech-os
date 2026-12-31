@@ -108,3 +108,17 @@ it('keeps a conflict blocked when the phone provider fails', async () => {
   expect(await db.select().from(notifications)).toMatchObject([{ pushedAt: null }]);
   expect(JSON.stringify(errors.mock.calls)).not.toContain('private provider details');
 });
+
+it('allows the eligible owner to mute reservation alerts without changing a stock decision', async () => {
+  const a = await loggedIn(ownerEmail);
+  const category = 'event:inventory:reserved_conflict';
+  await a.put('/api/notifications/preferences').send({ category, inApp: false }).expect(200);
+  expect(await deduct('first-muted')).toMatchObject({ result: 'needs_review' });
+  expect(await db.select().from(notifications)).toHaveLength(0);
+  expect(sent).toHaveLength(0);
+  await a.put('/api/notifications/preferences').send({ category, inApp: true }).expect(200);
+  expect(await deduct('second-active')).toMatchObject({ result: 'needs_review' });
+  expect(await db.select().from(notifications)).toMatchObject([{ userId: owner, kind: 'reserved_conflict' }]);
+  expect(sent).toHaveLength(1);
+  expect(await db.select().from(items)).toMatchObject([{ quantity: 3 }]);
+});

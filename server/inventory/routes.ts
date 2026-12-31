@@ -217,7 +217,7 @@ async function requireAdmin(req: Request, res: Response, next: NextFunction) {
 
 // D-16: Inventory's Slack alerts (low stock, low wire, order placed) become ProTech OS notifications for
 // people who manage Inventory, in the app and as phone push when that is set up. Nothing is sent to Slack.
-async function sendSlackNotification(message: string) {
+async function sendSlackNotification(preferenceKind: "low_stock" | "low_wire" | "ordered", message: string) {
   try {
     const admins = (await storage.getAllUsers()).filter((u) => u.role === "admin" && !u.isDisabled);
     if (!admins.length) return;
@@ -225,7 +225,7 @@ async function sendSlackNotification(message: string) {
     await notify(getDb(), {
       userIds: admins.map((u) => u.id),
       module: "inventory",
-      kind: "alert",
+      kind: "alert", preferenceKind,
       title: title.slice(0, 200),
       body: rest.join("\n").trim().slice(0, 1000) || undefined,
       url: "/inventory",
@@ -1209,21 +1209,21 @@ export async function registerRoutes(
         !["low", "empty"].includes(beforeStatus || "") &&
         ["low", "empty"].includes(afterStatus)
       ) {
-        await sendSlackNotification(
+        await sendSlackNotification("low_stock",
           `Low stock alert: ${item?.name} is now ${afterStatus.toUpperCase()} at ${locationPath}`
         );
       }
 
       // Notification when consumable status is marked as ordered
       if (afterStatus === "ordered" && beforeStatus !== "ordered") {
-        await sendSlackNotification(
+        await sendSlackNotification("ordered",
           `Order placed: ${item?.name} has been marked as ORDERED at ${locationPath} by ${user.name}`
         );
       }
 
       // Notification when isOrdered flag is toggled on
       if (req.body.isOrdered === true && !existingItem.isOrdered) {
-        await sendSlackNotification(
+        await sendSlackNotification("ordered",
           `Order placed: ${item?.name} has been marked as ORDERED at ${locationPath} by ${user.name}`
         );
       }
@@ -1243,7 +1243,7 @@ export async function registerRoutes(
         
         // Alert when quantity drops to or below threshold (and wasn't already below)
         if (beforeQty > threshold && afterQty <= threshold) {
-          await sendSlackNotification(
+          await sendSlackNotification("low_stock",
             `Low stock alert: ${item.name} quantity is now ${afterQty} (threshold: ${threshold}) at ${locationPath}`
           );
         }
@@ -1262,7 +1262,7 @@ export async function registerRoutes(
         
         // Alert when wire length drops to or below threshold (and wasn't already below)
         if ((beforeLength === null || beforeLength > threshold) && afterLength <= threshold) {
-          await sendSlackNotification(
+          await sendSlackNotification("low_wire",
             `Low wire alert: ${item.name} is now ${Math.round(afterLength)}ft (threshold: ${Math.round(threshold)}ft) at ${locationPath}`
           );
         }

@@ -204,23 +204,25 @@ test('search finds customers and jobs grouped by kind, and opens one with the ke
 
 test('notification choices: a kind can be turned off and stays off', async ({ page }) => {
   await login(page, 'pm@e2e.test');
-  await page.goto('/notifications');
-  const row = page.getByTestId('row-pref-low_stock');
+  await page.goto('/settings/notifications/inventory');
+  const row = page.getByTestId('row-pref-event:inventory:low_stock');
   await expect(row).toBeVisible();
-  const sw = page.getByTestId('switch-pref-app-low_stock');
+  const sw = page.getByTestId('switch-pref-app-event:inventory:low_stock');
   await expect(sw).toHaveAccessibleName('Low stock In the app');
-  await expect(page.getByTestId('switch-pref-push-low_stock')).toHaveAccessibleName('Low stock Phone');
+  await expect(page.getByTestId('switch-pref-push-event:inventory:low_stock')).toHaveAccessibleName('Low stock Phone');
   if ((await sw.getAttribute('data-state')) === 'unchecked') {
     await sw.click();
     await expect(sw).toHaveAttribute('data-state', 'checked');
   }
   await sw.click();
   await expect(sw).toHaveAttribute('data-state', 'unchecked');
-  await expect(page.getByTestId('switch-pref-push-low_stock')).toBeDisabled();
+  await expect(page.getByTestId('switch-pref-push-event:inventory:low_stock')).toBeDisabled();
   await page.reload();
-  await expect(page.getByTestId('switch-pref-app-low_stock')).toHaveAttribute('data-state', 'unchecked');
+  await expect(page.getByTestId('switch-pref-app-event:inventory:low_stock')).toHaveAttribute('data-state', 'unchecked');
   // Mike has no Account Balances access: that kind is not offered.
-  await expect(page.getByTestId('row-pref-balances')).toHaveCount(0);
+  await page.goto('/settings/notifications');
+  await expect(page.getByTestId('row-notification-app-inventory')).toBeVisible();
+  await expect(page.getByTestId('row-notification-app-balances')).toHaveCount(0);
   await noSideScroll(page);
 });
 
@@ -229,8 +231,8 @@ test('iPhone shell keeps in-app choices without offering browser push setup', as
     Object.defineProperty(navigator, 'userAgent', { value: navigator.userAgent + ' ProTechOS-iPhone/0.3' });
   });
   await login(page, 'admin@e2e.test');
-  await page.goto('/notifications');
-  await expect(page.getByTestId('switch-pref-app-low_stock')).toHaveAccessibleName('Low stock In the app');
+  await page.goto('/settings/notifications/inventory');
+  await expect(page.getByTestId('switch-pref-app-event:inventory:low_stock')).toHaveAccessibleName('Low stock In the app');
   await expect(page.getByTestId('card-notification-preferences')).toContainText('Lock Screen');
   await expect(page.getByTestId(/^switch-pref-push-/)).toHaveCount(0);
   await expect(page.getByTestId('text-push-status')).toHaveCount(0);

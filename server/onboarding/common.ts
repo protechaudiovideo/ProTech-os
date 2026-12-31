@@ -75,6 +75,7 @@ export async function onbAudit(
 }
 
 export interface OnbNotice {
+  topic: 'access' | 'training' | 'signoff' | 'readiness' | 'help' | 'equipment';
   userIds: (string | null | undefined)[];
   title: string;
   body?: string;
@@ -87,7 +88,7 @@ export async function sendNotices(db: Db, notices: OnbNotice[]) {
   for (const n of notices) {
     const userIds = [...new Set(n.userIds.filter((x): x is string => !!x))];
     if (!userIds.length) continue;
-    await notify(db, { userIds, module: 'onboarding', kind: 'onboarding', title: n.title, body: n.body, url: n.url, dedupeKey: n.dedupeKey })
+    await notify(db, { userIds, module: 'onboarding', kind: 'onboarding', preferenceKind: n.topic, title: n.title, body: n.body, url: n.url, dedupeKey: n.dedupeKey })
       .catch((err) => console.error('Onboarding notice failed', err));
   }
 }

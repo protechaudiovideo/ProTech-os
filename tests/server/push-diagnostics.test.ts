@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { notifications, pushSubscriptions, userPermissionOverrides } from '@shared/schema';
 import { appSettings, packages } from '@shared/schema/protrack';
 import { resetEnvCache } from '../../server/env';
-import { setPushSender } from '../../server/platform/notifications';
+import { notify, setPushSender } from '../../server/platform/notifications';
 import { agent, createUser, db, loggedIn, resetDb } from './helpers';
 
 const email = 'receiver@example.com';
@@ -86,7 +86,9 @@ it('keeps delivery controls and user preferences in force and never reports a fa
   await a.put('/api/notifications/preferences').send({ category: 'other', push: false }).expect(200);
   expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ pushed: false, reason: expect.stringMatching(/Enable Phone/) });
   await a.put('/api/notifications/preferences').send({ category: 'other', inApp: false }).expect(200);
-  expect((await a.post(test).send({})).body).toMatchObject({ ok: false, pushed: false, reason: expect.stringMatching(/In the app/) });
+  expect((await a.post(test).send({ kind: 'package' })).body).toMatchObject({ ok: false, pushed: false, reason: expect.stringMatching(/In the app/) });
+  // A deliberate general test checks the device, never overriding rollout controls.
+  expect((await a.post(test).send({})).body).toMatchObject({ ok: true, pushed: false, reason: expect.stringMatching(/paused/) });
   expect(sent).toEqual([]);
 });
 
@@ -156,4 +158,29 @@ it('only shows the latest real delivery since this account’s most recent phone
   await agent().get(history).expect(401);
   await db.insert(userPermissionOverrides).values({ userId: account.id, module: 'protrack', level: 'none' });
   await a.get(history).expect(403);
+});
+
+it('a personal app mute isolates recipients, survives reload and restores per-event push rules', async () => {
+  const a = await loggedIn(email);
+  const b = await createUser({ email: 'coworker@example.test', role: 'project_manager' });
+  const preferences = '/api/notifications/preferences';
+  const emit = (kind: string) => notify(db, { userIds: [account.id, b.id], module: 'protrack', kind, title: 'Package' });
+  await a.post('/api/notifications/push/subscribe').send({ endpoint, keys }).expect(200);
+  await a.put(preferences).send({ category: 'event:protrack:delivered', push: false }).expect(200);
+  await a.put(preferences).send({ category: 'event:protrack:pickup', inApp: false }).expect(200);
+  await a.put(preferences).send({ module: 'protrack', enabled: false }).expect(200);
+  await a.put(preferences).send({ module: 'protrack', enabled: true, userId: b.id }).expect(400);
+  await a.put(preferences).send({ module: 'payments', enabled: true }).expect(403);
+  await a.put(preferences).send({ category: 'event:feedback:feedback.reply', push: true }).expect(400);
+  expect((await a.get(preferences).expect(200)).body.apps).toContainEqual(expect.objectContaining({ module: 'protrack', enabled: false }));
+  expect(await emit('delivered')).toBe(1);
+  expect(await emit('photo')).toBe(1);
+  expect(sent).toEqual([]);
+  expect((await db.select().from(notifications)).every(n => n.userId === b.id)).toBe(true);
+  await a.put(preferences).send({ module: 'protrack', enabled: true }).expect(200);
+  expect(await emit('delivered')).toBe(2);
+  expect(await emit('picked_up')).toBe(1);
+  expect(sent).toEqual([]);
+  expect(await emit('photo')).toBe(2);
+  expect(sent).toEqual([endpoint]);
 });

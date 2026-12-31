@@ -37,6 +37,7 @@ export function messageParts(message: SlackMessage): { title: string; body: stri
 
 export interface TimeclockNotifyOptions {
   kind: string;
+  preferenceKind?: "clock-request";
   /** Path inside ProTech OS, e.g. /timeclock/admin/requests */
   url?: string;
   /** Extra recipients besides the Timeclock managers (ProTech OS user ids). */
@@ -70,7 +71,7 @@ export async function sendTimeclockNotification(message: SlackMessage, opts: Tim
     const userIds = [...recipients];
     if (process.env.NODE_ENV === "test") sentForTests.push({ userIds, kind: opts.kind, title, body, url: opts.url });
     if (!userIds.length) return true;
-    await notify(db, { userIds, module: "timeclock", kind: opts.kind, title, body, url: opts.url ?? "/timeclock", data: opts.data, dedupeKey: opts.dedupeKey });
+    await notify(db, { userIds, module: "timeclock", kind: opts.kind, preferenceKind: opts.preferenceKind, title, body, url: opts.url ?? "/timeclock", data: opts.data, dedupeKey: opts.dedupeKey });
     return true;
   } catch (error) {
     console.error("[timeclock] Notification failed:", error instanceof Error ? error.message : error);

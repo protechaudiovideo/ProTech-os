@@ -10,10 +10,11 @@ import { z } from 'zod';
 import { sendNotification } from 'web-push';
 import { notificationPreferences, notifications, pushSubscriptions, users } from '@shared/schema';
 import { appSettings as packageSettings } from '@shared/schema/protrack';
-import { NOTIFICATION_CATEGORIES, notificationCategory, type NotificationPreferenceView } from '@shared/notifications';
+import { notificationCategory } from '@shared/notifications';
+import { eventFor, muteKey, notificationSettings } from './notification-events';
 import type { Db } from '../db';
 import { env } from '../env';
-import { conflict, forbidden, parseBody, uuidParam } from '../lib/http';
+import { badRequest, conflict, forbidden, parseBody, uuidParam } from '../lib/http';
 import { currentPrincipal } from '../access/middleware';
 import { crewSignal } from '../timeclock/crew-signal';
 import { loadPrincipal, type Principal } from '../access/permissions';
@@ -23,6 +24,8 @@ export interface NotifyInput {
   userIds: string[];
   module: string;
   kind: string;
+  /** Stable subtype where multiple senders share a historical feed kind. */
+  preferenceKind?: string;
   title: string;
   body?: string;
   /** Path inside ProTech OS to open, e.g. /m/timeclock */
@@ -79,6 +82,11 @@ type PushReport = { accepted: number; expired: number; failed: number; reason?: 
 
 async function dispatch(db: Db, input: NotifyInput, report?: PushReport, inAppOnly = false): Promise<number> {
   if (!input.userIds.length) return 0;
+  const event = eventFor(input.module, input.preferenceKind ?? input.kind);
+  const appKey = muteKey(event?.app ?? input.module);
+  // Only a fixed, session-initiated general test checks device setup independently
+  // of event choices. Package and reservation tests use their real event switches.
+  const generalTest = report && input.module === 'core' && input.kind === 'test';
   const category = notificationCategory(input.category);
   const candidates = await db.select({ id: users.id }).from(users).where(and(inArray(users.id, input.userIds), eq(users.isActive, true)));
   const allowed = recipientCheck(input);
@@ -91,26 +99,31 @@ async function dispatch(db: Db, input: NotifyInput, report?: PushReport, inAppOn
     active.push(user);
   }
   if (!active.length) return 0;
-  const prefs = new Map(
-    (await db.select().from(notificationPreferences).where(and(inArray(notificationPreferences.userId, active.map((u) => u.id)), eq(notificationPreferences.category, category.key))))
-      .map((p) => [p.userId, p]),
-  );
-  const wanted = active.filter((u) => prefs.get(u.id)?.inApp !== false);
+  const keys = [appKey, category.key, ...(event ? [event.category] : [])];
+  const rows = generalTest ? [] : await db.select().from(notificationPreferences).where(and(
+    inArray(notificationPreferences.userId, active.map(u => u.id)), inArray(notificationPreferences.category, keys),
+  ));
+  const prefs = new Map(rows.map(r => [r.userId + ':' + r.category, r]));
+  function choice(id: string) {
+    const saved = event && prefs.get(id + ':' + event.category);
+    return saved ?? prefs.get(id + ':' + category.key);
+  }
+  const wanted = active.filter(u => prefs.get(u.id + ':' + appKey)?.inApp !== false && choice(u.id)?.inApp !== false);
   if (!wanted.length) return 0;
   const inserted = await db
     .insert(notifications)
     .values(wanted.map((u) => ({ userId: u.id, module: input.module, kind: input.kind, title: input.title, body: input.body, url: input.url, data: input.data, dedupeKey: input.dedupeKey })))
     .onConflictDoNothing()
     .returning();
-  if (inAppOnly) return inserted.length;
+  if (inAppOnly || event?.pushSupported === false) return inserted.length;
   if (pushConfigured()) {
     for (const n of inserted) {
-      const push = prefs.get(n.userId)?.push ?? input.push ?? category.push;
+      const push = choice(n.userId)?.push ?? input.push ?? category.push;
       if (push) await pushOne(db, n, report).catch(() => {
         if (report) report.reason = 'Could not finish checking push delivery. Check your device before retrying.';
         console.error('Could not finish push delivery');
       });
-      else if (report) report.reason = 'Enable Phone for Everything else below.';
+      else if (report) report.reason = 'Enable Phone for Delivered in Package Track.';
     }
   } else if (report) report.reason = 'Phone notifications need administrator setup.';
   return inserted.length;
@@ -169,7 +182,7 @@ export async function sendPrivateTestNotification(db: Db, p: Principal, kind: 'g
       ? { module: 'protrack', ...sampleDelivery(new Date()), url: '/protrack' }
       : { module: 'core', title: 'Test notification', body: 'Tap to open ProTech OS notifications.', url: '/notifications' }),
   }, report);
-  if (!created) report.reason = 'Enable In the app and Phone for Everything else below.';
+  if (!created) report.reason = 'Enable Package Track and In the app for Delivered.';
   return { ok: !!created, pushed: report.accepted > 0, ...report };
 }
 
@@ -215,21 +228,42 @@ export function notificationRoutes(db: Db) {
   // @mcp core_notification_preferences
   r.get('/preferences', async (req, res) => {
     const p = currentPrincipal(req);
-    res.json({ categories: await preferencesFor(db, p.userId, p.access) });
+    res.json(await notificationSettings(db, p));
   });
 
+  // @mcp skip Only a signed-in person may change their personal choices.
   r.put('/preferences', async (req, res) => {
     const p = currentPrincipal(req);
-    if (p.via !== 'session') throw forbidden('Only a person can change their notification choices.');
-    const body = parseBody(z.object({
-      category: z.enum(NOTIFICATION_CATEGORIES.map((c) => c.key) as [string, ...string[]]),
-      inApp: z.boolean().optional(),
-      push: z.boolean().optional(),
-    }), req);
-    const set = { ...(body.inApp === undefined ? {} : { inApp: body.inApp }), ...(body.push === undefined ? {} : { push: body.push }), updatedAt: new Date() };
-    await db.insert(notificationPreferences).values({ userId: p.userId, category: body.category, inApp: body.inApp ?? true, push: body.push ?? null })
+    const body = parseBody(z.union([
+      z.object({ module: z.string().min(1).max(80), enabled: z.boolean() }).strict(),
+      z.object({
+        category: z.string().min(1).max(128),
+        inApp: z.boolean().optional(), push: z.boolean().optional(),
+      }).strict().refine(b => b.inApp !== undefined || b.push !== undefined),
+    ]), req);
+    const current = await notificationSettings(db, p);
+    let category: string, inApp: boolean | undefined, push: boolean | undefined;
+    let initialInApp = true, initialPush: boolean | null = null;
+    if ('module' in body) {
+      const app = current.apps.find(a => a.module === body.module);
+      if (!app?.events.length) throw forbidden();
+      category = muteKey(app.module);
+      inApp = body.enabled;
+    } else {
+      const event = current.apps.flatMap(a => a.events).find(e => e.category === body.category);
+      if (!event && !current.categories.some(c => c.category === body.category)) throw forbidden();
+      if (event && !event.pushSupported && body.push !== undefined) throw badRequest('This alert stays in the app.');
+      category = body.category;
+      inApp = body.inApp;
+      push = body.push;
+      // First edit inherits both channels. Changing push must never restore a
+      // previously muted category, even if it was muted under an old key.
+      if (event) { initialInApp = event.inApp; initialPush = event.push; }
+    }
+    const set = { ...(inApp === undefined ? {} : { inApp }), ...(push === undefined ? {} : { push }), updatedAt: new Date() };
+    await db.insert(notificationPreferences).values({ userId: p.userId, category, inApp: inApp ?? initialInApp, push: push ?? initialPush })
       .onConflictDoUpdate({ target: [notificationPreferences.userId, notificationPreferences.category], set });
-    res.json({ categories: await preferencesFor(db, p.userId, p.access) });
+    res.json(await notificationSettings(db, p));
   });
 
   r.get('/push', (_req, res) => {
@@ -296,14 +330,4 @@ export function notificationRoutes(db: Db) {
   });
 
   return r;
-}
-
-/** The categories this person can get (by module access), with their choices filled in. */
-export async function preferencesFor(db: Db, userId: string, access: Record<string, string>): Promise<NotificationPreferenceView[]> {
-  const rows = await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId));
-  const mine = new Map(rows.map((r) => [r.category, r]));
-  return NOTIFICATION_CATEGORIES.filter((c) => !c.module || (access[c.module] ?? 'none') !== 'none').map((c) => ({
-    category: c.key, label: c.label, description: c.description,
-    inApp: mine.get(c.key)?.inApp ?? true, push: mine.get(c.key)?.push ?? c.push,
-  }));
 }

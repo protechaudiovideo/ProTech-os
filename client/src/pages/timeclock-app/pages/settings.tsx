@@ -7,7 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Bell, BellRing, Calendar, Car, CheckCircle, ChevronDown, Clock, History, Loader2, Plus, ShieldCheck, X } from "lucide-react";
+import { Calendar, Car, CheckCircle, ChevronDown, Clock, History, Loader2, Plus, ShieldCheck, X } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
@@ -18,14 +18,6 @@ import { PaySettingsCard } from "@/pages/timeclock-app/components/pay-settings";
 import { useState } from "react";
 import { useSearch } from "wouter";
 import type { User } from "@shared/schema/timeclock";
-
-interface NotificationPrefs {
-  notifyClockEvents: boolean;
-  notifyReminders: boolean;
-  notifyApprovals: boolean;
-  notifyCalendarDigest: boolean;
-  notifyDriveAlerts: boolean;
-}
 
 interface CalendarStatus {
   connected: boolean;
@@ -42,21 +34,6 @@ interface CalendarStatus {
 interface SettingsProps {
   user: User;
 }
-
-function generateTimeOptions() {
-  const options = [];
-  for (let h = 5; h <= 22; h++) {
-    for (let m = 0; m < 60; m += 30) {
-      const value = `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
-      const d = new Date(2000, 0, 1, h, m);
-      const label = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
-      options.push({ value, label });
-    }
-  }
-  return options;
-}
-
-const timeOptions = generateTimeOptions();
 
 function ApprovalToggleCard() {
   const { toast } = useToast();
@@ -245,34 +222,8 @@ export default function Settings({ user }: SettingsProps) {
     enabled: user.role === "admin" && !!status?.connected,
   });
 
-  const { data: reminderTimes } = useQuery<{ clockInReminderTime: string; clockOutReminderTime: string }>({
-    queryKey: ["/api/settings/reminder-times"],
-  });
-
   const { data: driveTimeData } = useQuery<{ driveTimeAllowance: number }>({
     queryKey: ["/api/settings/drive-time-allowance"],
-  });
-
-  const { data: notifPrefs } = useQuery<NotificationPrefs>({
-    queryKey: ["/api/settings/notification-preferences"],
-  });
-
-  const updateNotifPrefsMutation = useMutation({
-    mutationFn: async (prefs: Partial<NotificationPrefs>) => {
-      const res = await apiRequest("PUT", "/api/settings/notification-preferences", prefs);
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to update");
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/settings/notification-preferences"] });
-      toast({ title: "Notification preference updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
   });
 
   const updateDriveTimeMutation = useMutation({
@@ -288,24 +239,6 @@ export default function Settings({ user }: SettingsProps) {
       queryClient.invalidateQueries({ queryKey: ["/api/settings/drive-time-allowance"] });
       queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
       toast({ title: "Drive time allowance updated" });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const updateReminderTimesMutation = useMutation({
-    mutationFn: async (times: { clockInReminderTime?: string; clockOutReminderTime?: string }) => {
-      const res = await apiRequest("PUT", "/api/settings/reminder-times", times);
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.message || "Failed to update");
-      }
-      return res.json();
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/settings/reminder-times"] });
-      toast({ title: "Reminder times updated" });
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -384,52 +317,12 @@ export default function Settings({ user }: SettingsProps) {
         </p>
       </div>
 
+      <a className="block text-sm font-medium text-brand-ink" href="/settings/notifications/timeclock" data-testid="manage-timeclock-alerts">Manage Timeclock notifications</a>
       {reportsFirst && reportSettings}
       {leaveFirst && leaveSettings}
       {payrollFirst && paySettings}
 
-      {user.role === "admin" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Bell className="h-4 w-4" />
-              Shift reminders
-            </CardTitle>
-            <CardDescription>
-              Weekdays only. Enable Reminders below and select staff in Users.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <p className="text-sm font-medium">Clock in</p>
-                <p className="text-xs text-ink-muted">Once at first arrival if no time is logged.</p>
-              </div>
-              <div className="space-y-1.5">
-                <label className="text-sm font-medium" data-testid="label-clockout-time">Clock out after</label>
-                <Select
-                  value={reminderTimes?.clockOutReminderTime || "17:00"}
-                  onValueChange={(value) => updateReminderTimesMutation.mutate({ clockOutReminderTime: value })}
-                >
-                  <SelectTrigger aria-label="Clock-out reminder" data-testid="select-clockout-time">
-                    <SelectValue placeholder="Select time" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {timeOptions.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value} data-testid={`option-clockout-${opt.value}`}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-muted-foreground">
-                  Once after 10 hours, if still working. Eastern time.
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+
 
       {user.role === "admin" && <ApprovalToggleCard />}
 
@@ -439,42 +332,7 @@ export default function Settings({ user }: SettingsProps) {
       {!payrollFirst && paySettings}
       {!reportsFirst && reportSettings}
 
-      {user.role === "admin" && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BellRing className="h-4 w-4" />
-              Company notifications
-            </CardTitle>
-            <CardDescription>
-              These switches control Timeclock alerts across the company, in ProTech OS and on phones.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="-my-2 divide-y divide-line">
-              {[
-                { key: "notifyClockEvents" as const, label: "Clock In / Clock Out", description: "Notify when technicians clock in or out" },
-                { key: "notifyReminders" as const, label: "Reminders", description: "Use the shift rules above for selected employees" },
-                { key: "notifyApprovals" as const, label: "Approval Requests", description: "Alerts for time change requests needing approval" },
-                { key: "notifyDriveAlerts" as const, label: "Drive Time Alerts", description: "Alert when drive time exceeds 3 hours in a day" },
-                { key: "notifyCalendarDigest" as const, label: "Calendar Digest", description: "Weekday schedule at 7 AM Eastern" },
-              ].map((item) => (
-                <div key={item.key} className="flex items-center justify-between gap-4 py-2" data-testid={`toggle-row-${item.key}`}>
-                  <div className="space-y-0.5">
-                    <div className="text-sm font-medium">{item.label}</div>
-                    <div className="text-xs text-muted-foreground">{item.description}</div>
-                  </div>
-                  <Switch
-                    checked={notifPrefs?.[item.key] ?? true}
-                    onCheckedChange={(checked) => updateNotifPrefsMutation.mutate({ [item.key]: checked })}
-                    aria-label={item.label} data-testid={`switch-${item.key}`}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+
 
       {user.role === "admin" && (
         <Card>

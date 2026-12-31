@@ -100,10 +100,10 @@ export function isOsPage(location: string) {
 }
 
 /** The app (sidebar entry) whose pages these are, for the phone header's title. */
-export function currentModule(groups: NavGroup[], location: string): { label: string; icon: NavItem['icon'] } | null {
+export function currentModule(groups: NavGroup[], location: string): NavItem | null {
   for (const g of groups) {
     const hit = g.items.find((item) => (g.key !== 'top' || item.key === 'settings') && isNavActive(item, location));
-    if (hit) return { label: hit.label, icon: hit.icon };
+    if (hit) return hit;
   }
   return null;
 }

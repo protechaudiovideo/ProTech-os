@@ -23,6 +23,8 @@ export async function ensureOriginCatalog(db: Db): Promise<{ speakers: number; a
     const [{ n: ampCount }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(originAmplifierSpecs)) as [{ n: number }];
     let speakers = 0;
     let amplifiers = 0;
+    // These are default reference rows, not changes made by staff.
+    if (!speakerCount || !ampCount) await tx.execute(sql`set local protech.seeding_origin = 'on'`);
     if (speakerCount === 0) {
       for (const s of speakerSeed as Array<Record<string, any>>) {
         await tx.insert(originSpeakerSpecs).values({
