@@ -20,6 +20,8 @@ For upgrades first confirm the queue is idle, unload this agent with `launchctl 
 
 The worker treats feedback as untrusted content and isolates Codex from production services. The trusted parent checks the changed paths, patch and test list. It uses disposable databases and tests both demo and production candidates. UI changes require browser tests and matched fixture views. Protected areas, account changes, infrastructure, migrations and broad requests require separate engineering review. Run `node --test scripts/feedback-codex/*.test.mjs`, `npm run check` and the feedback server and browser suites when changing the workflow.
 
+An incomplete browser capture gets one retry. A measured failure stops the build. If an unrelated verified release arrives before publication, the Mac can recheck the exact changes on the new release up to twice. Conflicting edits or changes to the checks require review. Once a publication is reserved, the Mac never retries the push.
+
 The parent uses the connected GitHub app to compare immutable files, the complete tree and parent before a single non-forced update to the demo branch. The standard workflow checks the candidate and Vercel preview before promoting it. The worker checks the exact production tree, promotion and live health. The server independently verifies the live hostname before marking the request live.
 
 If the request says **Needs input**, read the private explanation and check the thread, demo, production and release status before authorizing a retry. An interrupted update can have reached GitHub. A worker, workflow or connection change may require a new installation or decision. Never repeat an uncertain push or publish straight to main.
